@@ -26,6 +26,8 @@ export const settingForms = (d: Defaults, shipped: Record<string, unknown>): Rec
 // No check reads a default, and the defaults come from a load, which checks: each is this one empty object here.
 const NONE: Defaults = new Proxy({} as Defaults, { get: () => NONE });
 let checked: Record<string, Schema> | undefined;
+// Every form, for its titles alone, which no default changes.
+export const namedForms = (): Record<string, Schema> => settingForms(NONE, {});
 // Each form validators.mts holds a validator of: a top-level key's by its name, unless its kind's code checks all of it, and the parts
 // that code checks one by one.
 export const checkedForms = (): Record<string, Schema> => (checked ??= {

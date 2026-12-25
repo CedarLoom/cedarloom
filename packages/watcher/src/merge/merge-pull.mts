@@ -1,6 +1,6 @@
 // The merge of one ready pull request: its base's queue and stack, what holds it for the owner, and what is said after it.
 import { createHash } from 'node:crypto';
-import { levelFor } from '@cedarloom/config/config';
+import { answerAt } from '@cedarloom/config/config';
 import { GRADE_HIGH, type Graded, gradeComment, inHours } from '@cedarloom/config/grade';
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
 import { inForce } from '@cedarloom/contracts/tracker-rules';
@@ -113,9 +113,9 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
   const files = typeof landed === 'string' ? landed : typeof links === 'string' ? links : landed.files;
   const manifests = typeof landed === 'string' || typeof files === 'string' ? { changes: [], added: [] } : manifestHolds(repo, landed.files, landed.base, landed.merge);
-  // The level of the merge row: a high-grade merge and merge.before holds are judged at critical.
-  const mergeAt = levelFor(cfg.answers, 'merge');
-  const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), owned: ownerListsOf(cfg), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies'), dependencyScope: cfg.scopes.dependencies }, manifests.added, release);
+  // A high-grade merge and merge.before holds are judged at critical.
+  const mergeAsks = answerAt(cfg.answers, 'merge', 'critical') === 'ask';
+  const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { answers: cfg.answers, owned: ownerListsOf(cfg), dependencyScope: cfg.scopes.dependencies }, manifests.added, release);
   // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
   // so does a red fix branch's, which may be the App's own fix.
   if (appUnread(pr) && (hold.owner === null || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
@@ -139,12 +139,12 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const approvedHigh = high && ok && asked.startsWith('merge grade high'), accepted = unmet !== '' && ok && coversRows, owed = unmet !== '' && !accepted;
   // The owner gate of the head, in the run that holds it, where one does and waits at no gate of its own: one decision at a time.
   const gate = holding && !holding.waits ? holding : null;
-  const asksHigh = high && (mergeAt !== 'never' || kaizen.length > 0) && !approvedHigh;
+  const asksHigh = high && (mergeAsks || kaizen.length > 0) && !approvedHigh;
   const reasons = (grade: string) => [...(high && !approvedHigh ? [grade] : []), ...(owed ? [unmet] : [])].join('; ');
   // A long grade beside rows is cut, so that the rows an approval is to cover fit the gate's summary.
   const summary = reasons(owed ? why.slice(0, GRADE_SHOWN) : why).slice(0, MAX_SUMMARY);
   if (owed && !lastPost(all, poll.self ?? '', `${ROWS_HELD} ${pr.headRefOid}:`)) {
-    const open = mergeAt === 'never' && hold.owner === null && !asksHigh;
+    const open = !mergeAsks && hold.owner === null && !asksHigh;
     const say = () => comment(repo, pr.number, rowsComment(pr.headRefOid, firstRows, rows.length - firstRows.length, open ? null : names.needsHuman, gate && hold.owner === null && rows.length <= ROWS_SHOWN && (asked === '' || coversRows) ? at : null));
     if (open) defaulted({ repo, n: pr.number, kind: 'left open', ask: 'never', reason: unmet }, say, cfg.answers); else say();
     fence();
@@ -153,7 +153,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   if (hold.owner !== null) {
     line = `not merged, labelled ${names.needsHuman}: ${named}${hold.owner}${owed ? `; ${unmet}` : ''}`;
     ownerTakes(a, line, step);
-  } else if (asksHigh || (owed && mergeAt !== 'never')) {
+  } else if (asksHigh || (owed && mergeAsks)) {
     // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
     if (asksHigh && graded && !lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
     fence();
@@ -166,12 +166,12 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   } else if (graded?.grade === 'medium' && cfg.mergeHours !== false && d.fix === undefined && !inHours(cfg.mergeHours, new Date())) {
     // A red default branch holds every other merge, so its fix waits for no hours.
     line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
-  } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => { fetchBranches(hookFreeGit(clone()), pr); return verifiedTree(clone(), pr.headRefOid); }, base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (mergeAt !== 'never' || holds.some((h) => h.step.atNever === 'hold'))) {
+  } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => { fetchBranches(hookFreeGit(clone()), pr); return verifiedTree(clone(), pr.headRefOid); }, base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (mergeAsks || holds.some((h) => h.step.atNever === 'hold'))) {
     // At never only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it. Its steps ran
     // since the fence above.
     fence();
-    const steps = (mergeAt === 'never' ? holds.filter((h) => h.step.atNever === 'hold') : holds).map(holdLine).join('; ');
-    if (mergeAt === 'never') {
+    const steps = (mergeAsks ? holds : holds.filter((h) => h.step.atNever === 'hold')).map(holdLine).join('; ');
+    if (!mergeAsks) {
       if (!lastPost(all, poll.self ?? '', `${MERGE_HELD} ${pr.headRefOid}:`)) comment(repo, pr.number, `${MERGE_HELD} ${pr.headRefOid}: ${steps}. It stays open while these steps hold, also where nobody is asked.`);
       line = `not merged: merge.before held by ${steps}`;
     } else {
