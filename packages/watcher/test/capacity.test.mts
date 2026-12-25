@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, pollUsage, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type HostConfig, type Machine, type Readings, type Sample } from '../src/capacity.mts';
+import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, idleJobs, measure, parsePs, parseSysctl, parseVmStat, pollUsage, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type Machine, type Readings, type Sample } from '../src/capacity.mts';
 import type { Candidate, Job } from '../src/common.mts';
 import { pastReadings } from '../src/day-readings.mts';
 import { throttleFollowUps } from '../src/poll/machine-checks.mts';
 import { atWork } from '../src/starts.mts';
 import { readAccount } from '@cedarloom/providers/accounts/run';
 import type { Usage } from '@cedarloom/config/account-usage';
+import { type HostConfig, parseHost } from '@cedarloom/config/host';
 import type { Account, AgentUsage, Lines, Window } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 
@@ -93,7 +94,7 @@ test('host capacity: host.json is optional, and an unknown setting or a bad valu
     '{"memory": {"reservePct": 95}}', '{"memory": {"compressorPct": 0}}', '{"memory": {"compressorPct": 40, "hardCompressorPct": 35}}',
     '{"memory": {"minFreeMiB": 128, "hardMinFreeMiB": 256}}', '{"load": {"holdPerCore": 3, "hardPerCore": 2}}', '{"load": {"holdPerCore": 0}}',
     '{"cpu": {"holdPct": 9}}', '{"cpu": {"hardPct": 101}}', '{"cpu": {"holdPct": 90, "hardPct": 80}}', '{"cpu": {"holdPct": 85.5}}', '{"containers": {"idleMinutes": 0}}',
-    '{"usage": {"enabled": true}}', '{"projects": {"alpha": {"maxWorkers": 2}}}',
+    '{"usage": {"enabled": true}}', '{"cpu.holdPct": 90}', '{"memory": null}', '{"projects": {"alpha": {"maxWorkers": 2}}}',
   ]) assert.throws(() => parseHost(text), Error, text);
 });
 

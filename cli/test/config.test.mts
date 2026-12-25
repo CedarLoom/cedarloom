@@ -13,6 +13,7 @@ test('config: its arguments, and the wrong ones refused', async () => {
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['maxWorkers'], value: 2 }],
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'session', 'null'], { name: 'config set', scope: 'user', key: ['session'], value: null }],
+    [['config', 'set', '--scope', 'host', 'cpu.holdPct', '90'], { name: 'config set', scope: 'host', key: ['cpu', 'holdPct'], value: 90 }],
     [['config', 'set', '--scope', 'project', 'features.scores', 'true'], { name: 'config set', scope: 'project', key: ['features', 'scores'], value: true }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.alerts', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'alerts'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
@@ -87,6 +88,34 @@ test('cli: config set keeps the file it replaces as cedarloom.json.bak with its 
   assert.equal(cli('config', 'set', 'maxWorkers', '0').status, 1);
   assert.equal(readFileSync(`${file}.bak`, 'utf8'), replaced);
   assert.deepEqual(readdirSync(dirname(file)).sort(), ['cedarloom.json', 'cedarloom.json.bak']);
+});
+
+test('cli: config set scope host writes host.json as the watcher takes it, keeps the file before as host.json.bak, and writes nothing the watcher refuses', () => {
+  const { home, file, cli } = setup('{"maxWorkers": 3}\n');
+  const folder = join(home, 'state', 'cedarloom', 'watcher'), host = join(folder, 'host.json');
+  const refused = (rule: string, ...args: string[]) => {
+    const out = cli('config', 'set', '--scope', 'host', ...args);
+    assert.equal(out.status, 1);
+    assert.ok(out.stderr.includes(`not written: the loader refuses the result:\n${host}: ${rule}\n`), out.stderr);
+  };
+  refused('host.json cpu.holdPct must be a whole number from 10 to 100', 'cpu.holdPct', '5');
+  assert.equal(existsSync(host), false);
+  const set = (...args: string[]) => { const out = cli('config', 'set', '--scope', 'host', ...args); assert.equal(out.status, 0, out.stderr); };
+  set('cpu.holdPct', '90');
+  assert.equal(existsSync(`${host}.bak`), false);
+  set('maxWorkers', '4');
+  const both = '{\n  "cpu": {\n    "holdPct": 90\n  },\n  "maxWorkers": 4\n}\n';
+  assert.equal(readFileSync(host, 'utf8'), both);
+  refused('host.json cpu.hardPct must be at least cpu.holdPct', 'cpu.hardPct', '80');
+  refused('host.json names no setting caps', 'caps', '{}');
+  assert.equal(readFileSync(host, 'utf8'), both);
+  const shown = JSON.parse(cli('config', 'show', '--json').stdout);
+  assert.deepEqual([shown.maxWorkers, shown.host.file, shown.host.error], [3, host, null]);
+  assert.deepEqual(['maxWorkers', 'cpu.holdPct', 'cpu.hardPct'].map((key) => shown.host.settings[key]), [{ value: 4, layer: 'host' }, { value: 90, layer: 'host' }, { value: 98, layer: 'default' }]);
+  set('cpu.holdPct', 'null');
+  assert.deepEqual(JSON.parse(readFileSync(host, 'utf8')), { cpu: {}, maxWorkers: 4 });
+  assert.equal(readFileSync(`${host}.bak`, 'utf8'), both);
+  assert.equal(readFileSync(file, 'utf8'), '{"maxWorkers": 3}\n');
 });
 
 test('cli: config set null removes a repository key the loader no longer names, from the entry of a dotted name', () => {

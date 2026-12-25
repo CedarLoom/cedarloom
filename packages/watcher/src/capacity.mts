@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { burn, nextUsageSamples, PAIR_MIN_MS, parseUsageSamples, pastUsage, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from '@cedarloom/config/account-usage';
 import { MAX_WORKERS } from '@cedarloom/config/config';
+import { HOST_DEFAULTS, type HostConfig, parseHost } from '@cedarloom/config/host';
 import type { AccountsConfig } from '@cedarloom/contracts/accounts';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import type { AgentUsage, Lines } from '@cedarloom/hosts/agent/contract';
@@ -37,8 +38,6 @@ const isSession = (name: string, path: string) => Object.values(HOSTS).some(({ p
 // compressor: RAM occupied by the macOS VM compressor (Pages occupied by compressor); null on Linux.
 // swapped: bytes swapped out less bytes swapped in since the machine started, which rises as swap fills; the swap-out counter alone also counts the pages a busy machine cycles through swap.
 export type Machine = { available: number; free: number; compressor: number | null; total: number; pressure: number | null; swapped: number; cpu: number | null; load: number; cores: number; diskFree: number };
-export type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; compressorPct: number; hardCompressorPct: number; minFreeMiB: number; hardMinFreeMiB: number; holdCpuPct: number; hardCpuPct: number; holdLoadPerCore: number; hardLoadPerCore: number; containerIdleMinutes: number; usage: 'auto' | false };
-export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, compressorPct: 25, hardCompressorPct: 35, minFreeMiB: 64, hardMinFreeMiB: 16, holdCpuPct: 85, hardCpuPct: 98, holdLoadPerCore: 1, hardLoadPerCore: 2, containerIdleMinutes: 60, usage: 'auto' };
 // shortcut: a sample names its tree by pid, so a reused pid joins two workers' peaks into one; add the start time if that skews the estimate.
 export type Sample = { pid: number; bytes: number; at: number };
 // A start reserved before its worker's session tree was sampled: when its start began and its job.
@@ -133,53 +132,6 @@ export function parseSysctl(text: string): number {
   return pressure;
 }
 
-// host.json: every field optional; anything else throws.
-export function parseHost(text: string | null): HostConfig {
-  if (text === null) return DEFAULTS;
-  let doc: unknown;
-  try { doc = JSON.parse(text); } catch { throw new Error('host.json is no JSON'); }
-  const known = (v: unknown, keys: string[], at: string): Record<string, unknown> => {
-    if (v === undefined) return {};
-    if (!isObject(v)) throw new Error(`host.json ${at || 'itself'} is no object`);
-    const other = Object.keys(v).find((k) => !keys.includes(k));
-    if (other !== undefined) throw new Error(`host.json names no setting ${at}${other}`);
-    return v;
-  };
-  const top = known(doc ?? null, ['maxWorkers', 'memory', 'cpu', 'load', 'containers', 'usage'], '');
-  const memory = known(top['memory'], ['reservePct', 'compressorPct', 'hardCompressorPct', 'minFreeMiB', 'hardMinFreeMiB'], 'memory.');
-  const cpu = known(top['cpu'], ['holdPct', 'hardPct'], 'cpu.');
-  const load = known(top['load'], ['holdPerCore', 'hardPerCore'], 'load.');
-  const containers = known(top['containers'], ['idleMinutes'], 'containers.');
-  const usage = known(top['usage'], ['enabled'], 'usage.');
-  const int = (v: unknown, min: number, max: number, fallback: number, at: string) => {
-    if (v === undefined) return fallback;
-    if (!whole(v) || v < min || v > max) throw new Error(`host.json ${at} must be a whole number from ${min} to ${max}`);
-    return v;
-  };
-  const ratio = (v: unknown, fallback: number, at: string) => {
-    if (v === undefined) return fallback;
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0.1 || v > 20) throw new Error(`host.json ${at} must be a number from 0.1 to 20`);
-    return v;
-  };
-  const max = top['maxWorkers'];
-  if (!(max === undefined || max === 'auto' || (whole(max) && max >= 1 && max <= MAX_WORKERS))) throw new Error(`host.json maxWorkers must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
-  if (!(usage['enabled'] === undefined || usage['enabled'] === 'auto' || usage['enabled'] === false)) throw new Error('host.json usage.enabled must be "auto" or false');
-  const reservePct = int(memory['reservePct'], 0, 90, DEFAULTS.reservePct, 'memory.reservePct');
-  const compressorPct = int(memory['compressorPct'], 1, 90, DEFAULTS.compressorPct, 'memory.compressorPct');
-  const hardCompressorPct = int(memory['hardCompressorPct'], 1, 95, DEFAULTS.hardCompressorPct, 'memory.hardCompressorPct');
-  if (hardCompressorPct < compressorPct) throw new Error('host.json memory.hardCompressorPct must be at least memory.compressorPct');
-  const minFreeMiB = int(memory['minFreeMiB'], 0, 65536, DEFAULTS.minFreeMiB, 'memory.minFreeMiB');
-  const hardMinFreeMiB = int(memory['hardMinFreeMiB'], 0, 65536, DEFAULTS.hardMinFreeMiB, 'memory.hardMinFreeMiB');
-  if (hardMinFreeMiB > minFreeMiB) throw new Error('host.json memory.hardMinFreeMiB must be at most memory.minFreeMiB');
-  const holdCpuPct = int(cpu['holdPct'], 10, 100, DEFAULTS.holdCpuPct, 'cpu.holdPct');
-  const hardCpuPct = int(cpu['hardPct'], 10, 100, DEFAULTS.hardCpuPct, 'cpu.hardPct');
-  if (hardCpuPct < holdCpuPct) throw new Error('host.json cpu.hardPct must be at least cpu.holdPct');
-  const holdLoadPerCore = ratio(load['holdPerCore'], DEFAULTS.holdLoadPerCore, 'load.holdPerCore');
-  const hardLoadPerCore = ratio(load['hardPerCore'], DEFAULTS.hardLoadPerCore, 'load.hardPerCore');
-  if (hardLoadPerCore < holdLoadPerCore) throw new Error('host.json load.hardPerCore must be at least load.holdPerCore');
-  return { maxWorkers: max ?? 'auto', reservePct, compressorPct, hardCompressorPct, minFreeMiB, hardMinFreeMiB, holdCpuPct, hardCpuPct, holdLoadPerCore, hardLoadPerCore, containerIdleMinutes: int(containers['idleMinutes'], 1, 10080, DEFAULTS.containerIdleMinutes, 'containers.idleMinutes'), usage: usage['enabled'] ?? 'auto' };
-}
-
 // worker-memory.json; a missing, empty or corrupt file gives null, so the estimate falls back to the seed.
 function parseMemorySamples(text: string | null): MemorySamples | null {
   let doc: unknown;
@@ -214,7 +166,7 @@ const USAGE_BY: LimitedBy[] = ['usage-5h', 'usage-7d', 'usage-window', 'model-wi
 // The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, CPU use above holdCpuPct (where unreadable, a load at or above holdLoadPerCore x cores) and disk at the floor hold every start, except that with no worker at work (active) and none starting, a processor above its hold line, but not past hardCpuPct (hardLoadPerCore), allows one; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts the slots held (worker jobs, Orca's and the unfinished runs); active, those of them a worker works in, none of it waiting for its owner or taken, plus a run claimed this poll; others, those of them on another agent than the candidate's, which its usage terms leave out; pending, the reserved starts whose worker's session tree has no sample yet, each of which takes one estimate, since its worker has not grown yet. config null: host.json is invalid, so nothing starts. candidate: the start's agent and model, whose agent's burn is burn; null takes no usage term. lines: each agent's usage lines of the user config.
 export function admit(input: { machine: Machine | null; memory: { estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null }; usage: Usage; burn: Burn; config: HostConfig | null; working: number; active: number; others: number; candidate: Candidate | null; lines: Record<Agent, Lines>; diskFloor: number; now: number }): Decision {
   const { machine: m, memory, usage, working, diskFloor, now } = input;
-  const config = input.config ?? DEFAULTS;
+  const config = input.config ?? HOST_DEFAULTS;
   const ceiling = input.config === null ? 0 : Math.min(MAX_WORKERS, config.maxWorkers === 'auto' ? (m?.cores ?? FALLBACK) : config.maxWorkers);
   const terms: Term[] = [{ value: ceiling, by: 'ceiling', reason: input.config === null ? 'host.json is invalid' : `ceiling ${ceiling}${config.maxWorkers === 'auto' ? ' (cores)' : ''}` }];
   const numbers: string[] = [`${working} worker jobs running`, `estimate ${gib(memory.estimate)}`];
@@ -361,7 +313,7 @@ export function followUpThrottle(machine: Machine | null, config: HostConfig | n
     const jobs = followUps.filter((f) => f.paused).map((f) => f.job);
     return jobs.length ? { action: 'resume', jobs, reason: 'machine unreadable' } : { action: 'none', jobs: [], reason: null };
   }
-  const cfg = config ?? DEFAULTS;
+  const cfg = config ?? HOST_DEFAULTS;
   const hardCompressor = (cfg.hardCompressorPct / 100) * machine.total;
   const hardFree = cfg.hardMinFreeMiB * MiB;
   const hard = [
@@ -387,7 +339,7 @@ export function followUpThrottle(machine: Machine | null, config: HostConfig | n
   return { action: 'none', jobs: [], reason: null };
 }
 
-// Reads host.json from folder, returning DEFAULTS when absent and null when invalid or unreadable.
+// Reads host.json from folder, returning HOST_DEFAULTS when absent and null when invalid or unreadable.
 export function readHost(folder: string): HostConfig | null {
   try {
     let text: string | null = null;
@@ -432,7 +384,7 @@ export function measure(folder: string, agents: Agent[], read: () => Readings = 
   try { config = parseHost(hostText()); } catch (e) { notes.push((e as Error).message); }
   try { r = read(); machine = machineOf(r); } catch (e) { notes.push(`measuring failed: ${(e as Error).message}`); }
   try { if (r) ({ sessions: taken, other } = parsePs(r.ps())); } catch (e) { notes.push(`no memory samples: ${(e as Error).message}`); }
-  const usage: Usage = (config ?? DEFAULTS).usage === false ? { state: 'off', why: 'usage.enabled is false' }
+  const usage: Usage = (config ?? HOST_DEFAULTS).usage === false ? { state: 'off', why: 'usage.enabled is false' }
     : { state: 'on', agents: r ? r.usage(agents) : agents.map((agent) => ({ agent, reader: 'capacity.mts', state: 'unknown', why: 'measuring failed' })) };
   return { config, machine, taken, other, usage, notes };
 }
@@ -468,7 +420,7 @@ function keepUsage(folder: string, usage: Usage, byAgent: Partial<Record<Agent, 
 let usageAsked = -Infinity;
 export function pollUsage(folder: string, agents: Agent[], byAgent: Partial<Record<Agent, number>>, read: (agents: Agent[]) => AgentUsage[], now = Date.now()): string[] {
   const notes: string[] = [];
-  if (now - usageAsked < PAIR_MIN_MS || (readHost(folder) ?? DEFAULTS).usage === false) return notes;
+  if (now - usageAsked < PAIR_MIN_MS || (readHost(folder) ?? HOST_DEFAULTS).usage === false) return notes;
   const kept = usageSamples(folder, notes);
   const due = agents.filter((a) => now - (kept[a]?.reading?.at ?? -Infinity) >= PAIR_MIN_MS);
   if (!due.length) return notes;
