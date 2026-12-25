@@ -79,7 +79,7 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
       return inScope(scopes[action as Scoped], action === 'release' && typeof named === 'string' ? { tag: named } : named, action === 'configEdits');
     };
     // The ready label's answer for an issue's repository and labels at its class; a file left out asks.
-    const ready = (thing: Thing, risk: Risk) => ({ answer: inScope(scopes.ready, thing) ? readyAt[risk] : 'ask' as const, level: passedAt(readyAt) });
+    const ready = (thing: Thing, risk: Risk) => ({ answer: inScope(scopes.ready, thing) ? readyAt[risk] : 'ask' as const, level: readyAt.low === 'ask' ? 'always' as const : passedAt(readyAt) });
     // Whether the watcher reads repo, without repo whether it reads any; the user config left out may name every repository.
     const owned = Object.keys(watch.owners).map((o) => o.toLowerCase());
     const entries = [...Object.values(watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(watch.repos)].filter((r) => modeOf(watch, r) !== 'off');
