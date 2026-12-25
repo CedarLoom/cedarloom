@@ -9,7 +9,7 @@ export const REPO_SETTINGS = ['features', 'mode', 'merge', 'reviewSpecs', 'revie
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. levels names the owner's own needsHuman levels, tables of what CedarLoom does without the owner.
-export const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'levels', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine', 'modelServers', 'app'];
+export const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'levels', 'sessionHours', 'watch', 'notify', 'containerEngine', 'modelServers', 'app'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as

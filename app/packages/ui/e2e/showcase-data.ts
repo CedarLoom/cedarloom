@@ -405,18 +405,7 @@ export const ANSWERS: Record<string, unknown> = {
         project: null,
         offWins: false,
         effects: ['security'],
-        parts: [
-          {
-            key: 'monitor.analyze',
-            on: false,
-            default: false,
-            layer: 'default',
-            model: true,
-            scopes: ['user'],
-            project: null,
-            offWins: false,
-          },
-        ],
+        parts: [],
       },
       schedules: {
         key: null,
@@ -481,6 +470,16 @@ export const ANSWERS: Record<string, unknown> = {
           },
           {
             key: 'flow.triggers.triage-opened.enabled',
+            on: false,
+            default: false,
+            layer: 'default',
+            model: true,
+            scopes: ['user', 'owner', 'local', 'project'],
+            project: 'off-only',
+            offWins: false,
+          },
+          {
+            key: 'flow.triggers.analyze.enabled',
             on: false,
             default: false,
             layer: 'default',

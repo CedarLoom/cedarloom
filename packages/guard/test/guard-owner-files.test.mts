@@ -133,9 +133,9 @@ test('guard: a write of the hooks\' compiled code is refused through the XDG var
   }
 });
 
-test('guard: the watcher\'s usage caps and its record of the last worker without a sandbox are owner files, its other state is not', async (t) => {
+test('guard: the watcher\'s usage caps, its record of the last worker without a sandbox and this machine\'s limits are owner files, its other state is not', async (t) => {
   const { state, write, shell } = owner(t, false);
-  for (const name of ['caps.json', 'unsandboxed.json']) {
+  for (const name of ['caps.json', 'unsandboxed.json', 'host.json']) {
     const file = join(state, 'watcher', name);
     assert.match(await write(file) ?? '', REFUSED, name);
     for (const command of [`echo '{}' > ~/.local/state/cedarloom/watcher/${name}`, `cd ~/.local/state/cedarloom/watcher && rm ${name}`, `cp x "$XDG_STATE_HOME/cedarloom/watcher/${name}"`]) assert.match(await shell(command) ?? '', REFUSED, command);
@@ -169,7 +169,7 @@ test('guard: a copy or a read in another folder of the config folder passes besi
 test('guard: an owner file of each kind is refused by a path that leads back to the folder', async (t) => {
   const { shell } = owner(t, false);
   const config = '~/.config/cedarloom', state = '~/.local/state/cedarloom';
-  for (const [top, file] of [[config, 'cedarloom.json'], [config, 'flows/lint.flow.json'], [config, 'rules/org.md'], [state, 'watcher/caps.json'], [state, 'watcher/overrides.json'], [state, 'watcher/unsandboxed.json'], [state, 'extensions/store.json']]) {
+  for (const [top, file] of [[config, 'cedarloom.json'], [config, 'flows/lint.flow.json'], [config, 'rules/org.md'], [state, 'watcher/caps.json'], [state, 'watcher/overrides.json'], [state, 'watcher/unsandboxed.json'], [state, 'watcher/host.json'], [state, 'extensions/store.json']]) {
     for (const command of [
       `cd ${top}/other/.. && cp ~/x ${file}`, `D=${top}/other; cp x "\${D%other}${file}"`, `D=${top}/other; cp x "\${D%%other}${file}"`, `D=${top}/other; cp x "\${D%/*}/${file}"`, `D=${top}/other; cp x "\${D/other/${file}}"`,
       `D=${top}/other; cp x $D:h/${file}`, `D=${top}/other; cp x \${D:h}/${file}`, `cp x "$(dirname ${top}/other)/${file}"`, `cp x "$(echo ${top}/other | sed 's,other,,')${file}"`,

@@ -73,14 +73,13 @@ export const stallOf = (events: Event[], kind: Kind) => timeOf(endsOf(events, ki
 // The caps of a job of kind for each metric of on, over the last 50 ended jobs of that kind that give the metric above 0: their token
 // metrics where their tokens were read, minutes their active time. A token metric's cap is 1.5 times the interpolated 99th percentile,
 // at least 4 times their median, rounded up by smooth; none below 10 of them. The minutes cap is 1.5 times the 99th percentile, rounded
-// up by smooth, at most MAX_MINUTES; below 10 of them its start value; a scheduled run has none (it keeps scheduleHours). A job that
-// ended at a cap, stalled or out of time (LEFT_OUT), under the owner's cap of its task (overridden) or set aside past the wait limit
+// up by smooth, at most MAX_MINUTES; below 10 of them its start value. A job that ended at a cap, stalled or out of time (LEFT_OUT), under the owner's cap of its task (overridden) or set aside past the wait limit
 // (waitedOut), is left out.
 export function capsOf(events: Event[], kind: Kind, on: readonly Metric[]): Metrics {
   const ends = endsOf(events, kind);
   const read = ends.flatMap((e) => (Array.isArray(e.tokens) ? [measure(e.tokens)] : []));
   return Object.fromEntries(on.flatMap((m): [Metric, number][] => {
-    if (m === 'minutes') return kind === 'schedule' ? [] : [[m, timeOf(ends.map((e) => e.active), kind === 'build' ? START_BUILD_MINUTES : START_MINUTES, 0, MAX_MINUTES)]];
+    if (m === 'minutes') return [[m, timeOf(ends.map((e) => e.active), kind === 'build' ? START_BUILD_MINUTES : START_MINUTES, 0, MAX_MINUTES)]];
     const n = lastOf(read.map((r) => r[m]));
     return n.length < 10 ? [] : [[m, smooth(Math.max(1.5 * quantile(n, 0.99), 4 * quantile(n, 0.5)))]];
   }));

@@ -197,7 +197,7 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
 
 const withPartOn = (
   states: ReturnType<typeof featuresOf>,
-  name: 'monitor' | 'alerts' | 'schedules',
+  name: 'alerts' | 'schedules',
   key: string,
   layer: string,
 ) => ({
@@ -216,12 +216,11 @@ test('the features tab of Settings shows each automatic run under its feature an
   page,
 }) => {
   const before = featuresOf(true, 'user');
-  const afterAnalyze = withPartOn(before, 'monitor', 'monitor.analyze', 'user');
   const afterAlertsOff = {
-    ...afterAnalyze,
+    ...before,
     features: {
-      ...afterAnalyze.features,
-      alerts: { ...afterAnalyze.features.alerts, on: false, layer: 'user' },
+      ...before.features,
+      alerts: { ...before.features.alerts, on: false, layer: 'user' },
     },
   };
   const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'flow.triggers.alerts.enabled', 'user');
@@ -229,12 +228,9 @@ test('the features tab of Settings shows each automatic run under its feature an
   const sent = await featuresTab(
     page,
     before,
-    [afterAnalyze, afterAlertsOff, afterAlertsFix, afterSchedule],
+    [afterAlertsOff, afterAlertsFix, afterSchedule],
     '/settings?tab=features',
   );
-  const analyze = page.getByRole('group', { name: 'monitor.analyze' }).getByRole('switch', { name: 'monitor.analyze' });
-  await analyze.click();
-  await expect(analyze).toBeChecked();
   const alerts = page
     .getByRole('group', { name: 'alerts', exact: true })
     .getByRole('switch', { name: 'alerts', exact: true });
@@ -251,7 +247,6 @@ test('the features tab of Settings shows each automatic run under its feature an
   await maintain.click();
   await expect(maintain).toBeChecked();
   expect(sent).toEqual([
-    { feature: 'monitor', part: 'monitor.analyze', scope: 'user', on: true },
     { feature: 'alerts', scope: 'user', on: false },
     { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'user', on: true },
     { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'user', on: true },

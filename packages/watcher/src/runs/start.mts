@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveConfig } from '@cedarloom/config/config';
 import { type FlowLayer, type FlowStep, FlowValidationError, type InstructionFile, labelRisk } from '@cedarloom/config/flow';
+import { ANALYZE_FLOW } from '@cedarloom/config/triggers';
 import type { FlowPlan } from '@cedarloom/flow/flow-plan';
 import { loadChainById } from '@cedarloom/flow/flows';
 import { appendEvent, recordArtifact } from '@cedarloom/flow/journal';
@@ -75,6 +76,8 @@ export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
   // A chain's next flows start on the issues its runs file or work on: a start of no issue has none to go on with.
   if (chained !== null && given.issue === null) throw new FlowValidationError(`flow chain ${chained.chain.id} starts on an issue, and this start has none`);
   const start = chained === null ? given : { ...given, template: chained.chain.chain[0]!, links: { of: chained.chain.id, next: chained.chain.chain.slice(1) } };
+  // Its step reads this machine's data and its drafts become issues: a trigger's flow is the owner's, a flow.select rule may be a repository's.
+  if (start.template === ANALYZE_FLOW && start.trigger === undefined) throw new FlowValidationError(`${ANALYZE_FLOW} starts from a flow trigger that names it, never from flow.select or flow.default`);
   const runId = start.runId ?? newFlowRunId();
   if (!isFlowRun(runId)) throw new Error(`${runId}: not a flow run's id`);
   const tree = flowWorktree(runId);

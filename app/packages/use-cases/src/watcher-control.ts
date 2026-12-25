@@ -52,7 +52,6 @@ export const ListedJobs = z.array(
     issue: z.int().optional(),
     pr: z.int().optional(),
     followUp: z.literal(true).optional(),
-    schedule: z.string().optional(),
     metrics: WatcherOverview.shape.inProgress.element.shape.metrics,
   }),
 );
@@ -60,10 +59,7 @@ export const ListedJobs = z.array(
 type ListedJob = z.infer<typeof ListedJobs>[number];
 
 // A listed job's kind, as cedarloom's overview names it.
-const kindOf = ({ schedule, followUp }: ListedJob): string => {
-  if (schedule) return 'scheduled';
-  return followUp ? 'follow-up' : 'worker';
-};
+const kindOf = ({ followUp }: ListedJob): string => (followUp ? 'follow-up' : 'worker');
 
 // A listed job as the overview's row, its numbers as cedarloom's overview gives them; list prints no titles.
 const overviewRow = (job: ListedJob): InProgress => ({
@@ -71,7 +67,6 @@ const overviewRow = (job: ListedJob): InProgress => ({
   repo: job.repo,
   numbers: [job.issue, job.pr].flatMap((n) => (n !== undefined && n > 0 ? [n] : [])),
   titles: [],
-  ...(job.schedule === undefined ? {} : { schedule: job.schedule }),
   sessionProvider: job.sessionProvider,
   started: job.started,
   status: job.status,
