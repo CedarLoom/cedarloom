@@ -5,13 +5,14 @@ name: CI
 # tests its change reaches, on Linux: no CodeQL, live srt, end-to-end or macOS job, and its run never reports `check`. Marking it ready
 # starts the full run, and turning it back into a draft replaces that run, so its macOS jobs free their Macs. The merge queue tests what reaches main in full, so a push to main runs
 # CodeQL, which keeps the default branch's code scanning current, and browser-cache. The app's jobs never run inside the plugin's jobs.
-# A change of a pull request's base branch runs it again, as `check` otherwise keeps the old base's result. GitHub reports that as
-# `edited`, as it does a change of title or text, which runs no job.
+# base-change.yml runs it again when a pull request's base branch changes. It does not listen to `edited`, as a change of title or text
+# would start a run that skips every job, which leaves a green pull request blocked until the next push.
 on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, edited]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+  workflow_call:
   merge_group:
   # Monday 05:37: every job but the macOS, Windows CLI and Firefox ones on unchanged code, the app's dependency audit included.
   schedule:
@@ -22,10 +23,10 @@ permissions: {}
 
 # The event is part of the group, so a scheduled run never replaces a push's run waiting on main. A push cancels the run before it.
 # Marking a draft ready waits for the draft's run instead: both are on one commit, and a matrix job cancelled before it starts reports
-# its bare name (`plugin-tests`), which the full run never reports again, so it would stay red beside a green `check`. A change of title
-# or text gets a group of its own: in the shared one it would cancel or replace the run that reports `check`.
+# its bare name (`plugin-tests`), which the full run never reports again, so it would stay red beside a green `check`.
+# base-change.yml names this group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || '' }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}
 
 jobs:
@@ -33,7 +34,7 @@ jobs:
   # test, pack and app jobs skip, and the core checks, the plugin manifests and the Windows jobs still run. Skipped on every
   # other pull request and event, which run everything.
   release-pr:
-    if: github.event_name != 'push' && (github.event.action != 'edited' || github.event.changes.base)
+    if: github.event_name != 'push'
     permissions: { contents: read }
     uses: LandinHaus/workflows/.github/workflows/release-pr.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
     with:
@@ -41,7 +42,7 @@ jobs:
       derived: cli/contract/contract.json
 
   gates:
-    if: github.event_name != 'push' && (github.event.action != 'edited' || github.event.changes.base)
+    if: github.event_name != 'push'
     permissions: { contents: read, pull-requests: read }
     uses: LandinHaus/workflows/.github/workflows/gates.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
     with:
@@ -55,7 +56,7 @@ jobs:
   # CodeQL runs on every ready pull request, release pull requests included; a draft cannot merge, and marking it ready scans it.
   codeql:
     # The ruleset's code scanning rule does not gate a merge group, and the push to main scans the merged tree.
-    if: ${{ github.event_name != 'merge_group' && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) }}
+    if: ${{ github.event_name != 'merge_group' && !github.event.pull_request.draft }}
     permissions: { security-events: write, contents: read, actions: read }
     uses: LandinHaus/workflows/.github/workflows/codeql.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
     with:
@@ -69,7 +70,7 @@ jobs:
   # Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand. The whole history: the contract
   # reads the last release tag.
   static:
-    if: github.event_name != 'push' && (github.event.action != 'edited' || github.event.changes.base)
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -154,7 +155,7 @@ jobs:
   # A ready pull request that changes a view of the app shows a picture in its text or says why not (pr-pictures.mjs). It reads the text
   # from the API, so "Re-run failed jobs" after an edit checks the new one. pr-pictures.yml writes the pictures the change commits.
   pictures:
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) }}
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -175,7 +176,7 @@ jobs:
   # reaches them (`plugin` of changes.mjs).
   plugin-tests:
     needs: [release-pr, changes]
-    if: ${{ !cancelled() && github.event_name != 'push' && (github.event.action != 'edited' || github.event.changes.base) && needs.release-pr.outputs.light != 'true' && (!github.event.pull_request.draft || needs.changes.outputs.plugin == 'true') }}
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.release-pr.outputs.light != 'true' && (!github.event.pull_request.draft || needs.changes.outputs.plugin == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -229,7 +230,7 @@ jobs:
   # The CLI's programs on Windows, on the release pull request only (its branch starts with release-please--; handbook decision 0018): a .cmd program such as npm.cmd found on PATH and run, and one past its time limit ended with
   # the program it started (cli/test/windows-programs.test.mts).
   cli-windows:
-    if: startsWith(github.head_ref, 'release-please--') && (github.event.action != 'edited' || github.event.changes.base)
+    if: startsWith(github.head_ref, 'release-please--')
     runs-on: windows-latest
     timeout-minutes: 8
     permissions:
@@ -324,7 +325,7 @@ jobs:
   # history). The merge queue runs cli and srt whatever the change and never macos, and the weekly run every job but macos on unchanged
   # code.
   changes:
-    if: github.event_name != 'push' && (github.event.action != 'edited' || github.event.changes.base)
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -623,13 +624,13 @@ jobs:
   # where no spec is reached by the change; app-e2e-report, on a pull request and where no e2e shard ran; app-e2e-firefox and app-platforms, on a pull request other than the release pull request,
   # and app-e2e-firefox in the weekly run; cli-windows, off the release pull request, and plugin-tests-macos there too, in
   # the merge queue and where `changes` found no change that reaches it; release-pr, on every other pull request and event; pictures, off a pull request.
-  # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A change of title or text skips it
-  # likewise. A skipped job never reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
+  # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A skipped job never
+  # reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
   # skipped job under its unevaluated name or its key, so the key is not `check`, and the name is `check` for a run that judges alone.
-  # Its draft and edit branches guard the day GitHub evaluates the name of a skipped job.
+  # Its draft branch guards the day GitHub evaluates the name of a skipped job.
   required:
-    name: ${{ github.event.action == 'edited' && !github.event.changes.base && 'title or text edit (runs nothing)' || github.event.pull_request.draft && 'draft (mark ready to start the full run)' || 'check' }}
-    if: ${{ always() && github.event_name != 'push' && !github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base) }}
+    name: ${{ github.event.pull_request.draft && 'draft (mark ready to start the full run)' || 'check' }}
+    if: ${{ always() && github.event_name != 'push' && !github.event.pull_request.draft }}
     needs: [release-pr, gates, static, pictures, plugin-tests, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5

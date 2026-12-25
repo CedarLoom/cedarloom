@@ -18,10 +18,8 @@ test('macos-rerun: only a run that failed for lack of a Mac alone runs again', (
 
 test('macos-rerun: a draft, a closed pull request, an older commit and a run with a newer one take no Mac', () => {
   const run = { id: 7, attempt: 1, sha: 'a' }, newest = { id: 7, run_attempt: 1, conclusion: 'failure' };
-  const textEdit = { id: 9, run_attempt: 1, conclusion: 'skipped' };
   const pull = (draft, sha) => ({ draft, head: { sha } });
   assert.equal(stillDecides(run, [pull(false, 'a')], [newest]), true);
-  assert.equal(stillDecides(run, [pull(false, 'a')], [textEdit, newest]), true);
   assert.equal(stillDecides(run, [pull(true, 'a')], [newest]), false);
   assert.equal(stillDecides(run, [pull(false, 'b')], [newest]), false);
   assert.equal(stillDecides(run, [], [newest]), false);

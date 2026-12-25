@@ -11,8 +11,8 @@ export function lacksMac(jobs) {
 
 /** Whether the run still decides an open pull request that is ready: its commit is the head, and no newer run or attempt started. */
 export function stillDecides({ id, attempt, sha }, pulls, runs) {
-  // runs: the branch's, newest first. One that is skipped as a whole, as a change of title or text starts it, decides nothing.
-  const newest = runs.find((r) => r.conclusion !== 'skipped');
+  // runs: the branch's, newest first.
+  const [newest] = runs;
   return pulls.some((p) => !p.draft && p.head.sha === sha) && newest?.id === id && newest.run_attempt === attempt;
 }
 

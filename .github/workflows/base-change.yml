@@ -1,0 +1,38 @@
+name: Base change
+
+# Runs ci.yml again when the base branch of a pull request changes, as `check` otherwise keeps the old base's result. GitHub reports that
+# as `edited`, as it does a change of title or text, which runs nothing here. ci.yml does not listen to it itself: a run of it that skips
+# its jobs leaves a green pull request blocked until the next push.
+on:
+  pull_request:
+    types: [edited]
+
+permissions: {}
+
+jobs:
+  ci:
+    if: ${{ github.event.changes.base }}
+    # The group of the pull request's runs of ci.yml: a run on the old base ends.
+    concurrency:
+      group: ${{ github.event.changes.base && format('CI-pull_request-{0}', github.head_ref) || github.run_id }}
+      cancel-in-progress: true
+    # What the jobs of ci.yml take, each its own part.
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: read
+      security-events: write
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+
+  # The required check for the new base. A skipped job shows under its key or its unevaluated name, so neither is `check` (ci.yml).
+  required:
+    name: ${{ github.event.changes.base && !github.event.pull_request.draft && 'check' || 'draft, title or text edit' }}
+    needs: ci
+    if: ${{ always() && github.event.changes.base && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULT: ${{ needs.ci.result }}
+        run: test "$RESULT" = success

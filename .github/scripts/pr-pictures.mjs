@@ -80,7 +80,7 @@ if (isMain(import.meta.url)) {
       pull = read();
     }
     if (lacksPicture(files, pull.body ?? '')) {
-      console.log('::error::This pull request changes a view and shows no picture: commit the changed screenshots (app/docs/agents/ui-tests.md), or add a before and an after image or the line "No user-visible change: <why>" to the Summary and then push a commit, an empty one too, as GitHub holds the merge after an edit of the text alone.');
+      console.log('::error::This pull request changes a view and shows no picture: commit the changed screenshots (app/docs/agents/ui-tests.md), or add a before and an after image or the line "No user-visible change: <why>" to the Summary and run the failed jobs again.');
       process.exitCode = 1;
     }
   }
