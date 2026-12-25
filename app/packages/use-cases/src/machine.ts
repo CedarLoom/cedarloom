@@ -87,7 +87,7 @@ export const lastTriage = async (exec: Exec, { repo }: TriageQuery): Promise<Ope
 
 /** Whether `cedarloom config show --json` gives needsHuman never. */
 export const needsHumanNever = (exec: Exec): Promise<Opened<NeedsHumanNever>> =>
-  whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigNever);
+  whole(exec, 'cedarloom', ['config', 'show', '--json', '--local'], ConfigNever);
 
 /** Compares the version of the installed `cedarloom` with this app's. */
 export const cliCompatibility = async (exec: Exec, app: string): Promise<CliCompat> => {

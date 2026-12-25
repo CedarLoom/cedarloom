@@ -74,14 +74,14 @@ const logThrown = <T>(reads: Reads<T>, log: (error: unknown) => void): void => {
   reads.thrown = undefined;
 };
 
-// The answer the app before this start stored becomes the last one, looked for once and unless a read answered already.
+// The answer the app before this start stored becomes the last one, looked for once and unless a read answered already. No
+// read ended in this app, so a newer one is due at once: an update may have changed what the answer says.
 const load = <T>(reads: Reads<T>, now: () => number, stored: StoredAnswer<T>): void => {
   if (reads.loaded) return;
   reads.loaded = true;
   const before = reads.last === undefined ? stored.load() : null;
   if (before === null) return;
   reads.last = { value: before.value, at: now() - before.age };
-  reads.ended = reads.last.at;
 };
 
 // Whether there is an answer, one stored before this start included.

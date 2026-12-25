@@ -29,8 +29,6 @@ interface Place {
   folder: string;
   env: Readonly<Record<string, string | undefined>>;
   home: string;
-  /** The app's version: the format of an answer may change with it. */
-  version: string;
   /** The wall clock, as an answer's age counts across restarts. */
   clock: { now: () => Date };
   /** Takes the error of a file that could not be read, written or removed; the app goes on without it. */
@@ -41,7 +39,7 @@ interface Place {
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_FILES = 50;
 
-const Entry = z.strictObject({ version: z.string(), config: z.string(), at: z.number(), value: z.unknown() });
+const Entry = z.strictObject({ config: z.string(), at: z.number(), value: z.unknown() });
 type Entry = z.infer<typeof Entry>;
 
 const hash = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32);
@@ -83,10 +81,10 @@ const prune = (folder: string, written: string): void => {
 
 /**
  * The answers the app keeps in files only their user can read, on Windows with the access rights of the state folder. An
- * answer of another app version, of another user config or of a shape its schema refuses is not shown. Text with the
- * shape of a secret is stored redacted.
+ * answer of another user config or of a shape its schema refuses is not shown; one of the app before an update is, as the
+ * first reads after it are the slowest. Text with the shape of a secret is stored redacted.
  */
-export const answerStore = ({ folder, env, home, version, clock, fail }: Place): AnswerStore => {
+export const answerStore = ({ folder, env, home, clock, fail }: Place): AnswerStore => {
   // Runs `act`; an error goes to `fail` and gives `otherwise`.
   const tried = <T>(act: () => T, otherwise: T): T => {
     try {
@@ -105,7 +103,7 @@ export const answerStore = ({ folder, env, home, version, clock, fail }: Place):
       load: () =>
         tried(() => {
           const entry = entryOf(file);
-          if (entry === undefined || entry.version !== version || entry.config !== configNow()) return null;
+          if (entry === undefined || entry.config !== configNow()) return null;
           const age = clock.now().getTime() - entry.at;
           const value = schema.safeParse(entry.value);
           // A clock set back since makes the age unknown.
@@ -118,7 +116,7 @@ export const answerStore = ({ folder, env, home, version, clock, fail }: Place):
           const shown: unknown = JSON.parse(
             JSON.stringify(value, (_key, part: unknown) => (typeof part === 'string' ? redact(part) : part)),
           );
-          const text = JSON.stringify({ version, config, at: clock.now().getTime(), value: shown } satisfies Entry);
+          const text = JSON.stringify({ config, at: clock.now().getTime(), value: shown } satisfies Entry);
           // An older answer must not come back in place of one that is too large to store.
           if (Buffer.byteLength(text) > MAX_BYTES) drop();
           else

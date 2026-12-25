@@ -9,7 +9,7 @@ const fixture = (name) => new URL(`../../../use-cases/src/fixtures/${name}`, imp
 const recorded = (name) => readFileSync(fixture(name), 'utf8');
 // The app's own version, which the app reads documents of.
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
-// config show --json: the recorded document, naming the fixtures' user and project configs as its files.
+// config show --json --local: the recorded document, naming the fixtures' user and project configs as its files.
 const configShow = () => {
   const shown = JSON.parse(recorded('config-show.json'));
   shown.files.user = fileURLToPath(fixture('config-user/cedarloom.json'));
@@ -20,7 +20,7 @@ const args = process.argv.slice(2);
 const answers = {
   'capabilities --json': () => JSON.stringify({ version, skills: ['assistant', 'away', 'flows', 'setup', 'triggers', 'workflow'] }),
   'config compare': () => recorded('config-compare.json'),
-  'config show --json': configShow,
+  'config show --json --local': configShow,
   'config schema --json': () => recorded('config-schema.json'),
   'todo --json': () => recorded('todo.json'),
   'doctor --json': () => recorded('doctor.json'),
@@ -33,7 +33,7 @@ const answers = {
   'project --json': () => recorded('project-list.json'),
   'list --json': () => recorded('list.json'),
   'queue --json': () => recorded('queue.json'),
-  'tasks --json': () => recorded('tasks.json'),
+  'tasks --json --local': () => recorded('tasks.json'),
   'report --json': () => recorded('report.json'),
   // scores and improvements --json --since <window>: the recorded window, whatever the one asked for.
   'scores --json': () => recorded('scores.json'),
@@ -41,7 +41,7 @@ const answers = {
   'mishaps --json': () => recorded('mishaps.json'),
   // accounts --json --since 24h: the recorded reading alone, with no reading before it.
   'accounts --json': () => JSON.stringify({ ...JSON.parse(recorded('accounts.json')), past: [] }),
-  'status --json': () => recorded('status.json'),
+  'status --json --local': () => recorded('status.json'),
   'resources --json': () => recorded('resources.json'),
   // The recorded reading with the watcher's readings of the 24 hours before it.
   'resources --json --since 24h': () =>
@@ -187,10 +187,10 @@ const kaizenFind = () =>
         ],
       })
     : [{ step: 'read' }, { step: 'group', failures: 4 }, { step: 'done', causes: 2, proposals: 1, notes: [] }].map((step) => `${JSON.stringify(step)}\n`).join('');
-// ext run cswap <command or action> --json: the recorded output of the sample extension; ext set cswap <setting> <value>:
+// ext run cswap <action> --json and ext view cswap <view> --json: the recorded output of the sample extension; ext set cswap <setting> <value>:
 // stored, whatever the value.
 const extRun = () => recorded(`ext-run-${args[3]}.json`);
-const isExtRun = args[0] === 'ext' && args[1] === 'run' && args[2] === 'cswap' && args[4] === '--json';
+const isExtRun = args[0] === 'ext' && (args[1] === 'run' || args[1] === 'view') && args[2] === 'cswap' && args[4] === '--json';
 const isExtSet = args[0] === 'ext' && args[1] === 'set' && args[2] === 'cswap' && args.length === 5;
 // ext add <id> --json and ext add <url> --id <id> --json: added at a fixed commit.
 const isExtAdd =

@@ -112,8 +112,9 @@ const buildAgents = async () => {
   return JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j: Job) => j.flow?.step === 'build').map((j: Job) => [j.issue, j.agent]);
 };
 
-test('watcher start order: with one slot free, the high repository\'s ready issue starts before the low repository\'s cl:p1 issue, order.json holds both starts and ready.json the issue not started', () => {
+test('watcher start order: with one slot free, the high repository\'s ready issue starts before the low repository\'s cl:p1 issue, order.json holds both starts and ready.json the issue not started, without a repository the watcher does not poll', () => {
   rmSync(join(dir, 'queue.json'), { force: true });
+  writeFileSync(join(dir, 'ready.json'), JSON.stringify({ 'o/gone': { repo: 'o/gone', read: '2026-12-01T00:00:00.000Z', issues: [] } }));
   const { lines, started } = run();
   assert.deepEqual(started, [['o/hi', 2]]);
   assert.ok(lines.includes('o/lo#1: not picked: it waits for room under the worker cap, behind o/hi#2'), lines.join('\n'));
@@ -122,6 +123,7 @@ test('watcher start order: with one slot free, the high repository\'s ready issu
     { class: 'ready', source: 'label', repo: 'o/lo', number: 1, issue: 'o/lo#1', title: 'Issue 1', priority: 'low', held: 'not picked: it waits for room under the worker cap' },
   ]);
   const ready = JSON.parse(readFileSync(join(dir, 'ready.json'), 'utf8'));
+  assert.deepEqual(Object.keys(ready).sort(), ['o/hi', 'o/lo']);
   assert.deepEqual([ready['o/hi'].issues, ready['o/lo'].issues], [
     [],
     [{ number: 1, title: 'Issue 1', priority: 'cl:p1', size: 'S', labels: ['cl:p1'], assignees: [], risk: null, goal: 'A thing works.', done: ['It works.'], blockers: [] }],

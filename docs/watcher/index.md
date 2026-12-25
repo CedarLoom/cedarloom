@@ -133,7 +133,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `order.json` (the last poll's [start order](start-order.md#start-order));
   - `limits.json` (each account, or agent where the account is unknown, at its [usage limit](start-order.md#usage-limit) and its reset);
   - `leftover.json` and `leftover.log` (the [leftover runs](scheduled.md#leftover-runs));
-  - `ready.json` (per repository, the ready and queued issues its last [ready read](start-order.md#ready-issues) found, without those a flow run took, with their priority label, Size line, labels, risk class, Goal line, Done when items and open blockers);
+  - `ready.json` (per repository it polls, the ready and queued issues its last [ready read](start-order.md#ready-issues) found, without those a flow run took, with their priority label, Size line, labels, risk class, Goal line, Done when items and open blockers);
   - `ready-comments.json` (per repository, a hash of the body each issue that failed the [ready check](start-order.md#ready-issues) got its comment on);
   - `tasks.jsonl` (the events of each task, from its queue or claim to its pull request's merge or close: [Task records](../monitor.md#task-records));
   - `origins.json` (per task, the title, author, author group, risk, priority and size its issue or pull request names: [Task origins](../monitor.md#task-origins));
