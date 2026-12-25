@@ -251,7 +251,7 @@ export const settingsRead = async (exec: Exec, config: ConfigRead, kept: KeptSch
 /**
  * Sets a setting in a scope, or removes it with null, through `cedarloom config set` with the value as JSON; the
  * settings after it, both under the schema in `kept`, which it reads only where there is none. It refuses a value longer than a
- * setting takes and, by the settings before it, what settingRefusal names.
+ * setting takes and, by the settings before it, what settingRefusal names and any limit of a host.json the watcher refuses.
  */
 export const settingSet = async (
   exec: Exec,
@@ -268,6 +268,10 @@ export const settingSet = async (
   if (!before.ok) return before;
   const refusal = settingRefusal(before.value, { path, scope, value });
   if (refusal !== null) return { ok: false, refusal };
+  // config set would take a change that mends a refused host.json, which starts workers again.
+  const { error } = before.value.host;
+  if (scope === 'host' && error !== null)
+    return { ok: false, refusal: { code: 'config.refused', params: { key: path.join('.'), reason: error } } };
   const set = await configSet(exec, scope, path.join('.'), JSON.stringify(value));
   return set.ok ? settingsUnder(schema.value, exec, config) : set;
 };

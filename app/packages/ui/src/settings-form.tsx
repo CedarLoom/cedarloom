@@ -34,7 +34,7 @@ import { riskDraftOf, riskValue } from './setting-risk.ts';
 import { onTriggersPage } from './setting-rows.ts';
 import type { Ending } from './setting-simple-control.tsx';
 import { tokenDraftOf, tokenDraftValue, tokenOf } from './token-source.ts';
-import { SavedLine, useLastChange, useLastKey } from './undo.tsx';
+import { SavedLine, useIsLast, useLastChange } from './undo.tsx';
 
 // The state of a setting that is off or a value, null for any other.
 const offOrDraft = (field: SettingField): OffOrDraft | null => {
@@ -264,7 +264,7 @@ const undoOf = (held: JsonValue | undefined, last: (SettingChange & { before: Js
 // Sends a change through `save`, and keeps the last one made with what the scope held before it, and whether it is the
 // page's last one.
 const useSentChange = (
-  { path, value: held, hidden }: Pick<SettingField, 'path' | 'value' | 'hidden'>,
+  { path, scope, value: held, hidden }: Pick<SettingField, 'path' | 'scope' | 'value' | 'hidden'>,
   save: (value: JsonValue) => Promise<string | null>,
 ) => {
   const { isLast, mark } = useLastChange();
@@ -273,7 +273,7 @@ const useSentChange = (
   const saving = useRequest(async (change: SettingChange) => {
     const failed = await save(change.value);
     if (failed !== null) throw new Refused(failed);
-    mark(path.join('.'));
+    mark({ path, scope });
     const before = hidden ? undefined : (held ?? null);
     setLast((now) => ({ ...change, before, count: (now?.count ?? 0) + 1 }));
     return change;
@@ -288,14 +288,14 @@ const useSentChange = (
  * for a secret, whose value the page never gets, and once the value changed since, which `moved` then words. `cancelled`: a question was, so the button it came from takes the focus back.
  */
 export const useSettingChange = (
-  { path, effects, value: held, hidden }: Pick<SettingField, 'path' | 'effects' | 'value' | 'hidden'>,
+  { path, scope, effects, value: held, hidden }: Pick<SettingField, 'path' | 'scope' | 'effects' | 'value' | 'hidden'>,
   save: (value: JsonValue) => Promise<string | null>,
   made: (value: JsonValue) => void,
 ) => {
   // The change that affects security or merging and is asked about before it is sent.
   const [asked, setAsked] = useState<SettingChange | null>(null);
   const [cancelled, setCancelled] = useState<SettingChange | null>(null);
-  const { isLast, last, saving } = useSentChange({ path, value: held, hidden }, save);
+  const { isLast, last, saving } = useSentChange({ path, scope, value: held, hidden }, save);
   const send = async (change: SettingChange): Promise<void> => {
     setAsked(null);
     if (await saving.send(change)) made(change.value);
@@ -701,14 +701,12 @@ interface SettingsFormProps {
 export const SettingsForm = ({ client, read, field, blocks = {} }: SettingsFormProps): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
   const [setOnly, setSetOnly] = useState(false);
-  const lastKey = useLastKey();
+  const isLast = useIsLast();
   const visible = (scope: SettingScope): SettingField[] => {
     const all = settingFields(read, scope);
     const shown = new Set(filterSettingFields(all, { query, setOnly }));
     // The setting changed last stays with its Undo, also once it is no longer set.
-    return filterSettingFields(all, { query, setOnly: false }).filter(
-      (one) => shown.has(one) || one.path.join('.') === lastKey,
-    );
+    return filterSettingFields(all, { query, setOnly: false }).filter((one) => shown.has(one) || isLast(one));
   };
   const sections = settingSections(visible('user'));
   const host = visible('host');

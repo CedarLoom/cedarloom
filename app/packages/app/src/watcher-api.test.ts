@@ -2232,19 +2232,39 @@ describe('config routes', () => {
 });
 
 describe('the limits of this computer', () => {
+  // What config show prints with `host` over its part of host.json.
+  const shownHost = (host: object): string => {
+    const shown = JSON.parse(shownFiles({}));
+    return JSON.stringify({ ...shown, host: { ...shown.host, ...host } });
+  };
+
   it('reads what host.json sets, and writes a limit of this computer in the scope host, without a clone', async () => {
     const line = 'cedarloom config set --scope host cpu.holdPct 90';
-    const { send, ran } = await served({ ...settingsAnswers(), [line]: 'written\n' }, configs);
+    const after = shownHost({ settings: { 'cpu.holdPct': { value: 90, layer: 'host' } } });
+    const answers = { [SCHEMA]: SETTINGS_SCHEMA, [SHOW]: [shownHost({}), shownHost({}), after, after] };
+    const { send, ran } = await served({ ...answers, [line]: 'written\n' }, configs);
+    expect((await send('GET', '/api/settings'))[1].host).toEqual({
+      file: '/state/host.json',
+      values: { maxWorkers: 4, cpu: { hardPct: 95 } },
+      error: null,
+    });
     const [status, body] = await send('POST', '/api/settings', { path: ['cpu', 'holdPct'], scope: 'host', value: 90 });
-    expect([status, body.host]).toEqual([
-      200,
-      { file: '/state/host.json', values: { maxWorkers: 4, cpu: { hardPct: 95 } }, error: null },
-    ]);
-    expect(commands(ran)).toEqual(['config schema', 'config show', 'config set', 'config show']);
+    expect([status, body.host.values]).toEqual([200, { cpu: { holdPct: 90 } }]);
+    expect(commands(ran)).toEqual(['config schema', 'config show', 'config show', 'config set', 'config show']);
     expect(await send('POST', '/api/settings', { path: ['merge'], scope: 'host', value: true })).toEqual([
       409,
       { code: 'setting.unknown', params: { key: 'merge' } },
     ]);
+  });
+
+  it('writes nothing over a host.json the watcher refuses, not even what would mend it', async () => {
+    const reason = 'host.json cpu.hardPct must be at least cpu.holdPct';
+    const { send, ran } = await served({ [SCHEMA]: SETTINGS_SCHEMA, [SHOW]: shownHost({ error: reason }) }, configs);
+    expect(await send('POST', '/api/settings', { path: ['cpu', 'holdPct'], scope: 'host', value: null })).toEqual([
+      409,
+      { code: 'config.refused', params: { key: 'cpu.holdPct', reason } },
+    ]);
+    expect(commands(ran)).toEqual(['config schema', 'config show']);
   });
 });
 

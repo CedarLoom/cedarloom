@@ -224,6 +224,8 @@ const heldEntries = (node: SchemaNode, value: JsonValue | undefined) => {
 /** A setting of a scope as the Settings view shows it. */
 export interface SettingField {
   path: string[];
+  /** The scope it was read in; none for a setting of an extension. */
+  scope?: SettingScope | undefined;
   node: SchemaNode;
   /** The scope's value; undefined when it sets none or the setting is a secret. */
   value: JsonValue | undefined;
@@ -273,6 +275,7 @@ export const settingFields = (read: SettingsRead, scope: SettingScope): SettingF
       const key = path.join('.');
       fields.push({
         path,
+        scope,
         node: node.items === undefined ? node : { ...node, items: resolved(schema, node.items) },
         value,
         hidden: hidden.includes(key),
