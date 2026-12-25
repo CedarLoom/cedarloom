@@ -1,4 +1,4 @@
-import { AUTONOMY, RISKS } from '@cedarloom/shared/ranks';
+import { ANSWERS, AUTONOMY, RISKS } from '@cedarloom/shared/ranks';
 import { z } from 'zod';
 
 /** The risk class of a default CedarLoom took in place of asking the owner, the least first. */
@@ -30,6 +30,36 @@ export type ChoiceMade = z.infer<typeof ChoiceMade>;
 
 /** `cedarloom choices --json`: the defaults taken in the window asked for, newest first. */
 export const ChoicesDocument = z.array(ChoiceMade);
+
+/**
+ * A recorded decision another level would have answered otherwise: the action and the risk its row was read at, the
+ * `answer` recorded and the one it `would` have got, and the link of its pull request (`pull`) or issue, null where none is known.
+ */
+const ChoiceChanged = z.object({
+  at: z.iso.datetime(),
+  task: z.string(),
+  pull: z.int().positive().nullable(),
+  url: z.url({ protocol: /^https?$/ }).nullable(),
+  reason: z.string(),
+  action: z.string(),
+  risk: ChoiceRisk,
+  answer: z.enum(ANSWERS),
+  would: z.enum(ANSWERS),
+});
+
+/**
+ * `cedarloom choices --as <level> --json`: the decisions since `since` that would have gone differently, newest first, how
+ * many would not, and how many could not be replayed. `as` can be a level of the user's own; `repo` is the one repository
+ * the level was set for, null for the top level.
+ */
+export const ChoicesReplayed = z.object({
+  as: z.string(),
+  repo: z.string().nullable(),
+  since: z.iso.datetime(),
+  changed: z.array(ChoiceChanged),
+  same: z.int().nonnegative(),
+  notReplayable: z.int().nonnegative(),
+});
 
 /** A read of the defaults taken: how far back it goes, as `cedarloom choices --since` takes it. */
 export const ChoiceQuery = z.strictObject({ since: z.enum(['24h', '7d', '30d']) });
