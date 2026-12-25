@@ -20,11 +20,8 @@ import { refuse, type Refused } from './texts.mts';
 import { shellCategory } from './unread.mts';
 
 // The refusal for a tool command with the values it gives its own variables written out (known-values.mts): what any of its texts is refused for.
-export async function refusal(command: string, ...[allow, consent, ready, read, comment, env = process.env, cwd]: Tail<typeof textRefusal>) {
+export async function refusal(command: string, ...[allow, consent, ready, read, comment, env = process.env, cwd, until, olds]: Tail<typeof textRefusal>) {
   const found = [];
-  // Agents give a hook 30 seconds or more, and one lookup may take 10.
-  const until = Date.now() + 15_000;
-  const olds = new Map<string, Old>();
   const texts = known(command, env, cwd ?? '.');
   const all = () => texts.flatMap((text) => readCalls(text).calls.map(plain));
   for (const text of texts) {
@@ -63,11 +60,11 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   await loadForges(marked);
   const writes = WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, ''));
   const plan = unreadPlan(command, marked, reads, writes);
-  if (plan && held('cedarloom-plan-unread')) return stop('cedarloom-plan-unread', plan.join(' '));
+  if (plan && held('cedarloom-plan-unread')) return stop('cedarloom-plan-unread', plan);
   const keys = disk();
   // Before the owner's files, which hold the extension store too.
   const ran = held('cedarloom-ext-run') ? ranExtension(command, raw, calls, cwd, env, keys) : null;
-  if (ran) return stop('cedarloom-ext-run', ran.words.join(' '), ran.said);
+  if (ran) return stop('cedarloom-ext-run', ran.words, ran.said);
   const owned = namesOwnerFile(command, calls, redirects, cwd, env, keys);
   if (owned && (writes || (calls.some((words) => !reads(words)) && !onlyReads(command, raw)))) return stop(owned, command);
   const switched = switchedByShell(command, calls, written, cwd, env, keys);
@@ -96,15 +93,15 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
       passed = !decided.refused;
     }
     // A label refused because no owner's label was read names the unread config, not an owner's label.
-    if (found && !passed) return stop(found, words.join(' '), !ownersRead() && setsLabel(found) ? LABEL_UNREAD : undefined);
+    if (found && !passed) return stop(found, words, !ownersRead() && setsLabel(found) ? LABEL_UNREAD : undefined);
     // A removal it passed, logged: the one the strict reading found, or one a passed release or run stood before.
     if (allowed && (isRemoval(strict) || isRemoval(rejudge(false)))) removals.add(logged(words));
   }
   const unmarked = held('comment-unmarked') ? comment(command, calls) : undefined;
-  if (unmarked) return stop('comment-unmarked', unmarked.join(' '));
+  if (unmarked) return stop('comment-unmarked', unmarked);
   // A call no judge refused but the shell builds unread, after the judges' refusals, which name more.
   const unread = held('shell-unread') ? calls.find((_, n) => shellCategory(marked[n]!) !== null) : undefined;
-  if (unread) return stop('shell-unread', unread.join(' '));
+  if (unread) return stop('shell-unread', unread);
   // Last, as it asks GitHub for each item's old text.
   const edited = new Map<string, Edited>();
   const shell = { command, calls, reads, cwd, olds, until };
@@ -112,7 +109,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
     const read = readEdits(sent, shell);
     if (read) for (const e of read) edited.set(JSON.stringify(e), e);
     else if (allow('removals')) removals.add(logged(words));
-    else if (held('github-body')) return stop('github-body', words.join(' '));
+    else if (held('github-body')) return stop('github-body', words);
   }
   // A risk label the command adds counts beside the ready label, in whatever order the two stand; one on an issue the guard cannot tell counts for each.
   let added: Added = new Map();
@@ -125,7 +122,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   }
   for (const [text, { rule, words }] of added?.size === 0 ? [] : readied) {
     const decided = ready(words, added);
-    if (decided.refused) return stop(rule, words.join(' '));
+    if (decided.refused) return stop(rule, words);
     readied.set(text, { rule, words, decided });
   }
   return { refused: null, removals: [...removals], readied: [...readied.values()].flatMap(({ decided }) => (decided.refused ? [] : decided.passes)), edited: [...edited.values()] };

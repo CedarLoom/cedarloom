@@ -1,6 +1,6 @@
 // What the guard writes to CedarLoom's logs of a command: its calls without their secrets, the action log's entries and the target of a removal.
 import { everyHeld, program, shown } from '@cedarloom/config/guard-names';
-import type { RuleId } from '@cedarloom/config/guard-rules';
+import type { RuleHolds, RuleId } from '@cedarloom/config/guard-rules';
 import { type ActionEntry, actionOf } from './action-log.mts';
 import { JUDGES } from './judges.mts';
 
@@ -9,17 +9,24 @@ import { JUDGES } from './judges.mts';
 const SECRET_OPTION = /^(?:-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer))$/;
 export const logged = (words: string[]) => shown(words.map((w, i) => (SECRET_OPTION.test(words[i - 1] ?? '') ? '[redacted]' : w.replace(/^(-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer)=).+/s, '$1[redacted]'))).join(' '));
 
-// The action log's entries of a command's calls (packages/guard/src/action-log.mts), once each: every shell reading gives the calls again. refused: the rule that
-// refused the command.
-export function actions(calls: string[][], command: string, refused?: RuleId): ActionEntry[] {
+/** A rule a command met, with what holds of it. words: the call that met it, where the guard can tell. */
+export type Met = Pick<RuleHolds, 'answer' | 'layer'> & { rule: RuleId; words?: string[] | undefined };
+// The action log's entries of a command's calls (packages/guard/src/action-log.mts), once each: every shell reading gives the calls again. refused: whether the
+// guard refused the command. met: the rule that refused it, or each that asks or lets it pass. A rule that refuses or asks stands at every call, as it holds the
+// whole command; one that lets a call pass stands at that call, or at the first.
+export function actions(calls: string[][], command: string, refused: boolean, met: Met[]): ActionEntry[] {
+  const named = new Map(met.map((m) => [logged(m.words ?? calls[0] ?? []), m]));
+  const whole = refused ? met[0] : met.find(({ answer }) => answer === 'ask');
   const seen = new Set<string>();
   const entries: ActionEntry[] = [];
   for (const words of calls) {
     const text = logged(words);
     if (seen.has(text)) continue;
     seen.add(text);
-    const found = actionOf(words, everyHeld(() => JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, false) ?? null));
-    if (found) entries.push({ ...found, refused: refused !== undefined, ...(refused ? { rule: refused } : {}), command: text });
+    const own = refused ? undefined : named.get(text);
+    const found = actionOf(words, everyHeld(() => JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, false) ?? null) ?? own?.rule);
+    const by = own ?? whole;
+    if (found) entries.push({ ...found, refused, ...(by ? { rule: by.rule, answer: by.answer, layer: by.layer } : {}), command: text });
   }
   return entries;
 }

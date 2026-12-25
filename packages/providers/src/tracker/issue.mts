@@ -22,7 +22,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, runner } from '../registry.mts';
 import { ownerLabels, quickCategory } from '@cedarloom/config/guard-calls';
 import { held, holding, passingFor } from '@cedarloom/config/guard-names';
-import { passedBy, type RuleId } from '@cedarloom/config/guard-rules';
+import { passedBy, ruleHolds, type RuleId } from '@cedarloom/config/guard-rules';
 import type { IssueProvider } from '@cedarloom/contracts/tracker';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { fold } from '@cedarloom/shared/fold';
@@ -143,8 +143,9 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
 
 function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
   const settings = hookSettings(cwd, env);
-  // The guard rules the config switches off are off here too, but on a machine with the lock of an administrator, as in the locked guard.
-  if (!existsSync(LOCK_FOLDER)) holding((id) => settings.rules[id]?.enabled !== false);
+  // The guard rules the config switches off or lets pass do not hold here either, but on a machine with the lock of an administrator, as in the
+  // locked guard. One that asks refuses, as nobody is asked here.
+  if (!existsSync(LOCK_FOLDER)) holding((id) => ['refuse', 'ask'].includes(ruleHolds(settings.rules, id).answer));
   const edited: GuardPolicy['edited'] = (repo, number, change) => logBodyEdit(repo, String(number), change, env);
   if (settings.error) return { guard: true, passes: () => false, owners: null, edited };
   return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };

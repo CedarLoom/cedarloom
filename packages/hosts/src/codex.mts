@@ -50,6 +50,7 @@ export const codex = {
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': { lacks: 'Codex has no question tool or plan mode to refuse' },
     },
     folder: false,
+    asks: false,
   },
   agents: { file: (agent) => `codex/agents/cedarloom-${agent}.toml`, tools: null },
   install: (ref) => [`codex plugin marketplace add ${REPOSITORY}@${ref}`, `codex plugin add ${PLUGIN_ID}`],

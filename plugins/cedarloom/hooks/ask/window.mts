@@ -9,9 +9,6 @@ function clock(at: number, now: number) {
   return a.toDateString() === new Date(now).toDateString() ? time : `${a.getFullYear()}-${pad(a.getMonth() + 1)}-${pad(a.getDate())} ${time}`;
 }
 
-// Away without a span lasts until off: an end of Infinity, kept as SESSION in the window file.
-export const SESSION = 'session';
-
 const RULE = 'ask nothing: no question tool, no plan mode and no chat-text interviews (rounds of questions in plain text, as a grilling skill asks them). Put the open questions with your recommendations where the task brief sends them, else into one issue per question in the issue tracker the project names, labelled with its decision label (labels.decision, cl:needs-decision by default) so the question queue lists it, else the report; an issue holds What, the options with their effect, Why now, Recommended with its reason and confidence, If nobody answers and the task it holds; take each recommendation that is safe and reversible (an item without one waits), and go on.';
 
 // The line a session reads while away, and the reason the hook gives when it refuses the question tool or plan mode.

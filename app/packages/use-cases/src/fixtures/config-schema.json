@@ -5727,12 +5727,24 @@
                           "default": true,
                           "description": "false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.",
                           "x-on-only": true
+                        },
+                        "action": {
+                          "title": "What the rule does",
+                          "enum": ["refuse", "ask", "allow"],
+                          "default": "refuse",
+                          "description": "What the guard does with a call this rule matches. refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call. allow: the call runs, and the action log names the rule. Only the top level of the user config sets allow. After it, a stricter action counts and a looser one changes nothing. A rule that a row of autonomy.actions decides takes no action here."
+                        },
+                        "reason": {
+                          "title": "Your reason",
+                          "type": "string",
+                          "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,500}$",
+                          "description": "What a refusal by this rule tells the agent as your reason, in place of the reason of the rule. Only the user config sets it."
                         }
                       },
                       "description": "A guard rule by its id, as cedarloom guard list prints it."
                     }
                   },
-                  "description": "The guard rules switched on or off, by id. A locked rule takes no entry."
+                  "description": "What you change of the guard rules, by id. A locked rule takes no entry."
                 }
               },
               "description": "What the guard refuses; features.guard switches the whole guard."
@@ -9352,12 +9364,24 @@
                           "default": true,
                           "description": "false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.",
                           "x-on-only": true
+                        },
+                        "action": {
+                          "title": "What the rule does",
+                          "enum": ["refuse", "ask", "allow"],
+                          "default": "refuse",
+                          "description": "What the guard does with a call this rule matches. refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call. allow: the call runs, and the action log names the rule. Only the top level of the user config sets allow. After it, a stricter action counts and a looser one changes nothing. A rule that a row of autonomy.actions decides takes no action here."
+                        },
+                        "reason": {
+                          "title": "Your reason",
+                          "type": "string",
+                          "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,500}$",
+                          "description": "What a refusal by this rule tells the agent as your reason, in place of the reason of the rule. Only the user config sets it."
                         }
                       },
                       "description": "A guard rule by its id, as cedarloom guard list prints it."
                     }
                   },
-                  "description": "The guard rules switched on or off, by id. A locked rule takes no entry."
+                  "description": "What you change of the guard rules, by id. A locked rule takes no entry."
                 }
               },
               "description": "What the guard refuses; features.guard switches the whole guard."
@@ -14242,12 +14266,24 @@
                   "default": true,
                   "description": "false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.",
                   "x-on-only": true
+                },
+                "action": {
+                  "title": "What the rule does",
+                  "enum": ["refuse", "ask", "allow"],
+                  "default": "refuse",
+                  "description": "What the guard does with a call this rule matches. refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call. allow: the call runs, and the action log names the rule. Only the top level of the user config sets allow. After it, a stricter action counts and a looser one changes nothing. A rule that a row of autonomy.actions decides takes no action here."
+                },
+                "reason": {
+                  "title": "Your reason",
+                  "type": "string",
+                  "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,500}$",
+                  "description": "What a refusal by this rule tells the agent as your reason, in place of the reason of the rule. Only the user config sets it."
                 }
               },
               "description": "A guard rule by its id, as cedarloom guard list prints it."
             }
           },
-          "description": "The guard rules switched on or off, by id. A locked rule takes no entry."
+          "description": "What you change of the guard rules, by id. A locked rule takes no entry."
         }
       },
       "description": "What the guard refuses; features.guard switches the whole guard.",

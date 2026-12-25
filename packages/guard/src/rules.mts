@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { Refused, resolveConfig } from '@cedarloom/config/config';
 import { everyHeld } from '@cedarloom/config/guard-names';
 import type { Pattern } from '@cedarloom/config/guard-patterns';
-import { type RuleExample, type RuleId, type RuleProvider, RULES } from '@cedarloom/config/guard-rules';
+import { type GuardRules, type RuleAction, type RuleExample, ruleHolds, type RuleId, type RuleProvider, RULES } from '@cedarloom/config/guard-rules';
 import { hookConfig } from '@cedarloom/config/hook-config';
 import { removalOkFor } from '@cedarloom/config/hook-settings';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
@@ -24,26 +24,27 @@ import { askNothing } from './lookups.mts';
 import { patternsOf, providerOf, textOf } from './texts.mts';
 
 // A rule as list and test print it. match: what it matches, in words (check) and by each pattern it holds as data, whose fields must
-// all match. action: what the guard does with a match now; row: the row of the actions setting that decides it. logs: what a call it reads
-// and passes leaves in the watcher log. lifts: the rules an allow lifts. layer: the config layer that decides its action. state: off for a rule
-// guard.rules switches off, whose match passes, locked for one no setting may change. examples: calls it refuses and calls it lets pass; when: what must hold for them, or null.
-type RuleRow = { id: RuleId; provider: RuleProvider; description: string; kind: 'pattern' | 'check' | 'both'; match: [{ check: string }, ...Pattern[]]; action: 'refuse' | 'allow'; row: string | null; reason: string; logs: string | null; lifts: RuleId[]; layer: Layer; state: 'on' | 'off' | 'locked'; examples: { refused: RuleExample[]; passes: RuleExample[]; when: string | null } };
+// all match. action: what the guard does with a match now; row: the row of the actions setting that decides it. reason: what a refusal
+// tells the session, the owner's own where they set one. logs: what a call it reads and passes leaves in the watcher log. lifts: the rules an allow
+// lifts. layer: the config layer that decides its action. state: off for a rule guard.rules switches off, whose match passes, changed for one
+// whose action or reason it changes, locked for one no setting may change. examples: calls it refuses and calls it lets pass; when: what must hold for them, or null.
+type RuleRow = { id: RuleId; provider: RuleProvider; description: string; kind: 'pattern' | 'check' | 'both'; match: [{ check: string }, ...Pattern[]]; action: RuleAction; row: string | null; reason: string; logs: string | null; lifts: RuleId[]; layer: Layer; state: 'on' | 'off' | 'changed' | 'locked'; examples: { refused: RuleExample[]; passes: RuleExample[]; when: string | null } };
 /** An example in one line. */
 export const exampleText = (example: RuleExample) => (typeof example === 'string' ? example : `write ${example.text} to ${example.path}`);
 // Whether a row of the actions setting passes a session's call, and the layer that decides that.
 type Layer = Extract<GuardLoaded, { settings: unknown }>['settings']['actionLayers']['ready'];
 type Decided = (row: NonNullable<(typeof RULES)[RuleId]['action']>) => { passes: boolean; layer: Layer };
 const DEFAULT = { passes: false, layer: 'default' } as const;
-type Rules = Extract<GuardLoaded, { settings: unknown }>['settings']['rules'];
 
 // The row of a rule, whose text is loaded (forges.mts load). rules: what guard.rules sets, none under the lock of an administrator.
-function ruleRow(id: RuleId, decided: Decided, rules: Rules): RuleRow {
-  const { kind, action, locked } = RULES[id], set = rules[id], off = set?.enabled === false;
-  const { passes, layer } = off || !action ? { passes: off, layer: set?.layer ?? DEFAULT.layer } : decided(action), { description, reason, match, logs, examples: { refused, passes: passing, when } } = textOf(id);
-  return { id, provider: providerOf(id), description, kind, match: [{ check: match }, ...patternsOf(id)], action: passes ? 'allow' : 'refuse', row: action ?? null, reason, logs: logs ?? null, lifts: [], layer, state: locked ? 'locked' : off ? 'off' : 'on', examples: { refused, passes: passing, when: [action && `actions.${action} asks`, when].filter(Boolean).join(', and ') || null } };
+function ruleRow(id: RuleId, decided: Decided, rules: GuardRules): RuleRow {
+  const { kind, action: row, locked } = RULES[id], holds = ruleHolds(rules, id), off = holds.answer === 'off', by = row && !off ? decided(row) : null;
+  const { description, reason, match, logs, examples: { refused, passes: passing, when } } = textOf(id);
+  const action = holds.answer === 'off' || by?.passes ? 'allow' : holds.answer, state = locked ? 'locked' : off ? 'off' : holds.answer !== 'refuse' || holds.reason !== null ? 'changed' : 'on';
+  return { id, provider: providerOf(id), description, kind, match: [{ check: match }, ...patternsOf(id)], action, row: row ?? null, reason: holds.reason ?? reason, logs: logs ?? null, lifts: [], layer: by?.layer ?? holds.layer, state, examples: { refused, passes: passing, when: [row && `actions.${row} asks`, when].filter(Boolean).join(', and ') || null } };
 }
 /** Every rule, by default as the guard has it without a config. */
-export async function ruleRows(decided: Decided = () => DEFAULT, rules: Rules = {}): Promise<RuleRow[]> {
+export async function ruleRows(decided: Decided = () => DEFAULT, rules: GuardRules = {}): Promise<RuleRow[]> {
   await load(FORGES);
   return (Object.keys(RULES) as RuleId[]).map((id) => ruleRow(id, decided, rules));
 }
@@ -51,7 +52,7 @@ const decidedIn = (loaded: GuardLoaded): Decided => (row) => ('warning' in loade
   passes: row === 'ready' ? loaded.settings.ready({ repo: null, label: null }, 'critical').answer !== 'ask' : loaded.settings.passes(row, null),
   layer: loaded.settings.actionLayers[row],
 });
-const rulesIn = (loaded: GuardLoaded, locked: boolean): Rules => ('warning' in loaded || locked ? {} : loaded.settings.rules);
+const rulesIn = (loaded: GuardLoaded, locked: boolean): GuardRules => ('warning' in loaded || locked ? {} : loaded.settings.rules);
 
 // The outcome of a call. depends: refused, or as otherwise says where what asks names answers so.
 type Outcome = 'passes' | 'logged' | 'refused';
@@ -71,30 +72,33 @@ const bestAnswer = (loaded: GuardLoaded) => (what: string) => {
 // The hooks that answer apart. Copilot CLI's shell keeps its folder between calls, as its adapter tells the guard, and its hook names no folder of
 // the call, so what one of the other agents is refused, it is too.
 const HOOKS = [{ agent: DEFAULT_AGENT, kept: '' }, { agent: 'copilot', kept: 'kept' }];
+// What a question of the guard hangs on, which its answer lifts.
+const WHO_ANSWERS = 'your answer in the permission prompt, which only Claude Code shows, in its default or acceptEdits mode, outside a worker and while you are not away: any other session is refused';
 const WHICH_AGENT = "which agent runs it: the shell of Copilot CLI keeps its folder between calls, and only the hooks of Claude Code and OpenCode name the folder of a call";
 
 // What the hook answers for one tool call, by the hook's own decision: once with every question to GitHub or a remote left unanswered, which refuses
-// what it may lift, and where that refuses, once with the best answer to each.
+// what it may lift, and where that refuses, once with the best answer to each. A question of a rule that asks is one of them.
 async function answer({ tool, input }: Input, loaded: GuardLoaded, locked: boolean): Promise<Answer> {
   const decidedBy = decidedIn(loaded), rules = rulesIn(loaded, locked);
-  const judged = ({ agent, kept }: (typeof HOOKS)[number], strict = locked) => {
+  const judged = ({ agent, kept }: (typeof HOOKS)[number], asked = false, strict = locked) => {
     // The check of a push reads the environment of the process.
     process.env['CEDARLOOM_SHELL_FOLDER'] = kept;
-    return decide(JSON.stringify({ tool_name: tool, cwd: process.cwd(), tool_input: input }), loaded, { argv: ['--agent', agent], locked: strict });
+    return decide(JSON.stringify({ tool_name: tool, cwd: process.cwd(), tool_input: input }), loaded, { argv: ['--agent', agent], locked: strict, asked });
   };
   askNothing();
-  // What refuses the call with every rule on, so a rule that is off is named where it would.
-  const strict = Object.keys(rules).length ? (await judged(HOOKS[0]!, true)).refused : null;
+  // What refuses the call with every rule as it ships, so a rule that is off is named where it would.
+  const strict = Object.keys(rules).length ? (await judged(HOOKS[0]!, false, true)).refused : null;
   const asks = askNothing();
   const worst: Decision[] = [], best: Decision[] = [], matching = new Set<RuleId>(strict ? [strict.rule] : []);
   for (const hook of HOOKS) {
     const decided = await judged(hook);
     worst.push(decided);
-    for (const id of [...matched(decided), ...(decided.refused ? [decided.refused.rule] : [])]) matching.add(id);
+    for (const id of [...matched(decided), ...decided.met.map(({ rule }) => rule)]) matching.add(id);
   }
   const more = askNothing(bestAnswer(loaded));
-  for (const [i, hook] of HOOKS.entries()) best.push(worst[i]!.refused ? await judged(hook) : worst[i]!);
+  for (const [i, hook] of HOOKS.entries()) best.push(worst[i]!.refused ? await judged(hook, true) : worst[i]!);
   const lifted = best.find((d) => !d.refused);
+  for (const { met } of best) for (const { rule } of met) matching.add(rule);
   // Where no answer lifts the refusal, the rule that refuses the call whatever the answers are.
   const decided = lifted ? worst.find((d) => d.refused) ?? lifted : best[0]!;
   const { refused } = decided, otherwise = refused && lifted ? outcomeOf(lifted) : null;
@@ -104,7 +108,7 @@ async function answer({ tool, input }: Input, loaded: GuardLoaded, locked: boole
     otherwise,
     rule: refused?.rule ?? null,
     reason: refused && `${refused.text} [${refused.rule}]`,
-    asks: otherwise ? [...new Set([...asks, ...more, ...([worst, best].some((all) => new Set(all.map((d) => !d.refused)).size > 1) ? [WHICH_AGENT] : [])])] : [],
+    asks: otherwise ? [...new Set([...asks, ...more, ...(lifted?.question ? [WHO_ANSWERS] : []), ...([worst, best].some((all) => new Set(all.map((d) => !d.refused)).size > 1) ? [WHICH_AGENT] : [])])] : [],
     rules: [...matching].map((id) => ruleRow(id, decidedBy, rules)),
   };
 }
@@ -139,7 +143,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
     const rules = await ruleRows(decidedIn(loaded), named && !rulesLocked && !warnings.length ? named.guard.rules : rulesIn(loaded, rulesLocked));
     if (values.json) return say(printableJson({ on, locked, lock, repo: values.repo ?? null, warnings, rules }, 2));
     say(`the guard is ${on ? 'on' : 'off'}; ${lock.map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`).join(', ')}`);
-    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.state === 'off' ? `off (${r.layer} config)` : r.action}${r.state === 'off' ? '' : r.row ? ` (actions.${r.row})` : r.state === 'locked' ? ' (locked)' : ''}`.padEnd(30)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}`);
+    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.state === 'off' ? 'off' : r.action}${r.state === 'locked' ? ' (locked)' : r.row && r.state !== 'off' ? ` (actions.${r.row})` : r.action === 'refuse' ? '' : ` (${r.layer} config)`}`.padEnd(30)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${r.reason === textOf(r.id).reason ? '' : `\n    your reason: ${escaped(r.reason)}`}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}`);
     return;
   }
   const [command] = positionals;

@@ -3,10 +3,11 @@
 import { modeOf } from '@cedarloom/shared/order';
 import { type Answer, type Autonomy, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
+import type { GuardRules } from './guard-rules.mts';
 import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig } from './resolve.mts';
 import { type ActionScope, GUARDED, type Guarded, inScope, levelOf, MATCH_FIELDS, SCOPED, type Scoped, type Thing } from './settings-actions.mts';
-import { featureDefaults, type Features, type GuardRules, type OwnerLabels, ownersOf, settingPath } from './settings-guard.mts';
+import { featureDefaults, type Features, type OwnerLabels, ownersOf, settingPath } from './settings-guard.mts';
 import { type Monitor, monitorDefaults } from './settings-monitor.mts';
 import { type Env, type FileLayer, type Layer, Refused } from './values.mts';
 
@@ -56,8 +57,8 @@ const NOTHING_PASSES: Pick<Resolved, 'passes' | 'scopes' | 'readyAt' | 'actionLa
 // The features, the monitor's switches, mode, dispatchWorkflows, whether each guarded action passes (passes) and the owner's labels a hook
 // in project reads before anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that
 // cannot be resolved at all gives the defaults, no workflow, no passed action and the error. owners is null where the user config is
-// left out or not read, as its names are then unknown: the guard counts every label as the owner's. rules: the guard rules a layer
-// switches; none where a file is left out, as what it switches on is unknown, so every rule holds. actionLayers:
+// left out or not read, as its names are then unknown: the guard counts every label as the owner's. rules: what the layers
+// set of the guard rules; none where a file is left out, as what it tightens is unknown, so every rule refuses. actionLayers:
 // the layer that decides each guarded action and ready. leftOut: what the user reads of each file left out.
 export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; passes: (action: Guarded, thing?: string | null) => boolean; ready: (thing: Thing, risk: Risk) => { answer: Answer; level: Autonomy }; owners: OwnerLabels | null; watches: (repo?: string) => boolean; rules: GuardRules; actionLayers: Record<Guarded | 'ready', Layer>; leftOut: string[]; error?: string } {
   try {

@@ -5,14 +5,15 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/config/guard-names';
-import { type RuleId, RULES } from '@cedarloom/config/guard-rules';
+import { type RuleHolds, type RuleId, RULES } from '@cedarloom/config/guard-rules';
 import { CLIENTS } from './http.mts';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 export type Action = { kind: string; action: string };
-export type ActionEntry = Action & { refused: boolean; rule?: RuleId; command: string };
+// rule: the rule the command met, with what the settings have it do (answer) and the config layer that sets that.
+export type ActionEntry = Action & { refused: boolean; rule?: RuleId; answer?: RuleHolds['answer']; layer?: RuleHolds['layer']; command: string };
 
 // A word that can name a subcommand, and so goes into a kind: no option, path, URL, number or text a session wrote.
 const SUB = /^[a-z][a-z0-9-]*$/;
@@ -185,7 +186,7 @@ export function logActions(entries: ActionEntry[], env: NodeJS.ProcessEnv = proc
   if (!entries.length) return;
   const at = new Date().toISOString();
   try {
-    appendFileSync(join(privateDir(env), `actions-${at.slice(0, 10)}.jsonl`), entries.map((e) => `${JSON.stringify({ at, action: e.action, kind: e.kind, refused: e.refused, ...(e.rule ? { rule: e.rule } : {}), command: redact(SECRET_KINDS.test(e.kind) ? shapeOf(e.command, e.kind) : e.command).slice(0, 500) })}\n`).join(''), { mode: 0o600 });
+    appendFileSync(join(privateDir(env), `actions-${at.slice(0, 10)}.jsonl`), entries.map((e) => `${JSON.stringify({ at, action: e.action, kind: e.kind, refused: e.refused, ...(e.rule ? { rule: e.rule, answer: e.answer, layer: e.layer } : {}), command: redact(SECRET_KINDS.test(e.kind) ? shapeOf(e.command, e.kind) : e.command).slice(0, 500) })}\n`).join(''), { mode: 0o600 });
   } catch {
     // The log only observes: a write that fails drops these lines and changes no decision of the guard.
   }
