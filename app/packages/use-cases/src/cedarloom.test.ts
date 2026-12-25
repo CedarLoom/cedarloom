@@ -22,7 +22,7 @@ import {
   cliUpdate,
   mishapLog,
   logLines,
-  needsHumanNever,
+  autonomyFull,
   resourcesPast,
   runCliFix,
   setupChecks,
@@ -1261,7 +1261,7 @@ it('resources past: the reading now and the watcher readings of the day, oldest 
 });
 
 const CHOICES = 'cedarloom choices --json --since 7d';
-const neverOf = (config: string) => needsHumanNever(fake({ 'cedarloom config show --json': printed(config) }).exec);
+const fullOf = (config: string) => autonomyFull(fake({ 'cedarloom config show --json': printed(config) }).exec);
 const choices = async () => {
   const read = await choicesMade(fake({ [CHOICES]: printed(recorded('choices.json')) }).exec, { since: '7d' });
   if (!read.ok) throw new Error('choices not read');
@@ -1304,13 +1304,13 @@ describe('the choices made for the owner', () => {
     ]);
   });
 
-  it('never banner: on with autonomy full in the config, off without it', async () => {
+  it('full banner: on with autonomy full in the config, off without it', async () => {
     const show = recorded('config-show.json');
-    expect(await neverOf(show.replace(/^\{/, '{"autonomy":{"level":"full"},'))).toEqual({
+    expect(await fullOf(show.replace(/^\{/, '{"autonomy":{"level":"full"},'))).toEqual({
       ok: true,
-      value: { never: true },
+      value: { full: true },
     });
-    expect(await neverOf(show)).toEqual({ ok: true, value: { never: false } });
+    expect(await fullOf(show)).toEqual({ ok: true, value: { full: false } });
   });
 });
 

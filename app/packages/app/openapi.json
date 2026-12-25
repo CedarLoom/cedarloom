@@ -8754,10 +8754,10 @@
         "required": ["last"],
         "additionalProperties": false
       },
-      "NeedsHumanNeverInput": {
+      "AutonomyFullInput": {
         "type": "object",
-        "properties": { "never": { "type": "boolean" } },
-        "required": ["never"],
+        "properties": { "full": { "type": "boolean" } },
+        "required": ["full"],
         "additionalProperties": false
       },
       "ExtensionListInput": {
@@ -19826,10 +19826,10 @@
         "required": ["last"],
         "additionalProperties": false
       },
-      "NeedsHumanNever": {
+      "AutonomyFull": {
         "type": "object",
-        "properties": { "never": { "type": "boolean" } },
-        "required": ["never"],
+        "properties": { "full": { "type": "boolean" } },
+        "required": ["full"],
         "additionalProperties": false
       },
       "ExtensionList": {
@@ -25141,12 +25141,12 @@
         }
       }
     },
-    "/api/needs-human-never": {
+    "/api/autonomy-full": {
       "get": {
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NeedsHumanNever" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AutonomyFull" } } }
           },
           "4XX": {
             "description": "Default Response",

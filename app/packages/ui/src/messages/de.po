@@ -48,11 +48,11 @@ msgid "ui.choices.link"
 msgstr "Kommentar"
 
 #. js-lingui-explicit-id
-msgid "ui.never"
+msgid "ui.full"
 msgstr "Entscheidet selbst"
 
 #. js-lingui-explicit-id
-msgid "ui.never.detail"
+msgid "ui.full.detail"
 msgstr "CedarLoom fragt Sie nichts. Es entscheidet bei jedem Halt selbst, und Sie können die Entscheidungen danach prüfen. Klicken Sie, um zu ändern, wie viel es Sie fragt."
 
 #. js-lingui-explicit-id
