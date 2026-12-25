@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { claude } from '@cedarloom/hosts/claude';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
 import { CLI, codexPlugin, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
@@ -16,7 +18,7 @@ globalThis.fetch = async (url) => {
   const text = files[String(url).replace('https://cedarloom.github.io/directory/data/v1/', '')];
   return new Response(text ?? '', { status: text === undefined ? 404 : 200 });
 };\n`);
-  return { NODE_OPTIONS: `--import=${stub}` };
+  return { NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${stub}` };
 }
 
 test('doctor: its arguments, and the wrong ones refused', async () => {
@@ -171,6 +173,48 @@ test('cli: doctor and status say where no administrator locked the guard, and wh
     assert.ok(lines.includes(check!.text), id);
   }
   assert.match(checks.find((x) => x.id === 'guard-rules')!.text, /^guard: 2 built-in rules .*: shell-unread \(off, user config\), github-admin \(ask, user config\)$/);
+});
+
+// The lock's files have one place, so each run sees a /etc of its own, which only an administrator can mount, and then gives up those rights.
+test('cli: doctor and status on a machine with a lock say whether it holds, and which rules its settings switch off, whatever the user config is', { skip: process.platform !== 'linux' || (!process.env['CI'] && spawnSync('sudo', ['-n', 'unshare', '-m', 'true']).status !== 0) }, async () => {
+  const { home, file, env } = setup('{}');
+  // The plugin as a release builds it, which Claude Code has installed and the lock holds a copy of.
+  const built = join(home, 'built'), plugin = join(built, 'plugins', 'claude-code'), etc = join(home, 'etc'), folder = '/etc/cedarloom';
+  const build = spawnSync(process.execPath, [fileURLToPath(new URL('../../.github/scripts/build.mjs', import.meta.url)), '--out', built], { encoding: 'utf8' });
+  assert.equal(build.status, 0, build.stderr);
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(plugin)));
+  // The build's own module, as the lock's script names the build's files.
+  const { runOf, scriptOf } = await import(pathToFileURL(join(plugin, 'node_modules', '@cedarloom', 'guard', 'src', 'lock.mjs')).href) as typeof import('../../packages/guard/src/lock.mts');
+  const uid = process.getuid!(), gid = process.getgid!();
+  const places = ['XDG_CONFIG_HOME', 'XDG_STATE_HOME'].map((name): [string, string] => [name, env[name]!]);
+  const hook = join(home, claude.lock.file('linux'));
+  for (const path of [join(etc, 'cedarloom'), dirname(hook)]) mkdirSync(path, { recursive: true });
+  writeFileSync(join(etc, 'passwd'), `root:x:0:0:root:/root:/bin/sh\n${uid ? `user:x:${uid}:${gid}:user:${home}:/bin/sh\n` : ''}`);
+  writeFileSync(join(etc, 'cedarloom', 'guard.sh'), scriptOf(folder, `${folder}/node`, places));
+  writeFileSync(hook, claude.lock.text(runOf('claude', folder)));
+  const kept = ['PATH', 'HOME', 'TMPDIR', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_DATA_HOME', 'CODEX_HOME', 'CEDARLOOM_SKILLS_DIR'].map((name) => `${name}=${env[name]}`);
+  const variables = [...kept, `NODE_OPTIONS=--import=${join(home, 'release-v0.0.0.mjs')}`];
+  const script = 'set -e; umask 022; mount -t tmpfs -o mode=755 tmpfs /etc; cp -R "$1/." /etc; cp -R "$2" /etc/cedarloom/plugin; cp "$3" /etc/cedarloom/node; user=$4 group=$5; shift 5; exec setpriv --reuid "$user" --regid "$group" --clear-groups "$@"';
+  const run = (...args: string[]) => spawnSync('sudo', ['-n', 'unshare', '-m', 'sh', '-c', script, 'sh', etc, plugin, process.execPath, String(uid), String(gid), 'env', '-i', ...variables, process.execPath, CLI, ...args], { cwd: home, encoding: 'utf8', maxBuffer: 2 ** 30 });
+  // What doctor says of the lock and the rules, each a line of status too.
+  const said = (settings: string, user: string) => {
+    writeFileSync(join(etc, 'cedarloom', 'guard.json'), settings);
+    writeFileSync(file, user);
+    const doctor = run('doctor', '--json'), status = run('status').stdout.split('\n');
+    assert.ok(doctor.stdout.startsWith('{'), doctor.stderr);
+    const checks = (JSON.parse(doctor.stdout).checks as { id: string; status: string; text: string }[]).filter(({ id }) => /^guard-(?:lock|rules)/.test(id));
+    for (const { text } of checks) assert.ok(status.includes(text), `${text}\n${status.join('\n')}`);
+    return checks.map((check) => [check.id, check.status, check.text]);
+  };
+  const off = '{"features":{"guard":true},"guard":{"rules":{"cedarloom-model":{"enabled":false}}}}', user = '{"guard":{"rules":{"github-merge":{"enabled":false}}}}';
+  const holds = [['guard-lock:claude', 'pass', 'guard in Claude Code: locked'], ['guard-rules', 'advice', 'guard: 1 built-in rule off or set to allow or ask: cedarloom-model (off, /etc/cedarloom/guard.json)']];
+  assert.deepEqual(said(off, user), holds);
+  // Also while the user config is refused.
+  assert.deepEqual(said(off, '{"nokey":1}'), holds);
+  const [fault, ...more] = said('{"guard":{"rules":{"cedarloom-model":{"enabled":false},"guard-files":{"enabled":false}}}}', user);
+  assert.deepEqual([fault?.slice(0, 2), more], [['guard-lock:claude', 'fail'], []]);
+  assert.match(fault![2]!, /^guard in Claude Code: the lock has a fault; \/etc\/cedarloom\/guard\.json: guard\.rules\.guard-files: /);
 });
 
 test('cli: doctor guard: the failure is read in the folder an absolute CEDARLOOM_STATE_DIR names, and a relative one is ignored', () => {

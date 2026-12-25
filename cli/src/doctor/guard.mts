@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type GuardRules, ruleHolds, type RuleId } from '@cedarloom/config/guard-rules';
 import { guardProblem } from '@cedarloom/hosts/agent/guard-probe';
-import { resolveConfig } from '@cedarloom/config/resolve';
+import { lockedRules } from '@cedarloom/config/guard-lock';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { type Check, type CheckModule, line } from '../doctor.mts';
 import { configuredHosts, installOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, scriptIn, stateFolder } from '../plugin.mts';
@@ -42,7 +42,7 @@ export async function settingChecks(probe: boolean): Promise<Check[]> {
   // A plugin of another version may know no guard rules, or others.
   const [out, config] = await Promise.all([
     started(process.execPath, [pluginScript('packages/guard/src/lock.mts'), 'state', ...(probe ? ['--probe'] : [])], { timeout: 60_000, killSignal: 'SIGKILL' }),
-    resolving().catch(() => resolveConfig({ project: null, skipUser: true })),
+    resolving().catch(() => ({ guard: { rules: lockedRules() } })),
   ]);
   const offs = looseLines(config.guard?.rules ?? {});
   let locks: Lock[];
