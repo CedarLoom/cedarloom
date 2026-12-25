@@ -130,7 +130,7 @@ test('a cell of the task grid opens its tries, and a try its checks, changes, fi
   await expect(tries).toHaveCount(2);
   await tries.first().getByRole('link').click();
   await expect(page).toHaveURL(new RegExp(`${RUN}/1$`));
-  await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Export a survey as CSV');
+  await expect(panel.getByRole('heading', { level: 2, name: 'Export a survey as CSV' })).toBeVisible();
   await expect(panel.getByText('The judge says: Does what the task asks', { exact: false })).toBeVisible();
   await expect(panel.getByRole('region', { name: 'Output of the checks' })).toContainText('9 passed');
   await accessibleInBoth(page);

@@ -215,7 +215,7 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
     signedCommits: true, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], upToDate: true, approvals: 5, codeOwners: true, lastPushApproval: true,
     resolvedThreads: true, requiredReviewers: [{ patterns: ['docs/**'], team: 9 }, { patterns: ['*.key'], team: 3 }], commitPattern: [{ operator: 'regex', pattern: '^(feat|fix)', negate: false }],
     branchPattern: [{ operator: 'starts_with', pattern: 'tmp/', negate: true }], pathLimits: { paths: ['secrets/**'], extensions: ['.exe'], maxPathLength: null, maxFileSize: 2097152 }, queue: { kind: 'queue', method: 'squash', groupSize: 5, timeoutMinutes: 60 },
-    noDeletion: true, noForcePush: true, bypassed: ['signing'], other: ['code_scanning'], unread: [], bound: [{ check: 'lint', app: 15368 }],
+    noDeletion: true, noForcePush: true, bypassed: ['signing'], bypassable: ['signedCommits', 'requiredChecks', 'approvals', 'requiredReviewers'], other: ['code_scanning'], unread: [], bound: [{ check: 'lint', app: 15368 }],
   });
 });
 
