@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BenchConfiguration } from './bench.ts';
-import { JsonObject } from './canonical-json.ts';
+import { JsonObject, JsonValue, MEMBER_LIMITS } from './canonical-json.ts';
 import { ChoiceRisk } from './choices.ts';
 import { RepoName } from './watcher-control.ts';
 
@@ -240,7 +240,7 @@ export type BenchShowTry = z.infer<typeof BenchShowTry>;
  * The file `cedarloom bench export` writes, made to be shared. The command builds and checks it by its own schema; the app shows and
  * passes it on whole, so it names no field but the version.
  */
-export const BenchExport = z.looseObject({ schemaVersion: z.int().positive() });
+export const BenchExport = z.object({ schemaVersion: z.int().positive() }).catchall(JsonValue).meta(MEMBER_LIMITS);
 export type BenchExport = z.infer<typeof BenchExport>;
 
 /** Whether an export holds the tasks' titles. */

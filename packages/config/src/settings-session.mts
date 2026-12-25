@@ -6,7 +6,7 @@ import { type GithubApp, PROVIDERS, type Secret } from '@cedarloom/contracts/ses
 import { WORKER_MODES } from '@cedarloom/hosts/claude';
 import { DEFAULT_AGENT } from '@cedarloom/hosts/registry';
 import { sessionOf, type Watch } from '@cedarloom/shared/order';
-import { ABSOLUTE, bool, type Effect, entries, fields, type Layer, type Layers, pattern, ruled, type Schema, shown, type Sources, strings } from './values.mts';
+import { ABSOLUTE, bool, type Effect, entries, fields, type Layer, type Layers, named, pattern, ruled, type Schema, shown, type Sources, strings } from './values.mts';
 
 // The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
 const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity', 'copilot'];
@@ -92,6 +92,8 @@ const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
   codexToken: 'A container-sandboxed Codex worker\'s OpenAI API key, billed at API rates.',
   antigravityToken: 'A container-sandboxed Antigravity worker\'s Gemini API key, billed at API rates (experimental, untested live).',
 };
+const TOKEN_TITLES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab', gitea: 'Gitea', forgejo: 'Forgejo', azure: 'Azure DevOps', linear: 'Linear', jira: 'Jira' };
+const SECRET_TITLES: Record<typeof SECRETS[number], string> = { signingKey: 'Commit signing key', claudeToken: 'Claude worker token', codexToken: 'Codex API key', antigravityToken: 'Antigravity API key' };
 // An object of exactly the given keys, without a comment key.
 const exactly = (properties: Record<string, Schema>, description?: string): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties, ...(description === undefined ? {} : { description }) });
 // A credential's source: a file or a command that prints it.
@@ -101,20 +103,20 @@ const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf
 ], description });
 export const SESSION_FORM: Schema = ruled(refusal('session', undefined)!.replace(/^session: /, ''), { anyOf: [{ enum: [...PROVIDERS] }, pattern(EXTENSION_PROVIDER, 'A session provider of an approved extension, <extension id>/<provider>.')], description: 'Where the watcher runs a worker\'s session.' });
 export const sessionForms = (d: SessionSettings): Record<string, Schema> => ({
-  pluginAgent: { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' },
-  workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
-  workers: fields({
-    tokens: fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, name === 'github'
+  pluginAgent: named('Agent for plugin installs', { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' }),
+  workerPermissionMode: named('Claude worker permissions', { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' }),
+  workers: named('Sandboxed worker credentials', fields({
+    tokens: named('Code and issue tokens', fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, named(`${TOKEN_TITLES[name]} token`, name === 'github'
       ? ruled(GITHUB_TOKEN_RULE, { anyOf: [secretSchema('A sandboxed worker\'s token for the github provider, narrowed to the watched repositories.'), exactly({ app: exactly({ client: pattern(APP_CLIENT, 'The GitHub App client ID.'), key: secretSchema('The GitHub App RSA private key.') }, 'A GitHub App that mints short-lived repository-scoped tokens.') }, 'A GitHub App credential.')], description: 'A sandboxed worker\'s GitHub token source: a secret file/command or a GitHub App { app: { client, key } }.' })
-      : secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`)])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.'),
-    ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
-  }, 'The credentials of a sandboxed worker.'),
-  session: { ...SESSION_FORM, default: d.session },
-  sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude, Codex or experimental Antigravity workers).' },
+      : secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`))])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.')),
+    ...Object.fromEntries(SECRETS.map((key) => [key, named(SECRET_TITLES[key], secretSchema(SECRET_DESCRIPTIONS[key]))])),
+  }, 'The credentials of a sandboxed worker.')),
+  session: named('Where sessions run', { ...SESSION_FORM, default: d.session }),
+  sandbox: named('Worker sandbox', { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude, Codex or experimental Antigravity workers).' }),
   // An empty list would read as no hosts and open the network: only a missing key means open.
-  sandboxDomains: ruled('must be a non-empty list of host names, as api.example.com or *.example.com, with no scheme, port or path; leave it out for the open network', { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' }),
-  sandboxNetwork: ruled('must be the name of an engine network, as none, of letters, digits, ., _ and -', { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' }),
-  terminalCommand: ruled('must be a list of non-empty strings, the program first', { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' }),
-  worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),
-  containerEngine: ruled(`must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`, { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' }),
+  sandboxDomains: named('Hosts sandbox may reach', ruled('must be a non-empty list of host names, as api.example.com or *.example.com, with no scheme, port or path; leave it out for the open network', { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' })),
+  sandboxNetwork: named('Container network', ruled('must be the name of an engine network, as none, of letters, digits, ., _ and -', { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' })),
+  terminalCommand: named('Command opening a terminal', ruled('must be a list of non-empty strings, the program first', { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' })),
+  worktreesBesideClone: named('Worktrees beside the clone', bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone)),
+  containerEngine: named('Container engine to check', ruled(`must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`, { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' })),
 });

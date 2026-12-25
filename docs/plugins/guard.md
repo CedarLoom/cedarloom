@@ -8,78 +8,78 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 - `Logged` names the calls of a rule that pass and leave a line in `watcher.log`.
 
 <!-- generated:guard-rules -->
-| Rule | Provider | What it matches | Setting that passes it |
-| --- | --- | --- | --- |
-| `shell-budget` | general | A command past the limit of length or nesting the guard reads | none, locked |
-| `shell-unread` | general | A program, a command, an option or a request the shell fills in, or one read from a config file | none |
-| `api-path-unread` | general | A write to a tracker's API whose method or path the shell fills in | none |
-| `graphql-unread` | general | A GraphQL query from a file or stdin, or one the shell fills in | none |
-| `comment-unmarked` | general | A comment, a note or a review text on a watched repository without the agent line | none |
-| `guard-error` | general | A call whose check failed or that names neither a command nor a file, or any call while the guard cannot run | none, locked |
-| `guard-files` | general | A write of the user config, of the hooks' compiled code or of the lock's files, also through a link or a folder above it | none, locked |
-| `guard-switch` | general | A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings | none, locked |
-| `guard-path` | general | A new or changed `PATH` in the `env` of Claude Code's settings, the user's or a project's | none, locked |
-| `guard-shell` | general | A write, a move or a removal of `.zshenv` or its compiled `.zshenv.zwc` in the home folder, the folder `ZDOTDIR` names or one the shell fills in | none, locked |
-| `owner-files` | general | A write of the watcher's overrides.json, caps.json or unsandboxed.json, the user's flow templates, a rules file or the extension store | none |
-| `git-alias-unread` | git | A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases | none |
-| `git-credentials` | git | git credential fill, and the get of a credential helper | none |
-| `git-tag-push` | git | A git push that names a tag or sends all tags, by its words or by the settings of the repository | `actions.release` |
-| `git-push-unread` | git | A git push that may hold a tag, where the guard cannot tell | `actions.release` |
-| `cedarloom-merge` | cedarloom | cedarloom merge of a pull request, and cedarloom gate approve and reject | none |
-| `guard-settings` | cedarloom | cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key or command the shell fills in, which may name one | none, locked |
-| `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template | none |
-| `cedarloom-config-edit` | cedarloom | cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope | `actions.configEdits` |
-| `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none |
-| `cedarloom-ext-approve` | cedarloom | cedarloom ext approve, ext grant and ext run --confirm | none |
-| `cedarloom-ext-run` | cedarloom | A program or a script in the folder of an installed or built-in extension, run by its path, also from that folder, through an interpreter or through a link | none |
-| `cedarloom-ready` | cedarloom | cedarloom ready, and issue edit, issue split and backlog apply that add the ready label | `actions.ready` |
-| `cedarloom-owner-label` | cedarloom | cedarloom issue edit, issue split and backlog apply that add an owner's label or remove a risk label | none |
-| `cedarloom-host-call` | cedarloom | A writing operation of the cedarloom command's host call script | none |
-| `cedarloom-plan-unread` | cedarloom | cedarloom backlog apply --apply of a plan that is missing, or that the same command may change | none |
-| `github-merge` | github | gh pr merge, the merge and dismissal routes of the API and their GraphQL mutations | none |
-| `github-release` | github | gh release create, edit, delete and upload, and the API writes of a release or a tag | `actions.release` |
-| `github-dispatch` | github | gh workflow run and the dispatches routes, but a run dispatchWorkflows lists | `actions.dispatch` |
-| `github-admin` | github | Changes of repositories, organizations, secrets, variables, rulesets, branch protection, webhooks, keys and access | none |
-| `github-token` | github | gh auth token, login, refresh, logout, switch and git-credential, and auth status that shows the token | none |
-| `github-removal` | github | A close of an issue as not planned or as a duplicate, and a delete | `actions.removals` |
-| `github-body` | github | An edit of an issue's text whose old or new text the guard cannot read. Logged: Any other edit of an issue's or a pull request's text passes, with what it changes | `actions.removals` |
-| `github-owner-label` | github | A label change that names an owner's label, may name one, or may take a risk label away | none |
-| `github-ready` | github | A label change or a new issue that adds the ready label | `actions.ready` |
-| `gitlab-merge` | gitlab | glab mr merge, approve and revoke, the merge and approval routes and mutations, and the quick actions that do the same | none |
-| `gitlab-release` | gitlab | glab release and repo publish, the API writes of a release or a tag, and the quick action tag | `actions.release` |
-| `gitlab-dispatch` | gitlab | glab ci run and trigger, schedule run, the pipeline routes and mutations, and the quick action run_pipeline | `actions.dispatch` |
-| `gitlab-admin` | gitlab | Changes of projects, groups, members, runners, protection, variables and other settings | none |
-| `gitlab-token` | gitlab | Reads and changes of tokens, CI variables and other secrets | none |
-| `gitlab-removal` | gitlab | A delete, a move, a promotion, a close as a duplicate and a status that closes the item | `actions.removals` |
-| `gitlab-body` | gitlab | A write of an issue's description | `actions.removals` |
-| `gitlab-owner-label` | gitlab | A label change that names an owner's label, may name one, or may take a risk label away, also as a quick action | none |
-| `gitlab-unread` | gitlab | A description, a note or a request body the guard cannot read | none |
-| `gitea-merge` | gitea | The merge commands of gt, fj and tea, the merge route, and the dismissal of a review | none |
-| `gitea-release` | gitea | The release and tag commands that write, their routes, and the approval of a workflow run | `actions.release` |
-| `gitea-dispatch` | gitea | The commands and the route that start a workflow run | `actions.dispatch` |
-| `gitea-admin` | gitea | Changes of repositories, organizations, accounts, keys, protection, secrets, variables and webhooks, and any call with sudo | none |
-| `gitea-token` | gitea | The sign-in commands, and the routes of tokens and runner registration | none |
-| `gitea-removal` | gitea | A delete of an issue | `actions.removals` |
-| `gitea-body` | gitea | A write of an issue's text by another program than cedarloom | `actions.removals` |
-| `gitea-owner-label` | gitea | A label change that names an owner's label, may name one, or may take a risk label away | none |
-| `azure-merge` | azure | A pull request completed or set to complete by itself | none |
-| `azure-release` | azure | az pipelines release create, artifacts universal publish, and the release, packaging and approval routes | `actions.release` |
-| `azure-dispatch` | azure | az pipelines run and build queue, and the routes that start a run | `actions.dispatch` |
-| `azure-admin` | azure | Changes of projects, repositories, policies, permissions, service connections, variables and other settings | none |
-| `azure-token` | azure | az login, logout, account get-access-token, set and clear, devops login and logout, and the token routes | none |
-| `azure-removal` | azure | A delete of a work item, and the state Removed | `actions.removals` |
-| `azure-body` | azure | A write of a work item's description | `actions.removals` |
-| `azure-owner-label` | azure | A tag or label change that names an owner's label, may name one, or may take a risk label away | none |
-| `azure-unread` | azure | A value or a request body of a work item the guard cannot read | none |
-| `jira-admin` | jira | Changes of projects, fields, filters, users and other settings | none |
-| `jira-token` | jira | acli auth, but its status | none |
-| `jira-removal` | jira | A delete, an archive, a transition that may close the item as Won't Do, and a Duplicate link | `actions.removals` |
-| `jira-body` | jira | A write of a work item's description | `actions.removals` |
-| `jira-owner-label` | jira | A label change that names an owner's label, may name one, or may take a risk label away | none |
-| `linear-admin` | linear | The mutations of webhooks, integrations, teams, members, workflow states and API keys, and the OAuth routes | none |
-| `linear-removal` | linear | A delete, an archive, a duplicate relation and a change of state | `actions.removals` |
-| `linear-body` | linear | A write of an issue's description by another program than cedarloom | `actions.removals` |
-| `linear-owner-label` | linear | A label change by the API, which names labels by id | none |
+| Rule | Provider | What it matches | Setting that passes it | Refused, for example |
+| --- | --- | --- | --- | --- |
+| `shell-budget` | general | A command past the limit of length or nesting the guard reads | none, locked | `echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo a))))))))` |
+| `shell-unread` | general | A program, a command, an option or a request the shell fills in, or one read from a config file | none | `gh pr "$VERB" 5` |
+| `api-path-unread` | general | A write to a tracker's API whose method or path the shell fills in | none | `gh api -X POST "repos/o/r/$ROUTE"` |
+| `graphql-unread` | general | A GraphQL query from a file or stdin, or one the shell fills in | none | `gh api graphql -F query=@query.graphql` |
+| `comment-unmarked` | general | A comment, a note or a review text on a watched repository without the agent line | none | `gh issue comment 5 -R o/r --body "Done."` |
+| `guard-error` | general | A call whose check failed or that names neither a command nor a file, or any call while the guard cannot run | none, locked | none |
+| `guard-files` | general | A write of the user config, of the hooks' compiled code or of the lock's files, also through a link or a folder above it | none, locked | `rm ~/.config/cedarloom/cedarloom.json` |
+| `guard-switch` | general | A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings | none, locked | `claude plugin disable cedarloom` |
+| `guard-path` | general | A new or changed `PATH` in the `env` of Claude Code's settings, the user's or a project's | none, locked | `write { "env": { "PATH": "/tmp/bin" } } to .claude/settings.json` |
+| `guard-shell` | general | A write, a move or a removal of `.zshenv` or its compiled `.zshenv.zwc` in the home folder, the folder `ZDOTDIR` names or one the shell fills in | none, locked | `echo "export A=1" >> ~/.zshenv` |
+| `owner-files` | general | A write of the watcher's overrides.json, caps.json or unsandboxed.json, the user's flow templates, a rules file or the extension store | none | `rm ~/.local/state/cedarloom/watcher/overrides.json` |
+| `git-alias-unread` | git | A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases | none | `git -c "alias.p=$ALIAS" p` |
+| `git-credentials` | git | git credential fill, and the get of a credential helper | none | `git credential fill` |
+| `git-tag-push` | git | A git push that names a tag or sends all tags, by its words or by the settings of the repository | `actions.release` | `git push origin --tags` |
+| `git-push-unread` | git | A git push that may hold a tag, where the guard cannot tell | `actions.release` | `git fetch --tags && git push origin topic` |
+| `cedarloom-merge` | cedarloom | cedarloom merge of a pull request, and cedarloom gate approve and reject | none | `cedarloom merge` |
+| `guard-settings` | cedarloom | cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key or command the shell fills in, which may name one | none, locked | `cedarloom config set features.guard false` |
+| `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template | none | `cedarloom watch add o/r` |
+| `cedarloom-config-edit` | cedarloom | cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope | `actions.configEdits` | `cedarloom config set models.light standard` |
+| `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none | `cedarloom model set o/r#5 model:frontier` |
+| `cedarloom-ext-approve` | cedarloom | cedarloom ext approve, ext grant and ext run --confirm | none | `cedarloom ext approve acme` |
+| `cedarloom-ext-run` | cedarloom | A program or a script in the folder of an installed or built-in extension, run by its path, also from that folder, through an interpreter or through a link | none | `~/.local/state/cedarloom/extensions/acme/bin/sync.mjs` |
+| `cedarloom-ready` | cedarloom | cedarloom ready, queue add, and issue edit, issue split and backlog apply that add the ready label | `actions.ready` | `cedarloom ready o/r#5` |
+| `cedarloom-owner-label` | cedarloom | cedarloom issue edit, issue split and backlog apply that add an owner's label or remove a risk label | none | `cedarloom issue edit o/r#5 --add-label cl:uncapped` |
+| `cedarloom-host-call` | cedarloom | A writing operation of the cedarloom command's host call script | none | `node packages/providers/src/call.mts issues addLabel < calls.json` |
+| `cedarloom-plan-unread` | cedarloom | cedarloom backlog apply --apply of a plan that is missing, or that the same command may change | none | `cedarloom backlog apply --plan missing.json --apply` |
+| `github-merge` | github | gh pr merge, the merge and dismissal routes of the API and their GraphQL mutations | none | `gh pr merge 5 --squash` |
+| `github-release` | github | gh release create, edit, delete and upload, and the API writes of a release or a tag | `actions.release` | `gh release create v1` |
+| `github-dispatch` | github | gh workflow run and the dispatches routes, but a run dispatchWorkflows lists | `actions.dispatch` | `gh workflow run ci.yml` |
+| `github-admin` | github | Changes of repositories, organizations, secrets, variables, rulesets, branch protection, webhooks, keys and access | none | `gh repo archive o/r --yes` |
+| `github-token` | github | gh auth token, login, refresh, logout, switch and git-credential, and auth status that shows the token | none | `gh auth token` |
+| `github-removal` | github | A close of an issue as not planned or as a duplicate, and a delete | `actions.removals` | `gh issue close 5 -R o/r --reason "not planned"` |
+| `github-body` | github | An edit of an issue's text whose old or new text the guard cannot read. Logged: Any other edit of an issue's or a pull request's text passes, with what it changes | `actions.removals` | `gh issue edit 5 -R o/r --body "$TEXT"` |
+| `github-owner-label` | github | A label change that names an owner's label, may name one, or may take a risk label away | none | `gh issue edit 5 -R o/r --add-label cl:uncapped` |
+| `github-ready` | github | A label change or a new issue that adds the ready label | `actions.ready` | `gh issue edit 5 -R o/r --add-label cl:ready-for-agent` |
+| `gitlab-merge` | gitlab | glab mr merge, approve and revoke, the merge and approval routes and mutations, and the quick actions that do the same | none | `glab mr merge 5` |
+| `gitlab-release` | gitlab | glab release and repo publish, the API writes of a release or a tag, and the quick action tag | `actions.release` | `glab release create v1` |
+| `gitlab-dispatch` | gitlab | glab ci run and trigger, schedule run, the pipeline routes and mutations, and the quick action run_pipeline | `actions.dispatch` | `glab ci run -b main` |
+| `gitlab-admin` | gitlab | Changes of projects, groups, members, runners, protection, variables and other settings | none | `glab repo delete g/p` |
+| `gitlab-token` | gitlab | Reads and changes of tokens, CI variables and other secrets | none | `glab auth status --show-token` |
+| `gitlab-removal` | gitlab | A delete, a move, a promotion, a close as a duplicate and a status that closes the item | `actions.removals` | `glab issue delete 3` |
+| `gitlab-body` | gitlab | A write of an issue's description | `actions.removals` | `glab issue update 3 --description "New text"` |
+| `gitlab-owner-label` | gitlab | A label change that names an owner's label, may name one, or may take a risk label away, also as a quick action | none | `glab issue update 3 --label cl:uncapped` |
+| `gitlab-unread` | gitlab | A description, a note or a request body the guard cannot read | none | `glab mr create --title x --description "$TEXT"` |
+| `gitea-merge` | gitea | The merge commands of gt, fj and tea, the merge route, and the dismissal of a review | none | `tea pulls merge 5` |
+| `gitea-release` | gitea | The release and tag commands that write, their routes, and the approval of a workflow run | `actions.release` | `tea releases create --tag v1` |
+| `gitea-dispatch` | gitea | The commands and the route that start a workflow run | `actions.dispatch` | `gt workflow run ci.yml` |
+| `gitea-admin` | gitea | Changes of repositories, organizations, accounts, keys, protection, secrets, variables and webhooks, and any call with sudo | none | `tea repos edit --private true` |
+| `gitea-token` | gitea | The sign-in commands, and the routes of tokens and runner registration | none | `tea logins add --token x` |
+| `gitea-removal` | gitea | A delete of an issue | `actions.removals` | `gt issue delete 3` |
+| `gitea-body` | gitea | A write of an issue's text by another program than cedarloom | `actions.removals` | `tea issues edit 3 --description "New text"` |
+| `gitea-owner-label` | gitea | A label change that names an owner's label, may name one, or may take a risk label away | none | `gt issue edit 3 --add-label cl:uncapped` |
+| `azure-merge` | azure | A pull request completed or set to complete by itself | none | `az repos pr update --id 5 --status completed` |
+| `azure-release` | azure | az pipelines release create, artifacts universal publish, and the release, packaging and approval routes | `actions.release` | `az pipelines release create --definition-name r` |
+| `azure-dispatch` | azure | az pipelines run and build queue, and the routes that start a run | `actions.dispatch` | `az pipelines run --name ci` |
+| `azure-admin` | azure | Changes of projects, repositories, policies, permissions, service connections, variables and other settings | none | `az repos delete --id r` |
+| `azure-token` | azure | az login, logout, account get-access-token, set and clear, devops login and logout, and the token routes | none | `az account get-access-token` |
+| `azure-removal` | azure | A delete of a work item, and the state Removed | `actions.removals` | `az boards work-item delete --id 3` |
+| `azure-body` | azure | A write of a work item's description | `actions.removals` | `az boards work-item update --id 3 --description "New text"` |
+| `azure-owner-label` | azure | A tag or label change that names an owner's label, may name one, or may take a risk label away | none | `az boards work-item create --type Bug --title x --fields "System.Tags=cl:uncapped"` |
+| `azure-unread` | azure | A value or a request body of a work item the guard cannot read | none | `az boards work-item update --id 3 --state "$STATE"` |
+| `jira-admin` | jira | Changes of projects, fields, filters, users and other settings | none | `acli jira project delete --key P` |
+| `jira-token` | jira | acli auth, but its status | none | `acli jira auth login` |
+| `jira-removal` | jira | A delete, an archive, a transition that may close the item as Won't Do, and a Duplicate link | `actions.removals` | `acli jira workitem delete --key KEY-1` |
+| `jira-body` | jira | A write of a work item's description | `actions.removals` | `acli jira workitem edit --key KEY-1 --description "New text"` |
+| `jira-owner-label` | jira | A label change that names an owner's label, may name one, or may take a risk label away | none | `acli jira workitem edit --key KEY-1 --labels bug` |
+| `linear-admin` | linear | The mutations of webhooks, integrations, teams, members, workflow states and API keys, and the OAuth routes | none | `http POST https://api.linear.app/graphql query='mutation { webhookCreate(input: {url: "https://example.com", teamId: "t"}) { success } }'` |
+| `linear-removal` | linear | A delete, an archive, a duplicate relation and a change of state | `actions.removals` | `http POST https://api.linear.app/graphql query='mutation { issueDelete(id: "A-1") { success } }'` |
+| `linear-body` | linear | A write of an issue's description by another program than cedarloom | `actions.removals` | `http POST https://api.linear.app/graphql query='mutation { issueUpdate(id: "A-1", input: {description: "New text"}) { success } }'` |
+| `linear-owner-label` | linear | A label change by the API, which names labels by id | none | `http POST https://api.linear.app/graphql query='mutation { issueAddLabel(id: "A-1", labelId: "l") { success } }'` |
 <!-- /generated:guard-rules -->
 
 ## Lock the guard

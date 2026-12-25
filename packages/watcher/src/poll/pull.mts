@@ -1,5 +1,5 @@
 // The poll of one open pull request: who holds it, the decision (decide-pull.mts) and what it starts, merges or leaves to the owner.
-import { levelFor } from '@cedarloom/config/config';
+import { answerAt, levelFor } from '@cedarloom/config/config';
 import { checkStates } from '@cedarloom/config/merge';
 import { keep } from '@cedarloom/config/policy';
 import type { FlowStep } from '@cedarloom/config/flow';
@@ -163,7 +163,7 @@ function pullHold(p: PullPoll): PullHold {
   const releaseKind = releaseOf(pr);
   // Not the code owners: one of a team may have triage only. The label history is the issue provider's, the pull request's only on GitHub, whose pull requests share the issues' numbers; a failed read holds the pull request.
   const trustedLogin = (login: string) => writes(login) || [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors].some((m) => authorLogin(m) === authorLogin(login));
-  const releaseFor = (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>): Release => releaseKind && { provider: releaseKind, passes: releasePasses({ provider: releaseKind, configured: providers, never: levelFor(cfg.answers, 'release') === 'never', scope: cfg.scopes.release, pr: now, trusted: () => { try { return namesOf(repo).issues === 'github' ? labelsAddedBy(trackerOf(repo).labelled([{ repo, number: pr.number }])[0] ?? null, trustedLogin) : []; } catch { return []; } } }) };
+  const releaseFor = (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>): Release => releaseKind && { provider: releaseKind, passes: releasePasses({ provider: releaseKind, configured: providers, never: answerAt(cfg.answers, 'release', 'critical') !== 'ask', scope: cfg.scopes.release, pr: now, trusted: () => { try { return namesOf(repo).issues === 'github' ? labelsAddedBy(trackerOf(repo).labelled([{ repo, number: pr.number }])[0] ?? null, trustedLogin) : []; } catch { return []; } } }) };
   const release = releaseFor(pr);
   // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
   const seen = seenAt(pr);
@@ -181,8 +181,8 @@ function pullHold(p: PullPoll): PullHold {
   const stage = newest?.handled && newest.stage !== 'build' ? newest.stage : undefined;
   const owner = newest?.handled && newest.capped !== undefined ? capOf(poll.caps, newest, poll.jobs) : null;
   const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
-  // At never, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
-  const redo = levelFor(cfg.answers, 'cappedStop') === 'never' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
+  // Where a capped stop does not ask at critical, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
+  const redo = answerAt(cfg.answers, 'cappedStop', 'critical') !== 'ask' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
   // The newest follow-up that got trusted text ended and pushed nothing: the head its worktree held at a clean end, else the pull
   // request's, is the one it started on.
   const asked = poll.jobs.findLast((j) => isJobOf(repo, pr, j) && j.requested === true && j.handled === true && !j.quick && !j.moved);

@@ -10135,14 +10135,14 @@ export interface components {
     BenchExportInput: {
       schemaVersion: number;
     } & {
-      [key: string]: unknown;
+      [key: string]: components['schemas']['JsonValueInput'];
     };
     BenchCompareInput: {
       runs: string[];
       files: ({
         schemaVersion: number;
       } & {
-        [key: string]: unknown;
+        [key: string]: components['schemas']['JsonValueInput'];
       })[];
     };
     BenchComparisonInput: {
@@ -15246,14 +15246,14 @@ export interface components {
     BenchExport: {
       schemaVersion: number;
     } & {
-      [key: string]: unknown;
+      [key: string]: components['schemas']['JsonValue'];
     };
     BenchCompare: {
       runs: string[];
       files: ({
         schemaVersion: number;
       } & {
-        [key: string]: unknown;
+        [key: string]: components['schemas']['JsonValue'];
       })[];
     };
     BenchComparison: {

@@ -27,7 +27,7 @@ import { workerTools } from '@cedarloom/providers/session/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { sessionOf } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, type Poll, readJobs, repositoryOf, type Role, writeJobs } from './common.mts';
+import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, ownerStep, type Poll, readJobs, repositoryOf, type Role, writeJobs } from './common.mts';
 import { answered, briefOf, candidatesOf, criticalModels, defaultConfig, type Resolved, retried, threadOf, topLevel } from './runs/briefs.mts';
 import { pullRequestGate } from './runs/checks-gate.mts';
 import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
@@ -274,14 +274,36 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
   return settled === 'again' ? advanceFlowRun(runId, hooks) : reduceRun(runId, readJournal(runId).events);
 }
 
+// The key of the owner's note (common.mts Hold) of each run that waits at a gate a person answers and has no pull request to show it.
+const askedAt = new Map<string, string>();
+const endNote = (runId: string, at: string) => {
+  log(`${at}: flow run ${runId} waits for your answer no more`);
+  askedAt.delete(runId);
+};
+// Notes that state's run waits there, once, with a notice (ownerStep), or that it waits no more.
+function noteGate(state: RunState) {
+  const { runId, repo, issue } = state, noted = askedAt.get(runId);
+  const gate = state.status === 'open' && state.pr === null ? Object.values(state.gates).findLast((g) => g.status === 'open' && g.step !== undefined) : undefined;
+  if (!gate && noted !== undefined) endNote(runId, noted);
+  else if (gate && noted === undefined && repo !== null) {
+    const home = issueHome(state), task = state.taskKeys[0], at = `${issue === null ? `${repo} flow run ${runId}` : `${home}#${issue}`} gate`;
+    const url = issue === null || state.tracker !== null ? '' : ` ${repositoryOf(repo).webUrl(repo, { kind: 'issue', number: issue })}`;
+    log(`${at}: flow run ${runId} waits for your answer at its step ${gate.step}: \`cedarloom run show ${runId}\` says what it did${task === undefined ? '' : `, \`cedarloom gate approve ${task}\` or \`reject\` answers`}${url}`, 'info', 'owner');
+    askedAt.set(runId, at);
+    if (issue !== null) ownerStep('needs-human', home, issue, 'issue');
+  }
+}
 // Advances every open flow run, one after another; a run that fails to advance is logged by say and tried again on the next poll.
 export async function advanceFlowRuns(hooks: FlowHooks, say: (line: string) => void): Promise<void> {
   for (const u of listRuns({ only: isFlowRun }).unreadable) say(`flow run ${u.runId} unreadable: ${u.error}`);
   for (const r of openFlowRuns()) {
     // A run whose task a person took goes on after the handback: no script, gate or push meanwhile.
     if (readJobs().jobs.some((j) => j.flow?.run === r.runId && isTaken(j))) continue;
-    try { await advanceFlowRun(r.runId, hooks); } catch (e) { say(`flow run ${r.runId} not advanced: ${(e as Error).message.split('\n')[0] ?? ''}`); }
+    try { noteGate(await advanceFlowRun(r.runId, hooks)); } catch (e) { say(`flow run ${r.runId} not advanced: ${(e as Error).message.split('\n')[0] ?? ''}`); }
   }
+  // One the owner cancelled meanwhile is no longer open.
+  const open = new Set(openFlowRuns().map((r) => r.runId));
+  for (const [runId, at] of askedAt) if (!open.has(runId)) endNote(runId, at);
 }
 
 // How long a step waits for an ended worker of its run to be cleaned up: the plain provider's cleanup refuses about 70 seconds after a

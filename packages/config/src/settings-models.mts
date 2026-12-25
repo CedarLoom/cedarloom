@@ -14,7 +14,7 @@ import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/shared/git';
 import { candidatesOf, GRADES, type Grades, gradeTable, rowsOf } from './settings-roles.mts';
 import { served } from './skipped-candidates.mts';
-import { entries, type Env, type Found, inCode, isObject, keyed, pattern, Refused, type Schema } from './values.mts';
+import { entries, type Env, type Found, inCode, isObject, keyed, named, pattern, Refused, type Schema } from './values.mts';
 
 const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', copilot: 'Copilot CLI' };
 // The model a role without a candidate on agent runs there, as the model line and review.mts name it.
@@ -100,7 +100,7 @@ export function skippedIn(user: Record<string, unknown>, modelServers: Record<st
 }
 
 export const modelForms = (): Record<string, Schema> => ({
-  modelServers: inCode('a key that is no provider id is named by a text of its own', keyed(MODEL_SERVER_ID, pattern(EXTENSION_PROVIDER, 'A model server of an approved extension, <extension id>/<provider>.'), 'The model servers of approved extensions by the OpenCode provider id whose candidates run on them: a low or medium job\'s candidate <provider id>/<model> starts its server.')),
+  modelServers: named('Extension model servers', inCode('a key that is no provider id is named by a text of its own', keyed(MODEL_SERVER_ID, pattern(EXTENSION_PROVIDER, 'A model server of an approved extension, <extension id>/<provider>.'), 'The model servers of approved extensions by the OpenCode provider id whose candidates run on them: a low or medium job\'s candidate <provider id>/<model> starts its server.'))),
 });
 
 // VENDOR_MODEL excluding LOW suffixes (minimal, low, ignoring case), as modelOnAgent checks Antigravity models and OpenCode efforts.

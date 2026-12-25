@@ -10,15 +10,17 @@ import { superseded } from '@cedarloom/config/merge';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mts';
 import { UNEDITED } from './unedited.mts';
+import { answersAt } from './answers.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
-import { adoptRed, brief as briefOf, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, headState, changedOwners, codeOwners, countLine, decide as decideOn, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
+import { adoptRed, brief as briefOf, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault as capDefaultOn, headState, changedOwners, codeOwners, countLine, decide as decideOn, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold as mergeHoldOn, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
 import { trusts } from '@cedarloom/shared/precheck';
 import { FLOW } from '@cedarloom/config/flow';
 import { ruleHashOf } from '@cedarloom/config/verdict';
 import { acceptPlan } from '../src/plan.mts';
 import { claimOf, staleClaim } from '@cedarloom/shared/claim';
 import { inScope, LABELS } from '@cedarloom/config/config';
+import type { NeedsHuman } from '@cedarloom/shared/ranks';
 import { acquireClaim, appendEvent, releaseClaim } from '@cedarloom/flow/journal';
 import { githubLinks } from '@cedarloom/providers/tracker/github/repository';
 import { rateGate } from '@cedarloom/providers/tracker/github/repository';
@@ -43,6 +45,7 @@ type At<T, K> = T extends unknown ? (K extends keyof T ? T[K] : never) : never;
 // Every field of any verdict, so a case reads the ones it expects without narrowing the union first.
 type Seen = { [K in KeyOf<Decision>]?: At<Decision, K> | undefined } & Pick<Decision, 'action'>;
 const decide = (...args: Parameters<typeof decideOn>): Seen => decideOn(...args);
+const capDefault = (level: NeedsHuman, on: Parameters<typeof capDefaultOn>[2], label: string) => capDefaultOn(answersAt({ cappedStop: level }), 'medium', on, label);
 // The verdict of a case that goes on with its follow-up.
 const toFix = (...args: Parameters<typeof decideOn>) => {
   const d = decideOn(...args);
@@ -57,7 +60,7 @@ const brief = (input: Unasked<BriefInput> & { reviewAfter?: BriefInput['reviewAf
 type Scope = Parameters<typeof inScope>[0];
 type Seeded = Pick<Thread, 'id' | 'bot' | 'author' | 'path' | 'url' | 'body'> & Partial<Thread>;
 const asThread = (t: Seeded): Thread => ({ comment: null, line: null, outdated: false, answeredBy: null, ...t });
-const ctx = ({ threads = () => [], ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[] } = {}): Context => ({ watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
+const ctx = ({ threads = () => [], needsHuman, ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[]; needsHuman?: NeedsHuman } = {}): Context => ({ answers: answersAt({ questions: needsHuman }), risk: 'medium', watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
 // What a release pull request is to actions.release: of provider, the owner's or passed.
@@ -66,12 +69,16 @@ const release = (provider: NonNullable<Release>['provider'], passes: boolean) =>
 const facts = 'Config facts: none in this test.';
 
 // Each kind of the built-in owner-only list at one level, with the paths and level of those in over.
-type Levels = Parameters<typeof mergeHold>[4];
-type Lists = Levels['owned'];
+type Rows = Parameters<typeof mergeHoldOn>[4];
+type Lists = Rows['owned'];
+type Levels = { sensitive: NeedsHuman; owned: Lists; merge: NeedsHuman; dependencies?: NeedsHuman; dependencyScope?: Rows['dependencyScope'] };
 const lists = (level: Levels['sensitive'] = 'always', over: { [K in keyof Lists]?: Partial<Lists[K]> } = {}): Lists => {
   const one = (kind: keyof Lists) => ({ level, allow: [], block: [], ...over[kind] });
   return { ciPaths: one('ciPaths'), hookPaths: one('hookPaths'), gatePaths: one('gatePaths'), trustPaths: one('trustPaths'), providerPaths: one('providerPaths'), supplyChainPaths: one('supplyChainPaths') };
 };
+type HoldArgs = Parameters<typeof mergeHoldOn>;
+const mergeHold = (files: HoldArgs[0], tree: HoldArgs[1], manifests: HoldArgs[2], paths: HoldArgs[3], { sensitive, owned, merge, dependencies, dependencyScope }: Levels, added?: HoldArgs[5], release?: HoldArgs[6]) =>
+  mergeHoldOn(files, tree, manifests, paths, { answers: answersAt({ sensitivePaths: sensitive, merge, dependencies, ...Object.fromEntries(Object.entries(owned).map(([kind, { level }]) => [kind, level])) }), owned, ...(dependencyScope ? { dependencyScope } : {}) }, added, release);
 
 test('watch: a run a newer run of its workflow follows on the same head starts no follow-up; a red latest run still does', () => {
   const at = (name: string, run: number, conclusion: string, startedAt: string): Check => ({ by: null, name, workflow: 'Checks', state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: '' });

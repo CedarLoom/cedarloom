@@ -12,7 +12,7 @@ import { accountName, resetOf } from '@cedarloom/config/account-usage';
 import { measure, readings as hostReadings, reserved } from './capacity.mts';
 import { writers } from '@cedarloom/shared/precheck';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
-import { accountsMap, levelFor } from '@cedarloom/config/config';
+import { accountsMap, answerAt } from '@cedarloom/config/config';
 import { choiceOf, rowOfTaken, type Taken } from './choices.mts';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { type NeedsHuman } from '@cedarloom/shared/ranks';
@@ -103,11 +103,11 @@ export function ownerIssue(repo: string, { title, body }: { title: string; body:
   ownerStep(step, repo, n, 'issue');
   return n;
 }
-// Whether issue n is open with no open or merged pull request from the repository itself that closes it (a worker's `Closes` line
-// links one; an outsider's comes from a fork) and not yet labelled needs-human. A deleted or moved issue is not.
+// Whether issue n is open with no open pull request from the repository itself that closes it (a worker's `Closes` line links one; an
+// outsider's comes from a fork) and not yet labelled needs-human. A merged one is an earlier turn's: the issue was opened again since. A deleted or moved issue is not.
 function unfinished(repo: string, n: number): boolean {
   const issue = trackerOf(repo).closing(repo, n);
-  return issue !== null && issue.state === 'OPEN' && !issue.labels.some((l) => sameLabel(l, labelsOf(repo).needsHuman)) && !issue.closedBy.some((pr) => pr.state !== 'CLOSED' && !pr.isCrossRepository);
+  return issue !== null && issue.state === 'OPEN' && !issue.labels.some((l) => sameLabel(l, labelsOf(repo).needsHuman)) && !issue.closedBy.some((pr) => pr.state === 'OPEN' && !pr.isCrossRepository);
 }
 // Issue n of repo goes to the owner when it is unfinished (above): one comment that says why (none when why is null, after `stop`) and
 // quotes detail, then needs-human, which ends unfinished, so a failed comment is posted again next poll. The retry names its ready
@@ -137,7 +137,7 @@ export function closeOutside(tracker: string, issue: number, url: string) {
   if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
   dropLabel(tracker, issue, 'issue', labelsOf(tracker).session);
 }
-// Where the closes row reaches never (no class asks), the issue of a flow run whose step's worker reports every done check passing at sha (a full commit id) closes as completed,
+// Where the closes row does not ask at critical, the issue of a flow run whose step's worker reports every done check passing at sha (a full commit id) closes as completed,
 // with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
 // text trusted (issue-trust.mts). The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
@@ -145,7 +145,7 @@ export function closeOutside(tracker: string, issue: number, url: string) {
 export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready: string }, sha: string, appBot: string | null | undefined): string | null | undefined {
   if (job.issue === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
-  if (!found || levelFor(found.cfg.answers, 'closes') !== 'never' || !unfinished(job.repo, job.issue)) return null;
+  if (!found || answerAt(found.cfg.answers, 'closes', 'critical') === 'ask' || !unfinished(job.repo, job.issue)) return null;
   const item = trackerOf(job.repo).read(job.repo, job.issue, true);
   const trust = issueTrust({ repo: job.repo, home: job.repo, cfg: found.cfg, appBot, writes: writers((login) => repositoryOf(job.repo).permission(job.repo, login)) });
   if (!trust.counts(item)) return trust.waits(item) ? undefined : null;

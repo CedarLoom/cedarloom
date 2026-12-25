@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { isMain } from '../lib/help.mts';
+import { isMain } from '../lib/main.mts';
 
 const AGENTS = ['claude', 'codex', 'antigravity'] as const;
 type HookAgent = (typeof AGENTS)[number];

@@ -141,6 +141,7 @@
       "required": ["container"],
       "properties": {
         "container": {
+          "title": "Command in a container",
           "type": "string",
           "minLength": 1,
           "maxLength": 500,
@@ -155,6 +156,7 @@
   },
   "properties": {
     "$schema": {
+      "title": "Editor schema address",
       "type": "string",
       "description": "The address of this schema, so an editor checks and completes the file. CedarLoom does not read it.",
       "examples": ["https://cedarloom.github.io/cedarloom/schema/cedarloom.json"]
@@ -292,7 +294,8 @@
               "grade": "frontier",
               "effort": ["medium", "high"]
             }
-          }
+          },
+          "title": "Models that build"
         },
         "review": {
           "anyOf": [
@@ -378,7 +381,8 @@
             }
           ],
           "description": "The reviewers of a change: a grade, a list of reviewers, or a per-risk-level map (low, medium, high, critical), each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's recheck unless models.verify sets one.",
-          "default": "frontier"
+          "default": "frontier",
+          "title": "Models that review"
         },
         "verify": {
           "anyOf": [
@@ -412,12 +416,14 @@
               }
             }
           ],
-          "description": "The verifier model: a grade, candidates, or a per-risk-level map (low, medium, high, critical). When unset, derived from models.review."
+          "description": "The verifier model: a grade, candidates, or a per-risk-level map (low, medium, high, critical). When unset, derived from models.review.",
+          "title": "Models that verify"
         },
         "light": {
           "$ref": "#/$defs/role",
           "description": "Research: a grade, or candidates first one first.",
-          "default": "standard"
+          "default": "standard",
+          "title": "Model for light tasks"
         }
       },
       "description": "The model of each role in this project, over CedarLoom's defaults and your user config: a grade (balanced: the grade's model on each agent of your user config), or a list of { agent, model, effort } in order of preference (strict). A project config may raise build and light, never lower them: each of its Claude candidates, a grade's by its Claude row, ranks at least the first Claude candidate before it. It may add reviewers. Change a role only when its cost or quality needs it.",
@@ -432,7 +438,8 @@
           ],
           "review": ["frontier", "standard"]
         }
-      ]
+      ],
+      "title": "Models by role"
     },
     "features": {
       "type": "object",
@@ -445,25 +452,29 @@
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true adds the working rules to each session at its start, after the context is cleared and after compaction."
+          "description": "true adds the working rules to each session at its start, after the context is cleared and after compaction.",
+          "title": "Working rules in sessions"
         },
         "guard": {
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true keeps the guard, which refuses the calls that are the owner's on the repository and issue hosts, through gh or an HTTP client: merges outside the merge path, releases, admin settings and the gh token."
+          "description": "true keeps the guard, which refuses the calls that are the owner's on the repository and issue hosts, through gh or an HTTP client: merges outside the merge path, releases, admin settings and the gh token.",
+          "title": "Command guard"
         },
         "away": {
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the agent lets a hook refuse them (none on Codex)."
+          "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the agent lets a hook refuse them (none on Codex).",
+          "title": "Skill for working away"
         },
         "scores": {
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true lets the usage scan count repeated tool calls and adds the efficiency part, a task's failed and repeated tool calls, to the task score."
+          "description": "true lets the usage scan count repeated tool calls and adds the efficiency part, a task's failed and repeated tool calls, to the task score.",
+          "title": "Score each task"
         }
       },
       "description": "The features this repository turns on, over your user config. This file may only turn a feature on; your user or local config turns one off. Turn one on here when every session in this repository should have it.",
@@ -471,20 +482,23 @@
         {
           "rules": true
         }
-      ]
+      ],
+      "title": "Hooks and features"
     },
     "merge": {
       "type": "boolean",
       "default": false,
       "description": "false keeps the watcher from merging pull requests here. true alone turns nothing on: the watcher merges only where your user config turns merge on and no layer turns it off. Set false in a repository whose pull requests you merge yourself.",
-      "examples": [false]
+      "examples": [false],
+      "title": "Merge pull requests"
     },
     "reviewSpecs": {
       "type": "string",
       "minLength": 1,
       "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)[^*?\\\\]+$",
       "description": "Folder of intended behavior specs for review. Each Markdown file mirrors a repository file or directory path with .md appended.",
-      "examples": ["specs"]
+      "examples": ["specs"],
+      "title": "Behavior specs folder"
     },
     "decisions": {
       "type": "object",
@@ -498,19 +512,22 @@
           "type": "string",
           "enum": ["off", "repo"],
           "default": "off",
-          "description": "Where flow runs write numbered decision records: \"off\" (default) or \"repo\" (docs/decisions/)."
+          "description": "Where flow runs write numbered decision records: \"off\" (default) or \"repo\" (docs/decisions/).",
+          "title": "Where records go"
         }
       },
       "examples": [
         {
           "target": "repo"
         }
-      ]
+      ],
+      "title": "Decision records"
     },
     "sensitivePaths": {
       "$ref": "#/$defs/paths",
       "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
-      "examples": [["infra", "deploy/prod/"]]
+      "examples": [["infra", "deploy/prod/"]],
+      "title": "Paths only you merge"
     },
     "ownerPaths": {
       "type": "object",
@@ -524,9 +541,11 @@
           "properties": {
             "block": {
               "$ref": "#/$defs/paths",
-              "description": "Paths held as ciPaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+              "description": "Paths held as ciPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
+              "title": "More paths to hold"
             }
-          }
+          },
+          "title": "CI files"
         },
         "hookPaths": {
           "type": "object",
@@ -535,9 +554,11 @@
           "properties": {
             "block": {
               "$ref": "#/$defs/paths",
-              "description": "Paths held as hookPaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+              "description": "Paths held as hookPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
+              "title": "More paths to hold"
             }
-          }
+          },
+          "title": "Hooks and agent settings"
         },
         "gatePaths": {
           "type": "object",
@@ -546,9 +567,11 @@
           "properties": {
             "block": {
               "$ref": "#/$defs/paths",
-              "description": "Paths held as gatePaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+              "description": "Paths held as gatePaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
+              "title": "More paths to hold"
             }
-          }
+          },
+          "title": "Merge gate and guard"
         },
         "trustPaths": {
           "type": "object",
@@ -557,9 +580,11 @@
           "properties": {
             "block": {
               "$ref": "#/$defs/paths",
-              "description": "Paths held as trustPaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+              "description": "Paths held as trustPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
+              "title": "More paths to hold"
             }
-          }
+          },
+          "title": "Access and config files"
         },
         "providerPaths": {
           "type": "object",
@@ -568,9 +593,11 @@
           "properties": {
             "block": {
               "$ref": "#/$defs/paths",
-              "description": "Paths held as providerPaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+              "description": "Paths held as providerPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
+              "title": "More paths to hold"
             }
-          }
+          },
+          "title": "Providers that decide trust"
         },
         "supplyChainPaths": {
           "type": "object",
@@ -579,9 +606,11 @@
           "properties": {
             "block": {
               "$ref": "#/$defs/paths",
-              "description": "Paths held as supplyChainPaths besides the built-in ones. Entries add up over the config layers; no wildcards."
+              "description": "Paths held as supplyChainPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
+              "title": "More paths to hold"
             }
-          }
+          },
+          "title": "Update and release files"
         }
       },
       "examples": [
@@ -590,7 +619,8 @@
             "block": ["deploy/pipeline.yml"]
           }
         }
-      ]
+      ],
+      "title": "Protected path lists"
     },
     "generated": {
       "type": "array",
@@ -599,7 +629,8 @@
         "pattern": "^(?!\\/)(?!.*\\/$)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
       },
       "description": "Path globs from the repository root of files a tool generates, besides the built-in lockfiles, *.generated.* files and screenshot folders: * and ? within a segment, ** across segments. A merge conflict in these files alone, in their contents, starts a regenerate job instead of a worker: it takes the base's side and runs flow.points.followUp.conflict. Entries add up over the config layers.",
-      "examples": [["cli/contract/contract.json", "**/*-snapshots/*.png"]]
+      "examples": [["cli/contract/contract.json", "**/*-snapshots/*.png"]],
+      "title": "Files tools generate"
     },
     "trustedAuthors": {
       "type": "array",
@@ -608,7 +639,8 @@
         "minLength": 1
       },
       "description": "Logins whose review and comment text the watcher acts on and whose pull requests it follows up and may merge, besides you and the members and collaborators with write access. Review bots go in reviewBots. Entries add up over the config layers.",
-      "examples": [["dependabot[bot]"]]
+      "examples": [["dependabot[bot]"]],
+      "title": "Authors you trust"
     },
     "reviewBots": {
       "type": "object",
@@ -624,7 +656,8 @@
             "minLength": 1
           },
           "description": "The review bots whose review threads and texts the watcher acts on: a follow-up fixes their findings. The merge waits for no review of a bot. Unset, coderabbitai[bot] is the one; a set list replaces it, the lists of the config layers add up, and an empty one alone switches the bots off.",
-          "default": ["coderabbitai[bot]"]
+          "default": ["coderabbitai[bot]"],
+          "title": "Bot account names"
         }
       },
       "description": "The review bots whose findings follow-ups fix. The watcher never resolves a review bot's thread itself.",
@@ -632,19 +665,22 @@
         {
           "logins": ["coderabbitai[bot]"]
         }
-      ]
+      ],
+      "title": "Review bots to follow"
     },
     "resumeOnReply": {
       "type": "boolean",
       "default": true,
       "description": "true lets your reply to a worker's question on a pull request lift cl:needs-human and start the follow-up worker with your answer. false leaves a worker's question on a cl:needs-human pull request for you to take up by hand. false in any config layer wins. Set false where you answer workers' questions by hand.",
-      "examples": [false]
+      "examples": [false],
+      "title": "Resume when you reply"
     },
     "stacks": {
       "type": "boolean",
       "default": true,
       "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. false in any config layer wins. Set false in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests.",
-      "examples": [false]
+      "examples": [false],
+      "title": "Stack pull requests"
     },
     "branchRules": {
       "type": "object",
@@ -655,11 +691,13 @@
       "properties": {
         "signedCommits": {
           "enum": [true],
-          "description": "Each commit of a pull request needs a verified signature. true checks it also where the host has no such rule. A project config may not turn a check off."
+          "description": "Each commit of a pull request needs a verified signature. true checks it also where the host has no such rule. A project config may not turn a check off.",
+          "title": "Require signed commits"
         },
         "linearHistory": {
           "enum": [true],
-          "description": "No merge commit lands on the branch. true checks it also where the host has no such rule. A project config may not turn a check off."
+          "description": "No merge commit lands on the branch. true checks it also where the host has no such rule. A project config may not turn a check off.",
+          "title": "Forbid merge commits"
         },
         "mergeMethods": {
           "type": "array",
@@ -667,7 +705,8 @@
           "items": {
             "enum": ["merge", "squash", "rebase"]
           },
-          "description": "The merge methods allowed. The watcher merges by squash."
+          "description": "The merge methods allowed. The watcher merges by squash.",
+          "title": "Allowed merge methods"
         },
         "requiredChecks": {
           "type": "array",
@@ -676,21 +715,25 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "The names of checks that must be green."
+          "description": "The names of checks that must be green.",
+          "title": "Required green checks"
         },
         "upToDate": {
           "enum": [true],
-          "description": "The head must hold the tip of the branch it merges into. true checks it also where the host has no such rule. A project config may not turn a check off."
+          "description": "The head must hold the tip of the branch it merges into. true checks it also where the host has no such rule. A project config may not turn a check off.",
+          "title": "Require up-to-date branch"
         },
         "approvals": {
           "type": "integer",
           "minimum": 1,
           "maximum": 10,
-          "description": "The approving reviews a pull request needs."
+          "description": "The approving reviews a pull request needs.",
+          "title": "Required approvals"
         },
         "resolvedThreads": {
           "enum": [true],
-          "description": "Every review thread must be resolved. true checks it also where the host has no such rule. A project config may not turn a check off."
+          "description": "Every review thread must be resolved. true checks it also where the host has no such rule. A project config may not turn a check off.",
+          "title": "Require resolved review threads"
         },
         "commitPattern": {
           "type": "array",
@@ -716,7 +759,8 @@
               }
             }
           },
-          "description": "What each commit message must match, or with negate must not."
+          "description": "What each commit message must match, or with negate must not.",
+          "title": "Commit message pattern"
         },
         "branchPattern": {
           "type": "array",
@@ -742,7 +786,8 @@
               }
             }
           },
-          "description": "What the name of a pushed branch must match, or with negate must not."
+          "description": "What the name of a pushed branch must match, or with negate must not.",
+          "title": "Branch name pattern"
         },
         "pathLimits": {
           "type": "object",
@@ -750,6 +795,7 @@
           "minProperties": 1,
           "properties": {
             "paths": {
+              "title": "Paths no commit changes",
               "type": "array",
               "minItems": 1,
               "items": {
@@ -759,6 +805,7 @@
               "description": "Globs of paths no commit may change."
             },
             "extensions": {
+              "title": "Blocked file extensions",
               "type": "array",
               "minItems": 1,
               "items": {
@@ -768,19 +815,22 @@
               "description": "File extensions no commit may add or change."
             },
             "maxPathLength": {
+              "title": "Longest file path",
               "type": "integer",
               "minimum": 1,
               "maximum": 32767,
               "description": "The longest path, in characters."
             },
             "maxFileSize": {
+              "title": "Largest file size",
               "type": "integer",
               "minimum": 1,
               "maximum": 1099511627776,
               "description": "The largest file, in bytes."
             }
           },
-          "description": "The files no commit may change, and the longest path and largest file."
+          "description": "The files no commit may change, and the longest path and largest file.",
+          "title": "File and path limits"
         }
       },
       "description": "Rules CedarLoom's branch check holds a pull request or a push to, beside the branch rules it reads from the repository's host. A value here only adds: the stricter of it, your user config's and the host's holds. Set a rule the host cannot enforce on its plan.",
@@ -788,7 +838,8 @@
         {
           "signedCommits": true
         }
-      ]
+      ],
+      "title": "Branch rule checks"
     },
     "scoring": {
       "type": "object",
@@ -803,7 +854,8 @@
           "minItems": 1,
           "uniqueItems": true,
           "description": "The rubric scorers the judge runs on this repository's jobs, by name, among those your user or local config selects: a scorer of the plugin, yours or this repository's .cedarloom/scorers/. It only narrows your selection.",
-          "examples": [["efficiency", "redundant-tests"]]
+          "examples": [["efficiency", "redundant-tests"]],
+          "title": "Scorers to run"
         }
       },
       "description": "The rubric scores of this repository's jobs. Only scorers: the sample and whether the judge runs are set in your user or local config, as the judge spends your usage.",
@@ -811,7 +863,8 @@
         {
           "scorers": ["efficiency", "redundant-tests"]
         }
-      ]
+      ],
+      "title": "Job grading"
     },
     "gate": {
       "type": "object",
@@ -826,14 +879,16 @@
           "minimum": 1,
           "maximum": 1440,
           "default": 60,
-          "description": "The minutes one gate command may run before it is ended. Raise it where the checks take longer, such as on a loaded machine."
+          "description": "The minutes one gate command may run before it is ended. Raise it where the checks take longer, such as on a loaded machine.",
+          "title": "Time limit per command"
         }
       },
       "examples": [
         {
           "minutes": 90
         }
-      ]
+      ],
+      "title": "Gate commands"
     },
     "flow": {
       "type": "object",
@@ -861,32 +916,38 @@
                   "minimum": 0,
                   "maximum": 1,
                   "default": 1,
-                  "description": "The reviews of a low change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
+                  "description": "The reviews of a low change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
+                  "title": "Number of reviews"
                 },
                 "fixRounds": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 5,
                   "default": 1,
-                  "description": "The fix rounds after the review of a low change. Set in your user or local config; here only the value the layers before it give."
+                  "description": "The fix rounds after the review of a low change. Set in your user or local config; here only the value the layers before it give.",
+                  "title": "Fix rounds after review"
                 },
                 "recheck": {
                   "enum": ["never", "blocking", "always"],
                   "default": "blocking",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it."
+                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it.",
+                  "title": "Review again after fixes"
                 },
                 "spec": {
                   "type": "boolean",
                   "default": false,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it."
+                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it.",
+                  "title": "Write a spec first"
                 },
                 "securityReview": {
                   "type": "boolean",
                   "default": false,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
+                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it.",
+                  "title": "Add a security review"
                 }
               },
-              "description": "The gates of a low change."
+              "description": "The gates of a low change.",
+              "title": "Gates for low risk"
             },
             "medium": {
               "type": "object",
@@ -900,32 +961,38 @@
                   "minimum": 0,
                   "maximum": 1,
                   "default": 1,
-                  "description": "The reviews of a medium change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
+                  "description": "The reviews of a medium change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
+                  "title": "Number of reviews"
                 },
                 "fixRounds": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 5,
                   "default": 1,
-                  "description": "The fix rounds after the review of a medium change. Set in your user or local config; here only the value the layers before it give."
+                  "description": "The fix rounds after the review of a medium change. Set in your user or local config; here only the value the layers before it give.",
+                  "title": "Fix rounds after review"
                 },
                 "recheck": {
                   "enum": ["never", "blocking", "always"],
                   "default": "blocking",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it."
+                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it.",
+                  "title": "Review again after fixes"
                 },
                 "spec": {
                   "type": "boolean",
                   "default": false,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it."
+                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it.",
+                  "title": "Write a spec first"
                 },
                 "securityReview": {
                   "type": "boolean",
                   "default": false,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
+                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it.",
+                  "title": "Add a security review"
                 }
               },
-              "description": "The gates of a medium change."
+              "description": "The gates of a medium change.",
+              "title": "Gates for medium risk"
             },
             "high": {
               "type": "object",
@@ -939,32 +1006,38 @@
                   "minimum": 0,
                   "maximum": 1,
                   "default": 1,
-                  "description": "The reviews of a high change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
+                  "description": "The reviews of a high change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
+                  "title": "Number of reviews"
                 },
                 "fixRounds": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 5,
                   "default": 1,
-                  "description": "The fix rounds after the review of a high change. Set in your user or local config; here only the value the layers before it give."
+                  "description": "The fix rounds after the review of a high change. Set in your user or local config; here only the value the layers before it give.",
+                  "title": "Fix rounds after review"
                 },
                 "recheck": {
                   "enum": ["never", "blocking", "always"],
                   "default": "blocking",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it."
+                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it.",
+                  "title": "Review again after fixes"
                 },
                 "spec": {
                   "type": "boolean",
                   "default": false,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it."
+                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it.",
+                  "title": "Write a spec first"
                 },
                 "securityReview": {
                   "type": "boolean",
                   "default": false,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
+                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it.",
+                  "title": "Add a security review"
                 }
               },
-              "description": "The gates of a high change."
+              "description": "The gates of a high change.",
+              "title": "Gates for high risk"
             },
             "critical": {
               "type": "object",
@@ -978,49 +1051,58 @@
                   "minimum": 0,
                   "maximum": 1,
                   "default": 1,
-                  "description": "The reviews of a critical change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
+                  "description": "The reviews of a critical change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
+                  "title": "Number of reviews"
                 },
                 "fixRounds": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 5,
                   "default": 2,
-                  "description": "The fix rounds after the review of a critical change. Here only more than the layers before it."
+                  "description": "The fix rounds after the review of a critical change. Here only more than the layers before it.",
+                  "title": "Fix rounds after review"
                 },
                 "recheck": {
                   "enum": ["never", "blocking", "always"],
                   "default": "always",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it."
+                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it.",
+                  "title": "Review again after fixes"
                 },
                 "spec": {
                   "type": "boolean",
                   "default": true,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it."
+                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it.",
+                  "title": "Write a spec first"
                 },
                 "securityReview": {
                   "type": "boolean",
                   "default": true,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
+                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it.",
+                  "title": "Add a security review"
                 }
               },
-              "description": "The gates of a critical change."
+              "description": "The gates of a critical change.",
+              "title": "Gates for critical risk"
             }
           },
-          "description": "The review gates per risk class, field by field over your user and local config."
+          "description": "The review gates per risk class, field by field over your user and local config.",
+          "title": "Review gates per risk"
         },
         "followUps": {
           "type": "integer",
           "minimum": 0,
           "maximum": 10,
           "default": 2,
-          "description": "The follow-ups a pull request gets before the watcher hands it to you. Here only lower than the layers before it."
+          "description": "The follow-ups a pull request gets before the watcher hands it to you. Here only lower than the layers before it.",
+          "title": "Follow-ups per pull request"
         },
         "recheckShare": {
           "type": "number",
           "minimum": 0,
           "maximum": 1,
           "default": 0.25,
-          "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review. Here only lower than the layers before it."
+          "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review. Here only lower than the layers before it.",
+          "title": "Largest change to recheck"
         },
         "select": {
           "type": "array",
@@ -1093,7 +1175,8 @@
               }
             }
           },
-          "description": "Rules that pick the flow template a run follows, the first that matches winning, this file's before the user's and local config's. Here only a template that runs the same or tighter gates for every risk class and no more follow-ups than the owner's pick for the run, and no step: only the user's or local config picks the step a run starts at."
+          "description": "Rules that pick the flow template a run follows, the first that matches winning, this file's before the user's and local config's. Here only a template that runs the same or tighter gates for every risk class and no more follow-ups than the owner's pick for the run, and no step: only the user's or local config picks the step a run starts at.",
+          "title": "Rules that pick flows"
         },
         "triggers": {
           "type": "object",
@@ -1110,17 +1193,20 @@
               "properties": {
                 "enabled": {
                   "const": false,
-                  "description": "A project config may only switch a trigger off; switch it on in the user or local config."
+                  "description": "A project config may only switch a trigger off; switch it on in the user or local config.",
+                  "title": "Trigger is on"
                 },
                 "at": {
                   "type": "string",
-                  "description": "A later or rarer schedule time than the user or local config names."
+                  "description": "A later or rarer schedule time than the user or local config names.",
+                  "title": "When it runs"
                 },
                 "count": {
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 100,
-                  "description": "For a merges trigger: a higher count of merges than the user or local config names."
+                  "description": "For a merges trigger: a higher count of merges than the user or local config names.",
+                  "title": "Merges before it fires"
                 },
                 "filter": {
                   "type": "object",
@@ -1138,7 +1224,8 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Label names an issue or pull request carries."
+                      "description": "Label names an issue or pull request carries.",
+                      "title": "Matching labels"
                     },
                     "branches": {
                       "type": "array",
@@ -1148,7 +1235,8 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Branch names: a pull request's base branch, a run's or a pushed branch."
+                      "description": "Branch names: a pull request's base branch, a run's or a pushed branch.",
+                      "title": "Matching branches"
                     },
                     "authors": {
                       "type": "array",
@@ -1158,7 +1246,8 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Logins of the author of an issue, pull request or comment."
+                      "description": "Logins of the author of an issue, pull request or comment.",
+                      "title": "Matching authors"
                     },
                     "assignees": {
                       "type": "array",
@@ -1168,7 +1257,8 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Logins an issue is assigned to."
+                      "description": "Logins an issue is assigned to.",
+                      "title": "Matching assignees"
                     },
                     "reviewers": {
                       "type": "array",
@@ -1178,7 +1268,8 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Logins a review is requested from."
+                      "description": "Logins a review is requested from.",
+                      "title": "Matching reviewers"
                     },
                     "states": {
                       "type": "array",
@@ -1188,7 +1279,8 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Review states: approved, changes-requested, commented."
+                      "description": "Review states: approved, changes-requested, commented.",
+                      "title": "Matching review states"
                     },
                     "statuses": {
                       "type": "array",
@@ -1198,7 +1290,8 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Statuses of an issue tracker's workflow, as In Review."
+                      "description": "Statuses of an issue tracker's workflow, as In Review.",
+                      "title": "Matching statuses"
                     },
                     "workflows": {
                       "type": "array",
@@ -1208,7 +1301,8 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "CI workflow names."
+                      "description": "CI workflow names.",
+                      "title": "Matching workflows"
                     },
                     "conclusions": {
                       "type": "array",
@@ -1218,7 +1312,8 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "CI run conclusions, as success, failure or timed-out."
+                      "description": "CI run conclusions, as success, failure or timed-out.",
+                      "title": "Matching run results"
                     },
                     "query": {
                       "type": "array",
@@ -1228,7 +1323,8 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "One query in the issue provider's language: GitHub's search syntax, a GitLab filter as JSON, Gitea's search text, Azure Boards' WIQL, Jira's JQL or a Linear IssueFilter in JSON."
+                      "description": "One query in the issue provider's language: GitHub's search syntax, a GitLab filter as JSON, Gitea's search text, Azure Boards' WIQL, Jira's JQL or a Linear IssueFilter in JSON.",
+                      "title": "Tracker search query"
                     },
                     "templates": {
                       "type": "array",
@@ -1238,7 +1334,8 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Flow template ids of an ended flow run, as builtin/implement-review."
+                      "description": "Flow template ids of an ended flow run, as builtin/implement-review.",
+                      "title": "Matching flows"
                     },
                     "outcomes": {
                       "type": "array",
@@ -1248,13 +1345,16 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Outcomes of an ended flow run, as done, merged or failed; a stopped run fires no run.ended trigger."
+                      "description": "Outcomes of an ended flow run, as done, merged or failed; a stopped run fires no run.ended trigger.",
+                      "title": "Matching run outcomes"
                     }
-                  }
+                  },
+                  "title": "Which events count"
                 },
                 "activeHours": {
                   "type": "string",
-                  "description": "A time window (HH:MM-HH:MM), in the trigger's timezone, inside the owner's window."
+                  "description": "A time window (HH:MM-HH:MM), in the trigger's timezone, inside the owner's window.",
+                  "title": "Hours it may run"
                 },
                 "maxRunsPerWindow": {
                   "type": "object",
@@ -1266,20 +1366,24 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 100,
-                      "description": "Maximum runs allowed in the window."
+                      "description": "Maximum runs allowed in the window.",
+                      "title": "Most runs"
                     },
                     "minutes": {
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 10080,
-                      "description": "Rolling window length in minutes."
+                      "description": "Rolling window length in minutes.",
+                      "title": "Within this many minutes"
                     }
-                  }
+                  },
+                  "title": "Limit on its runs"
                 }
               }
             }
           },
-          "description": "Overrides for the flow triggers of the defaults (implement, which starts the issues labelled ready, and refine, which starts those with the refine label alone, both on by default, pull-requests, the care of open pull requests, on by default too, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); implement, refine, shape and pull-requests take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count."
+          "description": "Overrides for the flow triggers of the defaults (implement, which starts the issues labelled ready, and refine, which starts those with the refine label alone, both on by default, pull-requests, the care of open pull requests, on by default too, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); implement, refine, shape and pull-requests take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count.",
+          "title": "What starts flows"
         },
         "points": {
           "type": "object",
@@ -1321,10 +1425,12 @@
                         "ext": "release-freeze/freeze"
                       }
                     ]
-                  ]
+                  ],
+                  "title": "Checks on ready issues"
                 }
               },
-              "description": "The ready step's points."
+              "description": "The ready step's points.",
+              "title": "Before work starts"
             },
             "gate": {
               "type": "object",
@@ -1381,10 +1487,12 @@
                         "run": ["sh", "-c", "pnpm exec knip", "sh"]
                       }
                     ]
-                  ]
+                  ],
+                  "title": "Checks before the gate"
                 }
               },
-              "description": "The gate step's points."
+              "description": "The gate step's points.",
+              "title": "Around the gate"
             },
             "followUp": {
               "type": "object",
@@ -1394,6 +1502,7 @@
               },
               "properties": {
                 "conflict": {
+                  "title": "Regenerate on conflict",
                   "type": "object",
                   "additionalProperties": false,
                   "patternProperties": {
@@ -1402,6 +1511,7 @@
                   "required": ["steps", "gate"],
                   "properties": {
                     "steps": {
+                      "title": "Commands that regenerate",
                       "type": "array",
                       "minItems": 1,
                       "maxItems": 5,
@@ -1411,6 +1521,7 @@
                       "description": "Container steps, run in order inside the repository's dev container, that rewrite the conflicting generated files from the merged sources. They may change only those files."
                     },
                     "gate": {
+                      "title": "Check after regenerating",
                       "$ref": "#/$defs/containerStep",
                       "description": "The container step, run the same way after the steps, that must pass before the merge is pushed. It may change no tracked file."
                     }
@@ -1455,10 +1566,12 @@
                         "ext": "flaky-tests/known"
                       }
                     ]
-                  ]
+                  ],
+                  "title": "Checks on red CI"
                 }
               },
-              "description": "The follow-up step's points."
+              "description": "The follow-up step's points.",
+              "title": "Around follow-ups"
             },
             "merge": {
               "type": "object",
@@ -1498,10 +1611,12 @@
                         "ext": "license-check/licenses"
                       }
                     ]
-                  ]
+                  ],
+                  "title": "Checks before merging"
                 }
               },
-              "description": "The merge step's points."
+              "description": "The merge step's points.",
+              "title": "Around merging"
             },
             "review": {
               "type": "object",
@@ -1550,7 +1665,8 @@
                       }
                     }
                   },
-                  "description": "Checks the workflow's review.mts before runs before the reviewers, after those of your user and local config, each without tokens and stopped after 5 minutes. Each reads the review as JSON on stdin and prints { \"pass\", \"text\" }; its text goes to the reviewers as context. A step that does not pass is a warning, and stops the review of a critical change."
+                  "description": "Checks the workflow's review.mts before runs before the reviewers, after those of your user and local config, each without tokens and stopped after 5 minutes. Each reads the review as JSON on stdin and prints { \"pass\", \"text\" }; its text goes to the reviewers as context. A step that does not pass is a warning, and stops the review of a critical change.",
+                  "title": "Checks before reviews"
                 },
                 "findings": {
                   "type": "array",
@@ -1592,10 +1708,12 @@
                       }
                     }
                   },
-                  "description": "Checks the workflow's review.mts findings runs after the reviewers on their reviews, after those of your user and local config. Each prints { \"pass\", \"text\", \"raise\": [{ \"id\", \"severity\", \"why\" }] }: a raise takes a finding to at least Important or Blocking and never lowers one. A step that does not pass is a warning, and fails the call for a critical change."
+                  "description": "Checks the workflow's review.mts findings runs after the reviewers on their reviews, after those of your user and local config. Each prints { \"pass\", \"text\", \"raise\": [{ \"id\", \"severity\", \"why\" }] }: a raise takes a finding to at least Important or Blocking and never lowers one. A step that does not pass is a warning, and fails the call for a critical change.",
+                  "title": "Checks on review findings"
                 }
               },
-              "description": "The review step's points."
+              "description": "The review step's points.",
+              "title": "Around reviews"
             },
             "pr": {
               "type": "object",
@@ -1644,13 +1762,16 @@
                       }
                     }
                   },
-                  "description": "Checks the workflow's gate.mts runs after the gate passed, on the committed head, after those of your user and local config, each without tokens and stopped after 5 minutes. Each reads the branch as JSON on stdin and prints { \"pass\", \"text\" }. A step that does not pass fails the gate, so the session opens no pull request."
+                  "description": "Checks the workflow's gate.mts runs after the gate passed, on the committed head, after those of your user and local config, each without tokens and stopped after 5 minutes. Each reads the branch as JSON on stdin and prints { \"pass\", \"text\" }. A step that does not pass fails the gate, so the session opens no pull request.",
+                  "title": "Checks before pull requests"
                 }
               },
-              "description": "The pull request step's points."
+              "description": "The pull request step's points.",
+              "title": "Around pull requests"
             }
           },
-          "description": "Checks at the flow's hook points: ready.before before a ready issue's worker starts, gate.before before the gate, followUp.redCi before a follow-up on failed checks, followUp.conflict for a conflict in generated files only, merge.before before the watcher's merge, review.before and review.findings around the reviews, pr.before before the pull request. Steps here add to those of your user and local config; this file sets no other point."
+          "description": "Checks at the flow's hook points: ready.before before a ready issue's worker starts, gate.before before the gate, followUp.redCi before a follow-up on failed checks, followUp.conflict for a conflict in generated files only, merge.before before the watcher's merge, review.before and review.findings around the reviews, pr.before before the pull request. Steps here add to those of your user and local config; this file sets no other point.",
+          "title": "Extra steps in flows"
         }
       },
       "description": "The review gates per risk class, the follow-up cap and the steps at the hook points. This file may only tighten the gates against your user and local config: a looser value refuses the file on that machine.",
@@ -1672,7 +1793,8 @@
             }
           }
         }
-      ]
+      ],
+      "title": "Review and run flow"
     },
     "alerts": {
       "type": "object",
@@ -1685,19 +1807,22 @@
         "enabled": {
           "$ref": "#/$defs/off",
           "default": true,
-          "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Set false where you handle the alerts yourself."
+          "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Set false where you handle the alerts yourself.",
+          "title": "Read security alerts"
         }
       },
       "examples": [
         {
           "enabled": false
         }
-      ]
+      ],
+      "title": "Security alerts"
     },
     "priority": {
       "enum": ["high", "normal", "low"],
       "description": "The repository priority in the watcher's start order, which may only lower what the watch entry of your user config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories.",
-      "examples": ["low"]
+      "examples": ["low"],
+      "title": "Start priority"
     },
     "limits": {
       "type": "object",
@@ -1710,13 +1835,15 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 128,
-          "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's watch entry, else this machine's own limit."
+          "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's watch entry, else this machine's own limit.",
+          "title": "Most workers at once"
         },
         "maxOpenPullRequests": {
           "type": "integer",
           "minimum": 1,
           "maximum": 1000,
-          "description": "No new ready issue starts here while this many pull requests its workers opened are open without cl:needs-human, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's watch entry, else this machine's own limit."
+          "description": "No new ready issue starts here while this many pull requests its workers opened are open without cl:needs-human, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's watch entry, else this machine's own limit.",
+          "title": "Most open pull requests"
         }
       },
       "description": "The watcher's limits for this repository. A red default branch's fix, a security alert fix and a follow-up on an open pull request skip maxOpenPullRequests but take a worker. Lower them for a repository whose pull requests conflict often.",
@@ -1725,12 +1852,14 @@
           "maxWorkers": 1,
           "maxOpenPullRequests": 1
         }
-      ]
+      ],
+      "title": "Watcher limits"
     },
     "needsHuman": {
       "enum": ["always", "elevated", "critical"],
       "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. always sends every stop to the owner; elevated and critical take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set always for a repository where every stop should wait for you. never is set only as the user config's top-level needsHuman.",
-      "examples": ["always"]
+      "examples": ["always"],
+      "title": "When you are asked"
     },
     "actions": {
       "type": "object",
@@ -1802,7 +1931,8 @@
               },
               "description": "Answers by risk class, and a block list of packages."
             }
-          ]
+          ],
+          "title": "Add new dependencies"
         },
         "configEdits": {
           "description": "The configEdits row: an answer, or answers by risk class with a block list of keys.",
@@ -1849,7 +1979,8 @@
               },
               "description": "Answers by risk class, and a block list of keys."
             }
-          ]
+          ],
+          "title": "Change CedarLoom settings"
         },
         "dispatch": {
           "description": "The dispatch row: an answer, or answers by risk class with a block list of workflows.",
@@ -1897,7 +2028,8 @@
               },
               "description": "Answers by risk class, and a block list of workflows."
             }
-          ]
+          ],
+          "title": "Start other workflows"
         },
         "release": {
           "description": "The release row: an answer, or answers by risk class with a block list of tags and release pull requests.",
@@ -1964,7 +2096,8 @@
               },
               "description": "Answers by risk class, and a block list of tags and release pull requests."
             }
-          ]
+          ],
+          "title": "Publish releases and tags"
         },
         "ready": {
           "description": "The ready row: an answer, or answers by risk class with a block list of repositories and labels.",
@@ -2016,7 +2149,8 @@
               },
               "description": "Answers by risk class, and a block list of repo and label."
             }
-          ]
+          ],
+          "title": "Mark issues ready"
         },
         "plans": {
           "description": "The plans row: an answer, or answers by risk class with a block list of plan kinds.",
@@ -2064,7 +2198,8 @@
               },
               "description": "Answers by risk class, and a block list of plan kinds."
             }
-          ]
+          ],
+          "title": "Accept proposed plans"
         }
       },
       "additionalProperties": {
@@ -2111,9 +2246,11 @@
             ]
           }
         }
-      ]
+      ],
+      "title": "What runs without asking"
     },
     "extensions": {
+      "title": "Extensions this repository wants",
       "type": "array",
       "items": {
         "type": "string",

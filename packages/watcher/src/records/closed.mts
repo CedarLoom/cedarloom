@@ -9,7 +9,7 @@ import type { BotThread, Event } from '@cedarloom/shared/task-record';
 import { cleaned, type Cleaned, DIR, HOUR, isTaken, type Job, key, labelsOf, log, message, missingJob, note, type Poll, readJson, record, repositoryOf, task, TASKS, writeJobs, writeJson } from '../common.mts';
 import { closeOutside, labelEvents, texts } from '../ends.mts';
 import { comparedSince } from '../merge/review-gate.mts';
-import { isFlowRun, stackParent } from '../runs/facts.mts';
+import { isFlowRun, issuesElsewhere, stackParent } from '../runs/facts.mts';
 import { ended, endWaits, provider } from '../starts.mts';
 import { botThreads, closing, FIX_DAYS, fixesAfter, read as readTasks, REVERT_DAYS, reverts } from '../tasks.mts';
 import { flowRunsOf, runsOf } from './flow-runs.mts';
@@ -158,8 +158,9 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
     if (!Array.isArray(list) || !list.every((x) => typeof x === 'string')) throw new Error('not a list of run IDs');
     settled = new Set(list);
   } catch (e) { note(poll, `${repo} flow run outside issues`, `none closed: ${OUTSIDE_CLOSED} not read: ${message(e)}`, 'warn'); }
-  // A stacked part's issue too: GitHub's closing keyword may not reach a pull request that was opened on another part's branch.
-  const outside = (r: RunState) => settled !== null && (r.tracker !== null || stackParent(r) !== null) && r.issue !== null && !settled.has(r.runId);
+  // A stacked part's issue too: GitHub's closing keyword may not reach a pull request that was opened on another part's branch. So too the
+  // issue of a repository whose issues live on another host.
+  const outside = (r: RunState) => settled !== null && (r.tracker !== null || stackParent(r) !== null || issuesElsewhere(repo)) && r.issue !== null && !settled.has(r.runId);
   const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && sameRepo(r.repo, repo) && r.pr !== null && !open.has(r.pr) && (event(r) || outside(r)));
   if (!due.length) return;
   if (due.some(event)) {
