@@ -4,6 +4,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { Usage } from './arguments.mts';
 import { below, configuredHosts, host, installOf, type Labels, labelsFor, labelsOf, MARKETPLACE, otherIssueHosts, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginInstall, resolving, scriptIn, VERSION, versionOf, watcherAsync } from './plugin.mts';
+import { takenByMerge } from './open-pulls.mts';
 import { readPolledPulls } from './polled-pulls.mts';
 import { onPath, started } from './process.mts';
 import { backText, blocked, comesBack, labelled, mergeable, mergeOn, openPrs, ownersMerge, prOf, prs, readPolledOnly, scriptGate, UNMERGEABLE } from './pulls.mts';
@@ -74,7 +75,8 @@ export const TODO_KINDS: Kind[] = [
     open: async () => watcherStep(await watcherAsync('status')),
   },
   {
-    // A green pull request the watcher leaves to the owner: cedarloom merge merges it, or, with the needs-human label, the owner by hand.
+    // A green pull request the watcher leaves to the owner: cedarloom merge merges it, or, with the needs-human label for more than the
+    // merge itself, the owner by hand.
     id: 'merge', local: true, targets: openPrs,
     open: async (t) => {
       const [repo, , pr] = await prOf(t);
@@ -83,8 +85,8 @@ export const TODO_KINDS: Kind[] = [
       return why && printable(`${pr.checks.length ? 'green and clean' : 'clean, no checks'}, ${why}${await backText(repo, pr)}: ${pr.url}`);
     },
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
-    command: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? null : ['cedarloom', 'merge']; },
-    page: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? pr.url : null; },
+    command: async (t) => { const [repo, , pr] = await prOf(t); return takenByMerge(pr, t, (await labelsFor(repo)).needsHuman) ? ['cedarloom', 'merge'] : null; },
+    page: async (t) => { const [repo, , pr] = await prOf(t); return takenByMerge(pr, t, (await labelsFor(repo)).needsHuman) ? null : pr.url; },
     createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
     asked: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) && (await resolving()).providers?.['issues'] === 'github' ? readAsked(t) : {}; },
   },

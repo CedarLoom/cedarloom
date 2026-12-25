@@ -323,8 +323,8 @@ test('cli: doctor names a default branch without a required check while merge is
   rmSync(watcher);
   cpSync(own, watcher, { recursive: true, filter: (from) => !from.includes('/test') });
   writeFileSync(join(watcher, 'src', 'host-rules.mts'), `for (const repo of process.argv.slice(2)) console.log(JSON.stringify({ repo, ...${JSON.stringify(answers)}[repo] }));\n`);
-  const checks = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c: { id: string }) => /^(required-check|alerts|risk-labels):/.test(c.id)).map((c: { id: string; status: string }) => [c.id, c.status]);
-  assert.deepEqual(checks, [['required-check:o/bare', 'warn'], ['alerts:o/bare:dependabot', 'advice'], ['alerts:o/bare:secret-scanning', 'warn'], ['risk-labels:o/held:cl:risk:routine', 'warn']]);
+  const checks = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c: { id: string }) => /^(merge-level|(required-check|alerts|risk-labels):.*)$/.test(c.id)).map((c: { id: string; status: string }) => [c.id, c.status]);
+  assert.deepEqual(checks, [['merge-level', 'advice'], ['required-check:o/bare', 'warn'], ['alerts:o/bare:dependabot', 'advice'], ['alerts:o/bare:secret-scanning', 'warn'], ['risk-labels:o/held:cl:risk:routine', 'warn']]);
 });
 
 test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {

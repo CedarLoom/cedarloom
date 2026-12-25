@@ -389,20 +389,20 @@ export function ownerStep(step: OwnerStep, repo: string, n: number, on: Item) {
 // The REST call creates the label when the repository has none of that name.
 export const label = (repo: string, n: number, on: Item, step: OwnerStep = 'needs-human') => { labels(repo, on).add(n, labelsOf(repo).needsHuman); ownerStep(step, repo, n, on); };
 // Why the watcher labelled a pull request needs-human: the line it logged for it and, for a worker it stopped past its usage cap, that
-// cap's metric, else null.
-type Owned = { reason: string; cap: Metric | null };
-// owner.json, rewritten with change by the watcher process alone; one that cannot be read or written is logged and left as it is.
+// cap's metric, else null; gate: the head whose owner gate asks all the label waits for, so its approval takes the label off.
+type Owned = { reason: string; cap: Metric | null; gate?: string };
+// owner.json, rewritten with change, unless it returns false, by the watcher process alone; one that cannot be read or written is logged and left as it is.
 // shortcut: an entry stays once its pull request merges or closes; drop those once owner.json grows large.
-const owned = (change: (all: Record<string, Owned>) => void) => {
+export const owned = (change: (all: Record<string, Owned>) => boolean | void) => {
   let all: Record<string, Owned>;
   try { all = readJson<Record<string, Owned>>(OWNED, {}); } catch (e) { log(`owner.json not read, not changed: ${message(e)}`, 'error'); return; }
-  change(all);
+  if (change(all) === false) return;
   try { writeJson(OWNED, all); } catch (e) { log(`owner.json not written: ${message(e)}`, 'error'); }
 };
 // A pull request goes to the owner: needs-human, then its reason in owner.json.
-export const ownerLabel = (repo: string, n: number, on: Item, reason: string, cap: Metric | null = null, step: OwnerStep = 'needs-human') => {
+export const ownerLabel = (repo: string, n: number, on: Item, reason: string, cap: Metric | null = null, step: OwnerStep = 'needs-human', gate?: string) => {
   label(repo, n, on, step);
-  owned((all) => { all[key(repo, n)] = { reason, cap }; });
+  owned((all) => { all[key(repo, n)] = { reason, cap, ...(gate ? { gate } : {}) }; });
 };
 export const unlabel = (repo: string, n: number, on: Item) => labels(repo, on).remove(n, labelsOf(repo).needsHuman);
 // The watcher lifts needs-human: the label, then its reason in owner.json. The `cap` command's removal leaves owner.json to the

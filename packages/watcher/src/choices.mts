@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Action } from '@cedarloom/config/config';
-import { NEEDS_HUMAN, rankOf, REPO_LEVELS, RISKS, type Level, type NeedsHuman, type Risk } from '@cedarloom/shared/ranks';
+import { ASKS_FROM, NEEDS_HUMAN, rankOf, REPO_LEVELS, RISKS, type Level, type NeedsHuman, type Risk } from '@cedarloom/shared/ranks';
 import { rows, since, tasksFile } from './tasks.mts';
 
 // at: when it was taken (UTC); task: owner/repo#n; ask: the level that took it; asks: the loosest level that still asks the owner;
@@ -31,6 +31,8 @@ const KINDS = {
   'owner-path merge': ['critical', 'critical', 'merge'],
   'dependency merge': ['critical', 'critical', 'merge'],
   'release merge': ['critical', 'critical', 'merge'],
+  // A merge that nothing but its risk could hold; its task's risk is its class, and the loosest level that asks there (choiceOf).
+  'plain merge': ['always', 'low', 'merge'],
   close: ['critical', 'critical', 'close the issue as completed'],
   'thin ticket': ['critical', 'high', 'refine the ticket before its build'],
   'large ticket': ['critical', 'high', 'make the ticket smaller before its build'],
@@ -59,6 +61,7 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'owner-path merge': ['gatePaths', 'critical'],
   'dependency merge': ['dependencies', 'critical'],
   'release merge': ['release', 'critical'],
+  'plain merge': ['merge', 'low'],
   close: ['closes', 'critical'],
   'thin ticket': ['questions', 'medium'],
   'large ticket': ['questions', 'medium'],
@@ -76,7 +79,7 @@ export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; r
 export function choiceOf(c: Taken, url: string | null, at = new Date().toISOString()): Choice {
   const [asks, risk, choice] = c.kind === 'worker' ? [asksOf(c.ask), WORKER[c.ask], ''] : KINDS[c.kind];
   // Its class: the kind's, or its task's where that is higher.
-  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk: c.risk && rankOf(c.risk, RISKS) > rankOf(risk, RISKS) ? c.risk : risk };
+  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks: c.kind === 'plain merge' ? REPO_LEVELS.findLast((l) => rankOf(ASKS_FROM[l]!, RISKS) <= rankOf(c.risk ?? risk, RISKS))! : asks, choice: c.choice ?? choice, url, risk: c.risk && rankOf(c.risk, RISKS) > rankOf(risk, RISKS) ? c.risk : risk };
 }
 
 export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');

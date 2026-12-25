@@ -12,7 +12,7 @@ import { GATE_USAGE } from './usage.mts';
 // `gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]`: the owner resolves an open gate of a task, its issue or pull
 // request, with gate.resolved bound to the gate's head; the watcher merges an approved head while it is the pull request's head. As the
 // poll looks (poll.mts holder), the newest open flow run that waits on a gate (flow-runner.mts), found by its task or its pull request,
-// comes first: its newest open gate, owner or spec. The owner gate the poll opens at a high merge grade (no step of its own) must be on
+// comes first: its newest open gate, owner or spec. The owner gate the poll opens for a merge (no step of its own) must be on
 // the pull request's head, which must be open. A number that names a run by its pull request and another task, by its flow run, by its
 // own (a GitLab issue and merge request) is refused without --head, which then picks the gate. It refuses a task with no open gate, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker
 // that ran outside a sandbox, listed or left after the run started (run-journal.mts unsandboxed): such a worker could write

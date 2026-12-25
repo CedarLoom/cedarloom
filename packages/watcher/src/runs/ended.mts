@@ -8,7 +8,7 @@ import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { type Handled, issueText } from '../alerts.mts';
-import { addLabel, ALERTS, answersOf, comment, dropLabel, edited, labelsOf, log, message, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
+import { addLabel, ALERTS, answersOf, comment, dropLabel, edited, labelsOf, log, message, ownerLabel, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { defaulted, headOf, ownerAnswer, ownerIssue, retryOnce, toOwner } from '../ends.mts';
 import { currentWords, fenced, TOOK } from '../merge/comments.mts';
 import { filedAnalysis, filedPlan } from '../runs.mts';
@@ -154,7 +154,7 @@ function leavePullRequest(state: RunState) {
   if (repo === null || pr === null || !(cancelled || state.outcome === 'escalated' || endedInLoop(state) || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || needsHumanHolds(repo, pr, state.verdicts.filter((v) => v.headSha === state.prHead), labelsOf(repo).needsHuman))))) return;
   // Closing or merging it ends its loop too.
   if ((cancelled || endedInLoop(state)) && repositoryOf(repo).pullRequest(repo, pr).state !== 'OPEN') return;
-  if (cancelled || answerAt(answersOf(repo), 'questions', 'critical') === 'ask') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
+  if (cancelled || answerAt(answersOf(repo), 'questions', 'critical') === 'ask') { ownerLabel(repo, pr, 'pull request', `flow run ${state.runId} of ${state.template} ended ${state.outcome}`); return; }
   const heading = `${TOOK} leaving it open: flow run ${state.runId}`;
   if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && currentWords(p.body ?? '').startsWith(`${heading} ended`))) return;
   const why = `flow run ${state.runId} of ${state.template} ended ${state.outcome}`;

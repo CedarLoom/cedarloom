@@ -9,6 +9,7 @@ import type { AgentUsage, Windows } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Usage } from '../src/account-usage.mts';
 import { buildFor, configFacts, configSchema, answerAt, ASKS_ALL, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
+import { waitsForMerge } from '../src/grade.mts';
 import type { Resolved } from '../src/resolve.mts';
 import type { Reviewer, Role } from '../src/settings-roles.mts';
 
@@ -1709,10 +1710,19 @@ void test('config: bench.retainTrials user only: the user config sets it, a proj
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-void test('answerAt: a low task asks where its row first asks at medium', () => {
-  const merge = { low: 'notify', medium: 'ask', high: 'ask', critical: 'ask' } as const;
-  assert.equal(answerAt({ ...ASKS_ALL, merge }, 'merge', 'low'), 'ask');
-  assert.equal(answerAt({ ...ASKS_ALL, merge: { ...merge, medium: 'notify' } }, 'merge', 'low'), 'notify');
+void test('waitsForMerge: cedarloom merge takes a labelled pull request only at the head the watcher judged, and only where nothing but the merge waits', () => {
+  const line = 'not merged, labelled cl:needs-human: merge at medium risk asks you first at abc';
+  assert.equal(waitsForMerge(line, 'abc'), true);
+  assert.equal(waitsForMerge(line, 'def'), false);
+  assert.equal(waitsForMerge('not merged, labelled cl:needs-human: sensitive paths a: merge at medium risk asks you first at abc', 'abc'), false);
+  assert.equal(waitsForMerge(`${line}, at the host alone`, 'abc'), false);
+});
+
+void test('answerAt: a low task asks where its row first asks at medium, but for its merge', () => {
+  const row = { low: 'notify', medium: 'ask', high: 'ask', critical: 'ask' } as const;
+  assert.equal(answerAt({ ...ASKS_ALL, questions: row }, 'questions', 'low'), 'ask');
+  assert.equal(answerAt({ ...ASKS_ALL, questions: { ...row, medium: 'notify' } }, 'questions', 'low'), 'notify');
+  assert.equal(answerAt({ ...ASKS_ALL, merge: row }, 'merge', 'low'), 'notify');
 });
 
 void test('levelAt: a check below critical asks where its action asks at the task\'s class, else keeps its level', () => {
