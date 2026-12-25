@@ -66,6 +66,12 @@ const feedbackOf = ({ sending, error, data }: ReturnType<typeof useRuleWrite>): 
   return data === undefined ? null : { tone: 'ok', message: text('ui.guards.saved', { on: String(data.on) }) };
 };
 
+// Scrolls the pane of the open rule, and never the page, until `node` is at its top.
+const toTopOfPane = (node: HTMLElement | null): void => {
+  const pane = node?.closest('.guards-rule');
+  if (node && pane) pane.scrollBy({ top: node.getBoundingClientRect().top - pane.getBoundingClientRect().top });
+};
+
 // What passes once the rule is off, with the calls it refuses now as `examples`.
 const AskOff = ({
   rule: {
@@ -87,6 +93,7 @@ const AskOff = ({
     prompt={text('ui.guards.off.ask', { description })}
     sending={false}
     danger
+    inPlace
     confirmLabel={text('ui.guards.off')}
     onConfirm={confirm}
     onCancel={cancel}
@@ -110,11 +117,16 @@ const RuleSwitch = ({ client, rule, examples, children }: SwitchProps): ReactNod
   const write = useRuleWrite(client, id, entry);
   const [asked, setAsked] = useState(false);
   const control = useRef<HTMLInputElement>(null);
+  // Reset and the question's buttons go once pressed, and the focus with them.
+  const back = (): void => {
+    setAsked(false);
+    // The pane first: the page then scrolls to the switch only on a narrow window, where the pane does not scroll by itself.
+    control.current?.closest('.guards-rule')?.scrollTo({ top: 0 });
+    control.current?.focus();
+  };
   const send = (on: boolean | null): void => {
     if (write.sending) return;
-    // Reset and the question's buttons go once pressed, and the focus with them.
-    control.current?.focus();
-    setAsked(false);
+    back();
     void write.send(on);
   };
   return (
@@ -140,15 +152,9 @@ const RuleSwitch = ({ client, rule, examples, children }: SwitchProps): ReactNod
       <div className="guards-details" data-asked={asked || undefined}>
         <div>{children}</div>
         {asked && (
-          <AskOff
-            rule={rule}
-            examples={examples}
-            confirm={() => send(false)}
-            cancel={() => {
-              setAsked(false);
-              control.current?.focus();
-            }}
-          />
+          <div ref={toTopOfPane}>
+            <AskOff rule={rule} examples={examples} confirm={() => send(false)} cancel={back} />
+          </div>
         )}
       </div>
     </>

@@ -335,6 +335,9 @@ export const refusalText = (error: unknown): string => {
 /** A ref that focuses its element when it mounts, as where the element that had the focus is gone. */
 export const focused = (node: HTMLElement | null): void => node?.focus();
 
+/** `focused` where the caller places the element, so the page does not scroll to it. */
+export const focusedInPlace = (node: HTMLElement | null): void => node?.focus({ preventScroll: true });
+
 /**
  * An alert; with `focus`, it takes the focus when it shows, as where the element that had it is gone; with `again`, a
  * button that asks again.
