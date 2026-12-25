@@ -21,7 +21,7 @@ export const CLI = 'larkspur-studio/survey-cli';
 export const GATE_HEAD = 'c4f1a9e07b3d52e8916f0a4c7d2b5e8f1a3c6d90';
 
 type Job = { kind: string; agent: string; model: string; tokens: number; reason?: Task['jobs'][number]['reason'] };
-type Story = {
+export type Story = {
   repo: string;
   issue: number;
   pr: number | null;
@@ -62,7 +62,7 @@ const codex = (kind: string, thousands: number): Job => ({
   tokens: thousands * 1000,
 });
 
-const STORIES: Story[] = [
+export const STORIES: Story[] = [
   {
     repo: FIELD,
     issue: 31,
@@ -438,7 +438,7 @@ const spanHours = (spans: (Open | null)[]): number =>
       100,
   ) / 100;
 
-const taskOf = (story: Story): Task => {
+export const taskOf = (story: Story): Task => {
   const phases = phasesOf(story);
   const last = [phases.merge, ...phases.owner, ...phases.fix, ...phases.ci, phases.push, phases.build].find(
     (span) => span !== null && span !== undefined,

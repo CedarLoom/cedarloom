@@ -197,7 +197,7 @@ function checkNewBody(name: string, repo: string, number: number | null, body: s
   checkGitLabBody(body, policy);
   if (policy.guard && policy.passes('removals') && held('gitlab-removal') && onlyHeld('gitlab-removal', () => quickCategory(body, false))) policy.removed?.(repo, number, command);
 }
-// The same for the texts the cedarloom command sends through call.mts, by the settings of the folder it runs in.
+// The same for the texts other scripts of the cedarloom command send, by the settings of the folder they run in.
 export function checkSentText(name: string, repo: string, number: number | null, body: string, command: string) {
   const policy = readGuardPolicy(process.cwd(), process.env);
   ownerLabels(policy.owners);

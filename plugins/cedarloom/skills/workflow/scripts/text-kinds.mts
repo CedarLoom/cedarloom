@@ -1,5 +1,5 @@
 // The text kinds of text.mts: per kind its fields with their limits, and the function that fills its template.
-// Order in every kind: the summary (result, decision or request) first, then what changed and why, the evidence, open points, reference detail.
+// Order in every kind: the summary (result, decision or request; a pull request's problem and its effect) first, then what changed and why, the evidence, open points, reference detail.
 import { CHECK, MAX_DONE, MAX_DONE_L, MAX_WORDS } from '@cedarloom/shared/issue-text';
 import { SIZES } from '@cedarloom/shared/ranks';
 import { ID, LABEL_WORDS, OPTION_LIMITS } from '@cedarloom/shared/question';
@@ -144,7 +144,7 @@ export const KINDS: Record<string, Kind> = {
   },
   pr: {
     fields: {
-      summary: SUMMARY('the result first, then what changed and why, for a reader new to the work'),
+      summary: SUMMARY('the problem and its effect first, then how the change ends it, for a reader new to the work; no list of edits'),
       changes: {
         about: 'one row per behaviour that changes, in user-visible words; left out for a refactor, CI or docs-only change, which renders as No user-visible change',
         optional: true,
