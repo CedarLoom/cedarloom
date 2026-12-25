@@ -59,7 +59,7 @@
           "additionalProperties": false,
           "patternProperties": {
             "^//": {},
-            "^(?!//)": {
+            "^(?!//|custom-)": {
               "type": "object",
               "additionalProperties": false,
               "patternProperties": {
@@ -85,10 +85,10 @@
               "description": "A guard rule by its id, as cedarloom guard list prints it."
             }
           },
-          "description": "What this repository makes stricter of the guard rules, by id. A locked rule takes no entry."
+          "description": "What this repository makes stricter of the guard rules, by id, and the rules it adds, as custom-<name>. A locked rule takes no entry."
         }
       },
-      "description": "The rules of the guard. This file may only make a rule stricter than your user config has it.",
+      "description": "The rules of the guard. This file may only make a rule stricter than your user config has it, or add one.",
       "examples": [
         {
           "rules": {

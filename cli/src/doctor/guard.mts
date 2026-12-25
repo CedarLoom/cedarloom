@@ -2,7 +2,7 @@
 // of the last 7 days fails, as each refused a call the session then could not make, until the guard of that agent's install runs again.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type GuardRules, ruleHolds, type RuleId } from '@cedarloom/config/guard-rules';
+import { type GuardRules, type OwnRule, ruleHolds, type RuleId } from '@cedarloom/config/guard-rules';
 import { guardProblem } from '@cedarloom/hosts/agent/guard-probe';
 import { lockedRules } from '@cedarloom/config/guard-lock';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
@@ -36,15 +36,15 @@ const LOCK: Record<Lock['state'], [Check['status'], string]> = {
   faulty: ['fail', 'the lock has a fault'],
   none: ['advice', 'not locked, so a setting of the user config switches it off: cedarloom guard lock prints how an administrator locks it'],
 };
-/** The lock of each agent of the user config that has one, any lock with a fault, and the guard rules that are off, let their calls pass or
- *  ask: where the user config is refused, those of the locked settings. probe: runs the lock's hook once with a planted call. */
+/** The lock of each agent of the user config that has one, any lock with a fault, the guard rules that are off, let their calls pass or
+ *  ask, and how many own rules there are: where the user config is refused, those of the locked settings. probe: runs the lock's hook once with a planted call. */
 export async function settingChecks(probe: boolean): Promise<Check[]> {
   // A plugin of another version may know no guard rules, or others.
   const [out, config] = await Promise.all([
     started(process.execPath, [pluginScript('packages/guard/src/lock.mts'), 'state', ...(probe ? ['--probe'] : [])], { timeout: 60_000, killSignal: 'SIGKILL' }),
-    resolving().catch(() => ({ guard: { rules: lockedRules() } })),
+    resolving().catch(() => ({ guard: lockedRules() })),
   ]);
-  const offs = looseLines(config.guard?.rules ?? {});
+  const offs = [...looseLines(config.guard?.rules ?? {}), ...ownLine(config.guard?.own ?? [])];
   let locks: Lock[];
   try { locks = JSON.parse(out.stdout) as Lock[]; } catch { return [line('guard-lock', false, `guard: its lock was not read: ${printable(out.stderr.split('\n').find(Boolean) ?? 'no output')}`), ...offs]; }
   const hosts: string[] = configuredHosts();
@@ -62,5 +62,9 @@ function looseLines(rules: GuardRules): Check[] {
     ...(loose.length ? [{ id: 'guard-rules', status: 'advice' as const, text: printable(`guard: ${loose.length} built-in rule${loose.length === 1 ? '' : 's'} off or set to allow or ask: ${loose.map(({ id, answer, layer }) => `${id} (${answer}, ${layer === 'lock' ? join(LOCK_FOLDER, 'guard.json') : `${layer} config`})`).join(', ')}`) }] : []),
     ...(unread ? [{ id: 'guard-rules:shell-unread', status: 'warn' as const, text: `guard: shell-unread is ${unread.answer === 'off' ? 'off' : 'set to allow'}, so rules may miss commands the guard cannot read` }] : []),
   ];
+}
+function ownLine(own: OwnRule[]): Check[] {
+  const counts = Map.groupBy(own, ({ enabled, action }) => (enabled ? action : 'off'));
+  return own.length ? [{ id: 'guard-own-rules', status: 'pass', text: `guard: ${own.length} own rule${own.length === 1 ? '' : 's'} (${[...counts].map(([answer, { length }]) => `${length} ${answer}`).join(', ')}), printed by cedarloom guard list` }] : [];
 }
 export default { order: 70, run: async ({ own }) => (own ? [check(), ...await settingChecks(true)] : []) } satisfies CheckModule;

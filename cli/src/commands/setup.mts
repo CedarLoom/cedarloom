@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { inSession } from '@cedarloom/hosts/agents';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { shortAnswerSteps } from '@cedarloom/hosts/short-answers';
 import { escaped } from '@cedarloom/shared/child';
@@ -18,7 +19,7 @@ import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type Plugi
 import { onPath, run } from '../process.mts';
 import { ownerRepositories } from '../repositories.mts';
 import { SKILLS } from '../skills-bundle.mts';
-import { type Doc, isObject, readJson, same } from '../values.mts';
+import { type Doc, isObject, quoted, readJson, same } from '../values.mts';
 
 // Whether the user answers yes in the terminal.
 async function asked(question: string): Promise<boolean> {
@@ -129,8 +130,11 @@ async function setupCommand(command: Setup) {
   else if (approved && !unchanged) {
     console.error(`nothing applied: this plan differs from the plan in ${c.apply ?? ''}; approve this one and apply it`);
     process.exitCode = 1;
-  } else if (!approved && !c.yes && !process.stdin.isTTY) console.log('nothing applied: no terminal to ask; run it again with --yes to apply this plan');
-  else if (approved || c.yes || (await asked('Apply this plan? [y/N] '))) {
+  } else if (!approved && !c.yes && !process.stdin.isTTY) {
+    // The guard refuses --yes and --apply to a session, so its user runs the command.
+    const own = c.plan === undefined ? `cedarloom setup ${quoted(c.path)}${c.agents ? ` --agents ${c.agents.join(',')}` : ''}` : `cedarloom setup --apply ${quoted(c.plan)}`;
+    console.log(`nothing applied: no terminal to ask; ${inSession(process.env) ? `to apply this plan, the user runs in their own terminal: ${own}` : 'run it again with --yes to apply this plan'}`);
+  } else if (approved || c.yes || (await asked('Apply this plan? [y/N] '))) {
     if (items.length) write(items, planned);
     if (hosts.length) {
       const installed = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env: { ...process.env, [HANDED_ON]: VERSION, [HANDED_HOSTS]: hosts.join(',') } });

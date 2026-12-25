@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import type { Action, Taking } from '@cedarloom/config/config';
+import { type Action, OLD_LEVELS, type Taking } from '@cedarloom/config/config';
 import { type Answer, AUTONOMY, loosestAsking, PROJECT_LEVELS, type ProjectLevel, rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { rows, since, tasksFile } from './tasks.mts';
 
@@ -89,8 +89,8 @@ export function choiceOf(c: Taken, url: string | null, at = new Date().toISOStri
 export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');
 
 // The level each name of a line written before autonomy stands for.
-const OLD_LEVELS: Readonly<Record<string, string>> = { every: 'none', always: 'none', elevated: 'medium', critical: 'high', never: 'full' };
-const levelName = <T,>(name: T) => (Object.hasOwn(OLD_LEVELS, String(name)) ? OLD_LEVELS[String(name)] as T : name);
+const STORED: Readonly<Record<string, string>> = { every: 'none', ...OLD_LEVELS };
+const levelName = <T,>(name: T) => (Object.hasOwn(STORED, String(name)) ? STORED[String(name)] as T : name);
 // The choices of file the owner is told of; a line that is none (a write a crash cut off, a level or risk this version does not name, a stop
 // for the owner or a default an allow answer took) is skipped.
 export const readChoices = (file: string): Choice[] =>

@@ -3,12 +3,13 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 /**
- * A change in the watcher's state folder, of a run's folder, the local proposals or the data its polls store, or of a file
+ * A change in the watcher's state folder, of a run's folder, the local proposals, the recorded decisions or the data its polls store, or of a file
  * that holds settings: a config file, or host.json in that folder.
  */
 export type WatcherEvent =
   | { type: 'run.changed'; runId: string }
   | { type: 'proposals.changed' }
+  | { type: 'choices.changed' }
   | { type: 'store.changed' }
   | { type: 'settings.changed' };
 
@@ -50,6 +51,7 @@ const GATHER_MS = 100;
 // The event of each file at the top of the watcher's state folder.
 const FILE_EVENTS = new Map<string, WatcherEvent>([
   ['proposals.jsonl', { type: 'proposals.changed' }],
+  ['choices.jsonl', { type: 'choices.changed' }],
   [WATCHER, { type: 'store.changed' }],
   [CHANGES, { type: 'store.changed' }],
   ['host.json', { type: 'settings.changed' }],
@@ -65,7 +67,7 @@ const eventOf = (name: string): WatcherEvent | null => {
 /**
  * Watches the watcher's state folder and every folder below it, not single files, so a file replaced by a rename and a
  * new run's folder are seen too: a change below runs/<runId> sends `run.changed` for that run, one of proposals.jsonl
- * `proposals.changed`, a poll or a command's write to GitHub `store.changed`, one of host.json `settings.changed`, each at most once per GATHER_MS. While no poll is
+ * `proposals.changed`, one of choices.jsonl `choices.changed`, a poll or a command's write to GitHub `store.changed`, one of host.json `settings.changed`, each at most once per GATHER_MS. While no poll is
  * young enough, `store.changed` goes out every UNWATCHED_MS, as the commands read GitHub then. A watch that fails afterwards calls
  * `failed`. Returns the function that stops the watch, or null for a missing folder.
  */

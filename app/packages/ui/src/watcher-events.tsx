@@ -32,6 +32,7 @@ const RENEWED = {
 const READS: Record<string, QueryFilters[]> = {
   open: [...PROPOSALS, ...RUNS, ...AT_OPEN, RENEWED],
   'proposals.changed': PROPOSALS,
+  'choices.changed': [{ queryKey: ['replay'] }],
   'run.changed': RUNS,
   'store.changed': STORE,
   'settings.changed': CONFIG,
@@ -45,15 +46,19 @@ const TYPES = Object.keys(READS);
  */
 export const followEvents = (source: EventTarget, queries: QueryClient): (() => void) => {
   // A first read in flight would take the invalidation as its own and keep what it read before the change.
-  const again = (reads: QueryFilters[]): void => {
+  const again = (type: string, reads: QueryFilters[]): void => {
     const matched = new Set(reads.flatMap((filters) => queries.getQueryCache().findAll(filters)));
     const refetchType = focusManager.isFocused() ? 'active' : 'none';
-    for (const { queryKey } of matched)
-      void queries
-        .cancelQueries({ queryKey, exact: true })
-        .then(() => queries.invalidateQueries({ queryKey, exact: true, refetchType }));
+    for (const query of matched) {
+      const { queryKey } = query;
+      void queries.cancelQueries({ queryKey, exact: true }).then(() => {
+        // A replay of other settings says something false, so it goes at once; a new decision leaves it until the next one is there.
+        if (queryKey[0] === 'replay' && type !== 'choices.changed') query.reset();
+        return queries.invalidateQueries({ queryKey, exact: true, refetchType });
+      });
+    }
   };
-  const listeners = Object.entries(READS).map(([type, reads]) => [type, () => again(reads)] as const);
+  const listeners = Object.entries(READS).map(([type, reads]) => [type, () => again(type, reads)] as const);
   for (const [type, listener] of listeners) source.addEventListener(type, listener);
   return () => {
     for (const [type, listener] of listeners) source.removeEventListener(type, listener);

@@ -163,11 +163,11 @@ test('cli: doctor guard: a released install, which holds .mjs files alone, clear
   assert.equal(JSON.parse(out.stdout).checks.find((x: { id: string }) => x.id === 'guard').status, 'pass');
 });
 
-test('cli: doctor and status say where no administrator locked the guard, and which of its rules are off', () => {
-  const { home, cli } = setup('{"guard":{"rules":{"shell-unread":{"enabled":false},"github-admin":{"action":"ask"},"github-merge":{"reason":"Mine."}}}}');
+test('cli: doctor and status say where no administrator locked the guard, which of its rules are off, and that there are own ones', () => {
+  const { home, cli } = setup('{"guard":{"rules":{"custom-make":{"description":"make","match":[{"command":"make"}],"reason":"Mine.","examples":{"refused":["make a"],"passes":["ls"]}},"shell-unread":{"enabled":false},"github-admin":{"action":"ask"},"github-merge":{"reason":"Mine."}}}}');
   const run = cli.env({ PATH: `${join(home, 'none')}:/usr/bin:/bin` });
   const checks: { id: string; status: string; text: string }[] = JSON.parse(run('doctor', '--json').stdout).checks, lines = run('status').stdout.split('\n');
-  for (const [id, status] of [['guard-lock', 'advice'], ['guard-rules', 'advice'], ['guard-rules:shell-unread', 'warn']]) {
+  for (const [id, status] of [['guard-lock', 'advice'], ['guard-rules', 'advice'], ['guard-rules:shell-unread', 'warn'], ['guard-own-rules', 'pass']]) {
     const check = checks.find((x) => x.id === id);
     assert.equal(check?.status, status, id);
     assert.ok(lines.includes(check!.text), id);

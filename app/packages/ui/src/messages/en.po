@@ -4980,6 +4980,10 @@ msgid "ui.guards.general"
 msgstr "General"
 
 #. js-lingui-explicit-id
+msgid "ui.guards.own"
+msgstr "Own rules"
+
+#. js-lingui-explicit-id
 msgid "ui.guards.action"
 msgstr "{action, select, refuse {Refuse} ask {Ask} allow {Allow} other {{action}}}"
 
@@ -5021,7 +5025,7 @@ msgstr "Noted in the watcher's log: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "{by, select, lock {An administrator's lock decides on this machine which rules are off, so you cannot switch them here.} config {A config file has an error, so every rule is on. Fix it first, then you can switch rules here.} other {This rule protects the guard itself, so nothing can switch it off.}}"
+msgstr "{by, select, lock {An administrator's lock decides on this machine which rules are off, so you cannot switch them here.} config {A config file has an error, so every rule is on. Fix it first, then you can switch rules here.} own {This is a rule of your own. You change it in the user config.} repository {This rule comes from this repository's cedarloom.json, in the repository's words. It is changed there.} other {This rule protects the guard itself, so nothing can switch it off.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"

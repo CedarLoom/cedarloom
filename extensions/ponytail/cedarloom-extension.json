@@ -1,6 +1,6 @@
 {
   "id": "ponytail",
-  "version": "0.65.0",
+  "version": "0.66.0",
   "description": "Ponytail agent plugin, the flows Ponytail review and Ponytail audit, and a page of its board, its benchmark and the shortcut debt of each watched repository.",
   "commands": [
     {

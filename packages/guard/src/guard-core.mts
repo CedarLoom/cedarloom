@@ -6,12 +6,13 @@
 // command it cannot read within its budget, and any error of its own, it refuses (agents block on its failure too). A config that
 // cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the
 // feature guard is off, and under an administrator's lock only where the locked settings switch it off too. A rule of guard.rules that asks
-// gives the host a question where a person answers it (attended.mts unasked), and refuses everywhere else.
+// gives the host a question where a person answers it (attended.mts unasked), and refuses everywhere else. The own rules of the config
+// (own-rules.mts) are judged after all of these, so none lifts a rule of the guard.
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookConfig } from '@cedarloom/config/hook-config';
 import type { Guarded } from '@cedarloom/config/config';
-import { type RuleHolds, type RuleId, ruleHolds, RULES } from '@cedarloom/config/guard-rules';
+import { type OwnId, type RuleHolds, type RuleId, ruleHolds, RULES } from '@cedarloom/config/guard-rules';
 import { readyClass } from '@cedarloom/config/settings-guard';
 import { logReady, readyDecision, type ReadyPass } from '@cedarloom/config/ready-label';
 import { logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
@@ -31,9 +32,10 @@ import { PROBE } from './locked.mts';
 import { actions, logged, type Met, removalTarget } from './logged.mts';
 import { shellTool } from './git-push.mts';
 import { disk, writesOwnerFile, writeTargets } from './owner-files.mts';
+import { ownHits } from './own-rules.mts';
 import { type Added, readyCall, readyTargets } from './ready-call.mts';
 import { refusal } from './refusal.mts';
-import { refuse, type Refused } from './texts.mts';
+import { refuse, type Refused, refuseOwn } from './texts.mts';
 
 export type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
 // locked: the locked settings file, where the lock of an administrator runs the guard.
@@ -44,7 +46,7 @@ export type GuardOptions = { argv?: string[]; env?: NodeJS.ProcessEnv; cwd?: str
 // keeps. calls: the calls of the command (line), for the action log, which keeps no planted call: its line and source are null. source: the tool and the files it writes, for the
 // log line of a rule no call stands for. origin: the repository of the folder it runs in.
 export type Decision = {
-  refused: Refused | null;
+  refused: Refused<RuleId | OwnId> | null;
   question: string | null;
   met: Met[];
   removals: string[];
@@ -104,7 +106,8 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     const until = Date.now() + 15_000, olds = new Map<string, Old>();
     // A dispatch the settings allow is its one call.
     const dispatch = typeof command === 'string' && !('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', env));
-    const judge = async (): Promise<Pick<Decision, 'refused'> & Partial<Decision>> => {
+    let targets: string[] = [];
+    const judge = async (): Promise<Partial<Decision> & { refused: Refused | null }> => {
       if (dispatch) return { refused: null, calls: [command.trim().split(/ +/)] };
       if (typeof command === 'string') {
         const ready = (words: string[], added: Added) => {
@@ -118,7 +121,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
         return refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, decision.calls, (text, read) => unmarked(text, read, folder, 'warning' in loaded ? () => true : loaded.settings.watches, decision.origin, env), env, folder, until, olds);
       }
       const tool = input?.tool_input;
-      const targets = tool !== null && typeof tool === 'object' ? writeTargets(input?.tool_name, tool) : [];
+      targets = tool !== null && typeof tool === 'object' ? writeTargets(input?.tool_name, tool) : [];
       if (decision.source) decision.source.paths = targets;
       // Each hooked tool names a shell command or the files it writes; Claude Code's Monitor may open a WebSocket in place of a command.
       const read = (targets.length > 0 && !SHELL_TOOLS.has(input?.tool_name)) || typeof tool?.command === 'string' || typeof tool?.patchText === 'string' || (input?.tool_name === 'Monitor' && tool?.command === undefined && Object(tool?.ws) === tool?.ws);
@@ -127,16 +130,16 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
       const rule = writesOwnerFile(targets, folder, env, keys) ?? switchedByFile(input?.tool_name, tool, folder, env, keys);
       return { refused: rule ? refuse(rule) : null };
     };
-    // Why the call cannot wait for an answer, null where it can. cedarloom issue checks labels itself, so a yes to the guard would change nothing.
-    const unanswered = (rule: RuleId, [call]: string[][]) => (rule === 'cedarloom-owner-label' && call?.[1] === 'issue' ? 'cedarloom issue sets no such label for a session, whatever the answer'
-      // The file left out may say that the user is away.
-      : 'warning' in loaded || loaded.settings.leftOut.length ? 'a config file is refused' : options.asked === undefined ? unasked(agent, input?.permission_mode, env, { start: loaded.settings.mode, away: loaded.settings.features.away }) : options.asked ? null : '');
+    // Why no call can wait for an answer, null where one can. The file left out may say that the user is away.
+    const unanswerable = () => ('warning' in loaded || loaded.settings.leftOut.length ? 'a config file is refused' : options.asked === undefined ? unasked(agent, input?.permission_mode, env, { start: loaded.settings.mode, away: loaded.settings.features.away }) : options.asked ? null : '');
+    // cedarloom issue checks labels itself, so a yes to the guard would change nothing.
+    const unanswered = (rule: RuleId, [call]: string[][]) => (rule === 'cedarloom-owner-label' && call?.[1] === 'issue' ? 'cedarloom issue sets no such label for a session, whatever the answer' : unanswerable());
     // Judged again past each rule that asks or lets the call pass, as one that refuses wins over both, and one that asks over one that lets it pass.
     const past = new Set<RuleId>(), questions: string[] = [];
     for (;;) {
       holding((id) => !past.has(id) && ruleHolds(rules, id).answer !== 'off');
-      Object.assign(decision, await judge());
-      const { refused } = decision;
+      const { refused, ...found } = await judge();
+      Object.assign(decision, found);
       if (!refused) break;
       const { rule, calls = [], what } = refused, holds = ruleHolds(rules, rule), { answer, reason } = holds, { action: row } = RULES[rule];
       const met: Met = { rule, answer, layer: row && !('warning' in loaded) ? loaded.settings.actionLayers[row] : holds.layer, calls };
@@ -146,6 +149,15 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
       past.add(rule);
       decision.met.push(met);
       if (answer === 'ask') questions.push(`It asks before ${escaped(what ?? '')}.${reason === null ? '' : ` The owner's reason: "${reason}"`} [${rule}]`);
+    }
+    const own = 'warning' in loaded || options.everyRule ? [] : ownHits(loaded.settings.own.filter(({ enabled }) => enabled), typeof command === 'string' ? { command } : { paths: targets }, folder, env);
+    const metBy = ({ rule: { id, action, layer }, calls }: (typeof own)[number]): Met => ({ rule: id, answer: action, layer, calls });
+    // One that refuses wins over those that ask, of which one nobody can answer refuses too.
+    const refusing = own.find(({ rule }) => rule.action === 'refuse'), stopped = refusing || !own.length ? null : unanswerable(), hit = refusing ?? (stopped === null ? undefined : own[0]);
+    if (hit) return Object.assign(decision, { refused: refuseOwn(hit, stopped), met: [metBy(hit)], removals: [], edited: [], readied: [] });
+    for (const one of own) {
+      decision.met.push(metBy(one));
+      questions.push(refuseOwn(one, null).asks);
     }
     if (questions.length) decision.question = `CedarLoom guard: your yes lets the whole call run. ${questions.join(' ')}`;
   } catch (error) {

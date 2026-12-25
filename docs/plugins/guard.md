@@ -1,6 +1,6 @@
 # Guard rules
 
-Each refusal of the [guard](github.md#guard) ends with the id of its rule in brackets, such as `[github-merge]`. This page lists the rules. `cedarloom guard list` prints them with what holds on your machine, and `cedarloom guard test` says which rule a call meets ([The cedarloom command](../cli/guard.md)).
+Each refusal of the [guard](github.md#guard) ends with the id of its rule in brackets, such as `[github-merge]`. This page lists the built-in rules; you can [add your own](#add-a-rule). `cedarloom guard list` prints them with what holds on your machine, and `cedarloom guard test` says which rule a call meets ([The cedarloom command](../cli/guard.md)).
 
 - The id is stable: the [action log](../monitor.md#action-log) records it, and it stays when the text of a refusal changes.
 - A setting passes a rule at the levels the config gives it ([Levels and actions](../watcher/config.md#levels-and-actions)). A rule without one refuses every session until you [change it](#change-a-rule).
@@ -121,11 +121,93 @@ The guard no longer refuses what the rule matches. Every other rule still holds 
 
 ### Which settings count
 
-- **Layers.** Only the top level of the user config switches a rule off or sets `allow`; on a machine with a [lock](#lock-the-guard), only the [locked settings](#locked-settings) change a rule. An `owners` or `repos` section of it and a project config only make a rule stricter: `enabled: true` keeps it on there, and an `action` counts where it is stricter than what holds: `refuse` and `ask` over a rule that is off switch it on, and `ask` over a rule that refuses changes nothing. A project config sets no `reason`, as its text is the repository's, not yours. As in the rest of the config, the folder a session runs in decides which sections count, not the repository a call names.
-- **Refused entries.** An entry for a locked rule is an error, and so is an id no rule has, which names the closest ones. A project config's unknown id is ignored and named, as a newer version may know it. While a config file is refused, every rule refuses but those the locked settings switch off or set to `allow`.
+- **Layers.** Only the top level of the user config switches a rule off or sets `allow`; on a machine with a [lock](#lock-the-guard), only the [locked settings](#locked-settings) change a built-in rule. An `owners` or `repos` section of it and a project config only make a rule stricter: `enabled: true` keeps it on there, and an `action` counts where it is stricter than what holds: `refuse` and `ask` over a rule that is off switch it on, and `ask` over a rule that refuses changes nothing. A project config sets no `reason` of a built-in rule, as its text is the repository's, not yours. As in the rest of the config, the folder a session runs in decides which sections count, not the repository a call names.
+- **Refused entries.** An entry for a locked rule is an error, and so is an id no rule has, which names the closest ones. A project config's unknown id is ignored and named, as a newer version may know it. While a config file is refused, every built-in rule refuses but those the locked settings switch off or set to `allow`, and the own rules of the other files hold.
 - **Rules for what the guard cannot read.** `shell-unread` and the other rules with `unread` in their id refuse a call because a part of it is hidden from the guard. With one off or set to `allow`, such a call passes, whatever that part holds.
 - **Who changes it.** You do, in a terminal, or for `enabled` on the app's [Guards tab](https://cedarloom.github.io/cedarloom/app/web-ui): the guard refuses a session's change of `guard` (`guard-settings`). An app that a session starts only reads, and the guard refuses the ways around that which it recognizes (`cedarloom-app`).
 - **Where it shows.** `cedarloom guard list` and `guard test` print what the rule does with the layer that set it, `cedarloom config show` lists each field with its layer, and `cedarloom doctor` and `cedarloom status` name the rules that are off, ask or allow.
+
+## Add a rule
+
+A rule of your own refuses, or asks you about, calls the built-in rules let pass. It stands in `guard.rules` under an id that starts with `custom-`. This user config has three:
+
+```json
+{
+  "guard": {
+    "rules": {
+      "custom-prod-database": {
+        "description": "a shell on the production database",
+        "match": [{ "command": "psql", "option": "--host=*.prod.example.com" }],
+        "reason": "Use the read replica: psql --host=replica.example.com.",
+        "examples": {
+          "refused": ["psql --host=db.prod.example.com"],
+          "passes": ["psql --host=replica.example.com"]
+        }
+      },
+      "custom-infrastructure": {
+        "description": "a change of the live infrastructure",
+        "match": [{ "command": "terraform apply" }, { "command": "terraform destroy" }],
+        "action": "ask",
+        "reason": "Show me the plan first.",
+        "examples": {
+          "refused": ["terraform -chdir=live apply", "cd live && terraform destroy"],
+          "passes": ["terraform plan"]
+        }
+      },
+      "custom-migrations": {
+        "description": "a change of a database migration",
+        "match": [{ "path": "db/migrations/**" }],
+        "reason": "A migration that ran stays as it is: add a new one with npm run migration:new.",
+        "examples": {
+          "refused": [{ "path": "db/migrations/0001.sql" }, "rm -rf db/migrations"],
+          "passes": ["cat db/migrations/0001.sql", { "path": "db/seed.sql" }]
+        }
+      }
+    }
+  }
+}
+```
+
+Edit the file, or give one rule as JSON in a terminal of your own: `cedarloom config set guard.rules.custom-<name> '{...}'`. `null` in its place removes the rule. Then `cedarloom guard test "<command>"` says whether a call meets it.
+
+| Field | Values | What it does |
+| --- | --- | --- |
+| `description` | one line of up to 200 characters | What the rule is about, as a refusal names it. |
+| `match` | 1 to 50 entries | What the rule matches: a call that fits one entry, in every field the entry names. |
+| `action` | `refuse` (default), `ask` | What the guard does with such a call. `ask` works as for a [built-in rule](#ask). An own rule cannot let a call pass. |
+| `reason` | one line of up to 500 characters | What the refusal tells the agent: what to do instead. |
+| `examples` | `refused` and `passes`, 1 to 20 each | Calls the rule matches, and calls close to them that it does not: a shell command, or `{"path": "<file>"}` for a write of a file. |
+| `enabled` | `true` (default), `false` | `false` switches the rule off, only at the top level of the user config. |
+
+A config holds up to 200 own rules in each section.
+
+### What an entry matches
+
+A glob takes the whole of what it stands for: `*` is any text, `?` one character. In a path `*` stops at a slash, `**` does not, and `**/` is any folders or none. An entry holds no regular expression, and at most 200 characters in a field.
+
+| Field | Written as | What it fits |
+| --- | --- | --- |
+| `command` | `terraform destroy`, `npm run deploy*` | The program, without its folder, and its first words. Options between them do not count, and more words may follow. A rule for a tool also holds where a program that runs others starts it, such as `npx`, `pnpm exec`, `uv run` or `sudo`, and a rule for `sudo` where it starts anything. |
+| `option` | `--force`, `-f`, `--host=*.example.com` | One option. With a value it fits `--host=a`, `--host a` and, for a letter, `-ha`; a letter also fits among others (`-xf`). |
+| `path` | `infra/**`, `**/.env`, `~/.aws/*`, `/etc/hosts` | A file that the file tool, a redirection or a command writes, moves or removes, also through a link, a `cd` or a folder it is in. Without `/` or `~/` in front it starts at the root of the repository the file is in, else at the session's folder. Reading a file does not count. |
+
+The guard reads the call as for its own rules, through wrappers, lists, pipes, substitutions and `bash -c`. **What the shell fills in counts as a match**, as the guard cannot know it: `terraform "$VERB"` meets a rule for `terraform destroy`, and `psql $ARGS` one for an option of `psql`. The refusal then asks for the literal text. A quoted `"$NAME"` counts as a value, not as an option. Read are a variable the same command sets to a plain text, `$(mktemp)` and `$(git rev-parse --show-toplevel)`.
+
+A folder that a command moves or removes, but not one it copies, counts with what it holds: the guard looks at its first 1,000 names, without `node_modules` and `.git`.
+
+A program the guard does not know counts as one that writes each path it names, so `terraform fmt infra/main.tf` meets a rule for `infra/**`; a folder counts there where its name has a slash (`infra/live`). A test run, a check and a linter without its option to fix count as reading.
+
+What the guard cannot see is what a program or a script writes or starts by itself, a text another program runs as a command, and a command sent elsewhere, as by `ssh` or `docker exec`. An own rule stops a session that forgets, not one that works around it.
+
+### What holds
+
+- **The stricter answer wins.** An own rule lifts no built-in rule. A call that meets several rules is refused where one refuses it, else asked about where one asks.
+- **Layers.** The user config, an `owners` or `repos` section of it, a project config and the [locked settings](#locked-settings) each may add rules, and all of them hold. A section of the user config may also make a rule of a section above it stricter, by `enabled: true` or `action` alone. Two files that give a rule under one id both keep it.
+- **A repository's rules.** A refusal by a rule of a project config quotes its text as the repository's, never as yours, and so does `cedarloom guard list`. An agent can change `cedarloom.json` in its checkout, so a rule that must hold belongs in the user config.
+- **Examples.** Each is tried when the config is read. A config with a rule that misses a `refused` example, or matches one of `passes`, is refused with the rule and the example named, as for any mistake in it, and so is a file whose examples take too long to try, as more than about 1,000 commands do. `cedarloom config set` then writes nothing.
+- **Where it shows.** `cedarloom guard list` and `guard test` print own rules with their layer, `cedarloom config show` names them, `cedarloom doctor` and `cedarloom status` count them, and the [action log](../monitor.md#action-log) records their ids.
+- **Time.** The guard limits the work of own rules on one call. A call past the limit, as a very long one with many rules of many wildcards, is refused (`guard-error`).
+- **Who changes it.** You do: the guard refuses a session's change as for every setting of `guard`.
 
 ## Lock the guard
 
@@ -172,7 +254,7 @@ What a broken file does:
 }
 ```
 
-- **Effect.** What the file sets of a rule (`enabled`, `action`, `reason`) holds on this machine, whatever `guard.rules` of another config says. Every rule it does not name is on, with its own reason: beside a lock, `guard.rules` in the user config or a project config changes nothing.
+- **Effect.** What the file sets of a rule (`enabled`, `action`, `reason`) holds on this machine, whatever `guard.rules` of another config says. Every rule it does not name is on, with its own reason: beside a lock, `guard.rules` in the user config or a project config changes no built-in rule. [Own rules](#add-a-rule) of this file and of every config hold, as each only refuses or asks more.
 - **Every agent.** The plugin's own guard follows the file too, so it gives the same answer as the lock and logs it. So does the guard of an agent that has no lock, which `features.guard: false` in the user config still switches off. The checks inside `cedarloom issue new`, `issue edit`, `issue split`, `answer` and `proposals file` are off only where `guard.json` says so too. A worker in a container does not see the file and follows the user config. With `mode` set to `away`, Claude Code's lock refuses the calls of a rule set to `ask` also once you are back, as it reads the setting alone; the action log then holds a question nobody saw.
 - **A mistake.** A key other than these two, an id no rule has, an entry for a locked rule, an `action` for a rule whose row in `autonomy.actions` decides, a value of the wrong kind, a link in place of the file or its folder, or one the session's user can change leaves the whole file out: the guard is on, with every rule. `cedarloom guard list`, `cedarloom doctor` and `cedarloom status` name the first mistake.
 - **Who writes it.** An administrator, in a terminal outside every agent session. No command of CedarLoom writes it, and the guard refuses a session's change (`guard-files`). A change holds from the next call. Where `cedarloom doctor` says the copy holds other guard code, follow the update steps first: another version may refuse what the file holds.

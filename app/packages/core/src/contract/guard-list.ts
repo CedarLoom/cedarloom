@@ -13,12 +13,14 @@ const Match = z.object({
   setting: z.string().optional(),
 });
 
-// A shell command, or a file tool's write of text to the file at path.
+// A shell command, or a file tool's write of text to the file at path; an own rule names no text.
 const Example = z.union([z.string(), z.object({ path: z.string(), text: z.string() })]);
 
 // A rule of the guard, as guard list and guard test print it.
 export const GuardRule = z.object({
+  // An own rule's starts with custom-; two config files may each give one of the same id.
   id: z.string(),
+  // own for an own rule, whose description and reason are the repository's words where layer is project.
   provider: z.string(),
   description: z.string(),
   kind: z.enum(['pattern', 'check', 'both']),

@@ -1,12 +1,13 @@
 // Guard-related settings: the features and the mode a hook reads first (features, mode), the workflows a session may dispatch
 // (dispatchWorkflows), the label names (labels), what is set of each guard rule (guard.rules), and which labels and settings are the owner's.
+import { exampleErrors } from '@cedarloom/guard/own-rules';
 import { fold } from '@cedarloom/shared/fold';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { readJson, userFile } from './files.mts';
 import { labelRisk } from './flow.mts';
-import { type GuardRules, RULE_ACTIONS, type RuleAction, type RuleId, RULES } from './guard-rules.mts';
+import { type GuardRules, isOwn, type OwnRule, type OwnText, RULE_ACTIONS, type RuleAction, type RuleId, RULES } from './guard-rules.mts';
 import { REPO_KEYS } from './setting-keys.mts';
-import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, keyed, lastOf, type Layer, type Layers, named, pattern, Refused, ruled, type Schema, shown, unknownKeys } from './values.mts';
+import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, keyed, lastOf, type Layer, type Layers, named, ownRule, pattern, Refused, ruled, type Schema, shown, unknownKeys } from './values.mts';
 
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
@@ -69,6 +70,16 @@ const LABEL_RULE = 'must be a label name of 1 to 50 characters, without a comma,
 // The owner's own reason of a guard rule, a line an agent reads.
 const REASON = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,500}$/u;
 const REASON_RULE = 'must be one line of 1 to 500 characters';
+const DESCRIPTION = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
+// An own rule: its id, how many a section holds, and what an entry of its match names. A command's words are globs without an option; a path's segments
+// too, without . and .., and it leads from the root, the home folder or the repository.
+const OWN_ID = /^custom-[a-z0-9-]{1,57}$/;
+const OWN_MATCH = ['command', 'option', 'path'];
+const OWN_RULES = 200, OWN_ENTRIES = 50, OWN_EXAMPLES = 20;
+const OWN_COMMAND = /^(?=.{1,200}$)(?![-!])[^\s\\/$`'"{}[\]()=\p{Cc}\p{Cf}]+(?: (?!-)[^\s\\$`'"{}[\]()\p{Cc}\p{Cf}]+)*$/u;
+const OWN_OPTION = /^(?=.{1,200}$)--?[^\s=\p{Cc}\p{Cf}-][^\s=\p{Cc}\p{Cf}]*(?:=[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*)?$/u;
+const OWN_PATH = /^(?=.{1,200}$)(?:~?\/)?(?![/~!])(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/(?:\/|$))[^\\{}\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
+const EXAMPLE = /^(?=[^]*\S)[^\0]{1,1000}$/;
 // The roles of labels that share a name, case aside, in pairs.
 // A name that is no string is the label rule's to refuse.
 const sharedLabels = (labels: Partial<Record<LabelRole, unknown>>) => LABEL_ROLES.flatMap((a, i) => LABEL_ROLES.slice(i + 1).flatMap((b) => {
@@ -83,7 +94,8 @@ export type GuardSettings = {
   dispatchWorkflows: string[];
   // The name of each label role (LABELS), each from the last layer that sets it.
   labels: Labels;
-  guard: { rules: GuardRules };
+  // own: the rules the config adds (guard.rules.custom-<name>), in the order of their layers.
+  guard: { rules: GuardRules; own: OwnRule[] };
 };
 export const FEATURE_SOURCES = Object.keys(FEATURES).map((k) => `features.${k}`);
 export const LABEL_SOURCES = LABEL_ROLES.map((r) => `labels.${r}`);
@@ -122,17 +134,38 @@ function editsTo(a: string, b: string): number {
   }
   return row[b.length]!;
 }
-// What the form of guard cannot state: an entry names a rule a setting may change; only the user config's top level switches one off or lets its
-// calls pass, as a layer after it may only make the guard stricter; and a project config, the repository's text, words no refusal. A rule the
-// project config names and this version does not know goes to ignored (unknownKeys).
-export function guardRuleErrors(guard: unknown, prefix: string, layer: Layer, ignored?: string[]): string[] {
+// The ids of the own rules a guard section gives whole, which a section after it may make stricter by enabled and action alone.
+export const ownIds = (guard: unknown): string[] => (isObject(guard) && isObject(guard['rules']) ? entries(guard['rules']).flatMap(([id, entry]) => (isOwn(id) && givesRule(entry) ? [id] : [])) : []);
+const givesRule = (entry: unknown) => isObject(entry) && entries(entry).some(([key]) => key !== 'enabled' && key !== 'action');
+// The errors of an own rule at at that its form cannot state: its id, and a field it lacks. before: the own rules of the sections before.
+function ownErrors(id: string, entry: Record<string, unknown>, at: string, layer: Layer, before: string[]): string[] {
+  if (!OWN_ID.test(id)) return [`${at}: the id of an own rule is custom- with 1 to 57 lowercase letters, digits or hyphens`];
+  const { enabled, match } = entry;
+  const lacks = before.includes(id) && !givesRule(entry) ? [] : ['description', 'match', 'reason', 'examples'].filter((key) => entry[key] === undefined);
+  return [
+    ...(layer !== 'user' && enabled === false ? [`${at}.enabled: only the user config's top level switches a guard rule off; here it may only be true`] : []),
+    ...lacks.map((key) => `${at}.${key}: an own guard rule needs one`),
+    // A key left out of an entry would make the rule wider than its text says, in a project config too.
+    ...(Array.isArray(match) ? match.flatMap((one, i) => (!isObject(one) ? [] : [
+      ...(!OWN_MATCH.some((key) => one[key] !== undefined) ? [`${at}.match[${i}]: must name a command, an option or a path`] : []),
+      ...(layer === 'project' ? unknownKeys(one, `${at}.match[${i}]`, OWN_MATCH) : []),
+    ])) : []),
+  ];
+}
+// What the form of guard cannot state: an entry names a rule a setting may change, or is an own rule; only the user config's top level switches one off or lets its
+// calls pass, as a layer after it may only make the guard stricter; and a project config, the repository's text, words no refusal but its own rules'. A rule the
+// project config names and this version does not know goes to ignored (unknownKeys). before: ownErrors.
+export function guardRuleErrors(guard: unknown, prefix: string, layer: Layer, ignored?: string[], before: string[] = []): string[] {
   const rules = isObject(guard) ? guard['rules'] : undefined;
-  return !isObject(rules) ? [] : entries(rules).flatMap(([id, entry]) => {
+  if (!isObject(rules)) return [];
+  const own = entries(rules).filter(([id]) => isOwn(id)).length;
+  return [...(own > OWN_RULES ? [`${prefix}guard.rules: a section holds at most ${OWN_RULES} own rules, this one has ${own}`] : []), ...entries(rules).flatMap(([id, entry]) => {
     const at = `${prefix}guard.rules.${shown(id)}`;
+    if (isOwn(id)) return isObject(entry) ? ownErrors(id, entry, at, layer, before) : [];
     if (!Object.hasOwn(RULES, id)) {
       if (ignored) { ignored.push(at); return []; }
       const closest = Object.keys(RULES).map((known) => ({ known, edits: editsTo(id, known) })).sort((a, b) => a.edits - b.edits).slice(0, 3);
-      return [`${at}: no guard rule has this id, the closest are ${closest.map(({ known }) => known).join(', ')}; cedarloom guard list prints them all`];
+      return [`${at}: no guard rule has this id, the closest are ${closest.map(({ known }) => known).join(', ')}; cedarloom guard list prints them all, and the id of an own rule starts with custom-`];
     }
     const { locked, action: row } = RULES[id as RuleId];
     if (locked) return [`${at}: this guard rule guards the guard itself, so no setting changes it`];
@@ -144,13 +177,18 @@ export function guardRuleErrors(guard: unknown, prefix: string, layer: Layer, ig
       ...(layer !== 'user' && !row && action === 'allow' ? [`${at}.action: only the user config's top level lets the calls of a guard rule pass; here it may be refuse or ask`] : []),
       ...(layer === 'project' && reason !== undefined ? [`${at}.reason: only the user config words the refusal of a guard rule`] : []),
     ];
-  });
+  })];
 }
+// The examples the own rules of a config file without another error get wrong. sections: each section that may hold rules with its key, a . behind it.
+export const ownExampleErrors = (sections: [at: string, section: unknown][]): string[] => exampleErrors(sections.flatMap(([at, section]) => {
+  const guard = isObject(section) ? section['guard'] : undefined;
+  return isObject(guard) && isObject(guard['rules']) ? entries(guard['rules']).flatMap(([id, entry]): [string, OwnText][] => (isOwn(id) && givesRule(entry) ? [[`${at}guard.rules.${id}`, entry as OwnText]] : [])) : [];
+}));
 
 // The section without the entries of rules this version does not know, whose form a newer version may have changed.
-export const knownRules = (guard: unknown): unknown => (isObject(guard) && isObject(guard['rules']) ? { ...guard, rules: Object.fromEntries(Object.entries(guard['rules']).filter(([id]) => Object.hasOwn(RULES, id))) } : guard);
+export const knownRules = (guard: unknown): unknown => (isObject(guard) && isObject(guard['rules']) ? { ...guard, rules: Object.fromEntries(Object.entries(guard['rules']).filter(([id]) => Object.hasOwn(RULES, id) || isOwn(id))) } : guard);
 
-/** What layers, in their order, set of the guard's rules; the locked settings come alone. */
+/** What layers, in their order, set of the rules built in; the locked settings come alone. */
 export function rulesOf(layers: { layer: Layer | 'lock'; settings: { guard?: unknown } }[]): GuardRules {
   const rules: GuardRules = {};
   // The top of its layers, whose word may loosen a rule: the user config's top level, or the locked settings alone.
@@ -158,6 +196,7 @@ export function rulesOf(layers: { layer: Layer | 'lock'; settings: { guard?: unk
   for (const { layer, settings } of layers) {
     const { rules: set = {} } = (knownRules(settings.guard) ?? {}) as { rules?: Record<string, { enabled?: boolean; action?: RuleAction; reason?: string }> };
     for (const [id, { enabled, action, reason }] of Object.entries(set)) {
+      if (isOwn(id)) continue;
       const rule = rules[id as RuleId] ?? { layers: {} }, { layers: by } = rule;
       if (enabled !== undefined) { rule.enabled = enabled; by.enabled = layer; }
       // After the top an action only tightens: one looser than what holds changes nothing, and any is stricter than off.
@@ -173,7 +212,27 @@ export function rulesOf(layers: { layer: Layer | 'lock'; settings: { guard?: unk
   }
   return rules;
 }
-// lock: the locked settings of the guard, which alone say what holds of its rules on a machine that has them.
+
+// The own rules of layers in their order. A section that gives a rule whole adds it, beside one of the same id before it; one with enabled or action alone
+// makes the rules of that id before it stricter, and loosens none.
+export function ownRules(layers: { layer: Layer | 'lock'; settings: { guard?: unknown } }[]): OwnRule[] {
+  const own: OwnRule[] = [];
+  for (const { layer, settings } of layers) {
+    const { rules = {} } = (settings.guard ?? {}) as { rules?: Record<string, Partial<OwnRule>> };
+    for (const [id, entry] of entries(rules) as [string, Partial<OwnRule>][]) {
+      if (!isOwn(id)) continue;
+      const { enabled, action, description, reason, match, examples } = entry;
+      if (description !== undefined && reason !== undefined && match && examples) { own.push({ id, enabled: enabled ?? true, action: action ?? 'refuse', layer, description, reason, match, examples }); continue; }
+      for (const rule of own.filter((one) => one.id === id)) {
+        // Any action is stricter than off, as for a built-in rule.
+        if (action !== undefined && (!rule.enabled || (action === 'refuse' && rule.action === 'ask'))) Object.assign(rule, { enabled: true, action, layer });
+        else if (enabled && !rule.enabled) Object.assign(rule, { enabled, layer });
+      }
+    }
+  }
+  return own;
+}
+// lock: the locked settings of the guard, which alone say what holds of its built-in rules on a machine that has them. The own rules of every layer hold there too.
 export function resolveGuard({ found, owners }: Layers, lock?: { guard?: unknown }): GuardSettings {
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
   // A role holds a name when it is the name, or model or effort holds a prefix of it: the vendor's longer prefix would else take the labels that role's prefix took before.
@@ -186,7 +245,8 @@ export function resolveGuard({ found, owners }: Layers, lock?: { guard?: unknown
     const on = found.findLast(({ settings }) => typeof (settings['features'] as Partial<Features> | undefined)?.[key] === 'boolean')?.settings['features'] as Features | undefined;
     if (on) features[key] = on[key];
   }
-  return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels, guard: { rules: rulesOf(lock ? [{ layer: 'lock', settings: lock }] : found) } };
+  const locked = lock && [{ layer: 'lock' as const, settings: lock }];
+  return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels, guard: { rules: rulesOf(locked ?? found), own: ownRules([...locked ?? [], ...found]) } };
 }
 
 const FEATURE_TITLES: Record<keyof Features, string> = {
@@ -200,6 +260,31 @@ const LABEL_TITLES: Record<LabelRole, string> = {
   fromImprove: 'Planned from Kaizen', uncapped: 'No usage caps', model: 'Model override prefix', effort: 'Effort override prefix',
   vendor: 'Vendor override prefix', risk: 'Risk level prefix',
 };
+const word = (re: RegExp, rule: string, description: string) => ruled(rule, pattern(re, description));
+const examplesOf = (title: string, description: string) => named(title, ownRule(`must be a list of 1 to ${OWN_EXAMPLES} examples`, {
+  type: 'array', minItems: 1, maxItems: OWN_EXAMPLES, items: ruled('must be a command of 1 to 1000 characters, or {"path": "<file>"} for a write of a file', { anyOf: [pattern(EXAMPLE, 'A shell command.'), { ...fields({ path: named('File', pattern(EXAMPLE, 'The file a session writes.')) }, 'A write of a file.'), required: ['path'] }] }), description,
+}));
+const OWN_RULE_FORM = fields({
+  enabled: named('Rule is on', { ...bool('false switches the rule off. Only the top level of the user config sets false.', true), 'x-on-only': true }),
+  description: named('What it is about', word(DESCRIPTION, 'must be one line of 1 to 200 characters', 'What the rule is about, as a refusal names it: "a shell on the production database".')),
+  match: named('What it matches', ownRule(`must be a list of 1 to ${OWN_ENTRIES} entries`, { type: 'array', minItems: 1, maxItems: OWN_ENTRIES, items: fields({
+    command: named('Command', word(OWN_COMMAND, 'must be a program without its folder and its first words, one blank between two, without an option, at most 200 characters', 'The program and its first words, one glob for each: "terraform destroy". Further words may follow.')),
+    option: named('Option', word(OWN_OPTION, 'must be one option, with = and a glob for its value where it has one, at most 200 characters', 'One option, with a glob for its value: "--force", "--host=*.prod.example.com".')),
+    path: named('File', word(OWN_PATH, 'must be a path or a glob from the repository root, / or ~/, without a . or .. folder or a / at its end, at most 200 characters', 'A file a tool or a command writes, as a glob: "infra/**", "~/.aws/*", "/etc/hosts". Without a leading / or ~/ it starts at the repository root.')),
+  }, 'A call matches where it fits every field the entry names.'), description: 'What the rule matches: a call that fits one of the entries.' })),
+  action: named('What the rule does', { enum: ['refuse', 'ask'], default: 'refuse', description: 'refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call.' }),
+  reason: named('Your reason', word(REASON, REASON_RULE, 'What the agent reads on a refusal: what to do instead.')),
+  examples: named('Examples', { ...fields({
+    refused: examplesOf('Calls it refuses', 'Calls the rule matches: a shell command, or {"path": "<file>"} for a write of a file.'),
+    passes: examplesOf('Calls it lets pass', 'Calls close to these that the rule does not match.'),
+  }, 'Calls the rule is tried on when the config is read. A config whose rule gets one wrong is refused.'), required: ['refused', 'passes'] }),
+}, 'A rule of your own, by an id that starts with custom-.');
+const BUILT_IN = /^(?!\/\/|custom-)/;
+// The entries of the built-in rules, and of the own ones beside them.
+function ruleMap(builtIn: Schema, description: string): Schema {
+  const map = keyed(BUILT_IN, builtIn, description);
+  return { ...map, patternProperties: { ...(map['patternProperties'] as object), '^custom-': OWN_RULE_FORM } };
+}
 export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
   features: named('Hooks and features', inCode('the layer that sets a feature decides, and features.improve is named and ignored', fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, named(FEATURE_TITLES[name as keyof Features], {
     ...bool(`The ${name} feature.`, f.default),
@@ -210,12 +295,12 @@ export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
   mode: named('How sessions start', { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' }),
   labels: named('Issue label names', fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, named(LABEL_TITLES[r], ruled(LABEL_RULE, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] }))])), 'The name of each label role, each unique, case aside; the user and local configs set them.')),
   guard: named('Guard rules', fields({
-    rules: named('Built-in guard rules', keyed(/^(?!\/\/)/, fields({
+    rules: named('Guard rules by id', ruleMap(fields({
       enabled: named('Rule is on', { ...bool('false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.', true), 'x-on-only': true }),
       action: named('What the rule does', { enum: [...RULE_ACTIONS], default: 'refuse', description: 'What the guard does with a call this rule matches. refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call. allow: the call runs, and the action log names the rule. Only the top level of the user config sets allow. After it, a stricter action counts and a looser one changes nothing. A rule that a row of autonomy.actions decides takes no action here.' }),
       reason: named('Your reason', ruled(REASON_RULE, pattern(REASON, 'What a refusal by this rule tells the agent as your reason, in place of the reason of the rule. Only the user config sets it.'))),
-    }, 'A guard rule by its id, as cedarloom guard list prints it.'), 'What you change of the guard rules, by id. A locked rule takes no entry.')),
-  }, 'What the guard refuses; features.guard switches the whole guard.')),
+    }, 'A guard rule by its id, as cedarloom guard list prints it.'), 'What you change of the built-in guard rules, by id, and the rules you add, as custom-<name>. A locked rule takes no entry.')),
+  }, 'What the guard refuses or asks about; features.guard switches the whole guard.')),
   dispatchWorkflows: named('Workflows sessions may start', ruled('must be a list of workflow file names as snapshots.yml, without a folder', { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' })),
 });
 

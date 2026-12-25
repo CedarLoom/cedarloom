@@ -1133,6 +1133,37 @@ test('autonomy: a cell asked about is not written once the actions changed elsew
   expect(sent).toEqual([]);
 });
 
+test('autonomy: an open replay takes in a new decision, and keeps what it shows until then', async ({ page }) => {
+  await autonomyWith(page, { level: 'medium' });
+  const replay = page.getByRole('region', { name: 'What would have happened?' });
+  // Two decisions of one command share their time, task and action.
+  const [newer, older] = replayed.changed;
+  await page.route('**/api/choices/as?*', (route) =>
+    route.fulfill({ json: { ...replayed, as: 'none', changed: [older, older] } }),
+  );
+  await page.getByRole('radio', { name: 'None' }).check();
+  await expect(replay).toContainText('With None, 2 of the 7 decisions');
+  const again = Promise.withResolvers<void>();
+  const asked = page.waitForRequest('**/api/choices/as?*');
+  await page.route('**/api/choices/as?*', async (route) => {
+    await again.promise;
+    await route.fulfill({ json: { ...replayed, as: 'none', changed: [newer, older, older] } });
+  });
+  // The server's event, as the tab that holds the stream passes it on.
+  await page.evaluate(() => {
+    const channel = new BroadcastChannel('cedarloom-events');
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel takes no target origin
+    channel.postMessage('choices.changed');
+    channel.close();
+  });
+  await asked;
+  await expect(replay).toContainText('With None, 2 of the 7 decisions');
+  await expect(replay.getByRole('listitem')).toHaveCount(2);
+  again.resolve();
+  await expect(replay).toContainText('With None, 3 of the 8 decisions');
+  await expect(replay.getByRole('listitem')).toHaveCount(3);
+});
+
 test('autonomy: a picked level shows which decisions it would have taken otherwise, and how many cannot be compared', async ({
   page,
 }) => {

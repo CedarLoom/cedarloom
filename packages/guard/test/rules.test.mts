@@ -46,13 +46,14 @@ function sandbox(config: object = {}) {
   writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify(config));
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ntouch '${mark}'\n`, { mode: 0o755 });
   const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), CEDARLOOM_STATE_DIR: join(home, 'state', 'cedarloom'), PATH: `${bin}${delimiter}${process.env['PATH']}` };
-  const ran = (args: string[], input = '') => {
-    const run = spawnSync(process.execPath, [SCRIPT, ...args, '--json'], { cwd: join(home, 'work'), env, encoding: 'utf8', input });
+  const said = (args: string[], input = ''): string => {
+    const run = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: join(home, 'work'), env, encoding: 'utf8', input });
     assert.equal(run.status, 0, run.stderr);
-    return JSON.parse(run.stdout);
+    return run.stdout;
   };
+  const ran = (args: string[], input = '') => JSON.parse(said([...args, '--json'], input));
   const rules = (...args: string[]) => ran(args);
-  return { home, mark, ran, rules, asked: (...args: string[]) => { const { outcome, otherwise, rule } = rules('test', ...args); return [outcome, otherwise, rule]; } };
+  return { home, mark, said, ran, rules, asked: (...args: string[]) => { const { outcome, otherwise, rule } = rules('test', ...args); return [outcome, otherwise, rule]; } };
 }
 
 test('guard test: a call is answered by its rule, and neither it nor gh runs and no state is written', () => {
@@ -154,4 +155,21 @@ test('guard list and test: a rule that is off, asks, allows or has a reason of t
   assert.deepEqual(actions.asked('cedarloom model set o/r#5 model:frontier && gh pr merge 5'), ['refused', null, 'github-merge']);
   assert.deepEqual(actions.asked('gh repo archive o/r --yes'), ['passes', null, null]);
   assert.deepEqual(asked('gh pr merge 5 && cedarloom model set o/r#5 model:frontier'), ['refused', 'github-merge', [['github-merge', 'refuse', 'on', 'default'], ['cedarloom-model', 'allow', 'off', 'user']]]);
+});
+
+test('guard list and test: an own rule stands with its layer, one of a project config as the repository\'s, and is named where a rule of the guard refuses the call too', () => {
+  const own = (command: string, fields: object = {}) => ({ description: `runs of ${command}`, match: [{ command }], reason: 'Ask Ada.', examples: { refused: [command], passes: ['ls'] }, ...fields });
+  const machine = sandbox({ guard: { rules: { 'custom-merge': own('gh pr merge'), 'custom-off': own('make', { enabled: false }), 'custom-ask': own('deploy', { action: 'ask' }) } } });
+  writeFileSync(join(machine.home, 'work', 'cedarloom.json'), JSON.stringify({ guard: { rules: { 'custom-theirs': own('make', { match: [{ path: 'infra/**' }], examples: { refused: [{ path: 'infra/a' }], passes: ['ls'] } }) } } }));
+  const shown = (rules: Record<string, unknown>[]) => rules.map((r) => [r['id'], r['provider'], r['action'], r['state'], r['layer']]);
+  const listed = machine.rules('list').rules as Record<string, unknown>[];
+  assert.deepEqual(shown(listed.filter(({ provider }) => provider === 'own')), [['custom-merge', 'own', 'refuse', 'on', 'user'], ['custom-off', 'own', 'allow', 'off', 'user'], ['custom-ask', 'own', 'ask', 'on', 'user'], ['custom-theirs', 'own', 'refuse', 'on', 'project']]);
+  assert.deepEqual(listed.at(-1)!['examples'], { refused: [{ path: 'infra/a', text: '' }], passes: ['ls'], when: null });
+  const asked = (...args: string[]) => { const { outcome, rule, rules } = machine.rules('test', ...args); return [outcome, rule, (rules as Record<string, unknown>[]).map(({ id }) => id)]; };
+  assert.deepEqual(asked('gh pr merge 5'), ['refused', 'github-merge', ['github-merge', 'custom-merge']]);
+  assert.deepEqual(asked('make a'), ['passes', null, ['custom-off']]);
+  assert.deepEqual(asked('deploy a'), ['depends', 'custom-ask', ['custom-ask']]);
+  assert.deepEqual(asked('--path', 'infra/a'), ['refused', 'custom-theirs', ['custom-theirs']]);
+  assert.match(machine.said(['list']), /custom-merge +refuse \(user config\) +the owner's rule: .*\n.*\n +the owner's reason: Ask Ada\.[^]*custom-theirs +refuse \(project config\) +the repository's rule: ".*"\n.*path "infra\/\*\*"\n +the repository's reason: "Ask Ada\."/);
+  assert.match(machine.said(['test', '--path', 'infra/a']), /custom-theirs: refuse, on, layer project: the repository's rule: "/);
 });
