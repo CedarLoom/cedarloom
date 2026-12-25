@@ -45,6 +45,9 @@ test('choices record: a defaulted sensitive-path pull request writes a line with
   appendFileSync(file, '\n{"at":"2026-12-14T08:00:00.000Z","task":"o/a#7","reason":"y","ask":"elevated","asks":"every","choice":"one more build worker","url":null,"risk":"medium"}');
   // A line with a level this version does not name is skipped.
   appendFileSync(file, '\n{"at":"2026-12-14T09:00:00.000Z","task":"o/a#8","reason":"x","ask":"bypass","asks":"auto","choice":"merge","url":null,"risk":"critical"}');
+  // A stop for the owner and a default an allow answer took are skipped, as the owner was told of neither here.
+  appendFileSync(file, '\n{"at":"2026-12-14T09:30:00.000Z","task":"o/a#22","reason":"x","pull":22,"row":{"action":"merge","risk":"medium","answer":"ask"}}');
+  appendFileSync(file, '\n{"at":"2026-12-14T09:40:00.000Z","task":"o/a#23","reason":"x","ask":"never","asks":"critical","choice":"merge","url":null,"risk":"critical","pull":23,"row":{"action":"merge","risk":"critical","answer":"allow"}}');
   // A line a crash cut off is skipped.
   appendFileSync(file, '\n{"at":"2026-12-14T10:00:00.000Z","task":"o/a#9"');
   defaulted({ repo: 'o/a', n: 15, kind: 'worker', ask: 'never', reason: 'a question of its worker', choice: 'Merge the critical fix.' }, () => 'https://github.com/o/a/pull/15#issuecomment-5\n');

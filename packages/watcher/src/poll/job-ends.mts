@@ -2,7 +2,7 @@
 import { answerAt, levelAt, levelFor } from '@cedarloom/config/config';
 import type { Status } from '@cedarloom/contracts/session';
 import { answersOf, comment, dropLabel, type Job, labelsOf, log, message, noTried, ownerLabel, repoConfig, repositoryOf, writeJobs } from '../common.mts';
-import { defaulted } from '../ends.mts';
+import { defaulted, recordAsk, recordQuestion } from '../ends.mts';
 import { defaultComment, NO_TRY, OUT_OF_TIME, questionComment, QUICK_MINUTES, TOOK } from '../merge/comments.mts';
 import { endAnalysis } from '../runs.mts';
 import { ended, limitOf, provider } from '../starts.mts';
@@ -50,6 +50,7 @@ export function endOutOfTime(job: PullJob, s: Status) {
   ownerLabel(job.repo, job.pr, 'pull request', stopped, job.capped?.metric ?? null);
   // A capped one names the command that sets its cap again, removes this needs-human and lets a follow-up go on (capCommand).
   comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped, so it waits for you.${raise}`);
+  recordAsk({ repo: job.repo, n: job.pr, reason: `its worker ran out of time (${limitOf(job)})`, action: 'cappedStop', risk: view && hasRed(view) ? 'critical' : risk }, answers);
   job.handled = true;
   ended(job, outcomeOf(job, s), s);
   log(`${job.repo}#${job.pr}: ${stopped}`);
@@ -94,6 +95,7 @@ export function endPull(p: JobsPoll, job: PullJob, s: Status) {
     // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
     comment(job.repo, job.pr, questionComment(question));
     ownerLabel(job.repo, job.pr, 'pull request', said);
+    recordQuestion({ repo: job.repo, n: pr }, job.role?.risk ?? 'medium', answersOf(job.repo));
   }
   if (end) {
     job.handled = true;

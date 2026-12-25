@@ -8,7 +8,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { type Handled, issueText } from '../alerts.mts';
 import { addLabel, ALERTS, answersOf, comment, dropLabel, edited, labelsOf, log, message, ownerLabel, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
-import { defaulted, headOf, ownerAnswer, ownerIssue, retryOnce, toOwner } from '../ends.mts';
+import { defaulted, headOf, ownerAnswer, ownerIssue, recordAsk, retryOnce, toOwner } from '../ends.mts';
 import { currentWords, fenced, TOOK } from '../merge/comments.mts';
 import { filedPlan } from '../runs.mts';
 import { labelRunOf } from '../select/issue-reads.mts';
@@ -123,7 +123,8 @@ export function flowEnded(state: RunState, again = false) {
         // An outside tracker's comments come from its own account, which no repository login names: its comment is found by its heading alone.
         const atNever = answerAt(answersOf(repo), 'questions', 'critical') !== 'ask' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
         const said = !atNever && again && trackerOf(home).comments(home, n, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
-        toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), atNever);
+        // A failure that the questions row at its class would have retried is asked there, any other end at critical.
+        if (toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), atNever)) recordAsk({ repo: home, n, issue: true, reason: why, action: 'questions', risk: failure && ask === 'always' ? state.risk ?? 'medium' : 'critical' }, answersOf(repo));
       }
     }
     unsettled(state.runId, true);
@@ -152,7 +153,13 @@ function leavePullRequest(state: RunState) {
   if (repo === null || pr === null || !(cancelled || state.outcome === 'escalated' || endedInLoop(state) || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || needsHumanHolds(repo, pr, state.verdicts.filter((v) => v.headSha === state.prHead), labelsOf(repo).needsHuman))))) return;
   // Closing or merging it ends its loop too.
   if ((cancelled || endedInLoop(state)) && repositoryOf(repo).pullRequest(repo, pr).state !== 'OPEN') return;
-  if (cancelled || answerAt(answersOf(repo), 'questions', 'critical') === 'ask') { ownerLabel(repo, pr, 'pull request', `flow run ${state.runId} of ${state.template} ended ${state.outcome}`); return; }
+  if (cancelled || answerAt(answersOf(repo), 'questions', 'critical') === 'ask') {
+    const why = `flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
+    ownerLabel(repo, pr, 'pull request', why);
+    // One you cancelled goes to you at every answer.
+    if (!cancelled) recordAsk({ repo, n: pr, reason: why, action: 'questions', risk: 'critical' });
+    return;
+  }
   const heading = `${TOOK} leaving it open: flow run ${state.runId}`;
   if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && currentWords(p.body ?? '').startsWith(`${heading} ended`))) return;
   const why = `flow run ${state.runId} of ${state.template} ended ${state.outcome}`;

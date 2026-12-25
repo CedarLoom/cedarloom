@@ -1,6 +1,6 @@
 // The merge of one ready pull request: its base's queue and stack, what holds it for the owner, and what is said after it.
 import { createHash } from 'node:crypto';
-import { answerAt, takenAt } from '@cedarloom/config/config';
+import { type Action, answerAt, takenAt } from '@cedarloom/config/config';
 import { GRADE_HIGH, type Graded, gradeComment, inHours, mergeAsks } from '@cedarloom/config/grade';
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
 import { inForce } from '@cedarloom/contracts/tracker-rules';
@@ -11,7 +11,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { byAgent } from '@cedarloom/shared/thread';
 import { comment, message, note, repositoryOf } from '../common.mts';
-import { chose, defaulted, texts } from '../ends.mts';
+import { chose, defaulted, recordAsk, texts } from '../ends.mts';
 import { type On, ownerTakes, type PullAct } from '../poll/pull-poll.mts';
 import { kaizenIssues } from '../proposals.mts';
 import { runsOf } from '../records/flow-runs.mts';
@@ -162,9 +162,11 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     fence();
   }
   let holds: Hold[] = [];
+  const recorded = (action: Action, at: Risk, reason: string) => recordAsk({ repo, n: pr.number, reason, action, risk: at }, cfg.answers);
   if (hold.owner !== null) {
     line = `not merged, labelled ${names.needsHuman}: ${named}${hold.owner}${owed ? `; ${unmet}` : ''}`;
     ownerTakes(a, line, step);
+    if (hold.by !== null) recorded(hold.by, 'critical', hold.owner);
   } else if (asksHigh || (owed && asksCritical)) {
     // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
     if (asksHigh && graded && !lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
@@ -172,6 +174,8 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     line = `not merged, labelled ${names.needsHuman}: ${named}${reasons(why)}`;
     if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, summary);
     ownerTakes(a, line, step, waitsAt);
+    // A kaizen proposal's goes to the owner at every answer.
+    if (!kaizen.length) recorded('merge', 'critical', reasons(why));
   } else if (owed) {
     line = `not merged, left open: ${named}${unmet}`;
     if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, summary);
@@ -189,6 +193,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     } else {
       line = `not merged, labelled ${names.needsHuman}: ${named}merge.before held by ${steps}`;
       ownerTakes(a, line, step);
+      recorded('merge', 'critical', `merge.before held by ${steps}`);
     }
   } else if (asksMerge) {
     // Last, so that nothing else but mergeHours holds what the owner is asked to merge. The comment first, once per pull request: one that
@@ -201,6 +206,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     line = `not merged, labelled ${names.needsHuman}: ${named}${mergeAsks(risk)} at ${pr.headRefOid}${byHost ? ', at the host alone' : ''}`;
     if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, summary);
     ownerTakes(a, line, step, waitsAt);
+    recorded('merge', risk, `a merge at ${risk} risk`);
   } else return landMerge(a, way, { hold, body, graded, why, risk, approvedHigh, approvedMerge, accepted: accepted ? unmet : null, holds });
   return line;
 }

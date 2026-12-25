@@ -4,7 +4,7 @@ import type { Status } from '@cedarloom/contracts/session';
 import { agentPost } from '@cedarloom/shared/thread';
 import { capOf } from '../caps.mts';
 import { answersOf, homeOf, type Job, labelsOf, live, log, message, note, ownerLabel, ownerLift, trackerOf, writeJobs } from '../common.mts';
-import { closeDone, defaulted, setAside, wait } from '../ends.mts';
+import { closeDone, defaulted, recordQuestion, setAside, wait } from '../ends.mts';
 import { defaultComment, questionComment } from '../merge/comments.mts';
 import { refOf } from '../queue.mts';
 import { endFlowRun } from '../runs/end.mts';
@@ -106,6 +106,7 @@ export function issueStep(p: JobsPoll, job: IssueStep, read: Status, now: number
     // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.
     ownerLabel(homeOf(job), n, 'issue', `${what} ${job.job} of flow run ${run} asked a question`);
     trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(questionComment(question)));
+    recordQuestion({ repo: homeOf(job), n, issue: true }, job.role?.risk ?? 'medium', answersOf(job.repo));
     ended(job, 'question', s);
     job.asked = true;
     wait(job, 'owner', now);
@@ -127,7 +128,7 @@ export function issueStep(p: JobsPoll, job: IssueStep, read: Status, now: number
   }
   // Once: a poll that fails to record the step's end below does not post it again.
   if (taken && !job.defaultPosted) {
-    defaulted({ repo: homeOf(job), n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(defaultComment(taken.text, taken.ask))));
+    defaulted({ repo: homeOf(job), n, issue: true, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(defaultComment(taken.text, taken.ask))));
     job.defaultPosted = true;
     writeJobs(jobs);
   }

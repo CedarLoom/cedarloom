@@ -10,7 +10,7 @@ import { choiceIn } from '@cedarloom/shared/question';
 import { RISKS, storedRisks } from '@cedarloom/shared/ranks';
 import { agentPost } from '@cedarloom/shared/thread';
 import { addLabel, answersOf, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
-import { defaulted, labelTimes } from '../ends.mts';
+import { defaulted, labelTimes, recordAsk } from '../ends.mts';
 import { fenced, questionComment } from '../merge/comments.mts';
 import { UNTRUSTED } from '../issue-trust.mts';
 import { priority } from '../ready.mts';
@@ -127,11 +127,12 @@ export async function runTriage(runId: string, state: RunState, step: string, ap
     if (level === 'always') {
       appendEvent(runId, { event: 'question.asked', questionId: TRIAGE_QUESTION, prompt, options, step });
       post(state, n, prompt, options);
+      recordAsk({ repo, n, issue: true, reason: `its triage asked how to go on: a ${kind}`, action: 'questions', risk: found.risk });
       return STEP_PENDING;
     }
     addLabel(home, n, 'issue', names.refine);
     const points = [...(found.low ? [lowPoint(found)] : []), ...(found.enough ? [] : [openPoints(found)])].join('\n\n');
-    defaulted({ repo, n, kind, ask: level, risk: found.risk, reason: found.low ? 'it is large and its triage suggests the lowest priority' : 'its text leaves open what a worker needs to build it' }, () => trackerOf(repo).comment(repo, n, agentPost(`CedarLoom ${found.low ? 'makes this ticket smaller' : 'refines this ticket'} before it builds it: by \`needsHuman\` ${level} it takes that default in place of asking you. ${points}`)));
+    defaulted({ repo, n, issue: true, kind, ask: level, risk: found.risk, reason: found.low ? 'it is large and its triage suggests the lowest priority' : 'its text leaves open what a worker needs to build it' }, () => trackerOf(repo).comment(repo, n, agentPost(`CedarLoom ${found.low ? 'makes this ticket smaller' : 'refines this ticket'} before it builds it: by \`needsHuman\` ${level} it takes that default in place of asking you. ${points}`)));
     return { outcome: 'ok' };
   } catch (e) {
     log(`${repo} flow run ${runId} step ${step}: tried again next poll: ${message(e)}`, 'warn');
