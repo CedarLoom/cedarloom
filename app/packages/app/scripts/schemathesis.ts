@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SESSION_MARKS } from '@cedarloom/core';
 import { openSession, startApp } from './started-app.ts';
 
 // Runs Schemathesis against cedarloom-app whose watch list names acme/docs, a fixture clone, with a session of its token.
@@ -12,7 +13,8 @@ mkdirSync(join(root, '.git'));
 const CLONE = 'acme/docs';
 // The fake cedarloom first on the PATH, and a state folder of its own: no route changes real ones.
 const env = {
-  ...process.env,
+  // Its writes are the test, also where an agent's session runs it.
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !SESSION_MARKS.includes(name))),
   CEDARLOOM_STATE_DIR: join(root, '.state'),
   XDG_STATE_HOME: join(root, '.state'),
   CEDARLOOM_FAKE_WATCH_LIST: JSON.stringify({

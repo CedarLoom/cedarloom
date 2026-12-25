@@ -49,11 +49,12 @@ const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
-// The session provider records the brief of each start in starts.log, one JSON string per line.
-const starts = join(root, 'starts.log');
-const session = installSessionProvider(`import { appendFileSync, readFileSync } from 'node:fs';
+// The session provider records the brief of each start in starts.log, one JSON string per line; while the file no-start is there, a start fails.
+const starts = join(root, 'starts.log'), noStart = join(root, 'no-start');
+const session = installSessionProvider(`import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
+if (args[0] === 'start' && existsSync(${JSON.stringify(noStart)})) { console.error('no start'); process.exit(1); }
 if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringify(readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8')) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
@@ -84,10 +85,11 @@ const REMOVED = { reason: 'failed_checks', at: '2026-12-09T00:03:00Z', commit: G
 // asks: whether a review of #10 by a login that can write asks for changes; dequeues: whether the host takes a pull request out of the
 // queue, null where it left just before; labels: the pull requests'; says: whether a comment can be posted.
 // draft: when the pull requests, which are drafts, last became one, true where they opened as one; reviewer: who asks for changes; drafts:
-// whether the host makes drafts, null where the connection is lost during the call; approves: the reviewer approved since; jobs: more jobs.
+// whether the host makes drafts, null where the connection is lost during the call; approves: the reviewer approved since, with this text where it is one; jobs: more jobs; history: the
+// label events of #10.
 // Its log lines, its gh calls and the briefs of the workers it started.
-type Scene = { state?: string; mergeable?: string; queue?: { required?: boolean; queued?: boolean; removed?: object | null }; testBase?: string; since?: object[]; own?: object[]; rules?: object; headRun?: string | null; group?: { run: object; jobs: object[] }; under?: string; commits?: number; review?: string; kept?: Memory; verdicts?: Verdict['verdict'][]; comments?: object[]; asks?: boolean; dequeues?: boolean | null; labels?: string[]; says?: boolean; draft?: string | true; reviewer?: string; drafts?: boolean | null; approves?: boolean; jobs?: object[] };
-function poll(numbers: number[], { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '', kept, verdicts = [], comments = [], asks = false, dequeues = true, labels = [], says = true, draft, reviewer = 'w', drafts = true, approves = false, jobs = [] }: Scene = {}) {
+type Scene = { state?: string; mergeable?: string; queue?: { required?: boolean; queued?: boolean; removed?: object | null }; testBase?: string; since?: object[]; own?: object[]; rules?: object; headRun?: string | null; group?: { run: object; jobs: object[] }; under?: string; commits?: number; review?: string; kept?: Memory; verdicts?: Verdict['verdict'][]; comments?: object[]; asks?: boolean; dequeues?: boolean | null; labels?: string[]; says?: boolean; draft?: string | true; reviewer?: string; drafts?: boolean | null; approves?: boolean | string; jobs?: object[]; history?: object[] };
+function poll(numbers: number[], { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '', kept, verdicts = [], comments = [], asks = false, dequeues = true, labels = [], says = true, draft, reviewer = 'w', drafts = true, approves = false, jobs = [], history = [] }: Scene = {}) {
   const { required = false, queued = false, removed = null } = queue;
   const head = (n: number) => tip(`feat/${n}-x`);
   const prs = numbers.map((n: number) => ({ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: draft !== undefined, isCrossRepository: false, labels: labels.map((name) => ({ name })), mergeable, mergeStateStatus: state, reviewDecision: review, statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: labels.includes('cl:session') ? new Date().toISOString() : '2026-12-09T00:00:00Z' }));
@@ -126,11 +128,12 @@ ${numbers.map((n: number) => `  "pr view ${n} -R o/a --json closingIssuesReferen
   "api --paginate repos/o/a/actions/runs/51/jobs?"*) ${group.jobs.map((j) => text(json(j))).join('; ')} ;;
   "api --allow-escape-sequences repos/o/a/actions/jobs/61/logs") echo '2026-12-09T00:01:30Z 1 test failed: merged together' ;;
   "api repos/o/a/collaborators/w/permission") echo '{"permission":"write"}' ;;
-  "api -i repos/o/a/pulls/10/reviews?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${text(asks ? json({ url: 'https://github.com/o/a/pull/10#pullrequestreview-1', author: reviewer, association: reviewer === 'w' ? 'MEMBER' : 'NONE', body: 'Rename a.txt.', at: '2026-12-09T00:01:00Z', state: 'CHANGES_REQUESTED' }) : '')}${approves ? `; ${text(json({ url: 'https://github.com/o/a/pull/10#pullrequestreview-2', author: reviewer, association: 'MEMBER', body: '', at: '2026-12-09T00:05:00Z', state: 'APPROVED' }))}` : ''} ;;
+  "api -i repos/o/a/pulls/10/reviews?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${asks ? text(json({ url: 'https://github.com/o/a/pull/10#pullrequestreview-1', author: reviewer, association: reviewer === 'w' ? 'MEMBER' : 'NONE', body: 'Rename a.txt.', at: '2026-12-09T00:01:00Z', state: 'CHANGES_REQUESTED' })) : ':'}${approves ? `; ${text(json({ url: 'https://github.com/o/a/pull/10#pullrequestreview-2', author: reviewer, association: 'MEMBER', body: typeof approves === 'string' ? approves : '', at: '2026-12-09T00:05:00Z', state: 'APPROVED' }))}` : ''} ;;
   "api -i repos/o/a/issues/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${text(comments.map((c) => json(c)).join("' '"))} ;;
   "api -i repos/o/a/"*"/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n0\\n' ;;
   "pr ready "*) ${drafts ? '' : drafts === null ? "echo 'HTTP 502' >&2; exit 1" : "echo 'Draft pull requests are not supported in this repository.' >&2; exit 1"} ;;
   "api -i repos/o/a/issues/10/events?"*convert_to_draft*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${typeof draft === 'string' ? text(json({ at: draft })) : ''} ;;
+  "api -i repos/o/a/issues/10/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${history.map((e) => text(json(e))).join('; ')} ;;
   "pr comment "*) ${says ? '' : "echo 'HTTP 502' >&2; exit 1; "}echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   *) ;;
@@ -488,4 +491,27 @@ test('objection: a push of a worker that did not finish leaves the draft, one of
     const { gh, lines } = poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED], jobs: [{ ...job, ...ends }] });
     assert.deepEqual(drafting(gh), calls, lines.join('\n'));
   }
+});
+
+test('reply: an answered question keeps its label until a worker has the reply, also where its start fails or the watcher stops right after it', () => {
+  rmSync(DRAFTS, { force: true });
+  const NEEDS = 'cl:needs-human', LIFT = `api -X DELETE repos/o/a/issues/10/labels/${encodeURIComponent(NEEDS)}`;
+  const asked = comment('CedarLoom follow-up question:\n\n> Keep the flag?', '2026-12-09T00:03:00Z');
+  const waits = { labels: [NEEDS], comments: [{ ...asked, association: 'OWNER' }], approves: 'Yes, but rename it.', history: [{ event: 'labeled', label: NEEDS, at: '2026-12-09T00:03:01Z', by: 'me' }] };
+  writeFileSync(noStart, '');
+  const failed = poll([10], waits);
+  rmSync(noStart);
+  assert.ok(failed.lines.some((l) => l.includes('no start')) && !failed.briefs.length, failed.lines.join('\n'));
+  const lifted = failed.gh.includes(LIFT);
+  // GitHub as that poll left it.
+  const next = poll([10], lifted ? { ...waits, labels: [], history: [...waits.history, { event: 'unlabeled', label: NEEDS, at: new Date().toISOString(), by: 'me' }] } : waits);
+  assert.deepEqual(merges(next.gh), [], next.lines.join('\n'));
+  assert.equal(lifted, false, failed.lines.join('\n'));
+  assert.ok(next.briefs.length === 1 && next.briefs[0]!.includes('Keep the flag?') && next.briefs[0]!.includes('Yes, but rename it.'), next.lines.join('\n'));
+  assert.ok(next.gh.includes(LIFT) && !next.gh.some((c) => c.includes(`labels[]=${NEEDS}`)), next.gh.join('\n'));
+  // The watcher stopped once jobs.json held the worker: the label goes before the count comment, and no second worker starts.
+  const job = { job: 'job-10', sessionProvider: session, repo: 'o/a', pr: 10, branch: 'feat/10-x', followUp: true, requested: true, lifts: true, count: 'CedarLoom follow-up 1 of 2', head: HEADS[10], started: new Date().toISOString() };
+  const back = poll([10], { ...waits, jobs: [job] });
+  const lift = back.gh.indexOf(LIFT);
+  assert.ok(lift >= 0 && lift < back.gh.findIndex((c) => c.startsWith('pr comment 10 ')) && !back.briefs.length, back.gh.join('\n'));
 });

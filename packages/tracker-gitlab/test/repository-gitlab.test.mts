@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
-import { gitlab, gitlabLinks } from '../src/repository.mts';
+import { gitlab, gitlabLinks, inert } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
 const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
 
@@ -307,7 +307,7 @@ test('gitlab pull request labels and notes: a merge request takes them by its ow
   ]);
 });
 
-test('gitlab texts: no line of a description or reply runs as a quick action', () => {
+test('gitlab texts: no line of a description or reply runs as a quick action, and an escaped line is not escaped again', () => {
   const { on, calls } = provider({ 'PUT projects/:id/merge_requests/:n': {}, [`POST ${MR}/discussions/:n/notes`]: { id: 9 } });
   on.editPullRequestBody('o/r', 133, 'Text\n/merge\n  /approve\nsee /etc/hosts');
   on.createPullRequest('o/r', 'topic', 'feat/lower', 'Title', '/label ~"owner"');
@@ -317,6 +317,7 @@ test('gitlab texts: no line of a description or reply runs as a quick action', (
     { source_branch: 'topic', target_branch: 'feat/lower', title: 'Title', description: '\\/label ~"owner"' },
     { body: '\\/close' },
   ]);
+  assert.equal(inert('a\n\\/merge'), 'a\n\\/merge');
 });
 
 test('gitlab comparison: a file\'s patch and added lines, and none at all where GitLab cut the comparison short', () => {

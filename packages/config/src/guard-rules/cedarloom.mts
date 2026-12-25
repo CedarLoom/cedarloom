@@ -2,6 +2,7 @@
 export const cedarloom = {
   'cedarloom-merge': { kind: 'check' },
   'guard-settings': { kind: 'pattern', locked: true },
+  'cedarloom-app': { kind: 'pattern', locked: true },
   'cedarloom-owner-settings': { kind: 'check' },
   'cedarloom-config-edit': { kind: 'check', action: 'configEdits' },
   'cedarloom-model': { kind: 'check' },

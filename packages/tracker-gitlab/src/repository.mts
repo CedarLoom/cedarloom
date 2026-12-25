@@ -78,7 +78,7 @@ const host = () => gitlabBase().url.host;
 // A text GitLab runs no quick action from: it runs a line that starts with a command (/merge, /approve, /label) from a description or
 // note with the rights of whoever posts it, so a worker's text must not carry one through the watcher's token. The backslash does not
 // show in the rendered text.
-const inert = (text: string) => text.replace(/^(\s*)\/(?=[a-z])/gim, '$1\\/');
+export const inert = (text: string) => text.replace(/^([^\S\r\n]*)\/(?=[a-z])/gim, '$1\\/');
 
 // A page's path below its repository.
 const path = (page: Page) => {

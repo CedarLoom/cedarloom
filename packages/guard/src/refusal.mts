@@ -4,6 +4,7 @@ import { ownersRead } from '@cedarloom/config/guard-calls';
 import { type BodyEdit, collectingEdits, held, passingFor, SPLIT } from '@cedarloom/config/guard-names';
 import { passedBy, type RuleId, RULES } from '@cedarloom/config/guard-rules';
 import type { readyDecision } from '@cedarloom/config/ready-label';
+import { aroundApp } from './app-calls.mts';
 import { unreadPlan } from './backlog.mts';
 import { type Edited, type Old, readEdits } from './body-edit.mts';
 import { readCalls } from './calls.mts';
@@ -69,6 +70,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   if (owned && (writes || (calls.some((words) => !reads(words)) && !onlyReads(command, raw)))) return stop(owned, command);
   const switched = switchedByShell(command, calls, written, cwd, env, keys);
   if (switched) return stop(switched, command);
+  if (aroundApp(command, raw, calls)) return stop('cedarloom-app', command);
   for (const [n, words] of calls.entries()) {
     const judge = judgeOf(marked[n]!);
     const sent: BodyEdit[] = [];
