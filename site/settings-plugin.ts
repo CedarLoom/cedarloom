@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -122,7 +123,10 @@ export default function settingsPlugin(context: LoadContext): Plugin<Settings> {
         ];
       };
 
-      const {hostForm} = (await import(pathToFileURL(join(config, 'host.mts')).href)) as {hostForm: () => Node};
+      // A process of its own, so `pnpm start` reads an edited host.mts again: a module imported here is kept.
+      const print = 'process.stdout.write(JSON.stringify((await import(process.argv[1])).hostForm()))';
+      const host = pathToFileURL(join(config, 'host.mts')).href;
+      const hostForm = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', print, host], {encoding: 'utf8'})) as Node;
       const titlesOf = (node: Node, prefix: string): [string, string][] =>
         Object.entries(node.properties ?? {}).flatMap(([name, sub]) => [[`${prefix}${name}`, sub.title ?? ''], ...titlesOf(sub, `${prefix}${name}.`)]);
 
@@ -132,7 +136,7 @@ export default function settingsPlugin(context: LoadContext): Plugin<Settings> {
         const [setting, fields] = field(name, sub, schema.required ?? [], '');
         return {...setting, example: JSON.stringify({[name]: example}, null, 2), fields};
       });
-      return {settings, hostTitles: Object.fromEntries(titlesOf(hostForm(), ''))};
+      return {settings, hostTitles: Object.fromEntries(titlesOf(hostForm, ''))};
     },
     contentLoaded({content, actions}) {
       actions.setGlobalData(content);

@@ -543,13 +543,15 @@ const FeatureItem = ({ row, ...rest }: ItemProps): ReactNode => {
 };
 
 // Settings lists no switch under `features`, so those titles come from the schema.
-const titlesOf = (read: SettingsRead): Titles =>
-  new Map([
+const titlesOf = (read: SettingsRead | null): Titles => {
+  if (read === null) return new Map();
+  return new Map([
     ...settingFields(read, 'user').map(({ path, node }) => [path.join('.'), node.title] as const),
     ...Object.entries(read.schema.properties?.['features']?.properties ?? {}).map(
       ([name, { title }]) => [`features.${name}`, title] as const,
     ),
   ]);
+};
 
 // Whether a feature's name, or the key or title of its switch or of a part, holds the search.
 const holds = (query: string, { feature, key, parts }: FeatureRow, titles: Titles): boolean =>
@@ -574,8 +576,8 @@ export const FeatureGroups = ({
 }: {
   client: Api;
   states: FeatureStates;
-  /** The settings read, whose schema titles the features. */
-  read: SettingsRead;
+  /** The settings read, whose schema titles the features; without it each is headed by its name or key. */
+  read: SettingsRead | null;
   scope: ConfigScope;
   backOf: (row: FeatureRow) => Back | null;
   heldOf: HeldOf;
@@ -626,7 +628,7 @@ export const Features = ({
 }: {
   client: Api;
   states: FeatureStates;
-  read: SettingsRead;
+  read: SettingsRead | null;
   field: string | undefined;
 }): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
