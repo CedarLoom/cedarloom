@@ -1,6 +1,6 @@
 // Merging and review: whether the watcher merges, whose review counts, which paths stay the owner's and how long finished work is kept.
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '@cedarloom/contracts/owner-paths';
-import { addedUp, bool, type Effect, entries, fields, GLOB, isObject, lastOf, type Layer, type Layers, PATH, pattern, ruled, type Schema, strings, valuesIn, whole } from './values.mts';
+import { addedUp, bool, type Effect, entries, fields, GLOB, isObject, lastOf, type Layer, type Layers, PATH, named, pattern, ruled, type Schema, strings, valuesIn, whole } from './values.mts';
 
 // How the watcher posts the findings of its review follow-ups: in full, or as a summary that leaves out the details of security findings.
 const REVIEW_FINDINGS = ['full', 'summary'] as const;
@@ -67,24 +67,28 @@ export function resolveMerge({ found }: Layers): MergeSettings {
 // A path from the repository root as the watcher matches it, by prefix (values.mts PATH), and a list of them that adds up over the layers.
 const paths = (description: string, value: string[]): Schema => ruled('must be a list of paths from the repository root, without a leading / or ./, . or .. segments or wildcards', { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: value, description });
 const logins = (description: string, value: string[]): Schema => ruled('must be a list of non-empty strings', { type: 'array', items: strings, default: value, description });
+const KIND_TITLES: Record<OwnerKind, string> = {
+  ciPaths: 'CI files', hookPaths: 'Hooks and agent settings', gatePaths: 'Merge gate and guard', trustPaths: 'Access and config files',
+  providerPaths: 'Providers that decide trust', supplyChainPaths: 'Update and release files',
+};
 export const mergeForms = (d: MergeSettings): Record<string, Schema> => ({
-  merge: bool('true lets the watcher merge where no layer turns it off.', d.merge),
-  reviewSpecs: ruled('expected a repository-relative folder', pattern(PATH, 'Folder of intended behavior specs for review.')),
-  reviewFindings: { enum: [...REVIEW_FINDINGS], description: 'How the watcher posts the findings of its review follow-ups: "full", or "summary", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one.' },
-  decisions: fields({
-    target: { enum: [...DECISION_TARGETS], default: d.decisions.target, description: 'Where flow runs write numbered decision records: "off" (default) or "repo" (docs/decisions/).' },
-  }, 'Opt-in decision records for spec steps, critical runs and issue groups.'),
-  sensitivePaths: paths('Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.', d.sensitivePaths),
-  ownerPaths: fields(Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, fields({
-    allow: paths(`Built-in ${kind} entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it.`, d.ownerPaths[kind].allow),
-    block: paths(`Paths held as ${kind} besides the built-in ones; they add up over the layers, a project config's too.`, d.ownerPaths[kind].block),
-  }, `The built-in owner-only list of the ${kind} kind (${OWNER_KINDS[kind].paths.length} paths, ${OWNER_KINDS[kind].names.length} names): the row actions.${kind} decides it.`)])), 'The allow and block lists of each kind of the built-in owner-only list.'),
-  generated: ruled('must be a list of path globs from the repository root, such as **/*-snapshots/*.png, without a leading / or ./, a trailing / or . or .. segments', { type: 'array', items: pattern(GLOB, 'A path glob from the repository root: * and ? within a segment, ** across segments.'), default: d.generated, description: 'Path globs of generated files, besides the built-in lockfiles, *.generated.* files and screenshot folders: a conflict in these files alone starts a regenerate job instead of a worker; they add up over the layers.' }),
-  trustedAuthors: logins('Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.', d.trustedAuthors),
-  reviewBots: fields({
-    logins: logins('The review bots whose threads and texts the watcher\'s follow-ups fix; the lists the layers set add up in place of the default, and an empty one alone names no bot.', d.reviewBots.logins),
-  }, 'The review bots whose findings follow-ups fix.'),
-  resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
-  stacks: bool('false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch.', d.stacks),
-  daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
+  merge: named('Merge pull requests', bool('true lets the watcher merge where no layer turns it off.', d.merge)),
+  reviewSpecs: named('Behavior specs folder', ruled('expected a repository-relative folder', pattern(PATH, 'Folder of intended behavior specs for review.'))),
+  reviewFindings: named('Detail in posted findings', { enum: [...REVIEW_FINDINGS], description: 'How the watcher posts the findings of its review follow-ups: "full", or "summary", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one.' }),
+  decisions: named('Decision records', fields({
+    target: named('Where records go', { enum: [...DECISION_TARGETS], default: d.decisions.target, description: 'Where flow runs write numbered decision records: "off" (default) or "repo" (docs/decisions/).' }),
+  }, 'Opt-in decision records for spec steps, critical runs and issue groups.')),
+  sensitivePaths: named('Paths only you merge', paths('Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.', d.sensitivePaths)),
+  ownerPaths: named('Protected path lists', fields(Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, named(KIND_TITLES[kind], fields({
+    allow: named('Paths no longer held', paths(`Built-in ${kind} entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it.`, d.ownerPaths[kind].allow)),
+    block: named('More paths to hold', paths(`Paths held as ${kind} besides the built-in ones; they add up over the layers, a project config's too.`, d.ownerPaths[kind].block)),
+  }, `The built-in owner-only list of the ${kind} kind (${OWNER_KINDS[kind].paths.length} paths, ${OWNER_KINDS[kind].names.length} names): the row actions.${kind} decides it.`))])), 'The allow and block lists of each kind of the built-in owner-only list.')),
+  generated: named('Files tools generate', ruled('must be a list of path globs from the repository root, such as **/*-snapshots/*.png, without a leading / or ./, a trailing / or . or .. segments', { type: 'array', items: pattern(GLOB, 'A path glob from the repository root: * and ? within a segment, ** across segments.'), default: d.generated, description: 'Path globs of generated files, besides the built-in lockfiles, *.generated.* files and screenshot folders: a conflict in these files alone starts a regenerate job instead of a worker; they add up over the layers.' })),
+  trustedAuthors: named('Authors you trust', logins('Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.', d.trustedAuthors)),
+  reviewBots: named('Review bots to follow', fields({
+    logins: named('Bot account names', logins('The review bots whose threads and texts the watcher\'s follow-ups fix; the lists the layers set add up in place of the default, and an empty one alone names no bot.', d.reviewBots.logins)),
+  }, 'The review bots whose findings follow-ups fix.')),
+  resumeOnReply: named('Resume when you reply', bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply)),
+  stacks: named('Stack pull requests', bool('false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch.', d.stacks)),
+  daysKept: named('Days to keep worktrees', whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept)),
 });
