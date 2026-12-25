@@ -12,6 +12,10 @@ export type Score = { value: number; by: 'owner' | 'judge' | 'checks'; reason: s
 // An error of a line without its cause counts for nothing, as one of the bench's.
 export const stateOf = (r: Run) => (r.error !== null ? ({ crash: 'crashed', halt: 'limit', bench: 'failed' } as const)[r.failure ?? 'bench'] : r.capped ? 'capped' as const : r.timedOut ? 'timed out' as const : r.solved ? 'solved' as const : 'unsolved' as const);
 
+// Whether more than one in ten of the runs that count ended by a crash, their time limit or their token cap: such a setup is never advised.
+const FAILS_OFTEN = 0.1;
+export const failsOften = (runs: Run[]) => { const counted = runs.filter(counts); return counted.filter((r) => ['crashed', 'timed out', 'capped'].includes(stateOf(r))).length > FAILS_OFTEN * counted.length; };
+
 // The score of a run: the owner's where they gave one; 0 for one that counts and solved nothing; else the judge's; null for none.
 export function scoreOf(r: Run, owner: Owner): Score | null {
   const own = r.trial === undefined ? null : owner(r.trial);
@@ -197,7 +201,7 @@ export function partsOf(runs: Run[], owner: Owner): Part[] {
 
 // What the numbers of runs advise. use: take setup; keep: setup is the one used today; close: too close to call, setup the one used today
 // where it ran, which stays; alone: fewer than two configurations with a try that counts; unsolved: none solved a task. reason:
-// setup is clearly the better one, or solves about as much (at most MARGIN below the best) and is clearly cheaper; measure, value and
+// setup, never one that fails often, is clearly the better one, or solves about as much (at most MARGIN below the best) and is clearly cheaper; measure, value and
 // other say by which measure and against which next best configuration.
 export type Advice = { kind: 'use' | 'keep' | 'close' | 'alone' | 'unsolved'; setup: string | null; reason: 'quality' | 'cost' | null; measure: string | null; value: number | null; other: { setup: string; value: number } | null };
 export function adviceOf(runs: Run[], owner: Owner, today: (r: Run) => boolean): Advice {
@@ -212,14 +216,34 @@ export function adviceOf(runs: Run[], owner: Owner, today: (r: Run) => boolean):
     const next = found.setups.filter((s): s is typeof s & { value: number } => s.setup !== found.best && s.value !== null).toSorted((a, b) => (found.better === 'high' ? b.value - a.value : a.value - b.value))[0]!;
     return { kind: used.includes(found.best!) ? 'keep' : 'use', setup: found.best, reason, measure: found.key, value, other: { setup: next.setup, value: next.value } };
   };
-  const keys = HEADLINES['quality']!, quality = rowOf(headline(keys, keys.map((key) => rowOf(key, tries)), tries), tries);
-  if (quality.verdict === 'clear') return won('quality', quality);
+  // Those that fail often are left out, unless that leaves none to compare with.
+  const fit = new Map([...tries].filter(([, own]) => !failsOften(own.map(({ r }) => r)))), of = fit.size < 2 ? tries : fit;
+  const keys = HEADLINES['quality']!, quality = rowOf(headline(keys, keys.map((key) => rowOf(key, of)), of), of);
+  if (quality.verdict === 'clear' && fit.has(quality.best!)) return won('quality', quality);
   const best = Math.max(...quality.setups.map((s) => s.value ?? 0));
-  const near = new Map([...able].filter(([setup]) => quality.setups.find((s) => s.setup === setup)!.value! >= best - MARGIN));
+  const near = new Map([...able].filter(([setup]) => fit.has(setup) && quality.setups.find((s) => s.setup === setup)!.value! >= best - MARGIN));
   const cost = HEADLINES['cost']!.map((key) => rowOf(key, near)).find((r) => known(r, near));
   if (cost?.verdict === 'clear') return won('cost', cost);
   // One that solved nothing is not one to keep.
   return { kind: 'close', ...none, setup: used.find((setup) => able.has(setup)) ?? null };
+}
+
+// The setups to name of a run: the one of the highest quality, and the cheapest and fastest of those as good as it (at most MARGIN below, as
+// adviceOf has it). One that solved nothing or fails often is none of them, and a role whose measure not all of these have is left out.
+// clear: whether it is clearly the better one by its measure.
+export type Named = { as: 'best' | 'cheapest' | 'fastest'; setup: string; measure: string; value: number; clear: boolean };
+export function namedOf(runs: Run[], owner: Owner): Named[] {
+  const able = new Map([...solvers(triesOf(runs, owner, rowsOf(runs)))].filter(([, own]) => !failsOften(own.map(({ r }) => r))));
+  const first = (as: Named['as'], keys: string[], of: Tries): { named: Named; found: Row } | undefined => {
+    const found = keys.map((key) => rowFor(MEASURES.find((measure) => measure.key === key)!, of)).find((row) => row.setups.length > 0 && known(row, of));
+    if (found === undefined) return undefined;
+    const top = found.setups.reduce((a, b) => ((found.better === 'high' ? b.value! > a.value! : b.value! < a.value!) ? b : a));
+    return { found, named: { as, setup: top.setup, measure: found.key, value: top.value!, clear: found.verdict === 'clear' && found.best === top.setup } };
+  };
+  const best = first('best', HEADLINES['quality']!, able);
+  if (best === undefined) return [];
+  const near = new Map([...able].filter(([setup]) => best.found.setups.find((s) => s.setup === setup)!.value! >= best.named.value - MARGIN));
+  return [best, first('cheapest', HEADLINES['cost']!, near), first('fastest', HEADLINES['time']!, near)].flatMap((one) => one?.named ?? []);
 }
 
 // The mean score of a configuration's tries at one task, null while one that counts has none.

@@ -6,21 +6,21 @@ import { escaped } from '@cedarloom/shared/child';
 import { holder } from '@cedarloom/shared/lock';
 import { redact } from '@cedarloom/shared/redact';
 import { sameRepo } from '@cedarloom/shared/repository';
-import type { Risk } from '@cedarloom/shared/ranks';
 import { benchLines, type Configuration, counts, isObject, labelOf, type Run, rowsOf, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { stateFolder } from '@cedarloom/shared/state';
 import { trialsOf } from './grade.mts';
-import { type Advice, adviceOf, type Agreement, agreementOf, brokenOf, cellScore, type Owner, type Part, partsOf, type Score, scoreOf, severitiesOf, stateOf, usdOf } from './measures.mts';
+import { type Advice, adviceOf, type Agreement, agreementOf, brokenOf, cellScore, type Named, namedOf, type Owner, type Part, partsOf, type Score, scoreOf, severitiesOf, stateOf, usdOf } from './measures.mts';
 import { adviceLine, agreementLines, partLines, shown, table } from './report.mts';
 import { BENCH_LOCK, BENCH_RUN } from './run.mts';
 import type { Env } from './session.mts';
+import { type Changed, changedSince, configOf, type Today } from './today.mts';
 
 // state: running, done, or stopped before its planned tries, then stopped says why where that is known, which only the latest run's state
 // file does. ms: from its start to its end, so far for a running one. null for one that ended
 // unseen before its first try. setups: each configuration by the name the report gives it, also a planned one without a try. tokens: null where those of a try that counts were not read. usd: null where a try has no price.
 export type Summary = { run: string; suite: string; repo: string | null; started: string; ended: string | null; state: 'running' | 'done' | 'stopped'; stopped: string | null; setups: { setup: string; configuration: Configuration }[]; tasks: number; planned: number | null; tries: number; solved: number; ms: number | null; tokens: number | null; usd: number | null };
 type Cells = Run['cells'];
-type Latest = { suite: string; started: string; pid?: number; ended?: string; stopped?: string | null; repo?: string | null; k?: number; cells?: Cells };
+type Latest = { suite: string; started: string; pid?: number; ended?: string; stopped?: string | null; repo?: string | null; k?: number; cells?: Cells; basis?: unknown };
 type Recorded = { summary: Summary; lines: Run[]; k: number | null; cells: Cells };
 
 const idOf = (started: string) => started.replace(/\D/g, '');
@@ -64,8 +64,12 @@ function recorded(env: Env, now: number): Recorded[] {
   });
 }
 
-// Every bench run, the newest first: the document of bench runs --json.
-export const runsOf = (env: Env, now = Date.now()): { runs: Summary[] } => ({ runs: recorded(env, now).map((r) => r.summary) });
+// Every bench run, the newest first, and what changed of the config of the latest one's repository since it started, null for nothing or
+// where that is not known: the document of bench runs --json.
+export const runsOf = (env: Env, now = Date.now()): { runs: Summary[]; changed: Changed | null } => {
+  const last = latest(env)?.latest;
+  return { runs: recorded(env, now).map((r) => r.summary), changed: last?.basis === undefined ? null : changedSince(last.basis, configOf(last.repo ?? null), last.repo ?? null) };
+};
 
 // A try with each of its measures, null for one that was not read. setup: its configuration as the report names it. uncounted: why it
 // counts for no configuration, null for one that counts.
@@ -82,14 +86,8 @@ function tryOf(r: Run, at: number, setup: string, owner: Owner) {
 }
 type Try = ReturnType<typeof tryOf>;
 
-// The candidate models.build starts a task of a risk class on today, undefined where it names none or the config could not be read.
-export type Today = (risk: Risk) => Pick<Configuration, 'agent' | 'model' | 'effort'> | undefined;
-// Whether r ran the configuration used today for its task's risk class, medium without one: that model, with nothing else changed.
-// shortcut: a candidate models.build names for one issue size alone is not looked at, until a run's advice is given per size.
-const usesToday = (today: Today) => (r: Run) => {
-  const c = r.configuration, own = today(r.risk ?? 'medium');
-  return own !== undefined && c.agent === own.agent && c.model === own.model && c.effort === own.effort && c.variant === 'full' && [c.version, c.flow, c.review, c.settings, c.tokenCap].every((v) => v === undefined);
-};
+// Whether r ran the configuration used today for its task's risk class, medium without one.
+const usesToday = (today: Today) => (r: Run) => { const own = today(r.risk ?? 'medium'); return own !== undefined && labelOf(r.configuration) === labelOf(own); };
 
 // One task of a run at one of its configurations: its tries that count, those solved, the numbers of all of them, those the run planned, and the score.
 type Cell = { setup: string; planned: number; tries: number[]; counted: number; solved: number; score: number | null };
@@ -108,9 +106,9 @@ function gridOf({ summary, lines, k, cells }: Recorded, owner: Owner): TaskRow[]
 }
 
 // One bench run in full: the document of bench show <run> --json. setups: today says whether the owner's config uses it now. advice: what
-// the numbers say to do (adviceOf). tasks: each task with its cell per configuration. parts holds the measures of all its tries, then per risk class, size
+// the numbers say to do (adviceOf). named: the best, cheapest and fastest setup (namedOf). tasks: each task with its cell per configuration. parts holds the measures of all its tries, then per risk class, size
 // and language; judge how often the judge's score is the owner's, over the tries of every run.
-export type Shown = { run: Summary; advice: Advice; setups: { setup: string; configuration: Configuration; today: boolean; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersions: string[] }[]; tasks: TaskRow[]; parts: Part[]; judge: Agreement; tries: Try[] };
+export type Shown = { run: Summary; advice: Advice; named: Named[]; setups: { setup: string; configuration: Configuration; today: boolean; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersions: string[] }[]; tasks: TaskRow[]; parts: Part[]; judge: Agreement; tries: Try[] };
 // One try in full: the document of bench show <run> <try> --json. kept says whether its folder is there; output, changes and log are its checks'
 // output, its final diff and its transcript from there, each with every secret of a known shape redacted; cut names those longer than
 // SHOWN characters, of which the document holds the last ones, of the diff the first.
@@ -127,7 +125,7 @@ const distinct = (lists: (string[] | undefined)[]) => [...new Set(lists.flatMap(
 export function showRun(env: Env, id: string, owner: Owner, today: Today, now = Date.now()): Shown {
   const run = recordedRun(env, id, now), { summary, lines } = run, row = rowsOf(lines), used = usesToday(today);
   return {
-    run: summary, advice: adviceOf(lines, owner, used),
+    run: summary, advice: adviceOf(lines, owner, used), named: namedOf(lines, owner),
     setups: summary.setups.map(({ setup, configuration }) => {
       const own = lines.filter((r) => row(r) === setup);
       return { setup, configuration, today: own.length > 0 && own.every(used), models: distinct(own.map((r) => r.models)), reviewModels: distinct(own.map((r) => r.reviewModels)), cedarloom: own[0]?.plugin?.version ?? null, agentVersions: distinct(own.map((r) => (r.agentVersion ? [r.agentVersion] : []))) };
@@ -160,14 +158,14 @@ const used = (tokens: number | null) => `${tokens ?? '-'} tokens`;
 const scored = (score: Score | null) => (score === null ? 'not scored' : `${score.value.toFixed(2)} by ${score.by === 'owner' ? 'you' : score.by === 'judge' ? 'the judge' : 'its checks'}${score.reason === null ? '' : `: ${escaped(score.reason)}`}`);
 const summaryLine = (s: Summary) => `${s.state}${s.stopped === null ? '' : ` (${escaped(s.stopped)})`}, ${s.solved} of ${s.tries} tries solved${s.planned === null ? '' : `, ${s.planned} planned`}, ${minutes(s.ms)}, ${used(s.tokens)}, ${shown(s.usd, 'usd')}`;
 
-export function runsLines({ runs }: ReturnType<typeof runsOf>): string[] {
+export function runsLines({ runs, changed }: ReturnType<typeof runsOf>): string[] {
   if (!runs.length) return ['no bench run is recorded'];
-  return table([['RUN', 'SUITE', 'STATE', 'SETUPS', 'SOLVED', 'TRIES', 'TIME', 'TOKENS', 'COST'], ...runs.map((s) => [s.run, escaped(s.suite), s.state, String(s.setups.length), String(s.solved), `${s.tries}/${s.planned ?? '-'}`, minutes(s.ms), String(s.tokens ?? '-'), shown(s.usd, 'usd')])]);
+  return table([['RUN', 'SUITE', 'STATE', 'SETUPS', 'SOLVED', 'TRIES', 'TIME', 'TOKENS', 'COST'], ...runs.map((s) => [s.run, escaped(s.suite), s.state, String(s.setups.length), String(s.solved), `${s.tries}/${s.planned ?? '-'}`, minutes(s.ms), String(s.tokens ?? '-'), shown(s.usd, 'usd')])]).concat(changed === null ? [] : ['', `changed since the last run: ${[...changed.parts, ...changed.models.map((m) => `new model ${escaped(m)}`)].join(', ')}`]);
 }
 
-export function showLines({ run, advice, parts, judge, tries }: Shown): string[] {
+export function showLines({ run, advice, named, parts, judge, tries }: Shown): string[] {
   return [
-    `${escaped(run.suite)} ${run.run}: ${summaryLine(run)}`, adviceLine(advice), '',
+    `${escaped(run.suite)} ${run.run}: ${summaryLine(run)}`, adviceLine(advice), ...named.map((n) => `${n.as}${n.clear ? '' : ', too close to call'}: ${n.setup}`), '',
     ...partLines(parts.filter((p) => p.by === 'all' && p.setups.length)),
     ...table([['TRY', 'TASK', 'SETUP', 'STATE', 'SCORE', 'TIME', 'TOKENS', 'COST'], ...tries.map((t) => [String(t.try), escaped(t.heading === null ? t.task : `${t.task} ${t.heading}`), t.setup, `${t.state}${t.uncounted === null ? '' : t.uncounted === 'contaminated' ? ', not counted: contaminated' : ', not counted'}`, t.score === null ? 'not scored' : t.score.value.toFixed(2), minutes(t.ms), String(t.tokens ?? '-'), shown(t.usd, 'usd')])]),
     ...agreementLines(judge),

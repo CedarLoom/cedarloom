@@ -20,6 +20,56 @@
   white-space: nowrap;
 }
 
+/* The best, cheapest and fastest setup of a run, one line for the name and one for its value. */
+.bench-named {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cl-space-sm) var(--cl-space-lg);
+  margin: 0;
+}
+
+.bench-named dt,
+.bench-named dd + dd {
+  font-size: var(--cl-type-caption-font-size);
+  color: var(--cl-ink-2);
+}
+
+.bench-named dd {
+  min-height: 1.5em;
+  margin: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bench-named dd + dd {
+  font-weight: 400;
+}
+
+.bench-setup {
+  padding-bottom: var(--cl-space-sm);
+  border-bottom: 1px solid var(--cl-line);
+}
+
+/* What of the settings changes: the setting, then its value now and then. */
+.bench-changes {
+  display: grid;
+  gap: var(--cl-space-xs);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.bench-changes dt {
+  font-size: var(--cl-type-caption-font-size);
+  color: var(--cl-ink-2);
+}
+
+.bench-changes dd {
+  margin: 0;
+  font-weight: 600;
+}
+
 .bench-path {
   display: flex;
   flex-wrap: wrap;
@@ -206,4 +256,14 @@ a.bench-cell:hover {
   .bench-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .bench-named {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Today's setup is fixed, and still what the others are read against. */
+.bench-setup :is(input, select):disabled {
+  opacity: 1;
+  color: var(--cl-ink-2);
 }

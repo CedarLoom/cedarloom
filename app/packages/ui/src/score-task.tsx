@@ -168,3 +168,23 @@ export const ScoreTask = ({ client, task }: { client: Api; task: string }): Reac
     </Stack>
   );
 };
+
+/** The confirmation of Score as a dialog holds it, open at once; the answer takes its place, and Cancel calls `close`. */
+export const ScoreTaskForm = ({ client, task, close }: { client: Api; task: string; close: () => void }): ReactNode => {
+  const [step, setStep] = useState<ScoreStep>(nextScoreStep('closed', 'open'));
+  const { scoring, run } = useScoreRunner(client, task, setStep, () => undefined);
+  return (
+    <Stack gap="xs">
+      {step !== 'closed' && (
+        <EstimatePanel
+          client={client}
+          task={task}
+          step={step}
+          confirm={(data) => void run(step, data)}
+          cancel={close}
+        />
+      )}
+      <SentAnswer shown={scoring.data} failed={scoring.error} focus={step === 'closed'} />
+    </Stack>
+  );
+};

@@ -1,6 +1,6 @@
 import { BenchExport, type BenchComparison, type BenchRunSummary } from '@cedarloom/core';
 import { Button, FileInput, Group, List, MultiSelect, Stack, Text } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { nameOfRun, ofText } from './bench-format.ts';
 import { MeasureTable } from './bench-table.tsx';
@@ -11,6 +11,7 @@ import { Section } from './section.tsx';
 
 // What cedarloom bench compare takes, and as much as it reads.
 const MOST = 20;
+const PANEL = 'bench-compare';
 const MAX_BYTES = 8 * 1024 * 1024;
 
 interface Picked {
@@ -83,38 +84,79 @@ const Compared = ({
   );
 };
 
-/** Puts own ended runs and files saved from runs, also another person's, side by side with `cedarloom bench compare`. */
-export const BenchComparePanel = ({ client, runs }: { client: Api; runs: readonly BenchRunSummary[] }): ReactNode => {
-  const [ids, setIds] = useState<string[]>([]);
+// The runs to pick by name. Two runs of a suite that started in the same minute have one name, so those show their id too.
+const choicesOf = (runs: readonly BenchRunSummary[]) => {
+  const names = runs.map(nameOfRun);
+  return runs.map((run) => {
+    const name = nameOfRun(run);
+    return { value: run.run, label: names.indexOf(name) === names.lastIndexOf(name) ? name : `${name} (${run.run})` };
+  });
+};
+
+const Pickers = ({
+  runs,
+  ids,
+  setIds,
+  files,
+  setFiles,
+}: {
+  runs: readonly BenchRunSummary[];
+  ids: string[];
+  setIds: (ids: string[]) => void;
+  files: File[];
+  setFiles: (files: File[]) => void;
+}): ReactNode => (
+  <>
+    <MultiSelect
+      label={text('ui.bench.compare.pick', { what: 'runs' })}
+      w="24rem"
+      maw="100%"
+      data={choicesOf(runs)}
+      value={ids}
+      onChange={setIds}
+      searchable
+    />
+    <FileInput
+      label={text('ui.bench.compare.pick', { what: 'files' })}
+      w="24rem"
+      maw="100%"
+      accept="application/json,.json"
+      multiple
+      value={files}
+      onChange={setFiles}
+    />
+  </>
+);
+
+/**
+ * Puts own ended runs and files saved from runs, also another person's, side by side with `cedarloom bench compare`. A run given as `first`
+ * is picked from the start, and the panel comes into view.
+ */
+export const BenchComparePanel = ({
+  client,
+  runs,
+  first,
+}: {
+  client: Api;
+  runs: readonly BenchRunSummary[];
+  first: string | undefined;
+}): ReactNode => {
+  const [ids, setIds] = useState<string[]>(first === undefined ? [] : [first]);
+  useEffect(() => {
+    if (first !== undefined) document.getElementById(PANEL)?.scrollIntoView({ block: 'center' });
+  }, [first]);
   const [files, setFiles] = useState<File[]>([]);
   const request = useRequest((picked: Picked) => compare(client, picked));
   const ended = runs.filter(({ state, tries }) => state !== 'running' && tries > 0);
   const picked = { runs: ended.filter(({ run }) => ids.includes(run)), files };
   const count = picked.runs.length + files.length;
   return (
-    <Section title={text('ui.bench.section', { section: 'compare' })}>
+    <Section id={PANEL} title={text('ui.bench.section', { section: 'compare' })}>
       <Text size="sm" c="dimmed">
         {text('ui.bench.compare.about', { most: MOST })}
       </Text>
       <Group align="flex-end">
-        <MultiSelect
-          label={text('ui.bench.compare.pick', { what: 'runs' })}
-          w="24rem"
-          maw="100%"
-          data={ended.map((run) => ({ value: run.run, label: nameOfRun(run) }))}
-          value={ids}
-          onChange={setIds}
-          searchable
-        />
-        <FileInput
-          label={text('ui.bench.compare.pick', { what: 'files' })}
-          w="24rem"
-          maw="100%"
-          accept="application/json,.json"
-          multiple
-          value={files}
-          onChange={setFiles}
-        />
+        <Pickers runs={ended} ids={ids} setIds={setIds} files={files} setFiles={setFiles} />
         <Button
           disabled={count < 2 || count > MOST}
           loading={request.sending}
