@@ -949,6 +949,7 @@ export const MESSAGE_IDS = [
   'ui.settings.area',
   'ui.settings.ask',
   'ui.settings.ask.label',
+  'ui.settings.changed-under',
   'ui.settings.clone',
   'ui.settings.clone-none',
   'ui.settings.close',
@@ -990,6 +991,7 @@ export const MESSAGE_IDS = [
   'ui.settings.triggers-link',
   'ui.settings.unavailable',
   'ui.settings.undo',
+  'ui.settings.undo-changed',
   'ui.settings.undone',
   'ui.settings.unfinished',
   'ui.show-all',
@@ -2183,6 +2185,7 @@ export interface MessagePlaceholders {
   'ui.settings.area': 'area';
   'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
   'ui.settings.ask.label': never;
+  'ui.settings.changed-under': 'removed' | 'value';
   'ui.settings.clone': never;
   'ui.settings.clone-none': never;
   'ui.settings.close': never;
@@ -2224,6 +2227,7 @@ export interface MessagePlaceholders {
   'ui.settings.triggers-link': never;
   'ui.settings.unavailable': never;
   'ui.settings.undo': 'key';
+  'ui.settings.undo-changed': 'key' | 'removed' | 'value';
   'ui.settings.undone': 'key';
   'ui.settings.unfinished': never;
   'ui.show-all': 'count';

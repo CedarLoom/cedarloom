@@ -12060,6 +12060,10 @@ export interface components {
       }[];
       repo: string | null;
       warnings: string[];
+      refusals: {
+        since: string;
+        problem: string | null;
+      };
       rules: {
         id: string;
         provider: string;
@@ -12103,6 +12107,13 @@ export interface components {
           )[];
           when: string | null;
         };
+        refusals: {
+          count: number;
+          examples: {
+            at: string;
+            commands: string[];
+          }[];
+        } | null;
       }[];
     };
     GuardTestInput: {
@@ -17327,6 +17338,10 @@ export interface components {
       }[];
       repo: string | null;
       warnings: string[];
+      refusals: {
+        since: string;
+        problem: string | null;
+      };
       rules: {
         id: string;
         provider: string;
@@ -17370,6 +17385,13 @@ export interface components {
           )[];
           when: string | null;
         };
+        refusals: {
+          count: number;
+          examples: {
+            at: string;
+            commands: string[];
+          }[];
+        } | null;
       }[];
     };
     GuardTest: {

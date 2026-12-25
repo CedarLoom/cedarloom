@@ -9791,6 +9791,11 @@
           },
           "repo": { "type": ["string", "null"] },
           "warnings": { "type": "array", "items": { "type": "string" } },
+          "refusals": {
+            "type": "object",
+            "properties": { "since": { "type": "string" }, "problem": { "type": ["string", "null"] } },
+            "required": ["since", "problem"]
+          },
           "rules": {
             "type": "array",
             "items": {
@@ -9856,6 +9861,29 @@
                     "when": { "type": ["string", "null"] }
                   },
                   "required": ["refused", "passes", "when"]
+                },
+                "refusals": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "count": { "type": "number" },
+                        "examples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "at": { "type": "string" },
+                              "commands": { "type": "array", "items": { "type": "string" } }
+                            },
+                            "required": ["at", "commands"]
+                          }
+                        }
+                      },
+                      "required": ["count", "examples"]
+                    },
+                    { "type": "null" }
+                  ]
                 }
               },
               "required": [
@@ -9871,12 +9899,13 @@
                 "lifts",
                 "layer",
                 "state",
-                "examples"
+                "examples",
+                "refusals"
               ]
             }
           }
         },
-        "required": ["on", "locked", "lock", "repo", "warnings", "rules"]
+        "required": ["on", "locked", "lock", "repo", "warnings", "refusals", "rules"]
       },
       "GuardTestInput": {
         "type": "object",
@@ -20839,6 +20868,12 @@
           },
           "repo": { "type": ["string", "null"] },
           "warnings": { "type": "array", "items": { "type": "string" } },
+          "refusals": {
+            "type": "object",
+            "properties": { "since": { "type": "string" }, "problem": { "type": ["string", "null"] } },
+            "required": ["since", "problem"],
+            "additionalProperties": false
+          },
           "rules": {
             "type": "array",
             "items": {
@@ -20908,6 +20943,31 @@
                   },
                   "required": ["refused", "passes", "when"],
                   "additionalProperties": false
+                },
+                "refusals": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "count": { "type": "number" },
+                        "examples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "at": { "type": "string" },
+                              "commands": { "type": "array", "items": { "type": "string" } }
+                            },
+                            "required": ["at", "commands"],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": ["count", "examples"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
                 }
               },
               "required": [
@@ -20923,13 +20983,14 @@
                 "lifts",
                 "layer",
                 "state",
-                "examples"
+                "examples",
+                "refusals"
               ],
               "additionalProperties": false
             }
           }
         },
-        "required": ["on", "locked", "lock", "repo", "warnings", "rules"],
+        "required": ["on", "locked", "lock", "repo", "warnings", "refusals", "rules"],
         "additionalProperties": false
       },
       "GuardTest": {
@@ -25104,7 +25165,7 @@
               "text/event-stream": {
                 "schema": {
                   "type": "string",
-                  "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `answers.changed` with `{}` when this app read a kept answer anew."
+                  "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew."
                 }
               }
             }
