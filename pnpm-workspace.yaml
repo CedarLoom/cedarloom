@@ -14,7 +14,7 @@ catalog:
   "@fastify/swagger": 9.10.0
   "@axe-core/playwright": 4.14.1
   # the CedarLoom tokens and Albert Sans the UI imports (CedarLoom/brand)
-  "@cedarloom/brand": 1.0.0
+  "@cedarloom/brand": 2.0.0
   ajv: 8.20.0
   ajv-formats: 3.0.1
   "@lingui/format-po": 6.13.0
