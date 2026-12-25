@@ -86,6 +86,36 @@ test('Guards: a filter leaves the list and the test box in place, and a link wit
   await inBothSchemes(page, 'guards');
 });
 
+test('Guards: a rule shows how often it refused something and its newest examples, and a log without a count no zero', async ({
+  page,
+}) => {
+  await viewWith(page, answers, '/settings?tab=guards&rule=github-merge');
+  const count = page
+    .getByRole('region', { name: 'Rules' })
+    .getByRole('row', { name: /github-merge/ })
+    .getByRole('cell')
+    .nth(3);
+  const open = page.getByRole('region', { name: 'Open rule' });
+  await expect(count).toHaveText('2');
+  await expect(open).toContainText('git push origin feat/x\ngh pr merge 3');
+
+  const list = GuardList.parse(recordedRead('guard-list.json'));
+  const problem = 'the action log holds no file of the last seven days';
+  const unknown = {
+    ...list,
+    refusals: { ...list.refusals, problem },
+    rules: list.rules.map((rule) => Object.assign({}, rule, { refusals: null })),
+  };
+  await viewWith(
+    page,
+    { ...answers, 'GET /api/guard': () => [200, unknown] },
+    '/settings?tab=guards&rule=github-merge',
+  );
+  await expect(page.getByRole('region', { name: 'Rules' })).toContainText(problem);
+  await expect(count).not.toHaveText(/\d/);
+  await expect(open).not.toContainText('in the last seven days');
+});
+
 test('Guards: the test box names the rule that decides, and keeps the answer until the next', async ({ page }) => {
   const asked: unknown[] = [];
   const held = Promise.withResolvers<void>();
