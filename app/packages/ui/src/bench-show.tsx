@@ -67,6 +67,10 @@ const CompareWith = ({
 }): ReactNode => {
   const list = useAnswer(['bench', 'runs'], () => client.GET('/api/bench/runs'), EVERY_MS);
   const others = (dataOf(list.answered)?.runs ?? []).filter((one) => one.run !== run);
+  // Two runs of a suite that started in the same minute have one name, so those show their id too.
+  const names = others.map(nameOfRun);
+  const labelOf = (name: string, id: string): string =>
+    names.indexOf(name) === names.lastIndexOf(name) ? name : `${name} (${id})`;
   return (
     <NativeSelect
       size="xs"
@@ -75,7 +79,7 @@ const CompareWith = ({
       value={other ?? ''}
       data={[
         { value: '', label: failureOf(list.answered) ?? text('ui.bench.with') },
-        ...others.map((one) => ({ value: one.run, label: nameOfRun(one) })),
+        ...others.map((one) => ({ value: one.run, label: labelOf(nameOfRun(one), one.run) })),
       ]}
       onChange={({ currentTarget: { value } }) => choose(value === '' ? undefined : value)}
     />
