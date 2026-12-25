@@ -4,19 +4,15 @@ import type { Api } from './api.ts';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 
-// The whole file as cedarloom export writes it, and the button that saves the same text.
-const Report = ({ file }: { file: string }): ReactNode => (
+/** The whole text of a file under what it holds, and the button that saves the same text as `name`. */
+export const WholeFile = ({ about, file, name }: { about: string; file: string; name: string }): ReactNode => (
   <Stack>
-    <Text>{text('ui.export.intro')}</Text>
+    <Text>{about}</Text>
     <Code block tabIndex={0} style={{ whiteSpace: 'pre-wrap', maxHeight: '55vh', overflow: 'auto' }}>
       {file}
     </Code>
     <Group justify="flex-end">
-      <Button
-        component="a"
-        href={`data:application/json;charset=utf-8,${encodeURIComponent(file)}`}
-        download={`cedarloom-report-${new Date().toISOString().slice(0, 10)}.json`}
-      >
+      <Button component="a" href={`data:application/json;charset=utf-8,${encodeURIComponent(file)}`} download={name}>
         {text('ui.export.save')}
       </Button>
     </Group>
@@ -47,7 +43,13 @@ export const ExportReport = ({ client }: { client: Api }): ReactNode => {
         closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
       >
         <Load queryKey={['export', openedAt]} request={() => client.GET('/api/export')}>
-          {(report) => <Report file={`${JSON.stringify(report, null, 2)}\n`} />}
+          {(report) => (
+            <WholeFile
+              about={text('ui.export.intro')}
+              file={`${JSON.stringify(report, null, 2)}\n`}
+              name={`cedarloom-report-${new Date().toISOString().slice(0, 10)}.json`}
+            />
+          )}
         </Load>
       </Modal>
     </Group>

@@ -84,7 +84,7 @@ const settled = (file: string, child: ChildProcess, input: string | undefined) =
 // ends them first.
 const groups = new Set<number>();
 const STOPS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const;
-const listening = (on: boolean) => { for (const signal of STOPS) process[on ? 'on' : 'off'](signal, stopAll); };
+const listening = (on: boolean) => { for (const signal of STOPS) { process.off(signal, stopAll); if (on) process.on(signal, stopAll); } };
 function stopAll(signal: NodeJS.Signals) {
   for (const pid of groups) killGroup(pid);
   listening(false);
@@ -95,11 +95,14 @@ function stopAll(signal: NodeJS.Signals) {
 const grouped = (timeout: number | undefined) => Boolean(timeout) && process.platform !== 'win32';
 // The options of a start, its time limit and input apart.
 const apart = ({ input, timeout, killSignal: _killSignal, ...rest }: StartOptions) => ({ limits: { input, timeout }, options: { windowsHide: true, ...rest, detached: grouped(timeout) } });
-// The output and exit status of a child started with the options of apart, whose group ends at its time limit: a kill of the program
+// The output and exit status of the child that start gives, with the options of apart, whose group ends at its time limit: a kill of the program
 // alone leaves one it started, which may hold the output open. On Windows the program alone ends.
-async function toEnd(file: string, child: ChildProcess, { input, timeout }: ReturnType<typeof apart>['limits']) {
-  const own = grouped(timeout), { pid } = child;
-  if (own && pid) { if (!groups.size) listening(true); groups.add(pid); }
+async function toEnd(file: string, start: () => ChildProcess, { input, timeout }: ReturnType<typeof apart>['limits']) {
+  const own = grouped(timeout);
+  // Before the start: a stop signal right after it would end this command alone.
+  if (own) listening(true);
+  const child = start(), { pid } = child;
+  if (own && pid) groups.add(pid);
   let late = false;
   const timer = timeout ? setTimeout(() => {
     late = true;
@@ -111,7 +114,8 @@ async function toEnd(file: string, child: ChildProcess, { input, timeout }: Retu
   // What was cut off is a failure, also where the program itself had ended well.
   try { const out = await settled(file, child, input); return late ? { ...out, status: out.status || 1 } : out; } finally {
     clearTimeout(timer);
-    if (pid && groups.delete(pid) && !groups.size) listening(false);
+    if (pid) groups.delete(pid);
+    if (!groups.size) listening(false);
   }
 }
 
@@ -120,13 +124,13 @@ export const started = (file: string, args: string[], options: StartOptions = {}
   const how = invocation(file, args, options.timeout);
   if ('refused' in how) return Promise.resolve(unsafe(file, how.refused));
   const { limits, options: given } = apart(unlimited(options, how.supervised));
-  return toEnd(file, spawn(how.file, how.args, { ...given, shell: false }), limits);
+  return toEnd(file, () => spawn(how.file, how.args, { ...given, shell: false }), limits);
 };
 
 // runLine, without waiting for the child.
 export const startedLine = (line: string, options: StartOptions = {}) => {
   const { limits, options: given } = apart(options);
-  return toEnd('/bin/sh', spawn('/bin/sh', ['-c', line], given), limits);
+  return toEnd('/bin/sh', () => spawn('/bin/sh', ['-c', line], given), limits);
 };
 
 // Runs each task it is given, at most limit at once, the others waiting in turn.

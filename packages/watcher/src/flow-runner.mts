@@ -400,10 +400,10 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     if (!clone) { noteHeld(poll, at, `${what} waits for its worker: ${repo} is not watched, or has no clone`); continue; }
     const from = clone;
     queue(poll, { repo, work: 'flow', at, title: `flow run ${runId} ${what}`, ...(state.issue === null ? {} : { number: state.issue }) }, (held) => {
-      // A start held keeps the asked worker's slot, which its continue would take, and the run's own (holdRunSlots), which its step takes.
+      // A start held keeps the asked worker's slot, which its continue would take, but for one set aside, which holds none, and the run's own (holdRunSlots), which its step takes.
       const own = state.pr === null && poll.running.has(branchKey(repo, state.branch ?? runId)) ? branchKey(repo, state.branch ?? runId) : null;
       const hold = (...a: Parameters<typeof held>) => {
-        if (asked) poll.running.add(live(asked));
+        if (asked && !asked.waitedOut) poll.running.add(live(asked));
         if (own) poll.running.add(own);
         return held(...a);
       };
