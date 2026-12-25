@@ -115,12 +115,23 @@ test('guard test --path: a write of an owner file is refused, one of a settings 
   assert.deepEqual(asked('--path', 'README.md'), ['passes', null, null]);
 });
 
-test('guard list: the actions row of the user config decides a rule\'s action, and a rule no setting may change is locked', () => {
-  const row = (rules: Record<string, unknown>[], id: string) => { const rule = rules.find((r) => r['id'] === id)!; return [rule['action'], rule['row'], rule['state']]; };
+test('guard list: the layer that sets an actions row decides a rule\'s action, a refused config file is named, and a rule no setting may change is locked', () => {
+  const row = (rules: Record<string, unknown>[], id: string) => { const rule = rules.find((r) => r['id'] === id)!; return [rule['action'], rule['row'], rule['state'], rule['layer']]; };
   const { rules } = sandbox().rules('list');
-  assert.deepEqual(row(rules, 'github-release'), ['refuse', 'release', 'on']);
-  assert.deepEqual(row(rules, 'guard-files'), ['refuse', null, 'locked']);
+  assert.deepEqual(row(rules, 'github-release'), ['refuse', 'release', 'on', 'default']);
+  assert.deepEqual(row(rules, 'guard-files'), ['refuse', null, 'locked', 'default']);
   const allowed = sandbox({ actions: { release: 'allow' } });
-  assert.deepEqual(row(allowed.rules('list').rules, 'github-release'), ['allow', 'release', 'on']);
+  assert.deepEqual(row(allowed.rules('list').rules, 'github-release'), ['allow', 'release', 'on', 'user']);
   assert.deepEqual(allowed.asked('gh release create v1'), ['passes', null, null]);
+  assert.deepEqual(row(sandbox({ actions: { release: 'ask' } }).rules('list').rules, 'github-release'), ['refuse', 'release', 'on', 'user']);
+  const project = join(allowed.home, 'work', 'cedarloom.json');
+  writeFileSync(project, JSON.stringify({ actions: { release: 'ask', ready: { block: [{ repo: 'o/r' }] } } }));
+  assert.deepEqual(row(allowed.rules('list').rules, 'github-release'), ['refuse', 'release', 'on', 'project']);
+  assert.deepEqual(row(allowed.rules('list').rules, 'github-ready'), ['refuse', 'ready', 'on', 'default']);
+  assert.deepEqual(allowed.rules('list').warnings, []);
+  writeFileSync(project, JSON.stringify({ actions: { release: 'never' } }));
+  const broken = allowed.rules('list');
+  assert.deepEqual(row(broken.rules, 'github-release'), ['refuse', 'release', 'on', 'default']);
+  assert.equal(broken.warnings.length, 1);
+  assert.match(broken.warnings[0], /cedarloom\.json.*actions\.release/);
 });

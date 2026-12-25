@@ -4712,6 +4712,10 @@ msgid "ui.guards.lock"
 msgstr "{agent}: {state, select, locked {locked.} outdated {locked, with other guard code than the installed plugin, so it may answer otherwise than the test here.} open {locked, but the lock lets your user config switch the guard off.} faulty {the lock is broken.} other {not locked.}}"
 
 #. js-lingui-explicit-id
+msgid "ui.guards.left-out"
+msgstr "The guard could not read all of your config, so every action asks until it is fixed."
+
+#. js-lingui-explicit-id
 msgid "ui.guards.lock-how"
 msgstr "An administrator can lock the guard on this machine. This command prints the steps:"
 

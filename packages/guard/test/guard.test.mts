@@ -1291,13 +1291,13 @@ test('guard: the ready label passes only where every layer answers other than as
   assert.equal(await once(forms[0]!), null);
   assert.equal(await once('cedarloom issue edit o/r#5 --add-label cl:ready-for-agent'), null);
   assert.equal(once.choices().length, 1);
-  // At never every class notifies, a new issue too; allow records the pass in watcher.log and lists nothing in the choices.
+  // At never every class notifies, a new issue too; allow records the pass in watcher.log too.
   const never = removalGuard(issues, { needsHuman: 'never' });
   for (const command of [add(7), add(8), 'gh issue create -R o/r -t x -l cl:ready-for-agent']) assert.equal(await never(command), null, command);
   assert.equal(never.choices().length, 3);
   const allow = removalGuard(issues, { needsHuman: 'never', actions: { ready: 'allow' } });
   assert.equal(await allow(add(7)), null);
-  assert.deepEqual(allow.choices(), []);
+  assert.deepEqual(allow.choices().map(({ task, row }) => ({ task, row })), [{ task: 'o/r#7', row: { action: 'ready', risk: 'critical', answer: 'allow' } }]);
   assert.match(allow.log(), /o\/r#7: .*gh issue edit 7 -R o\/r --add-label cl:ready-for-agent/);
   // One layer's ask refuses its class in every repository.
   const oneRepo = removalGuard(issues, { needsHuman: 'never', watch: { repos: { 'o/x': { actions: { ready: { critical: 'ask' } } } } } });

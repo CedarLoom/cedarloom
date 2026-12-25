@@ -48,6 +48,12 @@
         "null"
       ]
     },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "rules": {
       "type": "array",
       "items": {
@@ -236,6 +242,7 @@
     "locked",
     "lock",
     "repo",
+    "warnings",
     "rules"
   ]
 }
