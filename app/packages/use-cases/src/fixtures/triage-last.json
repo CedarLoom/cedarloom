@@ -9,7 +9,7 @@
       "title": "Round the totals of an invoice",
       "url": "https://github.com/acme/app/issues/52",
       "updatedAt": "2026-12-13T09:12:00Z",
-      "labels": ["cl:risk:elevated", "cl:p2"],
+      "labels": ["cl:risk:high", "cl:p2"],
       "reason": "It changes the sums customers pay.",
       "value": "Customers see wrong totals now.",
       "missing": [],

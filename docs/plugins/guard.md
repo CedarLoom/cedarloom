@@ -20,7 +20,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `guard-switch` | general | A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings | none, locked |
 | `guard-path` | general | A new or changed `PATH` in the `env` of Claude Code's settings, the user's or a project's | none, locked |
 | `guard-shell` | general | A write, a move or a removal of `.zshenv` or its compiled `.zshenv.zwc` in the home folder, the folder `ZDOTDIR` names or one the shell fills in | none, locked |
-| `owner-files` | general | A write of the watcher's overrides.json, caps.json or unsandboxed.json, the user's flow templates or the extension store | none |
+| `owner-files` | general | A write of the watcher's overrides.json, caps.json or unsandboxed.json, the user's flow templates, a rules file or the extension store | none |
 | `git-alias-unread` | git | A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases | none |
 | `git-credentials` | git | git credential fill, and the get of a credential helper | none |
 | `git-tag-push` | git | A git push that names a tag or sends all tags, by its words or by the settings of the repository | `actions.release` |

@@ -100,7 +100,7 @@ export function skippedIn(user: Record<string, unknown>, modelServers: Record<st
 }
 
 export const modelForms = (): Record<string, Schema> => ({
-  modelServers: inCode('a key that is no provider id is named by a text of its own', keyed(MODEL_SERVER_ID, pattern(EXTENSION_PROVIDER, 'A model server of an approved extension, <extension id>/<provider>.'), 'The model servers of approved extensions by the OpenCode provider id whose candidates run on them: a routine job\'s candidate <provider id>/<model> starts its server.')),
+  modelServers: inCode('a key that is no provider id is named by a text of its own', keyed(MODEL_SERVER_ID, pattern(EXTENSION_PROVIDER, 'A model server of an approved extension, <extension id>/<provider>.'), 'The model servers of approved extensions by the OpenCode provider id whose candidates run on them: a low or medium job\'s candidate <provider id>/<model> starts its server.')),
 });
 
 // VENDOR_MODEL excluding LOW suffixes (minimal, low, ignoring case), as modelOnAgent checks Antigravity models and OpenCode efforts.

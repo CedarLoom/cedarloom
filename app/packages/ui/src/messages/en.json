@@ -94,7 +94,7 @@
       [
         "risk",
         "select",
-        { "routine": ["Routine"], "elevated": ["Elevated"], "critical": ["Critical"], "other": [["risk"]] }
+        { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": [["risk"]] }
       ]
     ],
     "ui.agents.role-about": [
@@ -683,7 +683,7 @@
       [
         "risk",
         "select",
-        { "routine": ["Routine"], "elevated": ["Elevated"], "critical": ["Critical"], "other": ["No risk class"] }
+        { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": ["No risk class"] }
       ]
     ],
     "ui.bench.promote.solved": [
@@ -1003,7 +1003,7 @@
       [
         "risk",
         "select",
-        { "routine": ["Routine"], "elevated": ["Elevated"], "critical": ["Critical"], "other": ["Every risk"] }
+        { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": ["Every risk"] }
       ]
     ],
     "ui.choices.since": [
@@ -3426,6 +3426,23 @@
     "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],
     "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
+    "ui.risk.means": [
+      [
+        "risk",
+        "select",
+        {
+          "low": ["Nothing runs differently, undone in a minute. Example: docs, comments, a test."],
+          "medium": ["Behavior of one part changes, easy to undo. Example: a fix in one view."],
+          "high": [
+            "Can break the build, the release or another part, or changes shared behavior or a dependency. Example: a shared module."
+          ],
+          "critical": [
+            "Can harm people, security, data or money, or cannot be undone. Example: the guard, a migration."
+          ],
+          "other": []
+        }
+      ]
+    ],
     "ui.room": [
       ["working"],
       " working, room for ",
@@ -4020,8 +4037,8 @@
           "many_fix_rounds": ["3 or more fix rounds"],
           "waited_for_you": ["Waited for you"],
           "reverted": ["Reverted later"],
-          "routine": ["Routine"],
-          "elevated": ["Elevated"],
+          "medium": ["Medium"],
+          "high": ["High"],
           "critical": ["Critical"],
           "other": [["value"]]
         }

@@ -71,7 +71,7 @@ const runAt = (step: string): FlowRun => ({
   issue: 1,
   pr: null,
   template: 'custom',
-  risk: 'routine',
+  risk: 'medium',
   step,
   status: 'open',
   gates: {},

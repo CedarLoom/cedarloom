@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
 const load = (name: string) => {
@@ -503,5 +503,13 @@ test('gitea and forgejo: a picture becomes an attachment of the pull request, li
     const bad = upload('evil.example');
     assert.throws(bad.send, /not below/);
     assert.deepEqual(bad.calls.at(-1)!.body, { body: '![After](a.png)' });
+  }
+});
+
+test('gitea and forgejo: a skipped commit status is a completed, skipped check', () => {
+  for (const flavor of ['gitea', 'forgejo']) {
+    const statuses = { status: 200, headers: {}, body: JSON.stringify([{ id: 1, context: 'ci', status: 'skipped' }]) };
+    const [check] = makeProvider({ [`GET /repos/acme/app/commits/${SHA}/statuses`]: statuses }, flavor).on.commitChecks('acme/app', SHA);
+    assert.deepEqual([check?.state, check?.conclusion], ['completed', 'SKIPPED'], flavor);
   }
 });

@@ -92,7 +92,7 @@ test('watcher daily cleanup: the journal of an ended flow run without a recorded
   writeFileSync(calls, '');
   jobs([]);
   for (const [run, repo] of [['open', 'o/r'], ['fork', 'o/r'], ['none', 'o/r'], ['gone', 'o/gone'], ['down', 'o/down']] as const) {
-    appendEvent(`flow-${run}`, { event: 'run.started', repo, template: 't', risk: 'routine', issue: 1, branch: `run/${run}`, taskKeys: [`${repo}#1`] }, { at: '2026-11-01T00:00:00.000Z' });
+    appendEvent(`flow-${run}`, { event: 'run.started', repo, template: 't', risk: 'medium', issue: 1, branch: `run/${run}`, taskKeys: [`${repo}#1`] }, { at: '2026-11-01T00:00:00.000Z' });
     appendEvent(`flow-${run}`, { event: 'run.ended', outcome: 'failed' }, { at: '2026-11-01T00:00:00.000Z' });
   }
   await cleanup([], 7, false, null, 'daily');
@@ -158,7 +158,7 @@ test('watcher list: a job handed back since the last poll is taken until the nex
 // The slots a poll holds before it reads any ready issue, with a step job of a flow run of issue #issue that a person took by that issue.
 const takenStep = (job: string, issue: number) => {
   const run = `flow-${job}`, branch = `feat/${issue}-x`;
-  appendEvent(run, { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'routine', issue, pr: null, branch, taskKeys: [`o/r#${issue}`] });
+  appendEvent(run, { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'medium', issue, pr: null, branch, taskKeys: [`o/r#${issue}`] });
   acquireClaim(`${job}.take`, { holder: 'owner', taskKeys: [`o/r#${issue}`], repo: 'o/r', issue, jobId: job });
   appendEvent(`${job}.take`, { event: 'claim.taken', generation: 1 });
   const taken = { job, sessionProvider: providerScript, repo: 'o/r', issue, branch, started: '2026-12-21T10:00:00Z', takenAt: '2026-12-21T11:00:00Z', flow: { run, step: 'build', occurrence: 1, kind: 'build' as const } };
@@ -190,7 +190,7 @@ test('watcher: a taken step job holds its slot while a pull request of its branc
 });
 
 test('watcher: a flow run holds no slot while its only step job is set aside, and one while another works', () => {
-  appendEvent('flow-aside', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'routine', issue: 11, pr: null, branch: 'feat/11-x', taskKeys: ['o/r#11'] });
+  appendEvent('flow-aside', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'medium', issue: 11, pr: null, branch: 'feat/11-x', taskKeys: ['o/r#11'] });
   const step = (job: string, extra: object = {}) => ({ job, sessionProvider: providerScript, repo: 'o/r', issue: 11, branch: 'feat/11-x', started: '2026-12-21T10:00:00Z', flow: { run: 'flow-aside', step: job, occurrence: 1, kind: 'build' as const }, ...extra });
   const slots = (...list: ReturnType<typeof step>[]) => {
     const poll = pollOf({} as never, { jobs: list });

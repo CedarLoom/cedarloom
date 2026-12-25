@@ -21,7 +21,7 @@ Run the commands in the project folder.
 
 Two things decide how much checking a change gets:
 
-- **The risk class** says how bad a mistake could be: `routine`, `elevated` or `critical`.
+- **The risk class** says how bad a mistake could be: `low`, `medium`, `high` or `critical`.
 - **The flow** is the list of steps the change goes through.
 
 The two ways to start work use different flows:
@@ -32,7 +32,7 @@ The two ways to start work use different flows:
 | with a ticket | Implement | no. The project's own checks decide |
 | with a ticket, after step 3 or 4 | Implement with review | yes, by risk class, as in a chat |
 
-One exception: a routine change to plain text that nothing runs or reads, such as a note, skips the review.
+One exception: a low or medium change to plain text that nothing runs or reads, such as a note, skips the review.
 
 A review finds mistakes that tests miss. It also takes longer and uses more of your Claude Code account.
 
@@ -41,14 +41,14 @@ A review finds mistakes that tests miss. It also takes longer and uses more of y
 CedarLoom reads a ready ticket without a risk label and sets one before it picks the flow. To decide yourself, add the label before you mark the ticket ready. Use the number of a ticket that is not built yet:
 
 ```sh
-gh issue edit 4 --add-label cl:risk:elevated
+gh issue edit 4 --add-label cl:risk:high
 ```
 
 You should see the link of the issue, and the label on its page. If a ticket has two risk labels, the higher one counts.
 
 In the Implement flow, the class picks the model that builds the ticket. It adds no review: that is step 3 or 4.
 
-The flow with review sets no label. If you use step 3 or 4, label each ticket yourself. A ticket without a label then counts as `elevated`.
+The flow with review sets no label. If you use step 3 or 4, label each ticket yourself. A ticket without a label then counts as `high`.
 
 ## Step 3: Turn on reviews for all tickets
 
@@ -82,7 +82,7 @@ The rule is for everyone who works on the project, so it goes into the project:
 git switch main
 git pull
 git switch -c review-rules
-cedarloom config set --scope project flow.select '[{"when":{"risk":["elevated","critical"]},"template":"builtin/implement-review"}]'
+cedarloom config set --scope project flow.select '[{"when":{"risk":["high","critical"]},"template":"builtin/implement-review"}]'
 ```
 
 You should see `written:` and the path of a new file, `cedarloom.json`. Check what CedarLoom reads from it:
@@ -92,14 +92,14 @@ cedarloom config show | grep '^flow.select'
 ```
 
 ```text
-flow.select[0] (project): risk elevated, critical -> builtin/implement-review
+flow.select[0] (project): risk high, critical -> builtin/implement-review
 ```
 
 The watcher reads the file from the main branch on GitHub, so bring it there:
 
 ```sh
 git add cedarloom.json
-git commit -m "chore: review elevated and critical tickets"
+git commit -m "chore: review high and critical tickets"
 git push -u origin review-rules
 gh pr create --fill
 ```
@@ -111,7 +111,7 @@ git switch main
 git pull
 ```
 
-Now a ticket labelled `cl:risk:routine` is built without a review, and every other ticket gets one.
+Now a ticket labelled `cl:risk:low` or `cl:risk:medium` is built without a review, and every other ticket gets one.
 
 A rule can also ask for a label of yours. With `"when":{"labels":["review"]}`, only tickets with the label `review` get a review. More rules: [`flow.select`](/reference/watcher/config#flowselect).
 
@@ -130,7 +130,7 @@ gh pr create --fill
 
 Merge the pull request on GitHub, then run `git switch main` and `git pull` again. From then on, a change to `trails.json` counts as critical, and even if you let the watcher merge, it leaves this one to you.
 
-If you know that a ticket changes such a file, label it `cl:risk:critical` before you mark it ready. Take a ticket labelled `cl:risk:routine`, with the rule of step 4. If its build changes `trails.json`, the review steps for critical work are missing. The run then stops, and the ticket comes back to you.
+If you know that a ticket changes such a file, label it `cl:risk:critical` before you mark it ready. Take a ticket labelled `cl:risk:medium`, with the rule of step 4. If its build changes `trails.json`, the review steps for critical work are missing. The run then stops, and the ticket comes back to you.
 
 ## If it does not work
 

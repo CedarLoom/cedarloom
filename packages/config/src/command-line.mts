@@ -12,7 +12,7 @@ import { type Limits, sessionOf } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
 import { configSchema } from './config-schema.mts';
 import { readJson } from './files.mts';
-import { GATE_FIELDS, POINT_NAMES } from './flow.mts';
+import { BATCH_RISKS, GATE_FIELDS, POINT_NAMES } from './flow.mts';
 import { capabilitiesOf, gatesLine, modelLine, modelOf, writeSessionEnv } from './hook-output.mts';
 import { cut, leftOut } from './hook-settings.mts';
 import { DEFAULTS } from './layers.mts';
@@ -32,7 +32,7 @@ const ignoredLine = (result: Resolved) => `CedarLoom config: ${result.files.proj
 
 // The --json object of a resolved config.
 function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
-  const instructions = instructionLayers(result.features, process.env, repo);
+  const instructions = instructionLayers(result.features, process.env, repo, result.files.user);
   // featureDetails: each feature's config key (null when only its parts switch), value, default, the layer that set it, whether it
   // calls a model, the scopes it may be set in, any project-layer direction rule, and its parts (the automatic runs under it).
   type Scope = Exclude<Layer, 'default'>;
@@ -124,18 +124,19 @@ function printRepos(usage: string, alone: boolean) {
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, capabilities: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, roles: { type: 'boolean' }, notes: { type: 'boolean' }, models: { type: 'boolean' }, agent: { type: 'string', default: DEFAULT_AGENT } },
+    options: { user: { type: 'string' }, repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, capabilities: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, roles: { type: 'boolean' }, notes: { type: 'boolean' }, models: { type: 'boolean' }, agent: { type: 'string', default: DEFAULT_AGENT } },
   });
-  const { repository, repo, repos, schema, capabilities, json, get, hook, roles, notes, models, agent: name } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--models] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --capabilities | node config.mts [<project path>] --hook | --roles | --notes [--agent claude|codex|antigravity|opencode|copilot]\n<key>: a dotted path into the --json object, such as trustedAuthors or labels.ready\n--models: ask the CLI of each other agent for its model list and refuse a model it does not list (slow; config show and doctor pass it)\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  const { user, repository, repo, repos, schema, capabilities, json, get, hook, roles, notes, models, agent: name } = values;
+  const named = user !== undefined || repository !== undefined || repo !== undefined;
+  const usage = 'usage: node config.mts [<project path> | [--user <file>] [--repository <file>] [--repo <owner/repo>]] [--models] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --capabilities | node config.mts [<project path>] --hook | --roles | --notes [--agent claude|codex|antigravity|opencode|copilot]\n<key>: a dotted path into the --json object, such as trustedAuthors or labels.ready\n--models: ask the CLI of each other agent for its model list and refuse a model it does not list (slow; config show and doctor pass it)\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
   // The outputs for a session on --agent, one at a time and with no other option.
   const forSession = [hook, roles, notes].filter(Boolean).length;
   if (schema) {
     if (process.argv.length > 3) throw new Refused(`--schema: takes no other argument\n${usage}`);
     return console.log(JSON.stringify(configSchema()));
   }
-  if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !capabilities && !json && get === undefined && !forSession && !models && name === DEFAULT_AGENT);
-  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (forSession && (forSession > 1 || repository !== undefined || repo !== undefined || capabilities || json || get !== undefined || models)) || (capabilities && (repository !== undefined || repo !== undefined || json || get !== undefined || models)) || !AGENTS.includes(name as Agent) || (!forSession && name !== DEFAULT_AGENT)) throw new Refused(usage);
+  if (repos) return printRepos(usage, !positionals.length && !named && !capabilities && !json && get === undefined && !forSession && !models && name === DEFAULT_AGENT);
+  if (positionals.length > 1 || (named && positionals.length) || (json && get !== undefined) || (forSession && (forSession > 1 || named || capabilities || json || get !== undefined || models)) || (capabilities && (named || json || get !== undefined || models)) || !AGENTS.includes(name as Agent) || (!forSession && name !== DEFAULT_AGENT)) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   if (notes) return console.log(readFileSync(fileURLToPath(new URL(`../../hosts/src/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim());
   const project = positionals[0] ?? null;
@@ -146,7 +147,7 @@ function main() {
   }
   // The repository: --repo, else the project folder's origin, so needsHuman and limits show for the folder config show runs in.
   const origin = project ? originOnce(project) : undefined;
-  const lookup = { project, repository, repo: repo ?? (hook || roles ? undefined : origin?.()), origin };
+  const lookup = { project, userAt: user, repository, repo: repo ?? (hook || roles ? undefined : origin?.()), origin };
   const lists: Lists = new Map();
   const { result, warnings, defaultSession } = hook || roles ? { ...leftOut(lookup.project ?? '.', process.env), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: models === true, lists }), warnings: [] };
   if (hook) {
@@ -214,7 +215,7 @@ function main() {
   console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')}), recheckShare ${result.flow.recheckShare} (${layerOf('recheckShare')})`);
   console.log(`flow.default: ${result.flow.default} (${layerOf('default')})`);
   const batch = result.flow.batch;
-  console.log(`flow.batch: ${batch.enabled ? 'on' : 'off'} (${layerOf('batch.enabled')}), flow routine ${batch.flow.routine}, elevated ${batch.flow.elevated} (${layerOf('batch.flow')}), at most ${batch.issues} issues (${layerOf('batch.issues')}), soft ${batch.softFiles} (${layerOf('batch.softFiles')}) and hard ${batch.hardFiles} files (${layerOf('batch.hardFiles')})`);
+  console.log(`flow.batch: ${batch.enabled ? 'on' : 'off'} (${layerOf('batch.enabled')}), flow ${BATCH_RISKS.map((r) => `${r} ${batch.flow[r]}`).join(', ')} (${layerOf('batch.flow')}), at most ${batch.issues} issues (${layerOf('batch.issues')}), soft ${batch.softFiles} (${layerOf('batch.softFiles')}) and hard ${batch.hardFiles} files (${layerOf('batch.hardFiles')})`);
   for (const [i, r] of result.flow.select.entries()) {
     const when = Object.entries(r.when).map(([k, v]) => `${k} ${(v as string[]).map(shown).join(', ')}`).join('; ') || 'any run';
     console.log(`flow.select[${i}] (${r.layer}): ${when} -> ${r.template}${r.step !== undefined ? ` at ${r.step}` : ''}`);

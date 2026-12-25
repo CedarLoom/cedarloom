@@ -1,5 +1,5 @@
 {
-  "risk": "elevated",
+  "risk": "high",
   "steps": ["build", "review", "verify"],
   "grades": {
     "claude": {

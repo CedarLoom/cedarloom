@@ -191,7 +191,7 @@
               },
               "minProperties": 1,
               "properties": {
-                "routine": {
+                "low": {
                   "anyOf": [
                     {
                       "$ref": "#/$defs/grade"
@@ -209,9 +209,9 @@
                       }
                     }
                   ],
-                  "description": "Build model candidates for routine-risk jobs."
+                  "description": "Build model candidates for low-risk jobs."
                 },
-                "elevated": {
+                "medium": {
                   "anyOf": [
                     {
                       "$ref": "#/$defs/grade"
@@ -229,7 +229,27 @@
                       }
                     }
                   ],
-                  "description": "Build model candidates for elevated-risk jobs."
+                  "description": "Build model candidates for medium-risk jobs."
+                },
+                "high": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/grade"
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "$ref": "#/$defs/buildCandidate"
+                      },
+                      "contains": {
+                        "not": {
+                          "required": ["size"]
+                        }
+                      }
+                    }
+                  ],
+                  "description": "Build model candidates for high-risk jobs."
                 },
                 "critical": {
                   "anyOf": [
@@ -254,13 +274,17 @@
               }
             }
           ],
-          "description": "A session CedarLoom starts to build, such as a worker: a grade, candidates first one first, or a per-risk-level map (routine, elevated, critical). A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model.",
+          "description": "A session CedarLoom starts to build, such as a worker: a grade, candidates first one first, or a per-risk-level map (low, medium, high, critical). A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model.",
           "default": {
-            "routine": {
+            "low": {
               "grade": "standard",
               "effort": ["medium", "high"]
             },
-            "elevated": {
+            "medium": {
+              "grade": "standard",
+              "effort": ["medium", "high"]
+            },
+            "high": {
               "grade": "standard",
               "effort": ["medium", "high"]
             },
@@ -290,7 +314,7 @@
               },
               "minProperties": 1,
               "properties": {
-                "routine": {
+                "low": {
                   "anyOf": [
                     {
                       "$ref": "#/$defs/grade"
@@ -303,9 +327,9 @@
                       }
                     }
                   ],
-                  "description": "Reviewers for routine-risk changes."
+                  "description": "Reviewers for low-risk changes."
                 },
-                "elevated": {
+                "medium": {
                   "anyOf": [
                     {
                       "$ref": "#/$defs/grade"
@@ -318,7 +342,22 @@
                       }
                     }
                   ],
-                  "description": "Reviewers for elevated-risk changes."
+                  "description": "Reviewers for medium-risk changes."
+                },
+                "high": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/grade"
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "$ref": "#/$defs/role"
+                      }
+                    }
+                  ],
+                  "description": "Reviewers for high-risk changes."
                 },
                 "critical": {
                   "anyOf": [
@@ -338,7 +377,7 @@
               }
             }
           ],
-          "description": "The reviewers of a change: a grade, a list of reviewers, or a per-risk-level map (routine, elevated, critical), each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's recheck unless models.verify sets one.",
+          "description": "The reviewers of a change: a grade, a list of reviewers, or a per-risk-level map (low, medium, high, critical), each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's recheck unless models.verify sets one.",
           "default": "frontier"
         },
         "verify": {
@@ -354,13 +393,17 @@
               },
               "minProperties": 1,
               "properties": {
-                "routine": {
+                "low": {
                   "$ref": "#/$defs/role",
-                  "description": "Verifier model candidates for routine-risk changes."
+                  "description": "Verifier model candidates for low-risk changes."
                 },
-                "elevated": {
+                "medium": {
                   "$ref": "#/$defs/role",
-                  "description": "Verifier model candidates for elevated-risk changes."
+                  "description": "Verifier model candidates for medium-risk changes."
+                },
+                "high": {
+                  "$ref": "#/$defs/role",
+                  "description": "Verifier model candidates for high-risk changes."
                 },
                 "critical": {
                   "$ref": "#/$defs/role",
@@ -369,7 +412,7 @@
               }
             }
           ],
-          "description": "The verifier model: a grade, candidates, or a per-risk-level map (routine, elevated, critical). When unset, derived from models.review."
+          "description": "The verifier model: a grade, candidates, or a per-risk-level map (low, medium, high, critical). When unset, derived from models.review."
         },
         "light": {
           "$ref": "#/$defs/role",
@@ -806,7 +849,7 @@
             "^//": {}
           },
           "properties": {
-            "routine": {
+            "low": {
               "type": "object",
               "additionalProperties": false,
               "patternProperties": {
@@ -818,14 +861,14 @@
                   "minimum": 0,
                   "maximum": 1,
                   "default": 1,
-                  "description": "The reviews of a routine change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
+                  "description": "The reviews of a low change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
                 },
                 "fixRounds": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 5,
                   "default": 1,
-                  "description": "The fix rounds after the review of a routine change. Set in your user or local config; here only the value the layers before it give."
+                  "description": "The fix rounds after the review of a low change. Set in your user or local config; here only the value the layers before it give."
                 },
                 "recheck": {
                   "enum": ["never", "blocking", "always"],
@@ -843,9 +886,9 @@
                   "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
                 }
               },
-              "description": "The gates of a routine change."
+              "description": "The gates of a low change."
             },
-            "elevated": {
+            "medium": {
               "type": "object",
               "additionalProperties": false,
               "patternProperties": {
@@ -857,14 +900,14 @@
                   "minimum": 0,
                   "maximum": 1,
                   "default": 1,
-                  "description": "The reviews of an elevated change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
+                  "description": "The reviews of a medium change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
                 },
                 "fixRounds": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 5,
                   "default": 1,
-                  "description": "The fix rounds after the review of an elevated change. Set in your user or local config; here only the value the layers before it give."
+                  "description": "The fix rounds after the review of a medium change. Set in your user or local config; here only the value the layers before it give."
                 },
                 "recheck": {
                   "enum": ["never", "blocking", "always"],
@@ -882,7 +925,46 @@
                   "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
                 }
               },
-              "description": "The gates of an elevated change."
+              "description": "The gates of a medium change."
+            },
+            "high": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "review": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 1,
+                  "description": "The reviews of a high change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
+                },
+                "fixRounds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 5,
+                  "default": 1,
+                  "description": "The fix rounds after the review of a high change. Set in your user or local config; here only the value the layers before it give."
+                },
+                "recheck": {
+                  "enum": ["never", "blocking", "always"],
+                  "default": "blocking",
+                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it."
+                },
+                "spec": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it."
+                },
+                "securityReview": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
+                }
+              },
+              "description": "The gates of a high change."
             },
             "critical": {
               "type": "object",
@@ -964,7 +1046,7 @@
                     "maxItems": 50,
                     "uniqueItems": true,
                     "items": {
-                      "enum": ["routine", "elevated", "critical"]
+                      "enum": ["low", "medium", "high", "critical"]
                     },
                     "description": "The risk classes the rule picks for."
                   },
@@ -1575,7 +1657,7 @@
       "examples": [
         {
           "gates": {
-            "routine": {
+            "medium": {
               "recheck": "always"
             }
           },
@@ -1685,13 +1767,17 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "routine": {
+                "low": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for routine work."
+                  "description": "The answer for low work."
                 },
-                "elevated": {
+                "medium": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for elevated work."
+                  "description": "The answer for medium work."
+                },
+                "high": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The answer for high work."
                 },
                 "critical": {
                   "enum": ["allow", "notify", "ask"],
@@ -1728,13 +1814,17 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "routine": {
+                "low": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for routine work."
+                  "description": "The answer for low work."
                 },
-                "elevated": {
+                "medium": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for elevated work."
+                  "description": "The answer for medium work."
+                },
+                "high": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The answer for high work."
                 },
                 "critical": {
                   "enum": ["allow", "notify", "ask"],
@@ -1771,13 +1861,17 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "routine": {
+                "low": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for routine work."
+                  "description": "The answer for low work."
                 },
-                "elevated": {
+                "medium": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for elevated work."
+                  "description": "The answer for medium work."
+                },
+                "high": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The answer for high work."
                 },
                 "critical": {
                   "enum": ["allow", "notify", "ask"],
@@ -1815,13 +1909,17 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "routine": {
+                "low": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for routine work."
+                  "description": "The answer for low work."
                 },
-                "elevated": {
+                "medium": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for elevated work."
+                  "description": "The answer for medium work."
+                },
+                "high": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The answer for high work."
                 },
                 "critical": {
                   "enum": ["allow", "notify", "ask"],
@@ -1878,13 +1976,17 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "routine": {
+                "low": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for routine work."
+                  "description": "The answer for low work."
                 },
-                "elevated": {
+                "medium": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for elevated work."
+                  "description": "The answer for medium work."
+                },
+                "high": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The answer for high work."
                 },
                 "critical": {
                   "enum": ["allow", "notify", "ask"],
@@ -1926,13 +2028,17 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "routine": {
+                "low": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for routine work."
+                  "description": "The answer for low work."
                 },
-                "elevated": {
+                "medium": {
                   "enum": ["allow", "notify", "ask"],
-                  "description": "The answer for elevated work."
+                  "description": "The answer for medium work."
+                },
+                "high": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The answer for high work."
                 },
                 "critical": {
                   "enum": ["allow", "notify", "ask"],
@@ -1970,13 +2076,17 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "routine": {
+              "low": {
                 "enum": ["allow", "notify", "ask"],
-                "description": "The answer for routine work."
+                "description": "The answer for low work."
               },
-              "elevated": {
+              "medium": {
                 "enum": ["allow", "notify", "ask"],
-                "description": "The answer for elevated work."
+                "description": "The answer for medium work."
+              },
+              "high": {
+                "enum": ["allow", "notify", "ask"],
+                "description": "The answer for high work."
               },
               "critical": {
                 "enum": ["allow", "notify", "ask"],
@@ -1987,7 +2097,7 @@
           }
         ]
       },
-      "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, or one of them per risk class (routine, elevated, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
+      "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, or one of them per risk class (low, medium, high, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
       "examples": [
         {
           "merge": "ask"

@@ -1,17 +1,17 @@
-// Model-server routing for the watcher (docs/providers/models.md#model-servers): a routine job whose level lists an `opencode`
+// Model-server routing for the watcher (docs/providers/models.md#model-servers): a low or medium job whose level lists an `opencode`
 // candidate `<server>/<model>` runs as a local OpenCode worker against that model server, which serves the model alone. A server is
 // an extension's model server the user config's modelServers names by its OpenCode provider id.
-// - Planning (`planRoutine`) checks eligibility with no side effect: no server starts while a job is only being admitted.
-// - Provisioning (`provisionRoutine`) runs right before a start: a server that answers takes the job, a starting one holds it, and
-//   a start that failed sends routine jobs to the level's other models for SERVER_COOLDOWN_MS.
-// - One routine job uses a server at a time; a server stops on the first poll with no routine job running on it or waiting for it.
+// - Planning (`planServer`) checks eligibility with no side effect: no server starts while a job is only being admitted.
+// - Provisioning (`provisionServer`) runs right before a start: a server that answers takes the job, a starting one holds it, and
+//   a start that failed sends those jobs to their level's other models for SERVER_COOLDOWN_MS.
+// - One job uses a server at a time; a server stops on the first poll with no job running on it or waiting for it.
 //   A server this watcher started is recorded on disk until its down answers, so a restart, a server left out of or
 //   re-pointed in modelServers, and `cedarloom stop` still stop it.
-// - Hard guard: elevated and critical jobs (and Claude-only, fix, retry, judge, continued and capped roles) never run on a model server.
+// - Hard guard: high and critical jobs (and Claude-only, fix, retry, judge, continued and capped roles) never run on a model server.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Risk } from '@cedarloom/shared/ranks';
+import { belowHigh, type Risk } from '@cedarloom/shared/ranks';
 import { escaped } from '@cedarloom/shared/child';
 import { stateFolder } from '@cedarloom/shared/state';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
@@ -38,7 +38,7 @@ export type ServerPool = {
   activeJob: string | null;
   // The start in progress: since when, and the model it starts where this watcher asked for it, or null.
   starting: { since: number; model?: string } | null;
-  // The routine jobs this poll held for the server while it starts: kept on the pool, which every repository's copy of the poll shares.
+  // The jobs this poll held for the server while it starts: kept on the pool, which every repository's copy of the poll shares.
   waiting: number;
   // Until when no start is tried after a failed one.
   unavailableUntil: number;
@@ -106,16 +106,16 @@ export type PlanDecision =
   | { eligible: false; fallbackCandidates: AnyCandidate[]; reason: string };
 
 // Phase 1 (no side effect): the first server candidate whose server is free and not cooling down after a failed start.
-export function planRoutine({ risk, candidates, servers, pools, busy, noModelServer = false, now = Date.now() }: PlanInput): PlanDecision {
+export function planServer({ risk, candidates, servers, pools, busy, noModelServer = false, now = Date.now() }: PlanInput): PlanDecision {
   const fallbackCandidates = hostedCandidates(candidates, servers);
-  if (risk !== 'routine' || noModelServer) return { eligible: false, fallbackCandidates, reason: `${risk} work never runs on a model server` };
-  let reason = 'routine level lists no model server\'s model';
+  if (!belowHigh(risk) || noModelServer) return { eligible: false, fallbackCandidates, reason: `${risk} work never runs on a model server` };
+  let reason = `${risk} level lists no model server's model`;
   for (const candidate of candidates) {
     const server = serverOf(candidate, servers);
     const pool = server !== null && Object.hasOwn(pools, server) ? pools[server] : undefined;
     if (server === null || !pool) continue;
     // A job this poll holds for a starting server keeps the next to another: one job per server, one status read per poll.
-    if (busy.has(server) || pool.activeJob !== null || pool.waiting > 0) reason = `the ${server} model server is busy with another routine job`;
+    if (busy.has(server) || pool.activeJob !== null || pool.waiting > 0) reason = `the ${server} model server is busy with another job`;
     else if (pool.unavailableUntil > now) reason = pool.lastError ?? `the ${server} model server is unavailable until its cooldown ends`;
     else return { eligible: true, candidate, server, fallbackCandidates };
   }
@@ -129,7 +129,7 @@ export type ProvisionResult =
 
 // Phase 2 (right before startWorker, once every scope, label, trust and fresh risk check passed): starts or reuses the server. A start
 // that failed marks the cooldown and sends the job to the level's other models at once.
-export function provisionRoutine({
+export function provisionServer({
   plan,
   pool,
   ensure,
@@ -192,12 +192,12 @@ export type ReapResult =
   | { action: 'stopped' }
   | { action: 'stop-failed'; reason: string };
 
-// Stops a server on the very first poll where no routine job runs on it and none waits for it; after a failed down, the next waits
+// Stops a server on the very first poll where no job runs on it and none waits for it; after a failed down, the next waits
 // STOP_RETRY_MS.
 export function reapIdle({ pool, running, stop, now = Date.now() }: { pool: ServerPool; running: number; stop: () => { ok: true } | { ok: false; reason: string }; now?: number }): ReapResult {
   if (!pool.up || pool.stopRetryAt > now) return { action: 'none' };
-  if (running > 0) return { action: 'kept', reason: 'a routine job runs on it' };
-  if (pool.waiting > 0) return { action: 'kept', reason: 'a routine job waits for it' };
+  if (running > 0) return { action: 'kept', reason: 'a job runs on it' };
+  if (pool.waiting > 0) return { action: 'kept', reason: 'a job waits for it' };
   const res = stop();
   if (!res.ok) {
     pool.stopRetryAt = now + STOP_RETRY_MS;

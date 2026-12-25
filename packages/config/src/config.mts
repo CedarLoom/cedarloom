@@ -1,9 +1,9 @@
-// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]   or   node config.mts --repos   or
+// Usage: node config.mts [<project path> | [--user <file>] [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]   or   node config.mts --repos   or
 // node config.mts --schema   or   node config.mts [<project path>] --capabilities   or   node config.mts [<project path>] --hook [--agent <agent>]   or
 // node config.mts [<project path>] --roles [--agent <agent>]   or   node config.mts --notes [--agent <agent>]
 // Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the user
 // config, its repos["<owner/repo>"] section (the local config) and the project config: <project path>/cedarloom.json, or the
-// --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
+// --repository file (- for stdin). --user names a file to check in the user config's place, before it is written there. The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
 // layer that set it, then the features, the mode and the watcher's settings, and the layer that set each of them; a file it refuses prints each error and exits 1.
 // --get <key> prints one value of the --json object, key a dotted path of its object keys (trustedAuthors, labels.ready; a
 // list's items are no keys): a string or number as is, a list one item per line, an object as JSON; a key it lacks exits 2. With --hook, it prints the

@@ -27,7 +27,7 @@ export function endOutOfTime(job: PullJob, s: Status) {
   const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`, or for none add the label \`${labelsOf(job.repo).uncapped}\`.`;
   // Looser than always, a capped worker's pull request with no red check takes the default: no needs-human, the usual rules. At never
   // every worker out of time does, also with a red check and after answering trusted text.
-  const level = levelAt(askOf(job.repo, 'cappedStop'), job.role?.risk ?? 'routine');
+  const level = levelAt(askOf(job.repo, 'cappedStop'), job.role?.risk ?? 'medium');
   const ask = level === 'never' || (job.capped !== undefined && !job.requested) ? level : 'always';
   const viewed = ask === 'always' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
   const read = viewed && repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid);
@@ -71,7 +71,7 @@ export function endPull(p: JobsPoll, job: PullJob, s: Status) {
   }
   // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
   // its result. `stop` is the owner's: no comment on its pull request.
-  const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'routine'));
+  const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'medium'));
   // Its needsHuman read can take a while: a take meanwhile holds its label, comments and end.
   if (takeLanded(p, job)) return;
   // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;
