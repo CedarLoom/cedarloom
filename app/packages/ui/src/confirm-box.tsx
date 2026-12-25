@@ -43,7 +43,13 @@ export const ConfirmBox = ({
       </Text>
       {children}
       <Group gap="xs">
-        <Button size="xs" loading={sending} disabled={disabled} color={danger ? 'red.9' : undefined} onClick={onConfirm}>
+        <Button
+          size="xs"
+          loading={sending}
+          disabled={disabled}
+          color={danger ? 'red.9' : undefined}
+          onClick={onConfirm}
+        >
           {confirmLabel}
         </Button>
         <Button size="xs" variant="default" disabled={sending || locked} onClick={onCancel}>
