@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { SKILLS } from '../../shared/test/bundled.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 
@@ -290,4 +291,28 @@ console.log(process.argv[2] === 'api' ? 'owner' : '[]');
   assert.equal(known.status, 0, known.stderr);
   assert.deepEqual(JSON.parse(known.stdout), []);
   assert.throws(() => s.rows(), /ENOENT/);
+});
+
+test('kaizen read leaves out a closed pull request whose repository is gone, and fails on a sign-in or rate limit error', () => {
+  const s = setup({});
+  const review = { author: 'owner', association: 'OWNER', body: `1. **Blocking: wrong claim.**\n\n${AGENT_LINE}`, at: '2026-11-05T10:00:00Z', url: 'u1', editors: [] };
+  const reply = { ...review, body: 'That file does exist.', at: '2026-11-05T11:00:00Z', url: 'u2' };
+  writeFileSync(join(s.bin, 'gh'), `#!${process.execPath}
+const all = process.argv.slice(2).join(' ');
+const fail = (why) => { console.error('gh: ' + why); process.exit(1); };
+if (all.startsWith('api user')) console.log('owner');
+else if (all.includes('acme/gone')) fail(require('node:fs').readFileSync(${JSON.stringify(join(s.home, 'why'))}, 'utf8'));
+else if (all.includes('/issues/2/comments')) console.log(${JSON.stringify([review, reply].map((t) => JSON.stringify(t)).join('\n'))});
+`, { mode: 0o755 });
+  const watcherDir = join(s.home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(watcherDir, { recursive: true });
+  const closed = (repo: string, pr: number) => JSON.stringify({ event: 'closed', at: '2026-11-05T12:00:00.000Z', repo, issue: null, pr, state: 'merged', pushed: null, opened: '2026-11-05T09:00:00.000Z', ci: [], reviews: [], questions: 0, owner: [] });
+  writeFileSync(join(watcherDir, 'tasks.jsonl'), `${closed('acme/gone', 1)}\n${closed('acme/widget', 2)}\n`);
+  const read = (why: string) => { writeFileSync(join(s.home, 'why'), why); return s.run('read', '--since', WINDOW.since, '--until', WINDOW.until); };
+
+  const gone = read('Not Found (HTTP 404)');
+  assert.equal(gone.status, 0, gone.stderr);
+  assert.deepEqual(JSON.parse(gone.stdout).failures.map((f: { pr: number; reply: string }) => [f.pr, f.reply]), [[2, 'That file does exist.']]);
+  assert.match(gone.stderr, /acme\/gone#1/);
+  for (const why of ['Bad credentials (HTTP 401)', 'API rate limit exceeded for user ID 1. (HTTP 403)']) assert.notEqual(read(why).status, 0, why);
 });
