@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkList, heldBars, scopeLimits } from './health-measures.ts';
+import { adviceGroups, checkList, heldBars, scopeLimits } from './health-measures.ts';
 
 const checks = [
   { id: 'plugin', status: 'pass', text: 'cedarloom plugin installed' },
@@ -48,5 +48,23 @@ it('the health view lists the failed check first, gives the meters of a full sco
     { reason: 'worker cap', count: 5, share: 1 },
     { reason: 'blocked', count: 2, share: 0.4 },
     { reason: 'limit', count: 2, share: 0.4 },
+  ]);
+});
+
+it('advice of one kind over several projects is one group, and each part and each other check its own', () => {
+  const ids = [
+    'ruleset:acme/app:tag',
+    'otel',
+    'ruleset:acme/app',
+    'ruleset:acme/site:tag',
+    'hooks:codex',
+    'hooks:claude',
+  ];
+  expect(adviceGroups(ids.map((id) => ({ id }))).map((group) => group.map(({ id }) => id))).toEqual([
+    ['ruleset:acme/app:tag', 'ruleset:acme/site:tag'],
+    ['otel'],
+    ['ruleset:acme/app'],
+    ['hooks:codex'],
+    ['hooks:claude'],
   ]);
 });

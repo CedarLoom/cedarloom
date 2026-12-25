@@ -1,6 +1,6 @@
 # The ponytail extension
 
-Gives workers the Ponytail agent plugin, and the app a page with the local task board, the public benchmark and the shortcut debt of each watched repository. Its sources are in `extensions/ponytail/`. It ships with CedarLoom, off until you turn it on under Plugins or Settings in the app, or with `cedarloom config set features.ponytail true` ([decision 0024](../decisions/0024-built-in-extensions.md)).
+Gives workers the Ponytail agent plugin, the watcher the flows Ponytail review and Ponytail audit, and the app a page with the local task board, the public benchmark and the shortcut debt of each watched repository. Its sources are in `extensions/ponytail/`. It ships with CedarLoom, off until you turn it on under Plugins or Settings in the app, or with `cedarloom config set features.ponytail true` ([decision 0024](../decisions/0024-built-in-extensions.md)).
 
 ## What it adds
 
@@ -8,6 +8,7 @@ Gives workers the Ponytail agent plugin, and the app a page with the local task 
 - **Command `boards`**: prints the page's cards as schema-checked JSON. It sets `repos`, so CedarLoom passes it the watched repositories and their clones.
 - **Action `open-board`**: opens the local board with the system's opener (`open` on macOS, `xdg-open` elsewhere), after you confirm it.
 - **Setting `board-folder`**: the folder that holds `board.html`, as an absolute path or `~/...`; default `~/.config/ponytail/band`.
+- **Flows `ponytail/review` and `ponytail/audit`**: off until you pick them, described in [The flows](#the-flows).
 - **Agent plugin `ponytail`** (`plugin/`): delegates the Ponytail lifecycle hooks to the pinned `@dietrichgebert/ponytail` package without duplicating its code.
 
 ## The boards page
@@ -18,16 +19,51 @@ Gives workers the Ponytail agent plugin, and the app a page with the local task 
   - its shortcut debt: the `shortcut:` and `ponytail:` comments in the files of its default branch (`origin/HEAD`, else `origin/main` or `origin/master`, else `HEAD`), with the date of the oldest by `git blame`, and the five oldest as `file:line` links to that commit on GitHub where the origin is there; uncommitted changes do not count;
   - its sessions and their cost, where the band keeps a ledger for the clone's folder name (`<folder>.csv` in the board folder);
   - Open on GitHub, for a GitHub origin.
-- A repository git cannot read shows why on its card. Without a watched repository, one card says so.
+- The page never uses the network. In a partial clone, a card names the files whose content the clone lacks, and those whose history it lacks, whose shortcuts have no date.
+- A repository git cannot read shows why on its card, as where git is not on the `PATH`. Without a watched repository, one card says so.
 - The page reads clones for 20 seconds at most, so CedarLoom's 30-second limit never ends it; each repository it did not read in that time gets a card that says so.
 
 The page offers Open board on macOS only: CedarLoom runs extension code without `DISPLAY`, so `xdg-open` fails on Linux. Copy link works everywhere.
 
+## The flows
+
+Nothing starts either flow until your own config names it, also with the extension on. Both need [the pinned package](#the-pinned-package): their skills tell a worker to print Ponytail's skill from it, and a worker that cannot, as in a sandbox that hides the plugin's folder or the package, ends its step with the reason.
+
+### Ponytail review
+
+`ponytail/review` builds a ready issue: the ready check, a build in Ponytail's mode, the pull request, a [review loop](../review-loop.md#the-review-loop-of-a-flow) with Ponytail's review of the whole change by a fresh reviewer each round, the pull request's checks, and the merge by your own [merge rules](../watcher/follow-ups.md). A critical change gets a security review in each round too. A loop that ends with open findings leaves the pull request to you.
+
+- **Switch it on.** For the issues with a label of yours, put a [`flow.select`](../watcher/config.md#flowselect) rule in your user config:
+
+  ```json
+  { "features": { "ponytail": true }, "flow": { "select": [{ "when": { "labels": ["ponytail"] }, "template": "ponytail/review" }] } }
+  ```
+
+  For every ready issue, set it on the trigger: `cedarloom config set --scope user flow.triggers.implement.flow ponytail/review`.
+- **Rounds.** At most 3, the setting `rounds` of the loop on the step `review`. To change it, duplicate the flow on the app's Flows page, set the rounds there and name the copy's id in place of `ponytail/review`.
+- **Cost.** One build worker, then a review worker each round and a fix worker between two rounds: 2 workers where the first review finds nothing, 6 at most, and up to 3 security reviews more for a critical change. The builds and fixes run on your `build` models, the reviews on your `review` models.
+
+### Ponytail audit
+
+`ponytail/audit` reads the whole repository with Ponytail's audit and changes nothing. The watcher files its findings, at most 10, as one [plan issue](../plugins/questions.md#plan-issues) `Plan: ponytail/audit <date>`, or adds them to the open one.
+
+- **Accept.** Tick the findings you want and add `cl:plan-accepted`. Each becomes an issue with the risk label the plan shows, and those that pass the ready check are built as one [batch](../watcher/batch.md), by the flow your `flow.batch` names, where `flow.batch.enabled` and the trigger `implement` are on. Without batches each builds alone, and so does a critical one always.
+- **Removals.** A finding whose fix deletes a feature is marked `(removal)`.
+- **Security.** The plan holds the number of the security findings alone. The findings stay in the run's record on the watcher's machine: `cedarloom run show <run ID> --json` gives the id of its `drafts` artifact, and `cedarloom run artifact <run ID> <id>` prints it.
+- **Switch it on.** Name it in a [trigger](../watcher/config.md#flowtriggers) of your own in your user config:
+
+  ```json
+  { "features": { "ponytail": true }, "flow": { "triggers": { "ponytail-audit": { "enabled": true, "trigger": "schedule", "at": "Mon 05:00", "flow": "ponytail/audit" } } } }
+  ```
+
+  `cedarloom triggers run ponytail-audit`, in a clone of the repository, starts one at once.
+- **Cost.** One worker on your `build` models per audit, which reads the whole repository each time, then the builds of what you accept.
+
 ## The pinned package
 
-The agent plugin runs the hooks of the pinned `@dietrichgebert/ponytail` version (`5.4.0`), which it finds through `PONYTAIL_PACKAGE_DIR`, a `node_modules` folder above the plugin, `NODE_PATH`, or the local plugin cache. Install that version where one of them reaches it; without it, each hook stops with a message that names the version.
+The agent plugin and the flows use the pinned `@dietrichgebert/ponytail` version (`5.4.0`), which they find through `PONYTAIL_PACKAGE_DIR`, a `node_modules` folder above the plugin, `NODE_PATH`, or the local plugin cache. Install that version where one of them reaches it; without it, each hook and each step of the flows stops with a message that names the version.
 
-A folder that reports version `5.4.0` counts only when the files its hooks load are byte for byte those of that release, by the SHA-256 hashes in `plugin/hooks/resolve.mts`, and no symlink leads to one of them; else it is skipped with a message that names it and the file that differs. A plugin cache copy can hold newer files under the same version number: install the release with `npm install @dietrichgebert/ponytail@5.4.0` and set `PONYTAIL_PACKAGE_DIR` to its folder.
+A folder that reports version `5.4.0` counts only when the files its hooks load and the skills the flows use are byte for byte those of that release, by the SHA-256 hashes in `plugin/hooks/resolve.mts`, and no symlink leads to one of them; else it is skipped with a message that names it and the file that differs. A plugin cache copy can hold newer files under the same version number: install the release with `npm install @dietrichgebert/ponytail@5.4.0` and set `PONYTAIL_PACKAGE_DIR` to its folder.
 
 ## The board folder
 

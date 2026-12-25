@@ -183,6 +183,7 @@ node plugins/cedarloom/skills/workflow/scripts/text.mts ready <file> [--red-firs
   - a missing or unknown field, a list outside its item range, a value over its word limit;
   - AI attribution, an em dash, an emoji or emoticon;
   - a `#number` without `owner/repo` before it;
+  - in a pull request, a closing word (`close`, `fix` or `resolve` in any form) before an issue reference, as in "does not fix owner/repo#9": GitHub closes that issue on the merge. A line of closing references alone passes, as a list item too, and so do code and the template's own lines; the `pr` kind takes them in `closes` only;
   - a sentence of at least 6 content words said again word for word (case, spacing and closing punctuation aside).
 - The lint warns, on a `warning:` line that changes no exit code, about two sentences of at least 6 content words that share 80% of them: the same fact twice, or two opposite facts ("grants", "denies").
 - Word counts skip code blocks; a code span or a URL counts as one word.
@@ -231,7 +232,7 @@ An issue of an outside tracker that `providers.issueMap` names, by its path or k
 - Exit 3: the issue does not exist.
 - Exit 2: a usage error, or a failed gh or git call.
 
-A [flow run](../watcher/index.md#flow-runs) runs the check itself, in the `stale-check` step and before each push to its pull request, but where its trigger takes closed tickets.
+A [flow run](../watcher/index.md#flow-runs) runs the check itself, in the `stale-check` step and before each push to its pull request, but where its trigger takes closed tickets. Where the check cannot read the ticket, the run waits and tries again at the next poll.
 
 ## Untrusted input
 

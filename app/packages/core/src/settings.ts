@@ -112,7 +112,7 @@ const PerScope = <T extends z.ZodType>(value: T) =>
  * The Settings view's read: the schema, each scope's settings with the secrets left out, the dotted keys of the secrets each
  * sets, the layer `cedarloom config show` names as deciding each key it lists, the value it resolves for each key whose default
  * other settings decide (actions, each action's answers by the needsHuman level, levels and actions), the value in effect of
- * each key a repository's config may set, and the watched repository whose clone the read ran in, which the local and project
+ * each key it lists in its config's form, and the watched repository whose clone the read ran in, which the local and project
  * scopes write; null without one.
  */
 export const SettingsRead = z.strictObject({
@@ -396,6 +396,9 @@ export const valueRefusal = ({ path, value }: Pick<SettingSet, 'path' | 'value'>
 // The dotted keys a secret value sets.
 const keysOf = (key: string, value: JsonValue): string[] =>
   isObject(value) ? Object.entries(value).flatMap(([k, v]) => keysOf(`${key}.${k}`, v)) : [key];
+
+/** Whether the top-level key `name` holds secrets, of which the view knows only whether a scope sets them. */
+export const isSecretSetting = (name: string): boolean => SECRET_SETTINGS.has(name);
 
 /** A scope's settings with the secrets left out, and the dotted keys of the secrets it sets. */
 export const withoutSecrets = (values: SettingValues): { values: SettingValues; hidden: string[] } => ({

@@ -40,6 +40,7 @@ case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "issue list -R o/a --label cl:shape "*) echo '[{"number":3,"title":"Issue 3","labels":[{"name":"cl:shape"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":"Shape 3"}]' ;;
   "issue list -R o/a --label cl:refine "*) cat '${refineList}' ;;

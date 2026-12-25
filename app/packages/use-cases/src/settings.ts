@@ -157,19 +157,19 @@ export const scopeSettings = async (
   };
 };
 
-// The value in effect of each key config show names a layer for that a repository's config may set, from what it prints; a key
-// it prints in another form has none.
+// The value in effect of each key config show names a layer for, from what it prints without the secrets; a key it prints in
+// another form has none, as the maps only the user config sets.
 const valuesInEffect = (schema: SchemaNode, { sources, ...rest }: z.infer<typeof ConfigFiles>): SettingValues => {
-  const shown = SettingValues.parse(rest);
+  const { values: shown } = withoutSecrets(SettingValues.parse(rest));
   return Object.fromEntries(
     Object.keys(sources).flatMap((key) => {
       const path = key.split('.');
-      if (!(schema.properties?.[path[0] ?? '']?.['x-scopes'] ?? []).includes('owner')) return [];
       const value = path.reduce<JsonValue | undefined>(
         (at, part) => (isEntry(at) && Object.hasOwn(at, part) ? at[part] : undefined),
         shown,
       );
-      return value === undefined || value === null ? [] : [[key, value]];
+      const ofUser = !(schema.properties?.[path[0] ?? '']?.['x-scopes'] ?? []).includes('owner');
+      return value === undefined || value === null || (ofUser && isEntry(value)) ? [] : [[key, value]];
     }),
   );
 };

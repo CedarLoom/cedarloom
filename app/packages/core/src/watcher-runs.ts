@@ -1,4 +1,4 @@
-import type { WatcherRuns } from './watcher-control.ts';
+import type { RunHistory } from './watcher-control.ts';
 
 const HOUR = 60 * 60 * 1000;
 const WEEK = 7 * 24 * HOUR;
@@ -20,7 +20,7 @@ export interface Uptime {
 }
 
 // Only a run with a logged end marked planned is excluded from downtime and restarts.
-const isPlanned = (run: WatcherRuns['runs'][number]): boolean => run.end !== null && run.planned === true;
+const isPlanned = (run: RunHistory['runs'][number]): boolean => run.end !== null && run.planned === true;
 
 /**
  * The watcher's last 7 days before `now` from its runs: each run from its start to its end; after an end until the next
@@ -28,7 +28,7 @@ const isPlanned = (run: WatcherRuns['runs'][number]): boolean => run.end !== nul
  * until the next one starts, as no line says when it stopped; the last one, while the watcher does not run, ends at its
  * start. Only unplanned ends count in `down` and `restarts`.
  */
-export const uptimeOf = ({ running, runs }: WatcherRuns, now: number): Uptime => {
+export const uptimeOf = ({ running, runs }: RunHistory, now: number): Uptime => {
   const since = now - WEEK;
   const at = (time: string): number => Math.min(Math.max(Date.parse(time), since), now);
   const stretches: Stretch[] = runs.flatMap((run, index) => {
@@ -57,14 +57,14 @@ export const uptimeOf = ({ running, runs }: WatcherRuns, now: number): Uptime =>
 };
 
 /** When the watcher last started after an unplanned end, null when it never did. */
-export const restartedAt = ({ runs }: WatcherRuns): string | null =>
+export const restartedAt = ({ runs }: RunHistory): string | null =>
   runs.findLast((_run, index) => {
     const before = runs[index - 1];
     return before !== undefined && !isPlanned(before);
   })?.start ?? null;
 
 /** The unplanned restarts of the 24 hours before `now`, and the cause of the end before the last of them; null without one. */
-export const lastRestart = ({ runs }: WatcherRuns, now: number): { count: number; cause: string | null } | null => {
+export const lastRestart = ({ runs }: RunHistory, now: number): { count: number; cause: string | null } | null => {
   const restarted = runs.flatMap((run, index) => {
     const before = runs[index - 1];
     return before !== undefined && !isPlanned(before) && Date.parse(run.start) >= now - 24 * HOUR ? [before] : [];

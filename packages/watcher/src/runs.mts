@@ -1,5 +1,5 @@
 // The watcher's own runs beside workers: the weekly analysis (pollAnalyze), the leftover runs on usage a reset would discard
-// (pollLeftover), and the end of each; and the plan a done builtin/maintain flow run files (filedPlan).
+// (pollLeftover), and the end of each; and the plan a flow run files (filedPlan).
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -149,10 +149,10 @@ export function fileHealthIssues(cfg: Config, memory: Memory): string {
   for (const e of plan.edit) tracker.edit(ANALYZE_REPO, e.number, { body: e.body });
   return [`${plan.create.length} filed`, `${plan.edit.length} updated`, ...plan.skipped.map((s) => `${s.id} not filed: ${s.why}`)].join(', ');
 }
-// Files a done maintain run's drafts in repo as its plan issue, or adds them to its open plan (schedules.mts fileRunPlan), and says
+// Files the drafts of flow run run in repo as a plan issue of kind, or adds them to the open one (schedules.mts fileRunPlan), and says
 // what it filed; an added item is the owner's step. A filing that fails throws.
-export function filedPlan(repo: string, drafts: unknown[]): string {
-  const out = fileRunPlan({ repo, drafts, gh: budget, now: new Date() });
+export function filedPlan(repo: string, kind: string, run: string, drafts: unknown[]): string {
+  const out = fileRunPlan({ repo, kind, run, drafts, gh: budget, now: new Date() });
   // An added item labels the plan issue needs-human (plan.mts).
   const plan = out.added.length && out.plan ? repositoryOf(repo).parseWebUrl(out.plan) : undefined;
   if (plan?.kind === 'issue') ownerStep('needs-human', repo, plan.number, 'issue');

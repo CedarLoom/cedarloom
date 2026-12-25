@@ -49,11 +49,11 @@ msgstr "Kommentar"
 
 #. js-lingui-explicit-id
 msgid "ui.never"
-msgstr "needsHuman: never"
+msgstr "Entscheidet selbst"
 
 #. js-lingui-explicit-id
 msgid "ui.never.detail"
-msgstr "needsHuman ist never: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe, die Sie danach prüfen. Zum Ändern entfernen Sie needsHuman aus Ihrer Benutzerkonfiguration mit cedarloom config set needsHuman null oder unter Befehle; ein watch-Eintrag setzt die Stufe eines Repositorys. Öffnet die für Sie getroffenen Entscheidungen."
+msgstr "CedarLoom fragt Sie nichts. Es entscheidet bei jedem Halt selbst, und Sie können die Entscheidungen danach prüfen. Klicken Sie, um zu ändern, wie viel es Sie fragt."
 
 #. js-lingui-explicit-id
 msgid "ui.logs.level"
@@ -376,8 +376,16 @@ msgid "ui.show-all"
 msgstr "Alle zeigen ({count})"
 
 #. js-lingui-explicit-id
+msgid "ui.home.first"
+msgstr "Läuft seit {duration}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.session"
+msgstr "Sitzungsanbieter: {provider}"
+
+#. js-lingui-explicit-id
 msgid "ui.overview.health"
-msgstr "{item, select, watcher {Watcher} polled {Letzte Abfrage} session {Sitzung} workers {Worker-Obergrenze} ended {Letztes Ende} checks {Prüfungen} since {Läuft seit} other {{item}}}"
+msgstr "{item, select, watcher {Watcher} polled {Letzte Abfrage} first {Erste Suche nach Arbeit} workers {Worker-Obergrenze} ended {Letztes Ende} checks {Prüfungen} since {Läuft seit} other {{item}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.section"
@@ -1133,7 +1141,7 @@ msgstr "Waagrechte Achse"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, runs {Läufe} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} spend {Kosten je Modell} run {Bench-Lauf starten} other {Günstigste Konfiguration, so gut wie die beste}}"
+msgstr "{section, select, runs {Läufe} compare {Läufe und Dateien vergleichen} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} spend {Kosten je Modell} run {Bench-Lauf starten} other {Günstigste Konfiguration, so gut wie die beste}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1512,6 +1520,46 @@ msgid "ui.bench.try-tab"
 msgstr "{tab, select, checks {Prüfungen} findings {Befunde} changes {Änderungen} measures {Messwerte} output {Ausgabe der Prüfungen} other {Log}}"
 
 #. js-lingui-explicit-id
+msgid "ui.bench.save"
+msgstr "Als Datei speichern"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.save.titles"
+msgstr "Titel der Aufgaben aufnehmen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.save.about"
+msgstr "{titles, select, with {Titel können Namen von Personen, Kunden, Repositorys oder Rechnern enthalten. Lesen Sie sie hier, bevor Sie die Datei weitergeben.} other {Das ist die ganze Datei. Kein Code, Prompt, Log oder Name von Ihnen steht darin, und jede Aufgabe ist eine Nummer. CedarLoom sendet sie nirgendwohin: Speichern Sie sie und geben Sie sie selbst weiter, wenn Sie möchten.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.about"
+msgstr "Wählen Sie eigene Läufe, aus einem Lauf gespeicherte Dateien oder beides, insgesamt 2 bis {most}. Die Zahlen einer fremden Datei sind Angaben ihres Autors."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.pick"
+msgstr "{what, select, runs {Ihre Läufe} other {Dateien}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.start"
+msgstr "Vergleichen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.unreadable"
+msgstr "{part, select, size {Die Dateien sind zusammen größer als 8 MiB.} other {{name} ist keine aus einem Bench-Lauf gespeicherte Datei.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.file"
+msgstr "{name}: {tasks, plural, one {# Aufgabe} other {# Aufgaben}}, Versuche: {tries}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.tasks"
+msgstr "{tasks, select, same {Die Aufgaben sind dieselben, die Zahlen lassen sich also vergleichen.} different {Die Aufgaben sind verschieden, die Zahlen lassen sich also nicht vergleichen. Jede Tabelle steht für sich.} other {Mindestens einer der Läufe nennt seine Aufgaben nicht, die Zahlen lassen sich also nicht vergleichen. Jede Tabelle steht für sich.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.judges"
+msgstr "Mehr als ein Modell hat bewertet ({judges}), ein Unterschied in der Punktzahl kann also daran liegen."
+
+#. js-lingui-explicit-id
 msgid "ui.bench.with"
 msgstr "Mit einem anderen Lauf vergleichen"
 
@@ -1741,11 +1789,11 @@ msgstr "Diese Datei speichern"
 
 #. js-lingui-explicit-id
 msgid "ui.health.section"
-msgstr "{section, select, problems {Fehlgeschlagene Prüfungen und Warnungen} limits {Grenzen je Bereich} held {Zurückgehaltene Starts nach Grund, letzte 7 Tage} checks {Alle Prüfungen} actions {Aktionen nach außen je Tag} other {{section}}}"
+msgstr "{section, select, problems {Fehlgeschlagene Prüfungen} advice {Empfehlungen} limits {Grenzen je Bereich} held {Zurückgehaltene Starts nach Grund, letzte 7 Tage} checks {Alle Prüfungen} actions {Aktionen nach außen je Tag} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.none"
-msgstr "Keine Prüfung schlug fehl oder warnte."
+msgstr "Keine Prüfung schlug fehl."
 
 #. js-lingui-explicit-id
 msgid "ui.health.reading"
@@ -1861,7 +1909,7 @@ msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet 
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
-msgstr "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Speichern führt cedarloom config set aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Beschreibungen stammen von cedarloom, auf Englisch."
+msgstr "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für jedes Projekt auf diesem Rechner, mit ihrem Wert und ihrem Standard. Eine Änderung wird sofort mit cedarloom config set gespeichert, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; „Rückgängig“ nimmt die letzte Änderung zurück, und „Standard verwenden“ nimmt den Wert wieder heraus. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein einzelnes Projekt oder eine Organisation setzt, steht auf ihrer Seite unter Projekte. Die Beschreibungen stammen von cedarloom, auf Englisch."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unavailable"
@@ -1954,6 +2002,22 @@ msgstr "Entfernen"
 #. js-lingui-explicit-id
 msgid "ui.settings.saved"
 msgstr "{removed, select, true {{key} aus der {scope}-Konfiguration entfernt.} other {{key} in der {scope}-Konfiguration gespeichert.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.undo"
+msgstr "{key, select, none {Rückgängig} other {Rückgängig: {key}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.undone"
+msgstr "{key} ist wieder wie zuvor."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.not-number"
+msgstr "{key} nimmt eine {kind, select, integer {ganze Zahl} other {Zahl}}."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.close"
+msgstr "Schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.intro"
@@ -2589,7 +2653,7 @@ msgstr "Statusleiste"
 
 #. js-lingui-explicit-id
 msgid "ui.top.watcher"
-msgstr "{light, select, running {Läuft} starting {Startet} watching {Beobachtet nur} failing {Prüfungen scheitern} stale {Abfrage überfällig} crashed {Abgestürzt} missing {Nicht installiert} unread {Status unbekannt} offline {App offline} other {Gestoppt}}"
+msgstr "{state, select, working {Arbeitet} waiting {Wartet} paused {Pausiert} look {Bitte ansehen} other {Gestoppt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.start"
@@ -4578,3 +4642,63 @@ msgstr "{key, select, watcher_alive {Der Watcher läuft nicht} watcher_poll_age 
 #. js-lingui-explicit-id
 msgid "ui.attention.health-detail"
 msgstr "{key, select, watcher_alive {Bis er wieder läuft, beginnt keine Arbeit von selbst.} watcher_poll_age {Sein letzter Blick auf die Repositorys liegt zu lange zurück.} watcher_poll_duration {Ein Blick auf alle Repositorys dauert länger als vorgesehen, neue Arbeit wartet so lange.} merges_per_day {In den letzten 7 Tagen begann Arbeit, aber keine davon wurde gemergt.} ready_to_merge_hours {In den letzten 7 Tagen war die mittlere Zeit vom Beginn einer Aufgabe bis zum Merge zu lang.} follow_up_rounds {Die gemergten Aufgaben der letzten 7 Tage brauchten mehr Nacharbeiten als erwartet.} failed_runs {Zu viele Läufe der letzten 7 Tage sind gescheitert.} oldest_ready_wait {Es könnte beginnen, aber noch kein Worker hat es übernommen.} stale_claims {Arbeit wurde vor langer Zeit reserviert und nie freigegeben, niemand sonst übernimmt sie.} branch_red {Seine Checks schlagen seit {value} Stunden fehl.} release_pr {Sein Release-Pull-Request bleibt offen, denn er ist rot oder liegt hinter seinem Basis-Branch.} cpu_busy {Zwei Messungen in Folge lagen über der Grenze, Arbeit auf diesem Rechner ist langsam.} free_memory {Wenig Speicher ist frei, Programme können langsamer werden oder abbrechen.} leftover_containers {Sie laufen noch, obwohl kein Worker sie nutzt.} orphan_processes {Sie laufen noch, obwohl weder ein Worker noch der Watcher sie nutzt.} log_errors {Derselbe Fehler trat in den letzten 24 Stunden immer wieder auf.} repeated_job_failures {Ein Grund hat in den letzten 7 Tagen mehrere Worker beendet.} tokens_per_task {Sie verbrauchte ein Vielfaches des Medians der letzten 7 Tage.} app_startup {Ihr letzter Start dauerte länger als vorgesehen.} app_render_p95 {Die langsamsten Seiten der letzten 24 Stunden brauchten zu lange.} app_route_p95 {Die langsamsten Antworten der letzten 24 Stunden brauchten zu lange.} app_client_errors {Der Browser hat in den letzten 24 Stunden Fehler gemeldet.} short_answers {Die Einstellungen nennen den Stil {value}, den es nicht mehr gibt.} other {}} {key, select, watcher_alive {} branch_red {} short_answers {} other {Gemessen: {value}. Grenze: {threshold}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.now"
+msgstr "{workers, plural, =0 {Keine Aufgabe läuft} one {# Aufgabe läuft} other {# Aufgaben laufen}}{waiting, plural, one {, # wartet} =0 {} other {, # warten}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.why"
+msgstr "{limitedBy, select, ceiling {Es laufen so viele Aufgaben, wie gleichzeitig laufen dürfen} memory {Der Computer hat zu wenig Arbeitsspeicher frei} cpu {Der Computer ist ausgelastet} load {Der Computer ist ausgelastet} busy {Der Computer ist ausgelastet, daher läuft nur eine Aufgabe} disk {Die Festplatte ist fast voll} other {Die Agenten haben ihre Nutzung vorerst aufgebraucht}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.looking"
+msgstr "Sucht gerade nach Arbeit"
+
+#. js-lingui-explicit-id
+msgid "ui.top.looked"
+msgstr "Hat zuletzt {when} nach Arbeit gesucht"
+
+#. js-lingui-explicit-id
+msgid "ui.top.overdue"
+msgstr "Die Suche nach Arbeit ist überfällig"
+
+#. js-lingui-explicit-id
+msgid "ui.top.what"
+msgstr "{light, select, watching {CedarLoom beobachtet deine Projekte nur, daher startet keine neue Aufgabe} stopped {CedarLoom ist gestoppt, daher startet keine Aufgabe} crashed {CedarLoom wurde unerwartet beendet} missing {CedarLoom ist auf diesem Computer nicht installiert} offline {Diese Seite hat die Verbindung zur App verloren} other {CedarLoom sagt nicht, was es gerade tut}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.fix"
+msgstr "Zu beheben: {name}{more, plural, =0 {} other {, und # weitere}}"
+
+#. js-lingui-explicit-id
+msgid "ui.check.name"
+msgstr "{key, select, plugin {CedarLoom-Plugin} login {Anmeldung beim Code-Host} accounts {Agent-Konten} disk {Freier Speicherplatz} claude_code {Version von Claude Code} config {Ihre Einstellungen} skipped_candidates {Ausgelassene Modelle} usage_lines {Nutzungsgrenzen} otel {Telemetrie} agents {Verwendete Agenten} providers {Dienste, mit denen CedarLoom arbeitet} sandbox {Sandbox} watcher {CedarLoom läuft im Hintergrund} hooks {Hooks des Agenten} guard {Schutz vor riskanten Befehlen} guard_lock {Sperre des Schutzes} heartbeat {Lebenszeichen an Ihre Überwachung} leftovers {Übrig gebliebene Dateien} memory_use {Speichernutzung} extension {Erweiterung} skills_missing_bundle {Skills-Plugin fehlt} ruleset {Schutz des Standard-Branches} ruleset_tag {Release-Tags sind nicht geschützt} ruleset_stable {Der Branch stable ist nicht geschützt} required_check {Merges brauchen keine bestandene Prüfung} alerts {Sicherheitswarnungen wurden nicht gelesen} alerts_dependabot {Warnungen zu Abhängigkeiten sind aus oder nicht lesbar} alerts_code_scanning {Warnungen der Code-Analyse sind aus oder nicht lesbar} alerts_secret_scanning {Warnungen zu Geheimnissen sind aus oder nicht lesbar} watcher_alive {CedarLoom läuft} watcher_poll_age {Zeit seit der letzten Suche nach Arbeit} watcher_poll_duration {Dauer einer Suche nach Arbeit} merges_per_day {Gemergte Aufgaben} ready_to_merge_hours {Zeit vom Start bis zum Merge} follow_up_rounds {Runden der Nacharbeit} failed_runs {Gescheiterte Läufe} oldest_ready_wait {Wartezeit des ältesten bereiten Issues} stale_claims {Alte Reservierungen} branch_red {Prüfungen auf dem Standard-Branch} release_pr {Release} cpu_busy {Prozessorauslastung} free_memory {Freier Arbeitsspeicher} leftover_containers {Übrig gebliebene Container} orphan_processes {Übrig gebliebene Prozesse} log_errors {Fehler im Protokoll} repeated_job_failures {Wiederholte Fehler der Worker} tokens_per_task {Tokens je Aufgabe} app_startup {Start der App} app_render_p95 {Tempo der Seiten} app_route_p95 {Tempo der Antworten} app_client_errors {Fehler auf den Seiten} short_answers {Antwortstil} other {{id}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.check.many"
+msgstr "{name} in {count} Projekten"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.title"
+msgstr "Dieser Computer"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.uses"
+msgstr "CedarLoom nutzt"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.gate"
+msgstr "{id, select, cpu {CPU} memory {Speicher} other {Festplatte}}"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.use"
+msgstr "{memory}, {cores} Kerne"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.limit"
+msgstr "{state, select, ok {Ab {limit} warten neue Aufgaben} compressed {Neue Aufgaben warten, sobald zu viel Arbeitsspeicher komprimiert ist} alone {Eine Aufgabe darf laufen, obwohl der Computer ausgelastet ist} hold {Neue Aufgaben warten: Die Grenze von {limit} ist erreicht} compressor {Neue Aufgaben warten: Zu viel Arbeitsspeicher ist komprimiert} free {Neue Aufgaben warten: Fast kein Arbeitsspeicher ist frei} pressure {Neue Aufgaben warten: Das System meldet Speicherdruck} swap {Neue Aufgaben warten: Die Auslagerung wächst schnell} room {Neue Aufgaben warten: Für eine weitere Aufgabe reicht der Arbeitsspeicher nicht} other {Neue Aufgaben warten, und laufende Nacharbeiten pausieren}}"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.room"
+msgstr "Platz für etwa {more, plural, one {# weitere Aufgabe} other {# weitere Aufgaben}}"

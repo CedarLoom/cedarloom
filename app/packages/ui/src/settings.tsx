@@ -14,6 +14,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { OverridesContext } from './overridden.tsx';
 import { SettingsForm } from './settings-form.tsx';
+import { OneUndo } from './undo.tsx';
 import { ViewTabs } from './view-tabs.tsx';
 import type { SettingsSearch } from './view-search.ts';
 
@@ -103,12 +104,14 @@ export const Settings = ({
   };
   return (
     <Stack gap="xl">
-      <ViewTabs
-        tabs={['all', 'features', 'agents', 'config', 'extensions', 'display']}
-        tab={tab}
-        name={(view) => text('ui.view', { view })}
-        panels={panels}
-      />
+      <OneUndo>
+        <ViewTabs
+          tabs={['all', 'features', 'agents', 'config', 'extensions', 'display']}
+          tab={tab}
+          name={(view) => text('ui.view', { view })}
+          panels={panels}
+        />
+      </OneUndo>
       <ExtensionSlotSection client={client} slot="settings.section" contexts={[{}]} />
     </Stack>
   );
