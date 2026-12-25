@@ -229,6 +229,9 @@ function swapOver(m: Machine, last: number | null, lastAt: number | null, now: n
   const swap = `swap grew ${gib(grown)} in ${minutes.toFixed(1)} min`;
   return { swap, over: grown > allowed ? [`${swap}, over ${gib(allowed)}`] : [] };
 }
+// Swap growth counts from the newest reading at least a minute old, else the oldest, so prechecks seconds apart still see a minute's growth.
+const swapBase = (swap: MemorySamples['swap'], at: number): MemorySamples['swap'][number] | null =>
+  swap.toReversed().find((r) => at - r.at >= 60_000) ?? swap[0] ?? null;
 // The workers the memory above the reserve takes beside the pending starts.
 const memoryRoom = (m: Machine, config: HostConfig, memory: { estimate: number; pending: number }): number =>
   Math.max(0, Math.floor((m.available - (config.reservePct / 100) * m.total) / memory.estimate) - memory.pending);
@@ -281,7 +284,7 @@ export function gatesOf(m: Machine, diskTotal: number, config: HostConfig, start
 // What gatesOf weighs, from folder's worker-memory.json; jobs: those whose reserved start may still run.
 export function startsOf(folder: string, work: { active: number; paused: boolean }, jobs: string[]): Starts {
   const kept = parseMemorySamples(readText(join(folder, 'worker-memory.json'), []));
-  const last = kept?.swap.at(-1);
+  const last = swapBase(kept?.swap ?? [], Date.now());
   return { ...work, estimate: estimate(kept?.samples ?? []).bytes, pending: kept?.reserves.filter((r) => jobs.includes(r.job)).length ?? 0, lastSwapped: last?.swapped ?? null, lastSwappedAt: last?.at ?? null };
 }
 const USAGE_BY: LimitedBy[] = ['usage-5h', 'usage-7d', 'usage-window', 'model-window', 'account', 'usage-lines'];
@@ -562,8 +565,7 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   });
   const usageKept = usageSamples(folder, notes);
   const guess = estimate(kept.samples);
-  // Swap growth counts from the newest reading at least a minute old, else the oldest, so prechecks seconds apart still see a minute's growth.
-  const base = kept.swap.toReversed().find((r) => at - r.at >= 60_000) ?? kept.swap[0] ?? null;
+  const base = swapBase(kept.swap, at);
   const tried: { c: C | null; d: Decision }[] = [];
   for (const c of candidates.length ? candidates : [null]) {
     const d = admit({ machine, memory: { estimate: guess.bytes, pending: reserves.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(c ? (usageKept[c.agent]?.samples ?? []) : []), config, working, active, others: c ? Object.entries(byAgent).reduce((sum, [h, n]) => sum + (h === c.agent ? 0 : n ?? 0), 0) : 0, candidate: c, lines, diskFloor, now: at });
