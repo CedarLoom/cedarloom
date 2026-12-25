@@ -95,6 +95,10 @@
   }
 
   .guards-rows th:nth-child(4) {
+    width: 6rem;
+  }
+
+  .guards-rows th:nth-child(5) {
     width: 7rem;
   }
 }

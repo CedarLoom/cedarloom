@@ -634,6 +634,7 @@ export const MESSAGE_IDS = [
   'ui.guards.part',
   'ui.guards.pick',
   'ui.guards.providers',
+  'ui.guards.refusals',
   'ui.guards.reset',
   'ui.guards.row',
   'ui.guards.rules',
@@ -650,6 +651,7 @@ export const MESSAGE_IDS = [
   'ui.guards.test.others',
   'ui.guards.test.outcome',
   'ui.guards.test.result',
+  'ui.guards.uncounted',
   'ui.guards.unknown',
   'ui.guards.when',
   'ui.guards.write',
@@ -1903,6 +1905,7 @@ export interface MessagePlaceholders {
   'ui.guards.part': 'part';
   'ui.guards.pick': never;
   'ui.guards.providers': never;
+  'ui.guards.refusals': 'count';
   'ui.guards.reset': never;
   'ui.guards.row': 'answer' | 'key';
   'ui.guards.rules': never;
@@ -1919,6 +1922,7 @@ export interface MessagePlaceholders {
   'ui.guards.test.others': never;
   'ui.guards.test.outcome': 'otherwise' | 'outcome';
   'ui.guards.test.result': never;
+  'ui.guards.uncounted': 'problem';
   'ui.guards.unknown': 'id';
   'ui.guards.when': 'when';
   'ui.guards.write': 'content' | 'path';

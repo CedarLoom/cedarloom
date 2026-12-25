@@ -3,11 +3,12 @@
 import { modeOf } from '@cedarloom/shared/order';
 import { type Answer, type Autonomy, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
+import type { GuardRules } from './guard-rules.mts';
 import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig } from './resolve.mts';
 import { type ActionScope, GUARDED, type Guarded, MATCH_FIELDS, SCOPED, type Scoped } from './action-rows.mts';
 import { inScope, levelOf, type Thing } from './settings-actions.mts';
-import { featureDefaults, type Features, type GuardRules, type OwnerLabels, ownersOf, settingPath } from './settings-guard.mts';
+import { featureDefaults, type Features, type OwnerLabels, ownersOf, settingPath } from './settings-guard.mts';
 import { type Monitor, monitorDefaults } from './settings-monitor.mts';
 import { type Env, type FileLayer, type Layer, Refused } from './values.mts';
 
@@ -57,8 +58,8 @@ const NOTHING_PASSES: Pick<Resolved, 'passes' | 'scopes' | 'readyAt' | 'actionLa
 // The features, the monitor's switches, mode, dispatchWorkflows, whether each guarded action passes (passes) and the owner's labels a hook
 // in project reads before anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that
 // cannot be resolved at all gives the defaults, no workflow, no passed action and the error. owners is null where the user config is
-// left out or not read, as its names are then unknown: the guard counts every label as the owner's. rules: the guard rules a layer
-// switches; where a file is left out, only what the locked settings say, as what that file switches on is unknown. lock: the locked settings file, this machine's by default. actionLayers:
+// left out or not read, as its names are then unknown: the guard counts every label as the owner's. rules: what is set of the guard rules;
+// where a file is left out, only what the locked settings say, as what that file tightens is unknown. lock: the locked settings file, this machine's by default. actionLayers:
 // the layer that decides each guarded action and ready. leftOut: what the user reads of each file left out.
 export function hookSettings(project = '.', env: Env = process.env, lock?: string): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; passes: (action: Guarded, thing?: string | null) => boolean; ready: (thing: Thing, risk: Risk) => { answer: Answer; level: Autonomy }; owners: OwnerLabels | null; watches: (repo?: string) => boolean; rules: GuardRules; actionLayers: Record<Guarded | 'ready', Layer>; leftOut: string[]; error?: string } {
   try {
@@ -87,7 +88,7 @@ export function hookSettings(project = '.', env: Env = process.env, lock?: strin
     const entries = [...Object.values(watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(watch.repos)].filter((r) => modeOf(watch, r) !== 'off');
     const any = entries.length > 0 || Object.values(watch.owners).some((o) => o.workMode !== 'off');
     const watches = (repo?: string) => user || (repo === undefined ? any : modeOf(watch, repo) !== 'off' && (owned.includes(repo.split('/')[0]!.toLowerCase()) || entries.some((r) => sameRepo(r, repo))));
-    return { features, monitor, mode, dispatchWorkflows, passes, ready, watches, rules: warnings.length ? Object.fromEntries(Object.entries(result.guard.rules).filter(([, { layer }]) => layer === 'lock')) : result.guard.rules, owners: user ? null : ownersOf(env), actionLayers, leftOut: warnings.map((w) => w.shown) };
+    return { features, monitor, mode, dispatchWorkflows, passes, ready, watches, rules: warnings.length ? Object.fromEntries(Object.entries(result.guard.rules).filter(([, { layers }]) => Object.values(layers).includes('lock'))) : result.guard.rules, owners: user ? null : ownersOf(env), actionLayers, leftOut: warnings.map((w) => w.shown) };
   } catch (error) {
     return { features: featureDefaults(), monitor: monitorDefaults(), mode: 'here', dispatchWorkflows: [], passes: () => false, ready: () => ({ answer: 'ask', level: 'none' }), owners: null, watches: () => true, rules: {}, actionLayers: NOTHING_PASSES.actionLayers, leftOut: [], error: error instanceof Error ? error.message : String(error) };
   }

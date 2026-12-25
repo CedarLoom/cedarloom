@@ -53,6 +53,8 @@ export const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--na
 // exhaust the memory or the hook's time.
 const BUDGET = 2_000_000;
 let scanned = 0;
+// Starts the budget anew, for a command judged once more.
+export const freshBudget = () => { scanned = 0; };
 // The targets of the command's redirections, which its calls do not hold (namesOwnerFile); written: those an operator with > may write.
 export let redirects: string[] = [];
 export let written: string[] = [];

@@ -1430,6 +1430,7 @@
           "tries": ["Tries"],
           "switch": ["On"],
           "rule": ["Rule"],
+          "refused_7": ["Refused, 7 days"],
           "other": [["column"]]
         }
       ]
@@ -2447,6 +2448,17 @@
     ],
     "ui.guards.pick": ["Pick a rule in the list to see it here."],
     "ui.guards.providers": ["Provider"],
+    "ui.guards.refusals": [
+      [
+        "count",
+        "plural",
+        {
+          "0": ["Refused nothing in the last seven days"],
+          "one": ["Refused once in the last seven days"],
+          "other": ["Refused ", "#", " times in the last seven days"]
+        }
+      ]
+    ],
     "ui.guards.reset": ["Reset"],
     "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
     "ui.guards.rules": ["Rules"],
@@ -2500,6 +2512,7 @@
       ]
     ],
     "ui.guards.test.result": ["Test result"],
+    "ui.guards.uncounted": ["How often a rule refused something is not known: ", ["problem"], "."],
     "ui.guards.unknown": ["The guard has no rule ", ["id"], "."],
     "ui.guards.when": ["The examples hold when: ", ["when"]],
     "ui.guards.write": ["Write to ", ["path"], ": ", ["content"]],

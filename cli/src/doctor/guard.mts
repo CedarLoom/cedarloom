@@ -2,6 +2,7 @@
 // of the last 7 days fails, as each refused a call the session then could not make, until the guard of that agent's install runs again.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { type GuardRules, ruleHolds, type RuleId } from '@cedarloom/config/guard-rules';
 import { guardProblem } from '@cedarloom/hosts/agent/guard-probe';
 import { resolveConfig } from '@cedarloom/config/resolve';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
@@ -35,15 +36,15 @@ const LOCK: Record<Lock['state'], [Check['status'], string]> = {
   faulty: ['fail', 'the lock has a fault'],
   none: ['advice', 'not locked, so a setting of the user config switches it off: cedarloom guard lock prints how an administrator locks it'],
 };
-/** The lock of each agent of the user config that has one, any lock with a fault, and the guard rules that are off: where the user config is
- *  refused, those the locked settings switch off. probe: runs the lock's hook once with a planted call. */
+/** The lock of each agent of the user config that has one, any lock with a fault, and the guard rules that are off, let their calls pass or
+ *  ask: where the user config is refused, those of the locked settings. probe: runs the lock's hook once with a planted call. */
 export async function settingChecks(probe: boolean): Promise<Check[]> {
-  // A plugin of another version may know no guard rules.
+  // A plugin of another version may know no guard rules, or others.
   const [out, config] = await Promise.all([
     started(process.execPath, [pluginScript('packages/guard/src/lock.mts'), 'state', ...(probe ? ['--probe'] : [])], { timeout: 60_000, killSignal: 'SIGKILL' }),
     resolving().catch(() => resolveConfig({ project: null, skipUser: true })),
   ]);
-  const offs = offLines(config.guard?.rules ?? {});
+  const offs = looseLines(config.guard?.rules ?? {});
   let locks: Lock[];
   try { locks = JSON.parse(out.stdout) as Lock[]; } catch { return [line('guard-lock', false, `guard: its lock was not read: ${printable(out.stderr.split('\n').find(Boolean) ?? 'no output')}`), ...offs]; }
   const hosts: string[] = configuredHosts();
@@ -54,13 +55,12 @@ export async function settingChecks(probe: boolean): Promise<Check[]> {
   return [...used.map(({ agent, state, problems }) => ({ id: `guard-lock:${agent}`, status: LOCK[state][0], text: printable(`guard in ${nameOf(agent)}: ${[LOCK[state][1], ...problems].join('; ')}`) })), ...offs];
 }
 const nameOf = (agent: string) => PLUGIN_AGENTS[agent as PluginAgent].name;
-function offLines(rules: Record<string, { enabled: boolean; layer: string }>): Check[] {
-  const off = Object.keys(rules).filter((id) => !rules[id]!.enabled);
-  // With a lock its settings alone decide, so they switch off all of them or none.
-  const by = off.some((id) => rules[id]!.layer === 'lock') ? ` by ${join(LOCK_FOLDER, 'guard.json')}` : '';
+function looseLines(rules: GuardRules): Check[] {
+  const loose = (Object.keys(rules) as RuleId[]).map((id) => ({ id, ...ruleHolds(rules, id) })).filter(({ answer }) => answer !== 'refuse');
+  const unread = loose.find(({ id, answer }) => id === 'shell-unread' && answer !== 'ask');
   return [
-    ...(off.length ? [{ id: 'guard-rules', status: 'advice' as const, text: printable(`guard: ${off.length} built-in rule${off.length === 1 ? '' : 's'} off${by}: ${off.join(', ')}`) }] : []),
-    ...(off.includes('shell-unread') ? [{ id: 'guard-rules:shell-unread', status: 'warn' as const, text: 'guard: shell-unread is off, so rules may miss commands the guard cannot read' }] : []),
+    ...(loose.length ? [{ id: 'guard-rules', status: 'advice' as const, text: printable(`guard: ${loose.length} built-in rule${loose.length === 1 ? '' : 's'} off or set to allow or ask: ${loose.map(({ id, answer, layer }) => `${id} (${answer}, ${layer === 'lock' ? join(LOCK_FOLDER, 'guard.json') : `${layer} config`})`).join(', ')}`) }] : []),
+    ...(unread ? [{ id: 'guard-rules:shell-unread', status: 'warn' as const, text: `guard: shell-unread is ${unread.answer === 'off' ? 'off' : 'set to allow'}, so rules may miss commands the guard cannot read` }] : []),
   ];
 }
 export default { order: 70, run: async ({ own }) => (own ? [check(), ...await settingChecks(true)] : []) } satisfies CheckModule;
