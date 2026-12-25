@@ -144,18 +144,27 @@ export function wrapped(account: WorkerAccount, args: string[], interactive = fa
   }
 }
 
-// The plugins CedarLoom's own manifest names as dependencies, by id, all of its own marketplace: while one is off, Claude Code loads no CedarLoom.
-function dependencies(): string[] {
-  const folder = hostPlugin('claude');
-  if (!folder) return [];
-  const { dependencies: named = [] } = JSON.parse(readFileSync(join(folder, '.claude-plugin', 'plugin.json'), 'utf8')) as { dependencies?: { name: string }[] };
-  return named.map((d) => `${d.name}@cedarloom`);
+// The plugins CedarLoom's manifest names as dependencies, by id, of its own marketplace where it names none: while one is off, Claude Code
+// loads no CedarLoom. The manifest is that of each install in listed, which can be of another version than this code; where none can be
+// read, this plugin's own.
+function dependencies(listed: Listed[]): string[] {
+  const named = (folder: string) => {
+    const { dependencies: all = [] } = JSON.parse(readFileSync(join(folder, '.claude-plugin', 'plugin.json'), 'utf8')) as { dependencies?: { name: string; marketplace?: string }[] };
+    return all.map((d) => `${d.name}@${d.marketplace ?? 'cedarloom'}`);
+  };
+  const installed = listed.flatMap((p) => {
+    if (p.id !== CEDARLOOM || typeof p.installPath !== 'string') return [];
+    try { return [named(p.installPath)]; } catch { return []; }
+  });
+  if (installed.length) return installed.flat();
+  const own = hostPlugin('claude');
+  return own ? named(own) : [];
 }
 
 // What claude plugin list --json prints in worktree, started with args, a worker's --settings and --plugin-dir options. When account is
 // set, it lists the plugins inside that account's profile through its accounts provider's wrap, never leaking its stderr or emails on
 // failure. A listing that fails fails the start.
-type Listed = { id: string; enabled?: unknown; errors?: unknown };
+type Listed = { id: string; enabled?: unknown; errors?: unknown; installPath?: unknown };
 function pluginList(worktree: string, ms: number, account?: WorkerAccount, args: string[] = [], env = workerEnv()): Listed[] {
   const list = [...args, 'plugin', 'list', '--json'];
   let raw: string;
@@ -188,8 +197,9 @@ function pluginList(worktree: string, ms: number, account?: WorkerAccount, args:
 // (pluginFolders). Claude Code's own plugins (@builtin) stay as they are.
 // reads: the folders of earlier flow steps' outputs (start --read): a Read allow rule and an Edit deny rule of each, and no working folder.
 export function workerSettings(worktree: string, extraEnabled: string[] = [], ms = PLUGIN_LIST_MS, account?: WorkerAccount, reads: string[] = []) {
-  const off = pluginList(worktree, ms, account).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
-  const on = account !== undefined ? [] : [CEDARLOOM, ...dependencies(), ...extraEnabled];
+  const listed = pluginList(worktree, ms, account);
+  const off = listed.map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
+  const on = account !== undefined ? [] : [CEDARLOOM, ...dependencies(listed), ...extraEnabled];
   return { disableAllHooks: false, ...telemetrySettings(), permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
 }
 
