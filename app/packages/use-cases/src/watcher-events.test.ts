@@ -65,6 +65,13 @@ it('events settings changed: reports a write of host.json, the one at the top of
   expect(sent).toEqual([{ type: 'settings.changed' }, { type: 'run.changed', runId: 'host.json' }]);
 });
 
+it('events choices changed: reports a decision the watcher recorded', () => {
+  const { sent, finish } = watched();
+  events.emit('change', 'change', 'choices.jsonl');
+  finish();
+  expect(sent).toEqual([{ type: 'choices.changed' }]);
+});
+
 it.each(['change', 'rename'])('events proposals changed: reports a %s of the proposals file', (kind) => {
   const { sent, finish } = watched();
   events.emit('change', kind, 'proposals.jsonl.tmp');

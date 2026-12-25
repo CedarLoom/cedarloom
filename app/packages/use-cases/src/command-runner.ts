@@ -298,6 +298,21 @@ export const sharingReads = (exec: (cwd: string) => Exec): ((cwd: string) => Exe
   };
 };
 
+/**
+ * `exec` that runs its commands one after the other. One whose `signal` aborts while it waits never starts, and answers as a
+ * stopped one. One that runs goes on to its end: a stop reaches cedarloom alone, so the script it started would run beside the next.
+ */
+export const oneAtATime = (exec: Exec): Exec => {
+  let last: Promise<unknown> = Promise.resolve();
+  return async (command, args, input, signal) => {
+    const turn = last.then(() =>
+      signal?.aborted === true ? { exitCode: 130, stdout: '', stderr: '' } : exec(command, args, input),
+    );
+    last = turn.catch(() => undefined);
+    return turn;
+  };
+};
+
 /** Runs a cedarloom command in cwd as `run` does, and answers its output as bytes and what it said as text. */
 export const execBytesIn =
   (cwd: string): ExecBytes =>
