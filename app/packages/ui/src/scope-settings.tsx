@@ -108,6 +108,8 @@ interface PanelProps {
   owner: string;
   place: Place;
   save: SaveRow;
+  /** What shows under the question before a row gets `value`, null for nothing. */
+  preview?: (row: SettingRow, value: JsonValue) => ReactNode;
 }
 
 // The button that opens the editor, which takes the focus back as the editor closes, and the link back for a value the place holds.
@@ -159,6 +161,7 @@ const Changes = ({
   read,
   place,
   save,
+  preview,
   headedBy,
   children,
 }: Omit<PanelProps, 'owner'> & {
@@ -173,7 +176,6 @@ const Changes = ({
     setOpen(false);
     setLeft((now) => now + 1);
   };
-  const write = (value: JsonValue) => settingWrite(read, place, field, value);
   const { control, drop, ...change } = useSettingEdit(
     field,
     startOf(field, row),
@@ -198,16 +200,17 @@ const Changes = ({
     <Actions {...actions} />,
     <>
       {open && <Editor control={control} headedBy={headedBy} close={leave} />}
-      {asked !== null && <AskWrite {...ask} write={write(asked.value)} />}
-      {asked === null && <Outcome change={change} field={field} scope={place} />}
+      {asked !== null && <AskWrite {...ask} write={settingWrite(read, place, field, asked.value)} />}
+      {asked === null ? <Outcome change={change} field={field} scope={place} /> : preview?.(row, asked.value)}
     </>,
     open,
   );
 };
 
 // One setting: its title and key, its description, its value and where that comes from, Change and the link back.
-const Row = ({ row, read, owner, place, save }: PanelProps & { row: SettingRow }): ReactNode => {
+const Row = ({ row, owner, ...panel }: PanelProps & { row: SettingRow }): ReactNode => {
   const { id, title, field, value, origin, description, copy } = row;
+  const { place } = panel;
   const nameId = useId();
   const shown = (actions: ReactNode, below: ReactNode, open: boolean): ReactNode => (
     <div className="setting-row" role="group" aria-label={id}>
@@ -244,7 +247,7 @@ const Row = ({ row, read, owner, place, save }: PanelProps & { row: SettingRow }
   );
   if (field === null) return shown(null, <Elsewhere row={row} place={place} />, false);
   return (
-    <Changes row={row} field={field} read={read} place={place} save={save} headedBy={namedBy(nameId)}>
+    <Changes row={row} field={field} {...panel} headedBy={namedBy(nameId)}>
       {shown}
     </Changes>
   );

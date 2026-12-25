@@ -68,6 +68,7 @@ export {
   ChoiceRisk,
   ChoicesDocument,
   ChoicesMade,
+  ChoicesReplayed,
   ConfigFull,
   AutonomyFull,
 } from './choices.ts';
@@ -299,6 +300,7 @@ export {
   actionChange,
   type ActionRow,
   actionRows,
+  actionTitle,
   autonomyLevel,
   autonomyLevels,
   cellAnswers,
@@ -308,6 +310,7 @@ export {
   withCell,
   withoutCells,
 } from './autonomy.ts';
+export { ReplayQuery } from './replay-query.ts';
 export { isComment, sameSaved } from './same-saved.ts';
 export {
   ConfigFiles,
