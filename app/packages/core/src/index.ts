@@ -45,7 +45,6 @@ export { History, HistoryDocument, HistoryQuery, HistoryRevert, revertable } fro
 export {
   type AttentionReads,
   attentionItems,
-  attentionVerdict,
   itemShowing,
   newChoices,
   watcherSilent,
@@ -125,20 +124,26 @@ export {
 } from './config.ts';
 export {
   BenchAdd,
+  BenchConfiguration,
   BenchGrade,
   BenchPlan,
   BenchPromote,
   BenchPromoteApply,
   BenchPromotePicks,
   BenchRunPicks,
-  BenchState,
   BenchCandidate,
-  BenchRun,
-  BenchRuns,
   BenchScope,
   BenchSuiteName,
   BenchSuites,
 } from './bench.ts';
+export {
+  BenchRunId,
+  BenchRunList,
+  type BenchRunSummary,
+  BenchShow,
+  BenchShowTry,
+  BenchTryNumber,
+} from './bench-records.ts';
 export { AnonymousReport } from './anonymous-report.ts';
 export {
   CliFix,
@@ -157,7 +162,6 @@ export {
   AttentionMarks,
   MarkAction,
   ISSUE_REF_IN_TEXT,
-  IssueRef,
   Owner,
   OwnerSteps,
   OwnerStepsResult,
@@ -212,7 +216,7 @@ export {
   type TimeCause,
   WAIT_CAUSES,
 } from './measures.ts';
-export { NeedsOwner, PullList, PullListResult, PullQuery, PullView, PullViewResult } from './pulls.ts';
+export { PullList, PullListResult, PullQuery, PullView, PullViewResult } from './pulls.ts';
 export {
   Improvements,
   DismissType,

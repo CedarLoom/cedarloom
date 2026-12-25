@@ -11,6 +11,7 @@ import { gitProgram } from '@cedarloom/shared/git';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import type { Config, Job, Poll } from '../src/common.mts';
+import { endFlowRun } from '../src/runs/end.mts';
 import type { FlowStart } from '../src/runs/facts.mts';
 import type { TriggerIo } from '../src/trigger-runner.mts';
 import { pollOf } from './poll-memory.mts';
@@ -741,6 +742,45 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.match(hidden.reason!, new RegExp(id));
 });
 
+test('flow runner checks gate: a required check still missing 11 minutes after the push waits while another check or a workflow run of the head goes on, and fails the step 10 minutes after the last of them ended', async (t) => {
+  const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const real = Date.now;
+  let shift = 0;
+  t.mock.method(Date, 'now', () => real() + shift * 60_000);
+  const at = (minutes: number) => new Date(real() + minutes * 60_000).toISOString();
+  const page = (items: object[]) => `HTTP/2.0 200 OK\n\n${items.length}\n${items.map((i) => JSON.stringify(i)).join('\n')}`;
+  const rules = [['repos/o/r/rules/branches/main', page([{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'check', integration_id: 15368 }] } }])], ['repos/o/r/branches/main', page([{ protected: false, checks: {} }])]];
+  const ciRun = (status: string, updatedAt: string, headRepository = 'o/r', conclusion = 'success') => ['actions/runs?head_sha=', JSON.stringify({ id: 5, name: 'ci', path: 'ci.yml', workflowId: 1, event: 'pull_request', status, conclusion: status === 'completed' ? conclusion : null, attempt: 1, headSha: '', headRepository, createdAt: at(0), updatedAt, url: '' })];
+  const testCheck = (ended: string | null) => ({ name: 'test', status: ended ? 'COMPLETED' : 'IN_PROGRESS', conclusion: ended ? 'SUCCESS' : null, completedAt: ended });
+  // The run's state once each read of checks and answers was made at its minute after the push.
+  const run = async (...reads: [minute: number, checks: object[], runs?: unknown[]][]) => {
+    shift = 0;
+    const s = start('checks'), origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [], answers: rules });
+    const runId = startFlowRun(s);
+    git(flowWorktree(runId), 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    let state = await advanceFlowRun(runId);
+    const seen: (string | null)[] = [];
+    for (const [minute, checks, runs] of reads) {
+      shift = minute;
+      gh({ origin, branch: s.branch, checks, answers: runs ? [...rules, runs] : rules });
+      state = await advanceFlowRun(runId);
+      seen.push(state.outcome);
+    }
+    return { seen, reason: state.reason };
+  };
+  const checked = await run([11, [testCheck(null)]], [49, [testCheck(at(40))]], [51, [testCheck(at(40))]]);
+  assert.deepEqual(checked.seen, [null, null, 'failed']);
+  assert.match(checked.reason!, /the required checks check from app 15368 were not reported on [0-9a-f]{40} 10 minutes after/);
+  assert.deepEqual((await run([11, [testCheck(at(0))], ciRun('queued', at(0))], [49, [testCheck(at(0))], ciRun('completed', at(40))], [51, [testCheck(at(0))], ciRun('completed', at(40))])).seen, [null, null, 'failed']);
+  // Where the host refuses the runs, the checks alone count.
+  assert.deepEqual((await run([11, [testCheck(null)], ['actions/runs?head_sha=', 'REFUSED']], [51, [testCheck(at(40))], ['actions/runs?head_sha=', 'REFUSED']])).seen, [null, 'failed']);
+  // A skipped run, as one a comment starts, does not start the 10 minutes again.
+  assert.deepEqual((await run([11, [testCheck(at(0))], ciRun('completed', at(10), 'o/r', 'skipped')])).seen, ['failed']);
+  // A fork's run at the same commit holds no run, and a head without any check or run keeps the 10 minutes after its push.
+  assert.deepEqual((await run([9, []], [11, [], ciRun('queued', at(0), 'fork/r')])).seen, [null, 'failed']);
+});
+
 test('flow runner checks gate app: a check its base branch binds to an app passes from that app\'s check run, not from a commit status of its name', async () => {
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   // A conditional read's answer as gh api -i prints it: its status line, then the page length and one JSON line per item.
@@ -1123,6 +1163,25 @@ test('batch ready check: a batch of two ready issues passes, and one whose secon
   assert.equal(bad.reason, 'o/r#2: size: no Size line, not S, M or L; done[0]: no Check: with the command in a code span');
 });
 
+test('batch stale work: a ticket done elsewhere leaves its batch, and the others get their ready label back, at the stale check and before the pull request', async () => {
+  template('stale-first', 'stale', [{ id: 'stale', kind: 'script', script: 'stale-check', writeAccess: 'read-only', transitions: { ok: 'look', rejected: 'stopped', fail: 'failed' } }, skillStep('look', 'read-only', 'done'), end('done', 'done'), end('stopped', 'stopped'), end('failed', 'failed')]);
+  const body = '**Goal:** Build it.\n', ticket = [' n=2', { data: { repository: { issue: { state: 'CLOSED', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }];
+  for (const id of ['stale-first', 'checks']) {
+    const run = loose(id, { taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body }], hardFiles: 100 } });
+    run.forge({ answers: [ticket] });
+    const { outcome, pr } = await advanceFlowRun(run.runId, { ended: flowEnded });
+    assert.deepEqual([outcome, pr], ['stopped', null], id);
+    const sent = readFileSync(join(root, 'gh.log'), 'utf8'), ready = (n: number) => sent.includes(`api -X POST repos/o/r/issues/${n}/labels -f labels[]=cl:ready-for-agent`);
+    assert.deepEqual([ready(1), ready(2)], [true, false], sent);
+  }
+  // A branch on origin, as after a push whose pull request was not opened, holds the work of both: a next run would go on from it.
+  const pushed = loose('checks', { taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body }], hardFiles: 100 } });
+  inTree(pushed.tree, 'push', '-q', join(root, `origin-${n}`), `HEAD:refs/heads/${stateOf(pushed.runId).branch}`);
+  pushed.forge({ answers: [ticket] });
+  assert.equal((await advanceFlowRun(pushed.runId, { ended: flowEnded })).outcome, 'stopped');
+  assert.doesNotMatch(readFileSync(join(root, 'gh.log'), 'utf8'), /labels\[\]=cl:ready-for-agent/);
+});
+
 // An Implement run of a routine issue whose build, on model, ended with a changed CODEOWNERS file, which is critical.
 const builtPlain = async (t: TestContext, model: string) => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
@@ -1319,6 +1378,10 @@ test('flow runner checks gate follow-up: the head the watcher\'s follow-up on th
     gh({ origin, branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
     state = await advanceFlowRun(runId);
     assert.deepEqual([state.outcome, state.steps.at(-1)!.transition], ['done', 'approved']);
+    // A regenerate job's push is the run's too.
+    const regenerated = await pushedOn();
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, followUp: undefined, regenerate: { base: head, files: ['a.lock'], count: '' }, head: regenerated.head, handled: true, left: [regenerated.next] }]));
+    assert.deepEqual([(await advanceFlowRun(regenerated.runId)).status, pushes(regenerated.runId)], ['open', [regenerated.head, regenerated.next]]);
     // A push onto the run's pull request after the watcher's follow-up there left its head as it was is no longer the run's.
     const other = await pushedOn();
     writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, head: other.head, handled: true, left: [other.head] }]));
@@ -1904,7 +1967,7 @@ test('flow runner unreadable journal: the run still counts for its pull request,
   rmSync(journalPath(run.runId));
 });
 
-test('flow runner end without a sandbox: a good end fires its trigger once the forge passes the gates before it, never where the journal alone gives it, and holds back no other end', async () => {
+test('flow runner end without a sandbox: a good end fires its trigger once the forge passes the gates before it, any other once the watcher ended the run, never where the journal alone gives it, and it holds back no other end', async () => {
   const base = configWith(), cfg = { ...base, flow: { ...base.flow, triggers: { next: { enabled: true, trigger: 'run.ended', flow: 'skill-look' } } } } as unknown as Config;
   const p = { ...pollOf(cfg), jobs: [{ job: 'loose', repo: 'o/r', sandbox: 'none', handled: true, started: new Date(0).toISOString() } as Job] }, after: (string | undefined)[] = [];
   let refused = '';
@@ -1914,12 +1977,13 @@ test('flow runner end without a sandbox: a good end fires its trigger once the f
     return [...after];
   };
   fired();
-  const [run, forged, failed] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
+  const [run, forged, failed, forgedFail] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
   run.forge({ checks: [GREEN] });
   assert.equal((await run.advance()).outcome, 'done');
   forge(forged.runId, 'checks');
   appendEvent(forged.runId, { event: 'run.ended', outcome: 'done' });
-  appendEvent(failed.runId, { event: 'run.ended', outcome: 'failed' });
+  appendEvent(forgedFail.runId, { event: 'run.ended', outcome: 'failed' });
+  endFlowRun(failed.runId, 'failed', 'a step failed', {});
   run.forge({ checks: [RED] });
   assert.deepEqual(fired(), [failed.runId]);
   assert.deepEqual(fired(), []);
@@ -1931,7 +1995,7 @@ test('flow runner end without a sandbox: a good end fires its trigger once the f
   const [first, second] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
   first.forge({ checks: [GREEN] });
   assert.equal((await first.advance()).outcome, 'done');
-  appendEvent(second.runId, { event: 'run.ended', outcome: 'failed' });
+  endFlowRun(second.runId, 'failed', 'a step failed', {});
   first.forge({ checks: [RED] });
   refused = second.runId;
   assert.deepEqual(fired(), []);

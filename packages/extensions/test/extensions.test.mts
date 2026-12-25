@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
@@ -817,6 +817,22 @@ test('approvedAgentPlugins enforces approval, git integrity and symlink boundari
   assert.throws(() => approvedAgentPlugins(env), /git directory or worktree does not match/);
   git(extDir, 'config', '--unset', 'core.worktree');
   writeFileSync(pluginFile, origPlugin);
+
+  // A change that keeps a file's size and time is read too, where the store's own git config compares those two alone.
+  git(extDir, 'config', 'core.checkStat', 'minimal');
+  git(extDir, 'config', 'core.trustctime', 'false');
+  const past = new Date('2020-01-01T00:00:00Z');
+  utimesSync(pluginFile, past, past);
+  git(extDir, 'update-index', '--refresh');
+  assert.deepEqual(approvedAgentPlugins(env), [expectedDir]);
+  const other = join(root, 'other.json');
+  writeFileSync(other, origPlugin.replace('helper', 'HELPER'));
+  utimesSync(other, past, past);
+  renameSync(other, pluginFile);
+  assert.throws(() => approvedAgentPlugins(env), /differs from approved commit/);
+  writeFileSync(pluginFile, origPlugin);
+  git(extDir, 'config', '--unset', 'core.checkStat');
+  git(extDir, 'config', '--unset', 'core.trustctime');
 
   const alternates = join(extDir, '.git', 'objects', 'info', 'alternates');
   mkdirSync(join(extDir, '.git', 'objects', 'info'), { recursive: true });

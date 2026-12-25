@@ -5,7 +5,7 @@ import { effectiveClaimKeys, listRuns, releaseClaim } from '@cedarloom/flow/jour
 import { budget, calls } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
-import { CAPS, configFileOf, edited, HOUR, type Job, live, loader, log, type Memory, message, note, notes, ownRepository, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
+import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log, type Memory, message, note, notes, ownRepository, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
 import { endUnpolled } from '../dequeue.mts';
 import { continueLimited, uncapped } from '../ends.mts';
 import { queueFlowSteps } from '../flow-runner.mts';
@@ -44,10 +44,11 @@ function pruneCaps(jobs: Job[]) {
   };
   if (pruned()) edited(CAPS, () => { const kept = pruned(); if (kept) writeJson(CAPS, kept); });
 }
-// A claim lasts while a job of its task that has not closed is in jobs.json, as a cap does (pruneCaps). Non-task claims
+// A claim lasts while a job of its task that has not closed, or that is still taken (retireClosed ends it), is in jobs.json, as a cap
+// does (pruneCaps). Non-task claims
 // (runs with no task keys) are left alone; closed task claims are released through their run journal.
 function pruneClosedClaims(jobs: Job[]) {
-  const liveKeys = new Set(jobs.filter((j) => !j.closed).flatMap((j) => keysOf(j, jobs)));
+  const liveKeys = new Set(jobs.filter((j) => !j.closed || (!j.handled && isTaken(j))).flatMap((j) => keysOf(j, jobs)));
   const { runs } = listRuns({ only: isTakeRun });
   for (const run of runs) {
     if (run.status !== 'open' || !run.claim.active) continue;
@@ -57,14 +58,14 @@ function pruneClosedClaims(jobs: Job[]) {
     releaseClaim(run.runId, { holder: 'watcher', generation: run.claim.generation, reason: 'closed' });
   }
 }
-// The poll at wall and mono (its monotonic clock) against the last one (memory.clock). The time before wall that the watcher did not
-// watch, for over a minute: since the last poll, the wall clock running on past the monotonic one, as in a sleep; at the first poll,
-// since the last poll of the watcher before this start (memory.polled). Workers were suspended too: each job of jobs not yet handled
+// The poll at wall. The time before it that the watcher did not watch, for over a minute: since the last poll (memory.clock), what the
+// computer slept while the watcher waited (memory.slept); at the first poll, the time since the last poll of the watcher before this
+// start (memory.polled). Workers were suspended too: each job of jobs not yet handled
 // gets that time as an unwatched wait, so it counts as no active time, toward no stall either. True when one did.
-export function unwatched(memory: Pick<Memory, 'clock' | 'polled'>, jobs: Job[], wall: number, mono: number): boolean {
-  const { clock } = memory;
-  const gap = clock ? wall - clock.wall - (mono - clock.mono) : memory.polled === undefined ? 0 : wall - memory.polled;
-  memory.clock = { wall, mono };
+export function unwatched(memory: Pick<Memory, 'clock' | 'slept' | 'polled'>, jobs: Job[], wall: number): boolean {
+  const gap = memory.clock !== undefined ? memory.slept ?? 0 : memory.polled === undefined ? 0 : wall - memory.polled;
+  memory.clock = wall;
+  memory.slept = 0;
   if (gap <= 60_000) return false;
   for (const job of jobs) if (!job.handled) (job.waited ??= []).push({ cause: 'unwatched', from: new Date(wall - gap).toISOString(), to: new Date(wall).toISOString() });
   return true;
@@ -210,8 +211,8 @@ export function cycle(memory: Memory) {
   const ends = new Map<Job, Status>();
   const wall = Date.now();
   // The last poll's time: a job it saw running ended since then.
-  const before = Math.min(memory.clock?.wall ?? wall, wall);
-  if (unwatched(memory, jobs, wall, performance.now())) writeJobs(jobs);
+  const before = Math.min(memory.clock ?? wall, wall);
+  if (unwatched(memory, jobs, wall)) writeJobs(jobs);
   for (const agent of expireRefusals(memory.refused, wall)) log(`${agent}: refused a worker an hour ago, gets starts again`);
   const appBot = resolveAppBot(memory);
   const unhandled = jobs.filter((j) => !j.handled);

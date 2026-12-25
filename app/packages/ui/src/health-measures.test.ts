@@ -25,7 +25,7 @@ const overview = {
   limits: [
     { name: 'host', workers: 2, open: 3, starting: 1, maxOpenPullRequests: 10 },
     { name: 'repo acme/site', workers: 2, open: 1, starting: 1, maxWorkers: 2, maxOpenPullRequests: 3 },
-    { name: 'owner acme', workers: 0, open: 0, starting: 0, maxWorkers: 4, maxOpenPullRequests: 8 },
+    { name: 'owner acme', workers: 0, open: 0, starting: 0, maxOpenPullRequests: 8 },
   ],
 };
 
@@ -41,7 +41,7 @@ it('the health view lists the failed check first, gives the meters of a full sco
   expect(scopeLimits(overview)).toEqual([
     { scope: 'host', workers: { used: 2, cap: 4 }, pulls: { used: 4, cap: 10 } },
     { scope: 'repo acme/site', workers: { used: 2, cap: 2 }, pulls: { used: 2, cap: 3 } },
-    { scope: 'owner acme', workers: { used: 0, cap: 4 }, pulls: { used: 0, cap: 8 } },
+    { scope: 'owner acme', workers: { used: 0, cap: 'auto' }, pulls: { used: 0, cap: 8 } },
   ]);
 
   expect(heldBars({ blocked: 2, 'worker cap': 5, usage: 0, limit: 2 })).toEqual([

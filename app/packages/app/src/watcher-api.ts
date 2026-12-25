@@ -25,7 +25,6 @@ import {
   taskList,
   watcherCommand,
   watcherOverview,
-  watcherState,
 } from '@cedarloom/use-cases';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -35,7 +34,7 @@ import { lastAnswer, type Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
 import { type Machine, watchLists } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
-import { promoteRoutes, benchRoutes } from './bench-api.ts';
+import { benchRoutes, benchRunRoutes } from './bench-api.ts';
 import { flowRoutes } from './flows-api.ts';
 import { inClones, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
 import { triggerRoutes } from './triggers-api.ts';
@@ -60,26 +59,17 @@ const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
   findings,
 });
 
-// GET /api/watcher, /api/watcher/logs, /api/watcher/list and /api/watcher/repos: the watcher's status, its last log lines,
-// its workers and its repositories, each read on its own.
+// GET /api/watcher/repos: the watcher's repositories.
 // POST /api/watcher/poll and /api/watcher/mode: the commands that change only the local watcher; a change of mode answers
 // once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
-const shortcutRoutes = (
+const controlRoutes = (
   app: FastifyInstance,
-  { exec, stored, version, ...machine }: Machine,
+  { exec, version }: Machine,
   repos: Remembered<WatchedClones>,
-  controls: { log: (error: unknown) => void; reset: ((log: (error: unknown) => void) => void)[] },
+  log: (error: unknown) => void,
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const { answer, output, kept } = replies(version);
-  const status = lastAnswer(() => watcherState(exec, 'status'), machine, stored.of('status', BODIES.output));
-  controls.reset.push(status.reset);
-  routes.get('/api/watcher', read(BODIES.output), async (_req, reply) => kept(reply, await status()));
-  for (const part of ['logs', 'list'] as const) {
-    routes.get(`/api/watcher/${part}`, read(BODIES.output), async (_req, reply) =>
-      answer(reply, await watcherState(exec, part)),
-    );
-  }
+  const { output, kept } = replies(version);
   routes.get('/api/watcher/repos', read(BODIES.repos), async (_req, reply) => {
     const listed = await repos();
     return kept(reply, {
@@ -94,7 +84,7 @@ const shortcutRoutes = (
   routes.post('/api/watcher/mode', mode, async ({ body }, reply) => {
     const done = await watcherCommand(exec, ['mode', body.repo, body.workMode]);
     // The repositories in memory hold the mode before the change; the next GET answers with the new one.
-    if (done.ok) await repos.renew(controls.log);
+    if (done.ok) await repos.renew(log);
     return output(reply, done);
   });
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
@@ -216,7 +206,7 @@ const configRoute = (app: FastifyInstance, machine: Machine): Remembered<unknown
   return compare.reset;
 };
 
-// GET /api/overview and GET /api/pulls, the owner's open pull requests, each kept, their /rows, what the files of this machine hold of them before the first answer, and GET /api/pulls/view, one of them, and GET /api/needs-owner, the labeled ones of every author, from the answer of /api/pulls; the resets of the kept.
+// GET /api/overview and GET /api/pulls, the owner's open pull requests, each kept, their /rows, what the files of this machine hold of them before the first answer, and GET /api/pulls/view, one of them; the resets of the kept.
 const pullRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>['reset'][] => {
   const { exec, stored, version } = machine;
   const { answer, kept } = replies(version);
@@ -239,12 +229,6 @@ const pullRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>
     .get('/api/pulls/rows', read(BODIES.pulls), async (_req, reply) =>
       kept(reply, await pulls.orRows(() => pullList(exec, true))),
     )
-    .get('/api/needs-owner', read(BODIES.needsOwner), async (_req, reply) => {
-      const { answer: listed, ...rest } = await pulls();
-      if (!listed.ok) return kept(reply, { ...rest, answer: listed });
-      const { needsHuman: pullRequests, reads, findings } = listed.value;
-      return kept(reply, { ...rest, answer: { ok: true, value: { pullRequests, reads, findings } } });
-    })
     .get('/api/pulls/view', view, async ({ query }, reply) => answer(reply, await pullView(exec, query.ref)));
   return [overview.reset, pulls.reset];
 };
@@ -265,12 +249,12 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
 
 /**
  * The watcher routes and the bench routes:
- * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
- * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
+ * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo,
+ * /api/watcher/repos, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/accounts, /api/watcher/runs, /api/resources, /api/resources/past and
- * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/suites and
- * /api/bench/candidate: the reads of the cedarloom command. GET /api/bench: the bench's recorded runs.
- * The config, todo, status, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
+ * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/runs and a run or
+ * a try below it, /api/bench/suites and /api/bench/candidate: the reads of the cedarloom command.
+ * The config, todo, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer, after a start with the one stored before it, and start a fresh read at most once a minute.
  * The overview, pulls, todo and projects reads take what the watcher's polls store, and start one as that changes, not before.
  * /api/overview/rows, /api/pulls/rows and /api/todo/rows give their rows before that, from the files of this machine.
@@ -278,7 +262,8 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
  * runs reads the state it changes itself. The queue, the tasks, one pull request, gates, runs, health and models are read live.
  * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
- * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST /api/score: grades the due
+ * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST stop, again and rescore below /api/bench/runs/<run>: stop a
+ * running one, run it once more and grade its tries again. POST /api/score: grades the due
  * jobs of one or more tasks with the rubric judge. POST /api/score/mine and /api/score/wrong: keep the owner's own score of a
  * task and their verdict on a judge's row. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
  * posts the owner's choice on the open question of a todo step with `cedarloom answer`.
@@ -312,7 +297,7 @@ export const watcherRoutes = (
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
   const reset = [resetCompare, resetSteps, ...resetPulls, projects.reset, setup.reset, repos.reset];
-  shortcutRoutes(app, machine, repos, { log, reset });
+  controlRoutes(app, machine, repos, log);
   cliRoutes(app, machine, { log, reset });
   measureRoutes(app, machine, reset);
   kaizenRoutes(app, machine);
@@ -323,9 +308,9 @@ export const watcherRoutes = (
   journalRoutes(app, machine);
   flowRoutes(app, machine, lists);
   benchRoutes(app, machine, lists);
-  promoteRoutes(app, machine, lists);
+  benchRunRoutes(app, machine, lists);
   featureRoutes(app, machine, clones);
-  settingsRoutes(app, machine, { clones, repos, stale: staleRepos });
+  settingsRoutes(app, machine, { clones, repos, stale: staleRepos, reset });
   usageRoutes(app, machine);
   choiceRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.

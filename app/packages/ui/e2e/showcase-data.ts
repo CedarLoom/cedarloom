@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { healthReport } from './fixtures.ts';
+import { healthReport, recordedRead } from './fixtures.ts';
 import { agentsRead } from './view-fixtures.ts';
 import {
   AgentSetup,
@@ -32,7 +32,9 @@ import {
   WatcherRunsResult,
   BenchPlan,
   BenchPromote,
-  BenchRuns,
+  BenchRunList,
+  BenchShow,
+  BenchShowTry,
   BenchSuites,
   CausesPlan,
   KaizenAutoState,
@@ -53,7 +55,6 @@ import {
 } from './showcase-tasks.ts';
 import {
   proposals,
-  benchRuns,
   overview,
   queue,
   todo,
@@ -67,6 +68,8 @@ import {
   mishaps,
 } from './showcase-watcher.ts';
 
+// The recorded bench run the showcase opens.
+const benchRun = '20261209070000000';
 const mergeCosts: object = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/measures-cost.json', import.meta.url), 'utf8'),
 );
@@ -163,7 +166,9 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
   'GET /api/needs-human-never': NeedsHumanNever.parse({ never: false }),
   'GET /api/cli/compat': CliCompat.parse({ status: 'ok', version: '0.12.0', app: '0.12.0' }),
-  'GET /api/bench': BenchRuns.parse({ runs: benchRuns, state: null, findings: [] }),
+  'GET /api/bench/runs': BenchRunList.parse(recordedRead('bench-runs.json')),
+  [`GET /api/bench/runs/${benchRun}`]: BenchShow.parse(recordedRead('bench-show.json')),
+  [`GET /api/bench/runs/${benchRun}/tries/1`]: BenchShowTry.parse(recordedRead('bench-show-try.json')),
   'POST /api/bench/plan': BenchPlan.parse({
     suite: 'default',
     tasks: ['acme/site#7', 'acme/site#9'],
@@ -637,7 +642,7 @@ export const PROJECT: Record<string, unknown> = {
       needsHuman: byDefault('needsHuman', 'critical'),
       session: byUser('session', 'terminal'),
       maxWorkers: byUser('maxWorkers', 3),
-      maxOpenPullRequests: byDefault('maxOpenPullRequests', 2),
+      maxOpenPullRequests: byDefault('maxOpenPullRequests', 20),
       areas: byDefault('areas', {}),
       'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
       'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },
@@ -646,4 +651,4 @@ export const PROJECT: Record<string, unknown> = {
 };
 
 /** The task the task screenshot opens. */
-export const SHOWN = { task: `${TIDE}#101`, repo: TIDE, app: APP };
+export const SHOWN = { task: `${TIDE}#101`, repo: TIDE, app: APP, benchRun };

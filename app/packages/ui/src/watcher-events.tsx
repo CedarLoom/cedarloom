@@ -5,9 +5,7 @@ import { type ReactNode, useEffect } from 'react';
 // it was closed.
 const PROPOSALS = [{ queryKey: ['proposals'] }];
 const RUNS = [{ queryKey: ['journal'] }, { queryKey: ['task-runs'] }];
-const STORE = ['overview', 'pulls', 'pull', 'todo', 'projects', 'queue', 'tasks', 'needs-owner'].map((key) => ({
-  queryKey: [key],
-}));
+const STORE = ['overview', 'pulls', 'pull', 'todo', 'projects', 'queue', 'tasks'].map((key) => ({ queryKey: [key] }));
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 // An answer the server was reading anew as it gave it, or one of its kept answers on its way again (Received in load.tsx).
 const RENEWED = {
@@ -47,6 +45,9 @@ export const followEvents = (source: EventTarget, queries: QueryClient): (() => 
   };
 };
 
+// A stream the server refused closes for good, so the page opens it again itself.
+const REOPEN_MS = 5000;
+
 /**
  * The watcher's events in this tab. Only the tab that holds the lock opens a stream, by `open`, and passes each event to
  * the other tabs on `channel`, so the app's tabs hold one of the browser's few connections to the server, not one each.
@@ -54,7 +55,7 @@ export const followEvents = (source: EventTarget, queries: QueryClient): (() => 
 export const sharedEvents = (
   locks: LockManager,
   channel: BroadcastChannel,
-  open: () => EventTarget & { close: () => void },
+  open: () => EventTarget & Pick<EventSource, 'close' | 'readyState' | 'CLOSED'>,
 ): { events: EventTarget; stop: () => void } => {
   const events = new EventTarget();
   const tell = (type: string): boolean => events.dispatchEvent(new Event(type));
@@ -68,14 +69,23 @@ export const sharedEvents = (
       { signal: stopped.signal },
       () =>
         new Promise<void>((resolve) => {
-          const source = open();
-          for (const type of TYPES)
-            source.addEventListener(type, () => {
-              tell(type);
-              // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel takes no target origin
-              channel.postMessage(type);
+          let source: ReturnType<typeof open>;
+          let reopen: ReturnType<typeof setTimeout> | undefined;
+          const connect = (): void => {
+            source = open();
+            for (const type of TYPES)
+              source.addEventListener(type, () => {
+                tell(type);
+                // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel takes no target origin
+                channel.postMessage(type);
+              });
+            source.addEventListener('error', () => {
+              if (source.readyState === source.CLOSED) reopen = setTimeout(connect, REOPEN_MS);
             });
+          };
+          connect();
           stopped.signal.addEventListener('abort', () => {
+            clearTimeout(reopen);
             source.close();
             resolve();
           });

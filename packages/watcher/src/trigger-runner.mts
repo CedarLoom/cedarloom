@@ -212,7 +212,7 @@ const IO: TriggerIo = {
 // fires on no event before it, unless its event is a state, which it fires on as it holds now. A run of an issue's event starts on
 // cedarloom/<trigger>-<n> from the default branch; one of a pull request's event continues its head branch, only for an open pull
 // request the watcher's login opened into base, and one of a merged or closed pull request starts as an issue's does (pastPullStart).
-// An issue or open pull request with cl:session or cl:needs-human, an issue whose text does not count
+// An issue or open pull request with cl:session or cl:needs-human, an issue that is gone or whose text does not count
 // (issue-trust.mts), an issue or open pull request an open flow run or a worker holds, and a start the flow refuses start nothing, and the cursor moves
 // past their event, though an event of the cursor's own second is judged again on the next read; another failed start leaves it to the
 // next poll. An event that started its run passes first, read again or replayed. A run.ended event starts its run after the run that
@@ -336,7 +336,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
       : triage ? { body: subjectless(name, spec, m), title: `trigger ${name}`, labels: [], branch: `cedarloom/${runId}` }
       : subject === 'pull-request' && PAST_PULLS.includes(spec.trigger) ? pastPullStart(io.pull(repo, n!), repo, n!, runs(), writes, poll)
       : subject === 'pull-request' ? pullStart(io.pull(repo, n!), repo, n!, base, poll)
-      : n !== null ? issueStart(io.issue(home, n), repo, home, n, spec.trigger === 'issue.closed' || parent?.outcome === 'merged', cfg, writes, poll)
+      : n !== null ? issueStart(() => io.issue(home, n), repo, home, n, spec.trigger === 'issue.closed' || parent?.outcome === 'merged', cfg, writes, poll)
       : parent !== null ? { body: `Flow trigger ${name} fired on ${spec.trigger}: flow run ${parent.runId} of ${parent.template ?? ''} ended ${parent.outcome ?? ''}\n`, title: `flow run ${parent.runId}`, labels: [], branch: `cedarloom/${name}-${parent.runId}` }
       : { body: subjectless(name, spec, m), title: `trigger ${name}`, labels: [], branch: `cedarloom/${runId}` };
     if ('hold' in found) { held = said(`held: ${found.hold}`); break; }
@@ -394,10 +394,15 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
 // starts nothing (skip, its event passed) or waits (hold, its event read again next poll).
 type Found = { body: string; title: string; labels: string[]; branch?: string; closed?: true } | { skip: string } | { hold: string };
 
-// Issue n of home, repo itself or an outside tracker whose issues build in repo, item as read again as the run starts; closed, whether a
-// closed one starts it. Its text counts by issue-trust.mts.
-function issueStart(item: Item, repo: string, home: string, n: number, closed: boolean, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'appBot' | 'jobs'>): Found {
+// Issue n of home, repo itself or an outside tracker whose issues build in repo, read again as the run starts; closed, whether a
+// closed one starts it. One that is gone starts nothing; any other failed read throws. Its text counts by issue-trust.mts.
+function issueStart(read: () => Item, repo: string, home: string, n: number, closed: boolean, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'appBot' | 'jobs'>): Found {
   const outside = home !== repo;
+  let item: Item;
+  try { item = read(); } catch (e) {
+    if (/HTTP 404|HTTP 410/.test(`${message(e)} ${String((e as { stderr?: unknown }).stderr ?? '')}`)) return { skip: `#${n} is gone` };
+    throw e;
+  }
   if (item.pullRequest || item.number !== n || !sameRepo(item.repo, home)) return { skip: `#${n} is no issue of ${home}` };
   if (item.state !== 'OPEN' && !closed) return { skip: `#${n} is closed` };
   if (held(home, n, null, poll, outside)) return { skip: 'an open flow run or a worker holds it' };

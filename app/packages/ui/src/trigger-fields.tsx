@@ -1,6 +1,9 @@
 import { addCandidate, KnownAgent } from '@cedarloom/core';
 import { Button, Collapse, Group, MultiSelect, Select, Stack, TagsInput, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
+import type { Api } from './api.ts';
+import { cloneQuery, configKey } from './config-clone.ts';
+import { dataOf, Failed, failureOf, useAnswer } from './load.tsx';
 import { language, text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import { CandidateList } from './role-candidates.tsx';
@@ -185,34 +188,48 @@ export const CountField = ({ draft, busy, patch, error }: FieldProps & { error: 
 );
 
 /** The candidates a trigger's runs' build steps run on, in order; none runs them on the build role's. */
-export const ModelsField = ({ draft, busy, patch }: FieldProps): ReactNode => (
-  <Stack gap={4}>
-    <Text size="sm" fw={500}>
-      {text('ui.triggers.field.models')}
-    </Text>
-    <Text size="xs" c="dimmed">
-      {text('ui.triggers.field.models-hint')}
-    </Text>
-    <CandidateList
-      idPrefix="trigger-models"
-      candidates={draft.models}
-      agents={KnownAgent.options}
-      knownModels={{}}
-      disabled={busy}
-      onChange={(models) => patch({ models })}
-    />
-    <Group>
-      <Button
-        size="xs"
-        variant="default"
+export const ModelsField = ({
+  client,
+  clone,
+  draft,
+  busy,
+  patch,
+}: FieldProps & { client: Api; clone: string | undefined }): ReactNode => {
+  const { answered } = useAnswer(configKey('agents', clone), () =>
+    client.GET('/api/agents', { params: { query: cloneQuery(clone) } }),
+  );
+  const failed = failureOf(answered);
+  const { agents, knownModels } = dataOf(answered) ?? { agents: KnownAgent.options, knownModels: {} };
+  return (
+    <Stack gap={4}>
+      <Text size="sm" fw={500}>
+        {text('ui.triggers.field.models')}
+      </Text>
+      <Text size="xs" c="dimmed">
+        {text('ui.triggers.field.models-hint')}
+      </Text>
+      {failed !== null && <Failed message={failed} focus={false} />}
+      <CandidateList
+        idPrefix="trigger-models"
+        candidates={draft.models}
+        agents={agents}
+        knownModels={knownModels}
         disabled={busy}
-        onClick={() => patch({ models: addCandidate(draft.models, KnownAgent.options, {}) })}
-      >
-        {text('ui.triggers.models.add')}
-      </Button>
-    </Group>
-  </Stack>
-);
+        onChange={(models) => patch({ models })}
+      />
+      <Group>
+        <Button
+          size="xs"
+          variant="default"
+          disabled={busy}
+          onClick={() => patch({ models: addCandidate(draft.models, agents, knownModels) })}
+        >
+          {text('ui.triggers.models.add')}
+        </Button>
+      </Group>
+    </Stack>
+  );
+};
 
 /** A precheck: the program and its arguments the watcher runs in the clone before a run starts; the user config alone sets it. */
 export const PrecheckField = ({ draft, busy, patch }: FieldProps): ReactNode => (

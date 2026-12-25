@@ -39,6 +39,7 @@ type Column =
   | 'outcome'
   | 'score'
   | 'to_merge'
+  | 'round'
   | 'rounds'
   | 'tokens'
   | 'cost'
@@ -69,16 +70,7 @@ type Column =
   | 'build'
   | 'follow_up'
   | 'conflict'
-  | 'variant'
   | 'version'
-  | 'solve_rate'
-  | 'interval'
-  | 'pass_at_k'
-  | 'configuration'
-  | 'pass_hat_k'
-  | 'per_solved'
-  | 'per_run'
-  | 'wall'
   | 'runs'
   | 'scope'
   | 'bot'
@@ -150,7 +142,13 @@ type Column =
   | 'judge'
   | 'shared_tasks'
   | 'agreement'
-  | 'active';
+  | 'active'
+  | 'bench'
+  | 'setup'
+  | 'setups'
+  | 'solved'
+  | 'try'
+  | 'tries';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon, then `below`, such as a link. */
 export const Empty = ({ children, below }: { children: ReactNode; below?: ReactNode }): ReactNode => (

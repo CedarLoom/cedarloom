@@ -1,11 +1,17 @@
 # cedarloom project
 
-## `cedarloom project <owner/repo> [--json]`
+## `cedarloom project <owner/repo> [--branch-rules] [--json]`
 
 Prints the settings of one watched repository, as the watcher reads them with the `cedarloom.json` of its default branch, each with the config layer it comes from (`default`, `user`, `owner`, `local` or `project`): `workMode`, `merge`, `priority`, `needsHuman`, `session`, `maxWorkers`, `maxOpenPullRequests`, `areas`, `flow.default` and `flow.select`.
 
-- `maxWorkers` and `maxOpenPullRequests` are the repository's own limits, those of its priority where nothing sets one.
+- `maxWorkers` and `maxOpenPullRequests` are the repository's own limits. Where nothing sets one, `maxWorkers` is `auto`, the host's worker cap decides, and `maxOpenPullRequests` is the host's.
 - `--json` prints `{"repo", "settings": {"<name>": {"value", "layer", "key"}}}`: `key` is the path in the user config that sets the value for this repository alone; a top-level `needsHuman` overrides every repository's, so where one is set its key is the top-level one.
+- `--branch-rules` adds the rules of the default branch, read from the host now: a row for each rule of [`branchRules`](../watcher/config.md#branchrules) with what the host has, what that setting turns off or adds, what the host named when it refused a merge, and what is in force of them. A row whose rule in force is not the host's says `(differs)`. It changes nothing at the host. The host's rules against deletion and force pushes have no row, as `branchRules` does not set them.
+  - A note in brackets says what a row leaves open: a rule the host does not have, or whose read is partial or not built yet ([providers](../providers/matrix.md)), linear history, which a pull request's merge commits break only where its commits land as they are, a host rule on branch names or paths, which holds for a push and is not checked on a pull request, or one left to the merge queue.
+  - `not readable` names the rule sources this login may not see; a rule not found then says `none found`, as it may be there.
+  - `changed since the last read` names the host's rules that differ from the read before, which [`doctor`](doctor.md) shares: it does not name them again.
+  - `--json` adds `"branchRules": {"branch", "page", "rules", "queue", "unread", "other", "changed"}`: `page` is the host's page of its rules, `queue` its merge queue, `other` its rule types CedarLoom does not know. Each of `rules` has `name`, `support` (`native`, `emulated` for read in part, `unbuilt` for not read yet, `host` for a host without such a rule), `host`, `off`, `added`, `learned`, `inForce`, `differs` and `notes`; `added` and `learned` are `null` where there is none, `differs` where the host's rule is not read or may be in a source of `unread`.
+  - Rules that cannot be read end it with exit 1 and the reason.
 - A repository that is not watched ends it with exit 1.
 
 ## `cedarloom project [--json]`

@@ -28,6 +28,7 @@ import {
   type RingSegment,
 } from './resources-measures.ts';
 import { Section } from './section.tsx';
+import { ShowAll } from './show-all.tsx';
 import { durationText, numberText, percentText, timeText } from './task-format.ts';
 import { TaskLink } from './task-link.tsx';
 import { type Tile, Tiles } from './tiles.tsx';
@@ -617,34 +618,51 @@ const Components = ({ resources }: { resources: Resources }): ReactNode => {
   );
 };
 
-const WorkerJobs = ({ workers }: { workers: Workers }): ReactNode => {
+// How many jobs show before Show all.
+const FIRST = 10;
+
+/** The running jobs, the largest first, over their total. */
+export const WorkerJobs = ({ workers }: { workers: Workers }): ReactNode => {
   const now = useNow();
   const sorted = workers.children.toSorted((a, b) => b.rssBytes - a.rssBytes || b.cpuPercent - a.cpuPercent);
   return (
-    <div className="resources-table">
-      <Listing
-        columns={['task', 'agent', 'running', 'memory', 'cpu']}
-        numbers={['running', 'memory', 'cpu']}
-        empty={text('ui.resources.idle')}
-        rows={
-          sorted.length === 0
-            ? []
-            : [
-                ...sorted.map(
-                  ({ job, repo, number, agent, model, started, rssBytes, cpuPercent }): [string, ...ReactNode[]] => [
-                    job,
-                    <TaskLink repo={repo} issue={number} pr={null} />,
-                    [agent, model].filter((part) => part !== null).join(' · '),
-                    durationText(Math.max(0, now - Date.parse(started))),
-                    gib(rssBytes),
-                    cpu(cpuPercent),
-                  ],
-                ),
-                ['total', text('ui.resources.total'), '', '', gib(workers.rssBytes), cpu(workers.cpuPercent)],
-              ]
-        }
-      />
-    </div>
+    <ShowAll items={sorted} count={FIRST}>
+      {(first) => (
+        <div className="resources-table">
+          <Listing
+            columns={['task', 'agent', 'running', 'memory', 'cpu']}
+            numbers={['running', 'memory', 'cpu']}
+            empty={text('ui.resources.idle')}
+            rows={
+              sorted.length === 0
+                ? []
+                : [
+                    ...first.map(
+                      ({
+                        job,
+                        repo,
+                        number,
+                        agent,
+                        model,
+                        started,
+                        rssBytes,
+                        cpuPercent,
+                      }): [string, ...ReactNode[]] => [
+                        job,
+                        <TaskLink repo={repo} issue={number} pr={null} />,
+                        [agent, model].filter((part) => part !== null).join(' · '),
+                        durationText(Math.max(0, now - Date.parse(started))),
+                        gib(rssBytes),
+                        cpu(cpuPercent),
+                      ],
+                    ),
+                    ['total', text('ui.resources.total'), '', '', gib(workers.rssBytes), cpu(workers.cpuPercent)],
+                  ]
+            }
+          />
+        </div>
+      )}
+    </ShowAll>
   );
 };
 

@@ -79,7 +79,9 @@ export function terminalStatus({ alive, state, result, error, writing }: { alive
   return { status: 'stopped', result: null };
 }
 
-const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.started;
+const alive = (job: Job) => job.pid !== undefined && startTime(job.pid, { excludeExited: true }) === job.started;
+// Whether a sandboxed job's runner exited, reaped or not, and no other process has its pid.
+const runnerGone = (job: Job) => job.sandbox !== undefined && startTime(job.pid as number, { excludeExited: true }) === null;
 
 function start(argv: string[]) {
   let dirs: string[] = [];
@@ -356,14 +358,14 @@ function send(job: Job, name: NodeJS.Signals, under = job.sandbox ? groupsUnder(
 function end(job: Job) {
   const under = job.sandbox ? groupsUnder(job.pid as number) : [];
   // The runner's group outlives a runner whose pid no process has taken since: Linux reuses no pid a group still holds.
-  const left = () => alive(job) || (job.sandbox !== undefined && !existsSync(`/proc/${job.pid}`) && groupAlive(job.pid as number)) || under.some(groupAlive);
+  const left = () => alive(job) || (runnerGone(job) && groupAlive(job.pid as number)) || under.some(groupAlive);
   send(job, 'SIGCONT', under);
   send(job, 'SIGTERM', under);
   const wait = new Int32Array(new SharedArrayBuffer(4));
   for (let i = 0; i < 20 && left(); i++) Atomics.wait(wait, 0, 0, 500);
   // The runner's group by its pid only while that pid is still the runner's, or no process's.
   if (left()) {
-    if (alive(job) || (job.sandbox !== undefined && !existsSync(`/proc/${job.pid}`))) send(job, 'SIGKILL', under);
+    if (alive(job) || runnerGone(job)) send(job, 'SIGKILL', under);
     else signalGroups(under, 'SIGKILL');
   }
   if (job.sandbox) removeAppToken(join(jobsDir(), job.job));

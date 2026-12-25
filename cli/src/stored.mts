@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { answerKey, type HostAnswer } from '@cedarloom/contracts/tracker';
-import { type Capability, changedAt } from './host.mts';
+import { type Capability, changedAt, type Operation } from './host.mts';
 import { hostEach, stateFolder } from './plugin.mts';
 import { LOCAL_TTL, PULLS_TTL } from './polled-pulls.mts';
 import { HOUR, isObject } from './values.mts';
@@ -46,7 +46,7 @@ export function storedAnswer(capability: Capability | 'page', operation: string,
   return { value: found['value'] };
 }
 // hostEach, with each call the watcher answered taken from there; undefined for one it did not where only local files are read.
-export async function storedEach<T>(capability: Capability, operation: string, list: { repo: string | null; args: unknown[] }[]): Promise<(T | Error | undefined)[]> {
+export async function storedEach<T>(capability: Capability, operation: Operation, list: { repo: string | null; args: unknown[] }[]): Promise<(T | Error | undefined)[]> {
   const answers = list.map(({ repo, args }) => storedAnswer(capability, operation, repo, args));
   const missing = list.filter((_, i) => !answers[i]);
   const asked = missing.length && from !== 'local' ? await hostEach<T>(capability, operation, missing) : [];

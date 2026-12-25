@@ -39,58 +39,6 @@ export const proposals = [
   },
 ];
 
-// The bench: four tasks, four configurations, three runs each; a capped run, a timeout and a crash among them.
-const CONFIGURATIONS = [
-  { agent: 'claude', model: 'claude-opus-5-5', effort: 'high', variant: 'full', version: 'v0.32.0', scale: 1.25 },
-  { agent: 'claude', model: 'claude-opus-5-5', effort: 'high', variant: 'no-review', version: 'v0.32.0', scale: 0.8 },
-  { agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', variant: 'full', version: 'v0.32.0', scale: 0.55 },
-  { agent: 'codex', model: 'gpt-6', effort: 'high', variant: 'full', version: 'v0.32.0', scale: 1.05 },
-];
-// Per task, its runs in the order of CONFIGURATIONS: solved (s), not solved (x), capped (c), timed out (t), crashed (e).
-const BENCH: [string, string][] = [
-  [`${FIELD}#41`, 'sss sss ssx sxs'],
-  [`${TIDE}#95`, 'ssx sxc xsx sts'],
-  [`${APP}#79`, 'sss sss sss sss'],
-  [`${CLI}#131`, 'sxs xxs xex ssx'],
-];
-const benchRun =
-  (
-    task: string,
-    taskIndex: number,
-    { scale: configScale, ...configuration }: (typeof CONFIGURATIONS)[number],
-    hour: number,
-  ) =>
-  (outcome: string, run: number) => {
-    const scale = (1 + taskIndex * 0.45) * configScale * (1 + run * 0.06);
-    const input = Math.round(18_000 * scale);
-    return {
-      at: iso(Date.UTC(2026, 11, 9, hour, taskIndex * 12 + run * 4)),
-      repo: task.split('#')[0] ?? null,
-      suite: 'default',
-      task,
-      configuration,
-      run: run + 1,
-      solved: outcome === 's',
-      capped: outcome === 'c',
-      timedOut: outcome === 't',
-      error: outcome === 'e' ? 'codex exited with code 1' : null,
-      tokens: {
-        input_tokens: input,
-        output_tokens: Math.round(input * 2.6),
-        cache_creation_input_tokens: Math.round(input * 9),
-        cache_read_input_tokens: Math.round(input * 44),
-      },
-      wallMs: Math.round(14 * scale * 60_000),
-    };
-  };
-export const benchRuns = BENCH.flatMap(([task, outcomes], taskIndex) => {
-  const runs = outcomes.split(' ');
-  // Each configuration ran its tasks in the hour after the one before it.
-  return CONFIGURATIONS.flatMap((configuration, index) =>
-    (runs[index] ?? '').split('').map(benchRun(task, taskIndex, configuration, 7 + index)),
-  );
-});
-
 const pull = (repo: string, number: number) => `https://github.com/${repo}/pull/${number}`;
 
 export const overview = {
@@ -321,7 +269,7 @@ export const todo = {
   reads: [],
   steps: [
     {
-      kind: 'needs-owner',
+      kind: 'needs-human',
       target: `${APP}#89`,
       reason: 'question: keep the old week start on Sunday for US locales?',
       page: pull(APP, 89),

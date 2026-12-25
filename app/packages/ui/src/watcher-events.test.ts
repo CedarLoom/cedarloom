@@ -9,7 +9,6 @@ const KEYS: Record<string, (string | null)[]> = {
   journal: ['journal'],
   'task-runs': taskRunsKey({ repo: 'acme/site', issue: null, pr: 71, start: '2026-12-09T09:00:00.000Z', end: null }),
   overview: ['overview'],
-  'needs-owner': ['needs-owner'],
   config: ['config'],
 };
 const READS = Object.keys(KEYS);
@@ -19,7 +18,7 @@ describe('following the watcher events', () => {
     ['open', ['proposals', 'journal', 'task-runs']],
     ['proposals.changed', ['proposals']],
     ['run.changed', ['journal', 'task-runs']],
-    ['store.changed', ['overview', 'needs-owner']],
+    ['store.changed', ['overview']],
   ])('%s reads %j again, also where the first read is still in flight', async (type, changed) => {
     const queries = new QueryClient();
     const held = Promise.withResolvers<void>();
@@ -70,11 +69,13 @@ describe('following the kept answers of the server', () => {
   });
 });
 
+const sourceOf = () => Object.assign(new EventTarget(), { close: () => undefined, readyState: 1, CLOSED: 2 as const });
+
 describe('the watcher events shared by the tabs', () => {
   it('inbox proposals shared stream: one tab opens the stream, every tab hears it, and another tab opens it when that tab goes', async () => {
     const opened: EventTarget[] = [];
-    const open = (): EventTarget & { close: () => void } => {
-      const source = Object.assign(new EventTarget(), { close: () => undefined });
+    const open = () => {
+      const source = sourceOf();
       opened.push(source);
       return source;
     };
@@ -88,5 +89,31 @@ describe('the watcher events shared by the tabs', () => {
     tabs[0]?.stop();
     await vi.waitFor(() => expect(opened).toHaveLength(2));
     tabs[1]?.stop();
+  });
+
+  it('opens a stream that closed for good again, and leaves one that is reconnecting', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const opened: ReturnType<typeof sourceOf>[] = [];
+      const open = () => {
+        const source = sourceOf();
+        opened.push(source);
+        return source;
+      };
+      const fail = (readyState: number) => {
+        const source = opened.at(-1);
+        if (source) Object.assign(source, { readyState }).dispatchEvent(new Event('error'));
+        vi.advanceTimersByTime(60_000);
+      };
+      const { stop } = sharedEvents(navigator.locks, new BroadcastChannel('cedarloom-events'), open);
+      await vi.waitFor(() => expect(opened).toHaveLength(1));
+      fail(0);
+      expect(opened).toHaveLength(1);
+      fail(2);
+      expect(opened).toHaveLength(2);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -1,4 +1,3 @@
-export { benchRuns, stateOf as benchRunState } from './bench-runs.ts';
 export {
   agentSetup,
   attentionThresholds,
@@ -6,17 +5,24 @@ export {
   type ConfigRead,
   featureStates,
   featureSwitch,
+  type KeptSchema,
   settingSet,
   settingOverrides,
   settingsRead,
 } from './settings.ts';
 export {
   benchAdd,
+  benchAgain,
   benchCandidate,
   benchPlan,
   benchPromote,
   benchPromoteApply,
+  benchRescore,
+  benchRunList,
+  benchShow,
+  benchShowTry,
   benchStart,
+  benchStop,
   benchSuites,
 } from './bench.ts';
 export {
@@ -57,7 +63,6 @@ export {
   pullList,
   pullView,
   watcherRuns,
-  watcherState,
   WatchedClones,
 } from './watcher-control.ts';
 export { costGroups, flow, mergeCosts, report } from './reports.ts';
@@ -104,7 +109,6 @@ export {
   spawnIn,
   type Start,
   startIn,
-  alive,
 } from './command-runner.ts';
 export { historyEntries, historyRevert } from './history.ts';
 export { extensionRuns } from './extension-run.ts';
