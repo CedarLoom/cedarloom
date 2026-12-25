@@ -10,7 +10,7 @@ import { testFolder } from '../../../packages/shared/test/temp.mts';
 const script = fileURLToPath(new URL('../skills/workflow/scripts/gate.mts', import.meta.url));
 // Without NODE_TEST_CONTEXT, so a gate's own node --test runs on its own rather than reporting into this run.
 const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-const gate = (repo: string, args: string[], risk = 'routine') => spawnSync(process.execPath, [script, '--risk', risk, ...args], { cwd: repo, encoding: 'utf8', env });
+const gate = (repo: string, args: string[], risk = 'medium') => spawnSync(process.execPath, [script, '--risk', risk, ...args], { cwd: repo, encoding: 'utf8', env });
 
 test('gate exit code: a gate that fails behind its output exits with its code and prints only its failing lines and the log', () => {
   const repo = testFolder('gate-repo-');
@@ -49,7 +49,7 @@ test('gate.before steps: each project flow.points.gate.before step runs before t
   assert.match(stdout, /\bb\.mts\b/);
 });
 
-test('gate risk floor: a change under a sensitive path makes the floor critical, so --risk routine exits 1 naming it before any command runs', () => {
+test('gate risk floor: a change under a sensitive path makes the floor critical, so --risk medium exits 1 naming it before any command runs', () => {
   const repo = testFolder('gate-repo-');
   const git = initRepo(repo);
   writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ sensitivePaths: ['deploy'], flow: { points: { gate: { before: [{ run: ['node', '-e', "require('fs').writeFileSync('ran', '')"], files: ['*'] }] } } } }));
@@ -65,7 +65,7 @@ test('gate risk floor: a change under a sensitive path makes the floor critical,
   rmSync(join(repo, 'ran'));
   // A deleted file under it does.
   rmSync(join(repo, 'deploy', 'prod.yml'));
-  for (const risk of ['routine', 'elevated']) {
+  for (const risk of ['low', 'medium', 'high']) {
     const { status, stdout } = gate(repo, ['--changed', 'main', '--', 'node', '-e', ''], risk);
     assert.equal(status, 1, stdout);
     assert.match(stdout, new RegExp(`risk ${risk} is below the floor critical: the branch changes sensitivePaths deploy/prod\\.yml`));
@@ -137,7 +137,7 @@ test('gate cut off: a gate past gate.minutes reports timed out with its step', (
   writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ gate: { minutes: 7 } }));
   // Shortens the limit's timer alone, so the run reaches it at once.
   const short = 'const real = setTimeout; globalThis.setTimeout = (fn, ms, ...rest) => real(fn, ms === 420_000 ? 500 : ms, ...rest);';
-  const { status, stdout } = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(short)}`, script, '--risk', 'routine', '--', 'node', '-e', 'setTimeout(() => {}, 10_000)'], { cwd: repo, encoding: 'utf8', env });
+  const { status, stdout } = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(short)}`, script, '--risk', 'medium', '--', 'node', '-e', 'setTimeout(() => {}, 10_000)'], { cwd: repo, encoding: 'utf8', env });
   assert.equal(status, 1, stdout);
   assert.match(stdout, /^gate: gate command timed out after 7 minutes \(gate\.minutes\)$/m);
 });
@@ -183,7 +183,7 @@ test('red tests none changed: a branch without an added or changed test file run
 
 test('gate stop own run: --stop ends the gate of its own checkout and no other', async () => {
   const start = (repo: string) => {
-    const child = spawn(process.execPath, [script, '--risk', 'routine', '--', 'node', '-e', "const fs = require('fs'); const t = setInterval(() => { if (fs.existsSync('go')) { fs.writeFileSync('finished', 'x'); clearInterval(t); } }, 50)"], { cwd: repo, env, stdio: 'ignore' });
+    const child = spawn(process.execPath, [script, '--risk', 'medium', '--', 'node', '-e', "const fs = require('fs'); const t = setInterval(() => { if (fs.existsSync('go')) { fs.writeFileSync('finished', 'x'); clearInterval(t); } }, 50)"], { cwd: repo, env, stdio: 'ignore' });
     return new Promise((resolve) => child.on('close', (code) => resolve(code)));
   };
   const waitFor = async (file: string) => { for (let i = 0; i < 200 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 50)); assert.ok(existsSync(file), file); };
@@ -210,7 +210,7 @@ test('gate stop own run: --stop in a checkout with no running gate changes nothi
 test('gate stop own run: a SIGTERM to gate.mts ends its gate command and removes the record', async () => {
   const repo = testFolder('gate-repo-');
   initRepo(repo);
-  const child = spawn(process.execPath, [script, '--risk', 'routine', '--', 'node', '-e', "require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)"], { cwd: repo, env, stdio: ['ignore', 'pipe', 'ignore'] });
+  const child = spawn(process.execPath, [script, '--risk', 'medium', '--', 'node', '-e', "require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)"], { cwd: repo, env, stdio: ['ignore', 'pipe', 'ignore'] });
   let stdout = '';
   child.stdout.on('data', (data) => { stdout += data; });
   const closed = new Promise((resolve) => child.on('close', resolve));

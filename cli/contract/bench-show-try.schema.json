@@ -260,8 +260,9 @@
             {
               "type": "string",
               "enum": [
-                "routine",
-                "elevated",
+                "low",
+                "medium",
+                "high",
                 "critical"
               ]
             },

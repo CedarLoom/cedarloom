@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { ownerRows, projectRows, type SettingRow } from './setting-rows.ts';
 
 const count: SchemaNode = { type: 'integer' };
-const risk: SchemaNode = { enum: ['critical', 'elevated'] };
+const risk: SchemaNode = { enum: ['critical', 'high'] };
 const whole: SchemaNode = { type: 'object' };
 const entry: SchemaNode = {
   properties: {
@@ -123,7 +123,11 @@ it('actions show what each layer sets, whole for this machine and by action in t
   const set = { ...read, values: { ...read.values, user: { watch } } };
   const local = projectRows(set, project, 'local').filter(({ id }) => id.startsWith('actions'));
   expect(local.map(({ id, value, origin }) => [id, value, origin])).toEqual([
-    ['actions', { merge: { routine: 'notify', elevated: 'notify', critical: 'ask' }, release: 'ask' }, 'local'],
+    [
+      'actions',
+      { merge: { low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' }, release: 'ask' },
+      'local',
+    ],
   ]);
   const inRepository = projectRows(set, project, 'project').filter(({ id }) => id.startsWith('actions'));
   expect(inRepository.map(({ id }) => id)).toEqual(['actions.merge', 'actions.release']);

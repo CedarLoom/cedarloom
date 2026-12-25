@@ -40,7 +40,7 @@ test("cli: project --branch-rules names each rule in which CedarLoom's own diffe
   fakeHost<HostData>(home, hostAnswer, {});
   fakeHostRules(home, {
     // The host has no signedCommits, has the linearHistory turned off here, asks for one approval less, and requires the same check.
-    'o/r': { branch: 'main', pages: { rules: 'https://github.com/o/r/settings/rules' }, changed: null, rules: { ...noRules(), queue: { kind: 'queue', method: 'squash', groupSize: 5, timeoutMinutes: 60 }, upToDate: true, pathLimits: { ...noRules().pathLimits, paths: ['secret/**'] }, linearHistory: true, approvals: 1, requiredChecks: ['test'], codeOwners: true, other: ['workflows'] }, learned: { resolvedThreads: true } },
+    'o/r': { branch: 'main', pages: { rules: 'https://github.com/o/r/settings/rules' }, changed: null, rules: { ...noRules(), queue: { kind: 'queue', method: 'squash', groupSize: 5, timeoutMinutes: 60 }, upToDate: true, pathLimits: { ...noRules().pathLimits, paths: ['secret/**'] }, linearHistory: true, approvals: 1, requiredChecks: ['test'], codeOwners: true, bypassable: ['codeOwners'], other: ['workflows'] }, learned: { resolvedThreads: true } },
     'o/part': { branch: 'main', changed: null, rules: { ...noRules(), approvals: 1, unread: ['classic branch protection'] }, learned: {} },
     'o/free': { why: 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' },
   });
@@ -57,13 +57,13 @@ test("cli: project --branch-rules names each rule in which CedarLoom's own diffe
     { name: 'resolvedThreads', support: 'native', host: false, off: false, added: null, learned: true, inForce: true, differs: true, notes: [] },
   ]);
   // Of the rules in force, those the watcher does not judge on a pull request, or reads in part, say so.
-  assert.deepEqual(rules.filter((r: { notes: string[] }) => r.notes.length).map((r: { name: string }) => r.name), ['mergeMethods', 'upToDate', 'pathLimits']);
+  assert.deepEqual(rules.filter((r: { notes: string[] }) => r.notes.length).map((r: { name: string }) => r.name), ['mergeMethods', 'upToDate', 'codeOwners', 'pathLimits']);
   // With a source unread, a rule not found may be there; one found is compared.
   const part = JSON.parse(project('o/part', '--branch-rules', '--json').stdout).branchRules.rules;
   assert.deepEqual(part.filter((r: { name: string }) => ['signedCommits', 'approvals'].includes(r.name)).map((r: { differs: boolean | null }) => r.differs), [null, true]);
   const text = project('o/r', '--branch-rules').stdout;
   assert.match(text, /^approvals +host 1; added 2; in force 2 \(differs\)$/m);
-  assert.match(text, /^codeOwners +host on; in force on$/m);
+  assert.match(text, /^codeOwners +host on; in force on \[this login can always bypass the host's rule, in whole or in part\]$/m);
   // A plan without branch rules, and no repository.
   const free = project('o/free', '--branch-rules');
   assert.deepEqual([free.status, project('--branch-rules').status], [1, 2]);

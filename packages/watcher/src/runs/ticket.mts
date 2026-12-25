@@ -27,7 +27,7 @@ function raiseRisk(home: string, n: number, has: readonly string[], risk: Risk) 
   const prefix = labelsOf(home).risk, now = labelRisk(has, [prefix]);
   if (now !== null && higher(now, risk) === now) return;
   addLabel(home, n, 'issue', `${prefix}:${risk}`);
-  if (now !== null) dropLabel(home, n, 'issue', `${prefix}:${now}`);
+  for (const l of has) if (now !== null && labelRisk([l], [prefix]) === now) dropLabel(home, n, 'issue', l);
 }
 
 // Runs the write-ticket step once more, each write only where the ticket lacks it, so a stopped one goes on: ok, rejected where the

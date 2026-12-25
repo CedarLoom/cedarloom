@@ -120,7 +120,7 @@ test('watcher held ready issue: cl:needs-human limit holds a build while maxNeed
   writeFileSync(prLabels, '[{"name":"cl:needs-human"}]');
   // #1 is a flow run's pull request, so it counts. A home that does not exist: the host check cannot read this machine's load and
   // allows 2 workers, so there is room.
-  appendEvent('flow-1', { event: 'run.started', repo: 'o/a', template: 'builtin/implement', risk: 'routine', issue: 1, pr: null, branch: 'feat/1-x', taskKeys: ['o/a#1'] });
+  appendEvent('flow-1', { event: 'run.started', repo: 'o/a', template: 'builtin/implement', risk: 'medium', issue: 1, pr: null, branch: 'feat/1-x', taskKeys: ['o/a#1'] });
   appendEvent('flow-1', { event: 'pr.pushed', pr: 1, headSha: HEAD });
   writeFileSync(join(dir, 'jobs.json'), '[]');
   process.env['HOME'] = join(root, 'no-home');

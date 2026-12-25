@@ -36,13 +36,13 @@ console.log(JSON.stringify(sub === 'status' ? { job, status: existsSync(${JSON.s
 test('the retry of a run whose worker ended without a result goes on from the commits of that run, and opens their pull request where it adds none', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
-  const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** routine\n\n**Size:** S\n';
-  const s = start('builtin/implement', { body, labels: ['cl:risk:routine'] }), origin = join(root, `origin-${n}`);
+  const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Risk:** medium\n\n**Size:** S\n';
+  const s = start('builtin/implement', { body, labels: ['cl:risk:medium'] }), origin = join(root, `origin-${n}`);
   mkdirSync(join(s.clone, '.github'), { recursive: true });
   writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
   try {
     writeFileSync(config, JSON.stringify({ ...JSON.parse(before), watch: { repos: { 'o/r': { ...JSON.parse(before).watch.repos['o/r'], needsHuman: 'elevated' } } } }));
-    gh({ issue: { labels: [{ name: 'cl:risk:routine' }] }, needsHuman: 'elevated', origin, branch: s.branch, checks: [], answers: [['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]] });
+    gh({ issue: { labels: [{ name: 'cl:risk:medium' }] }, needsHuman: 'elevated', origin, branch: s.branch, checks: [], answers: [['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]] });
     const first = startFlowRun(s), tree = flowWorktree(first);
     await advanceFlowRun(first);
     poll();

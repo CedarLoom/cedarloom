@@ -87,7 +87,7 @@ export function flowEnded(state: RunState, again = false) {
     const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
     // A chain's run gets no retry, which would start the default flow.
     const failure = state.outcome === 'failed' && state.pr === null && label === ready && state.batch === null && state.chainOf === null && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
-    const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'routine') : 'always';
+    const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'medium') : 'always';
     let retried = false;
     // What the watcher pushes for no run, as a change of the checks, stays on the kept branch alone.
     const push = () => { try { pushForRetry(state); } catch (e) { log(`${home}#${issue}: flow run ${state.runId}: its commits not pushed, so its retry starts without them: ${message(e)}`, 'warn'); } };
