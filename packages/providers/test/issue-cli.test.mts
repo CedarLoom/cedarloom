@@ -152,7 +152,7 @@ test('issue cli: with the guard off in the user config, beside a lock the checks
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), '{"features":{"guard":false}}');
   const env = { ...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home };
   const issue = { state: 'OPEN', stateReason: null, title: 'T', body: 'Body', labels: [], milestone: null, createdAt: '', updatedAt: '' };
-  const edit = (more) => runIssue(['edit', 'o/r#5', '--body', '/merge'], { provider: () => ({ name: 'gitlab', session: 'cl:session', issues: { view: () => issue, edit: () => {} } }), env, cwd: home, print: () => {}, ...more });
+  const edit = (more, ...args) => runIssue(['edit', 'o/r#5', ...(args.length ? args : ['--body', '/merge'])], { provider: () => ({ name: 'gitlab', session: 'cl:session', issues: { view: () => issue, edit: () => {} } }), env, cwd: home, print: () => {}, ...more });
   try {
     assert.equal(edit({}), 0);
     for (const settings of [null, '{}', '{"features":{"guard":true}}', '{"features":{"guard":false},"other":1}']) {
@@ -161,6 +161,10 @@ test('issue cli: with the guard off in the user config, beside a lock the checks
     }
     writeFileSync(lock, '{"features":{"guard":false}}');
     assert.equal(edit({ lock }), 0);
+    // With the user config refused no name of a label is known, so the ready label's check refuses each while another rule is off.
+    writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), '{"nokey":1}');
+    writeFileSync(lock, '{"guard":{"rules":{"cedarloom-owner-label":{"enabled":false}}}}');
+    assert.throws(() => edit({ lock }, '--add-label', 'cl:ready-for-agent'), /\[cedarloom-ready\]/);
   } finally {
     holding(() => true);
     rmSync(home, { recursive: true, force: true });

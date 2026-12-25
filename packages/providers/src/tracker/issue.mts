@@ -166,14 +166,18 @@ function readInputFile(path: string): string {
   }
 }
 
+const NOT_READY = 'refused by guard: the ready label needs actions.ready to pass it for this issue in the user config [cedarloom-ready]';
 // The ready label passes where actions.ready answers other than ask for the issue at its class (a new issue, number null, counts as
 // critical): the passes to record, which the caller records once its other checks pass, as the call runs.
 function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string) {
   const { owners } = policy;
-  if (!policy.guard || !held('cedarloom-ready') || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
+  if (!policy.guard || !held('cedarloom-ready') || !labels.length) return [];
+  // Without the owner's names any label may be the ready one.
+  if (owners === null) throw new Refused(NOT_READY);
+  if (!labels.some((l) => owners.ready.includes(fold(l)))) return [];
   const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
   const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'none' })));
-  if (refused) throw new Refused('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config [cedarloom-ready]');
+  if (refused) throw new Refused(NOT_READY);
   return passes;
 }
 
