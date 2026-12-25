@@ -4,6 +4,7 @@ packages:
   - cli
   - extensions/*
   - packages/*
+  - plugins/cedarloom-skills
 
 # One version per dependency across the workspace; packages refer to it as "catalog:".
 catalog:
@@ -27,6 +28,8 @@ catalog:
   "@types/react": 19.3.4
   "@types/react-dom": 19.3.0
   "@xyflow/react": 13.1.0
+  # how the skills start another CLI
+  cross-spawn: 8.0.0
   diff: 9.0.0
   fastify: 5.12.10
   fastify-type-provider-zod: 7.0.0

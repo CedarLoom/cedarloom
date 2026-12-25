@@ -484,7 +484,7 @@ test('watcher merge: at needsHuman never a sensitivePaths file merges with a com
   const taken = gate([10], { files, config: { sensitivePaths: ['a.txt'], needsHuman: 'never' } });
   assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; needsHuman never took the merge past sensitive paths a.txt')), taken.lines.join('\n'));
   const said = taken.gh.indexOf('pr comment 10 -R o/a --body-file -');
-  assert.ok(said > taken.gh.findIndex((c) => c.startsWith('pr merge 10 ')) && taken.gh[said + 1]!.startsWith('input: CedarLoom took (needsHuman never): the merge instead of asking: sensitive paths a.txt.'), taken.gh.join('\n'));
+  assert.ok(said > taken.gh.findIndex((c) => c.startsWith('pr merge 10 ')) && taken.gh[said + 1]!.startsWith('input: CedarLoom decided without asking: the merge: sensitive paths a.txt.'), taken.gh.join('\n'));
   const { at, ...recorded } = JSON.parse(readFileSync(join(dir, 'choices.jsonl'), 'utf8').trim().split('\n').at(-1)!);
   assert.ok(Date.parse(at) > 0, at);
   assert.deepEqual(recorded, { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'never', asks: 'critical', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' });

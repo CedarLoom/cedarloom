@@ -161,6 +161,84 @@ function cpuOver(m: Machine, pctLine: number, perCore: number): string[] {
   const limit = perCore * m.cores;
   return m.load >= limit ? [`load ${m.load.toFixed(1)} at or above ${perCore === 1 ? `${m.cores} cores` : `${limit.toFixed(1)} (${perCore}x ${m.cores} cores)`}`] : [];
 }
+// The memory reasons at a pair of limits: the compressor at or above compressorPct of the memory, free memory at or below minFreeMiB.
+function memoryOver(m: Machine, compressorPct: number, minFreeMiB: number): string[] {
+  const limit = (compressorPct / 100) * m.total;
+  return [
+    ...(m.compressor !== null && m.compressor >= limit ? [`compressor ${gib(m.compressor)} at or above ${gib(limit)} (${compressorPct}% of ${gib(m.total)})`] : []),
+    ...(m.free <= minFreeMiB * MiB ? [`free memory ${gib(m.free)} at or below ${minFreeMiB} MiB`] : []),
+  ];
+}
+// Critical memory pressure, which holds every start and pauses the follow-ups.
+const pressed = (m: Machine): string[] => (m.pressure !== null && m.pressure >= 4 ? [`memory pressure ${PRESSURE[m.pressure]}`] : []);
+
+// Swap growth over what the time since the last reading allows; no earlier reading, shrinking swap or a counter that restarted counts as no growth.
+function swapOver(m: Machine, last: number | null, lastAt: number | null, now: number): { swap: string; over: string[] } {
+  if (last === null || lastAt === null) return { swap: 'no earlier swap reading', over: [] };
+  const minutes = Math.max(0, (now - lastAt) / 60_000);
+  const grown = Math.max(0, m.swapped - last);
+  const allowed = Math.min(SWAP_RATE * Math.max(1, minutes), SWAP_BURST + SWAP_DRIFT * minutes);
+  const swap = `swap grew ${gib(grown)} in ${minutes.toFixed(1)} min`;
+  return { swap, over: grown > allowed ? [`${swap}, over ${gib(allowed)}`] : [] };
+}
+// Swap growth counts from the newest reading at least a minute old, else the oldest, so prechecks seconds apart still see a minute's growth.
+const swapBase = (swap: MemorySamples['swap'], at: number): MemorySamples['swap'][number] | null =>
+  swap.toReversed().find((r) => at - r.at >= 60_000) ?? swap[0] ?? null;
+// The workers the memory above the reserve takes beside the pending starts.
+const memoryRoom = (m: Machine, config: HostConfig, memory: { estimate: number; pending: number }): number =>
+  Math.max(0, Math.floor((m.available - (config.reservePct / 100) * m.total) / memory.estimate) - memory.pending);
+// Whether a busy processor still allows one worker: none at work and none starting, and no hard line passed.
+const mayRunAlone = (m: Machine, config: HostConfig, active: number, pending: number): boolean =>
+  active === 0 && pending === 0 && !cpuOver(m, config.hardCpuPct, config.hardLoadPerCore).length;
+
+// The free disk a start leaves, as cleanup.diskFloorGB's default.
+export const DISK_FLOOR = 20 * 2 ** 30;
+// How near a resource is to holding new starts: its use and the use from which it holds them, in percent of the whole, and whether it
+// holds them now (hold) or also pauses running follow-ups (hard), as admit and followUpThrottle decide it. by names what holds it, or
+// what is nearest to it: its use, a memory condition, or alone, a busy processor that still takes one worker.
+export type Gate = { id: 'cpu' | 'memory' | 'disk'; percent: number; limit: number; state: 'ok' | 'hold' | 'hard'; by: 'use' | 'compressor' | 'free' | 'pressure' | 'swap' | 'room' | 'alone' };
+// What a start check weighs beside the readings: the workers at work, whether a follow-up is paused, the memory a new worker takes, the
+// starts not yet measured, and the last swap reading.
+export type Starts = { active: number; paused: boolean; estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null };
+// The gates of this machine, the nearest to its limit first; without CPU use, the load on its cores stands in. starts null: the
+// readings alone. Pure.
+export function gatesOf(m: Machine, diskTotal: number, config: HostConfig, starts: Starts | null = null, now = Date.now()): Gate[] {
+  type Ranked = Gate & { near: number };
+  const gate = (id: Gate['id'], percent: number, limit: number, state: Gate['state'], by: Gate['by'] = 'use', near = percent / limit): Ranked => ({ id, percent, limit, state, by, near });
+  // A paused follow-up resumes only once no hold line is passed, so until then the resource past one stays red.
+  const stateOf = (hard: boolean, hold: boolean, keepsPaused: boolean): Gate['state'] => (hard || (keepsPaused && starts?.paused) ? 'hard' : hold ? 'hold' : 'ok');
+
+  const cpuPercent = m.cpu === null ? (m.load / m.cores) * 100 : m.cpu * 100;
+  const cpuLimit = m.cpu === null ? config.holdLoadPerCore * 100 : config.holdCpuPct;
+  const busy = cpuOver(m, config.holdCpuPct, config.holdLoadPerCore).length > 0;
+  const alone = busy && starts !== null && !starts.paused && mayRunAlone(m, config, starts.active, starts.pending);
+  const cpu = gate('cpu', cpuPercent, cpuLimit, stateOf(cpuOver(m, config.hardCpuPct, config.hardLoadPerCore).length > 0, busy && !alone, busy), alone ? 'alone' : 'use');
+
+  const used = (1 - m.available / m.total) * 100, usedLimit = 100 - config.reservePct;
+  const compressed = m.compressor === null ? 0 : m.compressor / ((config.compressorPct / 100) * m.total);
+  const holds: [Gate['by'], boolean][] = [
+    ['pressure', pressed(m).length > 0],
+    ['compressor', compressed >= 1],
+    ['free', m.free <= config.minFreeMiB * MiB],
+    ['swap', starts !== null && swapOver(m, starts.lastSwapped, starts.lastSwappedAt, now).over.length > 0],
+    ['use', used >= usedLimit],
+    ['room', starts !== null && memoryRoom(m, config, starts) === 0],
+  ];
+  const held = holds.find(([, holding]) => holding)?.[0];
+  const hard = [...pressed(m), ...memoryOver(m, config.hardCompressorPct, config.hardMinFreeMiB)].length > 0;
+  const memory = gate('memory', used, usedLimit, stateOf(hard, held !== undefined, memoryOver(m, config.compressorPct, config.minFreeMiB).length > 0),
+    held ?? (compressed > used / usedLimit ? 'compressor' : 'use'), Math.max(used / usedLimit, compressed));
+
+  const disk = gate('disk', (1 - m.diskFree / diskTotal) * 100, Math.max(0, 1 - DISK_FLOOR / diskTotal) * 100, m.diskFree <= DISK_FLOOR ? 'hold' : 'ok');
+  const rank = { hard: 0, hold: 1, ok: 2 };
+  return [cpu, memory, disk].sort((a, b) => rank[a.state] - rank[b.state] || b.near - a.near).map(({ id, percent, limit, state, by }) => ({ id, percent, limit, state, by }));
+}
+// What gatesOf weighs, from folder's worker-memory.json; jobs: those whose reserved start may still run.
+export function startsOf(folder: string, work: { active: number; paused: boolean }, jobs: string[]): Starts {
+  const kept = parseMemorySamples(readText(join(folder, 'worker-memory.json'), []));
+  const last = swapBase(kept?.swap ?? [], Date.now());
+  return { ...work, estimate: estimate(kept?.samples ?? []).bytes, pending: kept?.reserves.filter((r) => jobs.includes(r.job)).length ?? 0, lastSwapped: last?.swapped ?? null, lastSwappedAt: last?.at ?? null };
+}
 const USAGE_BY: LimitedBy[] = ['usage-5h', 'usage-7d', 'usage-window', 'model-window', 'account', 'usage-lines'];
 
 // The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, CPU use above holdCpuPct (where unreadable, a load at or above holdLoadPerCore x cores) and disk at the floor hold every start, except that with no worker at work (active) and none starting, a processor above its hold line, but not past hardCpuPct (hardLoadPerCore), allows one; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts the slots held (worker jobs, Orca's and the unfinished runs); active, those of them a worker works in, none of it waiting for its owner or taken, plus a run claimed this poll; others, those of them on another agent than the candidate's, which its usage terms leave out; pending, the reserved starts whose worker's session tree has no sample yet, each of which takes one estimate, since its worker has not grown yet. config null: host.json is invalid, so nothing starts. candidate: the start's agent and model, whose agent's burn is burn; null takes no usage term. lines: each agent's usage lines of the user config.
@@ -173,23 +251,14 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
   if (!m) terms.push({ value: FALLBACK, by: 'memory', reason: `machine unreadable, at most ${FALLBACK}` });
   else {
     const reserve = (config.reservePct / 100) * m.total;
-    const compressorLimit = (config.compressorPct / 100) * m.total;
-    const freeFloor = config.minFreeMiB * MiB;
-    const room = Math.max(0, Math.floor((m.available - reserve) / memory.estimate) - memory.pending);
-    // No earlier reading, shrinking swap or a counter that restarted counts as no growth.
-    const { lastSwapped: last, lastSwappedAt: lastAt } = memory;
-    const minutes = last === null || lastAt === null ? null : Math.max(0, (now - lastAt) / 60_000);
-    const grown = last === null || minutes === null ? 0 : Math.max(0, m.swapped - last);
-    const allowed = minutes === null ? Infinity : Math.min(SWAP_RATE * Math.max(1, minutes), SWAP_BURST + SWAP_DRIFT * minutes);
-    const swap = minutes === null ? 'no earlier swap reading' : `swap grew ${gib(grown)} in ${minutes.toFixed(1)} min`;
+    const room = memoryRoom(m, config, memory);
+    const { swap, over } = swapOver(m, memory.lastSwapped, memory.lastSwappedAt, now);
     const busy = cpuOver(m, config.holdCpuPct, config.holdLoadPerCore);
     // Other programs' processor use must not keep CedarLoom from working at all.
-    const alone = input.active === 0 && memory.pending === 0 && !cpuOver(m, config.hardCpuPct, config.hardLoadPerCore).length;
+    const alone = mayRunAlone(m, config, input.active, memory.pending);
     const refusals: Term[] = [
-      ...(m.pressure !== null && m.pressure >= 4 ? [{ value: working, by: 'memory' as const, reason: `memory pressure ${PRESSURE[m.pressure]}` }] : []),
-      ...(m.compressor !== null && m.compressor >= compressorLimit ? [{ value: working, by: 'memory' as const, reason: `compressor ${gib(m.compressor)} at or above ${gib(compressorLimit)} (${config.compressorPct}% of ${gib(m.total)})` }] : []),
-      ...(m.free <= freeFloor ? [{ value: working, by: 'memory' as const, reason: `free memory ${gib(m.free)} at or below ${config.minFreeMiB} MiB` }] : []),
-      ...(grown > allowed ? [{ value: working, by: 'memory' as const, reason: `${swap}, over ${gib(allowed)}` }] : []),
+      ...[...pressed(m), ...memoryOver(m, config.compressorPct, config.minFreeMiB)].map((reason) => ({ value: working, by: 'memory' as const, reason })),
+      ...over.map((reason) => ({ value: working, by: 'memory' as const, reason })),
       ...(alone ? [] : busy.map((reason) => ({ value: working, by: m.cpu === null ? 'load' as const : 'cpu' as const, reason }))),
       ...(m.diskFree <= diskFloor ? [{ value: working, by: 'disk' as const, reason: `free disk ${gib(m.diskFree)} at or below ${gib(diskFloor)}` }] : []),
     ];
@@ -262,7 +331,7 @@ export const keepCpu = (): null => {
 };
 
 // The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and the usage readers of the given agents.
-export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (agents: Agent[]) => AgentUsage[]; total: number; free: number; cpu: number | null; load: number; parallelism: number; diskFree: number };
+export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (agents: Agent[]) => AgentUsage[]; total: number; free: number; cpu: number | null; load: number; parallelism: number; diskFree: number; diskTotal: number };
 export const readings = (accounts?: AccountsConfig, cpu: () => number | null = readCpu): Readings => {
   const disk = statfsSync(homedir());
   return {
@@ -278,6 +347,7 @@ export const readings = (accounts?: AccountsConfig, cpu: () => number | null = r
     load: loadavg()[0] ?? NaN,
     parallelism: availableParallelism(),
     diskFree: disk.bavail * disk.bsize,
+    diskTotal: disk.blocks * disk.bsize,
   };
 };
 
@@ -314,21 +384,16 @@ export function followUpThrottle(machine: Machine | null, config: HostConfig | n
     return jobs.length ? { action: 'resume', jobs, reason: 'machine unreadable' } : { action: 'none', jobs: [], reason: null };
   }
   const cfg = config ?? HOST_DEFAULTS;
-  const hardCompressor = (cfg.hardCompressorPct / 100) * machine.total;
-  const hardFree = cfg.hardMinFreeMiB * MiB;
   const hard = [
-    ...(machine.pressure !== null && machine.pressure >= 4 ? [`memory pressure ${PRESSURE[machine.pressure]}`] : []),
-    ...(machine.compressor !== null && machine.compressor >= hardCompressor ? [`compressor ${gib(machine.compressor)} at or above ${gib(hardCompressor)} (${cfg.hardCompressorPct}% of ${gib(machine.total)})`] : []),
-    ...(machine.free <= hardFree ? [`free memory ${gib(machine.free)} at or below ${cfg.hardMinFreeMiB} MiB`] : []),
+    ...pressed(machine),
+    ...memoryOver(machine, cfg.hardCompressorPct, cfg.hardMinFreeMiB),
     ...cpuOver(machine, cfg.hardCpuPct, cfg.hardLoadPerCore),
   ];
   if (hard.length) {
     const jobs = followUps.filter((f) => !f.paused).map((f) => f.job);
     return { action: jobs.length ? 'pause' : 'none', jobs, reason: hard.join(', ') };
   }
-  const recovered = (machine.pressure === null || machine.pressure < 4)
-    && (machine.compressor === null || machine.compressor < (cfg.compressorPct / 100) * machine.total)
-    && machine.free > cfg.minFreeMiB * MiB
+  const recovered = !memoryOver(machine, cfg.compressorPct, cfg.minFreeMiB).length
     && !cpuOver(machine, cfg.holdCpuPct, cfg.holdLoadPerCore).length;
   if (recovered) {
     const jobs = followUps.filter((f) => f.paused).map((f) => f.job);
@@ -452,8 +517,7 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   });
   const usageKept = usageSamples(folder, notes);
   const guess = estimate(kept.samples);
-  // Swap growth counts from the newest reading at least a minute old, else the oldest, so prechecks seconds apart still see a minute's growth.
-  const base = kept.swap.toReversed().find((r) => at - r.at >= 60_000) ?? kept.swap[0] ?? null;
+  const base = swapBase(kept.swap, at);
   const tried: { c: C | null; d: Decision }[] = [];
   for (const c of candidates.length ? candidates : [null]) {
     const d = admit({ machine, memory: { estimate: guess.bytes, pending: reserves.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(c ? (usageKept[c.agent]?.samples ?? []) : []), config, working, active, others: c ? Object.entries(byAgent).reduce((sum, [h, n]) => sum + (h === c.agent ? 0 : n ?? 0), 0) : 0, candidate: c, lines, diskFloor, now: at });

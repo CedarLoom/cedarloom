@@ -3,7 +3,7 @@
 import { readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { keepCpu, machineOf, PRESSURE, psRows, readHost, readings, system, type Readings } from './capacity.mts';
+import { type Gate, gatesOf, keepCpu, machineOf, PRESSURE, psRows, readHost, readings, startsOf, system, type Readings } from './capacity.mts';
 import { HOST_DEFAULTS } from '@cedarloom/config/host';
 import { executable } from '@cedarloom/shared/git';
 import { workerTools } from '@cedarloom/providers/session/registry';
@@ -23,7 +23,7 @@ type Component =
 // The jobs' running containers and whether another container runs beside them, from the container engine.
 type Containers = { ids: string[]; shared: boolean };
 type Holds = { compressedBytes: number; freeBytes: number };
-export type Resources = { at: string; machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes: number; pressure: string | null; load: number; cores: number }; holds: Holds | null; total: Use; components: Component[] };
+export type Resources = { at: string; machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes: number; pressure: string | null; load: number; cores: number; diskFreeBytes: number; diskTotalBytes: number }; holds: Holds | null; gates: Gate[] | null; total: Use; components: Component[] };
 
 export const parseProcesses = (text: string): Row[] => psRows(text).map(({ rest, ...row }) => {
   const found = /^(\d+(?:\.\d+)?)\s+(\S.*)$/.exec(rest);
@@ -136,25 +136,27 @@ function podmanContainers(worktrees: string[]): Containers | null {
   } catch { return null; }
 }
 
-// The machine's readings but its CPU use, which the resources do not give, so no half second passes for it; the watcher's next window starts at the counters kept.
-const withoutCpu = (): Readings => readings(undefined, keepCpu);
+// The machine's readings but its CPU use, which the history does not keep, so no half second passes for it; the watcher's next window starts at the counters kept.
+export const withoutCpu = (): Readings => readings(undefined, keepCpu);
 
-// The resources now: one ps read, the working folders, the machine's readings, the gate's memory hold thresholds (null when host.json
-// is invalid or unreadable) and, while a Podman VM or a container monitor runs, the jobs' containers. self defaults to the reading
+// The resources now: one ps read, the working folders, the machine's readings, the gate's memory hold thresholds and how near each
+// resource is to its limit (null when host.json is invalid or unreadable) and, while a Podman VM or a container monitor runs, the jobs' containers. self defaults to the reading
 // process and the one that started it; the watcher's own reading passes none.
-export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined; folder?: string | undefined }, read = withoutCpu, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
+export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined; folder?: string | undefined; work?: { active: number; paused: boolean; reserving: string[] } | undefined }, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
   const rows = parseProcesses(ps());
   const worktrees = c.jobs.flatMap((j) => (j.worktree === null ? [] : [j.worktree]));
   const runtime = rows.some((r) => isVm(r.command) || name(r.command) === 'conmon');
   const real = (path: string) => { try { return realpathSync.native(path); } catch { return null; } };
   const jobs = c.jobs.map((j) => ({ ...j, real: j.worktree === null ? null : real(j.worktree) }));
   const components = attribute(rows, { ...c, jobs, self: c.self ?? [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
-  const m = machineOf(read());
+  const now = read();
+  const m = machineOf(now);
   const host = c.folder ? readHost(c.folder) : HOST_DEFAULTS;
   return {
     at: new Date().toISOString(),
-    machine: { totalBytes: m.total, usedBytes: Math.max(0, m.total - m.available), compressedBytes: m.compressor, freeBytes: m.free, pressure: m.pressure === null ? null : PRESSURE[m.pressure] ?? null, load: m.load, cores: m.cores },
+    machine: { totalBytes: m.total, usedBytes: Math.max(0, m.total - m.available), compressedBytes: m.compressor, freeBytes: m.free, pressure: m.pressure === null ? null : PRESSURE[m.pressure] ?? null, load: m.load, cores: m.cores, diskFreeBytes: m.diskFree, diskTotalBytes: now.diskTotal },
     holds: host ? { compressedBytes: Math.round((host.compressorPct / 100) * m.total), freeBytes: host.minFreeMiB * 2 ** 20 } : null,
+    gates: host ? gatesOf(m, now.diskTotal, host, c.folder && c.work ? startsOf(c.folder, c.work, c.work.reserving) : null) : null,
     total: total(components),
     components,
   };

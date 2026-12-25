@@ -1,6 +1,5 @@
 import { type WatcherRuns, watcherSilent, type WorkMode } from '@cedarloom/core';
 import { type Answered, dataOf } from './load.tsx';
-import type { components } from './openapi.d.ts';
 import type { Tone } from './top-chip.tsx';
 
 /** The watcher's state as the top bar names it. */
@@ -21,30 +20,49 @@ export const TONE: Record<WatcherLight, Tone> = {
   offline: 'bad',
 };
 
-/** What the light reads beside the runs: the overview's health and when it was read, and the stale-poll limit. */
+/** The state the chip names in plain words. */
+export type ChipState = 'working' | 'waiting' | 'paused' | 'stopped' | 'look';
+
+const CHIP: Record<WatcherLight, ChipState> = {
+  running: 'waiting',
+  starting: 'waiting',
+  watching: 'paused',
+  failing: 'look',
+  stale: 'look',
+  stopped: 'stopped',
+  crashed: 'look',
+  missing: 'look',
+  unread: 'look',
+  offline: 'look',
+};
+
+/** The chip's state for a light while `workers` run: a running watcher works while one does, else it waits. */
+export const chipState = (light: WatcherLight, workers: number): ChipState =>
+  CHIP[light] === 'waiting' && workers > 0 ? 'working' : CHIP[light];
+
+/** What the light reads beside the runs: the watched repositories, how many checks that stop work fail, and the stale-poll limit. */
 export interface LightReads {
   repos: readonly { workMode: WorkMode }[];
   failing: number;
-  health: components['schemas']['WatcherOverview']['health'] | null;
-  read: number;
   staleMinutes: number | null;
   now: number;
 }
 
-// Starting until the first poll after the start, stale once the watcher gave no sign of life within the poll
-// limit, else running; a health read before the start says nothing of this run.
-const pollLight = (started: string | null, { health, read, staleMinutes, now }: LightReads): WatcherLight => {
-  const start = started === null ? 0 : Date.parse(started);
-  if (health === null || read < start) return 'running';
-  if (health.polled === null || Date.parse(health.polled) < start) return 'starting';
-  return staleMinutes !== null && watcherSilent(health, staleMinutes, now) ? 'stale' : 'running';
+/** Whether no poll ended since the watcher started, so its first round runs and `polled` is none or of the watcher before it. */
+export const firstRound = ({ started, polled }: WatcherRuns): boolean =>
+  polled === null || (started !== null && Date.parse(polled) < Date.parse(started));
+
+// Starting until the first poll after the start, stale once the watcher gave no sign of life within the poll limit, else running.
+const pollLight = (runs: WatcherRuns, { staleMinutes, now }: LightReads): WatcherLight => {
+  if (firstRound(runs)) return 'starting';
+  return staleMinutes !== null && watcherSilent(runs, staleMinutes, now) ? 'stale' : 'running';
 };
 
-// Watching while every repository's work mode starts nothing, failing while a check fails or warns, else by its polls.
-const liveLight = (started: string | null, reads: LightReads): WatcherLight => {
+// Watching while every repository's work mode starts nothing, failing while a check that stops work fails, else by its polls.
+const liveLight = (runs: WatcherRuns, reads: LightReads): WatcherLight => {
   if (reads.repos.length > 0 && reads.repos.every(({ workMode }) => workMode === 'off' || workMode === 'watch'))
     return 'watching';
-  return reads.failing > 0 ? 'failing' : pollLight(started, reads);
+  return reads.failing > 0 ? 'failing' : pollLight(runs, reads);
 };
 
 // Stopped after a planned end or before any run, crashed after any other end.
@@ -62,5 +80,5 @@ export const watcherLightOf = (answered: Answered<WatcherRuns>, reads: LightRead
   if (answered === null) return null;
   const runs = dataOf(answered);
   if (runs === null) return answered.answer.error?.code === 'command.missing' ? 'missing' : 'unread';
-  return runs.running ? liveLight(runs.started, reads) : endLight(runs.runs);
+  return runs.running ? liveLight(runs, reads) : endLight(runs.runs);
 };

@@ -100,21 +100,23 @@ export function helpErrors(dir) {
 }
 
 // A path after a skill folder placeholder in skill text (`<this skill's folder>/scripts/gate.mts`, `<workflow>/scripts/text.mts`)
-// resolves from that folder: the skill's own, or the sibling skill the placeholder names.
+// resolves from that folder: the skill's own, the sibling skill the placeholder names, or the skill of a named plugin
+// (`<the cedarloom:workflow skill's folder>`).
 const PLACEHOLDER_PATH = /<([^<>\n]+)>\/([\w./-]*[\w-])/g;
 function placeholderErrors(dir, files) {
   const skills = readdirSync(dirname(dir));
   return files.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(PLACEHOLDER_PATH)].flatMap(([whole, holder, path]) => {
-    const folder = /\bskill\b.*\bfolder\b|\bskill-folder\b/.test(holder) ? dir : skills.includes(holder) ? join(dirname(dir), holder) : null;
+    const [, plugin, skill] = /\b([\w-]+):([\w-]+) skill's folder\b/.exec(holder) ?? [];
+    const folder = plugin ? join(root, 'plugins', plugin, 'skills', skill) : /\bskill\b.*\bfolder\b|\bskill-folder\b/.test(holder) ? dir : skills.includes(holder) ? join(dirname(dir), holder) : null;
     return folder === null || existsSync(join(folder, path)) ? [] : [`${file}: ${whole} names no file`];
   }));
 }
 
-// A description says what the skill does in the third person, then when to use it (skills-doc.mjs splitDescription,
-// https://agentskills.io/skill-creation/optimizing-descriptions).
+// A description says what the skill does in the third person, then, for a skill the model may load, when to use it (skills-doc.mjs
+// splitDescription, https://agentskills.io/skill-creation/optimizing-descriptions).
 const PERSON = /(?:^|\s)I(?=[\s']|$)|\b(?:[Mm]y|[Yy]ou|[Yy]our\w*)\b/;
-const descriptionErrors = (file, description) => [
-  ...(splitDescription(description) ? [] : [`${file}: description needs, after what the skill does, a sentence that starts with "Use when", "Use before" or "Use for"`]),
+const descriptionErrors = (file, description, user) => [
+  ...(user || splitDescription(description) ? [] : [`${file}: description needs, after what the skill does, a sentence that starts with "Use when", "Use before" or "Use for"`]),
   ...(PERSON.test(description) ? [`${file}: description is in the third person, without I, my, you or your`] : []),
 ];
 
@@ -166,7 +168,7 @@ export function lintSkill(dir) {
   // CedarLoom's own skills write the name as a plain value, the folder name: a text search for it finds the skill.
   if (fm.data.name !== basename(dir) || fm.written.name !== 'PLAIN') errors.push(`${skillFile}: name must be ${basename(dir)} as written, the folder name`);
   if (fm.written.description !== 'QUOTE_DOUBLE') errors.push(`${skillFile}: description must be in double quotes`);
-  else errors.push(...descriptionErrors(skillFile, fm.data.description));
+  else errors.push(...descriptionErrors(skillFile, fm.data.description, fm.data['disable-model-invocation'] === true));
   const files = markdownFiles(dir);
   const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');
   if (/\bworkers?\b/i.test(all) && HANDS_TEXT.test(all) && !AUTHOR_FILTER.every((re) => re.test(all)))
