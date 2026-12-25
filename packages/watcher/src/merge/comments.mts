@@ -87,7 +87,7 @@ export const defaultComment = (text: string, ask: NeedsHuman) => [
   '',
   fenced(text),
   '',
-  `${ask === 'never' ? `${TOOK} the worker's default instead of asking. ` : ''}By \`needsHuman\` ${ask}, the worker built this in place of asking you.${ask === 'elevated' ? ' The pull request merges no sooner than 2 hours after this comment.' : ''} To overrule it before the merge, reply here: a follow-up worker takes your reply. After the merge, file a new issue.`,
+  `${ask === 'never' ? `${TOOK} the worker's default. ` : ''}The worker built this in place of asking you.${ask === 'elevated' ? ' The pull request merges no sooner than 2 hours after this comment.' : ''} To overrule it before the merge, reply here: a follow-up worker takes your reply. After the merge, file a new issue.`,
 ].join('\n');
 export const questionComment = (question: Question | string) => `${QUESTION}\n\n${typeof question === 'string' ? quote(question) : formatQuestion(question)}`;
 // The heading of the comment that marks the needsHuman label as set for review threads still open after their follow-ups; the head follows it.
@@ -106,17 +106,27 @@ export const EDITED_LEFT = 'CedarLoom leaves these edited texts to you at';
 export const ROWS_HELD = 'CedarLoom holds the merge for unmet Done when rows at';
 export const rowsComment = (head: string, rows: string[], more: number, needsHuman: string | null, gate: string | null) => `${ROWS_HELD} ${head}: the pull request says that these are not met or not checked.\n\n${fenced([...rows, ...(more ? [`and ${more} more`] : [])].join('\n'))}\n\nFix or check them and bring the pull request's text up to date${needsHuman === null ? '; it stays open until then, also where nobody is asked' : `, then remove \`${needsHuman}\``}. Or accept them as they are: ${gate === null ? '' : `run \`cedarloom gate approve ${gate}\`, which covers these rows and none written later, or `}merge it yourself.`;
 // The line that marks such a comment posted at never, which sets no needsHuman label.
-export const NO_LABEL = 'At `needsHuman` never it gets no owner label.';
+export const NO_LABEL = 'It gets no owner label.';
 // The heading of each comment with which the watcher takes a default at needsHuman never in place of asking the owner; the choice
 // follows it. MORE, in the reasons of the one more follow-up a safety stop gets, so its count comment records it; OPEN, with the head
 // after it (and the kind of default, other than left open, in brackets), for a pull request it leaves open, once per head and kind.
-export const TOOK = 'CedarLoom took (needsHuman never):';
-export const MORE = `${TOOK} one more follow-up instead of asking`;
+export const TOOK = 'CedarLoom decided without asking:';
+// The same words in the comments posted before this version, which open pull requests and issues still carry; every reader of TOOK, MORE
+// or OPEN reads a body through currentWords, or it posts the comment and takes its default again.
+// Plain string searches, not a regular expression: a body of many repeated headings would take one quadratic time.
+const OLD_TOOK = 'CedarLoom took (needsHuman never): ';
+const OLD_TAIL = ' instead of asking';
+export const currentWords = (body: string) => body.split('\n').map((line) => line.split(OLD_TOOK).map((part, i) => {
+  if (i === 0) return part;
+  const at = part.indexOf(OLD_TAIL, 1);
+  return at < 0 ? `${OLD_TOOK}${part}` : `${TOOK} ${part.slice(0, at)}${part.slice(at + OLD_TAIL.length)}`;
+}).join('')).join('\n');
+export const MORE = `${TOOK} one more follow-up`;
 // The reason of the one more past the conflict workers' cap, with any count: a comment naming more workers marks it taken too.
 export const CAP_MORE = / \(\d+ conflict follow-up workers ran /;
 // The why of the one more follow-up a count comment's reasons take (MORE), or null.
-export const moreOf = (body: string) => new RegExp(`${MORE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(([^]*)\\)\\. `).exec(body)?.[1] ?? null;
-export const OPEN = `${TOOK} leaving it open instead of asking at`;
+export const moreOf = (body: string) => new RegExp(`${MORE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(([^]*)\\)\\. `).exec(currentWords(body))?.[1] ?? null;
+export const OPEN = `${TOOK} leaving it open at`;
 // The comment of a worker that ran out of time on a pull request, which sets the needsHuman label, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
 // The limit of a worker stopped past its usage cap, as the out-of-time comment names it in brackets after OUT_OF_TIME.
