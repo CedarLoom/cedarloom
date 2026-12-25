@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import type {LoadContext, Plugin} from '@docusaurus/types';
 
 // One property at any depth: its path is dotted, with [] for an entry of an array.
@@ -21,6 +22,9 @@ export type Field = {
 // A top-level setting, with its JSON example and every field below it.
 export type Setting = Field & {example: string; fields: Field[]};
 
+// The settings of cedarloom.json, and the title of each key of host.json by its dotted path.
+export type Settings = {settings: Setting[]; hostTitles: Record<string, string>};
+
 type Node = {
   $ref?: string;
   type?: string;
@@ -38,8 +42,9 @@ type Node = {
 };
 type Schema = Node & {$defs: Record<string, Node>};
 
-// Reads each setting, its fields, defaults and example from the schema of the project config, cedarloom.json, so the page cannot drift from it.
-export default function settingsPlugin(context: LoadContext): Plugin<Setting[]> {
+// Reads each setting, its fields, defaults and example from the schema of the project config, cedarloom.json, and the titles of host.json
+// from its form, so the page cannot drift from them.
+export default function settingsPlugin(context: LoadContext): Plugin<Settings> {
   const root = resolve(context.siteDir, '..');
   const config = join(root, 'packages/config/src');
   return {
@@ -117,18 +122,23 @@ export default function settingsPlugin(context: LoadContext): Plugin<Setting[]> 
         ];
       };
 
-      return Object.entries(schema.properties ?? {}).map(([name, sub]) => {
+      const {hostForm} = (await import(pathToFileURL(join(config, 'host.mts')).href)) as {hostForm: () => Node};
+      const titlesOf = (node: Node, prefix: string): [string, string][] =>
+        Object.entries(node.properties ?? {}).flatMap(([name, sub]) => [[`${prefix}${name}`, sub.title ?? ''], ...titlesOf(sub, `${prefix}${name}.`)]);
+
+      const settings = Object.entries(schema.properties ?? {}).map(([name, sub]) => {
         const example = sub.examples?.[0];
         if (example === undefined) throw new Error(`cedarloom.schema.json: ${name} has no examples`);
         const [setting, fields] = field(name, sub, schema.required ?? [], '');
         return {...setting, example: JSON.stringify({[name]: example}, null, 2), fields};
       });
+      return {settings, hostTitles: Object.fromEntries(titlesOf(hostForm(), ''))};
     },
     contentLoaded({content, actions}) {
       actions.setGlobalData(content);
     },
     getPathsToWatch() {
-      return [join(config, 'cedarloom.schema.json')];
+      return [join(config, 'cedarloom.schema.json'), join(config, 'host.mts')];
     },
   };
 }

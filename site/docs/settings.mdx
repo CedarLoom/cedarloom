@@ -6,7 +6,7 @@ toc_max_heading_level: 2
 ---
 
 import {ConfigScopes} from '@site/src/components/Diagrams';
-import SettingsReference from '@site/src/components/SettingsReference';
+import SettingsReference, {HostTitle} from '@site/src/components/SettingsReference';
 
 # Settings reference
 
@@ -71,14 +71,14 @@ cedarloom config set --scope host cpu.holdPct 90
 
 | Setting | Type | Default |
 |---|---|---|
-| [`maxWorkers`](#host-maxWorkers) | string or integer | `auto` |
-| [`memory`](#host-memory) | object | per field |
-| [`cpu`](#host-cpu) | object | per field |
-| [`load`](#host-load) | object | per field |
-| [`containers`](#host-containers) | object | per field |
-| [`usage`](#host-usage) | object | per field |
+| <HostTitle path="maxWorkers" /><br />[`maxWorkers`](#host-maxWorkers) | string or integer | `auto` |
+| <HostTitle path="memory" /><br />[`memory`](#host-memory) | object | per field |
+| <HostTitle path="cpu" /><br />[`cpu`](#host-cpu) | object | per field |
+| <HostTitle path="load" /><br />[`load`](#host-load) | object | per field |
+| <HostTitle path="containers" /><br />[`containers`](#host-containers) | object | per field |
+| <HostTitle path="usage" /><br />[`usage`](#host-usage) | object | per field |
 
-### `maxWorkers` \{#host-maxWorkers}
+### <HostTitle path="maxWorkers" /> `maxWorkers` \{#host-maxWorkers}
 
 **Type** string or integer · **Allowed** auto, 1 to 128 · **Default** `auto`
 
@@ -90,7 +90,7 @@ The most workers at once on the computer. `"auto"` allows one per core. Your use
 }
 ```
 
-### `memory` \{#host-memory}
+### <HostTitle path="memory" /> `memory` \{#host-memory}
 
 **Type** object · **Default** per field
 
@@ -106,35 +106,35 @@ The memory the capacity check keeps free beside the workers.
 
 <dl>
   <div>
-    <dt id="host-memory-reservePct"><code>memory.reservePct</code></dt>
+    <dt id="host-memory-reservePct"><HostTitle path="memory.reservePct" /> <code>memory.reservePct</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 90 · <strong>Default</strong> <code>10</code></p>
       <p>The percent of the computer's memory kept free. Raise it if the computer swaps while workers run.</p>
     </dd>
   </div>
   <div>
-    <dt id="host-memory-compressorPct"><code>memory.compressorPct</code></dt>
+    <dt id="host-memory-compressorPct"><HostTitle path="memory.compressorPct" /> <code>memory.compressorPct</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 1 to 90 · <strong>Default</strong> <code>25</code></p>
       <p>On macOS, the percent of total memory occupied by the VM compressor at or above which every new start is held.</p>
     </dd>
   </div>
   <div>
-    <dt id="host-memory-hardCompressorPct"><code>memory.hardCompressorPct</code></dt>
+    <dt id="host-memory-hardCompressorPct"><HostTitle path="memory.hardCompressorPct" /> <code>memory.hardCompressorPct</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 1 to 95 (at least <code>memory.compressorPct</code>) · <strong>Default</strong> <code>35</code></p>
       <p>On macOS, the percent of total memory occupied by the VM compressor at or above which running follow-ups pause until readings recover below the start-hold thresholds.</p>
     </dd>
   </div>
   <div>
-    <dt id="host-memory-minFreeMiB"><code>memory.minFreeMiB</code></dt>
+    <dt id="host-memory-minFreeMiB"><HostTitle path="memory.minFreeMiB" /> <code>memory.minFreeMiB</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 65536 · <strong>Default</strong> <code>64</code></p>
       <p>The free memory floor in MiB at or below which every new start is held.</p>
     </dd>
   </div>
   <div>
-    <dt id="host-memory-hardMinFreeMiB"><code>memory.hardMinFreeMiB</code></dt>
+    <dt id="host-memory-hardMinFreeMiB"><HostTitle path="memory.hardMinFreeMiB" /> <code>memory.hardMinFreeMiB</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 65536 (at most <code>memory.minFreeMiB</code>) · <strong>Default</strong> <code>16</code></p>
       <p>The free memory floor in MiB at or below which running follow-ups pause until readings recover.</p>
@@ -142,7 +142,7 @@ The memory the capacity check keeps free beside the workers.
   </div>
 </dl>
 
-### `cpu` \{#host-cpu}
+### <HostTitle path="cpu" /> `cpu` \{#host-cpu}
 
 **Type** object · **Default** per field
 
@@ -159,14 +159,14 @@ The share of every core's time spent busy, over the last minute or more, above w
 
 <dl>
   <div>
-    <dt id="host-cpu-holdPct"><code>cpu.holdPct</code></dt>
+    <dt id="host-cpu-holdPct"><HostTitle path="cpu.holdPct" /> <code>cpu.holdPct</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 10 to 100 · <strong>Default</strong> <code>85</code></p>
       <p>The percent of CPU use above which new starts are held; with no worker running and none starting, one may still start unless CPU use is above <code>cpu.hardPct</code>. <code>100</code> holds none.</p>
     </dd>
   </div>
   <div>
-    <dt id="host-cpu-hardPct"><code>cpu.hardPct</code></dt>
+    <dt id="host-cpu-hardPct"><HostTitle path="cpu.hardPct" /> <code>cpu.hardPct</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 10 to 100 (at least <code>cpu.holdPct</code>) · <strong>Default</strong> <code>98</code></p>
       <p>The percent of CPU use above which running follow-ups pause until readings recover, and no worker starts even when none runs. <code>100</code> pauses none.</p>
@@ -174,7 +174,7 @@ The share of every core's time spent busy, over the last minute or more, above w
   </div>
 </dl>
 
-### `load` \{#host-load}
+### <HostTitle path="load" /> `load` \{#host-load}
 
 **Type** object · **Default** per field
 
@@ -191,14 +191,14 @@ The 1-minute load average per core at which starts hold and running follow-ups p
 
 <dl>
   <div>
-    <dt id="host-load-holdPerCore"><code>load.holdPerCore</code></dt>
+    <dt id="host-load-holdPerCore"><HostTitle path="load.holdPerCore" /> <code>load.holdPerCore</code></dt>
     <dd>
       <p><strong>Type</strong> number · <strong>Allowed</strong> 0.1 to 20 · <strong>Default</strong> <code>1</code></p>
       <p>The 1-minute load average per core at or above which new starts are held; with no worker running and none starting, one may still start below <code>load.hardPerCore</code>.</p>
     </dd>
   </div>
   <div>
-    <dt id="host-load-hardPerCore"><code>load.hardPerCore</code></dt>
+    <dt id="host-load-hardPerCore"><HostTitle path="load.hardPerCore" /> <code>load.hardPerCore</code></dt>
     <dd>
       <p><strong>Type</strong> number · <strong>Allowed</strong> 0.1 to 20 (at least <code>load.holdPerCore</code>) · <strong>Default</strong> <code>2</code></p>
       <p>The 1-minute load average per core at or above which running follow-ups pause until readings recover, and no worker starts even when none runs.</p>
@@ -206,7 +206,7 @@ The 1-minute load average per core at which starts hold and running follow-ups p
   </div>
 </dl>
 
-### `containers` \{#host-containers}
+### <HostTitle path="containers" /> `containers` \{#host-containers}
 
 **Type** object · **Default** per field
 
@@ -222,7 +222,7 @@ When the containers of a worker that waits stop.
 
 <dl>
   <div>
-    <dt id="host-containers-idleMinutes"><code>containers.idleMinutes</code></dt>
+    <dt id="host-containers-idleMinutes"><HostTitle path="containers.idleMinutes" /> <code>containers.idleMinutes</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 1 to 10080 · <strong>Default</strong> <code>60</code></p>
       <p>The minutes a job waits, for an answer or its usage limit, or is set aside, after which the watcher stops the running containers in its worktree. The worker's dev container tools start one again when it works on.</p>
@@ -230,7 +230,7 @@ When the containers of a worker that waits stop.
   </div>
 </dl>
 
-### `usage` \{#host-usage}
+### <HostTitle path="usage" /> `usage` \{#host-usage}
 
 **Type** object · **Default** per field
 
@@ -246,7 +246,7 @@ The account-usage check, which holds starts while the accounts of an agent are n
 
 <dl>
   <div>
-    <dt id="host-usage-enabled"><code>usage.enabled</code></dt>
+    <dt id="host-usage-enabled"><HostTitle path="usage.enabled" /> <code>usage.enabled</code></dt>
     <dd>
       <p><strong>Type</strong> string or boolean · <strong>Allowed</strong> auto, false · <strong>Default</strong> <code>auto</code></p>
       <p>"auto" reads each agent's own usage, as described below. false turns the account-usage check off; starts then wait only for memory, load, disk and the worker cap.</p>
