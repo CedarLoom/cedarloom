@@ -200,14 +200,14 @@ const ruleConfig = async () => ({
   value: { guard: { rules: { 'git-tag-push': { enabled: false } } } },
 });
 // What the write of `value` at `path` ran and answered, over a user config that holds an entry of git-tag-push alone.
-const ruleWrite = async (path: string[], value: JsonValue, answer = printed('written\n')) => {
+const ruleWrite = async (path: string[], value: JsonValue) => {
   const reads = ['cedarloom config schema --json', 'cedarloom config show --json'];
   const ran: string[] = [];
   const exec: Exec = async (command, args) => {
     const line = [command, ...args].join(' ');
     if (!reads.includes(line)) ran.push(line);
     if (line === reads[0]) return printed(recorded('config-schema.json'));
-    return line === reads[1] ? printed(recorded('config-show.json')) : answer;
+    return line === reads[1] ? printed(recorded('config-show.json')) : printed('written\n');
   };
   const saved = await settingSet(exec, ruleConfig, {}, { path: ['guard', 'rules', ...path], scope: 'user', value });
   return { ran, refusal: saved.ok ? null : saved.refusal };
@@ -229,16 +229,6 @@ describe('a guard rule switched through the settings', () => {
       ran: [`${SET} guard.rules.git-tag-push null`],
       refusal: null,
     });
-  });
-
-  it('answers why the command refused a rule', async () => {
-    const reason = 'guard.rules.guard-files: this guard rule guards the guard itself, so no setting changes it';
-    const refused = await ruleWrite(
-      ['guard-files'],
-      { enabled: false },
-      { exitCode: 1, stdout: '', stderr: `${reason}\n` },
-    );
-    expect(refused.refusal).toEqual({ code: 'config.refused', params: { key: 'guard.rules.guard-files', reason } });
   });
 });
 

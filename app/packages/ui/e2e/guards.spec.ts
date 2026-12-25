@@ -191,10 +191,10 @@ test('Guards: a locked rule, and every rule under a lock of the guard, has no sw
   await expect(open).toContainText('This rule protects the guard itself');
   await expect(open.getByRole('switch')).toHaveCount(0);
   const list = GuardList.parse(recordedRead('guard-list.json'));
-  const lock = [{ agent: 'claude', state: 'locked', problems: [] }];
+  const lock = [{ agent: 'claude', state: 'open', problems: [] }];
   await viewWith(
     page,
-    { ...answers, 'GET /api/guard': () => [200, { ...list, locked: true, lock }] },
+    { ...answers, 'GET /api/guard': () => [200, { ...list, lock }] },
     '/settings?tab=guards&rule=github-merge',
   );
   await expect(open).toContainText('An administrator locked the guard on this machine');

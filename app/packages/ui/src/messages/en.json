@@ -2221,7 +2221,9 @@
         "by",
         "select",
         {
-          "lock": ["An administrator locked the guard on this machine, so every rule stays on."],
+          "lock": [
+            "An administrator locked the guard on this machine, so you cannot switch rules here. For a locked agent, every rule stays on."
+          ],
           "config": ["A config file has an error, so every rule is on. Fix it first, then you can switch rules here."],
           "other": ["This rule protects the guard itself, so nothing can switch it off."]
         }
@@ -2283,10 +2285,10 @@
       ["description"],
       ". Every session can then do this without you, unless another rule refuses it."
     ],
-    "ui.guards.off.passes": ["These then pass, for example"],
+    "ui.guards.off.passes": ["This rule then no longer refuses, for example"],
     "ui.guards.off.unread": ["The guard then misses commands it cannot read"],
     "ui.guards.off.unread.why": [
-      "Part of such a command is hidden from the guard. With this rule off it passes, whatever that part does, even what other rules refuse, such as a merge."
+      "Part of such a command is hidden from the guard. With this rule off it passes, whatever that part does, even what other rules refuse."
     ],
     "ui.guards.on": [["on", "select", { "true": ["The guard is on."], "other": ["The guard is off."] }]],
     "ui.guards.open": ["Open rule"],

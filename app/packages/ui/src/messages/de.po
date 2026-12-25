@@ -4749,7 +4749,7 @@ msgstr "Ist diese Regel aus, lehnt der Guard Folgendes nicht mehr ab: {descripti
 
 #. js-lingui-explicit-id
 msgid "ui.guards.off.passes"
-msgstr "Das geht dann zum Beispiel durch"
+msgstr "Diese Regel lehnt dann zum Beispiel nicht mehr ab"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.off.unread"
@@ -4757,7 +4757,7 @@ msgstr "Der Guard übersieht dann Befehle, die er nicht lesen kann"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.off.unread.why"
-msgstr "Ein Teil eines solchen Befehls ist für den Guard verborgen. Ist diese Regel aus, geht er durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen, etwa ein Merge."
+msgstr "Ein Teil eines solchen Befehls ist für den Guard verborgen. Ist diese Regel aus, geht er durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.said"
@@ -4825,7 +4825,7 @@ msgstr "Im Log des Watchers vermerkt: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "{by, select, lock {Ein Administrator hat den Guard auf diesem Rechner gesperrt, daher bleibt jede Regel an.} config {Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten.} other {Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten.}}"
+msgstr "{by, select, lock {Ein Administrator hat den Guard auf diesem Rechner gesperrt, daher können Sie hier keine Regeln schalten. Für einen gesperrten Agenten bleibt jede Regel an.} config {Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten.} other {Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"

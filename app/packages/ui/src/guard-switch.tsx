@@ -18,9 +18,10 @@ type Rule = GuardList['rules'][number];
 const pathOf = (id: string): string[] => ['guard', 'rules', id];
 
 // Why the page switches no rule: the rule guards the guard itself, an administrator locked the guard or a config file is refused; else null.
-const fixedBy = ({ locked, warnings }: GuardList, { state }: Rule): string | null => {
+const fixedBy = ({ locked, lock, warnings }: GuardList, { state }: Rule): string | null => {
   if (state === 'locked') return 'rule';
-  if (locked) return 'lock';
+  // An open lock lets the config switch the guard off, but no single rule.
+  if (locked || lock.some((one) => one.state === 'open')) return 'lock';
   return warnings.length > 0 ? 'config' : null;
 };
 
@@ -51,8 +52,8 @@ const useRuleWrite = (client: Api, id: string, entry: JsonValue | undefined) => 
         ? { path: [...pathOf(id), 'enabled'], value: on }
         : { path: pathOf(id), value: on === null ? null : { enabled: on } };
     const failed = await saveSetting(client, queries, { ...change, scope: 'user' }, clone);
-    // A write that failed may still have changed the file before the read after it.
-    const stale = ['guard', 'guard-test', ...(failed === null ? [] : ['settings'])];
+    // A write that failed may still have changed the file. The rules stay then, as a failed read of them would take the page's place.
+    const stale = failed === null ? ['guard', 'guard-test'] : ['settings'];
     await Promise.all(stale.map((key) => queries.invalidateQueries({ queryKey: [key] })));
     if (failed !== null) throw new Refused(failed);
     return { on };
@@ -67,7 +68,11 @@ const feedbackOf = ({ sending, error, data }: ReturnType<typeof useRuleWrite>): 
 
 // What passes once the rule is off, with the calls it refuses now as `examples`.
 const AskOff = ({
-  rule: { id, description },
+  rule: {
+    id,
+    description,
+    examples: { when },
+  },
   examples,
   confirm,
   cancel,
@@ -93,6 +98,7 @@ const AskOff = ({
       </Alert>
     )}
     {examples}
+    {when !== null && <Text size="sm">{text('ui.guards.when', { when })}</Text>}
   </ConfirmBox>
 );
 
@@ -127,8 +133,8 @@ const RuleSwitch = ({ client, rule, examples, children }: SwitchProps): ReactNod
       </Group>
       <section className="guards-said" tabIndex={0} aria-label={text('ui.guards.said')}>
         <FeedbackLine feedback={feedbackOf(write)} />
+        <FailedAnswer {...settings} />
       </section>
-      <FailedAnswer {...settings} />
       {keeper !== undefined && <Text size="sm">{text('ui.guards.kept', { scope: keeper })}</Text>}
       <Overridden settingKey={pathOf(id).join('.')} />
       <div className="guards-details" data-asked={asked || undefined}>

@@ -4749,7 +4749,7 @@ msgstr "With this rule off, the guard no longer refuses {description}. Every ses
 
 #. js-lingui-explicit-id
 msgid "ui.guards.off.passes"
-msgstr "These then pass, for example"
+msgstr "This rule then no longer refuses, for example"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.off.unread"
@@ -4757,7 +4757,7 @@ msgstr "The guard then misses commands it cannot read"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.off.unread.why"
-msgstr "Part of such a command is hidden from the guard. With this rule off it passes, whatever that part does, even what other rules refuse, such as a merge."
+msgstr "Part of such a command is hidden from the guard. With this rule off it passes, whatever that part does, even what other rules refuse."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.said"
@@ -4825,7 +4825,7 @@ msgstr "Noted in the watcher's log: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "{by, select, lock {An administrator locked the guard on this machine, so every rule stays on.} config {A config file has an error, so every rule is on. Fix it first, then you can switch rules here.} other {This rule protects the guard itself, so nothing can switch it off.}}"
+msgstr "{by, select, lock {An administrator locked the guard on this machine, so you cannot switch rules here. For a locked agent, every rule stays on.} config {A config file has an error, so every rule is on. Fix it first, then you can switch rules here.} other {This rule protects the guard itself, so nothing can switch it off.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"

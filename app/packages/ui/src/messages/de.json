@@ -2346,7 +2346,9 @@
         "by",
         "select",
         {
-          "lock": ["Ein Administrator hat den Guard auf diesem Rechner gesperrt, daher bleibt jede Regel an."],
+          "lock": [
+            "Ein Administrator hat den Guard auf diesem Rechner gesperrt, daher können Sie hier keine Regeln schalten. Für einen gesperrten Agenten bleibt jede Regel an."
+          ],
           "config": [
             "Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten."
           ],
@@ -2412,10 +2414,10 @@
       ["description"],
       ". Jede Sitzung kann das dann ohne Sie tun, außer eine andere Regel lehnt es ab."
     ],
-    "ui.guards.off.passes": ["Das geht dann zum Beispiel durch"],
+    "ui.guards.off.passes": ["Diese Regel lehnt dann zum Beispiel nicht mehr ab"],
     "ui.guards.off.unread": ["Der Guard übersieht dann Befehle, die er nicht lesen kann"],
     "ui.guards.off.unread.why": [
-      "Ein Teil eines solchen Befehls ist für den Guard verborgen. Ist diese Regel aus, geht er durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen, etwa ein Merge."
+      "Ein Teil eines solchen Befehls ist für den Guard verborgen. Ist diese Regel aus, geht er durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen."
     ],
     "ui.guards.on": [["on", "select", { "true": ["Der Guard ist an."], "other": ["Der Guard ist aus."] }]],
     "ui.guards.open": ["Geöffnete Regel"],
