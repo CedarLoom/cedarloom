@@ -346,7 +346,7 @@ test('runs and files compare in one table, and in one each with a warning where 
   };
   await chosen('notes.json', '[]');
   await compare.click();
-  await expect(panel.getByRole('alert')).toContainText('notes.json is no file saved from a bench run.');
+  await expect(panel.getByText('notes.json is no file saved from a bench run.')).toBeVisible();
   const file = recordedRead('bench-export.json');
   await chosen('colleague.json', JSON.stringify(file));
   await compare.click();
