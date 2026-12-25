@@ -7,8 +7,8 @@ import type { Opened } from './opened.ts';
 export const guardList = (exec: Exec): Promise<Opened<GuardList>> =>
   whole(exec, 'cedarloom', ['guard', 'list', '--json'], GuardList);
 
-/** What the guard answers for a command, given on stdin, or a write of a path, which it does not run, via `cedarloom guard test --json`. */
-export const guardTest = (exec: Exec, { kind, text }: GuardTest): Promise<Opened<GuardAnswer>> => {
+/** What the guard answers for a command, given on stdin, or a write of a path, which it does not run, via `cedarloom guard test --json`; an abort of `signal` stops it. */
+export const guardTest = (exec: Exec, { kind, text }: GuardTest, signal: AbortSignal): Promise<Opened<GuardAnswer>> => {
   // The command reads a value that starts with -- as a missing one; ./ names the same file.
   const args = [
     'guard',
@@ -18,5 +18,10 @@ export const guardTest = (exec: Exec, { kind, text }: GuardTest): Promise<Opened
   ];
   const input = kind === 'command' ? text : undefined;
   // A failed answer asks for the version too, which reads no stdin.
-  return whole((command, a) => exec(command, a, a === args ? input : undefined), 'cedarloom', args, GuardAnswer);
+  return whole(
+    (command, a) => exec(command, a, a === args ? input : undefined, signal),
+    'cedarloom',
+    args,
+    GuardAnswer,
+  );
 };

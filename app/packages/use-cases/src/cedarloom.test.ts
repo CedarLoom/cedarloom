@@ -196,6 +196,43 @@ describe('a model role write through the settings', () => {
   });
 });
 
+const ruleConfig = async () => ({
+  ok: true as const,
+  value: { guard: { rules: { 'git-tag-push': { enabled: false } } } },
+});
+// What the write of `value` at `path` ran and answered, over a user config that holds an entry of git-tag-push alone.
+const ruleWrite = async (path: string[], value: JsonValue) => {
+  const reads = ['cedarloom config schema --json', 'cedarloom config show --json'];
+  const ran: string[] = [];
+  const exec: Exec = async (command, args) => {
+    const line = [command, ...args].join(' ');
+    if (!reads.includes(line)) ran.push(line);
+    if (line === reads[0]) return printed(recorded('config-schema.json'));
+    return line === reads[1] ? printed(recorded('config-show.json')) : printed('written\n');
+  };
+  const saved = await settingSet(exec, ruleConfig, {}, { path: ['guard', 'rules', ...path], scope: 'user', value });
+  return { ran, refusal: saved.ok ? null : saved.refusal };
+};
+
+describe('a guard rule switched through the settings', () => {
+  const SET = 'cedarloom config set --scope user';
+
+  it('writes a new entry whole, a held one by its key and a reset as a removal', async () => {
+    expect(await ruleWrite(['github-merge'], { enabled: false })).toEqual({
+      ran: [`${SET} guard.rules.github-merge {"enabled":false}`],
+      refusal: null,
+    });
+    expect(await ruleWrite(['git-tag-push', 'enabled'], true)).toEqual({
+      ran: [`${SET} guard.rules.git-tag-push.enabled true`],
+      refusal: null,
+    });
+    expect(await ruleWrite(['git-tag-push'], null)).toEqual({
+      ran: [`${SET} guard.rules.git-tag-push null`],
+      refusal: null,
+    });
+  });
+});
+
 describe('the cedarloom reads', () => {
   it('gives the rows of cedarloom config compare', async () => {
     const { exec } = fake({ 'cedarloom config compare': printed(recorded('config-compare.json')) });

@@ -1,9 +1,9 @@
 // Actions and answers: what CedarLoom does without the owner (autonomy: its level, own levels and actions).
 import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { globMatcher } from '@cedarloom/shared/glob';
-import { actionsOf, autonomyOf, type Watch as Watched } from '@cedarloom/shared/order';
+import { actionsOf, autonomyOf, entryOf, type Watch as Watched } from '@cedarloom/shared/order';
 import { type Answer, ANSWERS, ASKS_FROM, AUTONOMY, type Autonomy, PROJECT_LEVELS, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, type Schema, shown, type Sources, unknownKeys } from './values.mts';
+import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, Refused, type Schema, shown, type Sources, unknownKeys } from './values.mts';
 
 // The actions a level of autonomy answers for (docs/watcher/config.md#autonomy). Each is judged at the risk class of its check: questions
 // (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at medium; every other stop at
@@ -240,7 +240,7 @@ export type ActionSettings = {
 };
 export const ACTION_EFFECTS: Record<string, Effect[]> = { autonomy: ['security', 'merging'] };
 
-export function resolveActions({ user, repo, repoFile }: Layers, watch: Watched): { settings: ActionSettings; sources: Sources } {
+export function resolveActions({ user, repo, repoFile }: Pick<Layers, 'user' | 'repo' | 'repoFile'>, watch: Watched): { settings: ActionSettings; sources: Sources } {
   const { level: top, levels = {}, actions } = settingOf(user), tighten = settingOf(repoFile?.settings);
   // The level: the user config's, else none; where repo names it, its watch entry's over that; and a stricter built-in level of the project
   // config in its place. Its source names the layer that sets it.
@@ -270,6 +270,51 @@ export function resolveActions({ user, repo, repoFile }: Layers, watch: Watched)
     },
     sources: [['autonomy.level', tighter !== undefined ? 'project' : own === top || entry !== undefined ? 'user' : 'default']],
   };
+}
+
+// A recorded decision: the repository whose config judged it, null where its line names none, and the row it was judged by, absent in a line
+// that names none.
+type Recorded = { repo: string | null; row?: { action: string; risk: string; answer: string } };
+export type Replayed<L> = { changed: (Omit<L, 'row'> & { action: Action; risk: Risk; answer: Answer; would: Answer })[]; same: number; notReplayable: number };
+// The user config doc with level in place of its top one or, where at names a repository, of that repository's own entry's.
+function withLevel(doc: Record<string, unknown>, level: string, at: string | undefined): Record<string, unknown> & { watch: Watched } {
+  const next = structuredClone(doc);
+  const watch: Watched = { owners: {}, repos: {}, ...(next['watch'] as object | undefined) };
+  const place = at === undefined ? next as { autonomy?: Setting } : entryOf(watch, at) ?? (watch.repos[at] = {});
+  place.autonomy = { ...place.autonomy, level };
+  return { ...next, watch };
+}
+// What each of lines would have been answered had level held in the user config doc (withLevel), each alone and by today's rows: those whose
+// answer differs with it (would), and how many keep theirs. projectOf: a repository's project config, null where it has none, undefined where it
+// is not known. A line counts as not replayable, never guessed, where it names no repository or no row this version knows, and where its row does
+// not ask but something the line does not hold still could: an allow or block list, as no line names its thing, or a project config not known.
+export function replay<L extends Recorded>(lines: L[], doc: Record<string, unknown>, level: string, at: string | undefined, projectOf: (repo: string) => Layers['repoFile'] | null): Replayed<L> {
+  const errors = oneOf(level, [...AUTONOMY, ...ownLevels(doc)], '--as');
+  const user = withLevel(doc, level, at);
+  if (!errors.length) errors.push(...rowOrderErrors(user));
+  if (errors.length) throw new Refused(errors.join('\n'));
+  const resolved = new Map<string, ActionSettings & { known: boolean }>();
+  const settingsOf = (repo: string) => {
+    const key = repo.toLowerCase(), kept = resolved.get(key);
+    if (kept) return kept;
+    const repoFile = projectOf(repo);
+    const read = { ...resolveActions({ user, repo, repoFile: repoFile ?? undefined }, user.watch).settings, known: repoFile !== undefined };
+    resolved.set(key, read);
+    return read;
+  };
+  const result: Replayed<L> = { changed: [], same: 0, notReplayable: 0 };
+  for (const { row, ...line } of lines) {
+    const action = ACTIONS.find((a) => a === row?.action), risk = RISKS.find((r) => r === row?.risk), answer = ANSWERS.find((a) => a === row?.answer);
+    if (line.repo === null || !action || !risk || !answer) { result.notReplayable++; continue; }
+    const { answers, readyAt, scopes, known } = settingsOf(line.repo);
+    // The guard judges the ready label by every context, as it cannot tell which repository a call reaches.
+    const would = action === 'ready' ? readyAt[risk] : answers[action][risk];
+    const scope = (SCOPED as string[]).includes(action) ? scopes[action as Scoped] : null;
+    if (would !== 'ask' && (!known || scope?.allow.length || scope?.block.length)) result.notReplayable++;
+    else if (would === answer) result.same++;
+    else result.changed.push({ ...line, action, risk, answer, would });
+  }
+  return result;
 }
 
 const ACTION_TITLES: Record<Action, string> = {
