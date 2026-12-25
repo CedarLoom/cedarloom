@@ -315,6 +315,8 @@ test('watch: at never, comments in the words posted before this version still co
   const left = say('me', 'OWNER', `${old} leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row. It gets no \`cl:needs-human\`.${AGENT}`, '2026-12-01T18:00:00Z');
   const again = decide(pr(red), ctx({ texts: [...counts, seventh, left], needsHuman: 'never' }));
   assert.deepEqual([again.action, again.comment], ['wait', undefined]);
+  // A count comment kept from before and posted now still records its default.
+  assert.equal(moreOf(seventh.body), 'the same checks failed after two follow-ups in a row');
 });
 
 test('watch: needsHuman elevated takes the default for a capped worker\'s pull request; every asks the owner', () => {
