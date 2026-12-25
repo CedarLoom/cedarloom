@@ -5,7 +5,7 @@ import { fakeHost, fakeHostRules, type HostData, hostAnswer, setup } from './fix
 
 test('cli: project prints each setting of a watched repository with the layer it comes from and the key that sets it there', () => {
   const { home, cli } = setup(JSON.stringify({
-    maxWorkers: 4, merge: true, needsHuman: 'never', repos: { 'Acme/site': { flow: { default: 'builtin/implement' } } },
+    maxWorkers: 4, merge: true, autonomy: { level: 'full' }, repos: { 'Acme/site': { flow: { default: 'builtin/implement' } } },
     watch: { owners: { acme: { workMode: 'watch', priority: 'low', repos: { 'acme/site': { workMode: 'fix', maxWorkers: 'auto', areas: { web: { paths: ['web/**'], maxWorkers: 1 } } } } } } },
   }));
   fakeHost<HostData>(home, hostAnswer, { owned: {}, files: { 'acme/site/cedarloom.json': '{ "merge": false }' } });
@@ -17,8 +17,8 @@ test('cli: project prints each setting of a watched repository with the layer it
     workMode: { value: 'fix', layer: 'user', key: [...entry, 'workMode'] },
     merge: { value: false, layer: 'project', key: ['repos', 'Acme/site', 'merge'] },
     priority: { value: 'low', layer: 'user', key: [...entry, 'priority'] },
-    // The top level overrides every entry.
-    needsHuman: { value: 'never', layer: 'user', key: ['needsHuman'] },
+    // Set at the top level, and changed for this repository in its entry.
+    'autonomy.level': { value: 'full', layer: 'user', key: [...entry, 'autonomy', 'level'] },
     session: { value: 'plain', layer: 'default', key: [...entry, 'session'] },
     // The entry's own, though the default is the same.
     maxWorkers: { value: 'auto', layer: 'user', key: [...entry, 'maxWorkers'] },

@@ -109,7 +109,7 @@
             "key"
           ]
         },
-        "needsHuman": {
+        "autonomy.level": {
           "type": "object",
           "properties": {
             "value": {
@@ -338,7 +338,7 @@
         "workMode",
         "merge",
         "priority",
-        "needsHuman",
+        "autonomy.level",
         "session",
         "maxWorkers",
         "maxOpenPullRequests",

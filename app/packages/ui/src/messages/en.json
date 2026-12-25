@@ -1108,9 +1108,10 @@
         "level",
         "select",
         {
-          "elevated": ["needsHuman elevated"],
-          "critical": ["needsHuman critical"],
-          "never": ["needsHuman never"],
+          "low": ["autonomy low"],
+          "medium": ["autonomy medium"],
+          "high": ["autonomy high"],
+          "full": ["autonomy full"],
           "other": ["Every level"]
         }
       ]
@@ -4015,6 +4016,22 @@
           "owner": ["Set in organization config"],
           "local": ["Set in local config"],
           "other": ["Set in project config"]
+        }
+      ]
+    ],
+    "ui.settings.token": [
+      [
+        "part",
+        "select",
+        {
+          "none": ["Pick a source"],
+          "file": ["File"],
+          "command": ["Command"],
+          "app": ["App"],
+          "path": ["Path of the file"],
+          "client": ["Client ID of the app"],
+          "key": ["Private key of the app"],
+          "other": ["Program and arguments, one on each line"]
         }
       ]
     ],

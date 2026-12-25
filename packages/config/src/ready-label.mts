@@ -1,17 +1,17 @@
-// The ready label a session adds (docs/watcher/config.md#needs-human): whether actions.ready passes it for each issue the call names, at
+// The ready label a session adds (docs/watcher/config.md#autonomy): whether autonomy.actions.ready passes it for each issue the call names, at
 // the issue's class, and the record of a pass, one line in choices.jsonl, of which `cedarloom choices` lists
 // a notified one, and for an allowed one a line in watcher.log too.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { stamp } from '@cedarloom/shared/log';
-import { NEEDS_HUMAN, rankOf, type Answer, type Level, type NeedsHuman } from '@cedarloom/shared/ranks';
+import { type Answer, type Autonomy, loosestAsking } from '@cedarloom/shared/ranks';
 import type { Thing } from './config.mts';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { escaped } from '@cedarloom/shared/child';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
 
-export type ReadyPass = { repo: string; issue: string | null; command: string; answer: 'allow' | 'notify'; level: NeedsHuman; risk: Risk };
+export type ReadyPass = { repo: string; issue: string | null; command: string; answer: 'allow' | 'notify'; level: Autonomy; risk: Risk };
 
 // An issue a call adds the ready label to: its repository and number, null where the call does not show them as one plain name and number
 // (a new issue has no number); the labels it has (none for a new issue), null where they could not be read; the labels the same command
@@ -21,7 +21,7 @@ export type ReadyTarget = { repo: string | null; n: string | null; labels: strin
 // The answer for each target at its class (classOf; critical for an issue not read), over the labels it has: a session
 // adds or removes any label but an owner's, so only the labels it has before the call can scope the row. refused: a target's answer
 // is ask. passes: the others, each to be recorded (logReady) before the call runs.
-export function readyDecision(targets: ReadyTarget[], command: string, classOf: (labels: string[], added: string[]) => Risk, ask: (thing: Thing, risk: Risk) => { answer: Answer; level: NeedsHuman }) {
+export function readyDecision(targets: ReadyTarget[], command: string, classOf: (labels: string[], added: string[]) => Risk, ask: (thing: Thing, risk: Risk) => { answer: Answer; level: Autonomy }) {
   const passes: ReadyPass[] = [];
   let refused = false;
   for (const { repo, n, labels, added } of targets) {
@@ -43,9 +43,8 @@ export function logReady({ repo, issue, command, answer, level, risk }: ReadyPas
   const decided = { pull: null, row: { action: 'ready', risk, answer } };
   const add = (line: object) => appendFileSync(join(dir, 'choices.jsonl'), `\n${JSON.stringify(line)}`, { mode: 0o600 });
   if (answer === 'allow') {
-    appendFileSync(join(dir, 'watcher.log'), `${stamp('info', escaped(`${task}: ready label or queue entry passed by actions.ready allow: ${redact(command).slice(0, 500)}`))}\n`, { mode: 0o600 });
+    appendFileSync(join(dir, 'watcher.log'), `${stamp('info', escaped(`${task}: ready label or queue entry passed by autonomy.actions.ready allow: ${redact(command).slice(0, 500)}`))}\n`, { mode: 0o600 });
     return add({ at, task, reason, ...decided });
   }
-  // The level that took it asks nothing at this class; the one before it is the loosest that still asks.
-  return add({ at, task, reason, ask: level, asks: NEEDS_HUMAN[rankOf(level) - 1] as Level, choice: 'the issue may start', url: null, risk, ...decided });
+  return add({ at, task, reason, ask: level, asks: loosestAsking(risk), choice: 'the issue may start', url: null, risk, ...decided });
 }

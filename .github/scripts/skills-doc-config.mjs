@@ -9,7 +9,7 @@ import { checkedPart, formHash } from '../../packages/config/src/check.mts';
 import { FEATURES, MAX_WORKERS } from '../../packages/config/src/config.mts';
 import { checkedForms, namedForms } from '../../packages/config/src/forms.mts';
 import { schemaErrors } from '../../packages/contracts/src/schema.mts';
-import { REPO_LEVELS } from '../../packages/shared/src/ranks.mts';
+import { PROJECT_LEVELS } from '../../packages/shared/src/ranks.mts';
 import { featureErrors } from './skills-doc.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -193,8 +193,8 @@ export function configErrors() {
   const flows = 'plugins/cedarloom/skills/workflow/assets/flows';
   return [
     ...featureErrors(schema, FEATURES).map((error) => `${CONFIG}/schema/guard.json: ${error}, as FEATURES in ${CONFIG}/src/config.mts gives it`),
-    // A project config's needsHuman takes a repository's levels, in NEEDS_HUMAN's order.
-    ...(JSON.stringify(schema.properties.needsHuman?.enum) === JSON.stringify(REPO_LEVELS) ? [] : [`${CONFIG}/schema/actions.json: needsHuman's enum is not ${REPO_LEVELS.join(', ')}, as REPO_LEVELS in packages/shared/src/ranks.mts gives it`]),
+    // A project config's autonomy.level takes PROJECT_LEVELS, in their order.
+    ...(JSON.stringify(schema.properties.autonomy?.properties?.level?.enum) === JSON.stringify(PROJECT_LEVELS) ? [] : [`${CONFIG}/schema/actions.json: autonomy.level's enum is not ${PROJECT_LEVELS.join(', ')}, as PROJECT_LEVELS in packages/shared/src/ranks.mts gives it`]),
     ...readdirSync(`${root}/${flows}`).filter((file) => file.endsWith('.flow.json')).flatMap((file) => (fits(json(`${flows}/${file}`)) ? [] : fits.errors.map((e) => `${flows}/${file}: ${e.instancePath || '/'} ${e.message}, as ${TEMPLATE_SCHEMA} gives it`))),
   ];
 }

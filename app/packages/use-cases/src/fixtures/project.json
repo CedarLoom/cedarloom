@@ -16,10 +16,10 @@
       "layer": "default",
       "key": ["watch", "repos", "acme/site", "priority"]
     },
-    "needsHuman": {
-      "value": "critical",
+    "autonomy.level": {
+      "value": "high",
       "layer": "default",
-      "key": ["watch", "repos", "acme/site", "needsHuman"]
+      "key": ["watch", "repos", "acme/site", "autonomy", "level"]
     },
     "session": {
       "value": "claude",

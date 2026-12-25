@@ -6,7 +6,7 @@ import type { Editor } from '@cedarloom/contracts/tracker';
 import { gh } from './flow-runner-env.mts';
 import { UNEDITED } from './unedited.mts';
 import { answersAt } from './answers.mts';
-import type { NeedsHuman } from '@cedarloom/shared/ranks';
+import type { Autonomy } from '@cedarloom/shared/ranks';
 import type { Pr, Text } from '../src/records/pull-request.mts';
 
 const { decide, questionComment } = await import('../src/watch.mts');
@@ -22,8 +22,8 @@ const pr = (labels: string[] = []): Pr => ({
   labels: labels.map((name) => ({ name })), mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', author: { login: 'me' }, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
   checks: [{ name: 'checks', workflow: 'ci', state: 'completed', conclusion: 'SUCCESS', runId: null, startedAt: '2026-12-01T10:00:00Z', completedAt: '2026-12-01T10:05:00Z', url: '', by: null }],
 });
-const context = (texts: Text[], { needsHuman, ...over }: Partial<Context> & { needsHuman?: NeedsHuman } = {}): Context => ({
-  answers: answersAt({ questions: needsHuman }), risk: 'medium',
+const context = (texts: Text[], { level, ...over }: Partial<Context> & { level?: Autonomy } = {}): Context => ({
+  answers: answersAt({ questions: level }), risk: 'medium',
   threads: () => [], rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts, trust: { writes: (login) => login === 'collab', trustedAuthors: [], reviewBots: [] }, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null,
   running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, labels: LABELS, resume: false, merge: true, watchOnly: false, defaultBranch: 'main', defaultHead: null, redFixes: [],
   contains: () => true, self: 'me', codeOwners: [], followUps: 2, ...over,
@@ -56,22 +56,22 @@ test('comment editors: an edited change request that came while the label was on
   assert.equal(decide(pr(), context([review(stranger)], { needsOwner })).action, 'needs-human');
 });
 
-test('comment editors: at needsHuman never an edited change request holds the merge alone', () => {
-  const left = decide(pr(), context([review(stranger)], { needsHuman: 'never' }));
+test('comment editors: at autonomy full an edited change request holds the merge alone', () => {
+  const left = decide(pr(), context([review(stranger)], { level: 'full' }));
   assert.deepEqual([left.action, 'comment' in left && left.comment?.includes('\n- u:2026-12-01T10:00:00Z')], ['wait', true]);
-  const blocked = decide({ ...pr(), mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' }, context([review(stranger)], { needsHuman: 'never' }));
+  const blocked = decide({ ...pr(), mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' }, context([review(stranger)], { level: 'full' }));
   assert.equal('comment' in blocked && blocked.comment?.includes('\n- u:2026-12-01T10:00:00Z'), true);
   const notice = said('comment' in left ? left.comment ?? '' : '', '2026-12-01T10:10:00Z');
-  const anew = decide(pr(), context([review(stranger), notice, text('collab', 'rename bar', '2026-12-01T10:30:00Z')], { needsHuman: 'never' }));
+  const anew = decide(pr(), context([review(stranger), notice, text('collab', 'rename bar', '2026-12-01T10:30:00Z')], { level: 'full' }));
   assert.deepEqual([anew.action, 'texts' in anew && anew.texts.map((t) => t.body)], ['follow-up', ['rename bar']]);
 });
 
 test('comment editors: a resolved thread settles an edited comment only once the owner was told of it', () => {
   for (const kind of ['comment', 'review comment'] as const) {
-    const inThread = review(stranger, { kind, thread: '2' }), left = decide(pr(), context([inThread], { needsHuman: 'never' }));
+    const inThread = review(stranger, { kind, thread: '2' }), left = decide(pr(), context([inThread], { level: 'full' }));
     const notice = said('comment' in left ? left.comment ?? '' : '', '2026-12-01T11:00:00Z');
     assert.equal(decide(pr(), context([inThread])).action, 'needs-human');
-    assert.equal(decide(pr(), context([inThread, notice], { needsHuman: 'never' })).action, 'merge');
+    assert.equal(decide(pr(), context([inThread, notice], { level: 'full' })).action, 'merge');
   }
 });
 

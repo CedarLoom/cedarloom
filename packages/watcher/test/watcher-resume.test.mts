@@ -60,18 +60,18 @@ const run = (open: object[]) => {
 };
 const { cycle } = await import('../src/poll/cycle.mts');
 
-test('watcher resume: a default taken is posted on the pull request without cl:needs-human looser than always, and as a question with cl:needs-human at always', () => {
+test('watcher resume: a default taken is posted on the pull request without cl:needs-human at autonomy medium, and as a question with cl:needs-human at none', () => {
   const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
   const kept = readFileSync(user, 'utf8');
-  const end = (needsHuman: string | null) => {
-    writeFileSync(user, JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a'), ...(needsHuman ? { needsHuman } : {}) } } } }));
+  const end = (level: string | null) => {
+    writeFileSync(user, JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a'), ...(level ? { autonomy: { level } } : {}) } } } }));
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'took', sessionProvider: providerScript, repo: 'o/a', pr: 30, followUp: true, branch: 'feat/30-x', started: new Date().toISOString() }]));
     return run([pr(30)]).gh;
   };
   try {
-    const elevated = end('elevated');
-    assert.match(elevated, /pr comment 30 -R o\/a --body-file - << CedarLoom default taken: .*Port 8080\./);
-    assert.doesNotMatch(elevated, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
+    const medium = end('medium');
+    assert.match(medium, /pr comment 30 -R o\/a --body-file - << CedarLoom default taken: .*Port 8080\./);
+    assert.doesNotMatch(medium, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
 
     const every = end(null);
     assert.doesNotMatch(every, /CedarLoom default taken:/);
