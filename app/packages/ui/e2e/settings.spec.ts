@@ -431,6 +431,20 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   expect(sent).toEqual([30, null, 30, 7, 30].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
 });
 
+test('settings: a secret list is saved whole by its Save button', async ({ page }) => {
+  const sent = await settingsWith(page, [[200, settingsRead]]);
+  const command = page.getByRole('group', { name: 'notify.command' });
+  const item = command.getByLabel('New item for notify.command');
+  await item.fill('/usr/bin/curl');
+  await item.press('Enter');
+  await item.fill('-d');
+  await item.press('Enter');
+  await command.getByRole('button', { name: 'Save' }).click();
+  await command.getByRole('button', { name: 'Make the change' }).click();
+  await expect(command.getByRole('status')).toBeVisible();
+  expect(sent).toEqual([{ path: ['notify', 'command'], scope: 'user', value: ['/usr/bin/curl', '-d'] }]);
+});
+
 test('the features tab of Settings: Undo takes a switch out of the config where it held none, else switches it back', async ({
   page,
 }) => {

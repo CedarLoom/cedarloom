@@ -197,9 +197,12 @@ export interface Ending {
 
 const endingProps = (ending: Ending | undefined) =>
   ending && {
-    onBlur: (event: FocusEvent) => ending.leave(event.currentTarget, false),
+    // The field of a window left for another keeps the focus, and is not left.
+    onBlur: (event: FocusEvent) => {
+      if (document.activeElement !== event.currentTarget) ending.leave(event.currentTarget, false);
+    },
     onKeyDown: (event: KeyboardEvent) => {
-      if (event.nativeEvent.isComposing) return;
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       if (event.key === 'Enter') ending.leave(event.currentTarget, true);
       if (event.key === 'Escape') ending.drop();
     },

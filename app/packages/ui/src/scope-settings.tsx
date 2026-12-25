@@ -156,12 +156,13 @@ const Changes = ({
     field,
     startOf(field, row),
     (value) => save(row, field, value),
-    close,
+    // A list is often changed item by item.
+    draftKind(field.node) === 'list' ? undefined : close,
   );
-  const { saving, asked, start, confirm, cancel } = change;
+  const { saving, asked, start, confirm, cancel, reset } = change;
   const busy = saving.sending || asked !== null;
   const toggle = (): void => {
-    saving.reset();
+    reset();
     drop();
     setOpen((now) => !now);
   };
