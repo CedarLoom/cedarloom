@@ -28,12 +28,13 @@ import {
   type SettingRow,
   valueAt,
 } from './setting-rows.ts';
-import { holdsEntries, settingWrite } from './setting-map.ts';
+import { holdsEntries, settingWrite, settingWrites } from './setting-map.ts';
 import { SettingSearch } from './setting-search.tsx';
 import {
   AskWrite,
   Effects,
   initialDraft,
+  inOrder,
   Outcome,
   SavingControl,
   TriggersLink,
@@ -171,8 +172,9 @@ const Changes = ({
   const { control, drop, ...change } = useSettingEdit(
     field,
     startOf(field, row),
-    (value) => save(row, write(value)),
-    ITEMS.has(kindOf(field)) ? undefined : close,
+    (value) => inOrder(settingWrites(read, place, field, value), (one) => save(row, one)),
+    // A switch turned on often gets another value.
+    ITEMS.has(kindOf(field)) || kindOf(field) === 'offOr' ? undefined : close,
   );
   const { asked, start, confirm, cancel, reset } = change;
   const toggle = (): void => {

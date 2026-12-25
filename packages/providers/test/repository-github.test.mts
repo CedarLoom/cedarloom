@@ -434,3 +434,16 @@ test('github project facts: a release, a default branch or a comparison GitHub f
   assert.deepEqual(projectFacts(answer([]), ['o/r']), [facts()]);
   assert.notEqual(facts('file'), undefined);
 });
+
+test('github refs in a path: a branch name with # or % is encoded and its slashes stay, for a branch head and a compare', () => {
+  const paths: string[] = [];
+  const repo = github((args) => { paths.push(args[1]); return args[1].includes('matching-refs') ? JSON.stringify([{ ref: 'refs/heads/fix/#12-50%', object: { sha: 'abc' } }]) : 'null'; });
+  assert.equal(repo.branchHead('o/r', 'fix/#12-50%'), 'abc');
+  repo.compareStatus('o/r', 'fix/#12-50%', 'ada:fix/a#b', true);
+  repo.comparedFiles('o/r', 'a'.repeat(40), 'fix/#12-50%');
+  assert.deepEqual(paths, [
+    'repos/o/r/git/matching-refs/heads/fix/%2312-50%25',
+    'repos/o/r/compare/fix/%2312-50%25...ada%3Afix/a%23b?per_page=1',
+    `repos/o/r/compare/${'a'.repeat(40)}...fix/%2312-50%25`,
+  ]);
+});

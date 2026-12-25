@@ -115,7 +115,7 @@ export function forgePasses(state: RunState, gate: Pick<GateFlowStep, 'gateKind'
 // at the head the run last pushed into its base branch. A checks gate reads that head's checks as the watcher judges a pull request's
 // (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
 // passed and the head stands by the run's verdicts (restand); where one did not, the pull request follow-ups fix it as a build's (poll.mts), whose head the gate takes, and the gate waits,
-// rejected once the poll handed the pull request to the owner (cl:needs-human), which at needsHuman never leaves it open past its
+// rejected once the poll handed the pull request to the owner (cl:needs-human), which where nobody is asked leaves it open past its
 // follow-ups, the gate waiting with it; a head that lacks a required check (one its base branch binds to an app, from that app's check run), or reports none, 10
 // minutes after its push and the end of its last check and workflow run fails the step. A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest

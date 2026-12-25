@@ -1,11 +1,12 @@
 // Guard-related settings: the features and the mode a hook reads first (features, mode), the workflows a session may dispatch
-// (dispatchWorkflows), the label names (labels), and which labels and settings are the owner's.
+// (dispatchWorkflows), the label names (labels), the guard rules switched off (guard.rules), and which labels and settings are the owner's.
 import { fold } from '@cedarloom/shared/fold';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { readJson, userFile } from './files.mts';
 import { labelRisk } from './flow.mts';
+import { type RuleId, RULES } from './guard-rules.mts';
 import { REPO_KEYS } from './setting-keys.mts';
-import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, lastOf, type Layer, type Layers, named, pattern, Refused, ruled, type Schema, unknownKeys } from './values.mts';
+import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, keyed, lastOf, type Layer, type Layers, named, pattern, Refused, ruled, type Schema, shown, unknownKeys } from './values.mts';
 
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
@@ -42,8 +43,7 @@ export type Labels = Record<LabelRole, string>;
 export const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
 // kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
-// featureDetails gives them; parts: the sub switches of what the watcher starts by itself with the feature on, each off by default
-// (scoring.auto: its leftover scoring batches); the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
+// featureDetails gives them; the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
 // config may turn a feature on, never off: a cloned repository must not weaken a check or what the owner set on this machine. A feature
 // that calls a model spends this machine's usage: only the user or local config sets it; one with userOnly, what it does on this
 // machine, only the user config. cswap and ponytail switch the extensions that ship with CedarLoom (packages/extensions/src/built-in.mts).
@@ -52,7 +52,7 @@ export const FEATURES = {
   guard: { default: true, model: false },
   away: { default: true, model: false },
   scores: { default: true, model: false },
-  judge: { default: false, model: true, parts: ['scoring.auto'] },
+  judge: { default: false, model: true },
   bench: { default: false, model: true },
   kaizen: { default: false, model: true, userOnly: 'files issues' },
   cswap: { default: false, model: false, userOnly: 'runs an extension' },
@@ -74,16 +74,19 @@ const sharedLabels = (labels: Partial<Record<LabelRole, unknown>>) => LABEL_ROLE
 }));
 export type Features = Record<keyof typeof FEATURES, boolean>;
 export const featureDefaults = () => Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, f.default])) as Features;
+// The guard rules a layer names, each as the last layer that sets it switches it, and that layer: lock, the locked settings (guard-lock.mts).
+export type GuardRules = Partial<Record<RuleId, { enabled: boolean; layer: Layer | 'lock' }>>;
 export type GuardSettings = {
   features: Features;
   mode: string;
   dispatchWorkflows: string[];
   // The name of each label role (LABELS), each from the last layer that sets it.
   labels: Labels;
+  guard: { rules: GuardRules };
 };
 export const FEATURE_SOURCES = Object.keys(FEATURES).map((k) => `features.${k}`);
 export const LABEL_SOURCES = LABEL_ROLES.map((r) => `labels.${r}`);
-export const GUARD_EFFECTS: Record<string, Effect[]> = { 'features.guard': ['security'], 'features.rules': ['security'], 'features.kaizen': ['security'], labels: ['security'], dispatchWorkflows: ['security'] };
+export const GUARD_EFFECTS: Record<string, Effect[]> = { 'features.guard': ['security'], 'features.rules': ['security'], 'features.kaizen': ['security'], labels: ['security'], dispatchWorkflows: ['security'], guard: ['security'] };
 
 // What a feature only the user config sets does on this machine, else undefined.
 const userOnly = (key: string) => (FEATURES as Record<string, { userOnly?: string }>)[key]?.userOnly;
@@ -108,7 +111,37 @@ export function featureErrors(section: Record<string, unknown>, prefix: string, 
 // What the form cannot state: two roles with one name.
 export const labelErrors = (labels: unknown, prefix: string): string[] => (isObject(labels) ? sharedLabels(labels).map((pair) => `${prefix}labels: ${pair} share a name: each role needs its own`) : []);
 
-export function resolveGuard({ found, owners }: Layers): GuardSettings {
+// The edits that make b of a: a character added, taken away or changed.
+function editsTo(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 0; i < a.length; i += 1) {
+    const next = [i + 1];
+    for (let j = 0; j < b.length; j += 1) next.push(Math.min(next[j]! + 1, row[j + 1]! + 1, row[j]! + (a[i] === b[j] ? 0 : 1)));
+    row = next;
+  }
+  return row[b.length]!;
+}
+// What the form of guard cannot state: an entry names a rule a setting may change, and only the user config switches one off, as a layer
+// after it may only make the guard stricter. A rule the project config names and this version does not know goes to ignored (unknownKeys).
+export function guardRuleErrors(guard: unknown, prefix: string, layer: Layer, ignored?: string[]): string[] {
+  const rules = isObject(guard) ? guard['rules'] : undefined;
+  return !isObject(rules) ? [] : entries(rules).flatMap(([id, entry]) => {
+    const at = `${prefix}guard.rules.${shown(id)}`;
+    if (!Object.hasOwn(RULES, id)) {
+      if (ignored) { ignored.push(at); return []; }
+      const closest = Object.keys(RULES).map((known) => ({ known, edits: editsTo(id, known) })).sort((a, b) => a.edits - b.edits).slice(0, 3);
+      return [`${at}: no guard rule has this id, the closest are ${closest.map(({ known }) => known).join(', ')}; cedarloom guard list prints them all`];
+    }
+    if (RULES[id as RuleId].locked) return [`${at}: this guard rule guards the guard itself, so no setting changes it`];
+    return layer !== 'user' && isObject(entry) && entry['enabled'] === false ? [`${at}.enabled: only the user config's top level switches a guard rule off; here it may only be true`] : [];
+  });
+}
+
+// The section without the entries of rules this version does not know, whose form a newer version may have changed.
+export const knownRules = (guard: unknown): unknown => (isObject(guard) && isObject(guard['rules']) ? { ...guard, rules: Object.fromEntries(Object.entries(guard['rules']).filter(([id]) => Object.hasOwn(RULES, id))) } : guard);
+
+// lock: the locked settings of the guard, which alone say what holds of its rules on a machine that has them.
+export function resolveGuard({ found, owners }: Layers, lock?: { guard?: unknown }): GuardSettings {
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
   // A role holds a name when it is the name, or model or effort holds a prefix of it: the vendor's longer prefix would else take the labels that role's prefix took before.
   const named = (name: string, prefixed = true) => LABEL_ROLES.some((r) => r !== 'vendor' && typeof labels[r] === 'string' && (labels[r].toLowerCase() === name || (prefixed && ['model', 'effort'].includes(r) && name.startsWith(`${labels[r].toLowerCase()}:`))));
@@ -120,7 +153,12 @@ export function resolveGuard({ found, owners }: Layers): GuardSettings {
     const on = found.findLast(({ settings }) => typeof (settings['features'] as Partial<Features> | undefined)?.[key] === 'boolean')?.settings['features'] as Features | undefined;
     if (on) features[key] = on[key];
   }
-  return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels };
+  const rules: GuardRules = {};
+  for (const { layer, settings } of lock ? [{ layer: 'lock' as const, settings: lock }] : found) {
+    const { rules: set = {} } = (knownRules(settings['guard']) ?? {}) as { rules?: Record<string, { enabled?: boolean }> };
+    for (const [id, { enabled }] of Object.entries(set)) if (enabled !== undefined) rules[id as RuleId] = { enabled, layer };
+  }
+  return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels, guard: { rules } };
 }
 
 const FEATURE_TITLES: Record<keyof Features, string> = {
@@ -143,6 +181,11 @@ export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
   })])), 'The hooks and features, each on or off.'))),
   mode: named('How sessions start', { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' }),
   labels: named('Issue label names', fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, named(LABEL_TITLES[r], ruled(LABEL_RULE, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] }))])), 'The name of each label role, each unique, case aside; the user and local configs set them.')),
+  guard: named('Guard rules', fields({
+    rules: named('Built-in guard rules', keyed(/^(?!\/\/)/, fields({
+      enabled: named('Rule is on', { ...bool('false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.', true), 'x-on-only': true }),
+    }, 'A guard rule by its id, as cedarloom guard list prints it.'), 'The guard rules switched on or off, by id. A locked rule takes no entry.')),
+  }, 'What the guard refuses; features.guard switches the whole guard.')),
   dispatchWorkflows: named('Workflows sessions may start', ruled('must be a list of workflow file names as snapshots.yml, without a folder', { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' })),
 });
 
@@ -150,7 +193,7 @@ export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
 // role, so a session cannot add one in any repository whatever folder it runs in.
 // model, effort and vendor hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel). risk holds prefixes too: a label
 // <prefix>:<class> sets a task's risk class (riskLabel), the highest one counting, so a session may add one (sessionRisks) and remove none.
-// ready holds the ready label, which a session adds only where actions.ready passes it (not an owner's label).
+// ready holds the ready label, which a session adds only where autonomy.actions.ready passes it (not an owner's label).
 export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'ready' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
 export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => fold(name).startsWith(`${prefix}:`));
 export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => fold(name).startsWith(`${prefix}:`));
@@ -175,8 +218,8 @@ export function ownersOf(env: Env): OwnerLabels {
 // The settings only the owner changes, as dotted paths: what CedarLoom may do without the owner, what it spends, whose work it takes and
 // what steers its sessions; the keys with an effect (config-schema.mts) but models, monitor and the flows a session picks. The guard refuses a session's cedarloom
 // config set of one, or of a key above one, in the user, owner and local scopes (packages/guard/src/cedarloom.mts); a project config, a file
-// the owner merges unless actions.trustPaths passes it (packages/contracts/src/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
-const OWNER_SETTINGS = ['guard', 'rules', 'needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'branchRules', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'features.cswap', 'features.ponytail', 'flow.gates', 'flow.points', 'flow.triggers.pull-requests'];
+// the owner merges unless autonomy.actions.trustPaths passes it (packages/contracts/src/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
+const OWNER_SETTINGS = ['guard', 'rules', 'autonomy', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'branchRules', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'features.cswap', 'features.ponytail', 'flow.gates', 'flow.points', 'flow.triggers.pull-requests'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
 export function settingPath(path: string[]): string[] {

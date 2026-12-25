@@ -18,7 +18,7 @@ process.env['XDG_CONFIG_HOME'] = join(root, 'config');
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 test.after(() => rmSync(root, { recursive: true, force: true }));
 // gh answers a call whose arguments hold a part of gh.json's answers with its output, refused where that is REFUSED; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
-// comments gh.json sets, gives the default branch, with a cedarloom.json of the needsHuman gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
+// comments gh.json sets, gives the default branch, with a cedarloom.json of the autonomy gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
 // the body it opened with, or an edit gave it, to pr-body.md, each attached image it names as an uploaded one, where gh.json sets uploads only that many before it fails, fails to view it where gh.json sets unread, and gives its checks.
 const ghBin = join(root, 'gh-bin');
 mkdirSync(ghBin);
@@ -41,7 +41,7 @@ else if (args[0] === 'api' && args[1] === 'user') out('me');
 else if (args[0] === 'api' && ['repos/o/r/issues/1', 'repos/o/r/issues/2'].includes(args[1])) out({ author: 'me', association: 'OWNER', body: 'Goal: build it.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/' + args[1].at(-1), number: Number(args[1].at(-1)), title: 'x', state: 'OPEN', labels: [], repo: 'o/r', pullRequest: false, ...ctl.issue });
 else if (args[0] === 'api' && ['repos/o/r/issues/1/comments', 'repos/o/r/issues/2/comments'].includes(args[1])) { for (const c of ctl.comments ?? []) out(c); }
 else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) out({ permission: 'read' });
-else if (args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: ctl.needsHuman ? { text: JSON.stringify({ needsHuman: ctl.needsHuman }), isTruncated: false } : null } } });
+else if (args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: ctl.autonomy ? { text: JSON.stringify({ autonomy: ctl.autonomy }), isTruncated: false } : null } } });
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'edit') {
@@ -332,3 +332,16 @@ template('handed', 'build', [
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
   end('done', 'escalated'), end('failed', 'failed'),
 ]);
+
+
+// Why a run's journal is not the watcher's alone, as the hooks of a machine whose workers run without a sandbox give it.
+export const untrusted = () => 'worker w ran without a sandbox';
+export const inTree = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+// A run of id whose worktree holds a commit no gate read yet, and what the forge answers of its pull request.
+export const loose = (id: string, extra: Partial<FlowStart> = {}) => {
+  const s = start(id, extra), origin = join(root, `origin-${n}`), forge = (more: object = {}) => gh({ origin, branch: s.branch, checks: [], ...more });
+  forge();
+  const runId = startFlowRun(s), tree = flowWorktree(runId);
+  inTree(tree, 'commit', '-q', '--allow-empty', '-m', 'Change a');
+  return { runId, tree, clone: s.clone, forge, head: inTree(tree, 'rev-parse', 'HEAD'), advance: () => advanceFlowRun(runId, { untrusted }) };
+};

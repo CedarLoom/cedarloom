@@ -8,7 +8,7 @@ import { parseAgyUsage } from '@cedarloom/hosts/agent/antigravity';
 import type { Account, Lines, Windows } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Risk } from '@cedarloom/shared/ranks';
-import type { Candidate, Usage } from '../src/account-usage.mts';
+import { type Candidate, heldBy, type Usage } from '../src/account-usage.mts';
 import { bucketKeyOf, isFableFull, pickModel } from '../src/model-pick.mts';
 import { labelRisk } from '../src/flow.mts';
 
@@ -229,4 +229,34 @@ void test('model pick: the highest risk label is the class, and there is none wi
   assert.equal(labelRisk(['cl:risk:critical', 'cl:risk:medium'], ['cl:risk']), 'critical');
   assert.equal(labelRisk(['level:high', 'cl:risk:critical'], ['level']), 'high');
   assert.equal(labelRisk(['cl:risk:none', 'cl:riskless'], ['cl:risk']), null);
+});
+
+void test('model pick: an account held at its limit takes no start, and all held counts as full', () => {
+  const fable = { fable: { five: null, seven: { pct: 10, resetsAt: NOW + 24 * H } } };
+  const usage: Usage = { state: 'on', agents: [
+    // The held account shows the most room, as its reading is older than its limit, which ends with its 5-hour window.
+    { agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [acct('claude', '1', { r5: NOW + 5 * H, models: fable }), acct('claude', '2', { active: false, p7: 60, models: fable })] },
+    { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [acct('codex', '1')] },
+  ] };
+  const pick = (u: Usage, paused = {}) => pickModel({ risk: 'critical', levels: { critical: [FABLE] }, usage: u, lines: LINES, paused, fableFallback: CODEX, now: NOW });
+  const until = NOW + 5 * H;
+
+  const one = heldBy(usage, { 'claude@1': until }, NOW, () => true);
+  assert.equal(isFableFull(one.usage, LINES, one.paused, NOW), false);
+  assert.deepEqual(pick(one.usage, one.paused).picked?.account, { id: '2', active: false });
+
+  // A start that picks its account, and one that runs on the signed-in account alone.
+  for (const picks of [true, false]) {
+    const all = heldBy(usage, { 'claude@1': until, 'claude@2': until }, NOW, () => picks);
+    assert.equal(isFableFull(all.usage, LINES, all.paused, NOW), true);
+    assert.deepEqual(pick(all.usage, all.paused).ordered.map((o) => o.candidate.model), ['gpt-6.2-sol']);
+  }
+  // Also without the pause.
+  const all = heldBy(usage, { 'claude@1': until, 'claude@2': until }, NOW, () => true);
+  assert.deepEqual(pick(all.usage).ordered.map((o) => o.candidate.model), ['gpt-6.2-sol']);
+
+  // An unread agent is not full, and its candidate stays with an unknown pace.
+  const unread: Usage = { state: 'on', agents: [{ agent: 'claude', reader: 'pool/acc', state: 'unknown', why: 'test' }] };
+  assert.equal(isFableFull(unread, LINES, {}, NOW), false);
+  assert.deepEqual(pick(unread).ordered.map((o) => [o.candidate.model, o.pace]), [['fable', null]]);
 });

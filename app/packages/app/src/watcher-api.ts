@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { extractCliVersion, LogQuery, ProjectStates, PullQuery, RepoName, WatchedRepos } from '@cedarloom/core';
 import {
   inventory,
@@ -36,6 +37,7 @@ import { type Machine, watchLists } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 import { benchRoutes, benchRunRoutes } from './bench-api.ts';
 import { flowRoutes } from './flows-api.ts';
+import { guardRulesRoutes } from './guard-rules-api.ts';
 import { inClones, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
 import { triggerRoutes } from './triggers-api.ts';
 import { extensionRoutes } from './extensions-api.ts';
@@ -195,14 +197,26 @@ const projectRoute = (
   return projects;
 };
 
-// GET /api/config, the comparison of the user config, kept; answers its reset.
-const configRoute = (app: FastifyInstance, machine: Machine): Remembered<unknown>['reset'] => {
-  const { exec, stored, version } = machine;
+// GET /api/config, the comparison of the user config, kept until that config is written; answers its reset.
+const configRoute = (
+  app: FastifyInstance,
+  machine: Machine,
+  log: (error: unknown) => void,
+): Remembered<unknown>['reset'] => {
+  const { exec, stored, version, userConfig } = machine;
+  const written = (): number | undefined => statSync(userConfig, { throwIfNoEntry: false })?.mtimeMs;
+  let seen = written();
   const { kept } = replies(version);
   const compare = lastAnswer(() => configCompare(exec), machine, stored.of('config', BODIES.config));
-  app
-    .withTypeProvider<ZodTypeProvider>()
-    .get('/api/config', read(BODIES.config), async (_req, reply) => kept(reply, await compare()));
+  app.withTypeProvider<ZodTypeProvider>().get('/api/config', read(BODIES.config), async (_req, reply) => {
+    const now = written();
+    // A config that is gone leaves the kept one, as the page keeps what it showed.
+    if (now !== undefined && now !== seen) {
+      seen = now;
+      compare.reset(log);
+    }
+    return kept(reply, await compare());
+  });
   return compare.reset;
 };
 
@@ -252,7 +266,7 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo,
  * /api/watcher/repos, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/accounts, /api/watcher/runs, /api/resources, /api/resources/past and
- * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/runs and a run or
+ * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/autonomy-full, /api/bench/runs and a run or
  * a try below it, /api/bench/suites and /api/bench/candidate: the reads of the cedarloom command.
  * The config, todo, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer, after a start with the one stored before it, and start a fresh read at most once a minute.
@@ -279,7 +293,7 @@ export const watcherRoutes = (
   const { refuse, answer, kept } = replies(machine.version);
   const lists = watchLists(machine, repos);
   const clones = inClones(machine, lists);
-  const resetCompare = configRoute(app, machine);
+  const resetCompare = configRoute(app, machine, log);
   agentRoutes(app, machine, clones);
   triggerRoutes(app, machine, lists);
   extensionRoutes(app, machine);
@@ -306,9 +320,7 @@ export const watcherRoutes = (
   attentionRoutes(app, machine);
   modelRoutes(app, machine);
   journalRoutes(app, machine);
-  flowRoutes(app, machine, lists);
-  benchRoutes(app, machine, lists);
-  benchRunRoutes(app, machine, lists);
+  for (const add of [flowRoutes, benchRoutes, benchRunRoutes, guardRulesRoutes]) add(app, machine, lists);
   featureRoutes(app, machine, clones);
   settingsRoutes(app, machine, { clones, repos, stale: staleRepos, reset });
   usageRoutes(app, machine);

@@ -15,6 +15,7 @@ import { readJson } from './files.mts';
 import { BATCH_RISKS, GATE_FIELDS, POINT_NAMES } from './flow.mts';
 import { capabilitiesOf, gatesLine, modelLine, modelOf, writeSessionEnv } from './hook-output.mts';
 import { cut, leftOut } from './hook-settings.mts';
+import { hostShown } from './host.mts';
 import { DEFAULTS } from './layers.mts';
 import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig, resolveFull } from './resolve.mts';
@@ -51,12 +52,12 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
     offWins: OFF_WINS.includes(key),
   });
   const triggerPart = (name: string) => partOf(`flow.triggers.${name}.enabled`, ALL_SCOPES, 'off-only');
-  const scheduleParts = ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'].map(triggerPart);
+  const scheduleParts = ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened', 'analyze'].map(triggerPart);
   const featureDetails = {
     ...Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => {
       const scopes = 'userOnly' in f ? USER_SCOPE : f.model ? OWNER_SCOPES : ALL_SCOPES;
       const project: ProjectRule = f.model || 'userOnly' in f ? null : 'on-only';
-      return [key, { key: `features.${key}`, value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, scopes, project, offWins: false, parts: ('parts' in f ? f.parts : []).map((p) => partOf(p, USER_SCOPE, null)) }];
+      return [key, { key: `features.${key}`, value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, scopes, project, offWins: false, parts: [] }];
     })),
     alerts: {
       key: 'alerts.enabled',
@@ -78,7 +79,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
       scopes: USER_SCOPE,
       project: null as ProjectRule,
       offWins: false,
-      parts: [partOf('monitor.analyze', USER_SCOPE, null)],
+      parts: [],
     },
     schedules: {
       key: null,
@@ -145,7 +146,7 @@ function main() {
     for (const e of result.errors) console.error(`error: ${e}`);
     return console.log(JSON.stringify(capabilitiesOf(result), null, 2));
   }
-  // The repository: --repo, else the project folder's origin, so needsHuman and limits show for the folder config show runs in.
+  // The repository: --repo, else the project folder's origin, so autonomy.level and limits show for the folder config show runs in.
   const origin = project ? originOnce(project) : undefined;
   const lookup = { project, userAt: user, repository, repo: repo ?? (hook || roles ? undefined : origin?.()), origin };
   const lists: Lists = new Map();
@@ -164,7 +165,8 @@ function main() {
     for (const { shown: text } of warnings) console.error(text);
     return console.log(`${modelLine(result, name as Agent)}\n${gatesLine(result.flow)}`);
   }
-  const printed = printedOf(result, lookup.repo, lists);
+  const host = hostShown(process.env);
+  const printed = { ...printedOf(result, lookup.repo, lists), host };
   const { instructions } = printed;
   if (json) return console.log(JSON.stringify(printed, null, 2));
   if (get !== undefined) {
@@ -199,7 +201,8 @@ function main() {
   const list = (values: string[]) => (values.length ? values.map(shown).join(', ') : 'none');
   console.log(`features: ${Object.entries(result.features).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);
   console.log(`monitor: ${Object.entries(result.monitor).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);
-  console.log(`kaizen: unusedFenceDays ${result.kaizen.unusedFenceDays}`);
+  const { unusedFenceDays, auto } = result.kaizen;
+  console.log(`kaizen: unusedFenceDays ${unusedFenceDays}, auto ${auto ? `${list(auto.actions)}, at most ${auto.tokensPerWeek} tokens in 7 days, repositories ${auto.repos ? list(auto.repos) : 'all'}, hours ${auto.hours ?? 'any'}` : 'off'}`);
   console.log(`mode: ${result.mode}`);
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
   console.log(`decisions: target ${result.decisions.target}`);
@@ -233,6 +236,7 @@ function main() {
       : ({ 'ready.before': p.ready.before, 'followUp.redCi': p.followUp.redCi, 'review.before': p.review.before, 'review.findings': p.review.findings, 'pr.before': p.pr.before })[name].map((s) => `${'run' in s ? `run ${s.run.map(shown).join(' ')}` : `ext ${s.ext}`} (${s.layer})`);
     console.log(`flow.points.${name}: ${steps.length ? steps.join('; ') : 'none'}`);
   }
+  console.log(`guard.rules: ${list(Object.entries(result.guard.rules).map(([id, { enabled, layer }]) => `${id} ${enabled ? 'on' : 'off'} (${layer})`))}`);
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
   console.log(`gate: minutes ${result.gate.minutes}`);
@@ -243,6 +247,7 @@ function main() {
   console.log(`usage.lines: ${Object.entries(result.usage.lines).map(([agent, l]) => `${agent} ${l.fiveHour}/${l.weekly} (${l.layer})`).join(', ')}`);
   console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}, waits ${result.caps.waits === false ? 'off' : `${result.caps.waits} hours`}, progress ${result.caps.progress ? 'on' : 'off'}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
+  console.log(`host.json (${shown(host.file)}): ${host.error ? `${host.error}, so no worker starts` : Object.entries(host.settings).map(([key, { value, layer }]) => `${key} ${value} (${layer})`).join(', ')}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
   console.log(`maxNeedsOwner: ${result.maxNeedsOwner}`);
   console.log(`mergeHours: ${result.mergeHours || 'off'}`);
@@ -264,25 +269,23 @@ function main() {
   const servers = Object.entries(result.modelServers);
   console.log(`modelServers: ${servers.length ? servers.map(([id, ref]) => `${id} ${ref}`).join(', ') : 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
-  console.log(`scheduleHours: ${result.scheduleHours}`);
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   console.log(`stacks: ${result.stacks ? 'on' : 'off'}`);
-  const on = (value: boolean) => (value ? 'on' : 'off');
   console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
-  if (result.needsHuman) console.log(`needsHuman: ${result.needsHuman}`);
+  console.log(`autonomy.level: ${shown(result.autonomy.level)}`);
   const matchText = (e: Match) => (Object.keys(e).length === 1 ? Object.values(e)[0]! : Object.entries(e).map(([k, v]) => `${k}=${v}`).join(' '));
   const scoped = (a: Action) => (a in MATCH_FIELDS ? `; allow ${result.scopes[a as Scoped].allow.map((l) => list(l.map(matchText))).join(' and ') || 'any'}; block ${list(result.scopes[a as Scoped].block.map(matchText))}` : '');
-  for (const a of ACTIONS) console.log(`actions.${a}: ${RISKS.map((r) => `${r} ${result.answers[a][r]}`).join(', ')}${scoped(a)}`);
-  console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}, auto ${on(result.scoring.auto)}`);
+  for (const a of ACTIONS) console.log(`autonomy.actions.${a}: ${RISKS.map((r) => `${r} ${result.answers[a][r]}`).join(', ')}${scoped(a)}`);
+  console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
   console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, retainTrials ${result.bench.retainTrials}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
   console.log(`watch.logDays: ${result.watch.logDays}`);
-  // An entry as its name, then its mode, priority, needsHuman, session, limits, path and area names where set.
-  const entry = (name: string, e: Partial<Limits> & { workMode?: string; priority?: string; needsHuman?: string; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.workMode, e.priority, e.needsHuman === undefined ? '' : `needsHuman ${e.needsHuman}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
+  // An entry as its name, then its mode, priority, autonomy, session, limits, path and area names where set.
+  const entry = (name: string, e: Partial<Limits> & { workMode?: string; priority?: string; autonomy?: { level?: string }; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.workMode, e.priority, e.autonomy?.level === undefined ? '' : `autonomy ${e.autonomy.level}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
   console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e, sessionOf(result.watch, r, defaultSession))).join(', ')})` : ''}`))}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e, sessionOf(result.watch, repo, defaultSession))))}`);
   // The model roles carry their own layer, so models counts once per layer that sets a role or a level.

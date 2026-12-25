@@ -30,6 +30,7 @@ export const GuardRule = z.object({
   // What a call the rule reads and passes leaves in the watcher log.
   logs: z.string().nullable(),
   lifts: z.array(z.string()),
+  // The config layer that decides the action.
   layer: z.string(),
   state: z.enum(['on', 'off', 'changed', 'locked']),
   // Calls the rule refuses and the nearest ordinary ones it lets pass, with the default config; when: what else must hold for them, or null.
@@ -43,13 +44,24 @@ const GuardLock = z.object({
   problems: z.array(z.string()),
 });
 
+// What a rule refused in the last seven days: how often, and the newest three, each with the commands the action log holds of it or the files it would have written.
+const Refusals = z.object({
+  count: z.number(),
+  examples: z.array(z.object({ at: z.string(), commands: z.array(z.string()) })),
+});
+
 // cedarloom guard list --json. locked: whether an administrator locked the guard for some agent on this machine.
-const GuardList = z.object({
+export const GuardList = z.object({
   on: z.boolean(),
   locked: z.boolean(),
   lock: z.array(GuardLock),
   repo: z.string().nullable(),
-  rules: z.array(GuardRule),
+  // The config files left out as refused, each with its first error.
+  warnings: z.array(z.string()),
+  // since: from when on each rule's refusals count. problem: why the action log gives no count, else null.
+  refusals: z.object({ since: z.string(), problem: z.string().nullable() }),
+  // refusals: null where the action log gives no count.
+  rules: z.array(GuardRule.extend({ refusals: Refusals.nullable() })),
 });
 
 export const readers = [GuardList];

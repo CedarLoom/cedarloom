@@ -108,7 +108,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
   // Read after the plan: an extension approved anew in between ends the run here, before its text reaches a worker.
   if (skill?.layer === 'extension') runPlan(state);
   const where = step.kind === 'fanOut' ? `as target ${place.target} of ${step.targets.length}, each in a worktree of its own at the run's head` : place.branchPath.length ? `in parallel branch ${place.branchPath.at(-1)}, beside the step's other branches` : hand ? `in a worktree of its own on branch \`${hand}\`, which holds the run's head` : "in the run's worktree";
-  // A step outside parallel branches and fanOut targets on an issue decides by needsHuman, asks its owner, and reports
+  // A step outside parallel branches and fanOut targets on an issue decides by its autonomy, asks its owner, and reports
   // its issue done while its run built nothing: a reply continues it where questions holds, else its question ends the run. Any other
   // works alone.
   const asks = topLevel({ state, step, place });
@@ -175,7 +175,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
       : `- Shared run draft: ${draftInlineOnly ? 'the block above' : `\`${draftReadPath}\``} holds the run's shared draft as read-only input; parallel branches and fanOut targets do not commit draft updates.`,
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"summary": "<one line: what you did>"${step.kind === 'merge' && step.strategy === 'pick' ? ', "selectedIndex": <the index you pick>' : ''}, "reason": null}\`, with the summary and any other field the step's text above asks for, or a reason and no summary when you could not do the step, which fails it.`,
     ...(asks ? [`- A question only the owner can answer goes in the result file as \`"question"\`: ${QUESTION_SHAPE}; then end. ${questions ? "The run waits at this step, and the owner's reply continues you here with the answer." : 'The run then ends, and its issue goes to the owner with your question.'}`] : []),
-    ...(asks ? ["- A question the `needsHuman` line of the config facts lets you decide: decide it by the safest reversible option, write your answer as `\"default\"` in the result file, and finish the step."] : []),
+    ...(asks ? ["- A question the `autonomy` line of the config facts lets you decide: decide it by the safest reversible option, write your answer as `\"default\"` in the result file, and finish the step."] : []),
     ...(asks && unbuilt(state, tree) ? [`- Every done check of the issue already passes on the default branch: change nothing, write the full SHA of \`origin/HEAD\` you ran them at as \`"done"\` in the result file, and end. The run then ends.`] : []),
     '',
     "Every worker's rules follow; where one differs from this step's lines above, as on pushing, pull requests or merging the default branch, the step's lines win.",
@@ -204,7 +204,7 @@ function stepSkill(name: string | undefined, { clone, base }: { clone: string | 
     return resolveStepSkill(skill, { projectRoot: folder });
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
-// Whether p is a step outside parallel branches and fanOut targets, in a run with an issue: one that decides by needsHuman.
+// Whether p is a step outside parallel branches and fanOut targets, in a run with an issue: one that decides by its autonomy.
 export const topLevel = ({ state, step, place }: Pick<AgentStep, 'state' | 'step' | 'place'>) => state.issue !== null && step.kind !== 'fanOut' && !place.branchPath.length;
 
 export type Resolved = ReturnType<typeof resolveConfig>;

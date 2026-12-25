@@ -13,7 +13,7 @@ import { type EventDeclaration, FILTER_KEYS, type FilterField, type FilterKey, T
 import type { Mode } from '@cedarloom/shared/order';
 import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from '@cedarloom/shared/schedule-time';
 import { formErrors } from './check.mts';
-import { HOURS, inHours } from './grade.mts';
+import { HOURS, HOURS_RULE, inHours } from './grade.mts';
 import { bool, fields, inCode, isObject, keyed, type Layer, named, pattern, ruled, type Schema, whole } from './values.mts';
 
 type TriggerFilter = Partial<Record<FilterKey, string[]>>;
@@ -56,7 +56,6 @@ const WAIT_HOURS = [0, 168] as const;
 
 // A trigger map without its comment keys (`//`) at any depth, as every config section takes them.
 const bare = (o: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('//')).map(([k, v]) => [k, isObject(v) ? bare(v) : v]));
-const HOURS_RULE = 'must be a window of time as HH:MM-HH:MM, its start and end different';
 const MODELS_RULE = 'must be a non-empty list of candidates { agent, model, effort }';
 // The errors of each field entry sets, at path; a field it leaves out is no error here. After its form: what the form cannot state.
 function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
@@ -232,7 +231,8 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
 // no flow run built gets a review. The run triggers:
 // maintain and backlog start builtin/maintain and builtin/backlog weekly, and their merges twins after 25 merges; the poll fires them
 // (packages/watcher/src/trigger-runner.mts), and a layer sets their switch, flow, time or count, hours, zone, run limit, models and precheck.
-// triage starts TRIAGE_FLOW every day, and triage-opened as a ticket opens; its model comes from models.triage, so neither takes models.
+// triage starts TRIAGE_FLOW every day, and triage-opened as a ticket opens; analyze starts ANALYZE_FLOW, the analysis of this machine's
+// mishaps, every week. Their models come from models.triage and models.analyze, so none takes models.
 const LABEL_TRIGGERS = ['implement', 'refine', 'shape'] as const;
 // The default triggers that ship on; any other is off until a layer switches it.
 export const ON_TRIGGERS: readonly string[] = ['implement', 'refine', 'red-main', 'pull-requests'];
@@ -253,11 +253,14 @@ const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' } as const;
 const RUN_MERGES = 25;
 // The flow that triages a repository's open tickets, whatever event starts it.
 export const TRIAGE_FLOW = 'builtin/triage';
-const TRIAGE_TRIGGERS: Record<'triage' | 'triage-opened', TriggerSpec> = {
+// The flow whose drafts, of this machine's mishaps, the watcher files as issues of the repository it runs in.
+export const ANALYZE_FLOW = 'builtin/analyze';
+const ROLE_TRIGGERS: Record<'triage' | 'triage-opened' | 'analyze', TriggerSpec> = {
   triage: { enabled: true, trigger: 'schedule', at: 'daily 05:00', flow: TRIAGE_FLOW },
   'triage-opened': { enabled: true, trigger: 'issue.opened', flow: TRIAGE_FLOW },
+  analyze: { enabled: true, trigger: 'schedule', at: 'Sat 04:00', flow: ANALYZE_FLOW },
 };
-export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, ...FIX_TRIGGERS, 'pull-requests', 'maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'] as const;
+export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, ...FIX_TRIGGERS, 'pull-requests', 'maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened', 'analyze'] as const;
 const isShipped = (name: string) => (DEFAULT_TRIGGERS as readonly string[]).includes(name);
 const EVENT_FIELDS = ['enabled', 'flow', 'activeHours'];
 const RUN_FIELDS = [...EVENT_FIELDS, 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
@@ -276,7 +279,7 @@ export function defaultTriggers(labels: { ready: string; refine: string; shape: 
     alerts: { enabled: true, trigger: 'alert.opened', flow, waitHours: 2 },
     'pull-requests': { enabled: true, trigger: 'pr.needs-care', flow: 'builtin/fix-pull-request' },
     ...Object.fromEntries(runs),
-    ...structuredClone(TRIAGE_TRIGGERS),
+    ...structuredClone(ROLE_TRIGGERS),
   };
 }
 // The errors of a layer's flow.triggers (override) at path against the default triggers: a field a default trigger does not take, a
@@ -289,9 +292,9 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
     if (!isObject(entry)) continue;
     if (typeof entry['enabled'] === 'boolean') switched.add(name);
     const label = (LABEL_TRIGGERS as readonly string[]).includes(name);
-    const triage = Object.hasOwn(TRIAGE_TRIGGERS, name);
+    const ownRole = Object.hasOwn(ROLE_TRIGGERS, name);
     const takes = name === 'alerts' ? [...EVENT_FIELDS, 'waitHours'] : READ_TRIGGERS.includes(name) ? EVENT_FIELDS
-      : [...RUN_FIELDS.filter((f) => !triage || f !== 'models'), ...(name === 'triage-opened' ? [] : [name.endsWith('-merges') ? 'count' : 'at'])];
+      : [...RUN_FIELDS.filter((f) => !ownRole || f !== 'models'), ...(name === 'triage-opened' ? [] : [name.endsWith('-merges') ? 'count' : 'at'])];
     for (const key of Object.keys(entry).filter((k) => !takes.includes(k) && !k.startsWith('//'))) {
       // A label trigger's filter comes from its label; a field another trigger takes does not apply to this one.
       const why = (label || key !== 'filter' ? BOUND[key] : undefined) ?? (Object.hasOwn(TRIGGER['properties'] as object, key) ? 'does not apply to it' : 'is not a trigger field');

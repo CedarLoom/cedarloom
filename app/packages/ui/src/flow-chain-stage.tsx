@@ -1,4 +1,4 @@
-import { Anchor, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { Anchor, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { reorderCandidates } from '@cedarloom/core';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight } from 'lucide-react';
@@ -17,30 +17,8 @@ import { MoreTasks, readTasks, TaskPlace } from './flow-tasks.tsx';
 import { FlowHeader, StaleNotice } from './flow-workspace.tsx';
 import { Load, Shown } from './load.tsx';
 import { text } from './message.ts';
+import { SoftButton } from './soft-button.tsx';
 import { useNow } from './when.tsx';
-
-// A button that stays focusable while it does nothing, so a move to either end or the last add keeps the focus.
-const SoftButton = ({
-  off,
-  name,
-  label,
-  onClick,
-}: {
-  off: boolean;
-  name?: string;
-  label: string;
-  onClick: () => void;
-}): ReactNode => (
-  <Button
-    size="xs"
-    variant="default"
-    aria-label={name}
-    aria-disabled={off}
-    {...(off ? { 'data-disabled': true } : { onClick })}
-  >
-    {label}
-  </Button>
-);
 
 /** What the flows of a chain are read with: the repository they resolve in, and the chain's running tasks. */
 interface ChainRead {

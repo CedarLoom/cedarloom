@@ -4,23 +4,30 @@ import type { Mode } from '@cedarloom/shared/order';
 import { type Doc, isObject, same } from './values.mts';
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos, as the loader takes them (WATCH_REPO in the plugin's packages/config/src/settings-watch.mts).
-const WATCH_KEYS = ['path', 'priority', 'needsHuman', 'actions', 'workMode', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
+const WATCH_KEYS = ['path', 'priority', 'autonomy', 'workMode', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 
 // The config files config set writes, named as the loader names its layers.
 export const SCOPES = ['user', 'project', 'owner', 'local'] as const;
 export type ConfigScope = (typeof SCOPES)[number];
+// config set also writes this machine's limits, host.json in the watcher's state folder.
+export const SET_SCOPES = [...SCOPES, 'host'] as const;
+export type SetScope = (typeof SET_SCOPES)[number];
 
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
 // o/site.github.io, merge). Under the others it runs to the last segment, which names a key of its watch entry when it is one: an
-// entry's keys are set whole (areas too), and an earlier segment is part of the name (watch.repos.o/site.priority.io.path).
+// entry's keys but autonomy are set whole (areas too), and an earlier segment is part of the name (watch.repos.o/site.priority.io.path).
 export function keyPath(text: string): string[] {
   const parts = text.split('.');
   const at = parts[0] === 'repos' ? 1 : parts[0] !== 'watch' ? -1 : parts[1] === 'repos' ? 2 : parts[1] === 'owners' && parts[3] === 'repos' ? 4 : -1;
   if (at < 0 || !parts[at]?.includes('/')) return parts;
   let end = at + 1;
   if (at === 1) while (end < parts.length && !REPO_KEYS.includes(parts[end] ?? '')) end++;
-  else end = parts.length > end && WATCH_KEYS.includes(parts.at(-1) ?? '') ? parts.length - 1 : parts.length;
+  else {
+    // Only one of its own keys after it makes a segment the entry's autonomy, not part of the name (watch.repos.o/x.autonomy.io).
+    const autonomy = parts.findLastIndex((p, i) => p === 'autonomy' && ['level', 'levels', 'actions'].includes(parts[i + 1] ?? ''));
+    end = parts.length > end && WATCH_KEYS.includes(parts.at(-1) ?? '') ? parts.length - 1 : autonomy >= end ? autonomy : parts.length;
+  }
   return [...parts.slice(0, at), parts.slice(at, end).join('.'), ...parts.slice(end)];
 }
 // A JSON value as written (true, 3, "auto", ["a"], null), else the text itself.
@@ -111,7 +118,7 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
   return doc;
 }
 
-export type SetKey = { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown; present?: true };
+export type SetKey = { name: 'config set'; scope: SetScope; key: string[]; value: unknown; present?: true };
 export type WatchEdit = { name: 'watch add' | 'watch remove'; target: string; path?: string };
 // present: the key must be set in the scope's file, else nothing is written.
 export type Edit = SetKey | WatchEdit | { name: 'mode'; target: string; mode: Mode } | { name: 'merge'; on: boolean; repo: string };

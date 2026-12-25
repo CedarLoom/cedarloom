@@ -32,7 +32,7 @@ const read: SettingsRead = {
   values: { user: shownUser, owner: {}, local: { daysKept: 14 }, project: { merge: true } },
   hidden: { user: hidden, owner: [], local: [], project: [] },
   sources: { merge: 'user', daysKept: 'local' },
-  resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
+  resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
   inEffect: {},
   repo: 'acme/app',
 };
@@ -93,6 +93,17 @@ describe('settings a scope may set', () => {
     expect(ntfy).toMatchObject({ value: undefined, hidden: true });
   });
 
+  it('never gives a command that prints a credential, only that the scope sets it, and gives the path of a file', () => {
+    const command = ['/usr/bin/printf', 'ghp_example'];
+    const workers = {
+      tokens: { github: { app: { client: 'Iv1.example', key: { command } } }, gitlab: { command } },
+      signingKey: { file: '/keys/signing' },
+    };
+    const { values, hidden: held } = withoutSecrets({ workers });
+    expect(values).toEqual({ workers: { tokens: {}, signingKey: { file: '/keys/signing' } } });
+    expect(held).toEqual(['workers.tokens.github', 'workers.tokens.gitlab']);
+  });
+
   it('lets every field it lists through', () => {
     for (const scope of ['user', 'local', 'project'] as const)
       for (const { path } of settingFields(read, scope)) expect(settingRefusal(read, { path, scope })).toBeNull();
@@ -133,11 +144,11 @@ describe('setting refusal', () => {
     expect(refusal('merge', 'project', { repo: null })).toEqual(scoped('merge', 'project', 'no_repo'));
   });
 
-  it('config set null and scope: allows null removal for grade entries, model roles, and scoped features while refusing non-null objects or sections', () => {
-    expect(settingRefusal(read, { path: ['grades', 'claude', 'frontier'], scope: 'user', value: null })).toBeNull();
-    expect(settingRefusal(read, { path: ['grades', 'claude', 'frontier'], scope: 'user', value: 'bad' })).toEqual(
-      unknown('grades.claude.frontier'),
-    );
+  it('config set null and scope: takes a grade entry whole and null for it, a model role and a scoped feature, and refuses any other value and sections', () => {
+    const whole = { path: ['grades', 'claude', 'frontier'], scope: 'user' as const };
+    expect(settingRefusal(read, { ...whole, value: null })).toBeNull();
+    expect(settingRefusal(read, { ...whole, value: 'bad' })).toEqual(unknown('grades.claude.frontier'));
+    expect(settingRefusal(read, { ...whole, value: { model: 'opus' } })).toBeNull();
     expect(settingRefusal(read, { path: ['grades', 'claude'], scope: 'user', value: null })).toEqual(
       unknown('grades.claude'),
     );
@@ -160,23 +171,30 @@ describe('a write into a map', () => {
   it('takes a new entry whose key fits its map, and refuses one that does not', () => {
     expect(writes(['modelServers', 'home'], 'ollama/local')).toBeNull();
     expect(writes(['modelServers', 'My Server'], 'ollama/local')).toEqual(unknown('modelServers.My Server'));
-    expect(writes(['levels', '__proto__', 'merge'], 'ask')).toEqual(unknown('levels.__proto__.merge'));
+    expect(writes(['autonomy', 'levels', '__proto__', 'merge'], 'ask')).toEqual(
+      unknown('autonomy.levels.__proto__.merge'),
+    );
     expect(writes(['modelServers', 'home'], null)).toEqual(unknown('modelServers.home'));
   });
 
   it('takes one cell of the actions, and refuses an unknown action or risk', () => {
-    expect(writes(['actions', 'merge', 'high'], 'ask')).toBeNull();
-    expect(writes(['levels', 'mine', 'merge', 'high'], 'ask')).toBeNull();
-    expect(writes(['actions', 'nonsense', 'high'], 'ask')).toEqual(unknown('actions.nonsense.high'));
-    expect(writes(['actions', 'merge', 'nonsense'], 'ask')).toEqual(unknown('actions.merge.nonsense'));
+    expect(writes(['autonomy', 'actions', 'merge', 'high'], 'ask')).toBeNull();
+    expect(writes(['autonomy', 'levels', 'mine', 'merge', 'high'], 'ask')).toBeNull();
+    expect(writes(['autonomy', 'actions', 'nonsense', 'high'], 'ask')).toEqual(
+      unknown('autonomy.actions.nonsense.high'),
+    );
+    expect(writes(['autonomy', 'actions', 'merge', 'nonsense'], 'ask')).toEqual(
+      unknown('autonomy.actions.merge.nonsense'),
+    );
   });
 
   it('takes a new entry of fixed keys only whole, and no key that config set would split into another one', () => {
     expect(writes(['watch', 'repos', 'acme/new.io'], { path: '/work/new' })).toBeNull();
     expect(writes(['watch', 'repos', 'acme/new', 'path'], '/work/new')).toEqual(unknown('watch.repos.acme/new.path'));
     expect(writes(['watch', 'repos', 'acme/new.areas'], {})).toEqual(unknown('watch.repos.acme/new.areas'));
-    expect(writes(['watch', 'repos', 'acme/app', 'actions', 'merge'], 'ask')).toEqual(
-      unknown('watch.repos.acme/app.actions.merge'),
+    expect(writes(['watch', 'repos', 'acme/app', 'autonomy', 'level'], 'low')).toBeNull();
+    expect(writes(['watch', 'repos', 'acme/app', 'areas', 'web'], {})).toEqual(
+      unknown('watch.repos.acme/app.areas.web'),
     );
     expect(writes(['watch', 'repos', 'my.org/new'], { path: '/work/new' })).toEqual(unknown('watch.repos.my.org/new'));
     const issues = { issues: 'jira', repo: 'acme/app' };
@@ -184,7 +202,9 @@ describe('a write into a map', () => {
     expect(writes(['providers', 'issueMap', 'acme/site.io'], issues)).toEqual(
       unknown('providers.issueMap.acme/site.io'),
     );
-    expect(writes(['levels', 'my.level', 'merge'], 'ask')).toEqual(unknown('levels.my.level.merge'));
+    expect(writes(['autonomy', 'levels', 'my.level', 'merge'], 'ask')).toEqual(
+      unknown('autonomy.levels.my.level.merge'),
+    );
     expect(writes(['providers', 'issueMap'], { 'acme/site.io': issues })).toBeNull();
   });
 

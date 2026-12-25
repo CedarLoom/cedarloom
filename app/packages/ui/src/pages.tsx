@@ -103,6 +103,7 @@ export const PAGES: readonly Page[] = [
       { view: 'all', to: '/settings' },
       { view: 'features', to: '/settings', tab: 'features' },
       { view: 'agents', to: '/settings', tab: 'agents' },
+      { view: 'guards', to: '/settings', tab: 'guards' },
       { view: 'config', to: '/settings', tab: 'config' },
       { view: 'extensions', to: '/settings', tab: 'extensions' },
       { view: 'accounts', to: '/accounts' },

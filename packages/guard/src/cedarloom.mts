@@ -3,19 +3,20 @@ import { guardSetting, ownerSetting } from '@cedarloom/config/settings-guard';
 import { optionValues, ownerLabel, readyLabel, riskLabelIn } from '@cedarloom/config/guard-calls';
 import { FILLED, held, isWatched } from '@cedarloom/config/guard-names';
 import { OPERATIONS } from '@cedarloom/providers/call';
-import { backlogCategory } from './backlog.mts';
+import { applies, backlogCategory } from './backlog.mts';
+import { OTHER_CONFIG } from './host-switches.mts';
 import { filled } from './unwrap.mts';
 import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
-const SETTINGS = 'Ask the owner: they change it in a terminal or the app. A project config change (`--scope project`) goes in a pull request.';
+const SETTINGS = 'Ask the owner: give them that command in full, to run in a terminal in the same folder, or they change it in the app. A project config change (`--scope project`) goes in a pull request.';
 // What follows the ext run call to make in place of a direct run.
 export const OWNER_GRANTS = 'Where that refuses an action without a grant, ask the owner: they run it with --confirm, or grant it with `cedarloom ext grant <id> <action>`.';
 // What each rule says, by its id (packages/guard/src/texts.mts).
 export const TEXTS: RuleTexts<'cedarloom'> = {
   'cedarloom-merge': { description: "cedarloom merge or a cedarloom gate decision, the owner's merge or approval of a pull request", reason: 'The owner runs `cedarloom merge` or `cedarloom gate` in a terminal, or decides in the app: tell them which pull requests wait for it.', match: 'cedarloom merge of a pull request, and cedarloom gate approve and reject', examples: { refused: ['cedarloom merge'], passes: ['cedarloom merge off o/r'] } },
-  'guard-settings': { description: "a change of the owner's settings (cedarloom config set of guard, features.guard or a key above one, which change the guard itself)", reason: SETTINGS, match: 'cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key or command the shell fills in, which may name one', examples: { refused: ['cedarloom config set features.guard false'], passes: ['cedarloom config show'] } },
-  'cedarloom-owner-settings': { description: "a change of the owner's settings (cedarloom config set of an owner setting, ext set, merge on, watch add, mode other than off, or than watch where the watcher works, cap, or flow save or delete of a user template)", reason: SETTINGS, match: 'cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template', examples: { refused: ['cedarloom watch add o/r'], passes: ['cedarloom watch remove o/r'] } },
-  'cedarloom-config-edit': { description: 'a change of a user or local config setting (cedarloom config set, or triggers enable, disable or remove, outside the project scope)', reason: 'Give the owner the `cedarloom config set` command to run, or put a project setting in a pull request (`--scope project`); the owner sets actions.configEdits to notify or allow in the user config to let sessions write it.', match: 'cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope', examples: { refused: ['cedarloom config set models.light standard'], passes: ['cedarloom config set --scope project models.light standard'] } },
+  'guard-settings': { description: "a change of the owner's settings (cedarloom config set of guard, features.guard or a key above one, which change the guard itself)", reason: SETTINGS, match: 'cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key, scope or command the shell, xargs, find -exec or parallel fills in, which may name one', examples: { refused: ['cedarloom config set features.guard false'], passes: ['cedarloom config show'] } },
+  'cedarloom-owner-settings': { description: "a change of the owner's settings (cedarloom config set of an owner setting, ext set, merge on, watch add or remove, mode other than off, or than watch where the watcher works, cap, setup --yes or --apply, or flow save or delete of a user template)", reason: SETTINGS, match: 'cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add and remove, mode but to off, or to watch where the watcher works, cap, setup with --yes or --apply, and flow save and delete of a user template', examples: { refused: ['cedarloom watch add o/r'], passes: ['cedarloom mode o/r off'] } },
+  'cedarloom-config-edit': { description: 'a change of a user or local config setting (cedarloom config set, with --scope host this machine\'s limits, or triggers enable, disable or remove, outside the project scope)', reason: 'Give the owner the `cedarloom config set` command to run, or put a project setting in a pull request (`--scope project`); the owner sets actions.configEdits to notify or allow in the user config to let sessions write it.', match: 'cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope', examples: { refused: ['cedarloom config set models.light standard'], passes: ['cedarloom config set --scope project models.light standard'] } },
   'cedarloom-model': { description: "cedarloom model, the owner's model override of a task, which may raise its spend", reason: 'The owner sets a model override with `cedarloom model set` or in the app: tell them which task needs which model and why.', match: 'cedarloom model, but its list and choices', examples: { refused: ['cedarloom model set o/r#5 model:frontier'], passes: ['cedarloom model'] } },
   'cedarloom-ext-approve': { description: "cedarloom ext approve, ext grant or ext run --confirm, the owner's approval of outside extension code or of running an extension's action without asking", reason: 'The owner runs `cedarloom ext approve <id>`, `cedarloom ext grant <id> <action>` or `cedarloom ext run <id> <action> --confirm` themselves after reviewing the extension.', match: 'cedarloom ext approve, ext grant and ext run --confirm', examples: { refused: ['cedarloom ext approve acme'], passes: ['cedarloom ext list'] } },
   'cedarloom-ext-run': { description: 'a direct run of a file of an extension, which skips the approval or switch and the grant `cedarloom ext run` checks', reason: `Run its command or action with \`cedarloom ext run <id> <action>\`; \`cedarloom ext list\` names them. ${OWNER_GRANTS}`, match: 'A program or a script in the folder of an installed or built-in extension, run by its path, also from that folder, through an interpreter or through a link', examples: { refused: ['~/.local/state/cedarloom/extensions/acme/bin/sync.mjs'], passes: ['cedarloom ext run acme sync'], when: 'the extension acme is installed' } },
@@ -31,47 +32,57 @@ const LITERAL = /^[\w./-]+$/;
 // reject records the owner's decision on one; backlog apply is judged by its plan (backlog.mts); cedarloom model set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read;
 // cedarloom ext approve approves outside extension code, ext grant lets the app run an action without asking and ext run --confirm runs
 // one without a grant (always the owner's step, so is an ext run whose words the shell fills in); issue edit and issue split cannot set owner-only labels.
-// config set of an owner setting or a key above one, and enable, disable or remove of a trigger that is one, outside the project scope, ext set, merge on, watch add, mode fix and build, mode watch of what the watcher does not read, as one in work mode off, and cap widen what CedarLoom
-// does without the owner or what it spends; merge off, watch remove, mode off and any other mode watch only narrow it. Any other config set, and a trigger's
-// enable, disable or remove, outside the project scope is a config edit, which actions.configEdits passes.
-export function cliCategory(args: string[], _command: string, allow: boolean) {
-  if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return 'cedarloom-merge';
-  if (args[0] === 'gate' && (['approve', 'reject'].includes(args[1] ?? '') || filled(args[1] ?? ''))) return 'cedarloom-merge';
+// config set of an owner setting or a key above one, and enable, disable or remove of a trigger that is one, outside the project scope, ext set, merge on, watch add and remove, mode fix and build, mode watch of what the watcher does not read, as one in work mode off, and cap widen what CedarLoom
+// does without the owner or what it spends: a removed watch entry takes the rows it asks by with it. merge off, mode off and any other mode watch only narrow it. Any other config set, and a trigger's
+// enable, disable or remove, outside the project scope is a config edit, which actions.configEdits passes. setup --yes and --apply write a watch entry
+// and owner settings in one go, without a question; --plan, and setup without a terminal, write none of them.
+export function cliCategory(args: string[], command: string, allow: boolean) {
+  if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') && held('cedarloom-merge')) return 'cedarloom-merge';
+  if (args[0] === 'gate' && (['approve', 'reject'].includes(args[1] ?? '') || filled(args[1] ?? '')) && held('cedarloom-merge')) return 'cedarloom-merge';
   if (args[0] === 'backlog' && args[1] === 'apply') return backlogCategory(args.slice(2), allow);
-  if ((args[0] === 'merge' && args[1] === 'on') || (args[0] === 'watch' && args[1] === 'add') || (args[0] === 'mode' && args[2] !== 'off' && !(args[2] === 'watch' && LITERAL.test(args[1] ?? '') && isWatched(args[1] ?? ''))) || args[0] === 'cap') return 'cedarloom-owner-settings';
+  if (((args[0] === 'merge' && args[1] === 'on') || (args[0] === 'watch' && ['add', 'remove'].includes(args[1] ?? '')) || (args[0] === 'mode' && args[2] !== 'off' && !(args[2] === 'watch' && LITERAL.test(args[1] ?? '') && isWatched(args[1] ?? ''))) || args[0] === 'cap') && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
+  // ${name} is $name here, no brace expansion.
+  if (args[0] === 'setup' && (args.includes('--yes') || applies(args.slice(1).map((a) => a.replace(/\$\{(\w+)\}/g, '$$$1')))) && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
   // A command or a subcommand the shell fills in may be any of them, a config set of the guard's own settings too.
-  if ((args[0] ?? '').includes(FILLED) || (args[0] === 'config' && (args[1] ?? '').includes(FILLED))) return 'guard-settings';
-  if (['merge', 'watch', 'triggers'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED)) return 'cedarloom-owner-settings';
-  const edit = (args[0] === 'config' && args[1] === 'set') || (args[0] === 'triggers' && ['enable', 'disable', 'remove'].includes(args[1] ?? ''));
+  if (((args[0] ?? '').includes(FILLED) || (args[0] === 'config' && (args[1] ?? '').includes(FILLED))) && held('guard-settings')) return 'guard-settings';
+  if (['merge', 'watch', 'triggers'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED) && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
+  const edit = (args[0] === 'config' && args[1] === 'set') || (args[0] === 'triggers' && (['enable', 'disable', 'remove'].includes(args[1] ?? '') || (args[1] ?? '').includes(FILLED)));
   if (edit && !['--help', '-h'].includes(args.slice(2).join(' '))) {
-    const [scope, key = ''] = scoped(args.slice(2));
+    const [named, key = ''] = scoped(args.slice(2));
+    // Under another config folder the CLI cannot tell a repository's cedarloom.json from the user config.
+    const scope = named === 'project' && OTHER_CONFIG.test(command) ? 'user' : named;
     const guards = args[0] === 'config' && (key === '' || mayGuard(key));
     // A scope or key the shell fills in may name any scope or setting.
-    if (scope?.includes(FILLED) || key.includes(FILLED)) return guards ? 'guard-settings' : 'cedarloom-owner-settings';
+    const unread = scope?.includes(FILLED) || key.includes(FILLED);
     // A trigger's command writes its entry, flow.triggers.<name>.
-    if (scope !== 'project' && ownerSetting(args[0] === 'config' ? key.split('.') : ['flow', 'triggers', key])) return guards ? 'guard-settings' : 'cedarloom-owner-settings';
-    if (scope !== 'project' && held('cedarloom-config-edit', args[0] === 'config' ? key : undefined)) return 'cedarloom-config-edit';
+    if (unread || (scope !== 'project' && ownerSetting(args[0] === 'config' ? key.split('.') : ['flow', 'triggers', key]))) {
+      if (guards && held('guard-settings')) return 'guard-settings';
+      if (held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
+    }
+    if (scope !== 'project' && held('cedarloom-config-edit', args[0] === 'config' && !unread ? key : undefined)) return 'cedarloom-config-edit';
   }
   // A user template names commands the watcher runs on this machine: only the owner saves or deletes one (project is save's default).
   if (args[0] === 'flow' && (args[1] === 'save' || args[1] === 'delete' || (args[1] ?? '').includes(FILLED))) {
     // Every --scope counts, as a parser may take any of them (Node's the last).
     const rest = args.slice(2);
     const scopes = rest.flatMap((a, i) => (a === '--scope' ? [rest[i + 1]] : a.startsWith('--scope=') ? [a.slice('--scope='.length)] : []));
-    if (scopes.some((scope) => scope === undefined || scope === 'user' || scope.includes(FILLED))) return 'cedarloom-owner-settings';
+    if (scopes.some((scope) => scope === undefined || scope === 'user' || scope.includes(FILLED)) && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
   }
-  if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return 'cedarloom-model';
-  if (args[0] === 'ext' && args[1] === 'set') return 'cedarloom-owner-settings';
-  if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant' || (args[1] === 'run' && args.slice(2).some((a) => a === '--confirm' || filled(a))) || filled(args[1] ?? ''))) return 'cedarloom-ext-approve';
+  if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list') && held('cedarloom-model')) return 'cedarloom-model';
+  if (args[0] === 'ext' && args[1] === 'set' && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
+  if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant' || (args[1] === 'run' && args.slice(2).some((a) => a === '--confirm' || filled(a))) || filled(args[1] ?? '')) && held('cedarloom-ext-approve')) return 'cedarloom-ext-approve';
+  // A subcommand the shell fills in may be set too.
+  if (args[0] === 'ext' && filled(args[1] ?? '') && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
   // cedarloom ready adds the ready label, as issue edit --add-label and issue split --label may.
-  if (args[0] === 'ready' && !['--help', '-h'].includes(args[1] ?? '')) return 'cedarloom-ready';
+  if (args[0] === 'ready' && !['--help', '-h'].includes(args[1] ?? '') && held('cedarloom-ready')) return 'cedarloom-ready';
   // An issue in the queue starts without the label.
-  if (args[0] === 'queue' && (args[1] === 'add' || filled(args[1] ?? ''))) return 'cedarloom-ready';
+  if (args[0] === 'queue' && (args[1] === 'add' || filled(args[1] ?? '')) && held('cedarloom-ready')) return 'cedarloom-ready';
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
     const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));
-    if (ownerLabel(labels)) return 'cedarloom-owner-label';
-    if (args[1] === 'edit' && riskLabelIn(optionValues(args.slice(2), '', 'remove-label'))) return 'cedarloom-owner-label';
-    if (readyLabel(labels)) return 'cedarloom-ready';
+    if (ownerLabel(labels) && held('cedarloom-owner-label')) return 'cedarloom-owner-label';
+    if (args[1] === 'edit' && riskLabelIn(optionValues(args.slice(2), '', 'remove-label')) && held('cedarloom-owner-label')) return 'cedarloom-owner-label';
+    if (readyLabel(labels) && held('cedarloom-ready')) return 'cedarloom-ready';
   }
   return null;
 }
@@ -87,4 +98,4 @@ function scoped(rest: string[]): [string | undefined, string | undefined] {
 }
 // The rule of a call.mts call, or null: its writes merge, label and file from stdin; its reads change nothing.
 export const callCategory = ([capability = '', operation = '']: string[]) =>
-  (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) ? 'cedarloom-host-call' : null;
+  (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) && held('cedarloom-host-call') ? 'cedarloom-host-call' : null;

@@ -13,6 +13,7 @@ test('config: its arguments, and the wrong ones refused', async () => {
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['maxWorkers'], value: 2 }],
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'session', 'null'], { name: 'config set', scope: 'user', key: ['session'], value: null }],
+    [['config', 'set', '--scope', 'host', 'cpu.holdPct', '90'], { name: 'config set', scope: 'host', key: ['cpu', 'holdPct'], value: 90 }],
     [['config', 'set', '--scope', 'project', 'features.scores', 'true'], { name: 'config set', scope: 'project', key: ['features', 'scores'], value: true }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.alerts', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'alerts'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
@@ -56,9 +57,9 @@ test('cli: config set names a file of the rules folder in the user and local sco
 test('cli: config changes made at the same moment all stay', async () => {
   const { file, env } = setup('{}\n');
   const set = (key: string, value: string) => once(spawn(process.execPath, [CLI, 'config', 'set', key, value], { env, stdio: 'ignore' }), 'close');
-  const ends = await Promise.all([set('maxWorkers', '2'), set('watch.cleanupTime', '04:30'), set('needsHuman', 'never')]);
+  const ends = await Promise.all([set('maxWorkers', '2'), set('watch.cleanupTime', '04:30'), set('autonomy.level', 'full')]);
   assert.deepEqual(ends.map(([code]) => code), [0, 0, 0]);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30' }, needsHuman: 'never' });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30' }, autonomy: { level: 'full' } });
 });
 
 test('cli: config set keeps the file it replaces as cedarloom.json.bak with its mode, writes the new file with that mode, a new file private in a private folder and without backup, and a refused set writes none', () => {
@@ -87,6 +88,34 @@ test('cli: config set keeps the file it replaces as cedarloom.json.bak with its 
   assert.equal(cli('config', 'set', 'maxWorkers', '0').status, 1);
   assert.equal(readFileSync(`${file}.bak`, 'utf8'), replaced);
   assert.deepEqual(readdirSync(dirname(file)).sort(), ['cedarloom.json', 'cedarloom.json.bak']);
+});
+
+test('cli: config set scope host writes host.json as the watcher takes it, keeps the file before as host.json.bak, and writes nothing the watcher refuses', () => {
+  const { home, file, cli } = setup('{"maxWorkers": 3}\n');
+  const folder = join(home, 'state', 'cedarloom', 'watcher'), host = join(folder, 'host.json');
+  const refused = (rule: string, ...args: string[]) => {
+    const out = cli('config', 'set', '--scope', 'host', ...args);
+    assert.equal(out.status, 1);
+    assert.ok(out.stderr.includes(`not written: the loader refuses the result:\n${host}: ${rule}\n`), out.stderr);
+  };
+  refused('host.json cpu.holdPct must be a whole number from 10 to 100', 'cpu.holdPct', '5');
+  assert.equal(existsSync(host), false);
+  const set = (...args: string[]) => { const out = cli('config', 'set', '--scope', 'host', ...args); assert.equal(out.status, 0, out.stderr); };
+  set('cpu.holdPct', '90');
+  assert.equal(existsSync(`${host}.bak`), false);
+  set('maxWorkers', '4');
+  const both = '{\n  "cpu": {\n    "holdPct": 90\n  },\n  "maxWorkers": 4\n}\n';
+  assert.equal(readFileSync(host, 'utf8'), both);
+  refused('host.json cpu.hardPct must be at least cpu.holdPct', 'cpu.hardPct', '80');
+  refused('host.json names no setting caps', 'caps', '{}');
+  assert.equal(readFileSync(host, 'utf8'), both);
+  const shown = JSON.parse(cli('config', 'show', '--json').stdout);
+  assert.deepEqual([shown.maxWorkers, shown.host.file, shown.host.error], [3, host, null]);
+  assert.deepEqual(['maxWorkers', 'cpu.holdPct', 'cpu.hardPct'].map((key) => shown.host.settings[key]), [{ value: 4, layer: 'host' }, { value: 90, layer: 'host' }, { value: 98, layer: 'default' }]);
+  set('cpu.holdPct', 'null');
+  assert.deepEqual(JSON.parse(readFileSync(host, 'utf8')), { cpu: {}, maxWorkers: 4 });
+  assert.equal(readFileSync(`${host}.bak`, 'utf8'), both);
+  assert.equal(readFileSync(file, 'utf8'), '{"maxWorkers": 3}\n');
 });
 
 test('cli: config set null removes a repository key the loader no longer names, from the entry of a dotted name', () => {
@@ -163,6 +192,25 @@ test('cli: config set --scope project follows no link the repository holds, and 
   assert.equal(readFileSync(outside, 'utf8'), '{}\n');
   rmSync(project);
   assert.deepEqual(readdirSync(folder).filter((f) => f.startsWith('cedarloom')), []);
+});
+
+test('cli: config set --scope project writes no user config whose folder, or the one it links to, is a repository', () => {
+  const { home, file, env } = setup('{}\n');
+  const dotfiles = join(home, 'dotfiles');
+  const set = (cwd: string) => {
+    mkdirSync(join(cwd, '.git'), { recursive: true });
+    return spawnSync(process.execPath, [CLI, 'config', 'set', '--scope', 'project', 'merge', 'true'], { cwd, env, encoding: 'utf8' });
+  };
+  assert.match(set(dirname(file)).stderr, /the cedarloom\.json here is the user config/);
+  assert.equal(readFileSync(file, 'utf8'), '{}\n');
+  mkdirSync(dotfiles);
+  rmSync(file);
+  symlinkSync(join(dotfiles, 'cedarloom.json'), file);
+  assert.match(set(dotfiles).stderr, /links to a file that does not exist/);
+  assert.ok(!existsSync(file));
+  writeFileSync(join(dotfiles, 'cedarloom.json'), '{}\n');
+  assert.match(set(dotfiles).stderr, /the cedarloom\.json here is the user config/);
+  assert.equal(readFileSync(file, 'utf8'), '{}\n');
 });
 
 test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing agent in one row', () => {

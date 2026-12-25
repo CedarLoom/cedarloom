@@ -85,6 +85,26 @@ test('flow run settle: a flow run end whose tracker call fails settles its issue
   assert.deepEqual([unsettled(), comments(), labelled()], [[], 1, ['cl:needs-human']]);
 });
 
+test('weekly analysis settle: a filing that fails is tried again a day after its last try, not on each poll', (t) => {
+  // No mishap log to read, so each filing fails.
+  process.env['CEDARLOOM_SKILLS_DIR'] = join(root, 'no-skills');
+  t.after(() => { delete process.env['CEDARLOOM_SKILLS_DIR']; });
+  const runId = 'flow-analysis-1', file = join(dir, 'unsettled.json'), drafts = join(root, 'drafts.json');
+  writeFileSync(drafts, JSON.stringify([{ slug: 'lost-label', title: 'x', body: 'x' }]));
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/analyze', risk: 'medium', issue: null, pr: null, branch: 'cedarloom/analyze', taskKeys: [] });
+  recordArtifact(runId, { sourcePath: drafts, name: 'drafts.json', kind: 'drafts' });
+  appendEvent(runId, { event: 'run.ended', outcome: 'done' });
+  flowEnded(reduceRun(runId, readJournal(runId).events));
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 60 * 60_000).toISOString();
+  const settledFrom = (at: string) => { writeFileSync(file, JSON.stringify({ [runId]: at })); settleFlowRuns(); return JSON.parse(readFileSync(file, 'utf8'))[runId]; };
+  assert.ok(Object.hasOwn(JSON.parse(readFileSync(file, 'utf8')), runId));
+  const recent = hoursAgo(23), old = hoursAgo(25);
+  assert.equal(settledFrom(recent), recent);
+  // Tried again, it waits a day from that try.
+  assert.ok(settledFrom(old) > hoursAgo(1));
+  writeFileSync(file, '{}');
+});
+
 test('flow run pull request to owner: a run that ended escalated after its pull request opened leaves the pull request to its owner', () => {
   const runId = 'flow-escalated-7';
   writeFileSync(labels, JSON.stringify(['cl:session', 'cl:ready-for-agent']));
@@ -117,9 +137,9 @@ test('flow run pull request to owner: a run that ended escalated after its pull 
   assert.deepEqual(readFileSync(prLabels, 'utf8').trim().split('\n'), ['labels[]=cl:needs-human']);
 });
 
-test('flow run at needsHuman never: a run without a pull request leaves its queued issue open, out of the queue and without needs-human, with one comment; an escalated one leaves its pull request open without needs-human', (t) => {
+test('flow run at autonomy full: a run without a pull request leaves its queued issue open, out of the queue and without needs-human, with one comment; an escalated one leaves its pull request open without needs-human', (t) => {
   const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), needsHuman: 'never' }));
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), autonomy: { level: 'full' } }));
   t.after(() => writeFileSync(config, before));
   writeFileSync(labels, JSON.stringify(['cl:session', 'cl:ready-for-agent']));
   rmSync(posted, { force: true });
@@ -161,7 +181,7 @@ test('flow run of a reopened issue: a failed run goes to its owner though a pull
 
 test('flow run of a chain: one whose worker stalled goes to its owner, as a retry would start the default flow; one of no chain is retried', (t) => {
   const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), watch: { repos: { 'o/a': { needsHuman: 'elevated' } } } }));
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), watch: { repos: { 'o/a': { autonomy: { level: 'medium' } } } } }));
   t.after(() => writeFileSync(config, before));
   const stalled = [{ event: 'step.started', step: 'build', kind: 'skill' }, { event: 'step.ended', step: 'build', outcome: 'failed', transition: 'fail', failure: 'stalled' }] as Parameters<typeof appendEvent>[1][];
   flowEnded(ended('flow-alone-7', 'failed', { before: stalled }));

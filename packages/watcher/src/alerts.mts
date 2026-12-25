@@ -7,14 +7,16 @@ import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/regi
 import { ALERT_KINDS, type AlertKind, type AlertTool, type AlertUpdate, type RepositoryLinks, type SecurityAlert } from '@cedarloom/contracts/tracker';
 import { SEVERITIES } from '@cedarloom/shared/order';
 
-type Fix = { ecosystem: string; package: string; manifest: string; version: string };
-// at: when the alert opened, null where the provider names no time.
-export type Alert = { key: string; kind: AlertKind; number: number; url: string; severity: string; at: string | null; fix?: Fix };
+type Package = { ecosystem: string; package: string; manifest: string };
+type Fix = Package & { version: string };
+// at: when the alert opened, null where the provider names no time. pkg: the package a Dependabot alert names; fix: with its patched version.
+export type Alert = { key: string; kind: AlertKind; number: number; url: string; severity: string; at: string | null; pkg?: Package; fix?: Fix };
 // An open pull request as gh pr list gives it; gh names a GitHub App author app/<slug>.
 export type OpenPr = { number: number; title: string; headRefName: string; author: { login: string } | null };
 // What the watcher did per alert key (alerts.json): the fix flow run it started, the owner issue it opened or found (with job: the issue
-// of that failed fix run), or retry: the closed issue of a failed fix run, whose alert gets a new fix run.
-export type Handled = Record<string, { job?: string; issue?: number; retry?: number }>;
+// of that failed fix run), or retry: the closed issue of a failed fix run, whose alert gets a new fix run, or left: the owner issue the
+// alert is leaving, whose text may link it no more.
+export type Handled = Record<string, { job?: string; issue?: number; retry?: number; left?: number }>;
 
 // A fix field that fails its pattern sends the alert to the owner instead of a worker.
 const ECOSYSTEM = /^[a-z0-9_-]{1,32}$/;
@@ -46,7 +48,8 @@ export function triage(repo: string, read: Partial<Record<AlertKind, SecurityAle
     if (kind === 'code-scanning' && typeof level !== 'string') return [];
     const ecosystem = field(a.ecosystem, ECOSYSTEM), name = field(a.package, PACKAGE);
     const manifest = field(a.manifest, MANIFEST), version = field(a.patched, VERSION);
-    const fix = kind === 'dependabot' && ecosystem && name && manifest && version ? { ecosystem, package: name, manifest, version } : null;
+    const pkg = kind === 'dependabot' && ecosystem && name && manifest ? { ecosystem, package: name, manifest } : null;
+    const fix = pkg && version ? { ...pkg, version } : null;
     return [{
       key: `${repo.toLowerCase()} ${kind}-${a.number}-${fix ? 'fix' : 'report'}`,
       kind,
@@ -54,9 +57,18 @@ export function triage(repo: string, read: Partial<Record<AlertKind, SecurityAle
       url: links.webUrl(repo, { kind: 'alert', alert: kind, number: a.number }),
       severity: typeof level === 'string' && (SEVERITIES as readonly string[]).includes(level) ? level : 'unknown',
       at: a.createdAt !== null && !Number.isNaN(Date.parse(a.createdAt)) ? a.createdAt : null,
+      ...(pkg ? { pkg } : {}),
       ...(fix ? { fix } : {}),
     }];
   }));
+}
+
+// The alerts of one ecosystem, manifest and package are one group, for a fix run and an owner issue alike; any other alert is its own.
+const groupOf = (a: Alert) => (a.pkg ? `${a.pkg.ecosystem} ${a.pkg.manifest} ${a.pkg.package}` : `${a.kind} #${a.number}`);
+export function grouped(alerts: Alert[]): Alert[][] {
+  const groups = new Map<string, Alert[]>();
+  for (const a of alerts) groups.set(groupOf(a), [...(groups.get(groupOf(a)) ?? []), a]);
+  return [...groups.values()];
 }
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -105,20 +117,14 @@ export function turnOf(group: Alert[], open: OpenPr[], { tool, updates }: AlertU
   return { whose: 'none', why: group.some((a) => a.at !== null) ? `Dependabot has ${waitHours} h from the alert to open its own pull request` : 'the time the alert opened was not read' };
 }
 
-// The alerts not yet handled: the fixable ones grouped by ecosystem, manifest and package, one worker per group, since one update
-// fixes them all; and the rest, one owner issue each. A group whose turn (turnOf) is Dependabot's or no one's is held and stays unhandled, so
+// The alerts not yet handled: the fixable ones by group (grouped), one worker per group, since one update fixes them all; and the rest,
+// for the owner. A group whose turn (turnOf) is Dependabot's or no one's is held and stays unhandled, so
 // a later read asks again. turn null: the trigger alerts is off, so no group gets a worker, and each fixable alert no open Dependabot
-// pull request covers gets an owner issue too.
+// pull request covers goes to the owner too.
 export function todo(alerts: Alert[], handled: (key: string) => boolean, open: OpenPr[], turn: ((group: Alert[]) => Turn) | null): { fixes: { group: Alert[]; why: string }[]; held: { group: Alert[]; turn: Exclude<Turn, { whose: 'watcher' }> }[]; reports: Alert[] } {
   const fresh = alerts.filter((a) => !handled(a.key));
-  const groups = new Map<string, Alert[]>();
-  for (const a of fresh) {
-    if (!a.fix) continue;
-    const at = `${a.fix.ecosystem} ${a.fix.manifest} ${a.fix.package}`;
-    groups.set(at, [...(groups.get(at) ?? []), a]);
-  }
   const { fixes, held, reports }: ReturnType<typeof todo> = { fixes: [], held: [], reports: fresh.filter((a) => !a.fix) };
-  for (const group of groups.values()) {
+  for (const group of grouped(fresh.filter((a) => a.fix))) {
     const pr = group[0]?.fix && dependabotPrs(group[0].fix, open)[0];
     const whose: Turn | null = turn ? turn(group) : pr !== undefined ? { whose: 'dependabot', pr } : null;
     if (whose === null) reports.push(...group);
@@ -176,19 +182,64 @@ const link = (repo: string, key: string, links: RepositoryLinks) => {
   return { kind, number, url: links.webUrl(repo, { kind: 'alert', alert: kind, number: Number(number) }) };
 };
 
-// The owner issue of one alert, by its key: a neutral title and links, so a public issue shows no weakness. failed: the alert's fix
-// run ended without a pull request; the run gets one separate issue, titled by its first alert as key, as the owner may have closed
-// that alert's first one, and its body links every alert of the run and says how it ended.
-export function issueText(repo: string, key: string, links: RepositoryLinks, failed?: FailedFix): { title: string; body: string } {
-  const { kind, number, url } = link(repo, key, links);
-  const why = kind === 'secret-scanning' ? 'Only you can rotate this secret: revoke it where it was issued, then close the alert.'
-    : key.endsWith('-fix') ? 'A dependency update to the patched version fixes this alert. The CedarLoom watcher starts no fix while the trigger `alerts` is off, so it waits for you.'
-    : 'No dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.';
-  if (!failed) return { title: `Security alert: ${kind} #${number}`, body: `${url}\n\n${why}` };
+// The issue of a fix run that ended without a pull request (failed), titled by its first alert as key: neutral, with links alone. It is
+// separate from the alerts' owner issue, which the owner may have closed, links every alert of the run and says how it ended.
+export function issueText(repo: string, key: string, links: RepositoryLinks, failed: FailedFix): { title: string; body: string } {
+  const { kind, number } = link(repo, key, links);
   return {
     title: `Security alert: ${kind} #${number}: fix not done`,
     body: [`The CedarLoom watcher's fix flow run \`${failed.run}\` on the branch \`${failed.branch}\` ended without a pull request. The alerts it covered:`, '', ...failed.alerts.map((k) => `- ${link(repo, k, links).url}`), '', failed.reason, ...(failed.pushed ? ['', `The branch \`${failed.branch}\` is on origin without a pull request: delete it before you close this issue, or the retry cannot push.`] : []), '', 'Close this issue to retry the fix; dismiss the alerts to stop.'].join('\n'),
   };
+}
+
+// The longest title of a group: the search that finds an issue by its title takes 256 characters.
+const TITLE_MAX = 200;
+// The owner issue of alerts, all of one group: it names the package and manifest and links each alert, whose page shows what can change, as its
+// severity and patched version. links: the alerts it stands for (ends.mts ownerIssue).
+export function reportText(alerts: Alert[]): { title: string; body: string; links: string[] } {
+  const [first] = alerts;
+  if (!first) throw new Error('an owner issue needs an alert');
+  const { kind, number, pkg } = first, links = alerts.map((a) => a.url), numbered = `Security alert: ${kind} #${number}`;
+  if (!pkg) {
+    const why = kind === 'secret-scanning' ? 'Only you can rotate this secret: revoke it where it was issued, then close the alert.' : 'No dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.';
+    return { title: numbered, body: `${first.url}\n\n${why}`, links };
+  }
+  const named = `Security alert: ${pkg.package} (${pkg.ecosystem}) in ${pkg.manifest}`;
+  return {
+    title: named.length > TITLE_MAX ? numbered : named,
+    body: [
+      `Open alerts for \`${pkg.package}\` in \`${pkg.manifest}\`:`, '',
+      ...alerts.map((a) => `- ${a.url}`), '',
+      'Each link shows the severity and, once there is one, the patched version: update the package to it, or dismiss the alert. With the trigger `alerts` on, the CedarLoom watcher can start that update itself. It closes this issue once none of the alerts is open.',
+    ].join('\n'),
+    links,
+  };
+}
+
+// The key of the same alert with the other action.
+export const twin = (key: string) => (key.endsWith('-fix') ? key.replace(/fix$/, 'report') : key.replace(/report$/, 'fix'));
+// The key in handled of the owner issue that stands for a, undefined for none. An alert whose action changed since (a patched version
+// came or went) keeps the issue of its other key, also while a fix run works on it, until the issue of a failed fix links it.
+export function sentKey(a: Alert, handled: Handled): string | undefined {
+  if (handled[a.key]?.job !== undefined && handled[a.key]?.issue !== undefined) return undefined;
+  return [a.key, twin(a.key)].find((k) => handled[k]?.issue !== undefined && handled[k].job === undefined);
+}
+
+// The keys to drop from handled, by the owner issue that still links them: of an alert read says is not open any more (a kind that was
+// not read drops none), and of one that another key's issue stands for now, with those a stopped update left. A dropped alert that
+// opens again is a new one. A fix run's key without an issue is under null. A key that keep names stays.
+export function gone(repo: string, handled: Handled, read: Partial<Record<AlertKind, SecurityAlert[]>>, alerts: Alert[], keep:(key: string) => boolean): Map<number | null, string[]> {
+  const current = new Set(alerts.map((a) => a.key)), leaving = new Map<number | null, string[]>();
+  for (const [key, { job, issue, left }] of Object.entries(handled)) {
+    const [, kind, number] = KEY.exec(key) ?? [];
+    const list = read[kind as AlertKind];
+    if (!key.startsWith(`${repo.toLowerCase()} `) || !list || keep(key)) continue;
+    const open = list.some((a) => a.number === Number(number));
+    if (job !== undefined ? open || issue !== undefined : left === undefined && (issue === undefined || (open && (current.has(key) || handled[twin(key)]?.issue === undefined)))) continue;
+    const from = left ?? issue ?? null;
+    leaving.set(from, [...(leaving.get(from) ?? []), key]);
+  }
+  return leaving;
 }
 
 // The days an urgent alert's closed owner issue waits before the watcher reopens it.
@@ -196,18 +247,18 @@ export const REOPEN_DAYS = 7;
 // A high or critical alert, or a secret scanning one: it has no severity, and a leaked secret stays usable until it is rotated.
 const urgent = (a: Alert) => a.kind === 'secret-scanning' || a.severity === 'high' || a.severity === 'critical';
 
-// The owner issues to reopen, one entry per issue: the issue an open urgent alert was sent to the owner with (no fix run: closing a
+// The owner issues to reopen, one per group: the issue an open urgent alert was sent to the owner with (no fix run: closing a
 // fix run's issue asks for a retry instead), closed at least REOPEN_DAYS before now. closedAt: an issue's closing time, null while
 // it is open or gone. Each reopen needs a new close, so an issue reopens at most once per REOPEN_DAYS.
 export function reopen(alerts: Alert[], handled: Handled, closedAt: (issue: number) => string | null, now: number): { issue: number; alert: Alert }[] {
-  const due = new Map<number, Alert>();
-  for (const a of alerts) {
-    const { job, issue } = handled[a.key] ?? {};
-    if (job !== undefined || issue === undefined || due.has(issue) || !urgent(a)) continue;
+  const due = new Map<string, { issue: number; alert: Alert }>();
+  for (const alert of alerts) {
+    const issue = handled[sentKey(alert, handled) ?? '']?.issue;
+    if (handled[alert.key]?.job !== undefined || issue === undefined || due.has(groupOf(alert)) || !urgent(alert)) continue;
     const at = closedAt(issue);
-    if (at !== null && now - Date.parse(at) >= REOPEN_DAYS * 86_400_000) due.set(issue, a);
+    if (at !== null && now - Date.parse(at) >= REOPEN_DAYS * 86_400_000) due.set(groupOf(alert), { issue, alert });
   }
-  return [...due].map(([issue, alert]) => ({ issue, alert }));
+  return [...due.values()];
 }
 
 // The comment on an owner issue the watcher reopens: the alert's link, and no severity, package or secret.

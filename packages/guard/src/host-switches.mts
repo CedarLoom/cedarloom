@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { AGENTS, type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { ownerFiles, ownerFolders } from '@cedarloom/shared/state';
 import { diskFold } from '@cedarloom/shared/fold';
-import { fill, program, shown } from '@cedarloom/config/guard-names';
+import { fill, held, program, shown } from '@cedarloom/config/guard-names';
 import type { RuleId } from '@cedarloom/config/guard-rules';
 import { above, cdTarget, commandFolders, expand, from, home, identity, isFolder, keepsFolder, type Keys, lostFolder, patchFiles, places, readings, toolPath, whole, writeTargets } from './owner-files.mts';
 import { IN_FOLDER } from './unwrap.mts';
@@ -175,15 +175,15 @@ export function switchedByFile(toolName: unknown, input: Record<string, unknown>
   // The user's Claude Code settings also before they are made: a custom config folder's path alone does not name them.
   const claudeUser = identity(HOSTS.claude.switches.settings(env), [], keys);
   const ruleOf = (path: string): RuleId | null => {
-    if (plugin.is(path)) return 'guard-switch';
-    if (zsh.is(path)) return 'guard-shell';
+    if (plugin.is(path) && held('guard-switch')) return 'guard-switch';
+    if (zsh.is(path) && held('guard-shell')) return 'guard-shell';
     if (!user.is(path) && !claudeUser.is(path) && !projectSettings(path)) return null;
     const changed = change(input, path, cwd, env);
-    if (changed === null || turnsOff(...changed)) return 'guard-switch';
+    if ((changed === null || turnsOff(...changed)) && held('guard-switch')) return 'guard-switch';
     const claude = claudeUser.is(path) || [resolve(path), whole(path)].some((p) => CLAUDE_SETTINGS.test(diskFold(p)));
     if (!claude) return null;
-    if (env['CEDARLOOM_WORKER'] && envBlock(changed[0]) !== envBlock(changed[1])) return 'guard-switch';
-    return setsPath(...changed) ? 'guard-path' : null;
+    if (changed !== null && env['CEDARLOOM_WORKER'] && envBlock(changed[0]) !== envBlock(changed[1]) && held('guard-switch')) return 'guard-switch';
+    return (changed === null || setsPath(...changed)) && held('guard-path') ? 'guard-path' : null;
   };
   return writeTargets(toolName, input).map((target) => ruleOf(toolPath(target, cwd, env))).find((rule) => rule !== null) ?? null;
 }
@@ -230,7 +230,7 @@ const HOST_OFF: Record<Agent, (args: string[], settingsText: (path: string) => s
   },
 };
 // A variable of VARIABLES the command sets, or takes from the call's environment.
-const OTHER_CONFIG = new RegExp(`(?:^|[\\s;&|("'])(?:(?:${VARIABLES})\\+?=|(?:-u\\s*|--unset[= ]|unset\\s+)(?:${VARIABLES})\\b)`);
+export const OTHER_CONFIG = new RegExp(`(?:^|[\\s;&|("'])(?:(?:${VARIABLES})\\+?=|(?:-u\\s*|--unset[= ]|unset\\s+)(?:${VARIABLES})\\b)`);
 
 // A variable of BARE the command sets to a value, or one that changes how the Node.js or the shell that runs the hooks starts.
 const STARTS_BARE = new RegExp(`(?:^|[\\s;&|("'])(?:${BARE}|NODE_OPTIONS|SHELLOPTS|BASH_ENV|ZDOTDIR|${LOADERS})\\+?=(?![\\s;&|)]|$)`);
@@ -285,10 +285,10 @@ export function switchedByShell(command: string, calls: string[][], written: str
     const copilot = run === 'gh' ? after(args, 'copilot') : undefined;
     if (copilot) { run = 'copilot'; args = copilot; }
     const host = hostOf(run);
-    if ((host || fill(name)) && pluginOff(args)) return 'guard-switch';
-    if (host && (elsewhere || bare || (other ??= otherNode(command, calls, start, env)) || HOST_OFF[host](args, (path) => startedWith(path, calls, command, start, env)))) return 'guard-switch';
+    if ((host || fill(name)) && pluginOff(args) && held('guard-switch')) return 'guard-switch';
+    if (host && (elsewhere || bare || (other ??= otherNode(command, calls, start, env)) || HOST_OFF[host](args, (path) => startedWith(path, calls, command, start, env))) && held('guard-switch')) return 'guard-switch';
     // A watcher started with another config merges by that one.
-    if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '')) return 'guard-switch';
+    if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '') && held('guard-switch')) return 'guard-switch';
   }
   const readFrom = (ones: string[][]) => readings(command, ones, written, start, env, () => [...above([...settingsFiles(env), ...lists(env), ...plugins(env), ...ownerFiles(env), ...ownerFolders(env), ...startFiles(env)]), ...PROJECT_FOLDERS]);
   const reads = readFrom(calls);
@@ -297,7 +297,7 @@ export function switchedByShell(command: string, calls: string[][], written: str
   // that starts one command there leaves the shell where it is.
   if (keepsFolder(env)) {
     const owned = identity([], ownerFolders(env), keys);
-    if (readFrom(calls.filter(([name]) => name !== IN_FOLDER)).some(({ folders }) => folders.some((folder) => folder !== start && (plugin.is(folder) || owned.is(folder))))) return 'guard-switch';
+    if (readFrom(calls.filter(([name]) => name !== IN_FOLDER)).some(({ folders }) => folders.some((folder) => folder !== start && (plugin.is(folder) || owned.is(folder)))) && held('guard-switch')) return 'guard-switch';
   }
   const changes = (some: typeof reads) => {
     const moved = some.flatMap(({ calls: ones, folders }) => ones.map((call) => places(call, folders, env)));
@@ -309,7 +309,8 @@ export function switchedByShell(command: string, calls: string[][], written: str
     || [...gone, ...made.filter((path) => !path.endsWith('/'))].some(isLinked)
     || made.some((path) => user.is(path) || projectSettings(path))
     || gone.some((path) => (user.is(path) || projectSettings(path)) && turnsOff(read(path), ''));
-  if (off) return 'guard-switch';
+  if (off && held('guard-switch')) return 'guard-switch';
+  if (!held('guard-shell')) return null;
   const zsh = startFile(env, keys);
   if ([...gone, ...made].some((path) => zsh.is(path) || zsh.holds(path))) return 'guard-shell';
   // By its name alone where the shell fills in a folder before it, or where an option or a cd leads a relative path, read below $ here, to one the guard cannot tell.

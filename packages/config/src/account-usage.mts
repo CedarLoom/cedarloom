@@ -31,8 +31,8 @@ const pct = (w: Window | null) => (w ? `${Math.round(w.pct)}` : '-');
 
 // The accounts whose reading counts: status ok and read at most STALE_S ago.
 export const counted = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S);
-// The accounts a start can reach: the signed-in one, or one the switcher has enabled.
-const reachable = (accounts: Account[]) => counted(accounts).filter((a) => !a.held && (a.active || !a.disabled));
+// The accounts a start can reach: the signed-in one, or one the switcher has enabled, but none held at its limit.
+export const reachable = (accounts: Account[]) => counted(accounts).filter((a) => !a.held && (a.active || !a.disabled));
 // The windows by the line that holds them: those shorter than a day the 5-hour line (short), the longer ones the weekly line (long).
 export function byLine(w: Windows | undefined): { short: TimedWindow[]; long: TimedWindow[] } {
   const all = [...(w?.five ? [{ ...w.five, minutes: 300 }] : []), ...(w?.seven ? [{ ...w.seven, minutes: 10_080 }] : []), ...(w?.others ?? [])];
@@ -157,7 +157,7 @@ function outdated(a: Account, until: number, now: number): boolean {
 
 // limits.json applied to usage at now (limits: each key's reset time, ms). An account held at its limit (key agent@id) counts as
 // switched off in its agent's reading, so a start picks another account, and the burn samples still count it. A start that cannot
-// pick its account (no --account, a sandbox, a leftover run) runs on the signed-in one, so its agent pauses while that account
+// pick its account (no --account, a sandbox, a kaizen run) runs on the signed-in one, so its agent pauses while that account
 // is held, until its reset; a start that picks its account (picks, of its agent) passes over the held signed-in one as another account
 // (held), so only starts that cannot pick wait for it. The agent also pauses, until the earliest held reset, once no reachable account is left, and until the latest
 // while its reading is not read. held names the accounts it waits on. A key of a whole agent, written when the account was

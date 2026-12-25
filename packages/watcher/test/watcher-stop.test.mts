@@ -165,6 +165,8 @@ test('watcher cancel: concurrent continuation refuses to replace a cancelled lim
       const staleCopy = { ...${JSON.stringify(limitedJob)} };
       assert.equal(syncCancelled(staleCopy), true);
       assert.equal(staleCopy.stopped, true);
+      // A continued job whose first job was cancelled.
+      assert.equal(syncCancelled({ ...nextJob }), true);
     `],
     { env: { ...process.env, HOME: root, XDG_STATE_HOME: state }, encoding: 'utf8' },
   );

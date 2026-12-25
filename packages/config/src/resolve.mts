@@ -1,9 +1,10 @@
 // The resolved config: each kind's settings from the layers of a load, and the layer that decides each key.
 import { escaped } from '@cedarloom/shared/child';
+import { lockedSettings, lockFile } from './guard-lock.mts';
 import { layers, type Lookup } from './layers.mts';
 import { ADDED_UP, OFF_WINS, REPO_SETTINGS, USER_ONLY } from './setting-keys.mts';
 import { type AccountSettings, resolveAccounts } from './settings-accounts.mts';
-import { type ActionSettings, resolveActions } from './settings-actions.mts';
+import { type ActionSettings, replay, type Replayed, resolveActions } from './settings-actions.mts';
 import { ALERT_SOURCES, type AlertSettings, resolveAlerts } from './settings-alerts.mts';
 import { BRANCH_RULE_SOURCES, type BranchRuleSettings, resolveBranchRules } from './settings-branch-rules.mts';
 import { FLOW_SOURCES, type FlowSettings, resolveFlow } from './settings-flow.mts';
@@ -36,13 +37,13 @@ export type Resolved = {
 // The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...FEATURE_SOURCES,
-  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'branchRules', 'flow', 'gate', 'decisions'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'guard', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'branchRules', 'flow', 'gate', 'decisions'].includes(k)),
   ...DECISION_SOURCES, ...FLOW_SOURCES, ...PROVIDER_SOURCES, ...LABEL_SOURCES, ...REVIEW_BOT_SOURCES, ...BRANCH_RULE_SOURCES, ...BENCH_SOURCES, ...ALERT_SOURCES,
   ...USER_ONLY, 'priority', ...MONITOR_SOURCES,
 ];
 
 // { files, ignored, errors, skipped, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, scheduleHours, sessionHours, app, resumeOnReply, priority, needsHuman, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, sessionHours, app, resumeOnReply, priority, needsHuman, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -73,7 +74,7 @@ export function resolveProviders(lookup: Lookup = {}): Resolved['providers'] {
 
 // The resolved config, and the top-level session, which a watch entry without its own takes.
 export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSession: string } {
-  const { project = '.', repo, env = process.env } = lookup;
+  const { project = '.', repo, env = process.env, lock = lockFile() } = lookup;
   const read = layers({ ...lookup, project, env });
   const userFound = read.find(({ layer }) => layer === 'user');
   const user = userFound?.settings ?? {};
@@ -86,7 +87,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
   const repoFile = found.find(({ layer }) => layer === 'project');
   const all: Layers = { found, user, owners: found.filter(({ layer }) => layer !== 'project'), repoFile, repo, env };
   const roles = resolveRoles(all, files);
-  const guard = resolveGuard(all);
+  const guard = resolveGuard(all, lock === undefined ? undefined : lockedSettings(lock).settings);
   const flow = resolveFlow(all, guard.labels, models.modelServers);
   const watch = resolveWatch(all);
   const session = resolveSession(all, watch.settings.watch);
@@ -108,7 +109,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
     defaultSession: session.defaultSession,
     result: {
       files,
-      sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...session.sources, ...flow.sources]),
+      sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...session.sources, ...flow.sources, ...Object.entries(guard.guard.rules).flatMap(([id, { layer }]): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}.enabled`, layer]]))]),
       ignored: repoFile?.ignored ?? [],
       errors: [...roles.errors, ...found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : [])), ...roles.emptied, ...flow.emptied],
       skipped,
@@ -127,4 +128,15 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
       ...actions.settings,
     },
   };
+}
+
+// replay (settings-actions.mts) over this machine's user config. textOf: the text of a repository's project config, null where it has none,
+// undefined where it is not known, as one the loader refuses is.
+export function replayAs<L extends Parameters<typeof replay>[0][number]>(lines: L[], level: string, at: string | undefined, textOf: (repo: string) => string | null | undefined, env: Lookup['env']): Replayed<L> {
+  const user = layers({ project: null, env }).find(({ layer }) => layer === 'user')?.settings ?? {};
+  return replay(lines, user, level, at, (repo) => {
+    const text = textOf(repo);
+    if (typeof text !== 'string') return text;
+    try { return layers({ project: null, repo, repository: '-', text, env }).find(({ layer }) => layer === 'project'); } catch (e) { if (e instanceof Refused) return undefined; throw e; }
+  });
 }

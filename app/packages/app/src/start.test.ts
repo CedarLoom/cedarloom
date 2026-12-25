@@ -52,6 +52,7 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     home: state,
     startIn: () => async () => null,
     watcher: join(state, 'watcher'),
+    userConfig: join(state, 'cedarloom.json'),
     config: async () => ({ ok: true, value: null }),
     platform: process.platform,
     stdout: (text) => out.push(text),

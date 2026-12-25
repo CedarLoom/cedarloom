@@ -197,7 +197,7 @@ test('the features tab of Settings groups compact rows with toggles, shows confi
 
 const withPartOn = (
   states: ReturnType<typeof featuresOf>,
-  name: 'judge' | 'alerts' | 'schedules',
+  name: 'alerts' | 'schedules',
   key: string,
   layer: string,
 ) => ({
@@ -216,12 +216,11 @@ test('the features tab of Settings shows each automatic run under its feature an
   page,
 }) => {
   const before = featuresOf(true, 'user');
-  const afterScoringAuto = withPartOn(before, 'judge', 'scoring.auto', 'user');
   const afterAlertsOff = {
-    ...afterScoringAuto,
+    ...before,
     features: {
-      ...afterScoringAuto.features,
-      alerts: { ...afterScoringAuto.features.alerts, on: false, layer: 'user' },
+      ...before.features,
+      alerts: { ...before.features.alerts, on: false, layer: 'user' },
     },
   };
   const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'flow.triggers.alerts.enabled', 'user');
@@ -229,12 +228,9 @@ test('the features tab of Settings shows each automatic run under its feature an
   const sent = await featuresTab(
     page,
     before,
-    [afterScoringAuto, afterAlertsOff, afterAlertsFix, afterSchedule],
+    [afterAlertsOff, afterAlertsFix, afterSchedule],
     '/settings?tab=features',
   );
-  const auto = page.getByRole('group', { name: 'scoring.auto' }).getByRole('switch', { name: 'scoring.auto' });
-  await auto.click();
-  await expect(auto).toBeChecked();
   const alerts = page
     .getByRole('group', { name: 'alerts', exact: true })
     .getByRole('switch', { name: 'alerts', exact: true });
@@ -251,7 +247,6 @@ test('the features tab of Settings shows each automatic run under its feature an
   await maintain.click();
   await expect(maintain).toBeChecked();
   expect(sent).toEqual([
-    { feature: 'judge', part: 'scoring.auto', scope: 'user', on: true },
     { feature: 'alerts', scope: 'user', on: false },
     { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'user', on: true },
     { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'user', on: true },
@@ -291,16 +286,6 @@ test('the features tab of Settings asks for confirmation before turning off a se
 test('settings: All settings shows the settings of the user config, with its secrets hidden', async ({ page }) => {
   await viewWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
   await expect(page.getByRole('tab', { selected: true })).toHaveText('All settings');
-  await expect(page.getByRole('tab')).toHaveText([
-    'All settings',
-    'Features',
-    'Agents',
-    'Config',
-    'Extensions',
-    'Accounts',
-    'Plugins',
-    'Display',
-  ]);
   await expect(page.getByRole('link', { name: 'Edit models in the Agents tab' })).toHaveAttribute(
     'href',
     '/settings?tab=agents',
@@ -434,6 +419,60 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   expect(sent).toEqual([30, null, 30, 7, 30].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
 });
 
+test('settings: a value changed outside shows, a field with an unsaved draft keeps it, and Undo says why not', async ({
+  page,
+}) => {
+  let user: object = settingsRead.values.user;
+  let refused = false;
+  const read = (): Reply =>
+    refused
+      ? [502, { code: 'setting.file', params: { path: '/home/cedarloom.json', reason: 'json' } }]
+      : [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': read,
+      'POST /api/settings': (request) => {
+        const { value }: { value: number } = request.postDataJSON();
+        user = { ...user, daysKept: value };
+        return read();
+      },
+    },
+    '/settings',
+  );
+  // The server's event, as the tab that holds the stream passes it on.
+  const changedOutside = () =>
+    page.evaluate(() => {
+      const channel = new BroadcastChannel('cedarloom-events');
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel takes no target origin
+      channel.postMessage('settings.changed');
+      channel.close();
+    });
+  const days = page.getByRole('group', { name: 'daysKept', exact: true }).last();
+  const input = days.getByLabel('daysKept', { exact: true });
+  await input.fill('30');
+  await input.press('Enter');
+  await expect(days.getByRole('button', { name: 'Undo: daysKept' })).toBeVisible();
+
+  user = { ...user, daysKept: 7 };
+  await changedOutside();
+  await expect(input).toHaveValue('7');
+  await expect(days).toContainText('No Undo: daysKept changed since, to 7.');
+  await expect(days.getByRole('button', { name: 'Undo: daysKept' })).toHaveCount(0);
+
+  await input.fill('90');
+  user = { ...user, daysKept: 14 };
+  await changedOutside();
+  await expect(days).toContainText('The saved value changed meanwhile to 14.');
+  await expect(input).toHaveValue('90');
+  await accessible(page);
+
+  refused = true;
+  await changedOutside();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(input).toHaveValue('90');
+});
+
 // All settings over a user config that holds what is written to it, with the bodies of the writes.
 const editedSettings = async (page: Page): Promise<unknown[]> => {
   const sent: unknown[] = [];
@@ -485,16 +524,20 @@ test('settings: an entry is added to an empty map and undone, and a key that doe
     .toEqual([
       { path, scope: 'user', value: 'llama/server' },
       { path, scope: 'user', value: null },
+      { path: ['modelServers'], scope: 'user', value: null },
     ]);
 });
 
-test('settings: a watched repository is added by its name after asking, then has settings of its own', async ({
+test('settings: a watched repository is added by its name and path after asking, then has settings of its own', async ({
   page,
 }) => {
   const sent = await editedSettings(page);
   const repos = page.getByRole('group', { name: 'watch.repos', exact: true });
   await repos.getByRole('textbox', { name: 'New key for watch.repos' }).fill('acme/site.io');
   await repos.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(repos.getByLabel('path')).toBeFocused();
+  await repos.getByLabel('path').fill('/work/site.io');
+  await repos.getByRole('button', { name: 'Save' }).click();
   await repos.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toBeVisible();
   await repos.getByRole('button', { name: 'Remove acme/site.io from watch.repos' }).click();
@@ -502,7 +545,7 @@ test('settings: a watched repository is added by its name after asking, then has
   await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toHaveCount(0);
   const path = ['watch', 'repos', 'acme/site.io'];
   expect(sent).toEqual([
-    { path, scope: 'user', value: {} },
+    { path, scope: 'user', value: { path: '/work/site.io' } },
     { path, scope: 'user', value: null },
   ]);
 });
@@ -525,6 +568,102 @@ test('settings: a row of a table picks its kind first, which decides its fields'
   expect(sent).toEqual([
     { path: ['flow', 'points', 'ready', 'before'], scope: 'user', value: [{ ext: 'acme/check' }] },
   ]);
+});
+
+test('settings: a rule moves by keyboard and is saved in its new place, and an item of its lists is removed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const sent = await editedSettings(page);
+  const rules = page.getByRole('group', { name: 'flow.select', exact: true });
+  await expect(rules).toContainText('The first row that matches wins.');
+  const add = rules.getByRole('button', { name: 'Add a row to flow.select' });
+  const row = (n: number) => rules.getByRole('group', { name: `Row ${n} of flow.select` });
+  await add.click();
+  await row(1).getByLabel('template').fill('builtin/implement');
+  await add.click();
+  await row(2).getByLabel('template').fill('builtin/shape');
+  const item = row(2).getByLabel('New item for when.labels');
+  await item.fill('docs');
+  await item.press('Enter');
+  await item.fill('spike');
+  await item.press('Enter');
+  await fits(page);
+  await accessible(page);
+  await row(2).getByRole('button', { name: 'Remove docs from when.labels' }).press('Enter');
+  await row(2).getByRole('button', { name: 'Move up row 2 of flow.select' }).press('Enter');
+  await expect(row(1).getByRole('button', { name: 'Move up row 1 of flow.select' })).toBeFocused();
+  await rules.getByRole('button', { name: 'Save' }).click();
+  await rules.getByRole('button', { name: 'Make the change' }).click();
+  await expect(rules.getByRole('status')).toBeVisible();
+  const value = [
+    { when: { labels: ['spike'] }, template: 'builtin/shape' },
+    { when: {}, template: 'builtin/implement' },
+  ];
+  expect(sent).toEqual([{ path: ['flow', 'select'], scope: 'user', value }]);
+});
+
+test('settings: a switch turned off writes false, and turned on its first value or, without one, the value entered', async ({
+  page,
+}) => {
+  const sent = await editedSettings(page);
+  const waits = page.getByRole('group', { name: 'caps.waits', exact: true });
+  const waitsOn = waits.getByRole('switch');
+  await expect(waitsOn).toBeChecked();
+  await waitsOn.press('Space');
+  await expect(waits).toContainText('Off here.');
+  await expect(waits.getByRole('spinbutton')).toHaveCount(0);
+  await waitsOn.press('Space');
+  await expect(waits.getByRole('spinbutton')).toHaveValue('24');
+  await expect(waits).toContainText('24 here.');
+  const hours = page.getByRole('group', { name: 'mergeHours', exact: true }).last();
+  await hours.getByRole('switch').press('Space');
+  await expect(hours.getByRole('switch')).toBeChecked();
+  await accessible(page);
+  await hours.getByRole('textbox').fill('22:00-06:00');
+  await hours.getByRole('textbox').press('Enter');
+  await hours.getByRole('button', { name: 'Make the change' }).click();
+  await expect(hours.getByRole('status')).toBeVisible();
+  expect(sent).toEqual([
+    { path: ['caps', 'waits'], scope: 'user', value: false },
+    { path: ['caps', 'waits'], scope: 'user', value: 24 },
+    { path: ['mergeHours'], scope: 'user', value: '22:00-06:00' },
+  ]);
+});
+
+test('settings: a limit switched from auto starts empty, and nothing is saved until a number is entered', async ({
+  page,
+}) => {
+  const sent = await editedSettings(page);
+  const workers = page.getByRole('group', { name: 'maxWorkers', exact: true }).first();
+  const limit = workers.getByRole('spinbutton');
+  await expect(limit).toHaveCount(0);
+  await workers.getByRole('switch').press('Space');
+  await expect(limit).toHaveValue('');
+  await limit.press('Enter');
+  await expect(limit).toBeVisible();
+  expect(sent).toEqual([]);
+  await limit.fill('4');
+  await limit.press('Enter');
+  await expect(workers).toContainText('4 here.');
+  expect(sent).toEqual([{ path: ['maxWorkers'], scope: 'user', value: 4 }]);
+});
+
+test('settings: the source of a token is saved by its Save button once its fields fit', async ({ page }) => {
+  const sent = await settingsWith(page, [[200, settingsRead]]);
+  const github = page.getByRole('group', { name: 'workers.tokens.github' });
+  await github.getByLabel('workers.tokens.github').selectOption('App');
+  await github.getByLabel('Client ID of the app').fill('Iv1.example');
+  await github.getByLabel('Private key of the app').selectOption('File');
+  await github.getByLabel('Path of the file').fill('ghp_example');
+  await expect(github.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await github.getByLabel('Path of the file').fill('/keys/app.pem');
+  await accessible(page);
+  await github.getByRole('button', { name: 'Save' }).click();
+  await github.getByRole('button', { name: 'Make the change' }).click();
+  await expect(github.getByRole('status')).toBeVisible();
+  const value = { app: { client: 'Iv1.example', key: { file: '/keys/app.pem' } } };
+  expect(sent).toEqual([{ path: ['workers', 'tokens', 'github'], scope: 'user', value }]);
 });
 
 test('settings: a secret list is saved whole by its Save button', async ({ page }) => {

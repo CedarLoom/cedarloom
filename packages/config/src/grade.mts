@@ -68,7 +68,7 @@ export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { p
   for (const [i, [label, ratings]] of LINES.entries()) {
     const [, rating = '', why = ''] = new RegExp(`^${label}:[ \\t]*(\\S+)[ \\t]+-[ \\t]+(.*)$`).exec(section[i] ?? '') ?? [];
     const grade = Object.hasOwn(ratings, rating) ? ratings[rating] : undefined;
-    if (!grade || !why.trim()) return { problem: `${MERGE_RISK} line ${i + 1}: "${section[i]}" is not \`${label}: ${Object.keys(ratings).join(' | ')} - <one line why>\`` };
+    if (!grade || !why.trim()) return { problem: `${MERGE_RISK} line ${i + 1}: "${section[i]?.replaceAll('"', "'")}" is not \`${label}: ${Object.keys(ratings).join(' | ')} - <one line why>\`` };
     grades.push(grade);
   }
   return { grade: highest(grades), lines: section };
@@ -123,9 +123,17 @@ export const gradeComment = (head: string, g: Graded, needsHuman: string) => [
   ...(g.lines.length ? ['', `${MERGE_RISK}:`, '', ...g.lines.map((l) => `- ${l}`)] : []),
 ].join('\n');
 
+// Why a merge waits where the merge row asks at its risk: the reason of the owner gate, whose approval covers this risk and those below it,
+// and with the head behind it that of the log line and owner.json.
+export const mergeAsks = (risk: Risk) => `merge at ${risk} risk asks you first`;
+// Whether a line of owner.json (not merged, labelled <label>: <reason>) names that alone at head, so `cedarloom merge` may take it: a later
+// head is not judged while the label is on.
+export const waitsForMerge = (line: string, head: string) => line.endsWith(` risk asks you first at ${head}`) && /^not merged, labelled (?:(?!: ).)+: (?:the fix of red \S+, )?merge at (?:low|medium|high|critical) risk asks you first at \S+$/.test(line);
+
 // A daily window of the watcher machine's local time, as of mergeHours, HH:MM-HH:MM, from its start to before its end; an end before the
 // start runs across midnight. Start and end differ.
 export const HOURS = /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/;
+export const HOURS_RULE = 'must be a window of time as HH:MM-HH:MM, its start and end different';
 export function inHours(window: string, now: Date): boolean {
   const [, h1, m1, h2, m2] = HOURS.exec(window) ?? [];
   const from = Number(h1) * 60 + Number(m1), to = Number(h2) * 60 + Number(m2), at = now.getHours() * 60 + now.getMinutes();

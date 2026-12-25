@@ -19,6 +19,7 @@ import {
   type ReactNode,
   type Ref,
   useId,
+  useRef,
   useState,
 } from 'react';
 import { text } from './message.ts';
@@ -27,18 +28,20 @@ import { type DraftKind, listItemChoices, type SimpleDraft, stringSuggestions } 
 /** The setting, or the field of a row, a control enters. */
 export type Entered = Pick<SettingField, 'path' | 'node' | 'resolved'>;
 
-/** Label and optional English schema description for controls of several inputs. */
+/** Label, which can take the focus, and optional English schema description for controls of several inputs. */
 export const FieldHeading = ({
+  ref,
   keyName,
   description,
   required = false,
 }: {
+  ref?: Ref<HTMLParagraphElement>;
   keyName: string;
   description: string | undefined;
   required?: boolean;
 }): ReactNode => (
   <>
-    <Text fw={500} size="sm">
+    <Text fw={500} size="sm" ref={ref} tabIndex={ref === undefined ? undefined : -1}>
       <Code fz="inherit">{keyName}</Code>
       {required && (
         <Text span inherit c="red" aria-hidden>
@@ -160,6 +163,41 @@ const ListAddRow = ({ keyName, choices, pending, disabled, setPending, add }: Li
   );
 };
 
+// The items of a list, each with its remove button.
+const ListItems = ({
+  keyName,
+  items,
+  disabled,
+  remove,
+}: {
+  keyName: string;
+  items: readonly string[];
+  disabled: boolean;
+  remove: (index: number) => void;
+}): ReactNode =>
+  items.length > 0 && (
+    <Group gap="xs" wrap="wrap">
+      {items.map((item, index) => (
+        <Pill
+          key={`${item}-${index}`}
+          size="md"
+          withRemoveButton
+          removeButtonProps={{
+            'aria-label': text('ui.settings.map-remove', { key: keyName, entry: item }),
+            'aria-hidden': false,
+            tabIndex: 0,
+            'aria-disabled': disabled,
+          }}
+          onRemove={() => {
+            if (!disabled) remove(index);
+          }}
+        >
+          {item}
+        </Pill>
+      ))}
+    </Group>
+  );
+
 // String list editor: the add row, then removable pills, so an added item does not move the input.
 const ListControl = ({
   field,
@@ -175,13 +213,19 @@ const ListControl = ({
   edit: (next: string[]) => void;
 }): ReactNode => {
   const [pending, setPending] = useState('');
+  const heading = useRef<HTMLParagraphElement>(null);
   const keyName = field.path.join('.');
   const choices = listItemChoices(field.node);
   const current = items ?? [];
   const available = choices.filter((choice) => !current.includes(choice));
+  const remove = (index: number) => {
+    // The button goes with its item, so the focus waits at the list's name.
+    heading.current?.focus();
+    edit(current.toSpliced(index, 1));
+  };
   return (
     <Stack gap={6}>
-      <FieldHeading keyName={keyName} description={field.node.description} required={required} />
+      <FieldHeading ref={heading} keyName={keyName} description={field.node.description} required={required} />
       <ListAddRow
         keyName={keyName}
         choices={choices.length > 0 ? available : choices}
@@ -190,19 +234,7 @@ const ListControl = ({
         setPending={setPending}
         add={(item) => edit([...current, item])}
       />
-      {current.length > 0 && (
-        <Group gap="xs" wrap="wrap">
-          {current.map((item, index) => (
-            <Pill
-              key={`${item}-${index}`}
-              withRemoveButton={!disabled}
-              onRemove={() => edit(current.filter((_, at) => at !== index))}
-            >
-              {item}
-            </Pill>
-          ))}
-        </Group>
-      )}
+      <ListItems keyName={keyName} items={current} disabled={disabled} remove={remove} />
     </Stack>
   );
 };
@@ -329,6 +361,7 @@ const ScalarControl = ({ kind, ...input }: ScalarControlProps): ReactNode => {
       step={kind === 'integer' ? 1 : 'any'}
       min={field.node.minimum}
       max={field.node.maximum}
+      placeholder={typeof field.node.default === 'string' ? field.node.default : undefined}
       value={value}
       onChange={(event) => edit(event.currentTarget.value)}
     />

@@ -98,8 +98,8 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   // Without a query each group shows its first four entries and a row for the rest.
   const viewGroup = list.getByRole('group', { name: 'View' });
   await expect(viewGroup.getByRole('option')).toHaveCount(5);
-  await viewGroup.getByRole('option', { name: /Show all \(25\)/ }).click();
-  await expect(viewGroup.getByRole('option')).toHaveCount(25);
+  await viewGroup.getByRole('option', { name: /Show all \(26\)/ }).click();
+  await expect(viewGroup.getByRole('option')).toHaveCount(26);
   await search.fill('> bug');
   expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
   await expect(list.getByRole('option')).toHaveCount(1);
@@ -488,6 +488,7 @@ test('each address of a view that is a tab opens it on its page, and a pick keep
     ['/cost?tab=groups', 'Metrics and usage', 'Cost by group'],
     ['/settings', 'Settings', 'All settings'],
     ['/settings?tab=features', 'Settings', 'Features'],
+    ['/settings?tab=guards&state=off', 'Settings', 'Guards'],
     ['/accounts', 'Settings', 'Accounts'],
     ['/plugins?tab=url', 'Settings', 'Plugins'],
   ] as const) {
@@ -504,18 +505,18 @@ test('each address of a view that is a tab opens it on its page, and a pick keep
   await expect(shown).toBeFocused();
 });
 
-test('never chip: every view says that CedarLoom decides on its own, linking to the setting; none without it', async ({
+test('full chip: every view says that CedarLoom decides on its own, linking to the setting; none without it', async ({
   page,
 }) => {
-  let never = true;
-  await viewWith(page, { 'GET /api/needs-human-never': () => [200, { never }] });
+  let full = true;
+  await viewWith(page, { 'GET /api/autonomy-full': () => [200, { full }] });
   const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /^Decides on its own/ });
   await expect(badge).toBeVisible();
   await accessibleInBoth(page);
   await badge.click();
-  await expect(page).toHaveURL(new URL('/settings?key=needsHuman', target.url).href);
+  await expect(page).toHaveURL(new URL('/settings?key=autonomy.level', target.url).href);
   await expect(badge).toBeVisible();
-  never = false;
+  full = false;
   await page.reload();
   await expect(page.getByRole('main').getByRole('tab', { selected: true })).toBeVisible();
   await expect(badge).toHaveCount(0);

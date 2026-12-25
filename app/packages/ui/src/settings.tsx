@@ -8,13 +8,14 @@ import { Display } from './display.tsx';
 import { ExtensionSettings } from './extension-settings.tsx';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Features } from './features.tsx';
+import { GuardRules } from './guards.tsx';
 import { WithFindings } from './findings.tsx';
 import { Answers, type Asked, dataOf, FailedAnswer, useAnswer } from './load.tsx';
 import type { components } from './openapi.d.ts';
 import { OverridesContext } from './overridden.tsx';
 import { SettingsForm } from './settings-form.tsx';
 import { OneUndo } from './undo.tsx';
-import type { SettingsSearch } from './view-search.ts';
+import type { GuardsSearch, SettingsSearch } from './view-search.ts';
 
 interface ConfigTabProps {
   client: Api;
@@ -72,10 +73,23 @@ const AgentsTab = ({ client, overrides }: ConfigTabProps): ReactNode => {
   );
 };
 
+// A failed read of the overrides says so below the rules, so none of them moves.
+const GuardsTab = ({ client, overrides, search }: ConfigTabProps & { search: GuardsSearch }): ReactNode => {
+  const read = dataOf(overrides.answered);
+  return (
+    <OverridesContext value={read?.overrides ?? []}>
+      <WithFindings findings={read?.findings ?? []}>
+        <GuardRules client={client} search={search} />
+        <FailedAnswer {...overrides} />
+      </WithFindings>
+    </OverridesContext>
+  );
+};
+
 /**
  * Settings as its tab `tab` shows it, which reads and writes the user config alone: every setting of cedarloom's config
  * schema; each CedarLoom feature switch from `cedarloom config show --json` grouped by area with a toggle and description;
- * the model of each role; each agent's config against CedarLoom's suggestions; each installed
+ * the model of each role; the guard's rules; each agent's config against CedarLoom's suggestions; each installed
  * extension's settings; the theme and how usage shows; below them, the approved extensions' `settings.section` slot. What one project or organization
  * sets has its own page in Projects, where the slot shows too.
  */
@@ -83,11 +97,13 @@ export const Settings = ({
   client,
   tab,
   field,
+  guards,
 }: {
   client: Api;
   tab: SettingsSearch['tab'];
   /** The settings key All settings and Features are filtered to, as a link from the command palette names it. */
   field: string | undefined;
+  guards: GuardsSearch;
 }): ReactNode => {
   // Asked for as the view opens, beside the tab's own read.
   const overrides = useAnswer(['overrides'], () => client.GET('/api/settings/overrides'));
@@ -96,6 +112,7 @@ export const Settings = ({
     all: <AllSettings {...config} field={field} />,
     features: <FeaturesTab {...config} field={field} />,
     agents: <AgentsTab {...config} />,
+    guards: <GuardsTab {...config} search={guards} />,
     config: <Config client={client} />,
     extensions: <ExtensionSettings client={client} />,
     display: <Display />,

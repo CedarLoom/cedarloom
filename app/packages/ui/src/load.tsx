@@ -4,6 +4,7 @@ import { type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { RefusalAction } from './cli-update.tsx';
 import { text } from './message.ts';
+import { CONFIG_READS } from './watcher-events.tsx';
 import { relativeText, useNow } from './when.tsx';
 
 export type Answer<T> = { response: Response } & ({ data: T; error?: never } | { data?: never; error: Refusal });
@@ -44,10 +45,16 @@ const keptOf = ({ headers }: Response, arrived: number): Kept | null => {
 export interface Received<T> {
   answer: Answer<T>;
   kept: Kept | null;
+  /** A later read of a config that was refused, under which the answer before it stays. */
+  refused?: Answer<T>;
 }
 
 /** `answer` as it arrived now. */
 export const received = <T,>(answer: Answer<T>): Received<T> => ({ answer, kept: keptOf(answer.response, Date.now()) });
+
+// A config file that is half written or refused leaves what the page showed, with the refusal beside it.
+const overLast = <T,>(last: Received<T> | undefined, next: Received<T>): Received<T> =>
+  next.answer.response.ok || last?.answer.response.ok !== true ? next : { ...last, refused: next.answer };
 
 /** An answer as it shows: null until it arrives, 'unreachable' when the server could not be reached. */
 export type Answered<T> = Received<T> | 'unreachable' | null;
@@ -96,7 +103,12 @@ export const useAnswer = <T,>(
     queryKey,
     // Without a request the query stays off and leaves its function to a view that asks, as Try again then does.
     enabled: request !== null,
-    ...(request !== null && { queryFn: async (): Promise<Received<T>> => received(await request()) }),
+    ...(request !== null && {
+      queryFn: async (): Promise<Received<T>> => {
+        const next = received(await request());
+        return CONFIG_READS.has(queryKey[0]) ? overLast(queries.getQueryData(queryKey), next) : next;
+      },
+    }),
     staleTime: every ?? 0,
     refetchInterval: ({ state }) => every ?? (state.data?.kept?.reading === true ? RENEWED_MS : false),
     // An event that arrived while the page was hidden only marks the answer.
@@ -104,7 +116,9 @@ export const useAnswer = <T,>(
   });
   return {
     answered: answeredOf(query),
-    again: () => void queries.resetQueries({ queryKey, exact: true }),
+    // Data that stayed under a refusal stays while it is asked again.
+    again: () =>
+      void (query.data?.refused === undefined ? queries.resetQueries({ queryKey, exact: true }) : query.refetch()),
     refresh: query.refetch,
   };
 };
@@ -144,7 +158,7 @@ export const dataOf = <T,>(answered: Answered<T>): T | null =>
 export const failureOf = <T,>(answered: Answered<T>): string | null => {
   if (answered === null) return null;
   if (answered === 'unreachable') return text('ui.unreachable');
-  const { answer } = answered;
+  const answer = answered.refused ?? answered.answer;
   return answer.response.ok && answer.data !== undefined ? null : refusalText(answer.error);
 };
 
@@ -218,6 +232,7 @@ export const Shown = <T,>({
   return (
     <>
       <Note kept={kept} partial={partial} reads={reads} />
+      {answered.refused !== undefined && alert}
       {children(shown.data)}
     </>
   );
@@ -227,7 +242,8 @@ export const Shown = <T,>({
 export const FailedAnswer = ({ answered, again, focus = false }: Asked<unknown> & { focus?: boolean }): ReactNode => {
   const message = failureOf(answered);
   if (message === null) return null;
-  const parsed = Refusal.safeParse(answered === null || answered === 'unreachable' ? null : answered.answer.error);
+  const error = answered === null || answered === 'unreachable' ? null : (answered.refused ?? answered.answer).error;
+  const parsed = Refusal.safeParse(error);
   const action = parsed.success ? <RefusalAction refusal={parsed.data} /> : undefined;
   return <Failed message={message} focus={focus} again={again} action={action} />;
 };
@@ -334,6 +350,9 @@ export const refusalText = (error: unknown): string => {
 
 /** A ref that focuses its element when it mounts, as where the element that had the focus is gone. */
 export const focused = (node: HTMLElement | null): void => node?.focus();
+
+/** `focused` where the caller places the element, so the page does not scroll to it. */
+export const focusedInPlace = (node: HTMLElement | null): void => node?.focus({ preventScroll: true });
 
 /**
  * An alert; with `focus`, it takes the focus when it shows, as where the element that had it is gone; with `again`, a

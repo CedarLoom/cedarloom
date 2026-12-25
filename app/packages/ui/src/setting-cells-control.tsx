@@ -36,8 +36,8 @@ export const RemoveRow = ({
 
 const fieldOf = ({ path, node }: Cell) => ({ path, node, resolved: undefined });
 
-// A row's inputs; where its shape has several kinds, the kind is picked first and decides them.
-const RowInputs = ({
+/** A row's inputs; where its shape has several kinds, the kind is picked first and decides them. */
+export const RowInputs = ({
   shape: { kinds },
   row,
   disabled,
@@ -75,12 +75,13 @@ const RowInputs = ({
   </div>
 );
 
-/** A row of several inputs under `name`, with Remove; with `focus` its first input takes the focus as it appears. */
+/** A row of several inputs under `name`, with Remove and before it `moves`, the buttons that move it; with `focus` its first input takes the focus as it appears. */
 export const Row = ({
   name,
   heading,
   removeLabel,
   focus,
+  moves,
   remove,
   ...inputs
 }: Parameters<typeof RowInputs>[0] & {
@@ -88,12 +89,14 @@ export const Row = ({
   heading?: ReactNode;
   removeLabel: string;
   focus: boolean;
+  moves?: ReactNode;
   remove: () => void;
 }): ReactNode => (
   <Stack gap="xs" className="setting-cells-row" role="group" aria-label={name} ref={focus ? focusFirst : undefined}>
     {heading}
     <RowInputs {...inputs} />
-    <Group>
+    <Group gap="xs">
+      {moves}
       <RemoveRow label={removeLabel} disabled={inputs.disabled} onClick={remove} />
     </Group>
   </Stack>

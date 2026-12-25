@@ -2,7 +2,7 @@
 // Data Center's /rest/api/2. Jira has no consent label, so a removal or description edit needs actions.removals to pass it; a transition's target the
 // guard cannot read (a REST transition id) counts as one that may close the work item as Won't Do.
 import { type ApiRequest, decode, holdsOwnerLabel, optionValues, ownerLabel, positionals, riskLabelIn } from '@cedarloom/config/guard-calls';
-import { FILLED } from '@cedarloom/config/guard-names';
+import { FILLED, held } from '@cedarloom/config/guard-names';
 import { commandIn, commands, pathOf, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
@@ -79,20 +79,21 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
     // A work item write (create, bulk create, edit, a transition's fields) sets labels from its body; on an existing one, a label set
     // or a risk label's removal may take a risk label off.
     const existing = (itself || sub === 'transitions') && method !== 'DELETE';
-    if ((existing || key === '' || key === 'bulk') && method !== 'DELETE' && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded)))) return 'jira-owner-label';
-    if (existing && setsLabels(text, body !== undefined) && !keepsRisk(body)) return 'jira-owner-label';
+    if ((existing || key === '' || key === 'bulk') && method !== 'DELETE' && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded))) && held('jira-owner-label')) return 'jira-owner-label';
+    if (existing && setsLabels(text, body !== undefined) && !keepsRisk(body) && held('jira-owner-label')) return 'jira-owner-label';
     if (allow) return null;
-    if ((itself && method === 'DELETE') || key === 'archive' || sub === 'transitions') return 'jira-removal';
-    if (itself && /"description"\s*:/.test(text)) return 'jira-body';
+    if (((itself && method === 'DELETE') || key === 'archive' || sub === 'transitions') && held('jira-removal')) return 'jira-removal';
+    if (existing && (input || /"description"\s*:/.test(text)) && held('jira-body')) return 'jira-body';
     return null;
   }
   // Cloud's bulk operations: an edit or move sets labels and descriptions, a delete or transition removes; any other but a watch counts
   // as a removal.
   if (resource === 'bulk' && key === 'issues') {
-    if (['fields', 'move'].includes(sub) && (input || (setsLabels(text, body !== undefined) && (holdsOwnerLabel(decoded) || !bulkAdds(text))))) return 'jira-owner-label';
+    if (['fields', 'move'].includes(sub) && (input || (setsLabels(text, body !== undefined) && (holdsOwnerLabel(decoded) || !bulkAdds(text)))) && held('jira-owner-label')) return 'jira-owner-label';
     if (allow || ['watch', 'unwatch'].includes(sub)) return null;
     // A bulk edit names the description as a field id.
-    return ['fields', 'move'].includes(sub) ? (/"description"\s*:|"fieldid"\s*:\s*"description"/.test(text) ? 'jira-body' : null) : 'jira-removal';
+    if (['fields', 'move'].includes(sub)) return (input || /"description"\s*:|"fieldid"\s*:\s*"description"/.test(text)) && held('jira-body') ? 'jira-body' : null;
+    return held('jira-removal') ? 'jira-removal' : null;
   }
   // A link type by its name; one by id, from input or in a body that is no JSON may be Duplicate.
   if (resource === 'issuelink' && !allow) {
@@ -101,9 +102,9 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
     const typed = types.length === 1 ? types[0]!.slice('type='.length) : undefined;
     let type: unknown;
     try { type = typed === undefined ? undefined : (JSON.parse(typed) as { name?: unknown } | null)?.name; } catch { type = undefined; }
-    if (input || typeof type !== 'string' || closing([type])) return 'jira-removal';
+    if ((input || typeof type !== 'string' || closing([type])) && held('jira-removal')) return 'jira-removal';
   }
-  return routeIn(PATTERNS['jira-admin'], method, pathOf(['rest', 'api', 'latest', ...parts])) ? 'jira-admin' : null;
+  return routeIn(PATTERNS['jira-admin'], method, pathOf(['rest', 'api', 'latest', ...parts])) && held('jira-admin') ? 'jira-admin' : null;
 }
 
 // The endpoint of a request to a path as written and its query string where it is Jira's REST API, else null: from rest/api/2, 3 or
@@ -123,23 +124,23 @@ function acliJudge({ words, help, rest }: ReturnType<typeof positionals>, _comma
   const [product = '', group = '', sub = '', fourth = ''] = words;
   const values = (short: string, long: string) => optionValues(rest, short, long, BOOLS);
   if (help.size) return null;
-  if (group === 'auth' && sub !== 'status') return 'jira-token';
-  if (commandIn(PATTERNS['jira-admin'], ['acli', ...words])) return 'jira-admin';
+  if (group === 'auth' && sub !== 'status' && held('jira-token')) return 'jira-token';
+  if (commandIn(PATTERNS['jira-admin'], ['acli', ...words]) && held('jira-admin')) return 'jira-admin';
   if (product !== 'jira') return null;
   if (group === 'workitem') {
     // A work item definition from a file may carry labels; --generate-json only writes a template.
-    if (sub === 'create' && (labelsRefused(values('l', 'label')) || values('', 'from-json').length)) return 'jira-owner-label';
-    if (sub === 'create-bulk' && (values('', 'from-json').length || values('', 'from-csv').length)) return 'jira-owner-label';
+    if (sub === 'create' && (labelsRefused(values('l', 'label')) || values('', 'from-json').length) && held('jira-owner-label')) return 'jira-owner-label';
+    if (sub === 'create-bulk' && (values('', 'from-json').length || values('', 'from-csv').length) && held('jira-owner-label')) return 'jira-owner-label';
     // acli does not say whether --labels keeps the labels it does not name, so an edit that sets them may drop a risk label: it names the
     // critical one, and no other class.
     const set = values('l', 'labels').flatMap((v) => v.split(','));
     const critical = (v: string) => v.trim().toLowerCase().endsWith(':critical') && riskLabelIn([v]);
-    if (sub === 'edit' && set.length && (!set.some(critical) || riskLabelIn(set.filter((v) => !critical(v))))) return 'jira-owner-label';
-    if (sub === 'edit' && (labelsRefused(values('l', 'labels')) || riskLabelIn(values('', 'remove-labels')) || values('', 'from-json').length)) return 'jira-owner-label';
+    if (sub === 'edit' && set.length && (!set.some(critical) || riskLabelIn(set.filter((v) => !critical(v)))) && held('jira-owner-label')) return 'jira-owner-label';
+    if (sub === 'edit' && (labelsRefused(values('l', 'labels')) || riskLabelIn(values('', 'remove-labels')) || values('', 'from-json').length) && held('jira-owner-label')) return 'jira-owner-label';
     if (allow) return null;
-    if (['delete', 'archive'].includes(sub) || (sub === 'transition' && closing(values('s', 'status')))) return 'jira-removal';
-    if (sub === 'link' && fourth === 'create' && (closing(values('', 'type')) || values('', 'from-json').length || values('', 'from-csv').length)) return 'jira-removal';
-    if (sub === 'edit' && (values('d', 'description').length || values('', 'description-file').length)) return 'jira-body';
+    if ((['delete', 'archive'].includes(sub) || (sub === 'transition' && closing(values('s', 'status')))) && held('jira-removal')) return 'jira-removal';
+    if (sub === 'link' && fourth === 'create' && (closing(values('', 'type')) || values('', 'from-json').length || values('', 'from-csv').length) && held('jira-removal')) return 'jira-removal';
+    if (sub === 'edit' && (values('d', 'description').length || values('', 'description-file').length || values('', 'from-json').length) && held('jira-body')) return 'jira-body';
   }
   return null;
 }

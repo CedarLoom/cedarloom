@@ -15,13 +15,15 @@ const READS = new Set(['view', 'list', 'ls', 'status', 'diff', 'checks', 'show',
 // - before a host CLI's last command word, a word the shell may split, or a command word it fills in (an option the guard does not know
 //   to take a value takes none, so a filled word after it is a command word);
 // - in a host CLI call that writes, or an HTTP client's, a word an unquoted expansion or a wrapper's argument fills in: the shell
-//   splits it wherever the expansion stands (6$(printf '/merge -X PUT')), so it may hold options.
+//   splits it wherever the expansion stands (6$(printf '/merge -X PUT')), so it may hold options;
+// - in cedarloom setup, such a word too, which may hold --yes.
 // git's option values may be split: its judge reads only credential and alias calls. words: a call's words with the SPLIT marks.
 // shortcut: a quoted "$value" stays one word and passes, though it may be one option (--add-label=x); refuse it too if sessions build options so.
 export function shellCategory(words: string[]) {
   const [first = '', ...args] = words;
   if (first.includes(SPLIT)) return 'shell-unread';
   const name = program(first);
+  if (name === 'cedarloom' && args[0] === 'setup' && args.some((w) => w.includes(SPLIT))) return 'shell-unread';
   const depth = COMMAND_WORDS[name];
   if (depth === undefined) return name in CLIENTS && args.some((w) => w.includes(SPLIT)) && !(name === 'curl' && readsOnly(args, CURL_WRITES)) ? 'shell-unread' : null;
   const command: string[] = [];

@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, cpuBusy, DEFAULTS, endContainers, estimate, followUpThrottle, gatesOf, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, pollUsage, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type HostConfig, type Machine, type Readings, type Sample } from '../src/capacity.mts';
+import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, gatesOf, idleJobs, measure, parsePs, parseSysctl, parseVmStat, pollUsage, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type Machine, type Readings, type Sample } from '../src/capacity.mts';
 import type { Candidate, Job } from '../src/common.mts';
 import { pastReadings } from '../src/day-readings.mts';
 import { throttleFollowUps } from '../src/poll/machine-checks.mts';
 import { atWork } from '../src/starts.mts';
 import { readAccount } from '@cedarloom/providers/accounts/run';
 import type { Usage } from '@cedarloom/config/account-usage';
+import { HOST_DEFAULTS, type HostConfig, parseHost } from '@cedarloom/config/host';
 import type { Account, AgentUsage, Lines, Window } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 
@@ -93,7 +94,7 @@ test('host capacity: host.json is optional, and an unknown setting or a bad valu
     '{"memory": {"reservePct": 95}}', '{"memory": {"compressorPct": 0}}', '{"memory": {"compressorPct": 40, "hardCompressorPct": 35}}',
     '{"memory": {"minFreeMiB": 128, "hardMinFreeMiB": 256}}', '{"load": {"holdPerCore": 3, "hardPerCore": 2}}', '{"load": {"holdPerCore": 0}}',
     '{"cpu": {"holdPct": 9}}', '{"cpu": {"hardPct": 101}}', '{"cpu": {"holdPct": 90, "hardPct": 80}}', '{"cpu": {"holdPct": 85.5}}', '{"containers": {"idleMinutes": 0}}',
-    '{"usage": {"enabled": true}}', '{"projects": {"alpha": {"maxWorkers": 2}}}',
+    '{"usage": {"enabled": true}}', '{"cpu.holdPct": 90}', '{"memory": null}', '{"projects": {"alpha": {"maxWorkers": 2}}}',
   ]) assert.throws(() => parseHost(text), Error, text);
 });
 
@@ -512,14 +513,14 @@ test('host capacity: a job whose worker has not run for the idle minutes stops i
 });
 
 test('gates: the resource nearest to its limit leads, one past it holds, and one past its hard limit comes first', () => {
-  const gates = (fields: Partial<Machine>) => gatesOf(machine({ available: 6 * GiB, cpu: 0.4, diskFree: 60 * GiB, ...fields }), 100 * GiB, DEFAULTS).map((g) => [g.id, Math.round(g.percent), Math.round(g.limit), g.state]);
+  const gates = (fields: Partial<Machine>) => gatesOf(machine({ available: 6 * GiB, cpu: 0.4, diskFree: 60 * GiB, ...fields }), 100 * GiB, HOST_DEFAULTS).map((g) => [g.id, Math.round(g.percent), Math.round(g.limit), g.state]);
   assert.deepEqual(gates({}), [['disk', 40, 80, 'ok'], ['cpu', 40, 85, 'ok'], ['memory', 40, 90, 'ok']]);
   assert.deepEqual(gates({ cpu: 0.86 })[0], ['cpu', 86, 85, 'hold']);
   assert.deepEqual(gates({ diskFree: 20 * GiB, cpu: 0.99 }).map(([id, , , state]) => [id, state]), [['cpu', 'hard'], ['disk', 'hold'], ['memory', 'ok']]);
   assert.deepEqual(gates({ compressor: 3 * GiB })[0], ['memory', 40, 90, 'hold']);
   // With a start check's context, a gate holds what a start would.
   const idle = { active: 0, paused: false, estimate: 3 * GiB, pending: 0, lastSwapped: null, lastSwappedAt: null };
-  const first = (fields: Partial<Machine>, starts: Partial<typeof idle> = {}) => gatesOf(machine({ available: 6 * GiB, cpu: 0.4, diskFree: 60 * GiB, ...fields }), 100 * GiB, DEFAULTS, { ...idle, ...starts }).map((g) => [g.id, g.state, g.by])[0];
+  const first = (fields: Partial<Machine>, starts: Partial<typeof idle> = {}) => gatesOf(machine({ available: 6 * GiB, cpu: 0.4, diskFree: 60 * GiB, ...fields }), 100 * GiB, HOST_DEFAULTS, { ...idle, ...starts }).map((g) => [g.id, g.state, g.by])[0];
   assert.deepEqual(first({ cpu: 0.9 }), ['cpu', 'ok', 'alone']);
   assert.deepEqual(first({ cpu: 0.9 }, { active: 1 }), ['cpu', 'hold', 'use']);
   assert.deepEqual(first({ cpu: 0.9 }, { paused: true }), ['cpu', 'hard', 'use']);

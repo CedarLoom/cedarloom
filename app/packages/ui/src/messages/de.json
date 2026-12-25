@@ -175,6 +175,7 @@
           "usage_near": ["Nutzung nahe Grenze"],
           "watcher_restarted": ["Watcher-Neustarts"],
           "choices_made": ["Für dich getroffene Entscheidungen"],
+          "kaizen_waits": ["Wartet auf Kaizen"],
           "other": ["Wartet"]
         }
       ]
@@ -287,6 +288,7 @@
           "usage_near": ["Nutzung"],
           "watcher_restarted": ["Neugestartet"],
           "choices_made": ["Entscheidungen"],
+          "kaizen_waits": ["Kaizen"],
           "other": ["Wartet"]
         }
       ]
@@ -1167,9 +1169,10 @@
         "level",
         "select",
         {
-          "elevated": ["needsHuman elevated"],
-          "critical": ["needsHuman critical"],
-          "never": ["needsHuman never"],
+          "low": ["autonomy low"],
+          "medium": ["autonomy medium"],
+          "high": ["autonomy high"],
+          "full": ["autonomy full"],
           "other": ["Jede Stufe"]
         }
       ]
@@ -1364,6 +1367,8 @@
           "solved": ["Gelöst"],
           "try": ["Versuch"],
           "tries": ["Versuche"],
+          "switch": ["An"],
+          "rule": ["Regel"],
           "other": [["column"]]
         }
       ]
@@ -2320,6 +2325,10 @@
     "ui.flows.uses.none": ["Keine Kette, kein Trigger und kein Standard nutzt sie."],
     "ui.flows.uses.reading": ["Es wird gelesen, was sie nutzt…"],
     "ui.flows.uses.some": ["Diese nutzen sie und starten danach keinen Lauf mehr davon:"],
+    "ui.full": ["Entscheidet selbst"],
+    "ui.full.detail": [
+      "CedarLoom fragt Sie nichts. Es entscheidet bei jedem Halt selbst, und Sie können die Entscheidungen danach prüfen. Klicken Sie, um zu ändern, wie viel es Sie fragt."
+    ],
     "ui.gates.act": [["decision", "select", { "approve": ["Freigeben"], "other": ["Ablehnen"] }]],
     "ui.gates.ask": [
       [
@@ -2336,6 +2345,162 @@
     ],
     "ui.gates.decided": [["decision", "select", { "approve": ["Freigegeben"], "other": ["Abgelehnt"] }]],
     "ui.gates.title": ["Freigaben des Owners"],
+    "ui.guards.action": [
+      ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
+    ],
+    "ui.guards.fixed": [
+      [
+        "by",
+        "select",
+        {
+          "lock": [
+            "Auf diesem Rechner entscheidet die Sperre eines Administrators, welche Regeln aus sind, daher können Sie sie hier nicht schalten."
+          ],
+          "config": [
+            "Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten."
+          ],
+          "other": ["Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten."]
+        }
+      ]
+    ],
+    "ui.guards.general": ["Allgemein"],
+    "ui.guards.kept": [
+      [
+        "scope",
+        "select",
+        {
+          "project": ["Die Konfiguration des Projekts"],
+          "local": ["Ihre Konfiguration für dieses Projekt"],
+          "other": ["Ihre Konfiguration für diese Organisation"]
+        }
+      ],
+      " hält diese Regel hier an, was der Schalter auch sagt."
+    ],
+    "ui.guards.layer": [
+      [
+        "layer",
+        "select",
+        {
+          "default": ["Standard"],
+          "user": ["Benutzer"],
+          "owner": ["Organisation"],
+          "local": ["Lokal"],
+          "project": ["Projekt"],
+          "lock": ["Sperre"],
+          "other": [["layer"]]
+        }
+      ]
+    ],
+    "ui.guards.left-out": [
+      "Der Guard konnte Ihre Konfiguration nicht ganz lesen. Bis das behoben ist, fragt jede Aktion, und jede Regel ist an, außer einer, die die Sperre eines Administrators ausschaltet."
+    ],
+    "ui.guards.lock": [
+      ["agent"],
+      ": ",
+      [
+        "state",
+        "select",
+        {
+          "locked": ["gesperrt."],
+          "outdated": [
+            "gesperrt, mit anderem Guard-Code als das installierte Plugin, daher kann er anders antworten als der Test hier."
+          ],
+          "open": ["gesperrt, aber die Sperre lässt Ihre Benutzerkonfiguration den Guard ausschalten."],
+          "faulty": ["die Sperre ist defekt."],
+          "other": ["nicht gesperrt."]
+        }
+      ]
+    ],
+    "ui.guards.lock-how": [
+      "Ein Administrator kann den Guard auf diesem Rechner sperren. Dieser Befehl zeigt die Schritte:"
+    ],
+    "ui.guards.logs": ["Im Log des Watchers vermerkt: ", ["logs"]],
+    "ui.guards.none": ["Keine Regel passt zur Suche und zu den Filtern."],
+    "ui.guards.off": ["Regel ausschalten"],
+    "ui.guards.off.ask": [
+      "Ist diese Regel aus, lehnt der Guard Folgendes nicht mehr ab: ",
+      ["description"],
+      ". Jede Sitzung kann das dann ohne Sie tun, außer eine andere Regel lehnt es ab."
+    ],
+    "ui.guards.off.passes": ["Diese Regel lehnt dann zum Beispiel nicht mehr ab"],
+    "ui.guards.off.unread": ["Der Guard übersieht dann Befehle, die er nicht lesen kann"],
+    "ui.guards.off.unread.why": [
+      "Ein Teil eines solchen Befehls ist für den Guard verborgen. Ist diese Regel aus, geht er durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen."
+    ],
+    "ui.guards.on": [["on", "select", { "true": ["Der Guard ist an."], "other": ["Der Guard ist aus."] }]],
+    "ui.guards.open": ["Geöffnete Regel"],
+    "ui.guards.part": [
+      [
+        "part",
+        "select",
+        {
+          "reason": ["Was eine Session erfährt"],
+          "match": ["Was sie erfasst"],
+          "refused": ["Abgelehnt, zum Beispiel"],
+          "passes": ["Durchgelassen, zum Beispiel"],
+          "setting": ["Einstellung"],
+          "other": [["part"]]
+        }
+      ]
+    ],
+    "ui.guards.pick": ["Wählen Sie eine Regel in der Liste, um sie hier zu sehen."],
+    "ui.guards.providers": ["Anbieter"],
+    "ui.guards.reset": ["Zurücksetzen"],
+    "ui.guards.row": [["key"], " entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf ", ["answer"], ":"],
+    "ui.guards.rules": ["Regeln"],
+    "ui.guards.said": ["Letzte Änderung"],
+    "ui.guards.saved": [
+      [
+        "on",
+        "select",
+        {
+          "true": ["Gespeichert: in Ihrer Konfiguration an."],
+          "false": ["Gespeichert: in Ihrer Konfiguration aus."],
+          "other": ["Zurückgesetzt: Ihre Konfiguration setzt diese Regel nicht mehr."]
+        }
+      ]
+    ],
+    "ui.guards.saving": ["Wird gespeichert"],
+    "ui.guards.shown": [
+      ["all", "plural", { "one": [["shown"], " von ", "#", " Regel"], "other": [["shown"], " von ", "#", " Regeln"] }]
+    ],
+    "ui.guards.state": [
+      [
+        "state",
+        "select",
+        { "on": ["An"], "off": ["Aus"], "changed": ["Geändert"], "locked": ["Gesperrt"], "other": [["state"]] }
+      ]
+    ],
+    "ui.guards.switch": ["Regel ist an"],
+    "ui.guards.test": ["Einen Befehl oder Pfad testen"],
+    "ui.guards.test.empty": ["Tippen Sie, um die Antwort des Guards zu sehen. Nichts davon wird ausgeführt."],
+    "ui.guards.test.kind": [["kind", "select", { "command": ["Befehl"], "other": ["Pfad"] }]],
+    "ui.guards.test.off": ["Der Guard ist aus, daher geht es durch."],
+    "ui.guards.test.others": ["Trifft auch zu:"],
+    "ui.guards.test.outcome": [
+      [
+        "outcome",
+        "select",
+        {
+          "passes": ["Geht durch."],
+          "logged": ["Geht durch, und der Guard vermerkt es im Log des Watchers."],
+          "refused": ["Abgelehnt."],
+          "other": [
+            "Es kommt darauf an: abgelehnt, oder ",
+            [
+              "otherwise",
+              "select",
+              { "logged": ["es geht durch und wird im Log des Watchers vermerkt"], "other": ["es geht durch"] }
+            ],
+            ", je nach dem Folgenden."
+          ]
+        }
+      ]
+    ],
+    "ui.guards.test.result": ["Testergebnis"],
+    "ui.guards.unknown": ["Der Guard hat keine Regel ", ["id"], "."],
+    "ui.guards.when": ["Die Beispiele gelten, wenn: ", ["when"]],
+    "ui.guards.write": ["In ", ["path"], " schreiben: ", ["content"]],
     "ui.health.cap": [
       [
         "cap",
@@ -2590,6 +2755,52 @@
       ["tokens"],
       " Eingabe-Tokens; Ausgabe-Tokens sind nicht eingerechnet."
     ],
+    "ui.kaizen.auto": ["Kaizen darf selbst arbeiten"],
+    "ui.kaizen.auto-about": [
+      [
+        "on",
+        "select",
+        {
+          "yes": [
+            "Der Watcher bewertet Aufgaben und sucht Ursachen selbst, innerhalb dieser Regeln, und legt nie ein Issue an."
+          ],
+          "other": [
+            "Aus: Nichts Kostenpflichtiges läuft ohne Klick, und einmal pro Woche sagt der Posteingang, was wartet."
+          ]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-action": [
+      [
+        "action",
+        "select",
+        {
+          "score": ["Beendete Aufgaben bewerten (braucht die Funktion judge)"],
+          "causes": ["Ursachen suchen (braucht die Funktion kaizen)"],
+          "other": [["action"]]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-field": [
+      [
+        "field",
+        "select",
+        {
+          "tokens": ["Tokens in 7 Tagen"],
+          "actions": ["Was es tut"],
+          "repos": ["Projekte"],
+          "all": ["Alle Projekte"],
+          "from": ["Von"],
+          "until": ["Bis"],
+          "other": [["field"]]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-limited": [
+      "Am Limit angehalten. Es geht weiter, sobald genug davon mehr als 7 Tage zurückliegt, oder mit einem höheren Limit."
+    ],
+    "ui.kaizen.auto-save": [["on", "select", { "yes": ["Speichern"], "other": ["Einschalten"] }]],
+    "ui.kaizen.auto-spent": [["spent"], " von ", ["limit"], " Tokens in den letzten 7 Tagen selbst verbraucht"],
     "ui.kaizen.card": [
       [
         "card",
@@ -3071,10 +3282,6 @@
       ]
     ],
     "ui.nav.open": ["Ansichten öffnen"],
-    "ui.never": ["Entscheidet selbst"],
-    "ui.never.detail": [
-      "CedarLoom fragt Sie nichts. Es entscheidet bei jedem Halt selbst, und Sie können die Entscheidungen danach prüfen. Klicken Sie, um zu ändern, wie viel es Sie fragt."
-    ],
     "ui.organization.link": ["Einstellungen für alle Projekte von ", ["owner"]],
     "ui.overview.health": [
       [
@@ -3963,6 +4170,16 @@
       ]
     ],
     "ui.settings.ask.label": ["Die Änderung bestätigen"],
+    "ui.settings.changed-under": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["Der gespeicherte Wert wurde inzwischen entfernt."],
+          "other": ["Der gespeicherte Wert wurde inzwischen zu ", ["value"], " geändert."]
+        }
+      ]
+    ],
     "ui.settings.clone": ["Repository"],
     "ui.settings.clone-none": ["Keines, nur die Benutzerkonfiguration"],
     "ui.settings.close": ["Schließen"],
@@ -4003,15 +4220,13 @@
           ],
           "scores": ["Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe."],
           "judge": [
-            "Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Automatische Durchläufe brauchen scoring.auto."
+            "Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Kaizen kann das selbst tun: Das schalten Sie dort ein."
           ],
           "bench": [
             "Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen."
           ],
           "kaizen": ["Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an."],
-          "monitor": [
-            "Führt den Nutzungsscan, Aufgaben-Tokens und tägliche Pannen-Detektoren aus. Die automatische wöchentliche Analyse braucht monitor.analyze."
-          ],
+          "monitor": ["Führt den Nutzungsscan, Aufgaben-Tokens und tägliche Pannen-Detektoren aus."],
           "schedules": [
             "Wiederkehrende Maintain- und Backlog-Prüfungen, die der Watcher nach Zeitplan oder nach Merges startet. Schalten Sie jeden Auslöser unten ein oder aus."
           ],
@@ -4028,6 +4243,7 @@
     "ui.settings.effect": [
       ["effect", "select", { "security": ["Betrifft die Sicherheit"], "other": ["Betrifft das Mergen"] }]
     ],
+    "ui.settings.first-match": ["Die erste passende Zeile gilt."],
     "ui.settings.held": [
       [
         "held",
@@ -4076,12 +4292,6 @@
         "part",
         "select",
         {
-          "scoring_auto": [
-            "Lässt den Watcher selbst Bewertungsdurchläufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe. Standardmäßig aus; braucht judge; nur Ihre Benutzerkonfiguration setzt es."
-          ],
-          "monitor_analyze": [
-            "Lässt den Watcher die wöchentliche Pannenanalyse für CedarLoom/cedarloom ausführen und Plan-Entwürfe anlegen. Standardmäßig aus; nur Ihre Benutzerkonfiguration setzt es."
-          ],
           "flow_triggers_alerts_enabled": [
             "Lässt den Watcher für jede behebbare Dependabot-Warnung selbst einen Fix-Lauf starten statt ein Owner-Issue anzulegen. Standardmäßig aus; braucht alerts."
           ],
@@ -4103,6 +4313,9 @@
           "flow_triggers_triage_opened_enabled": [
             "Versieht ein neues Ticket ohne Risiko- oder Prioritäts-Label beim Öffnen mit dem fehlenden Label (builtin/triage). Standardmäßig aus."
           ],
+          "flow_triggers_analyze_enabled": [
+            "Führt die wöchentliche Analyse der Pannen dieses Rechners in diesem Repository aus (builtin/analyze, Sa 04:00); ihre Entwürfe legt der Watcher als Issues zum Planen an. Standardmäßig aus."
+          ],
           "other": ["Lässt den Watcher die Läufe dieses Features selbst starten."]
         }
       ]
@@ -4110,9 +4323,11 @@
     "ui.settings.remove": ["Entfernen"],
     "ui.settings.row": ["Zeile ", ["n"], " von ", ["key"]],
     "ui.settings.row-add": ["Zeile zu ", ["key"], " hinzufügen"],
+    "ui.settings.row-down": ["Zeile ", ["n"], " von ", ["key"], " nach unten"],
     "ui.settings.row-kind": ["Art"],
     "ui.settings.row-kinds": [["kind", "select", { "run": ["Befehl"], "ext": ["Erweiterung"], "other": [["kind"]] }]],
     "ui.settings.row-remove": ["Zeile ", ["n"], " aus ", ["key"], " entfernen"],
+    "ui.settings.row-up": ["Zeile ", ["n"], " von ", ["key"], " nach oben"],
     "ui.settings.save": ["Speichern"],
     "ui.settings.saved": [
       [
@@ -4142,11 +4357,37 @@
         }
       ]
     ],
+    "ui.settings.token": [
+      [
+        "part",
+        "select",
+        {
+          "none": ["Quelle wählen"],
+          "file": ["Datei"],
+          "command": ["Befehl"],
+          "app": ["App"],
+          "path": ["Pfad der Datei"],
+          "client": ["Client-ID der App"],
+          "key": ["Privater Schlüssel der App"],
+          "other": ["Programm und Argumente, je eine Zeile"]
+        }
+      ]
+    ],
     "ui.settings.triggers-link": ["Auslöser auf der Seite „Auslöser“ bearbeiten"],
     "ui.settings.unavailable": [
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
     ],
     "ui.settings.undo": [["key", "select", { "none": ["Rückgängig"], "other": ["Rückgängig: ", ["key"]] }]],
+    "ui.settings.undo-changed": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["Kein Rückgängig: ", ["key"], " wurde seither entfernt."],
+          "other": ["Kein Rückgängig: ", ["key"], " wurde seither zu ", ["value"], " geändert."]
+        }
+      ]
+    ],
     "ui.settings.undone": [["key"], " ist wieder wie zuvor."],
     "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
@@ -5048,6 +5289,7 @@
           "config": ["Konfiguration"],
           "extensions": ["Erweiterungen"],
           "display": ["Anzeige"],
+          "guards": ["Guards"],
           "other": [["view"]]
         }
       ]

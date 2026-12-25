@@ -372,6 +372,8 @@ type UpdateNode = { number: number; dependabotUpdate: { error: { errorType: stri
 // A REST review or comment as a Post without its editors, its time from at. REST says of no review whether it was edited, so one with a text may be.
 const POST = (at: string) => `{author: .user.login, association: .author_association, body: (.body // ""), at: ${at}, url: .html_url}`;
 // The path of a pull request's reviews or review comments, and of its comments or events, which GitHub keeps on the issue of its number.
+// A branch, owner:branch or SHA as a part of a path: its slashes stay.
+const refPath = (ref: string) => ref.split('/').map(encodeURIComponent).join('/');
 const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${n}/${list}`;
 const ISSUE_TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/issues/${n}/${list}`;
 
@@ -463,13 +465,13 @@ export const github = (run: Run): RepositoryProvider => {
         throw error;
       }
     },
-    branchTip: (repo, branch) => gh('api', `repos/${repo}/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`, '--jq', '.object.sha').trim(),
-    branchHead: (repo, branch) => (JSON.parse(gh('api', `repos/${repo}/git/matching-refs/heads/${branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${branch}`)?.object.sha ?? null,
+    branchTip: (repo, branch) => gh('api', `repos/${repo}/git/ref/heads/${refPath(branch)}`, '--jq', '.object.sha').trim(),
+    branchHead: (repo, branch) => (JSON.parse(gh('api', `repos/${repo}/git/matching-refs/heads/${refPath(branch)}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${branch}`)?.object.sha ?? null,
     commit: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/commits/${sha}`, '--jq', '{message: .commit.message, date: (.commit.committer.date // null)}')),
     commitDate: (repo, sha) => gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.commit.committer.date').trim(),
     commitParents: (repo, sha) => listed(gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.parents[].sha')),
-    compareStatus: (repo, base, head, onePage) => gh('api', `repos/${repo}/compare/${base}...${head}${onePage ? '?per_page=1' : ''}`, '--jq', '.status').trim(),
-    comparedFiles: (repo, base, head) => JSON.parse(gh('api', `repos/${repo}/compare/${base}...${head}`, '--jq', '.files | if . == null then null else map({path: .filename, previousPath: .previous_filename, status, additions, patch}) end')),
+    compareStatus: (repo, base, head, onePage) => gh('api', `repos/${repo}/compare/${refPath(base)}...${refPath(head)}${onePage ? '?per_page=1' : ''}`, '--jq', '.status').trim(),
+    comparedFiles: (repo, base, head) => JSON.parse(gh('api', `repos/${repo}/compare/${refPath(base)}...${refPath(head)}`, '--jq', '.files | if . == null then null else map({path: .filename, previousPath: .previous_filename, status, additions, patch}) end')),
     treeFiles: (repo, ref) => listed(gh('api', `repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, '--jq', '.tree[] | select(.type == "blob") | .path')),
     treeLinks: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/git/trees/${sha}?recursive=1`, '--jq', '{truncated, links: [.tree[] | select(.mode == "120000") | [.path, .sha]]}')) as { truncated: boolean; links: [string, string][] },
     treeBlobs: (repo, sha, name) => JSON.parse(gh('api', `repos/${repo}/git/trees/${sha}?recursive=1`, '--jq', `{truncated, blobs: [.tree[] | select(.type == "blob" and .mode != "120000" and ((.path | split("/") | last) as $s | ($s | ascii_downcase) == ${JSON.stringify(name.toLowerCase())} or ($s | test("[^\\\\x00-\\\\x7f]")))) | [.path, .sha]]}`)) as { truncated: boolean; blobs: [string, string][] },

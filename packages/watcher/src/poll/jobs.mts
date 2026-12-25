@@ -53,7 +53,6 @@ export const inFlow = (job: Job): job is FlowJob => job.flow !== undefined;
 export type PullJob = Job & { pr: number };
 export const onPull = (job: Job): job is PullJob => job.pr !== undefined;
 export const regenerates = (job: PullJob): job is PullJob & { regenerate: NonNullable<Job['regenerate']> } => job.regenerate !== undefined;
-export const whatOf = (job: Pick<Job, 'schedule'>) => (job.schedule ? `${job.schedule} run` : 'worker');
 // A worker's own failure: failed without a result file, and not stopped, out of time, closed, gone or ended by a take of its run.
 export const crashed = ({ dropped }: Pick<JobsPoll, 'dropped'>, job: Job, s: Status) => s.status === 'failed' && s.result === null && !job.stopped && !job.outOfTime && !job.closed && !dropped.has(job) && !(job.takenAt !== undefined && Date.parse(job.takenAt) >= Date.parse(job.begun ?? job.started));
 // The job holds its slot, and a conflict follow-up its repository's merge.

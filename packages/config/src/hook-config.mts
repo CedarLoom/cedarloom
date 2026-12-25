@@ -7,12 +7,12 @@ export const RULES = join(PLUGIN, 'instructions/global.md');
 // The config a hook reads first, loaded inside its error handling: hook-settings.mts is imported here, not at the hook's start, so a module
 // that fails to load is caught like a config that cannot be resolved. Either gives a warning, and the hook runs on its defaults; a
 // module that loaded comes back with it, for what it reads alone.
-export async function hookConfig(hook: string, project = '.', env: NodeJS.ProcessEnv = process.env, quiet = false) {
+export async function hookConfig(hook: string, project = '.', env: NodeJS.ProcessEnv = process.env, quiet = false, lock?: string) {
   let reason: string;
   let config: typeof import('./hook-settings.mts') | undefined;
   try {
     config = await import('./hook-settings.mts');
-    const settings = config.hookSettings(project, env);
+    const settings = config.hookSettings(project, env, lock);
     if (settings.error === undefined) return { config, settings };
     reason = settings.error;
   } catch (error) {

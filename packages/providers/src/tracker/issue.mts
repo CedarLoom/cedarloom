@@ -21,8 +21,8 @@ import { bodyChange, KEEPS_TEXT, logBodyEdit, logRemoval } from '@cedarloom/conf
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, runner } from '../registry.mts';
 import { ownerLabels, quickCategory } from '@cedarloom/config/guard-calls';
-import { passingFor } from '@cedarloom/config/guard-names';
-import { passedBy } from '@cedarloom/config/guard-rules';
+import { held, holding, passingFor } from '@cedarloom/config/guard-names';
+import { passedBy, type RuleId } from '@cedarloom/config/guard-rules';
 import type { IssueProvider } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -114,11 +114,11 @@ export function numberFromUrl(url: string, repo: string): number | null {
   return tailMatch ? Number(tailMatch[1]) : null;
 }
 
-// Whether a folded label name is one only the owner sets: each while the owner's labels are unknown.
-const ownerOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || ownerOnlyLabel(owners, name);
+// Whether a folded label name is one only the owner sets: each while the owner's labels are unknown, none while the label rule is off.
+const ownerOnly = (owners: OwnerLabels | null) => (name: string) => held('cedarloom-owner-label') && (owners === null || ownerOnlyLabel(owners, name));
 
-// Whether a folded label name is a risk label, which only the owner removes: each while the owner's labels are unknown.
-const riskOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || riskLabel(owners, name);
+// Whether a folded label name is a risk label, which only the owner removes, in the same way.
+const riskOnly = (owners: OwnerLabels | null) => (name: string) => held('cedarloom-owner-label') && (owners === null || riskLabel(owners, name));
 
 function checkLabels(labels: string[], isOwners: ((name: string) => boolean) | null, verb = 'set'): string[] {
   return labels.map((label) => {
@@ -142,6 +142,8 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
 
 function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
   const settings = hookSettings(cwd, env);
+  // The guard rules that are off for the hook are off here too.
+  holding((id) => settings.rules[id]?.enabled !== false);
   const edited: GuardPolicy['edited'] = (repo, number, change) => logBodyEdit(repo, String(number), change, env);
   if (settings.error) return { guard: true, passes: () => false, owners: null, edited };
   return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };
@@ -165,9 +167,9 @@ function readInputFile(path: string): string {
 // critical): the passes to record, which the caller records once its other checks pass, as the call runs.
 function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string) {
   const { owners } = policy;
-  if (!policy.guard || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
+  if (!policy.guard || !held('cedarloom-ready') || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
   const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
-  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'always' })));
+  const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'none' })));
   if (refused) throw new Refused('refused by guard: the ready label needs actions.ready to pass it for this issue in the user config [cedarloom-ready]');
   return passes;
 }
@@ -189,7 +191,7 @@ function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, bo
   if (KEEPS_TEXT.has(name)) {
     policy.edited?.(target.repo, target.number, bodyChange(issues.view(target.repo, target.number).body, body));
   } else if (allowed) policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
-  else throw new Refused(`refused by guard: ${name} issue body edits require actions.removals to pass them in the user config [${name}-body]`);
+  else if (held(`${name}-body` as RuleId)) throw new Refused(`refused by guard: ${name} issue body edits require actions.removals to pass them in the user config [${name}-body]`);
 }
 
 function viewCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, print: (line: string) => void): number {

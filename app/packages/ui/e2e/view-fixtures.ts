@@ -47,7 +47,6 @@ const STATIC_FEATURES = {
     model: true,
     scopes: [...OWNER_SCOPES],
     project: null,
-    parts: [autoPart('scoring.auto', USER_SCOPE, null)],
   }),
   kaizen: feat('features.kaizen', {
     on: false,
@@ -61,14 +60,13 @@ const STATIC_FEATURES = {
     scopes: [...USER_SCOPE],
     project: null,
     effects: ['security'],
-    parts: [autoPart('monitor.analyze', USER_SCOPE, null)],
   }),
   schedules: feat(null, {
     on: false,
     default: false,
     scopes: [],
     project: null,
-    parts: ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'].map((n) =>
+    parts: ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened', 'analyze'].map((n) =>
       autoPart(`flow.triggers.${n}.enabled`, ALL_SCOPES, 'off-only'),
     ),
   }),

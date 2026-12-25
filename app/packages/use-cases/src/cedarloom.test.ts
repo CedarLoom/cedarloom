@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   type AttentionReads,
   attentionItems,
@@ -10,7 +12,8 @@ import {
   uptimeOf,
   valueOf,
 } from '@cedarloom/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { type Exec, type Executed, execIn } from './command-runner.ts';
 import { agentSetup, configCompare, settingSet } from './settings.ts';
 import { benchAdd, benchCandidate, benchSuites } from './bench.ts';
 import {
@@ -19,7 +22,7 @@ import {
   cliUpdate,
   mishapLog,
   logLines,
-  needsHumanNever,
+  autonomyFull,
   resourcesPast,
   runCliFix,
   setupChecks,
@@ -58,7 +61,6 @@ import {
   proposalList,
 } from './kaizen.ts';
 import { runList, runShow, taskRuns } from './runs.ts';
-import type { Exec, Executed } from './command-runner.ts';
 
 const recorded = (name: string): string => readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8');
 const printed = (stdout: string, exitCode = 0): Executed => ({ exitCode, stdout, stderr: '' });
@@ -190,6 +192,43 @@ describe('a model role write through the settings', () => {
     expect(review === null ? null : await write('review', valueOf('review', review))).toEqual([
       `${SET} models.review [[{"agent":"codex","model":"gpt-6","effort":"xhigh"}],{"command":"review-bot"}]`,
     ]);
+  });
+});
+
+const ruleConfig = async () => ({
+  ok: true as const,
+  value: { guard: { rules: { 'git-tag-push': { enabled: false } } } },
+});
+// What the write of `value` at `path` ran and answered, over a user config that holds an entry of git-tag-push alone.
+const ruleWrite = async (path: string[], value: JsonValue) => {
+  const reads = ['cedarloom config schema --json', 'cedarloom config show --json'];
+  const ran: string[] = [];
+  const exec: Exec = async (command, args) => {
+    const line = [command, ...args].join(' ');
+    if (!reads.includes(line)) ran.push(line);
+    if (line === reads[0]) return printed(recorded('config-schema.json'));
+    return line === reads[1] ? printed(recorded('config-show.json')) : printed('written\n');
+  };
+  const saved = await settingSet(exec, ruleConfig, {}, { path: ['guard', 'rules', ...path], scope: 'user', value });
+  return { ran, refusal: saved.ok ? null : saved.refusal };
+};
+
+describe('a guard rule switched through the settings', () => {
+  const SET = 'cedarloom config set --scope user';
+
+  it('writes a new entry whole, a held one by its key and a reset as a removal', async () => {
+    expect(await ruleWrite(['github-merge'], { enabled: false })).toEqual({
+      ran: [`${SET} guard.rules.github-merge {"enabled":false}`],
+      refusal: null,
+    });
+    expect(await ruleWrite(['git-tag-push', 'enabled'], true)).toEqual({
+      ran: [`${SET} guard.rules.git-tag-push.enabled true`],
+      refusal: null,
+    });
+    expect(await ruleWrite(['git-tag-push'], null)).toEqual({
+      ran: [`${SET} guard.rules.git-tag-push null`],
+      refusal: null,
+    });
   });
 });
 
@@ -329,8 +368,22 @@ describe('the projects read', () => {
   });
 });
 
-const filtered: Exec = async (command, args) =>
-  args.includes('config') ? printed('filter.x.clean cmd\n') : dirtyClone(command, args);
+// A real clone under a user config of its own, which names a filter as `git lfs install` does.
+const realClone = async (arrange: (git: (...args: string[]) => Promise<unknown>, dir: string) => Promise<unknown>) => {
+  const dir = mkdtempSync(join(tmpdir(), 'clone-'));
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(dir, '.git', 'user-config'));
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+  const exec = execIn(dir);
+  const git = (...args: string[]) => exec('git', args);
+  await git('init', '-q', '-b', 'main');
+  await git('config', '--global', 'filter.lfs.clean', 'cat');
+  await arrange(git, dir);
+  return cloneOf(exec);
+};
 const withoutUpstream = cloneOn('', printed('', 128));
 
 const cloneOf = async (clone: Exec) => {
@@ -340,9 +393,32 @@ const cloneOf = async (clone: Exec) => {
 };
 
 describe('the clone state of a project', () => {
-  it('shows no clone whose configuration runs a clean filter', async () => {
-    expect(await cloneOf(filtered)).toBeNull();
+  it('shows a clone under a filter of the user config', async () => {
+    expect(await realClone(async () => {})).toEqual({ branch: 'main', behind: null, ahead: null, dirty: false });
   });
+
+  it.each([
+    ['local', async (git) => git('config', 'filter.x.clean', 'cat')],
+    [
+      'included',
+      async (git, dir) => {
+        writeFileSync(join(dir, '.git', 'more'), '[filter "x"]\n\tprocess = cat\n');
+        await git('config', 'include.path', 'more');
+      },
+    ],
+    [
+      'worktree',
+      async (git) => {
+        await git('config', 'extensions.worktreeConfig', 'true');
+        await git('config', '--worktree', 'filter.x.clean', 'cat');
+      },
+    ],
+  ] satisfies [string, Parameters<typeof realClone>[0]][])(
+    'shows no clone whose own configuration names a filter: %s',
+    async (_scope, arrange) => {
+      expect(await realClone(arrange)).toBeNull();
+    },
+  );
 
   it('shows no clone where git was stopped at its limit', async () => {
     expect(
@@ -1156,6 +1232,7 @@ const unread: AttentionReads = {
   usageShows: 'used',
   runs: null,
   choices: null,
+  kaizen: null,
   marks: null,
 };
 
@@ -1221,7 +1298,7 @@ it('resources past: the reading now and the watcher readings of the day, oldest 
 });
 
 const CHOICES = 'cedarloom choices --json --since 7d';
-const neverOf = (config: string) => needsHumanNever(fake({ 'cedarloom config show --json': printed(config) }).exec);
+const fullOf = (config: string) => autonomyFull(fake({ 'cedarloom config show --json': printed(config) }).exec);
 const choices = async () => {
   const read = await choicesMade(fake({ [CHOICES]: printed(recorded('choices.json')) }).exec, { since: '7d' });
   if (!read.ok) throw new Error('choices not read');
@@ -1234,22 +1311,22 @@ describe('the choices made for the owner', () => {
       [
         '2026-12-14T14:52:07.311Z',
         'acme/app#45',
-        'elevated',
+        'medium',
         'medium',
         'https://github.com/acme/app/pull/46#issuecomment-3301',
       ],
       [
         '2026-12-14T11:20:43.090Z',
         'acme/site#7',
-        'never',
+        'full',
         'critical',
         'https://github.com/acme/site/pull/9#issuecomment-3288',
       ],
-      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'critical', 'high', null],
+      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'high', 'high', null],
       [
         '2026-12-12T17:41:12.775Z',
         'beta/api#12',
-        'never',
+        'full',
         'critical',
         'https://github.com/beta/api/pull/13#issuecomment-3170',
       ],
@@ -1264,10 +1341,13 @@ describe('the choices made for the owner', () => {
     ]);
   });
 
-  it('never banner: on with needsHuman never in the config, off without it', async () => {
+  it('full banner: on with autonomy full in the config, off without it', async () => {
     const show = recorded('config-show.json');
-    expect(await neverOf(show.replace(/^\{/, '{"needsHuman":"never",'))).toEqual({ ok: true, value: { never: true } });
-    expect(await neverOf(show)).toEqual({ ok: true, value: { never: false } });
+    expect(await fullOf(show.replace(/^\{/, '{"autonomy":{"level":"full"},'))).toEqual({
+      ok: true,
+      value: { full: true },
+    });
+    expect(await fullOf(show)).toEqual({ ok: true, value: { full: false } });
   });
 });
 

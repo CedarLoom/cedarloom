@@ -169,6 +169,7 @@
           "usage_near": ["Usage near limit"],
           "watcher_restarted": ["Watcher restarts"],
           "choices_made": ["Choices made for you"],
+          "kaizen_waits": ["Waiting for Kaizen"],
           "other": ["Waiting"]
         }
       ]
@@ -273,6 +274,7 @@
           "usage_near": ["Usage"],
           "watcher_restarted": ["Restarted"],
           "choices_made": ["Choices"],
+          "kaizen_waits": ["Kaizen"],
           "other": ["Waiting"]
         }
       ]
@@ -1108,9 +1110,10 @@
         "level",
         "select",
         {
-          "elevated": ["needsHuman elevated"],
-          "critical": ["needsHuman critical"],
-          "never": ["needsHuman never"],
+          "low": ["autonomy low"],
+          "medium": ["autonomy medium"],
+          "high": ["autonomy high"],
+          "full": ["autonomy full"],
           "other": ["Every level"]
         }
       ]
@@ -1292,6 +1295,8 @@
           "solved": ["Solved"],
           "try": ["Try"],
           "tries": ["Tries"],
+          "switch": ["On"],
+          "rule": ["Rule"],
           "other": [["column"]]
         }
       ]
@@ -2195,6 +2200,10 @@
     "ui.flows.uses.none": ["No chain, trigger or default uses it."],
     "ui.flows.uses.reading": ["Reading what uses it…"],
     "ui.flows.uses.some": ["These use it and start no run of it after the delete:"],
+    "ui.full": ["Decides on its own"],
+    "ui.full.detail": [
+      "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
+    ],
     "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
     "ui.gates.ask": [
       [
@@ -2211,6 +2220,158 @@
     ],
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
     "ui.gates.title": ["Owner gates"],
+    "ui.guards.action": [
+      ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
+    ],
+    "ui.guards.fixed": [
+      [
+        "by",
+        "select",
+        {
+          "lock": [
+            "An administrator's lock decides on this machine which rules are off, so you cannot switch them here."
+          ],
+          "config": ["A config file has an error, so every rule is on. Fix it first, then you can switch rules here."],
+          "other": ["This rule protects the guard itself, so nothing can switch it off."]
+        }
+      ]
+    ],
+    "ui.guards.general": ["General"],
+    "ui.guards.kept": [
+      [
+        "scope",
+        "select",
+        {
+          "project": ["The project's config"],
+          "local": ["Your config for this project"],
+          "other": ["Your config for this organization"]
+        }
+      ],
+      " keeps this rule on here, whatever the switch says."
+    ],
+    "ui.guards.layer": [
+      [
+        "layer",
+        "select",
+        {
+          "default": ["Built-in"],
+          "user": ["User"],
+          "owner": ["Organization"],
+          "local": ["Local"],
+          "project": ["Project"],
+          "lock": ["Lock"],
+          "other": [["layer"]]
+        }
+      ]
+    ],
+    "ui.guards.left-out": [
+      "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on, except one an administrator's lock switches off."
+    ],
+    "ui.guards.lock": [
+      ["agent"],
+      ": ",
+      [
+        "state",
+        "select",
+        {
+          "locked": ["locked."],
+          "outdated": [
+            "locked, with other guard code than the installed plugin, so it may answer otherwise than the test here."
+          ],
+          "open": ["locked, but the lock lets your user config switch the guard off."],
+          "faulty": ["the lock is broken."],
+          "other": ["not locked."]
+        }
+      ]
+    ],
+    "ui.guards.lock-how": ["An administrator can lock the guard on this machine. This command prints the steps:"],
+    "ui.guards.logs": ["Noted in the watcher's log: ", ["logs"]],
+    "ui.guards.none": ["No rule matches the search and the filters."],
+    "ui.guards.off": ["Switch the rule off"],
+    "ui.guards.off.ask": [
+      "With this rule off, the guard no longer refuses ",
+      ["description"],
+      ". Every session can then do this without you, unless another rule refuses it."
+    ],
+    "ui.guards.off.passes": ["This rule then no longer refuses, for example"],
+    "ui.guards.off.unread": ["The guard then misses commands it cannot read"],
+    "ui.guards.off.unread.why": [
+      "Part of such a command is hidden from the guard. With this rule off it passes, whatever that part does, even what other rules refuse."
+    ],
+    "ui.guards.on": [["on", "select", { "true": ["The guard is on."], "other": ["The guard is off."] }]],
+    "ui.guards.open": ["Open rule"],
+    "ui.guards.part": [
+      [
+        "part",
+        "select",
+        {
+          "reason": ["What a session is told"],
+          "match": ["What it matches"],
+          "refused": ["Refused, for example"],
+          "passes": ["Passes, for example"],
+          "setting": ["Setting"],
+          "other": [["part"]]
+        }
+      ]
+    ],
+    "ui.guards.pick": ["Pick a rule in the list to see it here."],
+    "ui.guards.providers": ["Provider"],
+    "ui.guards.reset": ["Reset"],
+    "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
+    "ui.guards.rules": ["Rules"],
+    "ui.guards.said": ["Last change"],
+    "ui.guards.saved": [
+      [
+        "on",
+        "select",
+        {
+          "true": ["Saved: on in your config."],
+          "false": ["Saved: off in your config."],
+          "other": ["Reset: your config no longer sets this rule."]
+        }
+      ]
+    ],
+    "ui.guards.saving": ["Saving"],
+    "ui.guards.shown": [
+      ["all", "plural", { "one": [["shown"], " of ", "#", " rule"], "other": [["shown"], " of ", "#", " rules"] }]
+    ],
+    "ui.guards.state": [
+      [
+        "state",
+        "select",
+        { "on": ["On"], "off": ["Off"], "changed": ["Changed"], "locked": ["Locked"], "other": [["state"]] }
+      ]
+    ],
+    "ui.guards.switch": ["Rule is on"],
+    "ui.guards.test": ["Test a command or a path"],
+    "ui.guards.test.empty": ["Type to see what the guard answers. Nothing of it runs."],
+    "ui.guards.test.kind": [["kind", "select", { "command": ["Command"], "other": ["Path"] }]],
+    "ui.guards.test.off": ["The guard is off, so it passes."],
+    "ui.guards.test.others": ["Also matches:"],
+    "ui.guards.test.outcome": [
+      [
+        "outcome",
+        "select",
+        {
+          "passes": ["Passes."],
+          "logged": ["Passes, and the guard notes it in the watcher's log."],
+          "refused": ["Refused."],
+          "other": [
+            "It depends: refused, or ",
+            [
+              "otherwise",
+              "select",
+              { "logged": ["it passes and is noted in the watcher's log"], "other": ["it passes"] }
+            ],
+            ", by what follows."
+          ]
+        }
+      ]
+    ],
+    "ui.guards.test.result": ["Test result"],
+    "ui.guards.unknown": ["The guard has no rule ", ["id"], "."],
+    "ui.guards.when": ["The examples hold when: ", ["when"]],
+    "ui.guards.write": ["Write to ", ["path"], ": ", ["content"]],
     "ui.health.cap": [
       ["cap", "select", { "auto": [["used"], " of an automatic cap"], "other": [["used"], " of ", ["cap"]] }]
     ],
@@ -2453,6 +2614,48 @@
       ["tokens"],
       " input tokens; output tokens are not counted."
     ],
+    "ui.kaizen.auto": ["Kaizen may work by itself"],
+    "ui.kaizen.auto-about": [
+      [
+        "on",
+        "select",
+        {
+          "yes": ["The watcher scores tasks and finds causes by itself within these rules, and never files an issue."],
+          "other": ["Off: nothing paid runs without a click, and once a week the Inbox says what waits."]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-action": [
+      [
+        "action",
+        "select",
+        {
+          "score": ["Score finished tasks (needs the judge feature)"],
+          "causes": ["Find causes (needs the kaizen feature)"],
+          "other": [["action"]]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-field": [
+      [
+        "field",
+        "select",
+        {
+          "tokens": ["Tokens in 7 days"],
+          "actions": ["What it does"],
+          "repos": ["Projects"],
+          "all": ["All projects"],
+          "from": ["From"],
+          "until": ["Until"],
+          "other": [["field"]]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-limited": [
+      "Stopped at the limit. It goes on once enough of this is more than 7 days old, or with a higher limit."
+    ],
+    "ui.kaizen.auto-save": [["on", "select", { "yes": ["Save"], "other": ["Switch on"] }]],
+    "ui.kaizen.auto-spent": [["spent"], " of ", ["limit"], " tokens spent by itself in the last 7 days"],
     "ui.kaizen.card": [
       [
         "card",
@@ -2895,10 +3098,6 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
-    "ui.never": ["Decides on its own"],
-    "ui.never.detail": [
-      "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
-    ],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.overview.health": [
       [
@@ -3736,6 +3935,16 @@
       ]
     ],
     "ui.settings.ask.label": ["Confirm the change"],
+    "ui.settings.changed-under": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["The saved value was removed meanwhile."],
+          "other": ["The saved value changed meanwhile to ", ["value"], "."]
+        }
+      ]
+    ],
     "ui.settings.clone": ["Repository"],
     "ui.settings.clone-none": ["None, the user config only"],
     "ui.settings.close": ["Close"],
@@ -3775,15 +3984,13 @@
           ],
           "scores": ["Counts failed and repeated tool calls in each task's efficiency score."],
           "judge": [
-            "Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Automatic batches need scoring.auto."
+            "Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Kaizen can do it by itself: switch that on there."
           ],
           "bench": [
             "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time."
           ],
           "kaizen": ["Ranks recurring mishap causes and files proposal issues for them."],
-          "monitor": [
-            "Runs the usage scan, task tokens and daily mishap detectors. Automatic weekly analysis needs monitor.analyze."
-          ],
+          "monitor": ["Runs the usage scan, task tokens and daily mishap detectors."],
           "schedules": [
             "Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below."
           ],
@@ -3798,6 +4005,7 @@
       ]
     ],
     "ui.settings.effect": [["effect", "select", { "security": ["Affects security"], "other": ["Affects merging"] }]],
+    "ui.settings.first-match": ["The first row that matches wins."],
     "ui.settings.held": [
       [
         "held",
@@ -3846,12 +4054,6 @@
         "part",
         "select",
         {
-          "scoring_auto": [
-            "Lets the watcher start scoring batches by itself, on usage room the next 7-day reset would discard. Off by default; needs judge on; only your user config sets it."
-          ],
-          "monitor_analyze": [
-            "Lets the watcher run the weekly mishap analysis on CedarLoom/cedarloom and file draft plan issues. Off by default; only your user config sets it."
-          ],
           "flow_triggers_alerts_enabled": [
             "Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on."
           ],
@@ -3873,6 +4075,9 @@
           "flow_triggers_triage_opened_enabled": [
             "Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default."
           ],
+          "flow_triggers_analyze_enabled": [
+            "Runs the weekly analysis of this machine's mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as issues to plan. Off by default."
+          ],
           "other": ["Lets the watcher start this feature's runs by itself."]
         }
       ]
@@ -3880,9 +4085,11 @@
     "ui.settings.remove": ["Remove"],
     "ui.settings.row": ["Row ", ["n"], " of ", ["key"]],
     "ui.settings.row-add": ["Add a row to ", ["key"]],
+    "ui.settings.row-down": ["Move down row ", ["n"], " of ", ["key"]],
     "ui.settings.row-kind": ["Kind"],
     "ui.settings.row-kinds": [["kind", "select", { "run": ["Command"], "ext": ["Extension"], "other": [["kind"]] }]],
     "ui.settings.row-remove": ["Remove row ", ["n"], " from ", ["key"]],
+    "ui.settings.row-up": ["Move up row ", ["n"], " of ", ["key"]],
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [
@@ -3912,9 +4119,35 @@
         }
       ]
     ],
+    "ui.settings.token": [
+      [
+        "part",
+        "select",
+        {
+          "none": ["Pick a source"],
+          "file": ["File"],
+          "command": ["Command"],
+          "app": ["App"],
+          "path": ["Path of the file"],
+          "client": ["Client ID of the app"],
+          "key": ["Private key of the app"],
+          "other": ["Program and arguments, one on each line"]
+        }
+      ]
+    ],
     "ui.settings.triggers-link": ["Edit triggers on the Triggers page"],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
     "ui.settings.undo": [["key", "select", { "none": ["Undo"], "other": ["Undo: ", ["key"]] }]],
+    "ui.settings.undo-changed": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["No Undo: ", ["key"], " was removed since."],
+          "other": ["No Undo: ", ["key"], " changed since, to ", ["value"], "."]
+        }
+      ]
+    ],
     "ui.settings.undone": [["key"], " is as it was before."],
     "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
     "ui.show-all": ["Show all (", ["count"], ")"],
@@ -4781,6 +5014,7 @@
           "config": ["Config"],
           "extensions": ["Extensions"],
           "display": ["Display"],
+          "guards": ["Guards"],
           "other": [["view"]]
         }
       ]

@@ -8,11 +8,11 @@ import type { PointLayer } from './flow.mts';
 import { checkedForms } from './forms.mts';
 import { originOnce } from './origin.mts';
 import { NOT_PROJECT, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
-import { actionErrors, actionsErrors, askErrors, rowOrderErrors } from './settings-actions.mts';
+import { autonomyErrors, oldAutonomyErrors, ownLevels, rowOrderErrors } from './settings-actions.mts';
 import { alertErrors, notifyErrors } from './settings-alerts.mts';
 import { branchRuleErrors } from './settings-branch-rules.mts';
 import { flowErrors } from './settings-flow.mts';
-import { featureErrors, labelErrors } from './settings-guard.mts';
+import { featureErrors, guardRuleErrors, knownRules, labelErrors } from './settings-guard.mts';
 import { ownerPathErrors } from './settings-merge.mts';
 import { type Lists, modelServerErrors, refuseUnlisted } from './settings-models.mts';
 import { benchErrors } from './settings-monitor.mts';
@@ -34,11 +34,12 @@ const formsErrors = (section: Record<string, unknown>, prefix: string, keys: str
 
 // The errors of the repo settings in section, their key paths after prefix. In the project config a user-only key is refused;
 // ignored takes its unknown keys (unknownKeys).
-function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
+export function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
   const refused = layer === 'project' ? NOT_PROJECT.filter((key) => section[key] !== undefined) : [];
-  const unfit = formsErrors(section, prefix, layer === 'project' ? PROJECT_KEYS : REPO_SETTINGS, ignored);
+  const unfit = formsErrors(ignored ? { ...section, guard: knownRules(section['guard']) } : section, prefix, layer === 'project' ? PROJECT_KEYS : REPO_SETTINGS, ignored);
   return [
     ...featureErrors(section, prefix, layer, ignored),
+    ...guardRuleErrors(section['guard'], prefix, layer, ignored),
     ...ownerPathErrors(section, layer),
     ...branchRuleErrors(section['branchRules'], prefix, layer),
     ...(section['flow'] === undefined ? [] : flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored)),
@@ -56,7 +57,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
 // and watch.repos keyed by owner/repo.
 export function userErrors(doc: unknown, rulesIn?: string): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
-  const old = oldRiskErrors(doc, riskPrefixes(doc));
+  const old = [...oldAutonomyErrors(doc), ...oldRiskErrors(doc, riskPrefixes(doc))];
   if (old.length) return old;
   return [
     ...entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`),
@@ -68,7 +69,7 @@ export function userErrors(doc: unknown, rulesIn?: string): string[] {
     ...(doc['rules'] === undefined ? [] : rulesErrors(doc['rules'], rulesIn)),
     ...mergeHoursErrors(doc['mergeHours']),
     ...sandboxErrors(doc),
-    ...actionErrors(doc),
+    ...autonomyErrors(doc['autonomy'], 'autonomy', 'user', ownLevels(doc)),
     ...modelServerErrors(doc['modelServers']),
     ...notifyErrors(doc['notify']),
     ...watchErrors(doc),
@@ -101,11 +102,11 @@ function ownerKeyErrors(owners: unknown, value: (entry: unknown, at: string) => 
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
 // named instead of refusing the file. A user config key the project config may not hold is known and refused. prefixes: the user config's of risk labels.
 function projectErrors(doc: Record<string, unknown>, ignored: string[], prefixes: string[]): string[] {
-  const old = oldRiskErrors(doc, prefixes);
+  const old = [...oldAutonomyErrors(doc), ...oldRiskErrors(doc, prefixes)];
   if (old.length) return old;
   for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
-  return [...userOnly, ...askErrors(doc['needsHuman'], 'needsHuman'), ...actionsErrors(doc['actions'], 'actions', true), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
 }
 
 // The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.
@@ -124,8 +125,8 @@ function readProject(path: string, text: string | undefined, prefixes: string[])
 }
 
 // userAt: the file read in place of env's user config, checked as that one. text: the --repository file's text, read already. lists: the agents' model lists read already, which the lookup adds to. origin: the
-// repository of the project's origin, read once where a layer needs it (originOnce).
-export type Lookup = { project?: string | null; repository?: string | undefined; text?: string | undefined; repo?: string | undefined; env?: Env | undefined; userAt?: string | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listAgents?: boolean | undefined; lists?: Lists | undefined; origin?: (() => string | undefined) | undefined };
+// repository of the project's origin, read once where a layer needs it (originOnce). lock: the locked settings of the guard, this machine's by default (guard-lock.mts).
+export type Lookup = { project?: string | null; repository?: string | undefined; text?: string | undefined; repo?: string | undefined; env?: Env | undefined; userAt?: string | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listAgents?: boolean | undefined; lists?: Lists | undefined; origin?: (() => string | undefined) | undefined; lock?: string | undefined };
 
 // The layers in order; a file that does not exist is left out, and so are the user config without env, the local section
 // without its repository or with skipUser, and the project config without project or repository, or with skipProject.

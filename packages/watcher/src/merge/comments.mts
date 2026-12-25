@@ -1,7 +1,8 @@
 // The lines the watcher's comments on a pull request open with, which later polls read back and count (watch.mts decide).
 import { FLOW } from '@cedarloom/config/flow';
 import { formatQuestion, type Question, QUESTION, quote } from '@cedarloom/shared/question';
-import type { NeedsHuman } from '@cedarloom/shared/ranks';
+import type { Taking } from '@cedarloom/config/config';
+import type { Risk } from '@cedarloom/shared/ranks';
 import type { Decision, FollowUp } from '../records/pull-request.mts';
 
 // Text quoted in a post or a brief, fenced by more backticks than any line holds, so no line ends the fence or mentions anyone.
@@ -78,16 +79,16 @@ export const RULES_BROKEN = 'broken branch rules:';
 // The comment with which the watcher hands a pull request to the owner when its safety stop ends the follow-ups.
 export const stop = (followUps: number) => `Its safety stop against endless fix loops: at most ${followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, for a red check or a conflict alone counted from the last time the base moved under a green head, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
 export const stopComment = (why: string, followUps: number, needsHuman: string) => `CedarLoom stops its follow-ups here: ${why}. ${stop(followUps)} It starts no more follow-ups for those reasons: push a fix and remove \`${needsHuman}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
-// The heading of the comment that posts the default a worker took in place of a question (its result's default, needsHuman looser than always).
+// The heading of the comment that posts the default a worker took in place of a question (its result's default).
 export const DEFAULT = 'CedarLoom default taken:';
-// At elevated, how long a pull request waits after a default taken on it before it merges, so the owner can overrule it.
+// At the levels low and medium, how long a pull request waits after a default taken on it before it merges, so the owner can overrule it.
 export const DEFAULT_HOLD = 2 * 60 * 60_000;
-export const defaultComment = (text: string, ask: NeedsHuman) => [
+export const defaultComment = (text: string, ask: Taking) => [
   DEFAULT,
   '',
   fenced(text),
   '',
-  `${ask === 'never' ? `${TOOK} the worker's default. ` : ''}The worker built this in place of asking you.${ask === 'elevated' ? ' The pull request merges no sooner than 2 hours after this comment.' : ''} To overrule it before the merge, reply here: a follow-up worker takes your reply. After the merge, file a new issue.`,
+  `${ask === 'full' ? `${TOOK} the worker's default. ` : ''}The worker built this in place of asking you.${ask === 'low' || ask === 'medium' ? ' The pull request merges no sooner than 2 hours after this comment.' : ''} To overrule it before the merge, reply here: a follow-up worker takes your reply. After the merge, file a new issue.`,
 ].join('\n');
 export const questionComment = (question: Question | string) => `${QUESTION}\n\n${typeof question === 'string' ? quote(question) : formatQuestion(question)}`;
 // The heading of the comment that marks the needsHuman label as set for review threads still open after their follow-ups; the head follows it.
@@ -105,9 +106,14 @@ export const EDITED_LEFT = 'CedarLoom leaves these edited texts to you at';
 // The heading of the comment that names the Done when rows of a head's pull request that are not met or not checked, once per head.
 export const ROWS_HELD = 'CedarLoom holds the merge for unmet Done when rows at';
 export const rowsComment = (head: string, rows: string[], more: number, needsHuman: string | null, gate: string | null) => `${ROWS_HELD} ${head}: the pull request says that these are not met or not checked.\n\n${fenced([...rows, ...(more ? [`and ${more} more`] : [])].join('\n'))}\n\nFix or check them and bring the pull request's text up to date${needsHuman === null ? '; it stays open until then, also where nobody is asked' : `, then remove \`${needsHuman}\``}. Or accept them as they are: ${gate === null ? '' : `run \`cedarloom gate approve ${gate}\`, which covers these rows and none written later, or `}merge it yourself.`;
-// The line that marks such a comment posted at never, which sets no needsHuman label.
+// The heading of the comment that says a merge waits for the owner as the merge row asks at its risk, once per pull request.
+export const MERGE_WAITS = 'CedarLoom waits for you to merge this:';
+// gate: the pull request as cedarloom gate takes it where its flow run just got a gate the owner can approve, else null. byHost: only the
+// host merges it, as its base has a merge queue or it is part of a stack.
+export const mergeComment = (risk: Risk, needsHuman: string, gate: string | null, byHost: boolean) => `${MERGE_WAITS} its checks hold nothing against it, and a merge at ${risk} risk asks you first. ${gate === null ? 'Merge it' : `Run \`cedarloom gate approve ${gate}\`, which lets the watcher merge this head, or merge it yourself`} ${byHost ? 'at the host' : 'with `cedarloom merge` or at the host'}; a review does not approve it. After a new push, or once your settings let it merge, remove \`${needsHuman}\` and the watcher judges it again.`;
+// The line that marks such a comment posted where nobody is asked, which sets no needsHuman label.
 export const NO_LABEL = 'It gets no owner label.';
-// The heading of each comment with which the watcher takes a default at needsHuman never in place of asking the owner; the choice
+// The heading of each comment with which the watcher takes a default in place of asking the owner; the choice
 // follows it. MORE, in the reasons of the one more follow-up a safety stop gets, so its count comment records it; OPEN, with the head
 // after it (and the kind of default, other than left open, in brackets), for a pull request it leaves open, once per head and kind.
 export const TOOK = 'CedarLoom decided without asking:';

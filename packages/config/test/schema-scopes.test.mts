@@ -9,12 +9,12 @@ test('config schema: x-scopes names the layers that take a key or a feature, and
   const { status, stdout, stderr } = spawnSync(process.execPath, [script, '--schema'], { encoding: 'utf8', maxBuffer: 2 ** 26 });
   assert.equal(status, 0, stderr);
   const { properties } = JSON.parse(stdout) as { properties: Record<string, { 'x-scopes': string[]; properties: Record<string, { 'x-scopes': string[]; 'x-on-only'?: true }> }> };
-  const scopes = Object.fromEntries(['merge', 'mode', 'rules', 'needsHuman', 'sandbox', 'priority'].map((key) => [key, properties[key]?.['x-scopes']]));
+  const scopes = Object.fromEntries(['merge', 'mode', 'rules', 'autonomy', 'sandbox', 'priority'].map((key) => [key, properties[key]?.['x-scopes']]));
   assert.deepEqual(scopes, {
     merge: ['user', 'owner', 'local', 'project'],
     mode: ['user', 'owner', 'local'],
     rules: ['user', 'local'],
-    needsHuman: ['user', 'project'],
+    autonomy: ['user', 'project'],
     sandbox: ['user'],
     priority: ['project'],
   });

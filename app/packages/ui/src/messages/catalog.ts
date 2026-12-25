@@ -586,11 +586,52 @@ export const MESSAGE_IDS = [
   'ui.flows.uses.none',
   'ui.flows.uses.reading',
   'ui.flows.uses.some',
+  'ui.full',
+  'ui.full.detail',
   'ui.gates.act',
   'ui.gates.ask',
   'ui.gates.confirm-title',
   'ui.gates.decided',
   'ui.gates.title',
+  'ui.guards.action',
+  'ui.guards.fixed',
+  'ui.guards.general',
+  'ui.guards.kept',
+  'ui.guards.layer',
+  'ui.guards.left-out',
+  'ui.guards.lock',
+  'ui.guards.lock-how',
+  'ui.guards.logs',
+  'ui.guards.none',
+  'ui.guards.off',
+  'ui.guards.off.ask',
+  'ui.guards.off.passes',
+  'ui.guards.off.unread',
+  'ui.guards.off.unread.why',
+  'ui.guards.on',
+  'ui.guards.open',
+  'ui.guards.part',
+  'ui.guards.pick',
+  'ui.guards.providers',
+  'ui.guards.reset',
+  'ui.guards.row',
+  'ui.guards.rules',
+  'ui.guards.said',
+  'ui.guards.saved',
+  'ui.guards.saving',
+  'ui.guards.shown',
+  'ui.guards.state',
+  'ui.guards.switch',
+  'ui.guards.test',
+  'ui.guards.test.empty',
+  'ui.guards.test.kind',
+  'ui.guards.test.off',
+  'ui.guards.test.others',
+  'ui.guards.test.outcome',
+  'ui.guards.test.result',
+  'ui.guards.unknown',
+  'ui.guards.when',
+  'ui.guards.write',
   'ui.health.cap',
   'ui.health.checks',
   'ui.health.folded',
@@ -638,6 +679,13 @@ export const MESSAGE_IDS = [
   'ui.inventory.part',
   'ui.job.status',
   'ui.kaizen.ask',
+  'ui.kaizen.auto',
+  'ui.kaizen.auto-about',
+  'ui.kaizen.auto-action',
+  'ui.kaizen.auto-field',
+  'ui.kaizen.auto-limited',
+  'ui.kaizen.auto-save',
+  'ui.kaizen.auto-spent',
   'ui.kaizen.card',
   'ui.kaizen.chart',
   'ui.kaizen.confirm',
@@ -715,8 +763,6 @@ export const MESSAGE_IDS = [
   'ui.nav.close',
   'ui.nav.group',
   'ui.nav.open',
-  'ui.never',
-  'ui.never.detail',
   'ui.organization.link',
   'ui.overview.health',
   'ui.overview.merged',
@@ -912,6 +958,7 @@ export const MESSAGE_IDS = [
   'ui.settings.area',
   'ui.settings.ask',
   'ui.settings.ask.label',
+  'ui.settings.changed-under',
   'ui.settings.clone',
   'ui.settings.clone-none',
   'ui.settings.close',
@@ -921,6 +968,7 @@ export const MESSAGE_IDS = [
   'ui.settings.default',
   'ui.settings.description',
   'ui.settings.effect',
+  'ui.settings.first-match',
   'ui.settings.held',
   'ui.settings.intro',
   'ui.settings.list-add',
@@ -939,9 +987,11 @@ export const MESSAGE_IDS = [
   'ui.settings.remove',
   'ui.settings.row',
   'ui.settings.row-add',
+  'ui.settings.row-down',
   'ui.settings.row-kind',
   'ui.settings.row-kinds',
   'ui.settings.row-remove',
+  'ui.settings.row-up',
   'ui.settings.save',
   'ui.settings.saved',
   'ui.settings.search',
@@ -949,9 +999,11 @@ export const MESSAGE_IDS = [
   'ui.settings.section-count',
   'ui.settings.set-only',
   'ui.settings.source',
+  'ui.settings.token',
   'ui.settings.triggers-link',
   'ui.settings.unavailable',
   'ui.settings.undo',
+  'ui.settings.undo-changed',
   'ui.settings.undone',
   'ui.settings.unfinished',
   'ui.show-all',
@@ -1782,11 +1834,52 @@ export interface MessagePlaceholders {
   'ui.flows.uses.none': never;
   'ui.flows.uses.reading': never;
   'ui.flows.uses.some': never;
+  'ui.full': never;
+  'ui.full.detail': never;
   'ui.gates.act': 'decision';
   'ui.gates.ask': 'decision' | 'task';
   'ui.gates.confirm-title': 'decision';
   'ui.gates.decided': 'decision';
   'ui.gates.title': never;
+  'ui.guards.action': 'action';
+  'ui.guards.fixed': 'by';
+  'ui.guards.general': never;
+  'ui.guards.kept': 'scope';
+  'ui.guards.layer': 'layer';
+  'ui.guards.left-out': never;
+  'ui.guards.lock': 'agent' | 'state';
+  'ui.guards.lock-how': never;
+  'ui.guards.logs': 'logs';
+  'ui.guards.none': never;
+  'ui.guards.off': never;
+  'ui.guards.off.ask': 'description';
+  'ui.guards.off.passes': never;
+  'ui.guards.off.unread': never;
+  'ui.guards.off.unread.why': never;
+  'ui.guards.on': 'on';
+  'ui.guards.open': never;
+  'ui.guards.part': 'part';
+  'ui.guards.pick': never;
+  'ui.guards.providers': never;
+  'ui.guards.reset': never;
+  'ui.guards.row': 'answer' | 'key';
+  'ui.guards.rules': never;
+  'ui.guards.said': never;
+  'ui.guards.saved': 'on';
+  'ui.guards.saving': never;
+  'ui.guards.shown': 'all' | 'shown';
+  'ui.guards.state': 'state';
+  'ui.guards.switch': never;
+  'ui.guards.test': never;
+  'ui.guards.test.empty': never;
+  'ui.guards.test.kind': 'kind';
+  'ui.guards.test.off': never;
+  'ui.guards.test.others': never;
+  'ui.guards.test.outcome': 'otherwise' | 'outcome';
+  'ui.guards.test.result': never;
+  'ui.guards.unknown': 'id';
+  'ui.guards.when': 'when';
+  'ui.guards.write': 'content' | 'path';
   'ui.health.cap': 'cap' | 'used';
   'ui.health.checks': 'failed' | 'warned';
   'ui.health.folded': 'count';
@@ -1834,6 +1927,13 @@ export interface MessagePlaceholders {
   'ui.inventory.part': 'part';
   'ui.job.status': 'key' | 'status';
   'ui.kaizen.ask': 'count' | 'kind' | 'repo' | 'tokens';
+  'ui.kaizen.auto': never;
+  'ui.kaizen.auto-about': 'on';
+  'ui.kaizen.auto-action': 'action';
+  'ui.kaizen.auto-field': 'field';
+  'ui.kaizen.auto-limited': never;
+  'ui.kaizen.auto-save': 'on';
+  'ui.kaizen.auto-spent': 'limit' | 'spent';
   'ui.kaizen.card': 'card';
   'ui.kaizen.chart': 'scorer';
   'ui.kaizen.confirm': never;
@@ -1911,8 +2011,6 @@ export interface MessagePlaceholders {
   'ui.nav.close': never;
   'ui.nav.group': 'group';
   'ui.nav.open': never;
-  'ui.never': never;
-  'ui.never.detail': never;
   'ui.organization.link': 'owner';
   'ui.overview.health': 'item';
   'ui.overview.merged': 'since';
@@ -2108,6 +2206,7 @@ export interface MessagePlaceholders {
   'ui.settings.area': 'area';
   'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
   'ui.settings.ask.label': never;
+  'ui.settings.changed-under': 'removed' | 'value';
   'ui.settings.clone': never;
   'ui.settings.clone-none': never;
   'ui.settings.close': never;
@@ -2117,6 +2216,7 @@ export interface MessagePlaceholders {
   'ui.settings.default': 'value';
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
+  'ui.settings.first-match': never;
   'ui.settings.held': 'held' | 'value';
   'ui.settings.intro': 'file';
   'ui.settings.list-add': never;
@@ -2135,9 +2235,11 @@ export interface MessagePlaceholders {
   'ui.settings.remove': never;
   'ui.settings.row': 'key' | 'n';
   'ui.settings.row-add': 'key';
+  'ui.settings.row-down': 'key' | 'n';
   'ui.settings.row-kind': never;
   'ui.settings.row-kinds': 'kind';
   'ui.settings.row-remove': 'key' | 'n';
+  'ui.settings.row-up': 'key' | 'n';
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
   'ui.settings.search': never;
@@ -2145,9 +2247,11 @@ export interface MessagePlaceholders {
   'ui.settings.section-count': 'set' | 'total';
   'ui.settings.set-only': never;
   'ui.settings.source': 'layer';
+  'ui.settings.token': 'part';
   'ui.settings.triggers-link': never;
   'ui.settings.unavailable': never;
   'ui.settings.undo': 'key';
+  'ui.settings.undo-changed': 'key' | 'removed' | 'value';
   'ui.settings.undone': 'key';
   'ui.settings.unfinished': never;
   'ui.show-all': 'count';

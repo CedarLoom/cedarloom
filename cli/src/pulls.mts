@@ -65,7 +65,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
   const freshWithSteps = freshRepos.map(([repo, bucket]): [string, PolledBucket, Pr[]] => [repo, bucket, bucket.prs.filter((pr) => step(repo, pr))]).filter(([, , list]) => list.length);
   for (const [repo, bucket] of freshWithSteps) {
     // The poll's paths hold already: its sensitivePaths row counts as asking.
-    repoConfigs.set(repo, Promise.resolve({ ...userCfg, merge: bucket.merge!, sensitivePaths: bucket.sensitivePaths!, ownerPaths: Object.fromEntries(Object.entries(bucket.ownerPaths!).map(([kind, { allow, block }]) => [kind, { allow, block }])), answers: { ...userCfg.answers, sensitivePaths: { critical: 'ask' }, ...Object.fromEntries(Object.entries(bucket.ownerPaths!).map(([kind, { level }]) => [kind, { critical: level === 'never' ? 'allow' : 'ask' }])) } }));
+    repoConfigs.set(repo, Promise.resolve({ ...userCfg, merge: bucket.merge!, sensitivePaths: bucket.sensitivePaths!, ownerPaths: Object.fromEntries(Object.entries(bucket.ownerPaths!).map(([kind, { allow, block }]) => [kind, { allow, block }])), answers: { ...userCfg.answers, sensitivePaths: { critical: 'ask' }, ...Object.fromEntries(Object.entries(bucket.ownerPaths!).map(([kind, { asks }]) => [kind, { critical: asks ? 'ask' : 'allow' }])) } }));
   }
   const mergeOff = async (repo: string) => { try { return !(await repoConfig(repo)).merge; } catch { return true; } };
   for (const [repo, bucket, list] of freshWithSteps) {
@@ -214,9 +214,9 @@ export function comesBack(repo: string, pr: Pr): Promise<string[] | null> {
   if (!files) heldFiles.set(pr, files = (async () => {
     if (!labelled(pr, (await labelsFor(repo)).needsHuman) || pr.isCrossRepository || RELEASE_BRANCH.test(pr.headRefName)) return null;
     const { merge, sensitivePaths, answers, ownerPaths } = await repoConfig(repo);
-    // The config's sensitive paths hold only where some risk class of the sensitivePaths row asks (the plugin's levelFor).
-    const held = Object.values(answers['sensitivePaths'] ?? {}).includes('ask') ? sensitivePaths : [];
-    const owned = Object.fromEntries(Object.entries(ownerPaths).map(([kind, lists]) => [kind, { level: Object.values(answers[kind] ?? {}).includes('ask') ? 'always' : 'never', ...lists }]));
+    // Each list holds only where its row asks at critical, the class a merge reads it at.
+    const held = answers['sensitivePaths']?.['critical'] === 'ask' ? sensitivePaths : [];
+    const owned = Object.fromEntries(Object.entries(ownerPaths).map(([kind, lists]) => [kind, { asks: answers[kind]?.['critical'] === 'ask', ...lists }]));
     return merge ? (pr.files.length ? scriptGate(() => watcherAsync<string[]>('sensitive', JSON.stringify({ files: pr.files.map((f) => f.path), sensitivePaths: held, ownerPaths: owned }))) : []) : null;
   })());
   return files;

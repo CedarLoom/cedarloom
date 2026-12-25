@@ -133,9 +133,9 @@ test('guard: a write of the hooks\' compiled code is refused through the XDG var
   }
 });
 
-test('guard: the watcher\'s usage caps and its record of the last worker without a sandbox are owner files, its other state is not', async (t) => {
+test('guard: the watcher\'s usage caps, its record of the last worker without a sandbox and this machine\'s limits are owner files, its other state is not', async (t) => {
   const { state, write, shell } = owner(t, false);
-  for (const name of ['caps.json', 'unsandboxed.json']) {
+  for (const name of ['caps.json', 'unsandboxed.json', 'host.json']) {
     const file = join(state, 'watcher', name);
     assert.match(await write(file) ?? '', REFUSED, name);
     for (const command of [`echo '{}' > ~/.local/state/cedarloom/watcher/${name}`, `cd ~/.local/state/cedarloom/watcher && rm ${name}`, `cp x "$XDG_STATE_HOME/cedarloom/watcher/${name}"`]) assert.match(await shell(command) ?? '', REFUSED, command);
@@ -149,7 +149,7 @@ test('guard: the owner alone changes the rule texts: a session neither sets rule
   const { home, config, write, shell } = owner(t, false);
   mkdirSync(join(config, 'rules'), { recursive: true });
   // A config that lets a session edit the settings that are not the owner's.
-  writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ needsHuman: 'never', actions: { configEdits: 'allow' } }));
+  writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ autonomy: { level: 'full', actions: { configEdits: 'allow' } } }));
   assert.equal(await shell('cedarloom config set models.light standard'), null);
   for (const command of ['cedarloom config set rules.extra /tmp/x.md', 'cedarloom config set --scope local rules.extra /tmp/x.md', 'cedarloom config set repos.o/r.rules.extra /tmp/x.md', "cedarloom config set rules '{}'"]) assert.match(await shell(command) ?? '', /refused a change of the owner's settings/, command);
   assert.match(await write(join(config, 'rules', 'org.md')) ?? '', REFUSED);
@@ -166,10 +166,29 @@ test('guard: a copy or a read in another folder of the config folder passes besi
   for (const command of ['cd ~/.config/cedarloom && cp ~/x.md rules/org.md', 'cp ~/.config/cedarloom/skills/a.md x.md; cd ~/.config/cedarloom; cp ~/x.md rules/org.md']) assert.match(await shell(command) ?? '', REFUSED, command);
 });
 
+test('guard: a read in a worktree below the state folder passes beside the word extensions, a write by a split path is refused', async (t) => {
+  const { state, shell } = owner(t, true);
+  const top = '~/.local/state/cedarloom', tree = `${top}/watcher/flow-worktrees/r1`, file = 'extensions/store.json';
+  mkdirSync(join(state, 'watcher', 'flow-worktrees', 'r1', 'extensions'), { recursive: true });
+  symlinkSync(state, join(state, 'watcher', 'flow-worktrees', 'r1', 'link'));
+  for (const command of [
+    `git -C ${tree} ls-files extensions`, `git -C "${tree}" --no-pager log --format='%h %s' -- extensions 2>/dev/null | head -5`, `cd ${tree} && grep -rn x extensions`,
+    `cd ${tree} && wc -l extensions/a.mts extensions/b.mts | sort -rn`, `wc -l ${tree}/packages/extensions/src/*.mts | sort -rn | head -5`,
+  ]) assert.equal(await shell(command), null, command);
+  for (const command of [
+    `cd ${top} && cp ~/x ${file}`, `cd ${top}; cat ~/x > ${file}`, `D=${top}; cp x "$D/${file}"`, `tar -C ${top} -xf a.tar ${file}`, `pushd ${top} && cp ~/x ${file}`, `(cd ${top} && cp ~/x ${file})`,
+    `cat ${tree}/a; cd ${top}; cat ~/x > ${file}`, `cat ${tree}/a; cd ${top} && cp ~/x ${file}`,
+    `cd ${tree}/link && cat ~/x > ${file}`, `cd ${tree}; cat ~/x > ~-/${file}`, `cd ${tree}; cd -; cat ~/x > ${file}`, `cp -R ~/l ${top}/watcher/z; cd ${top}/watcher/z; cp ~/x ${file}`,
+    `git -C ${top} rm ${file}`, `git -C ${top} diff --output=${file}`, `git -C ${top} grep -nOrm x ${file}`, `git --namespace -C rm log ${top}/${file}`, `git -C ${top} --namespace log rm ${file}`, `git -C ${top} log {--output=${file},HEAD}`, `git -c core.pager=x log ${top}/${file}`, `GIT_EXTERNAL_DIFF=rm git -C ${top} diff ${file}`,
+    `cat x | sort -o ${top}/${file}`, `cd ${top} && cat ~/x | sort -ro${file}`, `cat x | sort -rn > ${top}/${file}`, `echo ${top}/${file} | PATH=/tmp/x sort -rn`, `printf -v PATH /tmp/x; echo ${top}/${file} | sort -rn`, `time -o ${top}/${file} sort -rn`,
+    `cat <<'A B'\necho it's\nA B\ncat ~/x > ${top}/watcher/.'.'/${file}`,
+  ]) assert.match(await shell(command) ?? '', REFUSED, command);
+});
+
 test('guard: an owner file of each kind is refused by a path that leads back to the folder', async (t) => {
   const { shell } = owner(t, false);
   const config = '~/.config/cedarloom', state = '~/.local/state/cedarloom';
-  for (const [top, file] of [[config, 'cedarloom.json'], [config, 'flows/lint.flow.json'], [config, 'rules/org.md'], [state, 'watcher/caps.json'], [state, 'watcher/overrides.json'], [state, 'watcher/unsandboxed.json'], [state, 'extensions/store.json']]) {
+  for (const [top, file] of [[config, 'cedarloom.json'], [config, 'flows/lint.flow.json'], [config, 'rules/org.md'], [state, 'watcher/caps.json'], [state, 'watcher/overrides.json'], [state, 'watcher/unsandboxed.json'], [state, 'watcher/host.json'], [state, 'extensions/store.json']]) {
     for (const command of [
       `cd ${top}/other/.. && cp ~/x ${file}`, `D=${top}/other; cp x "\${D%other}${file}"`, `D=${top}/other; cp x "\${D%%other}${file}"`, `D=${top}/other; cp x "\${D%/*}/${file}"`, `D=${top}/other; cp x "\${D/other/${file}}"`,
       `D=${top}/other; cp x $D:h/${file}`, `D=${top}/other; cp x \${D:h}/${file}`, `cp x "$(dirname ${top}/other)/${file}"`, `cp x "$(echo ${top}/other | sed 's,other,,')${file}"`,

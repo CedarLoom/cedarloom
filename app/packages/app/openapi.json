@@ -39,6 +39,7 @@
               "attention.health",
               "attention.job-capped",
               "attention.job-set-aside",
+              "attention.kaizen-waits",
               "attention.owner-step",
               "attention.poll-stale",
               "attention.pull-needs-owner",
@@ -432,6 +433,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -567,6 +569,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -777,6 +780,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -903,8 +907,8 @@
             "enum": [
               "workMode",
               "priority",
-              "needsHuman",
-              "actions",
+              "autonomy.level",
+              "autonomy.actions",
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
@@ -953,7 +957,7 @@
                 },
                 "required": ["value", "layer", "key"]
               },
-              "needsHuman": {
+              "autonomy.level": {
                 "type": "object",
                 "properties": {
                   "value": { "type": "string" },
@@ -1030,7 +1034,7 @@
               "workMode",
               "merge",
               "priority",
-              "needsHuman",
+              "autonomy.level",
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
@@ -1354,7 +1358,6 @@
                   "items": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
                 },
                 "titles": { "type": "array", "items": { "type": "string" } },
-                "schedule": { "type": "string" },
                 "sessionProvider": { "type": "string" },
                 "started": { "type": "string" },
                 "status": { "type": "string" },
@@ -1586,6 +1589,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -1881,6 +1885,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -2407,6 +2412,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -2577,6 +2583,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -2756,6 +2763,7 @@
                     {
                       "type": "string",
                       "enum": [
+                        "builtin/analyze",
                         "builtin/backlog",
                         "builtin/fix-pull-request",
                         "builtin/full",
@@ -2774,9 +2782,11 @@
                 "step": {
                   "type": "string",
                   "enum": [
-                    "groom",
+                    "collect",
+                    "analyze",
                     "done",
                     "failed",
+                    "groom",
                     "fix",
                     "checks",
                     "plan",
@@ -4210,6 +4220,42 @@
         },
         "required": ["projects"]
       },
+      "KaizenAutoStateInput": {
+        "type": "object",
+        "properties": {
+          "auto": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "tokensPerWeek": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                  "actions": { "type": "array", "items": { "type": "string", "enum": ["score", "causes"] } },
+                  "repos": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
+                  "hours": { "type": ["string", "null"] }
+                },
+                "required": ["tokensPerWeek", "actions", "repos", "hours"]
+              },
+              { "type": "null" }
+            ]
+          },
+          "spent": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "limited": { "type": "boolean" },
+          "waits": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "score": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                  "causes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                },
+                "required": ["score", "causes"]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["auto", "spent", "limited", "waits"]
+      },
       "KaizenRunStateInput": {
         "type": "object",
         "properties": {
@@ -4293,6 +4339,7 @@
                   "attention.health",
                   "attention.job-capped",
                   "attention.job-set-aside",
+                  "attention.kaizen-waits",
                   "attention.owner-step",
                   "attention.poll-stale",
                   "attention.pull-needs-owner",
@@ -4711,6 +4758,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -5126,6 +5174,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -6961,6 +7010,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -7239,6 +7289,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -7457,6 +7508,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -8119,6 +8171,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -8630,8 +8683,8 @@
                 },
                 "task": { "type": "string" },
                 "reason": { "type": "string" },
-                "ask": { "type": "string", "enum": ["elevated", "critical", "never"] },
-                "asks": { "type": "string", "enum": ["always", "elevated", "critical"] },
+                "ask": { "type": "string", "enum": ["low", "medium", "high", "full"] },
+                "asks": { "type": "string", "enum": ["none", "low", "medium", "high"] },
                 "choice": { "type": "string" },
                 "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
                 "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] }
@@ -8691,10 +8744,10 @@
         "required": ["last"],
         "additionalProperties": false
       },
-      "NeedsHumanNeverInput": {
+      "AutonomyFullInput": {
         "type": "object",
-        "properties": { "never": { "type": "boolean" } },
-        "required": ["never"],
+        "properties": { "full": { "type": "boolean" } },
+        "required": ["full"],
         "additionalProperties": false
       },
       "ExtensionListInput": {
@@ -9053,6 +9106,7 @@
                   "attention.health",
                   "attention.job-capped",
                   "attention.job-set-aside",
+                  "attention.kaizen-waits",
                   "attention.owner-step",
                   "attention.poll-stale",
                   "attention.pull-needs-owner",
@@ -9718,6 +9772,247 @@
           }
         ]
       },
+      "GuardListInput": {
+        "type": "object",
+        "properties": {
+          "on": { "type": "boolean" },
+          "locked": { "type": "boolean" },
+          "lock": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "state": { "type": "string", "enum": ["locked", "outdated", "open", "faulty", "none"] },
+                "problems": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["agent", "state", "problems"]
+            }
+          },
+          "repo": { "type": ["string", "null"] },
+          "warnings": { "type": "array", "items": { "type": "string" } },
+          "refusals": {
+            "type": "object",
+            "properties": { "since": { "type": "string" }, "problem": { "type": ["string", "null"] } },
+            "required": ["since", "problem"]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "provider": { "type": "string" },
+                "description": { "type": "string" },
+                "kind": { "type": "string", "enum": ["pattern", "check", "both"] },
+                "match": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "check": { "type": "string" },
+                      "command": { "type": "string" },
+                      "option": { "type": "string" },
+                      "provider": { "type": "string" },
+                      "method": { "type": "string" },
+                      "route": { "type": "string" },
+                      "mutation": { "type": "string" },
+                      "path": { "type": "string" },
+                      "setting": { "type": "string" }
+                    }
+                  }
+                },
+                "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "row": { "type": ["string", "null"] },
+                "reason": { "type": "string" },
+                "logs": { "type": ["string", "null"] },
+                "lifts": { "type": "array", "items": { "type": "string" } },
+                "layer": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
+                "examples": {
+                  "type": "object",
+                  "properties": {
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"]
+                          }
+                        ]
+                      }
+                    },
+                    "passes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"]
+                          }
+                        ]
+                      }
+                    },
+                    "when": { "type": ["string", "null"] }
+                  },
+                  "required": ["refused", "passes", "when"]
+                },
+                "refusals": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "count": { "type": "number" },
+                        "examples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "at": { "type": "string" },
+                              "commands": { "type": "array", "items": { "type": "string" } }
+                            },
+                            "required": ["at", "commands"]
+                          }
+                        }
+                      },
+                      "required": ["count", "examples"]
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "provider",
+                "description",
+                "kind",
+                "match",
+                "action",
+                "row",
+                "reason",
+                "logs",
+                "lifts",
+                "layer",
+                "state",
+                "examples",
+                "refusals"
+              ]
+            }
+          }
+        },
+        "required": ["on", "locked", "lock", "repo", "warnings", "refusals", "rules"]
+      },
+      "GuardTestInput": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["command", "path"] },
+          "text": { "type": "string", "minLength": 1, "maxLength": 10000, "pattern": "^[^\\0]*$" }
+        },
+        "required": ["kind", "text"],
+        "additionalProperties": false
+      },
+      "GuardAnswerInput": {
+        "type": "object",
+        "properties": {
+          "on": { "type": "boolean" },
+          "locked": { "type": "boolean" },
+          "outcome": { "type": "string", "enum": ["passes", "logged", "refused", "depends"] },
+          "otherwise": { "anyOf": [{ "type": "string", "enum": ["passes", "logged"] }, { "type": "null" }] },
+          "rule": { "type": ["string", "null"] },
+          "reason": { "type": ["string", "null"] },
+          "asks": { "type": "array", "items": { "type": "string" } },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "provider": { "type": "string" },
+                "description": { "type": "string" },
+                "kind": { "type": "string", "enum": ["pattern", "check", "both"] },
+                "match": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "check": { "type": "string" },
+                      "command": { "type": "string" },
+                      "option": { "type": "string" },
+                      "provider": { "type": "string" },
+                      "method": { "type": "string" },
+                      "route": { "type": "string" },
+                      "mutation": { "type": "string" },
+                      "path": { "type": "string" },
+                      "setting": { "type": "string" }
+                    }
+                  }
+                },
+                "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "row": { "type": ["string", "null"] },
+                "reason": { "type": "string" },
+                "logs": { "type": ["string", "null"] },
+                "lifts": { "type": "array", "items": { "type": "string" } },
+                "layer": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
+                "examples": {
+                  "type": "object",
+                  "properties": {
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"]
+                          }
+                        ]
+                      }
+                    },
+                    "passes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"]
+                          }
+                        ]
+                      }
+                    },
+                    "when": { "type": ["string", "null"] }
+                  },
+                  "required": ["refused", "passes", "when"]
+                }
+              },
+              "required": [
+                "id",
+                "provider",
+                "description",
+                "kind",
+                "match",
+                "action",
+                "row",
+                "reason",
+                "logs",
+                "lifts",
+                "layer",
+                "state",
+                "examples"
+              ]
+            }
+          }
+        },
+        "required": ["on", "locked", "outcome", "otherwise", "rule", "reason", "asks", "rules"]
+      },
       "FlowListInput": {
         "type": "object",
         "properties": {
@@ -9976,6 +10271,7 @@
                       "attention.health",
                       "attention.job-capped",
                       "attention.job-set-aside",
+                      "attention.kaizen-waits",
                       "attention.owner-step",
                       "attention.poll-stale",
                       "attention.pull-needs-owner",
@@ -10461,6 +10757,7 @@
               "attention.health",
               "attention.job-capped",
               "attention.job-set-aside",
+              "attention.kaizen-waits",
               "attention.owner-step",
               "attention.poll-stale",
               "attention.pull-needs-owner",
@@ -10864,6 +11161,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -11000,6 +11298,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -11213,6 +11512,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -11340,8 +11640,8 @@
             "enum": [
               "workMode",
               "priority",
-              "needsHuman",
-              "actions",
+              "autonomy.level",
+              "autonomy.actions",
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
@@ -11393,7 +11693,7 @@
                 "required": ["value", "layer", "key"],
                 "additionalProperties": false
               },
-              "needsHuman": {
+              "autonomy.level": {
                 "type": "object",
                 "properties": {
                   "value": { "type": "string" },
@@ -11477,7 +11777,7 @@
               "workMode",
               "merge",
               "priority",
-              "needsHuman",
+              "autonomy.level",
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
@@ -11810,7 +12110,6 @@
                   "items": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
                 },
                 "titles": { "type": "array", "items": { "type": "string" } },
-                "schedule": { "type": "string" },
                 "sessionProvider": { "type": "string" },
                 "started": { "type": "string" },
                 "status": { "type": "string" },
@@ -12051,6 +12350,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -12353,6 +12653,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -12898,6 +13199,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -13070,6 +13372,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -13252,6 +13555,7 @@
                     {
                       "type": "string",
                       "enum": [
+                        "builtin/analyze",
                         "builtin/backlog",
                         "builtin/fix-pull-request",
                         "builtin/full",
@@ -13270,9 +13574,11 @@
                 "step": {
                   "type": "string",
                   "enum": [
-                    "groom",
+                    "collect",
+                    "analyze",
                     "done",
                     "failed",
+                    "groom",
                     "fix",
                     "checks",
                     "plan",
@@ -14775,6 +15081,45 @@
         "required": ["projects"],
         "additionalProperties": false
       },
+      "KaizenAutoState": {
+        "type": "object",
+        "properties": {
+          "auto": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "tokensPerWeek": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                  "actions": { "type": "array", "items": { "type": "string", "enum": ["score", "causes"] } },
+                  "repos": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
+                  "hours": { "type": ["string", "null"] }
+                },
+                "required": ["tokensPerWeek", "actions", "repos", "hours"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          },
+          "spent": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "limited": { "type": "boolean" },
+          "waits": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "score": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                  "causes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                },
+                "required": ["score", "causes"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["auto", "spent", "limited", "waits"],
+        "additionalProperties": false
+      },
       "KaizenRunState": {
         "type": "object",
         "properties": {
@@ -14864,6 +15209,7 @@
                   "attention.health",
                   "attention.job-capped",
                   "attention.job-set-aside",
+                  "attention.kaizen-waits",
                   "attention.owner-step",
                   "attention.poll-stale",
                   "attention.pull-needs-owner",
@@ -15296,6 +15642,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -15729,6 +16076,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -17653,6 +18001,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -17947,6 +18296,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -18165,6 +18515,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -18848,6 +19199,7 @@
                     "attention.health",
                     "attention.job-capped",
                     "attention.job-set-aside",
+                    "attention.kaizen-waits",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -19385,8 +19737,8 @@
                 },
                 "task": { "type": "string" },
                 "reason": { "type": "string" },
-                "ask": { "type": "string", "enum": ["elevated", "critical", "never"] },
-                "asks": { "type": "string", "enum": ["always", "elevated", "critical"] },
+                "ask": { "type": "string", "enum": ["low", "medium", "high", "full"] },
+                "asks": { "type": "string", "enum": ["none", "low", "medium", "high"] },
                 "choice": { "type": "string" },
                 "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
                 "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] }
@@ -19449,10 +19801,10 @@
         "required": ["last"],
         "additionalProperties": false
       },
-      "NeedsHumanNever": {
+      "AutonomyFull": {
         "type": "object",
-        "properties": { "never": { "type": "boolean" } },
-        "required": ["never"],
+        "properties": { "full": { "type": "boolean" } },
+        "required": ["full"],
         "additionalProperties": false
       },
       "ExtensionList": {
@@ -19816,6 +20168,7 @@
                   "attention.health",
                   "attention.job-capped",
                   "attention.job-set-aside",
+                  "attention.kaizen-waits",
                   "attention.owner-step",
                   "attention.poll-stale",
                   "attention.pull-needs-owner",
@@ -20495,6 +20848,263 @@
           }
         ]
       },
+      "GuardList": {
+        "type": "object",
+        "properties": {
+          "on": { "type": "boolean" },
+          "locked": { "type": "boolean" },
+          "lock": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "state": { "type": "string", "enum": ["locked", "outdated", "open", "faulty", "none"] },
+                "problems": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["agent", "state", "problems"],
+              "additionalProperties": false
+            }
+          },
+          "repo": { "type": ["string", "null"] },
+          "warnings": { "type": "array", "items": { "type": "string" } },
+          "refusals": {
+            "type": "object",
+            "properties": { "since": { "type": "string" }, "problem": { "type": ["string", "null"] } },
+            "required": ["since", "problem"],
+            "additionalProperties": false
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "provider": { "type": "string" },
+                "description": { "type": "string" },
+                "kind": { "type": "string", "enum": ["pattern", "check", "both"] },
+                "match": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "check": { "type": "string" },
+                      "command": { "type": "string" },
+                      "option": { "type": "string" },
+                      "provider": { "type": "string" },
+                      "method": { "type": "string" },
+                      "route": { "type": "string" },
+                      "mutation": { "type": "string" },
+                      "path": { "type": "string" },
+                      "setting": { "type": "string" }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "row": { "type": ["string", "null"] },
+                "reason": { "type": "string" },
+                "logs": { "type": ["string", "null"] },
+                "lifts": { "type": "array", "items": { "type": "string" } },
+                "layer": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
+                "examples": {
+                  "type": "object",
+                  "properties": {
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "passes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "when": { "type": ["string", "null"] }
+                  },
+                  "required": ["refused", "passes", "when"],
+                  "additionalProperties": false
+                },
+                "refusals": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "count": { "type": "number" },
+                        "examples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "at": { "type": "string" },
+                              "commands": { "type": "array", "items": { "type": "string" } }
+                            },
+                            "required": ["at", "commands"],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": ["count", "examples"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "provider",
+                "description",
+                "kind",
+                "match",
+                "action",
+                "row",
+                "reason",
+                "logs",
+                "lifts",
+                "layer",
+                "state",
+                "examples",
+                "refusals"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["on", "locked", "lock", "repo", "warnings", "refusals", "rules"],
+        "additionalProperties": false
+      },
+      "GuardTest": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["command", "path"] },
+          "text": { "type": "string", "minLength": 1, "maxLength": 10000, "pattern": "^[^\\0]*$" }
+        },
+        "required": ["kind", "text"],
+        "additionalProperties": false
+      },
+      "GuardAnswer": {
+        "type": "object",
+        "properties": {
+          "on": { "type": "boolean" },
+          "locked": { "type": "boolean" },
+          "outcome": { "type": "string", "enum": ["passes", "logged", "refused", "depends"] },
+          "otherwise": { "anyOf": [{ "type": "string", "enum": ["passes", "logged"] }, { "type": "null" }] },
+          "rule": { "type": ["string", "null"] },
+          "reason": { "type": ["string", "null"] },
+          "asks": { "type": "array", "items": { "type": "string" } },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "provider": { "type": "string" },
+                "description": { "type": "string" },
+                "kind": { "type": "string", "enum": ["pattern", "check", "both"] },
+                "match": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "check": { "type": "string" },
+                      "command": { "type": "string" },
+                      "option": { "type": "string" },
+                      "provider": { "type": "string" },
+                      "method": { "type": "string" },
+                      "route": { "type": "string" },
+                      "mutation": { "type": "string" },
+                      "path": { "type": "string" },
+                      "setting": { "type": "string" }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "row": { "type": ["string", "null"] },
+                "reason": { "type": "string" },
+                "logs": { "type": ["string", "null"] },
+                "lifts": { "type": "array", "items": { "type": "string" } },
+                "layer": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
+                "examples": {
+                  "type": "object",
+                  "properties": {
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "passes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "when": { "type": ["string", "null"] }
+                  },
+                  "required": ["refused", "passes", "when"],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "provider",
+                "description",
+                "kind",
+                "match",
+                "action",
+                "row",
+                "reason",
+                "logs",
+                "lifts",
+                "layer",
+                "state",
+                "examples"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["on", "locked", "outcome", "otherwise", "rule", "reason", "asks", "rules"],
+        "additionalProperties": false
+      },
       "FlowList": {
         "type": "object",
         "properties": {
@@ -20768,6 +21378,7 @@
                       "attention.health",
                       "attention.job-capped",
                       "attention.job-set-aside",
+                      "attention.kaizen-waits",
                       "attention.owner-step",
                       "attention.poll-stale",
                       "attention.pull-needs-owner",
@@ -22776,6 +23387,24 @@
         }
       }
     },
+    "/api/kaizen-auto": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KaizenAutoState" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
     "/api/mishaps": {
       "get": {
         "responses": {
@@ -24116,6 +24745,70 @@
         }
       }
     },
+    "/api/guard": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GuardList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/guard/test": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GuardTestInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GuardAnswer" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
     "/api/features": {
       "get": {
         "parameters": [
@@ -24423,12 +25116,12 @@
         }
       }
     },
-    "/api/needs-human-never": {
+    "/api/autonomy-full": {
       "get": {
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NeedsHumanNever" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AutonomyFull" } } }
           },
           "4XX": {
             "description": "Default Response",
@@ -24472,7 +25165,7 @@
               "text/event-stream": {
                 "schema": {
                   "type": "string",
-                  "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `answers.changed` with `{}` when this app read a kept answer anew."
+                  "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew."
                 }
               }
             }

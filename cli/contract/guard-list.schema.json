@@ -48,6 +48,30 @@
         "null"
       ]
     },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "refusals": {
+      "type": "object",
+      "properties": {
+        "since": {
+          "type": "string"
+        },
+        "problem": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "since",
+        "problem"
+      ]
+    },
     "rules": {
       "type": "array",
       "items": {
@@ -211,6 +235,46 @@
               "passes",
               "when"
             ]
+          },
+          "refusals": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "number"
+                  },
+                  "examples": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "commands": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "commands"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "count",
+                  "examples"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -226,7 +290,8 @@
           "lifts",
           "layer",
           "state",
-          "examples"
+          "examples",
+          "refusals"
         ]
       }
     }
@@ -236,6 +301,8 @@
     "locked",
     "lock",
     "repo",
+    "warnings",
+    "refusals",
     "rules"
   ]
 }

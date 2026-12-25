@@ -182,11 +182,17 @@ const LOOKS = {
     security: ['warn', ShieldAlert],
     merging: ['warn', GitMerge],
   },
+  guard: { on: ['ok', Check], off: ['warn', TriangleAlert], changed: ['warn', PencilLine], locked: ['neutral', Lock] },
   phase: { slow: ['warn', TriangleAlert] },
   score: { ok: ['ok', Check], deducted: ['warn', TriangleAlert], unknown: ['neutral', Minus] },
   level: { error: ['bad', X], warn: ['warn', TriangleAlert], info: ['neutral', Info], debug: ['neutral', Minus] },
   risk: { low: ['neutral', Minus], medium: ['neutral', Minus], high: ['warn', TriangleAlert], critical: ['bad', X] },
-  ask: { elevated: ['neutral', Hand], critical: ['accent', Play], never: ['warn', TriangleAlert] },
+  ask: {
+    low: ['neutral', Hand],
+    medium: ['neutral', Hand],
+    high: ['accent', Play],
+    full: ['warn', TriangleAlert],
+  },
   proposal: { removal: ['warn', TriangleAlert] },
   bench: {
     solved: ['ok', Check],

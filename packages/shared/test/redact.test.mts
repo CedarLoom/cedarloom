@@ -17,3 +17,28 @@ test('redact: a secret of a known shape goes, including in JSON-escaped text,', 
   ];
   assert.deepEqual(cases.map(([text]) => redact(text)), cases.map(([, redacted]) => redacted));
 });
+
+test('redact: a value after Bearer, Basic or token goes, and a word or a path there stays', () => {
+  const gone = [
+    'token 0123456789abcdef0123456789abcdef01234567',
+    'Basic dXNlcjpwYXNzd29yZA==',
+    'basic abcdefghijkl/mnopqrst+uvwx',
+    'Basic abcdefghijklmnopqrstuv==',
+    'bearer abcdefghijklmnop/qrstuvwxyz0',
+    'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlLXZhbHVl',
+    'token github_pat_abcdefghijklmnopqrstuvwxyz',
+    'Authorization: Basic abcdefghijklmnopqrst',
+    'authorization=token abcdefghijklmnopqrst',
+    '{"Authorization": "Bearer abcdefghijklmnopqrst',
+    '{\\"authorization\\":\\"Bearer abcdefghijklmnopqrst',
+  ];
+  assert.deepEqual(gone.map(redact), gone.map((text) => text.replace(/ [^ ]+$/, ' [redacted]')));
+  const kept = [
+    'the token packages/shared/src/redact.mts:10 reads',
+    'a basic authentication-middleware check',
+    'Basic accessibility/contrast and token budget-per-repository.',
+    'the bearer authentication-header, and token docs/plugins/index.md#model-map',
+    'authorization is basic authentication-middleware',
+  ];
+  assert.deepEqual(kept.map(redact), kept);
+});

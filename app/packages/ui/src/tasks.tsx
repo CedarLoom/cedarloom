@@ -1,6 +1,6 @@
 import { failureReason, roundsOf, statusOf } from '@cedarloom/core';
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
-import { useLocation, useNavigate, useParams, useRouter, useRouterState, useSearch } from '@tanstack/react-router';
+import { useLocation, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { Empty, Listing } from './listing.tsx';
@@ -22,6 +22,7 @@ import { When } from './when.tsx';
 import { filtered, hoursToMerge, sorted, type Task, taskKey, tasksTiles, tokensOf, weekly } from './task-measures.ts';
 import { Tiles } from './tiles.tsx';
 import { Trends } from './trends.tsx';
+import { useVisit } from './use-visit.ts';
 import type { TasksSearch } from './view-search.ts';
 
 // The rows a long list shows before Show all.
@@ -157,10 +158,6 @@ const TaskList = ({
     </ShowAll>
   );
 };
-
-// The history entry the shown search is of: the location names the next entry before the page follows it.
-const useVisit = (): number =>
-  useRouterState({ select: ({ resolvedLocation, location }) => (resolvedLocation ?? location).state['__TSR_index'] });
 
 // The list, its filters and order from the address, of one read; a task's button opens its detail. The list is last, as
 // a filter changes its length and must move nothing else.

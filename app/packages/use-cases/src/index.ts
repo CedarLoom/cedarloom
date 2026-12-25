@@ -37,7 +37,7 @@ export {
   lastTriage,
   mishapLog,
   logLines,
-  needsHumanNever,
+  autonomyFull,
   resources,
   resourcesPast,
   runCliFix,
@@ -86,6 +86,7 @@ export {
 } from './extensions.ts';
 export {
   causesPlan,
+  kaizenAuto,
   improvements,
   proposalDismiss,
   proposalRestore,
@@ -113,13 +114,14 @@ export {
   type Start,
   startIn,
 } from './command-runner.ts';
+export { guardList, guardTest } from './guard.ts';
 export { historyEntries, historyRevert } from './history.ts';
 export { extensionRuns } from './extension-run.ts';
 export { kaizenRuns } from './kaizen-run.ts';
 export { readConfigFile } from './config-file.ts';
 export { stateDir } from './state-dir.ts';
 export type { Opened } from './opened.ts';
-export { cedarloomState } from './cedarloom-state.ts';
+export { cedarloomState, userConfigFile } from './cedarloom-state.ts';
 export {
   triggerDisable,
   triggerEnable,
@@ -131,7 +133,7 @@ export {
   triggersList,
   triggerTest,
 } from './triggers.ts';
-export { type WatcherEvent, storeVersion, watchWatcher } from './watcher-events.ts';
+export { type WatcherEvent, storeVersion, watchConfigs, watchWatcher } from './watcher-events.ts';
 export {
   flowCatalog,
   flowChain,

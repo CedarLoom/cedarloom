@@ -15,6 +15,7 @@ import {
   kaizenAnswers,
   postsOf,
 } from './fixtures.ts';
+import { settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -118,8 +119,8 @@ const choicesMade = [
     at: '2026-12-14T14:52:07.311Z',
     task: 'acme/app#45',
     reason: 'review threads of a bot that the follow-up answered',
-    ask: 'elevated',
-    asks: 'always',
+    ask: 'medium',
+    asks: 'none',
     choice: 'resolve the review bot threads a follow-up answered',
     url: 'https://github.com/acme/app/pull/46#issuecomment-3301',
     risk: 'medium',
@@ -128,8 +129,8 @@ const choicesMade = [
     at: '2026-12-14T11:20:43.090Z',
     task: 'acme/site#7',
     reason: 'checks passed and the change touches cedarloom.json',
-    ask: 'never',
-    asks: 'critical',
+    ask: 'full',
+    asks: 'high',
     choice: 'merge',
     url: 'https://github.com/acme/site/pull/9#issuecomment-3288',
     risk: 'critical',
@@ -138,8 +139,8 @@ const choicesMade = [
     at: '2026-12-14T09:03:55.402Z',
     task: 'acme/app#89',
     reason: 'the worker ran out of time with the tests red',
-    ask: 'critical',
-    asks: 'elevated',
+    ask: 'high',
+    asks: 'medium',
     choice: 'go on by the usual rules without needs-owner',
     url: null,
     risk: 'high',
@@ -346,9 +347,9 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await expect(panel.getByRole('tab', { selected: true })).toHaveText('Choices made for you');
   const rows = panel.locator('tbody tr');
   await expect(rows).toHaveText([
-    /^18 minutes ago.*acme\/app#45.*needsHuman elevated.*Medium.*resolve the review bot threads.*CommentMark seen/,
-    /acme\/site#7.*needsHuman never.*Critical.*merge.*cedarloom\.json.*CommentMark seen/,
-    /acme\/app#89.*needsHuman critical.*High.*go on by the usual rules.*tests red.*noneMark seen/,
+    /^18 minutes ago.*acme\/app#45.*autonomy medium.*Medium.*resolve the review bot threads.*CommentMark seen/,
+    /acme\/site#7.*autonomy full.*Critical.*merge.*cedarloom\.json.*CommentMark seen/,
+    /acme\/app#89.*autonomy high.*High.*go on by the usual rules.*tests red.*noneMark seen/,
   ]);
   await expect(rows.first().getByRole('link', { name: 'Comment' })).toHaveAttribute(
     'href',
@@ -359,7 +360,7 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await expect(rows).toHaveText([/acme\/site#7/]);
   await expect(page).toHaveURL(/[?&]risk=critical/);
   await panel.getByRole('combobox', { name: 'Risk' }).selectOption('Every risk');
-  await panel.getByRole('combobox', { name: 'Level' }).selectOption('needsHuman critical');
+  await panel.getByRole('combobox', { name: 'Level' }).selectOption('autonomy high');
   await expect(rows).toHaveText([/acme\/app#89/]);
   await panel.getByRole('combobox', { name: 'Window' }).selectOption('Last 24 hours');
   await expect(panel).toContainText('No choice was made for you in this window that the risk, level and filter keep.');
@@ -516,4 +517,40 @@ test('kaizen cards: own scores and proposals wait with their counts and no cost'
   await expect(decide).toContainText('2 proposals wait for you.Free: no model runs');
   await decide.getByRole('link', { name: 'Show the proposals' }).click();
   await expect(page).toHaveURL(/tab=proposals/);
+});
+
+test('kaizen auto: switching it on asks for the tokens, and its rules show only then, with the stop at the limit', async ({
+  page,
+}) => {
+  let auto: object | null = null;
+  const settings: unknown[] = [];
+  await viewWith(
+    page,
+    {
+      ...kaizenAnswers,
+      'GET /api/kaizen-auto': () => [
+        200,
+        auto === null
+          ? { auto, spent: 0, limited: false, waits: { score: 1, causes: 0 } }
+          : { auto, spent: 990_000, limited: true, waits: null },
+      ],
+      'POST /api/settings': (request) => {
+        settings.push(request.postDataJSON());
+        auto = { tokensPerWeek: 1_000_000, actions: ['score', 'causes'], repos: null, hours: null };
+        return [200, settingsRead];
+      },
+    },
+    '/kaizen',
+  );
+  const toggle = page.getByRole('switch', { name: 'Kaizen may work by itself' });
+  await expect(toggle).not.toBeChecked();
+  await expect(page.getByRole('group', { name: 'What it does' })).toHaveCount(0);
+  await toggle.click({ force: true });
+  const on = page.getByRole('button', { name: 'Switch on' });
+  await expect(on).toBeDisabled();
+  await page.getByLabel('Tokens in 7 days').fill('1000000');
+  await on.click();
+  await expect(page.getByText('Stopped at the limit.')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'What it does' })).toBeVisible();
+  expect(settings).toEqual([{ path: ['kaizen', 'auto'], scope: 'user', value: { tokensPerWeek: 1_000_000 } }]);
 });

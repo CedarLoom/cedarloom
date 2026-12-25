@@ -31,6 +31,8 @@ const documents: [string, string, () => unknown][] = [
     'flow-save',
     'flow-show',
     'flow-validate',
+    'guard-list',
+    'guard-test',
     'health',
     'improvements',
     'list',

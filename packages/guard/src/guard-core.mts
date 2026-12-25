@@ -15,13 +15,14 @@ import { logReady, readyDecision, type ReadyPass } from '@cedarloom/config/ready
 import { logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
 import { ownerLabels } from '@cedarloom/config/guard-calls';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
-import { OVER, watchedBy } from '@cedarloom/config/guard-names';
+import { lockedSettings } from '@cedarloom/config/guard-lock';
+import { holding, OVER, watchedBy } from '@cedarloom/config/guard-names';
 import { logActions } from './action-log.mts';
 import type { Edited } from './body-edit.mts';
 import { unmarked } from './comment.mts';
 import { consented, dispatchAllowed, runGh } from './github.mts';
 import { switchedByFile } from './host-switches.mts';
-import { lockedSettings, PROBE } from './locked.mts';
+import { PROBE } from './locked.mts';
 import { actions, logged, removalTarget } from './logged.mts';
 import { shellTool } from './git-push.mts';
 import { disk, writesOwnerFile, writeTargets } from './owner-files.mts';
@@ -34,7 +35,8 @@ export type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
 export type GuardOptions = { argv?: string[]; env?: NodeJS.ProcessEnv; cwd?: string; loaded?: GuardLoaded; locked?: string | undefined };
 
 // What the guard decides of a call. refused: the rule that refuses it, with its text. removals, edited, readied: what it lets through that a log
-// keeps. calls: the calls of the command (line), for the action log, which keeps no planted call: its line is null. origin: the repository of the folder it runs in.
+// keeps. calls: the calls of the command (line), for the action log, which keeps no planted call: its line and source are null. source: the tool and the files it writes, for the
+// log line of a refusal no call stands for. origin: the repository of the folder it runs in.
 export type Decision = {
   refused: Refused | null;
   removals: string[];
@@ -42,26 +44,34 @@ export type Decision = {
   readied: ReadyPass[];
   calls: string[][];
   line: string | null;
+  source: { tool: string; paths: string[] } | null;
   origin: () => string | undefined;
 };
 // The hosts' tools that run a command, each host's own in packages/hosts: a file such a call names does not stand for its command.
 const SHELL_TOOLS = new Set<unknown>(['Bash', 'Monitor', 'PowerShell', ...Object.values(HOSTS).flatMap(({ hooks }) => hooks.tools['hooks/guard/guard.mts Bash|Monitor|PowerShell'])]);
 const failed = (error: unknown): Refused => (error === OVER ? refuse('shell-budget') : { rule: 'guard-error', text: `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.` });
 
-/** Judges a tool call, the hook's input, and writes nothing: runGuard logs what it finds, guard test shows it. */
-export async function decide(rawInput: string | (() => Promise<string>), loaded: GuardLoaded, options: Omit<GuardOptions, 'loaded'> = {}): Promise<Decision> {
+/**
+ * Judges a tool call, the hook's input, and writes nothing: runGuard logs what it finds, guard test shows it. everyRule: as if no rule
+ * were off.
+ */
+export async function decide(rawInput: string | (() => Promise<string>), loaded: GuardLoaded, options: Omit<GuardOptions, 'loaded' | 'locked'> & { everyRule?: boolean } = {}): Promise<Decision> {
   // A host whose hook input does not name the folder the shell command runs in dispatches nothing.
   const argv = options.argv ?? [];
   const { values: { agent } } = parseArgs({ args: argv, options: { agent: { type: 'string', default: DEFAULT_AGENT } }, strict: false });
   const unseen = !Object.entries(HOSTS).some(([name, host]) => name === agent && host.hooks.folder);
   const env = options.env ?? process.env;
   // A dispatch the settings allow is its one call.
-  const decision: Decision = { refused: null, removals: [], edited: [], readied: [], calls: [], line: null, origin: () => undefined };
+  const decision: Decision = { refused: null, removals: [], edited: [], readied: [], calls: [], line: null, source: { tool: 'unread', paths: [] }, origin: () => undefined };
   try {
     const input = JSON.parse(typeof rawInput === 'function' ? await rawInput() : rawInput);
     // Codex's apply_patch carries its patch in command, which is no shell command.
     const command = input?.tool_name === 'apply_patch' ? undefined : input?.tool_input?.command;
-    if (typeof command === 'string' && input.session_id !== PROBE) decision.line = command;
+    if (input?.session_id === PROBE) decision.source = null;
+    else {
+      if (typeof command === 'string') decision.line = command;
+      if (typeof input?.tool_name === 'string') decision.source!.tool = input.tool_name;
+    }
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     const folder = resolve(typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', ...[input?.tool_input?.workdir, input?.tool_input?.cwd].filter((f) => typeof f === 'string'));
     decision.origin = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };
@@ -69,6 +79,8 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
     watchedBy('warning' in loaded ? () => false : loaded.settings.watches);
+    const rules = 'warning' in loaded || options.everyRule ? {} : loaded.settings.rules;
+    holding((id) => rules[id]?.enabled !== false);
     shellTool(input?.tool_name, env);
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
@@ -76,7 +88,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
       const ready = (words: string[], added: Added) => {
         const call = readyCall(words);
         const owners = 'warning' in loaded ? null : loaded.settings.owners;
-        const decided = readyDecision(readyTargets(call.refs, added), logged(words), (labels, risks) => readyClass(owners, labels, risks), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'always' } : loaded.settings.ready(thing, risk)));
+        const decided = readyDecision(readyTargets(call.refs, added), logged(words), (labels, risks) => readyClass(owners, labels, risks), (thing, risk) => ('warning' in loaded ? { answer: 'ask', level: 'none' } : loaded.settings.ready(thing, risk)));
         return call.record ? decided : { ...decided, passes: [] };
       };
       Object.assign(decision, await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, decision.calls, (text, read) => unmarked(text, read, folder, 'warning' in loaded ? () => true : loaded.settings.watches, decision.origin, env), env, folder));
@@ -84,6 +96,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     const tool = input?.tool_input;
     if (typeof command !== 'string') {
       const targets = tool !== null && typeof tool === 'object' ? writeTargets(input?.tool_name, tool) : [];
+      if (decision.source) decision.source.paths = targets;
       // Each hooked tool names a shell command or the files it writes; Claude Code's Monitor may open a WebSocket in place of a command.
       const read = (targets.length > 0 && !SHELL_TOOLS.has(input?.tool_name)) || typeof tool?.command === 'string' || typeof tool?.patchText === 'string' || (input?.tool_name === 'Monitor' && tool?.command === undefined && Object(tool?.ws) === tool?.ws);
       if (!read) throw new Error('the call names no command and no file');
@@ -99,16 +112,16 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
 }
 
 export async function runGuard(rawInput: string | (() => Promise<string>), options: GuardOptions = {}): Promise<{ stdout: string; stderr: string }> {
-  const loaded = options.loaded ?? await hookConfig('guard', options.cwd ?? '.', options.env ?? process.env, true);
+  const loaded = options.loaded ?? await hookConfig('guard', options.cwd ?? '.', options.env ?? process.env, true, options.locked);
   const stderr = 'warning' in loaded ? `${loaded.warning}\n` : '';
   const { locked } = options;
-  if (!('warning' in loaded || loaded.settings.features.guard) && (locked === undefined || lockedSettings(locked).off)) return { stdout: '', stderr };
-  const { calls, line, origin, ...decision } = await decide(rawInput, loaded, options);
+  if (!('warning' in loaded || loaded.settings.features.guard) && (locked === undefined || lockedSettings(locked).settings.features?.guard === false)) return { stdout: '', stderr };
+  const { calls, line, source, origin, ...decision } = await decide(rawInput, loaded, options);
   let { refused } = decision;
   // The plugin's own guard judges the same call and keeps these logs, unless the user config switches it off.
   const logs = locked === undefined || !('warning' in loaded || loaded.settings.features.guard);
   if (logs) try {
-    // Each removal that passes by actions.removals goes in the watcher log before it runs; a failed write refuses the command.
+    // Each removal that passes by autonomy.actions.removals goes in the watcher log before it runs; a failed write refuses the command.
     for (const call of decision.removals) logRemoval(...removalTarget(call, origin), call, options.env);
     for (const e of decision.edited) logBodyEdit(e.repo, e.n, e.change, options.env);
     for (const pass of decision.readied) logReady(pass, options.env);
@@ -116,7 +129,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     refused = failed(error);
   }
   // The action log only observes: a call it cannot classify changes no decision.
-  try { if (line !== null && logs) logActions(actions(calls, line, refused?.rule), options.env ?? process.env); } catch { /* not logged */ }
+  try { if (source && logs) logActions(actions(calls, line ?? '', source, refused?.rule), options.env ?? process.env); } catch { /* not logged */ }
   // The model gets the fixed notice, the user the warning with the error.
   const warned = 'warning' in loaded ? { systemMessage: loaded.warning } : {};
   const denied = refused ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${refused.text}${'warning' in loaded ? ` ${loaded.notice}` : ''} [${refused.rule}]` } } : {};

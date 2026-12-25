@@ -5,14 +5,14 @@ import { githubHost } from '@cedarloom/contracts/origins';
 import type { AgentUsage } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
-import { type NeedsHuman, RISKS } from '@cedarloom/shared/ranks';
+import { type Autonomy, RISKS } from '@cedarloom/shared/ranks';
 import type { Usage } from './account-usage.mts';
 import type { Flow } from './flow.mts';
 import { openRoutes, readAccounts } from './provider-reads.mts';
 import type { Resolved } from './resolve.mts';
 import { commandLabel, pickReviewer, type Routes, rowsOn, SANDBOXED_REVIEW } from './role-picks.mts';
 import { accountsMap } from './settings-accounts.mts';
-import { levelFor } from './settings-actions.mts';
+import { levelOf } from './settings-actions.mts';
 import type { Features } from './settings-guard.mts';
 import { defaultModel } from './settings-models.mts';
 import { type Candidate, described, GRADES, type Reviewer, type Role, rowsOf, withEffort } from './settings-roles.mts';
@@ -23,7 +23,7 @@ const SKILLS_DIR = join(PLUGIN, 'skills');
 export const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
 
 // What modelLine() and configFacts() read of a resolved config.
-export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'needsHuman' | 'answers' | 'passes' | 'flow'> & { accounts?: Resolved['accounts'] };
+export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'autonomy' | 'answers' | 'passes' | 'flow'> & { accounts?: Resolved['accounts'] };
 
 // The model line for a session on agent: each role's model there, else the agent's default model, and each
 // reviewer as pickReviewer() picks it there, each agent's usage read once by read for all reviewers. A read that gives null has no
@@ -114,17 +114,19 @@ export const gatesLine = ({ gates }: Flow) => `CedarLoom gates: ${RISKS.map((r) 
   return `${r} review ${review}, fixRounds ${fixRounds}, recheck ${recheck}${spec ? ', spec' : ''}${securityReview ? ', securityReview' : ''}`;
 }).join('; ')}.`;
 
-// What a worker may decide in place of asking at each needsHuman level (docs/watcher/config.md#needs-human), the one place a brief takes it from.
-const OWNER_STEPS = 'A critical-risk task, and a question on security, data, money, publishing, access or a gate, still goes in `question`.';
-const ASK_RULES: Record<NeedsHuman, string> = {
-  always: 'a question goes in `question`.',
-  elevated: `a question about reading the issue's text (a done check's path or wording, the scope a done check settles) that has a reversible recommendation is not asked: build that reading and write it as \`default\` in the result file. ${OWNER_STEPS}`,
-  critical: `as elevated, and a reversible product choice with a recommendation is taken the same way, as \`default\`. ${OWNER_STEPS}`,
-  never: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals while actions.removals asks, files the guard keeps from you) goes in `question`.',
+// What a worker may decide in place of asking at each level of autonomy (docs/watcher/config.md), the one place a brief takes it from.
+const ownerSteps = (risks: string) => `A question of ${risks} task, and one on security, data, money, publishing, access or a gate, still goes in \`question\`.`;
+const READING = 'a question about reading the issue\'s text (a done check\'s path or wording, the scope a done check settles) that has a reversible recommendation is not asked: build that reading and write it as `default` in the result file.';
+const ASK_RULES: Record<Autonomy, string> = {
+  none: 'a question goes in `question`.',
+  low: `${READING} ${ownerSteps('a medium-, high- or critical-risk')}`,
+  medium: `${READING} ${ownerSteps('a high- or critical-risk')}`,
+  high: `${READING} A reversible product choice with a recommendation is taken the same way, as \`default\`. ${ownerSteps('a critical-risk')}`,
+  full: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals while autonomy.actions.removals asks, files the guard keeps from you) goes in `question`.',
 };
 
 // The config facts of a watcher's worker brief for a worker on agent (starts/brief.mts brief, runs/briefs.mts briefOf): the model line, the gates line, each
-// reviewer with its run line where it has one, trustedAuthors and the needsHuman level with what it lets the worker decide, so the
+// reviewer with its run line where it has one, trustedAuthors and the level of autonomy with what it lets the worker decide, so the
 // worker reads no config for them. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
 // pick needing an agent the reading lacks is left open.
 export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
@@ -142,7 +144,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
     `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
     `- reviewBots: ${result.reviewBots.logins.join(', ') || 'none'}; follow-ups fix their findings`,
-    `- needsHuman: ${result.needsHuman ?? 'always'}: ${ASK_RULES[levelFor(result.answers, 'questions')]}`,
-    `- actions.removals: ${result.passes.removals ? 'on: the guard lets you remove an issue or a Done when item without the consent label; first comment on the issue what you remove and why.' : 'off: a removal of an issue or a Done when item is the owner\'s.'}`,
+    `- autonomy: ${result.autonomy.level}: ${ASK_RULES[levelOf(result.answers.questions)]}`,
+    `- autonomy.actions.removals: ${result.passes.removals ? 'on: the guard lets you remove an issue or a Done when item without the consent label; first comment on the issue what you remove and why.' : 'off: a removal of an issue or a Done when item is the owner\'s.'}`,
   ].join('\n');
 }
