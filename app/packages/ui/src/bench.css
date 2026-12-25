@@ -177,10 +177,13 @@
   color: var(--cl-success);
 }
 
+/* 24px to tap, in the height of a line. */
 .bench-group {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 24px;
+  margin-block: calc((1lh - 24px) / 2);
   padding: 0;
   border: 0;
   background: none;
