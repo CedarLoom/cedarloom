@@ -1968,6 +1968,94 @@ msgid "ui.settings.default"
 msgstr "Standard: {value, select, true {an} false {aus} other {{value}}}."
 
 #. js-lingui-explicit-id
+msgid "ui.autonomy.level.label"
+msgstr "Was CedarLoom ohne Sie entscheidet"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level"
+msgstr "{level, select, none {Keine} low {Niedrig} medium {Mittel} high {Hoch} full {Voll} other {{level}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.about"
+msgstr "{level, select, none {Fragt Sie bei allem.} low {Entscheidet bei niedrigem Risiko, fragt ab mittlerem.} medium {Entscheidet bis zu mittlerem Risiko, fragt bei hohem und kritischem.} high {Entscheidet bis zu hohem Risiko, fragt nur bei kritischem.} full {Entscheidet alles und meldet es Ihnen danach. Einige Schritte bleiben immer Ihre.} other {Ihre eigene Stufe. Die Tabelle unten zeigt, was sie entscheidet und was sie fragt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.hint"
+msgstr "Wählen Sie eine Stufe, um ihre Antworten unten zu sehen, bevor Sie sie speichern."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.said"
+msgstr "{said, select, asked {{undo, select, true {Zurück zu {level}?} other {Die Tabelle zeigt {level}, noch nicht gespeichert.}} Es ändert, was ohne Sie läuft und gemergt wird.} other {{undo, select, true {Die Stufe ist wieder {level}.} other {Gespeichert. Die Stufe ist {level}.}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.blocked"
+msgstr "Nicht mit Ihren eigenen Antworten: {action} wäre bei {lower} strenger als bei {higher}{at, select, entry { in {of}. Ändern Sie zuerst diese Zeile oder die Antworten von {of}.} other {. Ändern Sie zuerst diese Zeile.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.yours"
+msgstr "Was immer Ihre Sache bleibt"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.stale"
+msgstr "Das wurde inzwischen anderswo geändert, daher wurde nichts gespeichert. Wählen Sie neu."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.moved"
+msgstr "Kein Rückgängig: Das wurde seitdem anderswo geändert."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.actions"
+msgstr "Was jede Aktion tut"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.answers.about"
+msgstr "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt. Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.answer"
+msgstr "{answer, select, ask {Fragen} notify {Melden} other {Tun}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.first"
+msgstr "{answer} (zuerst {risk} ändern{at, select, entry { in {of}} other {}})"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.action"
+msgstr "Aktion"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.group"
+msgstr "{group, select, merges {Merges} work {Arbeit an Issues} other {Issues, Releases und Einstellungen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell"
+msgstr "{action}, {risk}{own, select, true {, Ihre eigene Antwort} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell.hint"
+msgstr "{preview, select, true {Speichern oder verwerfen Sie zuerst die Stufe oben.} other {Eine Wahl fragt zuerst und speichert dann nur dieses Feld.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell.said"
+msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{to, select, cell {{action} bei {risk}: {answer}.} cellLevel {{action} bei {risk} folgt der Stufe.} row {{action} hat eigene Antworten.} other {{action} folgt der Stufe.}}{said, select, asked { Es ändert, was ohne Sie läuft und gemergt wird.} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.back"
+msgstr "{action, select, none {Wie Stufe} other {Wie Stufe: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.read-at"
+msgstr "Zählt immer als {risk}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.scope"
+msgstr "{only, select, all {} other {Nur {allow}. }}{never, select, none {} other {Fragt immer bei {block}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.narrowed"
+msgstr "In jedem Projekt strenger, weil eines davon oder eine Organisation es so einstellt."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.ask.label"
 msgstr "Die Änderung bestätigen"
 

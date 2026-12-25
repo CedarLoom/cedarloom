@@ -2,6 +2,7 @@ import { Stack } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Agents } from './agents.tsx';
 import type { Api } from './api.ts';
+import { AutonomyBlock } from './autonomy.tsx';
 import { configKey } from './config-clone.ts';
 import { Config } from './config.tsx';
 import { Display } from './display.tsx';
@@ -46,7 +47,15 @@ const AllSettings = ({ client, overrides, field }: ConfigTabProps & { field: str
   const read = dataOf(settings.answered);
   return (
     <WithOverrides overrides={overrides} asked={[settings]}>
-      {read !== null && <SettingsForm key={field} client={client} read={read} field={field} />}
+      {read !== null && (
+        <SettingsForm
+          key={field}
+          client={client}
+          read={read}
+          field={field}
+          blocks={{ autonomy: <AutonomyBlock client={client} read={read} /> }}
+        />
+      )}
     </WithOverrides>
   );
 };

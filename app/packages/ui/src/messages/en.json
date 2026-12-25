@@ -305,6 +305,141 @@
     "ui.attention.restore": ["Restore"],
     "ui.attention.restore-picked": ["Restore selected (", ["count"], ")"],
     "ui.attention.show-resolved": ["Show resolved (", ["count"], ")"],
+    "ui.autonomy.action": ["Action"],
+    "ui.autonomy.actions": ["What each action does"],
+    "ui.autonomy.answer": [["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }]],
+    "ui.autonomy.answers.about": [
+      "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ● marks your own answer, which holds at every level. A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
+    ],
+    "ui.autonomy.back": [["action", "select", { "none": ["Use level"], "other": ["Use level: ", ["action"]] }]],
+    "ui.autonomy.cell": [["action"], ", ", ["risk"], ["own", "select", { "true": [", your own answer"], "other": [] }]],
+    "ui.autonomy.cell.hint": [
+      [
+        "preview",
+        "select",
+        {
+          "true": ["Save or cancel the level above to change a cell."],
+          "other": ["A pick asks first, then saves that one cell."]
+        }
+      ]
+    ],
+    "ui.autonomy.cell.said": [
+      [
+        "said",
+        "select",
+        {
+          "asked": [["undo", "select", { "true": ["Take back: "], "other": [] }]],
+          "other": [["undo", "select", { "true": ["Taken back. "], "other": ["Saved. "] }]]
+        }
+      ],
+      [
+        "to",
+        "select",
+        {
+          "cell": [["action"], " at ", ["risk"], ": ", ["answer"], "."],
+          "cellLevel": [["action"], " at ", ["risk"], " follows the level."],
+          "row": [["action"], " has its own answers."],
+          "other": [["action"], " follows the level."]
+        }
+      ],
+      ["said", "select", { "asked": [" It changes what runs and merges without you."], "other": [] }]
+    ],
+    "ui.autonomy.first": [
+      ["answer"],
+      " (change ",
+      ["risk"],
+      " first",
+      ["at", "select", { "entry": [" in ", ["of"]], "other": [] }],
+      ")"
+    ],
+    "ui.autonomy.group": [
+      [
+        "group",
+        "select",
+        { "merges": ["Merges"], "work": ["Work on issues"], "other": ["Issues, releases and settings"] }
+      ]
+    ],
+    "ui.autonomy.level": [
+      [
+        "level",
+        "select",
+        {
+          "none": ["None"],
+          "low": ["Low"],
+          "medium": ["Medium"],
+          "high": ["High"],
+          "full": ["Full"],
+          "other": [["level"]]
+        }
+      ]
+    ],
+    "ui.autonomy.level.about": [
+      [
+        "level",
+        "select",
+        {
+          "none": ["Asks you about everything."],
+          "low": ["Decides low risk, asks from medium up."],
+          "medium": ["Decides up to medium, asks about high and critical."],
+          "high": ["Decides up to high, asks about critical only."],
+          "full": ["Decides everything and tells you after. A few steps always stay yours."],
+          "other": ["Your own level. The table below shows what it decides and what it asks."]
+        }
+      ]
+    ],
+    "ui.autonomy.level.blocked": [
+      "Not with your own answers: ",
+      ["action"],
+      " would be stricter at ",
+      ["lower"],
+      " than at ",
+      ["higher"],
+      [
+        "at",
+        "select",
+        {
+          "entry": [" in ", ["of"], ". Change that row or the answers of ", ["of"], " first."],
+          "other": [". Change that row first."]
+        }
+      ]
+    ],
+    "ui.autonomy.level.hint": ["Pick a level to see its answers below before you save it."],
+    "ui.autonomy.level.label": ["What CedarLoom decides without you"],
+    "ui.autonomy.level.said": [
+      [
+        "said",
+        "select",
+        {
+          "asked": [
+            [
+              "undo",
+              "select",
+              {
+                "true": ["Go back to ", ["level"], "?"],
+                "other": ["The table shows ", ["level"], ", which is not saved yet."]
+              }
+            ],
+            " It changes what runs and merges without you."
+          ],
+          "other": [
+            [
+              "undo",
+              "select",
+              { "true": ["The level is ", ["level"], " again."], "other": ["Saved. The level is ", ["level"], "."] }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
+    "ui.autonomy.narrowed": ["Stricter in every project, as one of them or an organization sets it so."],
+    "ui.autonomy.read-at": ["Always counts as ", ["risk"]],
+    "ui.autonomy.scope": [
+      ["only", "select", { "all": [], "other": ["Only ", ["allow"], ". "] }],
+      ["never", "select", { "none": [], "other": ["Always asks about ", ["block"], "."] }]
+    ],
+    "ui.autonomy.stale": ["This changed elsewhere meanwhile, so nothing was saved. Pick again."],
+    "ui.autonomy.yours": ["What always stays yours"],
     "ui.bench.absent": ["Not in the chart, as a value is missing: ", ["setups"]],
     "ui.bench.action": [["kind", "select", { "stop": ["Stop"], "again": ["Run again"], "other": ["Score again"] }]],
     "ui.bench.action.ask": [

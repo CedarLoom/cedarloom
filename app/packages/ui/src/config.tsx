@@ -1,5 +1,5 @@
 import './config.css';
-import type { JsonValue } from '@cedarloom/core';
+import { type JsonValue, sameSaved } from '@cedarloom/core';
 import { Box, Button, Code, Group, NativeSelect, Paper, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
@@ -26,7 +26,6 @@ import { Refused, useRequest } from './request.ts';
 import { RowAction } from './row-action.tsx';
 import { configRowFix } from './row-actions.ts';
 import { draftOf, draftValue } from './setting-draft.ts';
-import { sameSaved } from './setting-map.ts';
 import { ChangedUnder } from './settings-form.tsx';
 
 interface PendingWrite {

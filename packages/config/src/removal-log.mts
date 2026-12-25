@@ -1,5 +1,5 @@
 // The watcher log lines of what a session changes on the tracker without the owner: a removal, or a body edit the guard cannot read, that
-// actions.removals passes, and each edit of an issue's text on a tracker that keeps the old one (docs/plugins/github.md#removals-need-your-consent).
+// autonomy.actions.removals passes, and each edit of an issue's text on a tracker that keeps the old one (docs/plugins/github.md#removals-need-your-consent).
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { doneLines } from '@cedarloom/shared/issue-text';
@@ -14,9 +14,9 @@ function append(level: 'warn' | 'info', line: string, env: NodeJS.ProcessEnv) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   appendFileSync(join(dir, 'watcher.log'), `${stamp(level, escaped(line))}\n`, { mode: 0o600 });
 }
-// Appends "<repo>#<issue>: removal or body edit passed by actions.removals: <command>" to watcher.log.
+// Appends "<repo>#<issue>: removal or body edit passed by autonomy.actions.removals: <command>" to watcher.log.
 export function logRemoval(repo: string, issue: string, command: string, env: NodeJS.ProcessEnv = process.env) {
-  append('warn', `${repo}#${issue}: removal or body edit passed by actions.removals: ${redact(command).slice(0, 500)}`, env);
+  append('warn', `${repo}#${issue}: removal or body edit passed by autonomy.actions.removals: ${redact(command).slice(0, 500)}`, env);
 }
 // Appends "<repo>#<issue>: a session edits its text: <change>", a warning where Done when items go.
 export function logBodyEdit(repo: string, issue: string, change: string, env: NodeJS.ProcessEnv = process.env) {
@@ -24,7 +24,7 @@ export function logBodyEdit(repo: string, issue: string, change: string, env: No
 }
 
 // The issue providers whose tracker keeps an edited text's old versions on every plan, readable by whoever reads the issue. GitLab
-// does on its paid plans alone, and Azure DevOps and Jira are not in: their edits need actions.removals.
+// does on its paid plans alone, and Azure DevOps and Jira are not in: their edits need autonomy.actions.removals.
 export const KEEPS_TEXT = new Set(['github', 'gitea', 'forgejo', 'linear']);
 const GONE = 'Done when items gone: ';
 // How a text changes from was to now, as the log names it.
