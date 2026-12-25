@@ -16,7 +16,7 @@ test('guard: a hooked call that names neither a command nor a file is refused', 
 });
 
 test('guard: a program behind noglob, nocorrect or the g-prefixed form of a wrapper is judged as behind the wrapper itself', async () => {
-  for (const wrapper of ['noglob', 'nocorrect','gtimeout 5', 'gtimeout -s KILL 5', 'gnice -n 5', 'genv -u X', 'gnohup', 'gstdbuf -o L', 'gtime -o t.txt', 'noglob gtimeout 5']) {
+  for (const wrapper of ['noglob', 'nocorrect', 'gtimeout 5', 'gtimeout -s KILL 5', 'gnice -n 5', 'genv -u X', 'gnohup', 'gstdbuf -o L', 'gtime -o t.txt', 'noglob gtimeout 5']) {
     assert.match(await ask('Bash', { command: `${wrapper} gh pr merge 5` }) ?? '', /refused a merge/, wrapper);
     assert.equal(await ask('Bash', { command: `${wrapper} gh pr view 5` }), null, wrapper);
   }

@@ -13,7 +13,7 @@ import { WithFindings } from './findings.tsx';
 import { checkList } from './health-measures.ts';
 import { endedWithin, type Trends, trendsOf } from './home-trends.ts';
 import { Empty, Listing } from './listing.tsx';
-import { AttentionSummary, useAttention } from './attention.tsx';
+import { AttentionFailures, useAttentionAnswers } from './attention.tsx';
 import { dataOf, Shown, useAnswer } from './load.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { InProgress, pullCells, PullRequests } from './open-work.tsx';
@@ -265,27 +265,25 @@ const overviewRefs = (overview: Watched): string[] => [
 ];
 
 /**
- * What needs the owner, from each read as it answers, as chips that open the Inbox; then tiles that count, each once its
- * read answers, and lead to the overview's sections, which show once the overview answers: the watcher's health with the
- * setup checks, its work in progress, the owner's open and merged pull requests, the tasks that ended per day by
- * outcome, held and next starts.
+ * Why a read of its own failed, then tiles that count, each once its read answers, and lead to the overview's sections,
+ * which show once the overview answers: the watcher's health with the setup checks, its work in progress, the owner's
+ * open and merged pull requests, the tasks that ended per day by outcome, held and next starts.
  */
 export const Home = ({ client }: { client: Api }): ReactNode => {
-  const attention = useAttention(client, true);
-  const { answers } = attention;
-  const { overview } = answers;
+  // Also asks for the owner steps, which Home does not show, so the bell counts them.
+  const answers = useAttentionAnswers(client, true);
+  const { overview, setup, runs } = answers;
+  const journalRead = useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS);
   const now = useNow();
   const tasks = dataOf(answers.tasks.answered);
-  const journal = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered);
+  const journal = dataOf(journalRead.answered);
   // The filter offers and counts the repositories of the tasks the tiles and the chart count.
   const ended = tasks === null ? null : endedWithin(tasks.tasks, now);
   const watched = dataOf(overview.answered);
   const refs = watched === null ? null : [...overviewRefs(watched), ...(ended ?? []).map(({ repo }) => repo)];
   return (
     <Stack>
-      <Paper withBorder radius="lg" p="md">
-        <AttentionSummary client={client} attention={attention} excludeOverview />
-      </Paper>
+      <AttentionFailures asked={[setup, answers.tasks, runs, journalRead]} />
       <Scoped refs={refs}>
         {(keep) => {
           const trends =
@@ -306,8 +304,8 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
                     keep={keep}
                     trends={trends}
                     allTasks={tasks?.tasks.filter(({ repo }) => keep(repo)) ?? null}
-                    checks={dataOf(answers.setup.answered)}
-                    started={dataOf(answers.runs.answered)?.started ?? null}
+                    checks={dataOf(setup.answered)}
+                    started={dataOf(runs.answered)?.started ?? null}
                     journal={journal}
                   />
                 )}

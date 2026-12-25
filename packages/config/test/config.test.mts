@@ -748,19 +748,20 @@ void test('config: a malformed scheduleHours, limit or label is refused', () => 
       [{ user: { watch: { owners: { acme: { maxOpenPullRequests: n } } } } }, /watch\.owners\["acme"\]\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
       [{ project: { limits: { maxOpenPullRequests: n } } }, /cedarloom\.json: limits\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
     ]),
-    ...[0, 129, 2.5, '3'].map((n) => [{ user: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be a whole number from 1 to 128/]),
+    ...[0, 129, 2.5, '3'].map((n) => [{ user: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be "auto" or a whole number from 1 to 128/]),
+    [{ project: { limits: { maxWorkers: 'auto' } } }, /cedarloom\.json: limits\.maxWorkers: must be a whole number from 1 to 128/],
     [{ user: { limits: { maxWorkers: 1 } } }, /limits: unknown key/],
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ user: { labels: { ready: label } } }, /labels\.ready: must be a label name of 1 to 50 characters/]),
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: a repository\'s limits come from its watch entry, else its priority, and a project value counts only below them', () => {
+void test('config: a repository\'s limits come from its watch entry, else the host\'s, never its priority, and a project value counts only below them', () => {
   const limits = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).limits;
   const entry = (e: object) => ({ watch: { repos: { 'owner/repo': e } } });
-  assert.deepEqual(limits(undefined, undefined), { maxWorkers: 2, maxOpenPullRequests: 2 });
-  assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 4 });
+  assert.deepEqual(limits(undefined, undefined), { maxWorkers: 'auto', maxOpenPullRequests: 20 });
+  assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 20 });
   assert.deepEqual(limits(entry({ maxWorkers: 6, maxOpenPullRequests: 3 }), { limits: { maxWorkers: 6 } }), { maxWorkers: 6, maxOpenPullRequests: 3 });
-  assert.deepEqual(limits(entry({ priority: 'low' }), { limits: { maxWorkers: 2, maxOpenPullRequests: 6 } }), { maxWorkers: 1, maxOpenPullRequests: 1 });
+  assert.deepEqual(limits({ maxOpenPullRequests: 5, ...entry({ priority: 'low', maxWorkers: 'auto' }) }, { limits: { maxOpenPullRequests: 6 } }), { maxWorkers: 'auto', maxOpenPullRequests: 5 });
   assert.equal(resolveConfig(setup({ project: { limits: { maxWorkers: 1 } } })).limits, null);
 });
 
@@ -1192,26 +1193,30 @@ void test('config: project notify command refused; the user config takes it with
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: --json names each instruction layer the working rules hook adds, with its file, and the error that keeps one out', () => {
-  const rules = fileURLToPath(new URL('../../../plugins/cedarloom/instructions/global.md', import.meta.url));
-  // The layers of a user config whose rules.extra names a file of its rules folder, there with text where one is given.
-  const layers = (text?: string) => {
-    const at = setup({ user: {} });
-    const extra = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'rules', 'org.md');
-    if (text !== undefined) {
-      mkdirSync(join(extra, '..'));
-      writeFileSync(extra, text);
-    }
-    writeFileSync(join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ rules: { extra } }));
-    const json = spawnSync(process.execPath, [script, at.project, '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+void test('config: --json names each instruction layer the working rules hook adds, with its file, size and the room after it, and the error that keeps one out', () => {
+  const at = setup({ user: {} }), config = join(at.env.XDG_CONFIG_HOME, 'cedarloom');
+  const org = join(config, 'rules', 'org.md'), local = join(config, 'rules', 'local.md'), missing = join(config, 'rules', 'missing.md');
+  mkdirSync(join(config, 'rules'));
+  writeFileSync(org, 'Org rule.\n');
+  const print = (extra: string) => {
+    writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ rules: { extra }, repos: { 'owner/repo': { rules: { extra: local } } } }));
+    const json = spawnSync(process.execPath, [script, '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
     assert.equal(json.status, 0, json.stderr);
-    return { extra, instructions: JSON.parse(json.stdout).instructions };
+    return JSON.parse(json.stdout);
   };
-  const org = layers('Org rule.\n');
-  assert.deepEqual(org.instructions, [{ name: 'working rules', file: rules }, { name: 'organization', file: org.extra }]);
-  const missing = layers();
-  assert.deepEqual({ ...missing.instructions[1], error: undefined }, { name: 'organization', file: missing.extra, error: undefined });
-  assert.ok(missing.instructions[1].error.includes('ENOENT'), missing.instructions[1].error);
+  writeFileSync(local, 'Größe.\n');
+  const { instructions: [rules, first, second], instructionLimit } = print(org);
+  assert.equal(instructionLimit, 9500);
+  assert.deepEqual([rules.name, rules.file, rules.bytes + rules.room], ['working rules', fileURLToPath(new URL('../../../plugins/cedarloom/instructions/global.md', import.meta.url)), 9499]);
+  // Each file also takes its heading, and the local one a line break before it.
+  assert.deepEqual(first, { name: 'organization', file: org, bytes: 10, room: rules.room - 32 });
+  assert.deepEqual(second, { name: 'local', file: local, bytes: 9, room: first.room - 25 });
+  writeFileSync(local, 'x'.repeat(9500));
+  const [, broken, long] = print(missing).instructions;
+  assert.deepEqual({ ...broken, error: undefined }, { name: 'organization', file: missing, error: undefined });
+  assert.ok(broken.error.includes('ENOENT'), broken.error);
+  assert.deepEqual({ ...long, error: undefined }, { name: 'local', file: local, bytes: 9500, room: 0, error: undefined });
+  assert.match(long.error, /has 9500 bytes, more than the/);
 });
 
 void test('config: sandboxNetwork names the network of a container sandbox alone, user-only', () => {

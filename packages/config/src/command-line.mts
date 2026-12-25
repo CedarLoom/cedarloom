@@ -24,7 +24,7 @@ import { type Action, ACTIONS, type Match, MATCH_FIELDS, type Scoped } from './s
 import { FEATURES, type Features, LABEL_ROLES } from './settings-guard.mts';
 import { agentModelsOf, type Lists } from './settings-models.mts';
 import { type Candidate, described, type Grades, LIST_ROLES, type Reviewer, type Role } from './settings-roles.mts';
-import { instructionLayers } from './settings-rules.mts';
+import { CONTEXT_CAP, instructionLayers } from './settings-rules.mts';
 import { SECRETS, type TokenSource } from './settings-session.mts';
 import { codeOf, isObject, type Layer, Refused, shown } from './values.mts';
 
@@ -97,8 +97,8 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
   const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { client: source.app.client, key: shownSecret(source.app.key) } } : shownSecret(source));
   const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSecret(result.workers[key])])) };
   const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
-  // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  return { ...result, workers, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, repo: repo ?? null };
+  // instructionLimit: the bytes the instructions share in the session context. repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
+  return { ...result, workers, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, instructionLimit: CONTEXT_CAP, repo: repo ?? null };
 }
 
 // --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as
@@ -180,7 +180,7 @@ function main() {
     return;
   }
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
-  console.log(`instructions: ${instructions.length ? instructions.map((l) => `${l.name} ${shown(l.file)}${l.error ? ` (not added: ${l.error})` : ''}`).join('; ') : 'none, the rules feature is off'}`);
+  console.log(`instructions: ${instructions.length ? `${instructions.map((l) => `${l.name} ${shown(l.file)}${l.error ? ` (not added: ${l.error})` : l.bytes === undefined ? '' : ` (${l.bytes} bytes, ${l.room} left)`}`).join('; ')}; limit ${CONTEXT_CAP} bytes` : 'none, the rules feature is off'}`);
   if (result.ignored.length) console.log(ignoredLine(result));
   // Each candidate list in its order of preference.
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');

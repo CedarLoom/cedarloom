@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -46,6 +46,18 @@ const dashboardsMarked = async (page: Page, answers: Answers, path: string): Pro
   return store;
 };
 
+// An overdue poll and a failed check: each card is marked a problem; the failed check, the second, keeps its raw output behind Details.
+const expectProblemCards = async (attention: Locator): Promise<void> => {
+  await expect(attention).toHaveText([
+    // Each card's marks keep their slots, the hidden ones as well.
+    "Watcher poll overdueThe watcher's last poll ended 12 minutes ago, and it gave no sign of life for more than the 10 minutes of app.stalePollMinutes.Poll nowMark seenNewDismissRestore",
+    'Setup check failedThe check disk did not pass.DetailsMark seenNewDismissRestore',
+  ]);
+  await expect(attention.first().getByRole('img', { name: 'Problem' })).toBeVisible();
+  await attention.nth(1).getByRole('button', { name: 'Details' }).click();
+  await expect(attention.nth(1).locator('pre')).toHaveText('free disk 12 GiB, at or below the floor of 20 GiB');
+};
+
 test('the inbox keeps the proposals link hidden while none wait, and shows it when they cannot be read', async ({
   page,
 }) => {
@@ -90,6 +102,7 @@ test('the inbox lists each group by owner and repository with counts as filters,
     'Dismissed 0',
   ]);
   await expect(groups.first()).toHaveAttribute('aria-current', 'page');
+  await expectProblemCards(panel.locator('.problem-card'));
   const repos = panel.getByRole('navigation', { name: 'Repositories' });
   await expect(repos.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute('href', 'https://github.com/acme');
   await expect(repos.getByRole('link', { name: 'app 6' })).toHaveAttribute('href', 'https://github.com/acme/app');
@@ -213,28 +226,29 @@ for (const width of [1000, 1100, 1200, 1280, 1400]) {
   });
 }
 
-test('attention: Mark seen keeps a card in its slot and takes it off Home and the bell, the Inbox dismisses it, and Dismissed restores it', async ({
+test('attention: Mark seen keeps a card in its slot and takes it off the bell, Dismiss takes it off the list, and Dismissed restores it', async ({
   page,
 }) => {
-  const store = await dashboardsMarked(page, { 'GET /api/overview': () => [200, endedOverview] }, '/');
+  const store = await dashboardsMarked(page, { 'GET /api/overview': () => [200, endedOverview] }, '/inbox');
   const panel = page.getByRole('main');
-  await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText('2 problems, 2 items wait for you.');
   const bell = page.locator('.top-bell');
-  await expect(bell).toHaveAccessibleName(/^4 items/);
+  await expect(bell).toHaveAccessibleName('4 items wait for you, 2 of them problems');
+  await expect(bell.locator('.top-bell-problem')).toBeVisible();
   const card = panel.getByRole('listitem').filter({ hasText: 'Setup check failed' });
-  const chips = panel.getByRole('link', { name: 'Ready to merge 1' });
-  const [cardBefore, chipsBefore] = [await boxOf(card), await boxOf(chips)];
+  const below = panel.getByRole('heading', { name: 'Ready to merge 1' });
+  const before = [await boxOf(card), await boxOf(below), await boxOf(bell)];
   await card.getByRole('button', { name: 'Mark seen' }).click();
   await expect(card.getByRole('button', { name: 'Restore' })).toBeVisible();
   await expect(card).toContainText('Seen');
   expect(store.sent).toEqual([{ action: 'seen', ids: ['check-failed:disk'] }]);
   // Marked, the card keeps its slot and nothing below it moves.
-  expect([await boxOf(card), await boxOf(chips)]).toEqual([cardBefore, chipsBefore]);
-  await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText('1 problem, 2 items wait for you.');
-  await expect(bell).toHaveAccessibleName(/^3 items/);
-  await page.reload();
-  await expect(panel.getByRole('listitem').filter({ hasText: 'Watcher poll overdue' })).toBeVisible();
-  await expect(card).toHaveCount(0);
+  await expect(bell).toHaveAccessibleName('3 items wait for you, 1 of them a problem');
+  const overdue = panel.getByRole('listitem').filter({ hasText: 'Watcher poll overdue' });
+  await overdue.getByRole('button', { name: 'Mark seen' }).click();
+  // Without a problem the bell drops its mark and keeps its place.
+  await expect(bell).toHaveAccessibleName('2 items wait for you');
+  await expect(bell.locator('.top-bell-problem')).toBeHidden();
+  expect([await boxOf(card), await boxOf(below), await boxOf(bell)]).toEqual(before);
   // The Inbox still lists the seen problem, which Dismiss takes off its list once it opens again.
   await page.goto(new URL('/inbox?group=problems', target.url).href);
   await expect(card).toContainText('Seen');
@@ -246,7 +260,7 @@ test('attention: Mark seen keeps a card in its slot and takes it off Home and th
   await expect(card).toContainText('Dismissed');
   await card.getByRole('button', { name: 'Restore' }).click();
   await expect(card.getByRole('button', { name: 'Mark seen' })).toBeVisible();
-  expect(store.sent.slice(1)).toEqual([
+  expect(store.sent.slice(2)).toEqual([
     { action: 'resolve', ids: ['check-failed:disk'] },
     { action: 'restore', ids: ['check-failed:disk'] },
   ]);
