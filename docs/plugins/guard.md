@@ -17,7 +17,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `comment-unmarked` | general | A comment, a note or a review text on a watched repository without the agent line | none | `gh issue comment 5 -R o/r --body "Done."` |
 | `guard-error` | general | A call whose check failed or that names neither a command nor a file, or any call while the guard cannot run | none, locked | none |
 | `guard-files` | general | A write of the user config, of the hooks' compiled code or of the lock's files, also through a link or a folder above it | none, locked | `rm ~/.config/cedarloom/cedarloom.json` |
-| `guard-switch` | general | A change of a host's hook or plugin switch, a new `PermissionRequest` hook, a write of the installed plugin, and an agent started with other settings | none, locked | `claude plugin disable cedarloom` |
+| `guard-switch` | general | A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings | none, locked | `claude plugin disable cedarloom` |
 | `guard-path` | general | A new or changed `PATH` in the `env` of Claude Code's settings, the user's or a project's | none, locked | `write { "env": { "PATH": "/tmp/bin" } } to .claude/settings.json` |
 | `guard-shell` | general | A write, a move or a removal of `.zshenv` or its compiled `.zshenv.zwc` in the home folder, the folder `ZDOTDIR` names or one the shell fills in | none, locked | `echo "export A=1" >> ~/.zshenv` |
 | `owner-files` | general | A write of the watcher's overrides.json, caps.json, unsandboxed.json or host.json, the user's flow templates, a rules file or the extension store | none | `rm ~/.local/state/cedarloom/watcher/overrides.json` |
@@ -112,7 +112,7 @@ Claude Code asks you in its permission prompt, and the whole call runs once you 
 
 Where a refusal comes from such a rule, its text says why nobody was asked. `cedarloom issue edit` and `issue split`, which check labels and texts themselves, ask nobody and refuse.
 
-What Claude Code lets answer its prompt for you answers this question too: a `PermissionRequest` hook, a mod that approves calls, or a program that runs Claude Code and answers its prompts. A session may not add such a hook to Claude Code's settings (`guard-switch`).
+What Claude Code lets answer its prompt for you answers this question too: a `PermissionRequest` hook, a mod that approves calls, or a program that runs Claude Code and answers its prompts.
 
 ### Switch a rule off
 

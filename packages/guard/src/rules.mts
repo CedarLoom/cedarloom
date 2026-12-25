@@ -124,7 +124,7 @@ async function writeAnswer(path: string, loaded: GuardLoaded, locked: boolean): 
   const found = await answer({ tool: 'Write', input: { file_path: path } }, loaded, locked);
   if (found.rule !== 'guard-switch') return found;
   const same = await answer({ tool: 'Edit', input: { file_path: path, old_string: '', new_string: '' } }, loaded, locked);
-  return same.rule ? found : { ...found, outcome: 'depends', otherwise: 'passes', asks: ["whether the new text turns the hooks or the plugin off, adds a PermissionRequest hook, or sets a PATH in Claude Code's settings"] };
+  return same.rule ? found : { ...found, outcome: 'depends', otherwise: 'passes', asks: ["whether the new text turns the hooks or the plugin off, or sets a PATH in Claude Code's settings"] };
 }
 
 const say = (text: string): void => { process.stdout.write(`${text}\n`); };
