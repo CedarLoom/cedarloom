@@ -155,7 +155,7 @@ function specs(manifest: Manifest): Map<string, string[]> {
 // A spec's source: the registry for a version, range or tag; else the spec itself (an npm: alias, git, github:, a URL, file:, link:,
 // workspace:, an owner/repo shorthand, a tarball or folder by its path), or unread.
 const source = (spec: string): string => (spec !== '' && !/[:/\\]/.test(spec) && !/^\.|\.(tgz|tar|tar\.gz)$/i.test(spec) ? 'registry' : spec);
-// A package name as npm's registry holds one, which actions.dependencies' lists match.
+// A package name as npm's registry holds one, which autonomy.actions.dependencies' lists match.
 const PACKAGE = /^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/;
 // The package.json files among files (a comparison's files) that add a dependency at the head, each with the names it adds and plain,
 // those of them that name a registry package by its name and fetch it from the registry at every spec: a name in a

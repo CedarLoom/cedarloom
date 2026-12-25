@@ -34,7 +34,7 @@ test('guard push: a push the guard cannot tell is not called a release, and the 
   for (const command of unsure) assert.match(await decide(session, command) ?? '', UNSURE, command);
   // A tag it can name is one all the same.
   assert.match(await decide(session, 'cd "$NOWHERE" && git push origin refs/tags/v1.0.0') ?? '', RELEASE);
-  // actions.release passes it as a release, but not while a list says which tags.
+  // autonomy.actions.release passes it as a release, but not while a list says which tags.
   const passing = (release: unknown) => {
     const home = mkdtempSync(join(tmpdir(), 'guard-push-config-'));
     mkdirSync(join(home, 'cedarloom'));

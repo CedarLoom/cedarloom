@@ -78,9 +78,9 @@ const labelIn = (values: string[], which: (names: OwnerLabels, label: string) =>
   const n = name.trim();
   return filledLabel(n) || (owners === null ? n.replaceAll(FILLED, '').trim() !== '' : which(owners, n));
 }));
-// Whether label values name a label a session may not set at any needsHuman level.
+// Whether label values name a label a session may not set at any level of autonomy.
 export const ownerLabel = (values: string[]) => labelIn(values.map((v) => v.replaceAll(FILLED, '')), ownerOnlyLabel);
-// Whether label values name the ready label, which a session adds only where actions.ready passes it.
+// Whether label values name the ready label, which a session adds only where autonomy.actions.ready passes it.
 export const readyLabel = (values: string[]) => labelIn(values, ({ ready }, label) => ready.includes(label));
 // The risk labels a session may add that words name, each as a value of its own or in a list or a field.
 export const risksNamed = (words: string[]) => {
@@ -145,7 +145,7 @@ const QUICK_UNLABEL = new Set(['unlabel', 'remove_label']);
 const QUICK_NAMES = /"([^"]*)"|([^\s,()~"]+)/g;
 
 // The rule of the quick actions in a text, or null: a merge or approval (also /submit_review approve); a pipeline run or a tag;
-// unless allow (actions.removals), a duplicate, move, promotion or status; a label set that names an owner's label (ownerLabel), a label by
+// unless allow (autonomy.actions.removals), a duplicate, move, promotion or status; a label set that names an owner's label (ownerLabel), a label by
 // number, labels the guard cannot read, or labels copied from another issue (/copy_metadata); a risk label or every label taken off
 // (/unlabel), and labels replaced (/relabel, /board_move, which drops the other lists' labels). quoted: the text is GraphQL or JSON
 // source, where a name sits between escaped quotes, so any label set or removal is refused.

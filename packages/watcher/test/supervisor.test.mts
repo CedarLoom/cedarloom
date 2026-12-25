@@ -347,8 +347,8 @@ test('watcher status: exits 1 with a warning and still prints JSON when watcher.
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), '{');
   const badConfig = spawnSync(process.execPath, [WATCHER, 'status'], { env: { ...process.env, XDG_STATE_HOME: join(root, 'empty-state'), XDG_CONFIG_HOME: config }, encoding: 'utf8' });
   assert.equal(badConfig.status, 1, badConfig.stderr);
-  assert.match(badConfig.stderr, /^warning: config not read, no needsHuman:/m);
-  assert.equal(JSON.parse(badConfig.stdout).needsHuman, undefined);
+  assert.match(badConfig.stderr, /^warning: config not read, no autonomy:/m);
+  assert.equal(JSON.parse(badConfig.stdout).autonomy, undefined);
 });
 
 test('runsOf: classifies planned stops (stop, update, restart, handover, shutdown) vs unplanned ends (crash, error exit, unknown signal, missing end)', () => {
