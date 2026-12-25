@@ -85,6 +85,8 @@ const AnswerPick = ({
           label: first === null ? answerText(answer) : firstText(answer, first),
         }))}
         onChange={(event) => {
+          // Not every browser focuses a control that is clicked, and the focus comes back to where the question began.
+          event.currentTarget.focus();
           const picked = answers.find(({ answer }) => answer === event.currentTarget.value);
           if (picked?.first === null) pick({ action, risk, answer: picked.answer });
         }}
@@ -133,7 +135,10 @@ const Row = ({ row, atLevels, reset, ...rest }: RowProps): ReactNode => (
         variant="default"
         disabled={rest.disabled}
         aria-label={text('ui.autonomy.back', { action: row.title })}
-        onClick={() => reset(row.action)}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          reset(row.action);
+        }}
       >
         {text('ui.autonomy.back', { action: 'none' })}
       </Button>

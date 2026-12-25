@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   fits,
@@ -9,7 +9,6 @@ import {
   compared,
   accessibleIn,
   accessibleInBoth,
-  boxOf,
   inBothSchemes,
 } from './fixtures.ts';
 import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
@@ -894,6 +893,13 @@ const autonomyWith = async (page: Page, autonomy: object) => {
   return { sent, set: (next: object) => (user = { ...user, autonomy: next }) };
 };
 
+// Where a control lies on the page, however far it is scrolled, and its size.
+const placeOf = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const { top, height, width } = element.getBoundingClientRect();
+    return [top + window.scrollY, height, width].map(Math.round);
+  });
+
 test('autonomy: a picked cell asks, is written alone and comes back with Undo; a row of one answer is written whole', async ({
   page,
 }) => {
@@ -904,7 +910,7 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
   await expect(cell).toHaveValue('ask');
   await expect(cell.getByRole('option', { name: 'Do (change Low first)' })).toBeDisabled();
   await fits(page);
-  const before = await boxOf(table);
+  const before = await placeOf(table);
 
   await cell.selectOption('notify');
   const ask = page.getByRole('group', { name: 'Confirm the change' });
@@ -917,7 +923,7 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('Saved. Merge risky changes at High: Tell.')).toBeFocused();
   await expect(cell).toHaveAccessibleName('Merge risky changes, High, your own answer');
-  expect((await boxOf(table)).height).toBe(before.height);
+  expect(await placeOf(table)).toEqual(before);
   await page.getByRole('button', { name: 'Undo: autonomy.actions' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(cell).toHaveValue('ask');
@@ -944,16 +950,16 @@ test('autonomy: a picked level shows its answers before it is saved, moves nothi
   const low = page.getByRole('combobox', { name: 'Merge risky changes, Low' });
   const table = page.getByRole('table', { name: 'What each action does' });
   await expect(page.getByRole('radio', { name: 'Medium' })).toBeChecked();
-  const before = await boxOf(table);
+  const before = await placeOf(table);
   await page.getByRole('radio', { name: 'Medium' }).press('ArrowUp');
   await expect(page.getByRole('radio', { name: 'Low' })).toBeFocused();
   await page.getByRole('radio', { name: 'None' }).check();
   await expect(low).toHaveValue('ask');
   await expect(low).toBeDisabled();
-  expect(await boxOf(table)).toEqual(before);
+  expect(await placeOf(table)).toEqual(before);
   await page.getByRole('radio', { name: 'careful' }).check();
   await expect(low).toHaveValue('allow');
-  expect(await boxOf(table)).toEqual(before);
+  expect(await placeOf(table)).toEqual(before);
   expect(sent).toEqual([]);
   await page.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('Saved. The level is careful.')).toBeFocused();
