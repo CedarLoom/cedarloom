@@ -285,6 +285,8 @@ export const sharingReads = (exec: (cwd: string) => Exec): ((cwd: string) => Exe
   return (cwd) => async (command, args, input, signal) => {
     if (command !== 'cedarloom') return exec(cwd)(command, args, input, signal);
     if (!reads(args)) return exec(cwd)(command, args, input, signal).finally(() => running.clear());
+    // An abort must stop the caller's own run, never one that others wait for.
+    if (signal !== undefined) return exec(cwd)(command, args, input, signal);
     const key = JSON.stringify([cwd, args]);
     const under = running.get(key);
     if (under !== undefined) return under;

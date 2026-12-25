@@ -6,7 +6,7 @@ import type { Api } from './api.ts';
 import { CloneContext, useConfigClone } from './config-clone.ts';
 import { ConfirmBox } from './confirm-box.tsx';
 import { type Feedback, FeedbackLine } from './feedback-line.tsx';
-import { dataOf, FailedAnswer, useAnswer } from './load.tsx';
+import { dataOf, FailedAnswer, focusedInPlace, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Overridden } from './overridden.tsx';
 import { Refused, useRequest } from './request.ts';
@@ -51,12 +51,17 @@ const useRuleWrite = (client: Api, id: string, entry: JsonValue | undefined) => 
       on !== null && entry !== undefined
         ? { path: [...pathOf(id), 'enabled'], value: on }
         : { path: pathOf(id), value: on === null ? null : { enabled: on } };
-    const failed = await saveSetting(client, queries, { ...change, scope: 'user' }, clone);
-    // A write that failed may still have changed the file.
-    const stale = ['guard', 'guard-test', ...(failed === null ? [] : ['settings'])];
-    await Promise.all(stale.map((key) => queries.invalidateQueries({ queryKey: [key] })));
-    if (failed !== null) throw new Refused(failed);
-    return { on };
+    let saved = false;
+    try {
+      const failed = await saveSetting(client, queries, { ...change, scope: 'user' }, clone);
+      if (failed !== null) throw new Refused(failed);
+      saved = true;
+      return { on };
+    } finally {
+      // A write that failed, or whose answer never came, may still have changed the file.
+      const stale = ['guard', 'guard-test', ...(saved ? [] : ['settings'])];
+      await Promise.all(stale.map((key) => queries.invalidateQueries({ queryKey: [key] })));
+    }
   });
 };
 
@@ -115,10 +120,14 @@ const AskOff = ({
 
 type SwitchProps = { client: Api; rule: Rule; examples: ReactNode; children: ReactNode };
 
-const RuleSwitch = ({ client, rule, examples, children }: SwitchProps): ReactNode => {
+type RuleSwitchProps = Omit<SwitchProps, 'client'> & {
+  setting: ReturnType<typeof useRuleSetting>;
+  write: ReturnType<typeof useRuleWrite>;
+};
+
+const RuleSwitch = ({ rule, setting, write, examples, children }: RuleSwitchProps): ReactNode => {
   const { id } = rule;
-  const { settings, isRead, entry, keeper } = useRuleSetting(client, id);
-  const write = useRuleWrite(client, id, entry);
+  const { settings, isRead, entry, keeper } = setting;
   const [asked, setAsked] = useState(false);
   const control = useRef<HTMLInputElement>(null);
   // Reset and the question's buttons go once pressed, and the focus with them.
@@ -169,13 +178,23 @@ const RuleSwitch = ({ client, rule, examples, children }: SwitchProps): ReactNod
  * The rule's switch and its reset, which write the user config, over the rule's details as `children`; or why it has none.
  * Switching it off asks first, in the place of the details, so nothing moves.
  */
-export const GuardSwitch = ({ guard, ...rule }: SwitchProps & { guard: GuardList }): ReactNode => {
-  const by = fixedBy(guard, rule.rule);
-  if (by === null) return <RuleSwitch {...rule} />;
+export const GuardSwitch = ({ client, guard, ...shown }: SwitchProps & { guard: GuardList }): ReactNode => {
+  const { id } = shown.rule;
+  const setting = useRuleSetting(client, id);
+  const write = useRuleWrite(client, id, setting.entry);
+  const by = fixedBy(guard, shown.rule);
+  if (by === null) return <RuleSwitch {...shown} setting={setting} write={write} />;
+  const feedback = feedbackOf(write);
   return (
     <Stack gap="sm">
       <Text size="sm">{text('ui.guards.fixed', { by })}</Text>
-      {rule.children}
+      {/* What the last write came to, where the read after it took the switch and its focus away. */}
+      {feedback !== null && (
+        <section ref={focusedInPlace} className="guards-said" tabIndex={0} aria-label={text('ui.guards.said')}>
+          <FeedbackLine feedback={feedback} />
+        </section>
+      )}
+      {shown.children}
     </Stack>
   );
 };
