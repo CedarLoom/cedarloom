@@ -19,6 +19,7 @@ describe('following the watcher events', () => {
     ['proposals.changed', ['proposals']],
     ['run.changed', ['journal', 'task-runs']],
     ['store.changed', ['overview']],
+    ['settings.changed', ['config']],
   ])('%s reads %j again, also where the first read is still in flight', async (type, changed) => {
     const queries = new QueryClient();
     const held = Promise.withResolvers<void>();

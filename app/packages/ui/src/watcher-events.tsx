@@ -1,11 +1,24 @@
 import { focusManager, type Query, type QueryClient, type QueryFilters, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 
-// The reads each of the watcher's events changes; the stream's opening changes all, as no event tells of a change while
+// The reads each of the server's events changes; the stream's opening changes all, as no event tells of a change while
 // it was closed.
 const PROPOSALS = [{ queryKey: ['proposals'] }];
 const RUNS = [{ queryKey: ['journal'] }, { queryKey: ['task-runs'] }];
-const STORE = ['overview', 'pulls', 'pull', 'todo', 'projects', 'queue', 'tasks'].map((key) => ({ queryKey: [key] }));
+const STORE_KEYS = ['overview', 'pulls', 'pull', 'todo', 'projects', 'queue', 'tasks'];
+const STORE = STORE_KEYS.map((key) => ({ queryKey: [key] }));
+/** The first part of the key of each read that hangs on a config file or host.json. */
+export const CONFIG_READS: ReadonlySet<unknown> = new Set([
+  'settings',
+  'features',
+  'agents',
+  'config',
+  'overrides',
+  'guard',
+]);
+const CONFIG = [...CONFIG_READS].map((key) => ({ queryKey: [key] }));
+// One on its way as the page opens the stream reads what is there now: asked twice, a page would load twice.
+const AT_OPEN = [...STORE_KEYS, ...CONFIG_READS].map((key) => ({ queryKey: [key], fetchStatus: 'idle' as const }));
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 // An answer the server was reading anew as it gave it, or one of its kept answers on its way again (Received in load.tsx).
 const RENEWED = {
@@ -15,11 +28,11 @@ const RENEWED = {
   },
 };
 const READS: Record<string, QueryFilters[]> = {
-  // One on its way as the page opens the stream reads the store as it is now: asked twice, a page would load twice.
-  open: [...PROPOSALS, ...RUNS, ...STORE.map((read) => ({ ...read, fetchStatus: 'idle' as const })), RENEWED],
+  open: [...PROPOSALS, ...RUNS, ...AT_OPEN, RENEWED],
   'proposals.changed': PROPOSALS,
   'run.changed': RUNS,
   'store.changed': STORE,
+  'settings.changed': CONFIG,
   'answers.changed': [RENEWED],
 };
 const TYPES = Object.keys(READS);

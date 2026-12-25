@@ -1,5 +1,5 @@
 // The guard's rules, and what the guard answers for one call without running it (docs/cli/guard.md). It runs nothing of the call, reads no
-// network and writes no log; the config reads the folder's origin with git, as in the hook.
+// network and writes no log; list counts what the action log holds; the config reads the folder's origin with git, as in the hook.
 // Usage: node rules.mts list [--repo <owner/repo>] [--json]
 //        node rules.mts test (<command> | - | --path <path>) [--json]; - reads the command from stdin
 import { realpathSync } from 'node:fs';
@@ -18,6 +18,7 @@ import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { help } from '@cedarloom/shared/help';
 import { RISKS } from '@cedarloom/shared/ranks';
+import { refusals } from './action-log.mts';
 import { FORGES, load } from './forges.mts';
 import { decide, type Decision, type GuardLoaded } from './guard-core.mts';
 import { judgeOf } from './judges.mts';
@@ -141,10 +142,12 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   if (verb === 'list' && !positionals.length && values.path === undefined) {
     const named = locked || values.repo === undefined ? undefined : resolveConfig({ project: null, repo: values.repo, env: process.env });
     if (named) on = named.features.guard;
-    const rules = await ruleRows(decidedIn(loaded), named && !warnings.length ? named.guard.rules : rulesIn(loaded));
-    if (values.json) return say(printableJson({ on, locked, lock, repo: values.repo ?? null, warnings, rules }, 2));
+    const { since, problem, of } = refusals();
+    const rules = (await ruleRows(decidedIn(loaded), named && !warnings.length ? named.guard.rules : rulesIn(loaded))).map((r) => ({ ...r, refusals: of(r.id) }));
+    if (values.json) return say(printableJson({ on, locked, lock, repo: values.repo ?? null, warnings, refusals: { since, problem }, rules }, 2));
     say(`the guard is ${on ? 'on' : `off${unsure}`}; ${lock.map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`).join(', ')}`);
-    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.state === 'off' ? `off (${layerText(r.layer)})` : r.action}${r.state === 'off' ? '' : r.row ? ` (actions.${r.row})` : r.state === 'locked' ? ' (locked)' : ''}`.padEnd(32)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}`);
+    if (problem) say(`refusals of the last seven days: not known, ${problem}`);
+    for (const r of rules) say(`${r.id.padEnd(26)}${`${r.state === 'off' ? `off (${layerText(r.layer)})` : r.action}${r.state === 'off' ? '' : r.row ? ` (actions.${r.row})` : r.state === 'locked' ? ' (locked)' : ''}`.padEnd(32)}${r.match[0].check}${r.logs ? `. Logged: ${r.logs}` : ''}${(['refused', 'passes'] as const).map((k) => r.examples[k].map((e) => `\n    ${k}: ${exampleText(e)}`).join('')).join('')}${r.examples.when ? `\n    when: ${r.examples.when}` : ''}${r.refusals ? `\n    refused in the last seven days: ${r.refusals.count}${r.refusals.examples.map(({ at, commands }) => `\n      ${escaped(at)} ${escaped(commands.join('; '))}`).join('')}` : ''}`);
     return;
   }
   const [command] = positionals;
