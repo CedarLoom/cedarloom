@@ -700,41 +700,25 @@ describe('a change of mode after a read that threw', () => {
 
 describe("a setting of a repository's own watch entry", () => {
   const REPO = 'acme/site.github.io';
-  // What cedarloom project prints for REPO of the watched owner acme, needsHuman at `needsHuman`.
-  const recorded = (needsHuman: string[]) => {
+  // What cedarloom project prints for REPO of the watched owner acme.
+  const recorded = () => {
     const { settings } = JSON.parse(
       readFileSync(new URL('../../use-cases/src/fixtures/project.json', import.meta.url), 'utf8'),
     );
     const entry = ['watch', 'owners', 'acme', 'repos', REPO];
     settings.workMode.key = [...entry, 'workMode'];
-    settings.needsHuman.key = needsHuman;
     return { [`cedarloom project ${REPO} --json`]: JSON.stringify({ repo: REPO, settings }) };
   };
 
   it('writes the setting beside the key cedarloom project names, in the user config', async () => {
-    const write = `cedarloom config set --scope user watch.owners.acme.repos.${REPO}.maxWorkers 3`;
-    const { send, ran } = await served({ ...recorded(['watch', 'needsHuman']), [write]: 'set\n' });
-    const change = { repo: REPO, setting: 'maxWorkers', value: 3 };
-    expect(await send('POST', '/api/projects/setting', change)).toEqual([200, { saved: true }]);
-    expect(ran).toContain(write);
-  });
-
-  it('refuses a needsHuman of its own under one of the whole user config, which overrides it', async () => {
-    const { send, ran } = await served(recorded(['needsHuman']));
-    const change = { repo: REPO, setting: 'needsHuman', value: 'always' };
-    expect(await send('POST', '/api/projects/setting', change)).toEqual([
-      409,
-      {
-        code: 'config.scope',
-        params: {
-          key: `watch.owners.acme.repos.${REPO}.needsHuman`,
-          scope: 'local',
-          reason: 'overridden',
-          layer: 'user',
-        },
-      },
-    ]);
-    expect(commands(ran)).not.toContain('config set');
+    const at = `cedarloom config set --scope user watch.owners.acme.repos.${REPO}`;
+    const writes = { [`${at}.maxWorkers 3`]: 'set\n', [`${at}.autonomy.level "low"`]: 'set\n' };
+    const { send, ran } = await served({ ...recorded(), ...writes });
+    const workers = { repo: REPO, setting: 'maxWorkers', value: 3 };
+    expect(await send('POST', '/api/projects/setting', workers)).toEqual([200, { saved: true }]);
+    const level = { repo: REPO, setting: 'autonomy.level', value: 'low' };
+    expect(await send('POST', '/api/projects/setting', level)).toEqual([200, { saved: true }]);
+    expect(ran).toEqual(expect.arrayContaining(Object.keys(writes)));
   });
 });
 
@@ -2248,7 +2232,7 @@ describe('settings apply', () => {
       },
       hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
       sources: { merge: 'user' },
-      resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
+      resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
       repo: 'acme/app',
     });
     // The value in effect of each key but the secrets and the maps only the user config sets, as workers.

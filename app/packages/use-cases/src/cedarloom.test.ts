@@ -1273,22 +1273,22 @@ describe('the choices made for the owner', () => {
       [
         '2026-12-14T14:52:07.311Z',
         'acme/app#45',
-        'elevated',
+        'medium',
         'medium',
         'https://github.com/acme/app/pull/46#issuecomment-3301',
       ],
       [
         '2026-12-14T11:20:43.090Z',
         'acme/site#7',
-        'never',
+        'full',
         'critical',
         'https://github.com/acme/site/pull/9#issuecomment-3288',
       ],
-      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'critical', 'high', null],
+      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'high', 'high', null],
       [
         '2026-12-12T17:41:12.775Z',
         'beta/api#12',
-        'never',
+        'full',
         'critical',
         'https://github.com/beta/api/pull/13#issuecomment-3170',
       ],
@@ -1303,9 +1303,12 @@ describe('the choices made for the owner', () => {
     ]);
   });
 
-  it('never banner: on with needsHuman never in the config, off without it', async () => {
+  it('never banner: on with autonomy full in the config, off without it', async () => {
     const show = recorded('config-show.json');
-    expect(await neverOf(show.replace(/^\{/, '{"needsHuman":"never",'))).toEqual({ ok: true, value: { never: true } });
+    expect(await neverOf(show.replace(/^\{/, '{"autonomy":{"level":"full"},'))).toEqual({
+      ok: true,
+      value: { never: true },
+    });
     expect(await neverOf(show)).toEqual({ ok: true, value: { never: false } });
   });
 });

@@ -1108,9 +1108,10 @@
         "level",
         "select",
         {
-          "elevated": ["needsHuman elevated"],
-          "critical": ["needsHuman critical"],
-          "never": ["needsHuman never"],
+          "low": ["autonomy low"],
+          "medium": ["autonomy medium"],
+          "high": ["autonomy high"],
+          "full": ["autonomy full"],
           "other": ["Every level"]
         }
       ]
