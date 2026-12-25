@@ -27,7 +27,9 @@ export const startOfValue = (
 ): { on: boolean; value: JsonValue | undefined } => {
   const applies = [value, resolved, node.default].find((one) => one !== undefined);
   if (applies !== undefined && applies !== form.off) return { on: true, value: applies };
-  const first = [resolved, node.default, form.value.default, form.value.minimum];
+  // The smallest value in place of auto would hold back what ran until then.
+  const smallest = form.off === 'auto' ? undefined : form.value.minimum;
+  const first = [resolved, node.default, form.value.default, smallest];
   return { on: false, value: first.find((one) => one !== undefined && one !== form.off) };
 };
 
