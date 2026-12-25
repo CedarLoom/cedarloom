@@ -231,9 +231,10 @@ export const settingSection = (schema: SchemaNode, name: string, scope: ConfigSc
 const unsetValue = ({ resolved: decided, sources, inEffect }: SettingsRead, key: string): JsonValue | undefined =>
   own(decided, key) ?? (sources[key] === 'default' ? own(inEffect, key) : undefined);
 
-// Whether a map's row holds the whole entry, as it is one value or has fixed keys it requires; any other entry has settings of its own.
-const isRowEntry = ({ type, required }: SchemaNode): boolean =>
-  required !== undefined || type === 'string' || type === 'integer' || type === 'number';
+// Whether a map's row holds the whole entry, as it is one value, takes one of several forms or has fixed keys it requires; any other
+// entry has settings of its own.
+const isRowEntry = ({ type, required, anyOf }: SchemaNode): boolean =>
+  required !== undefined || anyOf !== undefined || type === 'string' || type === 'integer' || type === 'number';
 
 /**
  * Each setting a scope may set, in schema order. A map is one field, and an entry the scope holds with settings of its own,

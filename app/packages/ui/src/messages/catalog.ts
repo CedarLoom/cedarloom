@@ -921,6 +921,7 @@ export const MESSAGE_IDS = [
   'ui.settings.default',
   'ui.settings.description',
   'ui.settings.effect',
+  'ui.settings.first-match',
   'ui.settings.held',
   'ui.settings.intro',
   'ui.settings.list-add',
@@ -939,9 +940,11 @@ export const MESSAGE_IDS = [
   'ui.settings.remove',
   'ui.settings.row',
   'ui.settings.row-add',
+  'ui.settings.row-down',
   'ui.settings.row-kind',
   'ui.settings.row-kinds',
   'ui.settings.row-remove',
+  'ui.settings.row-up',
   'ui.settings.save',
   'ui.settings.saved',
   'ui.settings.search',
@@ -2117,6 +2120,7 @@ export interface MessagePlaceholders {
   'ui.settings.default': 'value';
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
+  'ui.settings.first-match': never;
   'ui.settings.held': 'held' | 'value';
   'ui.settings.intro': 'file';
   'ui.settings.list-add': never;
@@ -2135,9 +2139,11 @@ export interface MessagePlaceholders {
   'ui.settings.remove': never;
   'ui.settings.row': 'key' | 'n';
   'ui.settings.row-add': 'key';
+  'ui.settings.row-down': 'key' | 'n';
   'ui.settings.row-kind': never;
   'ui.settings.row-kinds': 'kind';
   'ui.settings.row-remove': 'key' | 'n';
+  'ui.settings.row-up': 'key' | 'n';
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
   'ui.settings.search': never;

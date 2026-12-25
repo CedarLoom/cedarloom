@@ -8,15 +8,18 @@ import {
 } from '@cedarloom/core';
 import { compiled, draftOf, draftValue, stringDraftValue } from './setting-draft.ts';
 import { type RowDraft, rowDraftOf, type RowShape, rowShape, rowValue } from './setting-cells.ts';
+import { isObject } from './setting-rows.ts';
 
-// A map's values: each one input, or a row of several.
-type MapValues = { value: 'integer' | 'number' | 'string'; valueNode: SchemaNode } | { value: 'row'; shape: RowShape };
+// A map's values: each one input, or a row of several, of which `added` is what a new entry asks for.
+type MapValues =
+  | { value: 'integer' | 'number' | 'string'; valueNode: SchemaNode }
+  | { value: 'row'; shape: RowShape; added: RowShape };
 
 /** A map setting, edited as a row per key: the one pattern its keys match, and its values. */
 export type MapSchema = { pattern: RegExp } & MapValues;
 
-/** A row of a map setting: its key, and its value as control text or inputs. */
-export type MapEntry = { key: string } & ({ text: string } | { row: RowDraft });
+/** A row of a map setting: its key, and its value as control text or inputs; `isNew` once added and not saved. */
+export type MapEntry = { key: string } & ({ text: string } | { row: RowDraft; isNew: boolean });
 
 /** What the control of a map setting holds; `entries` undefined is a map the scope does not set. */
 export interface MapDraft {
@@ -30,11 +33,17 @@ const MAP_VALUES = ['integer', 'number', 'string'] as const;
 // An entry with settings of its own, such as a watched repository, is only its key here.
 const KEY_ONLY: RowShape = { kinds: new Map([['', []]]), blank: {} };
 
+// A new one asks for the path that says where it is, where it has one.
+const addedShape = ({ properties: { path } = {} }: SchemaNode): RowShape =>
+  path === undefined
+    ? KEY_ONLY
+    : { ...KEY_ONLY, kinds: new Map([['', [{ path: ['path'], node: path, required: false }]]]) };
+
 const mapValues = (entry: SchemaNode): MapValues | null => {
-  if (entry.properties !== undefined) {
-    const shape = entry.required === undefined ? KEY_ONLY : rowShape(entry);
-    return shape === null ? null : { value: 'row', shape };
-  }
+  if (entry.properties !== undefined && entry.required === undefined)
+    return { value: 'row', shape: KEY_ONLY, added: addedShape(entry) };
+  const shape = rowShape(entry);
+  if (shape !== null) return { value: 'row', shape, added: shape };
   const value = entry.enum === undefined ? MAP_VALUES.find((kind) => kind === entry.type) : undefined;
   return value === undefined ? null : { value, valueNode: entry };
 };
@@ -62,12 +71,20 @@ export const mapOf = (node: SchemaNode): MapSchema | null => {
 export const mapKeyFits = (map: MapSchema, taken: readonly string[], key: string): boolean =>
   key !== '__proto__' && map.pattern.test(key) && !taken.includes(key);
 
-const isObject = (value: JsonValue | undefined): value is Record<string, JsonValue> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** A new row of a map. */
 export const newEntry = (map: MapSchema, key: string): MapEntry =>
-  map.value === 'row' ? { key, row: rowDraftOf(map.shape) } : { key, text: '' };
+  map.value === 'row' ? { key, row: rowDraftOf(map.added), isNew: true } : { key, text: '' };
+
+const entryShape = (
+  { shape, added }: Extract<MapSchema, { value: 'row' }>,
+  { isNew }: Extract<MapEntry, { row: RowDraft }>,
+): RowShape => (isNew ? added : shape);
+
+/** The inputs of a row of a map, null for one that is its key alone or of a single value. */
+export const entryInputs = (map: MapSchema, entry: MapEntry): RowShape | null => {
+  const shape = map.value === 'row' && 'row' in entry ? entryShape(map, entry) : null;
+  return shape?.kinds.get('')?.length === 0 ? null : shape;
+};
 
 /** Initial map rows from a scope value (undefined while not set in this scope); a comment is no row. */
 export const mapDraftOf = (map: MapSchema, value: JsonValue | undefined): MapEntry[] | undefined =>
@@ -75,13 +92,15 @@ export const mapDraftOf = (map: MapSchema, value: JsonValue | undefined): MapEnt
     ? Object.entries(value)
         .filter(([key]) => !isComment(key) || map.pattern.test(key))
         .map(([key, entry]) =>
-          map.value === 'row' ? { key, row: rowDraftOf(map.shape, entry) } : { key, text: draftOf(map.value, entry) },
+          map.value === 'row'
+            ? { key, row: rowDraftOf(map.shape, entry), isNew: false }
+            : { key, text: draftOf(map.value, entry) },
         )
     : undefined;
 
-/** The value a row of a map holds, undefined while it is not complete. */
-export const entryValue = (map: MapSchema, entry: MapEntry): JsonValue | undefined => {
-  if (map.value === 'row') return 'row' in entry ? rowValue(map.shape, entry.row) : undefined;
+// The value a row of a map holds, undefined while it is not complete.
+const entryValue = (map: MapSchema, entry: MapEntry): JsonValue | undefined => {
+  if (map.value === 'row') return 'row' in entry ? rowValue(entryShape(map, entry), entry.row) : undefined;
   if (!('text' in entry)) return undefined;
   return map.value === 'string' ? stringDraftValue(map.valueNode, entry.text) : draftValue(map.value, entry.text);
 };
@@ -105,7 +124,7 @@ export const holdsEntries = ({ node, value }: Pick<SettingField, 'node' | 'value
   mapOf(node) !== null && isObject(value) && Object.keys(value).some((key) => !isComment(key));
 
 /**
- * The write that gives a setting `value`, null for none: of a map, the one entry that changes, so that an entry added
+ * The first write that gives a setting `value`, null for none: of a map, the one entry that changes, so that an entry added
  * elsewhere meanwhile stays, or the whole map, its comments kept, where several change or `cedarloom config set` reads the
  * entry's key as another path.
  */
@@ -127,4 +146,18 @@ export const settingWrite = (
   if (changed.length === 1 && settingRefusal(read, { ...entry, scope }) === null) return entry;
   const comments = Object.entries(before).filter(([one]) => isComment(one));
   return { path, value: { ...Object.fromEntries(comments), ...after } };
+};
+
+/**
+ * Every write that gives a setting `value`, in order: a map that is to be gone goes after its entries, as one that holds
+ * entries is never removed whole.
+ */
+export const settingWrites = (
+  read: SettingsRead,
+  scope: ConfigScope,
+  field: Pick<SettingField, 'path' | 'node' | 'value'>,
+  value: JsonValue,
+): { path: string[]; value: JsonValue }[] => {
+  const first = settingWrite(read, scope, field, value);
+  return value === null && holdsEntries(field) ? [first, { path: field.path, value }] : [first];
 };

@@ -47,3 +47,30 @@ it('a row keeps the object it needs while none of its fields is filled, and the 
   const held = rowDraftOf(rule, { '//': 'docs', when: { risk: ['low'] }, template: 'builtin/shape' });
   expect(rowValue(rule, held)).toEqual({ '//': 'docs', when: { risk: ['low'] }, template: 'builtin/shape' });
 });
+
+it('an area keeps the form it is written in: a list until it has a limit, and auto until a number replaces it', () => {
+  const paths: SchemaNode = { type: 'array', minItems: 1, items: { type: 'string' } };
+  const area = shapeOf({
+    anyOf: [
+      paths,
+      {
+        type: 'object',
+        required: ['paths'],
+        properties: { paths, maxWorkers: { anyOf: [{ const: 'auto' }, { type: 'integer', minimum: 1 }] } },
+      },
+    ],
+  });
+  const edited = (from: JsonValue | undefined, cells: RowDraft['cells'] = {}) => {
+    const row = rowDraftOf(area, from);
+    return rowValue(area, { ...row, cells: { ...row.cells, ...cells } });
+  };
+  const web = { kind: 'list', items: ['apps/web/**'] } as const;
+  const two = { maxWorkers: { kind: 'integer', text: '2' } } as const;
+  expect(edited(undefined)).toBeUndefined();
+  expect(edited(undefined, { paths: { ...web, items: [...web.items] } })).toEqual(['apps/web/**']);
+  expect(edited(['apps/web/**'], two)).toEqual({ paths: ['apps/web/**'], maxWorkers: 2 });
+  expect(edited({ paths: ['apps/web/**'] })).toEqual({ paths: ['apps/web/**'] });
+  const auto = { paths: ['apps/web/**'], maxWorkers: 'auto' };
+  expect(edited(auto)).toEqual(auto);
+  expect(edited(auto, two)).toEqual({ paths: ['apps/web/**'], maxWorkers: 2 });
+});

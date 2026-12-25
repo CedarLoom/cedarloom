@@ -483,16 +483,20 @@ test('settings: an entry is added to an empty map and undone, and a key that doe
     .toEqual([
       { path, scope: 'user', value: 'llama/server' },
       { path, scope: 'user', value: null },
+      { path: ['modelServers'], scope: 'user', value: null },
     ]);
 });
 
-test('settings: a watched repository is added by its name after asking, then has settings of its own', async ({
+test('settings: a watched repository is added by its name and path after asking, then has settings of its own', async ({
   page,
 }) => {
   const sent = await editedSettings(page);
   const repos = page.getByRole('group', { name: 'watch.repos', exact: true });
   await repos.getByRole('textbox', { name: 'New key for watch.repos' }).fill('acme/site.io');
   await repos.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(repos.getByLabel('path')).toBeFocused();
+  await repos.getByLabel('path').fill('/work/site.io');
+  await repos.getByRole('button', { name: 'Save' }).click();
   await repos.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toBeVisible();
   await repos.getByRole('button', { name: 'Remove acme/site.io from watch.repos' }).click();
@@ -500,7 +504,7 @@ test('settings: a watched repository is added by its name after asking, then has
   await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toHaveCount(0);
   const path = ['watch', 'repos', 'acme/site.io'];
   expect(sent).toEqual([
-    { path, scope: 'user', value: {} },
+    { path, scope: 'user', value: { path: '/work/site.io' } },
     { path, scope: 'user', value: null },
   ]);
 });
@@ -523,6 +527,39 @@ test('settings: a row of a table picks its kind first, which decides its fields'
   expect(sent).toEqual([
     { path: ['flow', 'points', 'ready', 'before'], scope: 'user', value: [{ ext: 'acme/check' }] },
   ]);
+});
+
+test('settings: a rule moves by keyboard and is saved in its new place, and an item of its lists is removed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const sent = await editedSettings(page);
+  const rules = page.getByRole('group', { name: 'flow.select', exact: true });
+  await expect(rules).toContainText('The first row that matches wins.');
+  const add = rules.getByRole('button', { name: 'Add a row to flow.select' });
+  const row = (n: number) => rules.getByRole('group', { name: `Row ${n} of flow.select` });
+  await add.click();
+  await row(1).getByLabel('template').fill('builtin/implement');
+  await add.click();
+  await row(2).getByLabel('template').fill('builtin/shape');
+  const item = row(2).getByLabel('New item for when.labels');
+  await item.fill('docs');
+  await item.press('Enter');
+  await item.fill('spike');
+  await item.press('Enter');
+  await fits(page);
+  await accessible(page);
+  await row(2).getByRole('button', { name: 'Remove docs from when.labels' }).press('Enter');
+  await row(2).getByRole('button', { name: 'Move row 2 of flow.select up' }).press('Enter');
+  await expect(row(1).getByRole('button', { name: 'Move row 1 of flow.select up' })).toBeFocused();
+  await rules.getByRole('button', { name: 'Save' }).click();
+  await rules.getByRole('button', { name: 'Make the change' }).click();
+  await expect(rules.getByRole('status')).toBeVisible();
+  const value = [
+    { when: { labels: ['spike'] }, template: 'builtin/shape' },
+    { when: {}, template: 'builtin/implement' },
+  ];
+  expect(sent).toEqual([{ path: ['flow', 'select'], scope: 'user', value }]);
 });
 
 test('settings: a secret list is saved whole by its Save button', async ({ page }) => {

@@ -4026,6 +4026,7 @@
     "ui.settings.effect": [
       ["effect", "select", { "security": ["Betrifft die Sicherheit"], "other": ["Betrifft das Mergen"] }]
     ],
+    "ui.settings.first-match": ["Die erste passende Zeile gilt."],
     "ui.settings.held": [
       [
         "held",
@@ -4108,9 +4109,11 @@
     "ui.settings.remove": ["Entfernen"],
     "ui.settings.row": ["Zeile ", ["n"], " von ", ["key"]],
     "ui.settings.row-add": ["Zeile zu ", ["key"], " hinzufügen"],
+    "ui.settings.row-down": ["Zeile ", ["n"], " von ", ["key"], " nach unten"],
     "ui.settings.row-kind": ["Art"],
     "ui.settings.row-kinds": [["kind", "select", { "run": ["Befehl"], "ext": ["Erweiterung"], "other": [["kind"]] }]],
     "ui.settings.row-remove": ["Zeile ", ["n"], " aus ", ["key"], " entfernen"],
+    "ui.settings.row-up": ["Zeile ", ["n"], " von ", ["key"], " nach oben"],
     "ui.settings.save": ["Speichern"],
     "ui.settings.saved": [
       [

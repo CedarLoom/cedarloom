@@ -2040,6 +2040,18 @@ msgid "ui.settings.row-remove"
 msgstr "Zeile {n} aus {key} entfernen"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.row-up"
+msgstr "Zeile {n} von {key} nach oben"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-down"
+msgstr "Zeile {n} von {key} nach unten"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.first-match"
+msgstr "Die erste passende Zeile gilt."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.row-kind"
 msgstr "Art"
 

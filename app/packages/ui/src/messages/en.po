@@ -2040,6 +2040,18 @@ msgid "ui.settings.row-remove"
 msgstr "Remove row {n} from {key}"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.row-up"
+msgstr "Move row {n} of {key} up"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-down"
+msgstr "Move row {n} of {key} down"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.first-match"
+msgstr "The first row that matches wins."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.row-kind"
 msgstr "Kind"
 
