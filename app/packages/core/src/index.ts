@@ -5,6 +5,7 @@ export {
   agentSetupOf,
   ConfigShow,
   EFFORT_LEVELS,
+  inSession,
   KnownAgent,
   ModelGrade,
   type ModelInEffect,
@@ -12,6 +13,7 @@ export {
   removeCandidate,
   reorderCandidates,
   roleAllowedInProject,
+  SESSION_MARKS,
   takesEffort,
 } from './agents.ts';
 export {

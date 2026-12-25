@@ -385,6 +385,9 @@
       ["port"],
       " is in use. Choose another with --port, or leave it out to use a free port."
     ],
+    "session.agent": [
+      "An agent session started this app, so it only reads. To change something, start cedarloom-app in a terminal of your own."
+    ],
     "session.cookie": ["No valid session. Open the link that cedarloom-app printed."],
     "session.csrf": ["The request's session check did not match. Try again."],
     "session.host": ["This server answers only at 127.0.0.1."],

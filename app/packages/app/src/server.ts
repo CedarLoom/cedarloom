@@ -36,6 +36,8 @@ export interface ServerOptions {
   ui: string;
   /** Where the app records how it performs. */
   metrics: Metrics;
+  /** Whether it refuses every request that changes something, as an agent's session started it. */
+  readOnly?: boolean;
 }
 
 const refusal = (code: Code, params: Params = {}): { code: Code; params: Params } => ({ code, params });
@@ -162,7 +164,14 @@ const SERVER = {
 } as const;
 
 /** The local server: session security on every request, Refusal bodies for every error, the API and the UI's files. */
-export const buildServer = async ({ session, log, machine, ui, metrics }: ServerOptions): Promise<FastifyInstance> => {
+export const buildServer = async ({
+  session,
+  log,
+  machine,
+  ui,
+  metrics,
+  readOnly = false,
+}: ServerOptions): Promise<FastifyInstance> => {
   const app = Fastify(SERVER);
   app.server.on('request', (req, res) => track(req.socket, res));
   // Zod schemas validate requests and responses and make the OpenAPI document; swagger collects the routes added after it.
@@ -190,7 +199,7 @@ export const buildServer = async ({ session, log, machine, ui, metrics }: Server
       },
     },
   });
-  app.addHook('onRequest', guard(session));
+  app.addHook('onRequest', guard(session, readOnly));
   timeRoutes(app, metrics);
   // Every reply but a UI asset, which sets its own, is never cached.
   app.addHook('onSend', async (_req, reply) => {

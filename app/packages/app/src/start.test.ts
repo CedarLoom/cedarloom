@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { openSession } from '../scripts/started-app.ts';
 import { writeRedirect } from './redirect.ts';
 import { type AppIo, closed, crashed, openPage, type Started, start } from './start.ts';
 
@@ -96,6 +97,37 @@ const failingBind = (code: string, syscall = 'listen') =>
     process.nextTick(() => this.emit('error', Object.assign(new Error(code), { code, syscall })));
     return this;
   });
+
+// What the app answers to a change of a setting, to an unknown write and to a guard test, which changes nothing.
+const replies = async (env: AppIo['env']) => {
+  const { io, out } = appIo(['--no-open', '--json']);
+  const result = await start({ ...io, env });
+  if ('close' in result) servers.push(result.close);
+  const { url } = JSON.parse(out.join('')).result;
+  const { cookie, csrf } = await openSession(url, fetch);
+  const send = async (method: string, path: string, body?: object) => {
+    const reply = await fetch(new URL(path, url), {
+      method,
+      headers: { cookie, 'x-cedarloom-csrf': csrf, ...(body && { 'content-type': 'application/json' }) },
+      ...(body && { body: JSON.stringify(body) }),
+    });
+    return [reply.status, JSON.parse(await reply.text()).code];
+  };
+  const setting = { path: ['guard', 'rules', 'github-merge'], scope: 'user', value: { enabled: false } };
+  const write = await send('POST', '/api/settings', setting);
+  const unknown = await send('DELETE', '/api/none');
+  const test = await send('POST', '/api/guard/test', { command: 'ls' });
+  return [write, unknown, test];
+};
+
+describe('start in an agent session', () => {
+  it('refuses every write where an agent session started it, and still answers what only reads', async () => {
+    const refused = [403, 'session.agent'];
+    const answered = expect.not.arrayContaining(['session.agent']);
+    expect(await replies({ CLAUDECODE: '1' })).toEqual([refused, refused, answered]);
+    expect(await replies({})).toEqual([answered, answered, answered]);
+  });
+});
 
 describe('start', () => {
   it('listens on 127.0.0.1, prints the URL with the token as --json, and serves the exchange there', async () => {

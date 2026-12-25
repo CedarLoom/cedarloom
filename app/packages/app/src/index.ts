@@ -122,6 +122,8 @@ export const respawner =
 
 /** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
 export const run = (manifest: { version: string }): void => {
+  // Without a listener Node opens a debugger on this signal, through which any program of the user could drive the app.
+  process.on('SIGUSR1', () => undefined);
   const home = homedir();
   const cedarloom = cedarloomState(process.env, home);
   const io: AppIo = {

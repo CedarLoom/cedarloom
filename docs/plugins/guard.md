@@ -27,6 +27,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `git-push-unread` | git | A git push that may hold a tag, where the guard cannot tell | `actions.release` | `git fetch --tags && git push origin topic` |
 | `cedarloom-merge` | cedarloom | cedarloom merge of a pull request, and cedarloom gate approve and reject | none | `cedarloom merge` |
 | `guard-settings` | cedarloom | cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key, scope or command the shell, xargs, find -exec or parallel fills in, which may name one | none, locked | `cedarloom config set features.guard false` |
+| `cedarloom-app` | cedarloom | A start of the app outside the session's environment, a write to the app's API and a read of its one-time link | none, locked | `curl -X POST http://127.0.0.1:4000/api/settings -H "x-cedarloom-csrf: x"` |
 | `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add and remove, mode but to off, or to watch where the watcher works, cap, setup with --yes or --apply, and flow save and delete of a user template | none | `cedarloom watch add o/r` |
 | `cedarloom-config-edit` | cedarloom | cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope | `actions.configEdits` | `cedarloom config set models.light standard` |
 | `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none | `cedarloom model set o/r#5 model:frontier` |
@@ -94,7 +95,7 @@ cedarloom config set guard.rules.cedarloom-model.enabled false
 - **Layers.** Only the top level of the user config switches a rule off; on a machine with a [lock](#lock-the-guard), only the [locked settings](#locked-settings) do. An `owners` or `repos` section of it and a project config may only set `true`, which keeps the rule on there. As in the rest of the config, the folder a session runs in decides which sections count, not the repository a call names.
 - **Refused entries.** An entry for a locked rule is an error, and so is an id no rule has, which names the closest ones. A project config's unknown id is ignored and named, as a newer version may know it. While a config file is refused, every rule is on but those the locked settings switch off.
 - **Rules for what the guard cannot read.** `shell-unread` and the other rules with `unread` in their id refuse a call because a part of it is hidden from the guard. With one off, such a call passes, whatever that part holds.
-- **Who changes it.** You do, in a terminal or on the app's [Guards tab](https://cedarloom.github.io/cedarloom/app/web-ui): the guard refuses a session's change of `guard` (`guard-settings`).
+- **Who changes it.** You do, in a terminal or on the app's [Guards tab](https://cedarloom.github.io/cedarloom/app/web-ui): the guard refuses a session's change of `guard` (`guard-settings`), and a session cannot change the owner's settings through the app (`cedarloom-app`): one that a session starts only reads.
 - **Where it shows.** `cedarloom guard list` and `guard test` print the rule as `off` with the layer that set it, `cedarloom config show` lists it, and `cedarloom doctor` and `cedarloom status` name the rules that are off.
 
 ## Lock the guard

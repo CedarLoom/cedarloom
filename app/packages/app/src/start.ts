@@ -7,6 +7,7 @@ import {
   compatRefusal,
   type CompiledMessage,
   type Finding,
+  inSession,
   issueUrl,
   type Language,
   localeLanguage,
@@ -381,7 +382,9 @@ export const start = async (io: AppIo): Promise<Started> => {
   const session = new Session(io, removePage, handover);
   const restarts = restarter(io, removePage);
   const machine = machineOf(io, restarts.restart);
-  const app = await buildServer({ session, log: io.stderr, machine, ui: io.uiDir, metrics: measured(io) });
+  // What CedarLoom leaves to its owner stays theirs: an app that an agent's session starts only reads.
+  const readOnly = inSession(io.env);
+  const app = await buildServer({ session, log: io.stderr, machine, ui: io.uiDir, metrics: measured(io), readOnly });
   try {
     await app.listen({ host: '127.0.0.1', port: options.port });
   } catch (error) {

@@ -32,6 +32,10 @@ msgid "session.csrf"
 msgstr "The request's session check did not match. Try again."
 
 #. js-lingui-explicit-id
+msgid "session.agent"
+msgstr "An agent session started this app, so it only reads. To change something, start cedarloom-app in a terminal of your own."
+
+#. js-lingui-explicit-id
 msgid "server.port-in-use"
 msgstr "Port {port} is in use. Choose another with --port, or leave it out to use a free port."
 
