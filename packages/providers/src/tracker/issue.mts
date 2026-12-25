@@ -21,6 +21,7 @@ import { bodyChange, KEEPS_TEXT, logBodyEdit, logRemoval } from '@cedarloom/conf
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, runner } from '../registry.mts';
 import { ownerLabels, quickCategory } from '@cedarloom/config/guard-calls';
+import { guardOn, lockFile } from '@cedarloom/config/guard-lock';
 import { held, holding, passingFor } from '@cedarloom/config/guard-names';
 import { passedBy, ruleHolds, type RuleId } from '@cedarloom/config/guard-rules';
 import type { IssueProvider } from '@cedarloom/contracts/tracker';
@@ -38,6 +39,8 @@ type RunDeps = {
   env?: NodeJS.ProcessEnv;
   provider?: (repo: string) => LoadedProvider;
   guardPolicy?: GuardPolicy;
+  // The locked settings file of the guard, this machine's by default.
+  lock?: string | undefined;
   print?: (line: string) => void;
   now?: () => Date;
 };
@@ -140,13 +143,13 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
   };
 }
 
-function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
-  const settings = hookSettings(cwd, env);
+function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv, lock = lockFile()): GuardPolicy {
+  const settings = hookSettings(cwd, env, lock);
   // The guard rules the settings switch off or let pass for the hook do not hold here either. One that asks refuses, as nobody is asked here.
   holding((id) => ['refuse', 'ask'].includes(ruleHolds(settings.rules, id).answer));
   const edited: GuardPolicy['edited'] = (repo, number, change) => logBodyEdit(repo, String(number), change, env);
   if (settings.error) return { guard: true, passes: () => false, owners: null, edited };
-  return { guard: settings.features.guard, passes: settings.passes, ready: settings.ready, owners: settings.owners, removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };
+  return { guard: guardOn(settings.features.guard, lock), passes: settings.passes, ready: settings.ready, owners: settings.owners, removed: (repo, number, command) => logRemoval(repo, String(number), command, env), edited };
 }
 
 // Reads a regular file without hanging on a FIFO or special device.
@@ -163,14 +166,18 @@ function readInputFile(path: string): string {
   }
 }
 
+const NOT_READY = 'refused by guard: the ready label needs autonomy.actions.ready to pass it for this issue in the user config [cedarloom-ready]';
 // The ready label passes where autonomy.actions.ready answers other than ask for the issue at its class (a new issue, number null, counts as
 // critical): the passes to record, which the caller records once its other checks pass, as the call runs.
 function checkReady(labels: string[], at: { repo: string; number: number | null }, issues: IssueProvider, policy: GuardPolicy, command: string) {
   const { owners } = policy;
-  if (!policy.guard || !held('cedarloom-ready') || owners === null || !labels.some((l) => owners.ready.includes(fold(l)))) return [];
+  if (!policy.guard || !held('cedarloom-ready') || !labels.length) return [];
+  // Without the owner's names any label may be the ready one.
+  if (owners === null) throw new Refused(NOT_READY);
+  if (!labels.some((l) => owners.ready.includes(fold(l)))) return [];
   const existing = at.number === null ? [] : issues.view(at.repo, at.number).labels.map((l) => l.name);
   const { refused, passes } = readyDecision([{ repo: at.repo.toLowerCase(), n: at.number === null ? null : String(at.number), labels: existing, added: labels }], command, (has, added) => readyClass(owners, has, added), policy.ready ?? (() => ({ answer: 'ask', level: 'none' })));
-  if (refused) throw new Refused('refused by guard: the ready label needs autonomy.actions.ready to pass it for this issue in the user config [cedarloom-ready]');
+  if (refused) throw new Refused(NOT_READY);
   return passes;
 }
 
@@ -508,7 +515,7 @@ export function runIssue(argv: string[], deps: RunDeps = {}): number {
   const cwd = deps.cwd ?? process.cwd();
   const env = deps.env ?? process.env;
   const getProvider = deps.provider ?? defaultProvider(cwd, env);
-  const policy = deps.guardPolicy ?? readGuardPolicy(cwd, env);
+  const policy = deps.guardPolicy ?? readGuardPolicy(cwd, env, deps.lock);
   ownerLabels(policy.owners);
   const print = deps.print ?? console.log;
   switch (command) {

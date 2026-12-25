@@ -9,7 +9,8 @@ import { parse } from '../src/commands.mts';
 import { copyPlugin, SKILLS } from '../../packages/shared/test/bundled.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
-export const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
+// CL_TEST_CLI: the packed command in its place, which CI runs a test of doctor against.
+export const CLI = process.env['CL_TEST_CLI'] ?? fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 export const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
 // The installed plugin's version in the fixtures: the command's own, which it requires.
 export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -88,7 +89,7 @@ globalThis.fetch = async (url, init) => {
   return new Response(JSON.stringify({ tag_name: ${JSON.stringify(tag)} }));
 };
 `);
-  return { NODE_OPTIONS: `--import=${stub}` };
+  return { NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${stub}` };
 }
 
 // The environment in which the ccusage beside the command prints sessions[agent] as its sessions, or with null is not installed. It fails

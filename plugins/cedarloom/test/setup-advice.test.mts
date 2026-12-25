@@ -30,7 +30,7 @@ globalThis.fetch = async (url) => {
   const text = files[String(url).replace('https://cedarloom.github.io/directory/data/v1/', '')];
   return new Response(text ?? '', { status: text === undefined ? 404 : 200 });
 };\n`);
-  return { NODE_OPTIONS: `--import=${stub}` };
+  return { NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${stub}` };
 }
 
 test('setup advice: a plugin its marketplace no longer lists, and a skill and a subagent unused for 30 days', () => {

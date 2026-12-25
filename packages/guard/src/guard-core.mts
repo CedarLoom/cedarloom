@@ -17,7 +17,7 @@ import { logReady, readyDecision, type ReadyPass } from '@cedarloom/config/ready
 import { logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
 import { ownerLabels } from '@cedarloom/config/guard-calls';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
-import { lockedSettings } from '@cedarloom/config/guard-lock';
+import { guardOn } from '@cedarloom/config/guard-lock';
 import { holding, OVER, watchedBy } from '@cedarloom/config/guard-names';
 import { escaped } from '@cedarloom/shared/child';
 import { logActions } from './action-log.mts';
@@ -158,7 +158,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
   const loaded = options.loaded ?? await hookConfig('guard', options.cwd ?? '.', options.env ?? process.env, true, options.locked);
   const stderr = 'warning' in loaded ? `${loaded.warning}\n` : '';
   const { locked } = options;
-  if (!('warning' in loaded || loaded.settings.features.guard) && (locked === undefined || lockedSettings(locked).settings.features?.guard === false)) return { stdout: '', stderr };
+  if (!('warning' in loaded || guardOn(loaded.settings.features.guard, locked))) return { stdout: '', stderr };
   const { calls, line, source, origin, ...decision } = await decide(rawInput, loaded, options);
   // The plugin's own guard judges the same call and keeps these logs, unless the user config switches it off.
   const logs = locked === undefined || !('warning' in loaded || loaded.settings.features.guard);

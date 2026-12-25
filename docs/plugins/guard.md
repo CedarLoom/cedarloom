@@ -152,7 +152,7 @@ What a broken file does:
 
 | File | Effect |
 | --- | --- |
-| `guard.json` missing, broken, with a key, a rule or a value it may not hold, or open to a change by the session's user | The guard stays on, with every rule |
+| `guard.json` missing, broken, a link, with a key, a rule or a value it may not hold, or open to a change by the session's user | The guard stays on, with every rule |
 | `guard.sh`, the copy or Node.js missing or broken | Every shell and file call of the agent is refused |
 | Claude Code's file is no JSON | Claude Code does not start |
 | The user may not read Claude Code's file | Claude Code warns and runs without the lock |
@@ -172,9 +172,10 @@ What a broken file does:
 ```
 
 - **Effect.** What the file sets of a rule (`enabled`, `action`, `reason`) holds on this machine, whatever `guard.rules` of another config says. Every rule it does not name is on, with its own reason: beside a lock, `guard.rules` in the user config or a project config changes nothing.
-- **Every agent.** The plugin's own guard follows the file too, so it gives the same answer as the lock and logs it. So does the guard of an agent that has no lock, which `features.guard: false` in the user config still switches off. A worker in a container does not see the file and follows the user config. With `mode` set to `away`, Claude Code's lock refuses the calls of a rule set to `ask` also once you are back, as it reads the setting alone; the action log then holds a question nobody saw.
-- **A mistake.** A key other than these two, an id no rule has, an entry for a locked rule, an `action` for a rule whose row in `autonomy.actions` decides, a value of the wrong kind, or a file or folder the session's user can change leaves the whole file out: the guard is on, with every rule. `cedarloom guard list`, `cedarloom doctor` and `cedarloom status` name the first mistake.
+- **Every agent.** The plugin's own guard follows the file too, so it gives the same answer as the lock and logs it. So does the guard of an agent that has no lock, which `features.guard: false` in the user config still switches off. The checks inside `cedarloom issue edit` and `issue split` are off only where `guard.json` says so too. A worker in a container does not see the file and follows the user config. With `mode` set to `away`, Claude Code's lock refuses the calls of a rule set to `ask` also once you are back, as it reads the setting alone; the action log then holds a question nobody saw.
+- **A mistake.** A key other than these two, an id no rule has, an entry for a locked rule, an `action` for a rule whose row in `autonomy.actions` decides, a value of the wrong kind, a link in place of the file or its folder, or one the session's user can change leaves the whole file out: the guard is on, with every rule. `cedarloom guard list`, `cedarloom doctor` and `cedarloom status` name the first mistake.
 - **Who writes it.** An administrator, in a terminal outside every agent session. No command of CedarLoom writes it, and the guard refuses a session's change (`guard-files`). A change holds from the next call. Where `cedarloom doctor` says the copy holds other guard code, follow the update steps first: another version may refuse what the file holds.
+- **NixOS.** `environment.etc` makes links by default: give the entry of `guard.json` a `mode`, such as `"0644"`, and NixOS writes a file.
 - **Where it shows.** `cedarloom guard list` and `guard test` name the file for each rule it switches off or sets to `ask` or `allow`, as the layer `lock` in `--json`. `cedarloom doctor` and `cedarloom status` name it with these rules.
 
 ## Extensions
