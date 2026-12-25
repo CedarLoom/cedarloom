@@ -42,6 +42,7 @@ export const opencode = {
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': 'question',
     },
     folder: true,
+    asks: false,
   },
   // The tools are OpenCode's permission actions.
   agents: {

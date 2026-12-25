@@ -41,6 +41,7 @@ export const antigravity = {
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': 'ask_question',
     },
     folder: false,
+    asks: false,
   },
   agents: {
     file: (agent) => `agents/${agent}.md`,

@@ -109,7 +109,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
     defaultSession: session.defaultSession,
     result: {
       files,
-      sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...session.sources, ...flow.sources, ...Object.entries(guard.guard.rules).flatMap(([id, { layer }]): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}.enabled`, layer]]))]),
+      sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...session.sources, ...flow.sources, ...Object.entries(guard.guard.rules).flatMap(([id, rule]) => Object.entries(rule.layers).flatMap(([key, layer]): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}.${key}`, layer]])))]),
       ignored: repoFile?.ignored ?? [],
       errors: [...roles.errors, ...found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : [])), ...roles.emptied, ...flow.emptied],
       skipped,

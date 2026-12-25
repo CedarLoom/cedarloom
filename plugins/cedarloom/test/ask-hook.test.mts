@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runAsk } from '../hooks/ask/ask-core.mts';
-import { awayEnd } from '../hooks/ask/window-file.mts';
+import { awayEnd } from '@cedarloom/guard/window-file';
 
 const HOOK = fileURLToPath(new URL('../hooks/ask/ask.mts', import.meta.url));
 // The inputs Claude Code 2.1.316 gave the plugin's hooks in a scratch session, paths and ids replaced. SessionStart gets no
