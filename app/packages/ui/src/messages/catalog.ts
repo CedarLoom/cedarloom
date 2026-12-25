@@ -668,6 +668,13 @@ export const MESSAGE_IDS = [
   'ui.inventory.part',
   'ui.job.status',
   'ui.kaizen.ask',
+  'ui.kaizen.auto',
+  'ui.kaizen.auto-about',
+  'ui.kaizen.auto-action',
+  'ui.kaizen.auto-field',
+  'ui.kaizen.auto-limited',
+  'ui.kaizen.auto-save',
+  'ui.kaizen.auto-spent',
   'ui.kaizen.card',
   'ui.kaizen.chart',
   'ui.kaizen.confirm',
@@ -1900,6 +1907,13 @@ export interface MessagePlaceholders {
   'ui.inventory.part': 'part';
   'ui.job.status': 'key' | 'status';
   'ui.kaizen.ask': 'count' | 'kind' | 'repo' | 'tokens';
+  'ui.kaizen.auto': never;
+  'ui.kaizen.auto-about': 'on';
+  'ui.kaizen.auto-action': 'action';
+  'ui.kaizen.auto-field': 'field';
+  'ui.kaizen.auto-limited': never;
+  'ui.kaizen.auto-save': 'on';
+  'ui.kaizen.auto-spent': 'limit' | 'spent';
   'ui.kaizen.card': 'card';
   'ui.kaizen.chart': 'scorer';
   'ui.kaizen.confirm': never;

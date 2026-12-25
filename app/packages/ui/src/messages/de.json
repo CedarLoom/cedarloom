@@ -175,6 +175,7 @@
           "usage_near": ["Nutzung nahe Grenze"],
           "watcher_restarted": ["Watcher-Neustarts"],
           "choices_made": ["Für dich getroffene Entscheidungen"],
+          "kaizen_waits": ["Wartet auf Kaizen"],
           "other": ["Wartet"]
         }
       ]
@@ -287,6 +288,7 @@
           "usage_near": ["Nutzung"],
           "watcher_restarted": ["Neugestartet"],
           "choices_made": ["Entscheidungen"],
+          "kaizen_waits": ["Kaizen"],
           "other": ["Wartet"]
         }
       ]
@@ -2704,6 +2706,52 @@
       ["tokens"],
       " Eingabe-Tokens; Ausgabe-Tokens sind nicht eingerechnet."
     ],
+    "ui.kaizen.auto": ["Kaizen darf selbst arbeiten"],
+    "ui.kaizen.auto-about": [
+      [
+        "on",
+        "select",
+        {
+          "yes": [
+            "Der Watcher bewertet Aufgaben und sucht Ursachen selbst, innerhalb dieser Regeln, und legt nie ein Issue an."
+          ],
+          "other": [
+            "Aus: Nichts Kostenpflichtiges läuft ohne Klick, und einmal pro Woche sagt der Posteingang, was wartet."
+          ]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-action": [
+      [
+        "action",
+        "select",
+        {
+          "score": ["Beendete Aufgaben bewerten (braucht die Funktion judge)"],
+          "causes": ["Ursachen suchen (braucht die Funktion kaizen)"],
+          "other": [["action"]]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-field": [
+      [
+        "field",
+        "select",
+        {
+          "tokens": ["Tokens in 7 Tagen"],
+          "actions": ["Was es tut"],
+          "repos": ["Projekte"],
+          "all": ["Alle Projekte"],
+          "from": ["Von"],
+          "until": ["Bis"],
+          "other": [["field"]]
+        }
+      ]
+    ],
+    "ui.kaizen.auto-limited": [
+      "Am Limit angehalten. Es geht weiter, sobald genug davon mehr als 7 Tage zurückliegt, oder mit einem höheren Limit."
+    ],
+    "ui.kaizen.auto-save": [["on", "select", { "yes": ["Speichern"], "other": ["Einschalten"] }]],
+    "ui.kaizen.auto-spent": [["spent"], " von ", ["limit"], " Tokens in den letzten 7 Tagen selbst verbraucht"],
     "ui.kaizen.card": [
       [
         "card",
@@ -4125,7 +4173,7 @@
           ],
           "scores": ["Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe."],
           "judge": [
-            "Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Automatische Durchläufe brauchen scoring.auto."
+            "Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Kaizen kann das selbst tun: Das schalten Sie dort ein."
           ],
           "bench": [
             "Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen."
@@ -4197,9 +4245,6 @@
         "part",
         "select",
         {
-          "scoring_auto": [
-            "Lässt den Watcher selbst Bewertungsdurchläufe starten, auf Nutzungsraum, den der nächste 7-Tage-Reset verfallen ließe. Standardmäßig aus; braucht judge; nur Ihre Benutzerkonfiguration setzt es."
-          ],
           "flow_triggers_alerts_enabled": [
             "Lässt den Watcher für jede behebbare Dependabot-Warnung selbst einen Fix-Lauf starten statt ein Owner-Issue anzulegen. Standardmäßig aus; braucht alerts."
           ],

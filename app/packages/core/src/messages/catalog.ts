@@ -17,6 +17,7 @@ export const MESSAGE_IDS = [
   'attention.health',
   'attention.job-capped',
   'attention.job-set-aside',
+  'attention.kaizen-waits',
   'attention.owner-step',
   'attention.poll-stale',
   'attention.pull-needs-owner',
@@ -108,6 +109,7 @@ export interface MessagePlaceholders {
   'attention.health': 'check' | 'threshold' | 'value';
   'attention.job-capped': 'at' | 'job';
   'attention.job-set-aside': 'job' | 'task';
+  'attention.kaizen-waits': 'causes' | 'score';
   'attention.owner-step': 'reason' | 'step';
   'attention.poll-stale': 'limit' | 'minutes';
   'attention.pull-needs-owner': 'pull' | 'reason';
