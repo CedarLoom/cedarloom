@@ -234,8 +234,9 @@ const syncOf = async (exec: Exec): Promise<{ behind: number | null; ahead: numbe
 // The checked-out branch's name and what the clone holds locally, without a network call; null where Git is missing, says
 // it is no working tree or was stopped at its limit.
 const cloneState = async (exec: Exec): Promise<ProjectStates['projects'][number]['clone']> => {
-  // `git status` runs a clean filter of the clone's configuration, which no flag turns off: such a clone is not read.
-  if ((await readGit(exec, ['config', '--get-regexp', '^filter\\..*\\.(clean|process)$'])) !== null) return null;
+  // `git status` runs a clean filter, which no flag turns off: a clone whose own configuration names one is not read.
+  const find = ['config', '--show-scope', '--includes', '--get-regexp', '^filter\\..*\\.(clean|process)$'];
+  if (/^(local|worktree)\t/m.test((await readGit(exec, find)) ?? '')) return null;
   const status = await readGit(exec, ['status', '--porcelain']);
   if (status === null) return null;
   const branch = await readGit(exec, ['branch', '--show-current']);
