@@ -1,5 +1,6 @@
 // The resolved config: each kind's settings from the layers of a load, and the layer that decides each key.
 import { escaped } from '@cedarloom/shared/child';
+import { lockedSettings, lockFile } from './guard-lock.mts';
 import { layers, type Lookup } from './layers.mts';
 import { ADDED_UP, OFF_WINS, REPO_SETTINGS, USER_ONLY } from './setting-keys.mts';
 import { type AccountSettings, resolveAccounts } from './settings-accounts.mts';
@@ -73,7 +74,7 @@ export function resolveProviders(lookup: Lookup = {}): Resolved['providers'] {
 
 // The resolved config, and the top-level session, which a watch entry without its own takes.
 export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSession: string } {
-  const { project = '.', repo, env = process.env } = lookup;
+  const { project = '.', repo, env = process.env, lock = lockFile() } = lookup;
   const read = layers({ ...lookup, project, env });
   const userFound = read.find(({ layer }) => layer === 'user');
   const user = userFound?.settings ?? {};
@@ -86,7 +87,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
   const repoFile = found.find(({ layer }) => layer === 'project');
   const all: Layers = { found, user, owners: found.filter(({ layer }) => layer !== 'project'), repoFile, repo, env };
   const roles = resolveRoles(all, files);
-  const guard = resolveGuard(all);
+  const guard = resolveGuard(all, lock === undefined ? undefined : lockedSettings(lock).settings);
   const flow = resolveFlow(all, guard.labels, models.modelServers);
   const watch = resolveWatch(all);
   const session = resolveSession(all, watch.settings.watch);
@@ -108,7 +109,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
     defaultSession: session.defaultSession,
     result: {
       files,
-      sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...session.sources, ...flow.sources, ...Object.entries(guard.guard.rules).flatMap(([id, rule]) => Object.entries(rule.layers).map(([key, layer]): [string, Layer] => [`guard.rules.${id}.${key}`, layer]))]),
+      sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...session.sources, ...flow.sources, ...Object.entries(guard.guard.rules).flatMap(([id, rule]) => Object.entries(rule.layers).flatMap(([key, layer]): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}.${key}`, layer]])))]),
       ignored: repoFile?.ignored ?? [],
       errors: [...roles.errors, ...found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : [])), ...roles.emptied, ...flow.emptied],
       skipped,

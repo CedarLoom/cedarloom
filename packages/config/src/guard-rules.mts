@@ -1,7 +1,7 @@
 // The guard's rules by id, each table of a provider in guard-rules/: the config loader knows them here, as it imports no forge. What a rule
 // says stands beside its judge (RuleText).
 import type { Guarded } from './settings-actions.mts';
-import type { Layer } from './values.mts';
+import type { Layer as ConfigLayer } from './values.mts';
 import { azure } from './guard-rules/azure.mts';
 import { cedarloom } from './guard-rules/cedarloom.mts';
 import { general } from './guard-rules/general.mts';
@@ -22,7 +22,9 @@ export const RULES: Record<RuleId, Rule> = { ...general, ...git, ...cedarloom, .
 // The row of the actions setting that passes a rule for a session, but ready, whose answer hangs on the issue.
 export const passedBy = (id: RuleId): Guarded | undefined => { const { action } = RULES[id]; return action === 'ready' ? undefined : action; };
 
-// What guard.rules of the config sets of each rule, each field with the layer that decides it (settings-guard.mts resolveGuard).
+// What guard.rules sets of each rule, each field with the layer that decides it (settings-guard.mts resolveGuard): one of the config, or lock, the
+// locked settings (guard-lock.mts).
+type Layer = ConfigLayer | 'lock';
 export const RULE_ACTIONS = ['refuse', 'ask', 'allow'] as const;
 export type RuleAction = (typeof RULE_ACTIONS)[number];
 type RuleFields = { enabled?: boolean; action?: RuleAction; reason?: string; layers: { enabled?: Layer; action?: Layer; reason?: Layer } };

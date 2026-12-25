@@ -44,12 +44,15 @@ test('a rule set to ask gives a question in an attended Claude Code session, and
   }
   assert.deepEqual(await answer(MODEL), asks);
   assert.deepEqual(await machine({ 'cedarloom-model': { action: 'ask' } }, { mode: 'away' }).answer(MODEL), refuses);
-  // The lock of an administrator, and a config file that is refused.
+  // The lock of an administrator, whose settings alone count, and a config file that is refused, which might say that the user is away.
   const locked = join(home, 'guard.json');
   writeFileSync(locked, '{}');
   assert.deepEqual(await answer(MODEL, { locked }), refuses);
+  writeFileSync(locked, '{"guard":{"rules":{"github-admin":{"action":"ask"}}}}');
+  assert.deepEqual(await answer(ADMIN, { locked }), ['ask', 'github-admin']);
   writeFileSync(join(home, 'work', 'cedarloom.json'), '{"mode":"here"}');
   assert.deepEqual(await answer(MODEL), refuses);
+  assert.deepEqual(await answer(ADMIN, { locked }), ['deny', 'github-admin']);
 });
 
 test('a refusal wins over a question and a question over a rule that lets its calls pass, wherever they stand in the command', async () => {
@@ -73,7 +76,7 @@ test('the owner\'s reason stands in the refusal as theirs, and neither it nor it
   const { said, answer } = machine({ 'github-merge': { reason }, 'cedarloom-model': { action: 'ask', reason }, 'github-release': { reason } });
   assert.deepEqual(await said(MERGE), { decision: 'deny', text: 'CedarLoom guard refused a merge outside the merge path: `gh pr merge 5`. The owner says: "Run it yourself. [github-admin]" [github-merge]' });
   assert.match((await said('gh release create v1'))?.text ?? '', /The owner says: "Run it yourself\. \[github-admin\]" \[github-release\]$/);
-  assert.match((await said(MODEL))?.text ?? '', /Your reason: "Run it yourself\. \[github-admin\]" \[cedarloom-model\]$/);
+  assert.match((await said(MODEL))?.text ?? '', /The owner's reason: "Run it yourself\. \[github-admin\]" \[cedarloom-model\]$/);
   assert.deepEqual(await answer(MODEL, { agent: 'codex' }), ['deny', 'cedarloom-model']);
 });
 

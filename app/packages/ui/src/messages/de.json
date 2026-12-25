@@ -2354,6 +2354,7 @@
           "owner": ["Organisation"],
           "local": ["Lokal"],
           "project": ["Projekt"],
+          "lock": ["Sperre"],
           "other": [["layer"]]
         }
       ]
@@ -2404,7 +2405,7 @@
     "ui.guards.row": [["key"], " entscheidet, was der Guard hier tut. Dieser Befehl setzt es auf ", ["answer"], ":"],
     "ui.guards.rule-switch": [
       ["key"],
-      " schaltet diese Regel an oder aus. Eine Organisation, ein Projekt oder eine Sperre kann sie eingeschaltet halten. Dieser Befehl setzt es auf ",
+      " schaltet diese Regel an oder aus. Eine Organisation oder ein Projekt kann sie eingeschaltet halten. Auf einem Rechner mit einer Sperre entscheidet nur die Sperre. Dieser Befehl setzt es auf ",
       ["answer"],
       ":"
     ],

@@ -34,7 +34,7 @@ const formsErrors = (section: Record<string, unknown>, prefix: string, keys: str
 
 // The errors of the repo settings in section, their key paths after prefix. In the project config a user-only key is refused;
 // ignored takes its unknown keys (unknownKeys).
-function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
+export function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
   const refused = layer === 'project' ? NOT_PROJECT.filter((key) => section[key] !== undefined) : [];
   const unfit = formsErrors(ignored ? { ...section, guard: knownRules(section['guard']) } : section, prefix, layer === 'project' ? PROJECT_KEYS : REPO_SETTINGS, ignored);
   return [
@@ -125,8 +125,8 @@ function readProject(path: string, text: string | undefined, prefixes: string[])
 }
 
 // userAt: the file read in place of env's user config, checked as that one. text: the --repository file's text, read already. lists: the agents' model lists read already, which the lookup adds to. origin: the
-// repository of the project's origin, read once where a layer needs it (originOnce).
-export type Lookup = { project?: string | null; repository?: string | undefined; text?: string | undefined; repo?: string | undefined; env?: Env | undefined; userAt?: string | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listAgents?: boolean | undefined; lists?: Lists | undefined; origin?: (() => string | undefined) | undefined };
+// repository of the project's origin, read once where a layer needs it (originOnce). lock: the locked settings of the guard, this machine's by default (guard-lock.mts).
+export type Lookup = { project?: string | null; repository?: string | undefined; text?: string | undefined; repo?: string | undefined; env?: Env | undefined; userAt?: string | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listAgents?: boolean | undefined; lists?: Lists | undefined; origin?: (() => string | undefined) | undefined; lock?: string | undefined };
 
 // The layers in order; a file that does not exist is left out, and so are the user config without env, the local section
 // without its repository or with skipUser, and the project config without project or repository, or with skipProject.

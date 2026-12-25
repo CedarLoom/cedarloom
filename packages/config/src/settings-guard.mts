@@ -151,7 +151,8 @@ export function guardRuleErrors(guard: unknown, prefix: string, layer: Layer, ig
 // The section without the entries of rules this version does not know, whose form a newer version may have changed.
 export const knownRules = (guard: unknown): unknown => (isObject(guard) && isObject(guard['rules']) ? { ...guard, rules: Object.fromEntries(Object.entries(guard['rules']).filter(([id]) => Object.hasOwn(RULES, id))) } : guard);
 
-export function resolveGuard({ found, owners }: Layers): GuardSettings {
+// lock: the locked settings of the guard, which alone say what holds of its rules on a machine that has them.
+export function resolveGuard({ found, owners }: Layers, lock?: { guard?: unknown }): GuardSettings {
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
   // A role holds a name when it is the name, or model or effort holds a prefix of it: the vendor's longer prefix would else take the labels that role's prefix took before.
   const named = (name: string, prefixed = true) => LABEL_ROLES.some((r) => r !== 'vendor' && typeof labels[r] === 'string' && (labels[r].toLowerCase() === name || (prefixed && ['model', 'effort'].includes(r) && name.startsWith(`${labels[r].toLowerCase()}:`))));
@@ -164,14 +165,16 @@ export function resolveGuard({ found, owners }: Layers): GuardSettings {
     if (on) features[key] = on[key];
   }
   const rules: GuardRules = {};
-  for (const { layer, settings } of found) {
+  // The top of its layers, whose word may loosen a rule: the user config's top level, or the locked settings alone.
+  const top = lock ? 'lock' : 'user';
+  for (const { layer, settings } of lock ? [{ layer: 'lock' as const, settings: lock }] : found) {
     const { rules: set = {} } = (knownRules(settings['guard']) ?? {}) as { rules?: Record<string, { enabled?: boolean; action?: RuleAction; reason?: string }> };
     for (const [id, { enabled, action, reason }] of Object.entries(set)) {
       const rule = rules[id as RuleId] ?? { layers: {} }, { layers } = rule;
       if (enabled !== undefined) { rule.enabled = enabled; layers.enabled = layer; }
-      // After the user config's top level an action only tightens: one looser than what holds changes nothing, and any is stricter than off.
-      const off = layer !== 'user' && rule.enabled === false;
-      if (action !== undefined && (layer === 'user' || off || RULE_ACTIONS.indexOf(action) <= RULE_ACTIONS.indexOf(rule.action ?? 'refuse'))) {
+      // After the top an action only tightens: one looser than what holds changes nothing, and any is stricter than off.
+      const off = layer !== top && rule.enabled === false;
+      if (action !== undefined && (layer === top || off || RULE_ACTIONS.indexOf(action) <= RULE_ACTIONS.indexOf(rule.action ?? 'refuse'))) {
         rule.action = action;
         layers.action = layer;
         if (off) { delete rule.enabled; delete layers.enabled; }
