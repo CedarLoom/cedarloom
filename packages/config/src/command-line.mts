@@ -236,7 +236,7 @@ function main() {
       : ({ 'ready.before': p.ready.before, 'followUp.redCi': p.followUp.redCi, 'review.before': p.review.before, 'review.findings': p.review.findings, 'pr.before': p.pr.before })[name].map((s) => `${'run' in s ? `run ${s.run.map(shown).join(' ')}` : `ext ${s.ext}`} (${s.layer})`);
     console.log(`flow.points.${name}: ${steps.length ? steps.join('; ') : 'none'}`);
   }
-  console.log(`guard.rules: ${list(Object.entries(result.guard.rules).map(([id, { enabled, action, reason, layers }]) => `${id} ${[enabled === undefined ? [] : `${enabled ? 'on' : 'off'} (${layers.enabled})`, action === undefined ? [] : `${action} (${layers.action})`, reason === undefined ? [] : `reason ${JSON.stringify(shown(reason))} (${layers.reason})`].flat().join(', ')}`))}`);
+  console.log(`guard.rules: ${list(Object.entries(result.guard.rules).map(([id, { enabled, action, reason, layers }]) => `${id} ${[enabled === undefined ? [] : `${enabled ? 'on' : 'off'} (${layers.enabled})`, action === undefined ? [] : `${action} (${layers.action})`, reason === undefined ? [] : `reason ${JSON.stringify(shown(reason))} (${layers.reason})`].flat().join(', ')}`).concat(result.guard.own.map(({ id, enabled, action, layer }) => `${id} ${enabled ? action : 'off'} (${layer})`)))}`);
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
   console.log(`gate: minutes ${result.gate.minutes}`);

@@ -1,6 +1,6 @@
 // What the guard writes to CedarLoom's logs of a command: its calls without their secrets, the action log's entries and the target of a removal.
 import { everyHeld, onlyHeld, program, shown } from '@cedarloom/config/guard-names';
-import type { RuleHolds, RuleId } from '@cedarloom/config/guard-rules';
+import { isOwn, type OwnId, type RuleHolds, type RuleId } from '@cedarloom/config/guard-rules';
 import { type ActionEntry, actionOf, callKind, callShape, refusalAction } from './action-log.mts';
 import { JUDGES } from './judges.mts';
 
@@ -10,7 +10,7 @@ const SECRET_OPTION = /^(?:-[HuabU]|--(?:header|user|auth|cookie|proxy-user|prox
 export const logged = (words: string[]) => shown(words.map((w, i) => (SECRET_OPTION.test(words[i - 1] ?? '') ? '[redacted]' : w.replace(/^(-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer)=).+/s, '$1[redacted]'))).join(' '));
 
 /** A rule a command met, with what holds of it. calls: those that met it, none where the guard judges the whole command. */
-export type Met = Pick<RuleHolds, 'answer' | 'layer'> & { rule: RuleId; calls: string[][] };
+export type Met = Pick<RuleHolds, 'answer' | 'layer'> & { rule: RuleId | OwnId; calls: string[][] };
 // The action log's entries of a command's calls (packages/guard/src/action-log.mts), once each: every shell reading gives the calls again. refused: whether the
 // guard refused the command. met: the rule that refused it, or each that asks or lets it pass. A rule that refuses or asks stands at every call, as it holds the
 // whole command; one that lets calls pass stands at those. A rule none of the calls has an entry for (a file write, a call the guard could not read) gets one of
@@ -29,7 +29,7 @@ export function actions(calls: string[][], command: string, source: { tool: stri
     const judge = () => JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, false) ?? null;
     const judged = everyHeld(judge), found = actionOf(words, judged);
     if (!found) continue;
-    const own = refused ? met[0] : ranked.find((m) => m.texts.has(text) || onlyHeld(m.rule, judge) === m.rule) ?? asks[0];
+    const own = refused ? met[0] : ranked.find((m) => m.texts.has(text) || (!isOwn(m.rule) && onlyHeld(m.rule, judge) === m.rule)) ?? asks[0];
     entries.push({ ...found, refused, ...(own && as(own)), command: text, ...(judged?.endsWith('-token') && { kind: callKind(words), command: callShape(words) }) });
   }
   for (const m of met) {

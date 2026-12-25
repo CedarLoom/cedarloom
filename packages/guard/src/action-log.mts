@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/config/guard-names';
-import { type RuleHolds, type RuleId, RULES } from '@cedarloom/config/guard-rules';
+import { isOwn, type OwnId, type RuleHolds, type RuleId, RULES } from '@cedarloom/config/guard-rules';
 import { CLIENTS } from './http.mts';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -13,7 +13,7 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
 export type Action = { kind: string; action: string };
 // rule: the rule the command met, with what the settings have it do (answer) and the config layer that sets that.
-export type ActionEntry = Action & { refused: boolean; rule?: RuleId; answer?: RuleHolds['answer']; layer?: RuleHolds['layer']; command: string };
+export type ActionEntry = Action & { refused: boolean; rule?: RuleId | OwnId; answer?: RuleHolds['answer']; layer?: RuleHolds['layer']; command: string };
 
 // A word that can name a subcommand, and so goes into a kind: no option, path, URL, number or text a session wrote.
 const SUB = /^[a-z][a-z0-9-]*$/;
@@ -154,7 +154,7 @@ function table(name: string, args: string[]): [string, string[]] | null {
 const covers = (id: RuleId) => RULES[id].action ?? (id.endsWith('-merge') ? 'merge' : id.endsWith('-owner-label') ? 'ownerLabels' : id === 'cedarloom-owner-settings' || id === 'guard-settings' ? 'configEdits' : undefined);
 
 /** The action of a rule none of its calls has an entry for: no kind an owner could classify, so never unclassified. */
-export const refusalAction = (id: RuleId) => covers(id) ?? 'other';
+export const refusalAction = (id: RuleId | OwnId) => (isOwn(id) ? undefined : covers(id)) ?? 'other';
 
 // The action of one shell call (its words, program first), or null for a read or a local step. rule: the guard judge's rule
 // of the call judged as without autonomy.actions.removals, which names merges, releases, runs, removals, owner labels and settings on every tracker;
@@ -232,7 +232,7 @@ export type RuleRefusals = { count: number; examples: Refusal[] };
  * What each rule refused in the last seven days, for guard list. problem: why that is not known, as a log that is missing or damaged gives no
  * number; of is then null for every rule.
  */
-export function refusals(env: NodeJS.ProcessEnv = process.env): { since: string; problem: string | null; of: (id: RuleId) => RuleRefusals | null } {
+export function refusals(env: NodeJS.ProcessEnv = process.env): { since: string; problem: string | null; of: (id: RuleId | OwnId) => RuleRefusals | null } {
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
   const unknown = (problem: string) => ({ since, problem, of: () => null });
   const found = new Map<string, Refusal[]>();

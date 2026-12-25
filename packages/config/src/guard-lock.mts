@@ -4,9 +4,8 @@ import { accessSync, constants, existsSync, lstatSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { readJson } from './files.mts';
-import type { GuardRules } from './guard-rules.mts';
 import { settingErrors } from './layers.mts';
-import { rulesOf } from './settings-guard.mts';
+import { type GuardSettings, ownExampleErrors, ownRules, rulesOf } from './settings-guard.mts';
 import { entries, isObject, shown, unknownKeys } from './values.mts';
 
 /** This machine's locked settings file, undefined where no administrator set up a lock. The folder alone counts, so a lock with a fault loosens nothing. */
@@ -16,7 +15,8 @@ const KEYS = ['features', 'guard'];
 function lockErrors(doc: unknown): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   const extra = entries(doc).filter(([key]) => !KEYS.includes(key)).map(([key]) => `${shown(key)}: unknown key, expected one of ${KEYS.join(', ')}`);
-  return [...extra, ...(doc['features'] === undefined ? [] : unknownKeys(doc['features'], 'features', ['guard'])), ...settingErrors({ features: doc['features'], guard: doc['guard'] }, '', 'user')];
+  const errors = [...extra, ...(doc['features'] === undefined ? [] : unknownKeys(doc['features'], 'features', ['guard'])), ...settingErrors({ features: doc['features'], guard: doc['guard'] }, '', 'user')];
+  return errors.length ? errors : ownExampleErrors([['', doc]]);
 }
 // Whether this user, who is no administrator, can change path. By the user alone, as a sandbox may show root's files as another user's.
 function changeable(path: string): boolean {
@@ -44,7 +44,7 @@ export function lockedSettings(file: string, folder: string = LOCK_FOLDER): { se
 /** Whether the guard is on: features.guard of the config (set) switches it off, beside a lock only where the locked settings in file do too. */
 export const guardOn = (set: boolean, file: string | undefined): boolean => set || (file !== undefined && lockedSettings(file).settings.features?.guard !== false);
 /** What this machine's locked settings set of the guard's rules, for a reader whose config is refused. */
-export function lockedRules(): GuardRules {
-  const file = lockFile();
-  return file === undefined ? {} : rulesOf([{ layer: 'lock', settings: lockedSettings(file).settings }]);
+export function lockedRules(): GuardSettings['guard'] {
+  const file = lockFile(), layers = file === undefined ? [] : [{ layer: 'lock' as const, settings: lockedSettings(file).settings }];
+  return { rules: rulesOf(layers), own: ownRules(layers) };
 }

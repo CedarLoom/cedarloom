@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { type RuleExample, type RuleId, RULES } from '@cedarloom/config/guard-rules';
+import { isOwn, type RuleExample, type RuleId, RULES } from '@cedarloom/config/guard-rules';
 import { ruleRows } from '../src/rules.mts';
 import { decideHook } from './guard-helper.mts';
 
@@ -48,7 +48,7 @@ const OTHERS: Partial<Record<RuleId, RuleId>> = { 'cedarloom-ext-run': 'owner-fi
 test('guard: without a rule its refused examples pass, or a second rule refuses them, and so does the rest of the line', async () => {
   const ask = machine(), wrong: string[] = [];
   for (const { id, examples: { refused } } of await ruleRows()) {
-    if (RULES[id].locked) continue;
+    if (isOwn(id) || RULES[id].locked) continue;
     const [rest, restId] = id === 'github-merge' ? ['git push origin --tags', 'git-tag-push'] : ['gh pr merge 5', 'github-merge'];
     const other = OTHERS[id];
     for (const example of refused) {

@@ -20,7 +20,8 @@ const restrict = (...patterns: Pattern[]): DummyRuleMap => ({ 'no-restricted-imp
 const BY_NAME = { group: ['**/src/**'], message: "Import another package's module as @cedarloom/<package>/<module>" };
 const NO_PLUGIN = { group: ['**/plugins/**'], message: 'Only the plugin imports its own files' };
 const layerOverrides = LAYERS.map((layer, i) => {
-  const above = LAYERS.slice(i + 1).flat().map((name) => `@cedarloom/${name}/**`);
+  // The config loader tries an own guard rule's examples as the guard reads a call; that module imports nothing that loads the config.
+  const above = [...LAYERS.slice(i + 1).flat().map((name) => `@cedarloom/${name}/**`), ...(layer.includes('config') ? ['!@cedarloom/guard/own-rules'] : [])];
   return {
     files: layer.map((name) => `packages/${name}/src/**`),
     rules: restrict(BY_NAME, NO_PLUGIN, ...(above.length ? [{ group: above, message: ORDER }] : []), ...(layer.includes('watcher') ? [{ group: DOOR, message: DOOR_WHY }] : [])),

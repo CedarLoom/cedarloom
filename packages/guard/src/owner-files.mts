@@ -177,7 +177,7 @@ function spells(text: string, calls: string[][], at: string, env: NodeJS.Process
 // A command's text without anything the shell fills in, matches or pipes on, and without a ..: its paths are its words.
 const LITERAL = /^(?!.*\.\.)[\w\s.,/~"'&;<>@-]*$/s;
 // What may stand attached after the letters of a short option or of several in one word (-ofile, -uofile); no name holds more than 255.
-const attached = (word: string) => Array.from(/^-(\w{1,255})./.exec(word)?.[1] ?? '', (_, i) => word.slice(i + 2)).filter(Boolean);
+export const attached = (word: string) => Array.from(/^-(\w{1,255})./.exec(word)?.[1] ?? '', (_, i) => word.slice(i + 2)).filter(Boolean);
 // The rule of a shell command that names an owner's file, or null: run inside an owner's folder, where any relative name is one of its files, in its text
 // (spells), or by a word of its calls or a redirect's target, whole, after its = or after a short option's letters, from the session's
 // folder or one the command's cd calls lead to; or moves, removes or replaces an owner's file or a folder above one (places).
@@ -203,7 +203,7 @@ const CHANGES = new Set(['chmod', 'chown', 'chgrp']);
 const led = (to: string | null, at: string[]) => (to === null ? [] : [...new Set(at.flatMap((folder) => [resolve(folder, to), from(folder, to)]).filter(isFolder).map(whole))]);
 // Where each call of a reading stands: in the folder the last cd before it leads to, or in any of the reading's folders where the text holds
 // more than plain commands or a cd that may not run (a || cd b, a && cd b; c). calls holds the commands once for each shell they are read as.
-function standing(text: string, { calls, folders, starts }: Reading, env: NodeJS.ProcessEnv): string[][] {
+export function standing(text: string, { calls, folders, starts }: Reading, env: NodeJS.ProcessEnv): string[][] {
   const rest = text.replace(/\\.|'[^']*'|"[^"$`]*"|\{\}|\|\|\s*(?:exit|return)\b/gs, ' ');
   const moves = calls.filter((call) => cdTarget(call, env) !== null).length, seen = rest.match(/(?:^|[;\n]|&&)\s*cd(?=\s)/g)?.length ?? 0;
   const size = calls.length * seen / moves;

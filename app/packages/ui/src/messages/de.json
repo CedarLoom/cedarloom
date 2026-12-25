@@ -2502,6 +2502,10 @@
           "config": [
             "Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten."
           ],
+          "own": ["Das ist eine eigene Regel von Ihnen. Sie ändern sie in der Benutzerkonfiguration."],
+          "repository": [
+            "Diese Regel kommt aus der cedarloom.json dieses Repositorys, in den Worten des Repositorys. Sie wird dort geändert."
+          ],
           "other": ["Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten."]
         }
       ]
@@ -2572,6 +2576,7 @@
     ],
     "ui.guards.on": [["on", "select", { "true": ["Der Guard ist an."], "other": ["Der Guard ist aus."] }]],
     "ui.guards.open": ["Geöffnete Regel"],
+    "ui.guards.own": ["Eigene Regeln"],
     "ui.guards.part": [
       [
         "part",

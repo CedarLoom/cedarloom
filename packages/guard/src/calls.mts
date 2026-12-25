@@ -304,3 +304,9 @@ export function readCalls(command: string): { calls: string[][]; raw: string[][]
   raw = [];
   return { calls: guardLine(command, 0, true), raw, redirects, written };
 }
+/** The calls of a command whose text every shell splits alike, at its blanks (its words), as readCalls gives them, but each once. */
+export function plainCalls(words: string[]): ReturnType<typeof readCalls> {
+  forgetRedirects();
+  raw = [];
+  return { calls: guarded(words, 0), raw, redirects, written };
+}

@@ -53,7 +53,7 @@ export type WatchSettings = {
 export const WATCH_EFFECTS: Record<string, Effect[]> = { mergeHours: ['merging'], watch: ['security', 'merging'] };
 
 // The errors of an object at path keyed by owner/repo, each repository once ignoring case as GitHub names do; value checks an entry.
-export function repoKeyErrors(repos: unknown, path: string, value: (entry: unknown, at: string) => string[]): string[] {
+export function repoKeyErrors(repos: unknown, path: string, value: (entry: unknown, at: string, name: string) => string[]): string[] {
   if (!isObject(repos)) return [`${path}: must be an object`];
   const found: string[] = [];
   const seen = new Map<string, string>();
@@ -64,7 +64,7 @@ export function repoKeyErrors(repos: unknown, path: string, value: (entry: unkno
     const twin = seen.get(name.toLowerCase());
     if (twin !== undefined) found.push(`${at}: names the same repository as ${path}[${JSON.stringify(twin)}]`);
     seen.set(name.toLowerCase(), name);
-    found.push(...value(entry, at));
+    found.push(...value(entry, at, name));
   }
   return found;
 }

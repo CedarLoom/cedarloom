@@ -4916,6 +4916,10 @@ msgid "ui.guards.general"
 msgstr "Allgemein"
 
 #. js-lingui-explicit-id
+msgid "ui.guards.own"
+msgstr "Eigene Regeln"
+
+#. js-lingui-explicit-id
 msgid "ui.guards.action"
 msgstr "{action, select, refuse {Ablehnen} ask {Fragen} allow {Erlauben} other {{action}}}"
 
@@ -4957,7 +4961,7 @@ msgstr "Im Log des Watchers vermerkt: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "{by, select, lock {Auf diesem Rechner entscheidet die Sperre eines Administrators, welche Regeln aus sind, daher können Sie sie hier nicht schalten.} config {Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten.} other {Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten.}}"
+msgstr "{by, select, lock {Auf diesem Rechner entscheidet die Sperre eines Administrators, welche Regeln aus sind, daher können Sie sie hier nicht schalten.} config {Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten.} own {Das ist eine eigene Regel von Ihnen. Sie ändern sie in der Benutzerkonfiguration.} repository {Diese Regel kommt aus der cedarloom.json dieses Repositorys, in den Worten des Repositorys. Sie wird dort geändert.} other {Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"

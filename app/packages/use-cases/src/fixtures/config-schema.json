@@ -687,7 +687,7 @@
               "additionalProperties": false,
               "patternProperties": {
                 "^//": {},
-                "^(?!//)": {
+                "^(?!//|custom-)": {
                   "type": "object",
                   "additionalProperties": false,
                   "patternProperties": {
@@ -708,13 +708,161 @@
                     }
                   },
                   "description": "A guard rule by its id, as cedarloom guard list prints it."
+                },
+                "^custom-": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "enabled": {
+                      "title": "Rule is on",
+                      "type": "boolean",
+                      "enum": [true],
+                      "default": true,
+                      "description": "The rule is on. This file cannot switch it off: remove the rule instead."
+                    },
+                    "description": {
+                      "title": "What it is about",
+                      "type": "string",
+                      "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$",
+                      "description": "What the rule is about, as a refusal names it: \"a shell on the production database\"."
+                    },
+                    "match": {
+                      "title": "What it matches",
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "patternProperties": {
+                          "^//": {}
+                        },
+                        "properties": {
+                          "command": {
+                            "title": "Command",
+                            "type": "string",
+                            "pattern": "^(?=.{1,200}$)(?![-!])[^\\s\\\\/$`'\"{}[\\]()=\\p{Cc}\\p{Cf}]+(?: (?!-)[^\\s\\\\$`'\"{}[\\]()\\p{Cc}\\p{Cf}]+)*$",
+                            "description": "The program and its first words, one glob for each: \"terraform destroy\". Further words may follow."
+                          },
+                          "option": {
+                            "title": "Option",
+                            "type": "string",
+                            "pattern": "^(?=.{1,200}$)--?[^\\s=\\p{Cc}\\p{Cf}-][^\\s=\\p{Cc}\\p{Cf}]*(?:=[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]*)?$",
+                            "description": "One option, with a glob for its value: \"--force\", \"--host=*.prod.example.com\"."
+                          },
+                          "path": {
+                            "title": "File",
+                            "type": "string",
+                            "pattern": "^(?=.{1,200}$)(?:~?\\/)?(?![/~!])(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/(?:\\/|$))[^\\\\{}\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
+                            "description": "A file a tool or a command writes, as a glob: \"infra/**\", \"~/.aws/*\", \"/etc/hosts\". Without a leading / or ~/ it starts at the repository root."
+                          }
+                        },
+                        "description": "A call matches where it fits every field the entry names."
+                      },
+                      "description": "What the rule matches: a call that fits one of the entries."
+                    },
+                    "action": {
+                      "title": "What the rule does",
+                      "enum": ["refuse", "ask"],
+                      "default": "refuse",
+                      "description": "refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call."
+                    },
+                    "reason": {
+                      "title": "Your reason",
+                      "type": "string",
+                      "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,500}$",
+                      "description": "What the agent reads on a refusal: what to do instead."
+                    },
+                    "examples": {
+                      "title": "Examples",
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^//": {}
+                      },
+                      "properties": {
+                        "refused": {
+                          "title": "Calls it refuses",
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 20,
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                "description": "A shell command."
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "patternProperties": {
+                                  "^//": {}
+                                },
+                                "properties": {
+                                  "path": {
+                                    "title": "File",
+                                    "type": "string",
+                                    "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                    "description": "The file a session writes."
+                                  }
+                                },
+                                "description": "A write of a file.",
+                                "required": ["path"]
+                              }
+                            ]
+                          },
+                          "description": "Calls the rule matches: a shell command, or {\"path\": \"<file>\"} for a write of a file."
+                        },
+                        "passes": {
+                          "title": "Calls it lets pass",
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 20,
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                "description": "A shell command."
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "patternProperties": {
+                                  "^//": {}
+                                },
+                                "properties": {
+                                  "path": {
+                                    "title": "File",
+                                    "type": "string",
+                                    "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                    "description": "The file a session writes."
+                                  }
+                                },
+                                "description": "A write of a file.",
+                                "required": ["path"]
+                              }
+                            ]
+                          },
+                          "description": "Calls close to these that the rule does not match."
+                        }
+                      },
+                      "description": "Calls the rule is tried on when the config is read. A config whose rule gets one wrong is refused.",
+                      "required": ["refused", "passes"]
+                    }
+                  },
+                  "description": "A rule of your own, by an id that starts with custom-."
                 }
               },
-              "description": "What this repository makes stricter of the guard rules, by id. A locked rule takes no entry.",
-              "title": "Built-in guard rules"
+              "description": "What this repository makes stricter of the guard rules, by id, and the rules it adds, as custom-<name>. A locked rule takes no entry.",
+              "title": "Guard rules by id"
             }
           },
-          "description": "The rules of the guard. This file may only make a rule stricter than your user config has it.",
+          "description": "The rules of the guard. This file may only make a rule stricter than your user config has it, or add one.",
           "examples": [
             {
               "rules": {
@@ -5714,12 +5862,12 @@
               },
               "properties": {
                 "rules": {
-                  "title": "Built-in guard rules",
+                  "title": "Guard rules by id",
                   "type": "object",
                   "additionalProperties": false,
                   "patternProperties": {
                     "^//": {},
-                    "^(?!\\/\\/)": {
+                    "^(?!\\/\\/|custom-)": {
                       "type": "object",
                       "additionalProperties": false,
                       "patternProperties": {
@@ -5747,12 +5895,160 @@
                         }
                       },
                       "description": "A guard rule by its id, as cedarloom guard list prints it."
+                    },
+                    "^custom-": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^//": {}
+                      },
+                      "properties": {
+                        "enabled": {
+                          "title": "Rule is on",
+                          "type": "boolean",
+                          "default": true,
+                          "description": "false switches the rule off. Only the top level of the user config sets false.",
+                          "x-on-only": true
+                        },
+                        "description": {
+                          "title": "What it is about",
+                          "type": "string",
+                          "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$",
+                          "description": "What the rule is about, as a refusal names it: \"a shell on the production database\"."
+                        },
+                        "match": {
+                          "title": "What it matches",
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "command": {
+                                "title": "Command",
+                                "type": "string",
+                                "pattern": "^(?=.{1,200}$)(?![-!])[^\\s\\\\/$`'\"{}[\\]()=\\p{Cc}\\p{Cf}]+(?: (?!-)[^\\s\\\\$`'\"{}[\\]()\\p{Cc}\\p{Cf}]+)*$",
+                                "description": "The program and its first words, one glob for each: \"terraform destroy\". Further words may follow."
+                              },
+                              "option": {
+                                "title": "Option",
+                                "type": "string",
+                                "pattern": "^(?=.{1,200}$)--?[^\\s=\\p{Cc}\\p{Cf}-][^\\s=\\p{Cc}\\p{Cf}]*(?:=[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]*)?$",
+                                "description": "One option, with a glob for its value: \"--force\", \"--host=*.prod.example.com\"."
+                              },
+                              "path": {
+                                "title": "File",
+                                "type": "string",
+                                "pattern": "^(?=.{1,200}$)(?:~?\\/)?(?![/~!])(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/(?:\\/|$))[^\\\\{}\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
+                                "description": "A file a tool or a command writes, as a glob: \"infra/**\", \"~/.aws/*\", \"/etc/hosts\". Without a leading / or ~/ it starts at the repository root."
+                              }
+                            },
+                            "description": "A call matches where it fits every field the entry names."
+                          },
+                          "description": "What the rule matches: a call that fits one of the entries."
+                        },
+                        "action": {
+                          "title": "What the rule does",
+                          "enum": ["refuse", "ask"],
+                          "default": "refuse",
+                          "description": "refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call."
+                        },
+                        "reason": {
+                          "title": "Your reason",
+                          "type": "string",
+                          "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,500}$",
+                          "description": "What the agent reads on a refusal: what to do instead."
+                        },
+                        "examples": {
+                          "title": "Examples",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {}
+                          },
+                          "properties": {
+                            "refused": {
+                              "title": "Calls it refuses",
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 20,
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                    "description": "A shell command."
+                                  },
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "patternProperties": {
+                                      "^//": {}
+                                    },
+                                    "properties": {
+                                      "path": {
+                                        "title": "File",
+                                        "type": "string",
+                                        "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                        "description": "The file a session writes."
+                                      }
+                                    },
+                                    "description": "A write of a file.",
+                                    "required": ["path"]
+                                  }
+                                ]
+                              },
+                              "description": "Calls the rule matches: a shell command, or {\"path\": \"<file>\"} for a write of a file."
+                            },
+                            "passes": {
+                              "title": "Calls it lets pass",
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 20,
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                    "description": "A shell command."
+                                  },
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "patternProperties": {
+                                      "^//": {}
+                                    },
+                                    "properties": {
+                                      "path": {
+                                        "title": "File",
+                                        "type": "string",
+                                        "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                        "description": "The file a session writes."
+                                      }
+                                    },
+                                    "description": "A write of a file.",
+                                    "required": ["path"]
+                                  }
+                                ]
+                              },
+                              "description": "Calls close to these that the rule does not match."
+                            }
+                          },
+                          "description": "Calls the rule is tried on when the config is read. A config whose rule gets one wrong is refused.",
+                          "required": ["refused", "passes"]
+                        }
+                      },
+                      "description": "A rule of your own, by an id that starts with custom-."
                     }
                   },
-                  "description": "What you change of the guard rules, by id. A locked rule takes no entry."
+                  "description": "What you change of the built-in guard rules, by id, and the rules you add, as custom-<name>. A locked rule takes no entry."
                 }
               },
-              "description": "What the guard refuses; features.guard switches the whole guard."
+              "description": "What the guard refuses or asks about; features.guard switches the whole guard."
             },
             "mode": {
               "title": "How sessions start",
@@ -9345,12 +9641,12 @@
               },
               "properties": {
                 "rules": {
-                  "title": "Built-in guard rules",
+                  "title": "Guard rules by id",
                   "type": "object",
                   "additionalProperties": false,
                   "patternProperties": {
                     "^//": {},
-                    "^(?!\\/\\/)": {
+                    "^(?!\\/\\/|custom-)": {
                       "type": "object",
                       "additionalProperties": false,
                       "patternProperties": {
@@ -9378,12 +9674,160 @@
                         }
                       },
                       "description": "A guard rule by its id, as cedarloom guard list prints it."
+                    },
+                    "^custom-": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^//": {}
+                      },
+                      "properties": {
+                        "enabled": {
+                          "title": "Rule is on",
+                          "type": "boolean",
+                          "default": true,
+                          "description": "false switches the rule off. Only the top level of the user config sets false.",
+                          "x-on-only": true
+                        },
+                        "description": {
+                          "title": "What it is about",
+                          "type": "string",
+                          "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$",
+                          "description": "What the rule is about, as a refusal names it: \"a shell on the production database\"."
+                        },
+                        "match": {
+                          "title": "What it matches",
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "command": {
+                                "title": "Command",
+                                "type": "string",
+                                "pattern": "^(?=.{1,200}$)(?![-!])[^\\s\\\\/$`'\"{}[\\]()=\\p{Cc}\\p{Cf}]+(?: (?!-)[^\\s\\\\$`'\"{}[\\]()\\p{Cc}\\p{Cf}]+)*$",
+                                "description": "The program and its first words, one glob for each: \"terraform destroy\". Further words may follow."
+                              },
+                              "option": {
+                                "title": "Option",
+                                "type": "string",
+                                "pattern": "^(?=.{1,200}$)--?[^\\s=\\p{Cc}\\p{Cf}-][^\\s=\\p{Cc}\\p{Cf}]*(?:=[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]*)?$",
+                                "description": "One option, with a glob for its value: \"--force\", \"--host=*.prod.example.com\"."
+                              },
+                              "path": {
+                                "title": "File",
+                                "type": "string",
+                                "pattern": "^(?=.{1,200}$)(?:~?\\/)?(?![/~!])(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/(?:\\/|$))[^\\\\{}\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
+                                "description": "A file a tool or a command writes, as a glob: \"infra/**\", \"~/.aws/*\", \"/etc/hosts\". Without a leading / or ~/ it starts at the repository root."
+                              }
+                            },
+                            "description": "A call matches where it fits every field the entry names."
+                          },
+                          "description": "What the rule matches: a call that fits one of the entries."
+                        },
+                        "action": {
+                          "title": "What the rule does",
+                          "enum": ["refuse", "ask"],
+                          "default": "refuse",
+                          "description": "refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call."
+                        },
+                        "reason": {
+                          "title": "Your reason",
+                          "type": "string",
+                          "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,500}$",
+                          "description": "What the agent reads on a refusal: what to do instead."
+                        },
+                        "examples": {
+                          "title": "Examples",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "patternProperties": {
+                            "^//": {}
+                          },
+                          "properties": {
+                            "refused": {
+                              "title": "Calls it refuses",
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 20,
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                    "description": "A shell command."
+                                  },
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "patternProperties": {
+                                      "^//": {}
+                                    },
+                                    "properties": {
+                                      "path": {
+                                        "title": "File",
+                                        "type": "string",
+                                        "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                        "description": "The file a session writes."
+                                      }
+                                    },
+                                    "description": "A write of a file.",
+                                    "required": ["path"]
+                                  }
+                                ]
+                              },
+                              "description": "Calls the rule matches: a shell command, or {\"path\": \"<file>\"} for a write of a file."
+                            },
+                            "passes": {
+                              "title": "Calls it lets pass",
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 20,
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                    "description": "A shell command."
+                                  },
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "patternProperties": {
+                                      "^//": {}
+                                    },
+                                    "properties": {
+                                      "path": {
+                                        "title": "File",
+                                        "type": "string",
+                                        "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                        "description": "The file a session writes."
+                                      }
+                                    },
+                                    "description": "A write of a file.",
+                                    "required": ["path"]
+                                  }
+                                ]
+                              },
+                              "description": "Calls close to these that the rule does not match."
+                            }
+                          },
+                          "description": "Calls the rule is tried on when the config is read. A config whose rule gets one wrong is refused.",
+                          "required": ["refused", "passes"]
+                        }
+                      },
+                      "description": "A rule of your own, by an id that starts with custom-."
                     }
                   },
-                  "description": "What you change of the guard rules, by id. A locked rule takes no entry."
+                  "description": "What you change of the built-in guard rules, by id, and the rules you add, as custom-<name>. A locked rule takes no entry."
                 }
               },
-              "description": "What the guard refuses; features.guard switches the whole guard."
+              "description": "What the guard refuses or asks about; features.guard switches the whole guard."
             },
             "mode": {
               "title": "How sessions start",
@@ -14291,12 +14735,12 @@
       },
       "properties": {
         "rules": {
-          "title": "Built-in guard rules",
+          "title": "Guard rules by id",
           "type": "object",
           "additionalProperties": false,
           "patternProperties": {
             "^//": {},
-            "^(?!\\/\\/)": {
+            "^(?!\\/\\/|custom-)": {
               "type": "object",
               "additionalProperties": false,
               "patternProperties": {
@@ -14324,12 +14768,160 @@
                 }
               },
               "description": "A guard rule by its id, as cedarloom guard list prints it."
+            },
+            "^custom-": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "enabled": {
+                  "title": "Rule is on",
+                  "type": "boolean",
+                  "default": true,
+                  "description": "false switches the rule off. Only the top level of the user config sets false.",
+                  "x-on-only": true
+                },
+                "description": {
+                  "title": "What it is about",
+                  "type": "string",
+                  "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$",
+                  "description": "What the rule is about, as a refusal names it: \"a shell on the production database\"."
+                },
+                "match": {
+                  "title": "What it matches",
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": {
+                      "^//": {}
+                    },
+                    "properties": {
+                      "command": {
+                        "title": "Command",
+                        "type": "string",
+                        "pattern": "^(?=.{1,200}$)(?![-!])[^\\s\\\\/$`'\"{}[\\]()=\\p{Cc}\\p{Cf}]+(?: (?!-)[^\\s\\\\$`'\"{}[\\]()\\p{Cc}\\p{Cf}]+)*$",
+                        "description": "The program and its first words, one glob for each: \"terraform destroy\". Further words may follow."
+                      },
+                      "option": {
+                        "title": "Option",
+                        "type": "string",
+                        "pattern": "^(?=.{1,200}$)--?[^\\s=\\p{Cc}\\p{Cf}-][^\\s=\\p{Cc}\\p{Cf}]*(?:=[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]*)?$",
+                        "description": "One option, with a glob for its value: \"--force\", \"--host=*.prod.example.com\"."
+                      },
+                      "path": {
+                        "title": "File",
+                        "type": "string",
+                        "pattern": "^(?=.{1,200}$)(?:~?\\/)?(?![/~!])(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/(?:\\/|$))[^\\\\{}\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
+                        "description": "A file a tool or a command writes, as a glob: \"infra/**\", \"~/.aws/*\", \"/etc/hosts\". Without a leading / or ~/ it starts at the repository root."
+                      }
+                    },
+                    "description": "A call matches where it fits every field the entry names."
+                  },
+                  "description": "What the rule matches: a call that fits one of the entries."
+                },
+                "action": {
+                  "title": "What the rule does",
+                  "enum": ["refuse", "ask"],
+                  "default": "refuse",
+                  "description": "refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call."
+                },
+                "reason": {
+                  "title": "Your reason",
+                  "type": "string",
+                  "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,500}$",
+                  "description": "What the agent reads on a refusal: what to do instead."
+                },
+                "examples": {
+                  "title": "Examples",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "refused": {
+                      "title": "Calls it refuses",
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                            "description": "A shell command."
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "path": {
+                                "title": "File",
+                                "type": "string",
+                                "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                "description": "The file a session writes."
+                              }
+                            },
+                            "description": "A write of a file.",
+                            "required": ["path"]
+                          }
+                        ]
+                      },
+                      "description": "Calls the rule matches: a shell command, or {\"path\": \"<file>\"} for a write of a file."
+                    },
+                    "passes": {
+                      "title": "Calls it lets pass",
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                            "description": "A shell command."
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "path": {
+                                "title": "File",
+                                "type": "string",
+                                "pattern": "^(?=[^]*\\S)[^\\0]{1,1000}$",
+                                "description": "The file a session writes."
+                              }
+                            },
+                            "description": "A write of a file.",
+                            "required": ["path"]
+                          }
+                        ]
+                      },
+                      "description": "Calls close to these that the rule does not match."
+                    }
+                  },
+                  "description": "Calls the rule is tried on when the config is read. A config whose rule gets one wrong is refused.",
+                  "required": ["refused", "passes"]
+                }
+              },
+              "description": "A rule of your own, by an id that starts with custom-."
             }
           },
-          "description": "What you change of the guard rules, by id. A locked rule takes no entry."
+          "description": "What you change of the built-in guard rules, by id, and the rules you add, as custom-<name>. A locked rule takes no entry."
         }
       },
-      "description": "What the guard refuses; features.guard switches the whole guard.",
+      "description": "What the guard refuses or asks about; features.guard switches the whole guard.",
       "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["security"],
       "x-project": {
