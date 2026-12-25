@@ -147,7 +147,7 @@ export const saveSetting = (
     await queries.cancelQueries({ queryKey: key });
     queries.setQueryData<Received<SettingsRead>>(key, { answer: { data, response }, kept: null });
     void queries.invalidateQueries({ queryKey: ['overrides'] });
-    if (path.join('.') === 'needsHuman') await queries.invalidateQueries({ queryKey: ['needsHumanNever'] });
+    if (path.join('.') === 'needsHuman') void queries.invalidateQueries({ queryKey: ['needsHumanNever'] });
     if (path[0] === 'models') await queries.invalidateQueries({ queryKey: ['agents'] });
     // A feature also switches by a key of another section, as alerts.enabled.
     else {
@@ -161,37 +161,37 @@ export const saveSetting = (
 interface SettingChange {
   value: JsonValue;
   undo: boolean;
-  /** Whether it was asked about first, as the buttons that had the focus are then gone. */
-  confirmed: boolean;
+  /** Whether a button sends it that goes once it is made, and the focus with it. */
+  byButton: boolean;
 }
+
+// Whether the line of the change `last` takes the focus, as what had it is gone; after a cancelled question only for one about Undo.
+const lineTakesFocus = (
+  { undo, value, byButton }: SettingChange,
+  { cancelled, undoCancelled }: { cancelled: boolean; undoCancelled: boolean },
+): boolean => (cancelled ? undoCancelled : undo || value === null || byButton);
 
 /** The refusal of the last change, and the line that says the last one made is, with Undo while it is the page's last one. */
 export const Outcome = ({
-  change: { saving, last, undo },
+  change: { saving, last, undo, ...question },
   field,
   scope,
 }: {
-  change: Pick<ReturnType<typeof useSettingChange>, 'saving' | 'last' | 'undo'>;
+  change: Pick<ReturnType<typeof useSettingChange>, 'saving' | 'last' | 'undo' | 'cancelled' | 'undoCancelled'>;
   field: Pick<SettingField, 'path'>;
   scope: ConfigScope;
 }): ReactNode => {
   const { error, sending } = saving;
   if (sending) return null;
   const key = field.path.join('.');
-  const removed = last?.value === null;
   return (
     <>
       {error !== null && <Failed message={error} focus />}
       {last !== null && (
-        <SavedLine
-          key={last.count}
-          name={key}
-          undo={undo}
-          focus={error === null && (last.undo || removed || last.confirmed)}
-        >
+        <SavedLine key={last.count} name={key} undo={undo} focus={error === null && lineTakesFocus(last, question)}>
           {last.undo
             ? text('ui.settings.undone', { key })
-            : text('ui.settings.saved', { key, scope, removed: `${removed}` })}
+            : text('ui.settings.saved', { key, scope, removed: `${last.value === null}` })}
         </SavedLine>
       )}
     </>
@@ -211,7 +211,7 @@ export const useSettingChange = (
 ) => {
   // The change that affects security or merging and is asked about before it is sent.
   const [asked, setAsked] = useState<SettingChange | null>(null);
-  const [cancelled, setCancelled] = useState(false);
+  const [cancelled, setCancelled] = useState<SettingChange | null>(null);
   const { isLast, mark } = useLastChange();
   // The last change made, which a later one that is refused or cancelled leaves, and what the scope held before it.
   const [last, setLast] = useState<(SettingChange & { before: JsonValue | undefined; count: number }) | null>(null);
@@ -230,7 +230,7 @@ export const useSettingChange = (
   // Forgets the last refusal and cancelled question.
   const reset = (): void => {
     saving.reset();
-    setCancelled(false);
+    setCancelled(null);
   };
   const request = (change: SettingChange): void => {
     reset();
@@ -238,7 +238,7 @@ export const useSettingChange = (
     else setAsked(change);
   };
   const cancel = (): void => {
-    setCancelled(true);
+    setCancelled(asked);
     setAsked(null);
   };
   const before = isLast && asked === null && last?.undo === false ? last.before : undefined;
@@ -247,13 +247,14 @@ export const useSettingChange = (
     last,
     reset,
     asked,
-    cancelled,
-    start: (value: JsonValue) => request({ value, undo: false, confirmed: false }),
+    cancelled: cancelled !== null,
+    undoCancelled: cancelled?.undo === true,
+    start: (value: JsonValue, byButton = false) => request({ value, undo: false, byButton }),
     confirm: () => {
-      if (asked !== null) void send({ ...asked, confirmed: true });
+      if (asked !== null) void send({ ...asked, byButton: true });
     },
     cancel,
-    undo: before === undefined ? null : () => request({ value: before, undo: true, confirmed: false }),
+    undo: before === undefined ? null : () => request({ value: before, undo: true, byButton: false }),
   };
 };
 
@@ -375,9 +376,9 @@ export const useSettingEdit = (
   const keepFocus = useFocusBack(busy);
   const { onChange, leave } = useEditing(field, { draft, value, keepFocus }, [typed, setTyped], change.start);
   // A button that starts a change gets the focus back after a question that is cancelled.
-  const start = (next: JsonValue): void => {
+  const start = (next: JsonValue, goes = false): void => {
     keepFocus(document.activeElement);
-    change.start(next);
+    change.start(next, goes);
   };
   const byButton = savesAs(field, draft.kind) === 'button';
   const sends = byButton && !isNoChange(field, draft, value);
@@ -396,7 +397,7 @@ export const useSettingEdit = (
       onChange,
       ending: { leave, drop },
       invalid: typed?.tried === true && value === undefined,
-      save: sends && value !== undefined ? () => start(value) : null,
+      save: sends && value !== undefined ? () => start(value, true) : null,
     },
   };
 };
@@ -539,7 +540,9 @@ export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactN
   const all = settingFields(read, 'user');
   const shown = new Set(filterSettingFields(all, { query, setOnly }));
   // The setting changed last stays with its Undo, also once it is no longer set.
-  const visible = all.filter((one) => shown.has(one) || (setOnly && one.path.join('.') === lastKey));
+  const visible = filterSettingFields(all, { query, setOnly: false }).filter(
+    (one) => shown.has(one) || one.path.join('.') === lastKey,
+  );
   const sections = settingSections(visible);
   return (
     <Stack gap="md">
