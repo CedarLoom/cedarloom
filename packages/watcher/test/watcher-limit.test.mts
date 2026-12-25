@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -96,7 +96,7 @@ test('watcher kaizen by itself: off it starts nothing; on it starts one run an h
   assert.deepEqual(kaizenPoll(), []);
   const hour = (h: number) => `${String((new Date().getHours() + h + 24) % 24).padStart(2, '0')}:00`;
   assert.deepEqual(kaizenPoll({ tokensPerWeek: 1000, hours: `${hour(2)}-${hour(4)}` }), []);
-  assert.equal(existsSync(state), false);
+  assert.throws(() => readFileSync(state), { code: 'ENOENT' });
   assert.match(kaizenPoll({ tokensPerWeek: 1000 }).join('\n'), /started \d+ on claude/);
   const { run } = JSON.parse(readFileSync(state, 'utf8'));
   assert.ok(await gone(run.pid));
