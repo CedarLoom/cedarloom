@@ -31,7 +31,7 @@ export const counted = (repo: string, n: number, body: string, once = false) => 
   if (named) restarted(repo, n, named);
   const why = moreOf(body);
   if (why === null) return void comment(repo, n, body);
-  const taken: Taken = { repo, n, kind: 'safety stop', ask: 'never', reason: why };
+  const taken: Taken = { repo, n, kind: 'safety stop', reason: why };
   try { defaulted(taken, () => comment(repo, n, body)); } catch (e) {
     if (once) chose(taken, null);
     throw e;

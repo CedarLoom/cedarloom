@@ -23,7 +23,7 @@ esac
 `, { mode: 0o755 });
 process.env['PATH'] = `${bin}${delimiter}${process.env['PATH']}`;
 
-const { mergedAtNever } = await import('../src/poll.mts');
+const { mergedPast } = await import('../src/poll.mts');
 const { defaulted } = await import('../src/ends.mts');
 const { readChoices, rowOfTaken } = await import('../src/choices.mts');
 
@@ -54,8 +54,8 @@ test('choices record: a defaulted sensitive-path pull request writes a line with
   assert.throws(() => defaulted({ repo: 'o/a', n: 16, kind: 'close', ask: 'never', reason: 'x' }, () => { throw new Error('HTTP 502'); }), /HTTP 502/);
   // A merge at never whose comment fails is recorded without a link.
   const failed = [];
-  mergedAtNever({ repo: 'o/a', n: 20, kind: 'merge', ask: 'never', reason: 'sensitive paths b.txt' }, 'took the merge', (e) => failed.push(e));
-  mergedAtNever({ repo: 'o/a', n: 21, kind: 'merge', ask: 'never', reason: 'sensitive paths b.txt' }, 'took the merge', (e) => failed.push(e));
+  mergedPast({ repo: 'o/a', n: 20, kind: 'merge', ask: 'never', reason: 'sensitive paths b.txt' }, 'took the merge', (e) => failed.push(e));
+  mergedPast({ repo: 'o/a', n: 21, kind: 'merge', ask: 'never', reason: 'sensitive paths b.txt' }, 'took the merge', (e) => failed.push(e));
   assert.equal(failed.length, 1);
   assert.deepEqual(lines(), [
     { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'never', asks: 'critical', choice: 'merge', url: link, risk: 'critical' },

@@ -22,7 +22,7 @@ import { lastPost } from '../watch.mts';
 import { MERGE_WAITS, mergeComment, ROWS_HELD, rowsComment, TOOK } from './comments.mts';
 import { issuesOfPull, mergeGrade, mergeRisk } from './grade.mts';
 import { mergeHold } from './hold.mts';
-import { baseLinks, baseTipOf, fetchBranches, holdsTip, isOwnerKind, landedFiles, manifestHolds, merge, mergeBase, mergedAtNever, MovedUnder, NextPoll, ownerListsOf } from './land.mts';
+import { baseLinks, baseTipOf, fetchBranches, holdsTip, isOwnerKind, landedFiles, manifestHolds, merge, mergeBase, mergedPast, MovedUnder, NextPoll, ownerListsOf } from './land.mts';
 import { type Hold, holdLine, MERGE_HELD, mergeHolds, verifiedTree } from './merge-before.mts';
 import { refusedRules } from './rule-check.mts';
 
@@ -158,7 +158,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   if (owed && !lastPost(all, poll.self ?? '', `${ROWS_HELD} ${pr.headRefOid}:`)) {
     const open = !asksCritical && hold.owner === null && !asksHigh;
     const say = () => comment(repo, pr.number, rowsComment(pr.headRefOid, firstRows, rows.length - firstRows.length, open ? null : names.needsHuman, gate && hold.owner === null && rows.length <= ROWS_SHOWN && (asked === '' || coversRows) ? at : null));
-    if (open) defaulted({ repo, n: pr.number, kind: 'left open', action: 'merge', ask: 'never', reason: unmet }, say, cfg.answers); else say();
+    if (open) defaulted({ repo, n: pr.number, kind: 'left open', action: 'merge', reason: unmet }, say, cfg.answers); else say();
     fence();
   }
   let holds: Hold[] = [];
@@ -183,7 +183,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     // A red default branch holds every other merge, so its fix waits for no hours.
     line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
   } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => { fetchBranches(hookFreeGit(clone()), pr); return verifiedTree(clone(), pr.headRefOid); }, base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (asksCritical || holds.some((h) => h.step.atNever === 'hold'))) {
-    // At never only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it. Its steps ran
+    // Where the merge row does not ask only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it. Its steps ran
     // since the fence above.
     fence();
     const steps = (asksCritical ? holds : holds.filter((h) => h.step.atNever === 'hold')).map(holdLine).join('; ');
@@ -235,21 +235,21 @@ function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, body, grade
     if (approvedHigh) line += `; the owner approved its gate at ${pr.headRefOid} past ${why}`;
     else if (approvedMerge) line += `; the owner approved its gate at ${pr.headRefOid}`;
     if (accepted !== null) line += `; the owner accepted ${accepted}`;
-    // At never, the sensitive paths, weakened tests and high grade it merged past, said after the merge, so a merge that fails says nothing.
+    // Where nobody is asked, the sensitive paths, weakened tests and high grade it merged past, said after the merge, so a merge that fails says nothing.
     // One past sensitive paths alone is answered by the sensitivePaths row, one past new dependencies alone by the dependencies
     // row, any other by the merge row.
     if (taken !== null) {
-      line += `; ${cfg.needsHuman === 'never' ? 'needsHuman never' : 'actions'} took the merge past ${taken}`;
-      mergedAtNever({ repo, n: pr.number, kind: taken === hold.taken && hold.took.every((a) => a === 'sensitivePaths') ? 'sensitive merge' : taken === hold.taken && hold.took.every(isOwnerKind) ? 'owner-path merge' : taken === hold.taken && hold.took.every((a) => a === 'dependencies') ? 'dependency merge' : 'merge', ask: 'never', reason: taken, ...(taken === hold.taken && hold.took.some(isOwnerKind) ? { action: hold.took.find((a) => cfg.answers[a].critical === 'notify') ?? hold.took.find(isOwnerKind) ?? hold.took[0] } : {}) }, `${TOOK} the merge: ${taken}. Review it yourself.`, (e) => note(poll, `${at} needsHuman never comment`, `not posted: ${message(e)}`, 'warn'), cfg.answers);
+      line += `; merged without asking past ${taken}`;
+      mergedPast({ repo, n: pr.number, kind: taken === hold.taken && hold.took.every((a) => a === 'sensitivePaths') ? 'sensitive merge' : taken === hold.taken && hold.took.every(isOwnerKind) ? 'owner-path merge' : taken === hold.taken && hold.took.every((a) => a === 'dependencies') ? 'dependency merge' : 'merge', reason: taken, ...(taken === hold.taken && hold.took.some(isOwnerKind) ? { action: hold.took.find((a) => cfg.answers[a].critical === 'notify') ?? hold.took.find(isOwnerKind) ?? hold.took[0] } : {}) }, `${TOOK} the merge: ${taken}. Review it yourself.`, (e) => note(poll, `${at} merge comment`, `not posted: ${message(e)}`, 'warn'), cfg.answers);
     }
     // A release pull request is recorded by the release row, which notify lists among the choices, any other that nothing held by the merge row.
     if (release?.passes) {
       line += '; actions.release took the merge of a release pull request';
-      mergedAtNever({ repo, n: pr.number, kind: 'release merge', ask: 'never', reason: 'a release pull request' }, `${TOOK} the merge of this release pull request (actions.release). Review the release yourself.`, (e) => note(poll, `${at} release merge comment`, `not posted: ${message(e)}`, 'warn'));
+      mergedPast({ repo, n: pr.number, kind: 'release merge', reason: 'a release pull request' }, `${TOOK} the merge of this release pull request (actions.release). Review the release yourself.`, (e) => note(poll, `${at} release merge comment`, `not posted: ${message(e)}`, 'warn'));
     // A stack's merge that still runs is read again on the next poll, and recorded once.
     } else if (taken === null && !approvedHigh && !approvedMerge && !(line.startsWith('pending ') && poll.seen.get(at)?.startsWith(`pending ${pr.headRefOid}`))) {
-      const ask = takenAt(cfg.answers.merge);
-      if (ask !== 'always') chose({ repo, n: pr.number, kind: 'plain merge', ask, reason: `a merge at ${risk} risk`, risk }, null, cfg.answers);
+      const ask = takenAt(cfg.answers, 'merge', risk);
+      if (ask !== null) chose({ repo, n: pr.number, kind: 'plain merge', ask, reason: `a merge at ${risk} risk`, risk }, null, cfg.answers);
     }
   }
   return line;

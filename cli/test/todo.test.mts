@@ -17,7 +17,7 @@ test('todo: its arguments, and the wrong ones refused', async () => {
 });
 
 // The polled entry's built-in owner-only kinds, each asking.
-const OWNED = Object.fromEntries(['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'].map((kind) => [kind, { level: 'always', allow: [], block: [] }]));
+const OWNED = Object.fromEntries(['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'].map((kind) => [kind, { asks: true, allow: [], block: [] }]));
 
 test('cli: todo lists the open owner steps, and its script checks each again, asks, reports a failure, goes on and leaves merges to cedarloom merge', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));

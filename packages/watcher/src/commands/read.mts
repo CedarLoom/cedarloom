@@ -6,7 +6,6 @@ import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { actionCounts } from '@cedarloom/guard/action-log';
 import { type Level, LEVELS, logLines, readLog } from '@cedarloom/shared/log';
 import { CAPS as DEFAULT_CAPS, type Metric, onOf } from '@cedarloom/shared/metrics';
-import { NEEDS_HUMAN } from '@cedarloom/shared/ranks';
 import { readMachine } from '../capacity.mts';
 import { applied, capOf, type Caps } from '../caps.mts';
 import { cloneDir, DIR, HOUR, isClone, isTaken, isUp, type Job, lead, loader, message, readDisk, readJobs, readJson, rememberAll, RESOURCES, watchEntries, type Watcher, WATCHER } from '../common.mts';
@@ -122,14 +121,14 @@ export function list() {
 }
 
 // The changed files of a pull request that bring needs-human back at its merge gate (heldFiles), for the CLI's todo: input is
-// {"files": [...], "sensitivePaths": [...], "ownerPaths": {<kind>: {"level", "allow": [...], "block": [...]}}}, the sensitive paths that
-// hold the repository's merges (none where its sensitivePaths row does not ask) and each kind of the built-in list with the level its row
-// reaches. Links of the base are not read: this calls no GitHub.
+// {"files": [...], "sensitivePaths": [...], "ownerPaths": {<kind>: {"asks", "allow": [...], "block": [...]}}}, the sensitive paths that
+// hold the repository's merges (none where its sensitivePaths row does not ask) and each kind of the built-in list with whether its row
+// asks. Links of the base are not read: this calls no GitHub.
 export function sensitive(input: string): string[] {
-  const doc = JSON.parse(input) as { files?: unknown; sensitivePaths?: unknown; ownerPaths?: Record<string, { level?: unknown; allow?: unknown; block?: unknown }> } | null;
+  const doc = JSON.parse(input) as { files?: unknown; sensitivePaths?: unknown; ownerPaths?: Record<string, { asks?: unknown; allow?: unknown; block?: unknown }> } | null;
   const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
-  const kinds = OWNER_KIND_NAMES.every((k) => (NEEDS_HUMAN as readonly unknown[]).includes(doc?.ownerPaths?.[k]?.level) && strings(doc?.ownerPaths?.[k]?.allow) && strings(doc?.ownerPaths?.[k]?.block));
-  if (!strings(doc?.files) || !strings(doc.sensitivePaths) || !kinds) throw new Error('sensitive: input is {"files": [...], "sensitivePaths": [...], "ownerPaths": {<kind>: {"level", "allow": [...], "block": [...]}}}');
+  const kinds = OWNER_KIND_NAMES.every((k) => typeof doc?.ownerPaths?.[k]?.asks === 'boolean' && strings(doc?.ownerPaths?.[k]?.allow) && strings(doc?.ownerPaths?.[k]?.block));
+  if (!strings(doc?.files) || !strings(doc.sensitivePaths) || !kinds) throw new Error('sensitive: input is {"files": [...], "sensitivePaths": [...], "ownerPaths": {<kind>: {"asks", "allow": [...], "block": [...]}}}');
   return heldFiles(doc.files, doc.sensitivePaths, doc.ownerPaths as OwnerLists, []);
 }
 

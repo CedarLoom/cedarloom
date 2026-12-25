@@ -157,11 +157,11 @@ const rowLevel = (row: AnswerRow): NeedsHuman => {
   return from === undefined ? 'never' : from === 'critical' ? 'critical' : belowHigh(from) ? 'always' : 'elevated';
 };
 // The level a pass of a row is recorded under: elevated too where only low passes, as always takes nothing.
-export const takenAt = (row: AnswerRow): NeedsHuman => { const level = rowLevel(row); return level === 'always' && row.low !== 'ask' ? 'elevated' : level; };
+export type Taking = Exclude<NeedsHuman, 'always'>;
+export const passedAt = (row: AnswerRow): Taking => { const level = rowLevel(row); return level === 'always' ? 'elevated' : level; };
 export const levelFor = (answers: Answers, action: Action): NeedsHuman => rowLevel(answers[action]);
-// The level under which a default for a task of class risk is taken and recorded: always, which takes none, where the action's row
-// (level, levelFor) asks at that class; else level.
-export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (asksAt(level, risk) ? 'always' : level);
+// The level under which a default of action at risk is taken in place of the owner and recorded; null where the row asks there.
+export const takenAt = (answers: Answers, action: Action, risk: Risk): Taking | null => (answerAt(answers, action, risk) === 'ask' ? null : passedAt(answers[action]));
 
 // The shape of an entry of action a as an error names it.
 const shapeOf = (a: Scoped) => `{ ${MATCH_FIELDS[a].map((f) => `"${f}": "<glob>"`).join(', ')} }${MATCH_FIELDS[a].length > 1 ? ' of one or more of these fields' : ''}`;

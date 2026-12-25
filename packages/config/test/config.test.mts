@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { AgentUsage, Windows } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Usage } from '../src/account-usage.mts';
-import { buildFor, configFacts, configSchema, answerAt, ASKS_ALL, inScope, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
+import { buildFor, configFacts, configSchema, answerAt, ASKS_ALL, inScope, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
 import { waitsForMerge } from '../src/grade.mts';
 import type { Resolved } from '../src/resolve.mts';
 import type { Reviewer, Role } from '../src/settings-roles.mts';
@@ -1718,15 +1718,6 @@ void test('answerAt: a low task asks where its row first asks at medium, but for
   assert.equal(answerAt({ ...ASKS_ALL, questions: row }, 'questions', 'low'), 'ask');
   assert.equal(answerAt({ ...ASKS_ALL, questions: { ...row, medium: 'notify' } }, 'questions', 'low'), 'notify');
   assert.equal(answerAt({ ...ASKS_ALL, merge: row }, 'merge', 'low'), 'notify');
-});
-
-void test('levelAt: a check below critical asks where its action asks at the task\'s class, else keeps its level', () => {
-  assert.equal(levelAt('elevated', 'medium'), 'elevated');
-  assert.equal(levelAt('elevated', 'high'), 'always');
-  assert.equal(levelAt('critical', 'high'), 'critical');
-  assert.equal(levelAt('critical', 'critical'), 'always');
-  assert.equal(levelAt('never', 'critical'), 'never');
-  assert.equal(levelAt('always', 'medium'), 'always');
 });
 
 void test('resolveProviders warns on a refused user config and applies the default providers, and a refused project config still throws', () => {

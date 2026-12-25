@@ -14,7 +14,7 @@ export type Text = { kind: 'comment' | 'review' | 'review comment'; author: stri
 // writes(login): write access to the repository (precheck.mts writers); trustedAuthors: the config's list; reviewBots: the config's
 // reviewBots.logins, the bots whose threads and texts follow-ups fix.
 export type Trust = { writes: (login: string | undefined) => boolean; trustedAuthors: string[]; reviewBots: string[] };
-// n: a counted follow-up's number, of: its repository's cap (flow.followUps), or n for the one more past it at needsHuman never, head: the pull request's head it starts on; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers;
+// n: a counted follow-up's number, of: its repository's cap (flow.followUps), or n for the one more past it in place of asking, head: the pull request's head it starts on; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers;
 // choice: the option the newest reply to resume that starts with an option letter chooses; overrules: the watcher's default post that
 // a person's text among texts answers. runs: the failed runs of its merge group, with their logs, where failed names their jobs.
 // broken: the branch rules its commits and files break.

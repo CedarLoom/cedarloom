@@ -1,5 +1,5 @@
 // What the end of a flow run does to its issue, pull request, alert or trigger, and the ends still to settle.
-import { answerAt, levelAt, levelFor } from '@cedarloom/config/config';
+import { answerAt, takenAt } from '@cedarloom/config/config';
 import { CHAIN_GO_ON } from '@cedarloom/config/flow';
 import { ANALYZE_FLOW } from '@cedarloom/config/triggers';
 import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
@@ -90,15 +90,15 @@ export function flowEnded(state: RunState, again = false) {
     const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
     // A chain's run gets no retry, which would start the default flow.
     const failure = state.outcome === 'failed' && state.pr === null && label === ready && state.batch === null && state.chainOf === null && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
-    const ask = failure ? levelAt(levelFor(answersOf(repo), 'questions'), state.risk ?? 'medium') : 'always';
+    const ask = failure ? takenAt(answersOf(repo), 'questions', state.risk ?? 'medium') : null;
     let retried = false;
     // What the watcher pushes for no run, as a change of the checks, stays on the kept branch alone.
     const push = () => { try { pushForRetry(state); } catch (e) { log(`${home}#${issue}: flow run ${state.runId}: its commits not pushed, so its retry starts without them: ${message(e)}`, 'warn'); } };
-    if (failure && ask !== 'always' && !again) {
+    if (failure && ask !== null && !again) {
       try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.risk ? { risk: state.risk } : {}), ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login(), push); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
     }
     if (retried) {
-      log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by needsHuman ${ask}`);
+      log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once without asking`);
       settle();
       return;
     }
@@ -121,13 +121,13 @@ export function flowEnded(state: RunState, again = false) {
       if (state.tracker === null) dropLabel(home, n, 'issue', label);
       const why = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
       if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
-        // At needsHuman never the issue stays open without needs-human, once said since the run started (toOwner).
+        // Where the questions row does not ask at critical the issue stays open without needs-human, once said since the run started (toOwner).
         // An outside tracker's comments come from its own account, which no repository login names: its comment is found by its heading alone.
         const answers = answersOf(repo);
-        const atNever = answerAt(answers, 'questions', 'critical') !== 'ask' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
-        const said = !atNever && again && trackerOf(home).comments(home, n, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
+        const leftOpen = answerAt(answers, 'questions', 'critical') !== 'ask' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
+        const said = !leftOpen && again && trackerOf(home).comments(home, n, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
         // A failure that the questions row at its class would have retried is asked there, any other end at critical, as an outside tracker's.
-        if (toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), atNever)) recordAsk({ repo: home, n, issue: true, reason: why, action: 'questions', risk: failure && ask === 'always' && state.tracker === null ? state.risk ?? 'medium' : 'critical' }, answers);
+        if (toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), leftOpen)) recordAsk({ repo: home, n, issue: true, reason: why, action: 'questions', risk: failure && ask === null && state.tracker === null ? state.risk ?? 'medium' : 'critical' }, answers);
       }
     }
     settle();
@@ -148,8 +148,8 @@ function needsHumanHolds(repo: string, pr: number, verdicts: RunState['verdicts'
 }
 // A run that ended escalated after its pull request opened, or in its review loop (endedInLoop), or failed on a failing verdict, as after a review of a head a follow-up
 // moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed. So does a run you
-// cancelled, with needs-human at any needsHuman, as you stopped it yourself. At
-// needsHuman never it stays open without needs-human, as at the safety stop, with one comment per run; the poll neither merges nor
+// cancelled, with needs-human at every level, as you stopped it yourself. Where
+// the questions row does not ask at critical it stays open without needs-human, as at the safety stop, with one comment per run; the poll neither merges nor
 // follows up the head the run last pushed (poll.mts), and a head you push goes on. The line of a stop the row asked for (Stop) is
 // the caller's to write once the run's end settles, as a later poll goes through a failed one again.
 type Stop = () => void;
@@ -169,7 +169,7 @@ function leavePullRequest(state: RunState): Stop {
   const heading = `${TOOK} leaving it open: flow run ${state.runId}`;
   if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && currentWords(p.body ?? '').startsWith(`${heading} ended`))) return NO_STOP;
   const why = `flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
-  defaulted({ repo, n: pr, kind: 'left open', ask: 'never', reason: why, ...(state.risk ? { risk: state.risk } : {}) }, () => comment(repo, pr, `${heading} ended ${state.outcome}, and \`cedarloom run show ${state.runId}\` says why. It gets no \`${labelsOf(repo).needsHuman}\`, and nothing merges or follows up this head; a head you push goes on by the usual rules. To take it yourself, add \`${labelsOf(repo).needsHuman}\`.`));
+  defaulted({ repo, n: pr, kind: 'left open', reason: why, ...(state.risk ? { risk: state.risk } : {}) }, () => comment(repo, pr, `${heading} ended ${state.outcome}, and \`cedarloom run show ${state.runId}\` says why. It gets no \`${labelsOf(repo).needsHuman}\`, and nothing merges or follows up this head; a head you push goes on by the usual rules. To take it yourself, add \`${labelsOf(repo).needsHuman}\`.`));
   return NO_STOP;
 }
 // The end of a flow run a user trigger started (trigger-runner.mts), which took none of the labels a ready or shape run takes: its pull
