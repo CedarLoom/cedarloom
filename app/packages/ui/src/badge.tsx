@@ -120,6 +120,19 @@ const LOOKS = {
   },
   config: { match: ['ok', Check], differs: ['warn', TriangleAlert], missing: ['bad', CircleX] },
   watcher: { running: ['ok', Check], stopped: ['bad', X] },
+  // The watcher's lights, in the tones of its chip (watcher-light.ts).
+  light: {
+    running: ['ok', Check],
+    starting: ['neutral', Clock],
+    watching: ['warn', CirclePause],
+    failing: ['warn', TriangleAlert],
+    stale: ['warn', TriangleAlert],
+    stopped: ['neutral', CircleStop],
+    crashed: ['bad', X],
+    missing: ['bad', X],
+    unread: ['bad', X],
+    offline: ['bad', X],
+  },
   attention: {
     'needs-owner': ['warn', Hand],
     'needs-human': ['warn', Hand],

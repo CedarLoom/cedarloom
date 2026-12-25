@@ -51,5 +51,8 @@ const JsonObjectShape = z.record(MemberName, JsonShape).meta({ not: CONSTRUCTOR_
 /** A JSON value as `JSON.parse` returns it; a "__proto__" member is refused, not dropped. */
 export const JsonValue = z.intersection(NoProto, JsonShape);
 
+/** The same limits for an object schema with members of its own, whose other members are `JsonValue`. */
+export const MEMBER_LIMITS = { propertyNames: { not: { const: '__proto__' } }, not: CONSTRUCTOR_PROTOTYPE };
+
 /** A JSON object for request bodies; `MemberName` and `CONSTRUCTOR_PROTOTYPE` match the server's JSON parser limits. */
 export const JsonObject = JsonObjectShape;

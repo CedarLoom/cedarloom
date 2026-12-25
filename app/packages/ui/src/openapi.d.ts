@@ -10125,14 +10125,14 @@ export interface components {
     BenchExportInput: {
       schemaVersion: number;
     } & {
-      [key: string]: unknown;
+      [key: string]: components['schemas']['JsonValueInput'];
     };
     BenchCompareInput: {
       runs: string[];
       files: ({
         schemaVersion: number;
       } & {
-        [key: string]: unknown;
+        [key: string]: components['schemas']['JsonValueInput'];
       })[];
     };
     BenchComparisonInput: {
@@ -10933,6 +10933,18 @@ export interface components {
     WatcherRunsInput: {
       running: boolean;
       started: string | null;
+      polled: string | null;
+      began: string | null;
+      beat: string | null;
+      waiting: number | null;
+      scopes: {
+        name: string;
+        workers: number;
+        room?: {
+          limit: number;
+          limitedBy: string;
+        } | null;
+      }[];
       runs: {
         /** Format: date-time */
         start: string;
@@ -11045,11 +11057,25 @@ export interface components {
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
+        diskFreeBytes: number;
+        diskTotalBytes: number;
       };
       holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;
+      gates:
+        | {
+            /** @enum {string} */
+            id: 'cpu' | 'memory' | 'disk';
+            percent: number;
+            limit: number;
+            /** @enum {string} */
+            state: 'ok' | 'hold' | 'hard';
+            /** @enum {string} */
+            by: 'use' | 'compressor' | 'free' | 'pressure' | 'swap' | 'room' | 'alone';
+          }[]
+        | null;
       total: {
         rssBytes: number;
         cpuPercent: number;
@@ -11118,11 +11144,25 @@ export interface components {
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
+        diskFreeBytes: number;
+        diskTotalBytes: number;
       };
       holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;
+      gates:
+        | {
+            /** @enum {string} */
+            id: 'cpu' | 'memory' | 'disk';
+            percent: number;
+            limit: number;
+            /** @enum {string} */
+            state: 'ok' | 'hold' | 'hard';
+            /** @enum {string} */
+            by: 'use' | 'compressor' | 'free' | 'pressure' | 'swap' | 'room' | 'alone';
+          }[]
+        | null;
       total: {
         rssBytes: number;
         cpuPercent: number;
@@ -15235,14 +15275,14 @@ export interface components {
     BenchExport: {
       schemaVersion: number;
     } & {
-      [key: string]: unknown;
+      [key: string]: components['schemas']['JsonValue'];
     };
     BenchCompare: {
       runs: string[];
       files: ({
         schemaVersion: number;
       } & {
-        [key: string]: unknown;
+        [key: string]: components['schemas']['JsonValue'];
       })[];
     };
     BenchComparison: {
@@ -16051,6 +16091,18 @@ export interface components {
     WatcherRuns: {
       running: boolean;
       started: string | null;
+      polled: string | null;
+      began: string | null;
+      beat: string | null;
+      waiting: number | null;
+      scopes: {
+        name: string;
+        workers: number;
+        room?: {
+          limit: number;
+          limitedBy: string;
+        } | null;
+      }[];
       runs: {
         /** Format: date-time */
         start: string;
@@ -16163,11 +16215,25 @@ export interface components {
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
+        diskFreeBytes: number;
+        diskTotalBytes: number;
       };
       holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;
+      gates:
+        | {
+            /** @enum {string} */
+            id: 'cpu' | 'memory' | 'disk';
+            percent: number;
+            limit: number;
+            /** @enum {string} */
+            state: 'ok' | 'hold' | 'hard';
+            /** @enum {string} */
+            by: 'use' | 'compressor' | 'free' | 'pressure' | 'swap' | 'room' | 'alone';
+          }[]
+        | null;
       total: {
         rssBytes: number;
         cpuPercent: number;
@@ -16236,11 +16302,25 @@ export interface components {
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
+        diskFreeBytes: number;
+        diskTotalBytes: number;
       };
       holds: {
         compressedBytes: number;
         freeBytes: number;
       } | null;
+      gates:
+        | {
+            /** @enum {string} */
+            id: 'cpu' | 'memory' | 'disk';
+            percent: number;
+            limit: number;
+            /** @enum {string} */
+            state: 'ok' | 'hold' | 'hard';
+            /** @enum {string} */
+            by: 'use' | 'compressor' | 'free' | 'pressure' | 'swap' | 'room' | 'alone';
+          }[]
+        | null;
       total: {
         rssBytes: number;
         cpuPercent: number;

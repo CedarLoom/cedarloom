@@ -369,6 +369,11 @@ export const usage = {
 export const watcherRuns = {
   running: true,
   started: minutesBefore(2 * DAY - 1),
+  polled: minutesBefore(1),
+  began: null,
+  beat: null,
+  waiting: 3,
+  scopes: [{ name: 'host', workers: 2 }],
   runs: [
     { start: minutesBefore(9 * DAY), end: minutesBefore(3 * DAY + 25), cause: 'exit code 1', planned: false },
     { start: minutesBefore(3 * DAY), end: minutesBefore(2 * DAY), cause: 'update', planned: true },
