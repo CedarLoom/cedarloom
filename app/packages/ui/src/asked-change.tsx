@@ -1,11 +1,10 @@
-import type { ActionChange, JsonValue, SettingField } from '@cedarloom/core';
+import { type ActionChange, type JsonValue, sameSaved, type SettingField } from '@cedarloom/core';
 import { Button, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { Failed, focused, refusalText } from './load.tsx';
 import { text } from './message.ts';
-import { sameSaved } from './setting-map.ts';
 import { valueAt } from './setting-rows.ts';
 import { changedBy, saveSetting, useFocusBack, useSettingChange } from './settings-form.tsx';
 import { SavedLine } from './undo.tsx';
@@ -25,14 +24,17 @@ export const useAskedChange = (
   const change = useSettingChange(
     field,
     async (value) => {
-      const write = writeOf(over, value);
-      if (write === null) return null;
       const { data, error } = await client.GET('/api/settings');
       if (data === undefined) return refusalText(error);
-      if (sameSaved(over, valueAt(data.values.user, field.path)))
-        return saveSetting(client, queries, { path: write.path, value: write.value, scope: 'user' });
-      void queries.invalidateQueries({ queryKey: ['settings'] });
-      return text('ui.autonomy.stale');
+      const now = valueAt(data.values.user, field.path);
+      if (!sameSaved(over, now)) {
+        void queries.invalidateQueries({ queryKey: ['settings'] });
+        return text('ui.autonomy.stale');
+      }
+      const write = writeOf(now, value);
+      return write === null
+        ? null
+        : saveSetting(client, queries, { path: write.path, value: write.value, scope: 'user' });
     },
     () => undefined,
   );

@@ -394,8 +394,14 @@
       ["lower"],
       " than at ",
       ["higher"],
-      ["at", "select", { "entry": [" in ", ["of"]], "other": [] }],
-      ". Change that row first."
+      [
+        "at",
+        "select",
+        {
+          "entry": [" in ", ["of"], ". Change that row or the answers of ", ["of"], " first."],
+          "other": [". Change that row first."]
+        }
+      ]
     ],
     "ui.autonomy.level.hint": ["Pick a level to see its answers below before you save it."],
     "ui.autonomy.level.label": ["What CedarLoom decides without you"],

@@ -10,6 +10,7 @@ import {
 } from '@cedarloom/config/action-rows';
 import { type Answer, ANSWERS, AUTONOMY, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import type { JsonValue } from './canonical-json.ts';
+import { isComment, sameSaved } from './same-saved.ts';
 import type { SettingValues } from './settings.ts';
 
 export type { Action, Answer, Disorder, Risk };
@@ -60,7 +61,7 @@ export interface ActionRow {
   readAt: Risk | null;
   /** The things it may take, of each list one, and those it always asks about, each by its fields. */
   scope: { allow: Record<string, string>[][]; block: Record<string, string>[] };
-  /** Whether a project or an organization asks where this row does not, which holds in every repository. */
+  /** Whether a project or an organization answers stricter than this row, which holds in every repository. */
   narrowed: boolean;
   /** Whether one may, as it sets its own autonomy. */
   narrowable: boolean;
@@ -143,19 +144,22 @@ export interface ActionChange {
   value: JsonValue;
 }
 
-const isComment = (key: string): boolean => key.startsWith('//');
-
 // The answers and lists of a row that differ, its comments aside.
 const keysThatDiffer = (one: Record<string, JsonValue>, other: Record<string, JsonValue>): string[] =>
   [...new Set([...Object.keys(one), ...Object.keys(other)])].filter(
-    (key) => !isComment(key) && JSON.stringify(one[key]) !== JSON.stringify(other[key]),
+    (key) => !isComment(key) && !sameSaved(one[key], other[key]),
   );
 
-// The row `to` as it is written over `from`, whose comments stay; null for none.
+// The row `to` as it is written over `from`, whose comments and unchanged lists stay as they are; null for none.
 const rowOver = (from: JsonValue | undefined, to: JsonValue | undefined): JsonValue => {
-  const comments = Object.entries(objectOf(from)).filter(([key]) => isComment(key));
+  const held = objectOf(from);
+  const comments = Object.entries(held).filter(([key]) => isComment(key));
   if (typeof to === 'string' && comments.length === 0) return to;
-  const kept = [...comments, ...Object.entries(setCells(to)).filter(([key]) => !isComment(key))];
+  const set = Object.entries(setCells(to)).filter(([key]) => !isComment(key));
+  const kept = [
+    ...comments,
+    ...set.map(([key, value]) => [key, sameSaved(held[key], value) ? (held[key] ?? value) : value]),
+  ];
   return kept.length === 0 ? null : Object.fromEntries(kept);
 };
 

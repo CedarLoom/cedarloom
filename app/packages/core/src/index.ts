@@ -305,6 +305,7 @@ export {
   withCell,
   withoutCells,
 } from './autonomy.ts';
+export { isComment, sameSaved } from './same-saved.ts';
 export {
   ConfigFiles,
   featureEffects,

@@ -1989,7 +1989,7 @@ msgstr "{said, select, asked {{undo, select, true {Zurück zu {level}?} other {D
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.level.blocked"
-msgstr "Nicht mit Ihren eigenen Antworten: {action} wäre bei {lower} strenger als bei {higher}{at, select, entry { in {of}} other {}}. Ändern Sie zuerst diese Zeile."
+msgstr "Nicht mit Ihren eigenen Antworten: {action} wäre bei {lower} strenger als bei {higher}{at, select, entry { in {of}. Ändern Sie zuerst diese Zeile oder die Antworten von {of}.} other {. Ändern Sie zuerst diese Zeile.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.yours"

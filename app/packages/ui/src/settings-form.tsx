@@ -6,6 +6,7 @@ import {
   type SettingsRead,
   settingFields,
   settingSection,
+  sameSaved,
 } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
@@ -26,15 +27,7 @@ import { Overridden } from './overridden.tsx';
 import { type FieldDraft, type OffOrDraft, SettingControl } from './setting-control.tsx';
 import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } from './setting-cells.ts';
 import { filterSettingFields, settingActions, settingSections, simpleDraft, simpleValue } from './setting-draft.ts';
-import {
-  holdsEntries,
-  mapDraftOf,
-  mapDraftValue,
-  mapOf,
-  sameSaved,
-  settingWrite,
-  settingWrites,
-} from './setting-map.ts';
+import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrite, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
 import { onTriggersPage } from './setting-rows.ts';
 import type { Ending } from './setting-simple-control.tsx';

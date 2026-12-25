@@ -413,8 +413,14 @@
       ["lower"],
       " strenger als bei ",
       ["higher"],
-      ["at", "select", { "entry": [" in ", ["of"]], "other": [] }],
-      ". Ändern Sie zuerst diese Zeile."
+      [
+        "at",
+        "select",
+        {
+          "entry": [" in ", ["of"], ". Ändern Sie zuerst diese Zeile oder die Antworten von ", ["of"], "."],
+          "other": [". Ändern Sie zuerst diese Zeile."]
+        }
+      ]
     ],
     "ui.autonomy.level.hint": ["Wählen Sie eine Stufe, um ihre Antworten unten zu sehen, bevor Sie sie speichern."],
     "ui.autonomy.level.label": ["Was CedarLoom ohne Sie entscheidet"],

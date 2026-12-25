@@ -81,6 +81,12 @@ it('a comment added since is no change and stays', () => {
     path: ['autonomy', 'actions', 'merge', 'high'],
     value: null,
   });
+  const [label, branch] = ['x', 'a'];
+  const listed = { release: { block: [{ label, branch }] }, ready: { low: 'notify' } };
+  expect(actionChange(listed, { release: { block: [{ branch, label }] } })).toMatchObject({
+    path: ['autonomy', 'actions', 'ready'],
+    value: null,
+  });
   expect(actionChange(picked, {})).toMatchObject({ path: ['autonomy', 'actions', 'merge'], value: { '//': 'mine' } });
 });
 
