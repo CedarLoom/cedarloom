@@ -1,5 +1,5 @@
 // What the end of a flow run does to its issue, pull request, alert or trigger, and the ends still to settle.
-import { levelAt } from '@cedarloom/config/config';
+import { answerAt, levelAt, levelFor } from '@cedarloom/config/config';
 import { CHAIN_GO_ON } from '@cedarloom/config/flow';
 import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
@@ -7,7 +7,7 @@ import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { type Handled, issueText } from '../alerts.mts';
-import { addLabel, ALERTS, askOf, comment, dropLabel, edited, labelsOf, log, message, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
+import { addLabel, ALERTS, answersOf, comment, dropLabel, edited, labelsOf, log, message, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { defaulted, headOf, ownerAnswer, ownerIssue, retryOnce, toOwner } from '../ends.mts';
 import { currentWords, fenced, TOOK } from '../merge/comments.mts';
 import { filedPlan } from '../runs.mts';
@@ -89,7 +89,7 @@ export function flowEnded(state: RunState, again = false) {
     const failed = ended.filter((x) => x.transition === 'fail'), last = failed.at(-1);
     const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
     const failure = state.outcome === 'failed' && state.pr === null && label === ready && state.batch === null && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
-    const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'medium') : 'always';
+    const ask = failure ? levelAt(levelFor(answersOf(repo), 'questions'), state.risk ?? 'medium') : 'always';
     let retried = false;
     // What the watcher pushes for no run, as a change of the checks, stays on the kept branch alone.
     const push = () => { try { pushForRetry(state); } catch (e) { log(`${home}#${issue}: flow run ${state.runId}: its commits not pushed, so its retry starts without them: ${message(e)}`, 'warn'); } };
@@ -121,7 +121,7 @@ export function flowEnded(state: RunState, again = false) {
       if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
         // At needsHuman never the issue stays open without needs-human, once said since the run started (toOwner).
         // An outside tracker's comments come from its own account, which no repository login names: its comment is found by its heading alone.
-        const atNever = askOf(repo, 'questions') === 'never' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
+        const atNever = answerAt(answersOf(repo), 'questions', 'critical') !== 'ask' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
         const said = !atNever && again && trackerOf(home).comments(home, n, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
         toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), atNever);
       }
@@ -151,7 +151,7 @@ function leavePullRequest(state: RunState) {
   if (repo === null || pr === null || !(state.outcome === 'escalated' || endedInLoop(state) || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || needsHumanHolds(repo, pr, state.verdicts.filter((v) => v.headSha === state.prHead), labelsOf(repo).needsHuman))))) return;
   // Closing or merging it ends its loop too.
   if (endedInLoop(state) && repositoryOf(repo).pullRequest(repo, pr).state !== 'OPEN') return;
-  if (askOf(repo, 'questions') !== 'never') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
+  if (answerAt(answersOf(repo), 'questions', 'critical') === 'ask') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
   const heading = `${TOOK} leaving it open: flow run ${state.runId}`;
   if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && currentWords(p.body ?? '').startsWith(`${heading} ended`))) return;
   const why = `flow run ${state.runId} of ${state.template} ended ${state.outcome}`;

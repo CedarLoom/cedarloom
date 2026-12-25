@@ -1,7 +1,7 @@
 // The triage step of a flow run: the risk and priority labels of the run's ticket, and the question to its owner where the text is too thin to
 // build from, or the ticket is large and worth little. A run of no ticket triages the repository's open ones (../triage-open.mts).
 // The model's answer (../triage.mts) and the question are in the journal before the tracker shows anything, so a restart asks neither twice.
-import { levelAt } from '@cedarloom/config/config';
+import { levelAt, levelFor } from '@cedarloom/config/config';
 import { labelRisk, type TransitionOutcome } from '@cedarloom/config/flow';
 import { STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, type QuestionState, readArtifact, type RunState } from '@cedarloom/flow/journal';
@@ -9,7 +9,7 @@ import { size } from '@cedarloom/shared/issue-text';
 import { choiceIn } from '@cedarloom/shared/question';
 import { RISKS, storedRisks } from '@cedarloom/shared/ranks';
 import { agentPost } from '@cedarloom/shared/thread';
-import { addLabel, askOf, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
+import { addLabel, answersOf, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
 import { defaulted, labelTimes } from '../ends.mts';
 import { fenced, questionComment } from '../merge/comments.mts';
 import { UNTRUSTED } from '../issue-trust.mts';
@@ -123,7 +123,7 @@ export async function runTriage(runId: string, state: RunState, step: string, ap
     const question = questionOf(found);
     if (question === null) return { outcome: 'ok' };
     if (state.tracker !== null) return { outcome: 'fail', output: found.enough ? 'the ticket is large and worth little' : 'the ticket is too thin to build from' };
-    const { kind, options, prompt } = question, level = levelAt(askOf(repo, 'questions'), found.risk);
+    const { kind, options, prompt } = question, level = levelAt(levelFor(answersOf(repo), 'questions'), found.risk);
     if (level === 'always') {
       appendEvent(runId, { event: 'question.asked', questionId: TRIAGE_QUESTION, prompt, options, step });
       post(state, n, prompt, options);
