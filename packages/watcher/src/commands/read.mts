@@ -38,7 +38,7 @@ export function status() {
   const sup = w?.supervisor;
   let full = false;
   // The user config alone: a refused project config of the folder status runs in must not hide it.
-  try { full = loader(undefined, '{}').autonomy.level === 'full'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no autonomy: ${message(e)}`); }
+  try { full = loader(undefined, '{}').autonomy.level === 'full'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no needsHuman: ${message(e)}`); }
   const machine = w?.machine ?? readMachine();
   return {
     running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, began: running ? w?.began ?? null : null, beat: running ? w?.beat ?? null : null, // A watcher that ended leaves its last room check behind, which says nothing now.
