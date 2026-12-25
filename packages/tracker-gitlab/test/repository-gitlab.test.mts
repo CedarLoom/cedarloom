@@ -520,10 +520,12 @@ test('gitlab: a picture goes through the project uploads, and the description li
   }
 });
 
-test('gitlab branch rules: approval rules the host refuses to show are named unread, and a 404 reads as none', () => {
-  const read = (status: number) => {
-    const { approvals, unread } = provider({ 'projects/:id/approval_rules': failed(status), 'projects/:id/push_rule': failed(404) }).on.branchRules('o/r', 'main');
+test('gitlab branch rules: a refused read of the approval rules is named unread only where the project\'s tier has them', () => {
+  const { approvals_before_merge: _, ...free } = API['projects/:id'];
+  const read = (project: object, status: number) => {
+    const { approvals, unread } = provider({ 'projects/:id': project, 'projects/:id/approval_rules': failed(status), 'projects/:id/push_rule': failed(404) }).on.branchRules('o/r', 'main');
     return [approvals, unread.includes('approval rules')];
   };
-  assert.deepEqual([read(403), read(404)], [[0, true], [0, false]]);
+  const premium = { ...free, approvals_before_merge: 0 };
+  assert.deepEqual([read(premium, 403), read(premium, 404), read(free, 403)], [[0, true], [0, false], [0, false]]);
 });
