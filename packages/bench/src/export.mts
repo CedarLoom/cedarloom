@@ -14,7 +14,7 @@ import { escaped } from '@cedarloom/shared/child';
 import { EFFORT_ORDER, RISKS, SIZES } from '@cedarloom/shared/ranks';
 import { redact } from '@cedarloom/shared/redact';
 import { type Configuration, counts, isObject, labelOf, leavesOf, type Reviewer, type Run, rowsOf, tokensOf, type Variant } from '@cedarloom/watcher/bench-lines';
-import { type Owner, partOf, scoreOf, stateOf, usdOf } from './measures.mts';
+import { type Owner, type Part, partOf, scoreOf, stateOf, usdOf } from './measures.mts';
 import { recordedRun } from './records.mts';
 import { partLines } from './report.mts';
 import type { Env } from './session.mts';
@@ -26,7 +26,7 @@ type Tried = { task: number; setup: number; state: ReturnType<typeof stateOf>; c
 export type BenchFile = { schemaVersion: 1; tasksKey: string | null; planned: number | null; tasks: { title: string | null; risk: string | null; size: string | null; language: string | null }[]; setups: Setup[]; tries: Tried[] };
 
 const SCHEMA: unknown = JSON.parse(readFileSync(new URL('export.schema.json', import.meta.url), 'utf8'));
-const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_BYTES = 8 * 1024 * 1024, MAX_FILES = 20;
 
 const known = (list: readonly string[], value: string | undefined): string | null => (value === undefined ? null : list.includes(value) ? value : 'other');
 const unique = (list: string[]) => [...new Set(list)].toSorted();
@@ -107,24 +107,38 @@ function problems(value: unknown): string[] {
   return tries.some((t) => t.task > tasks.length || t.setup > setups.length) ? ['a try names a task or a setup the file does not hold'] : [];
 }
 
-export function readBenchFile(path: string): BenchFile {
-  const refuse = (why: string) => new Error(`${escaped(path)}: ${why}`);
-  let fd: number;
-  try { fd = openSync(path, 'r'); } catch (e) { throw refuse(`cannot be read (${(e as NodeJS.ErrnoException).code})`); }
-  let text: string;
+// The text of the file at path or of stdin (0), read up to MAX_BYTES.
+function textOf(path: string | 0, refuse: (why: string) => Error): string {
+  let fd = 0;
+  try { if (path !== 0) fd = openSync(path, 'r'); } catch (e) { throw refuse(`cannot be read (${(e as NodeJS.ErrnoException).code})`); }
   try {
-    if (!fstatSync(fd).isFile()) throw refuse('is no file');
+    if (path !== 0 && !fstatSync(fd).isFile()) throw refuse('is no file');
     const bytes = Buffer.alloc(MAX_BYTES + 1);
     let length = 0;
     for (let n = 1; n > 0 && length < bytes.length; length += n) n = readSync(fd, bytes, length, bytes.length - length, null);
     if (length > MAX_BYTES) throw refuse(`is larger than ${MAX_BYTES / 1024 / 1024} MiB`);
-    text = bytes.toString('utf8', 0, length);
-  } finally { closeSync(fd); }
-  let value: unknown;
-  try { value = JSON.parse(text); } catch { throw refuse('is no JSON'); }
+    return bytes.toString('utf8', 0, length);
+  } finally { if (path !== 0) closeSync(fd); }
+}
+function jsonOf(text: string, refuse: (why: string) => Error): unknown {
+  try { return JSON.parse(text); } catch { throw refuse('is no JSON'); }
+}
+function checked(value: unknown, refuse: (why: string) => Error): BenchFile {
   const errors = problems(value);
   if (errors.length) throw refuse(`is no file of this version's cedarloom bench export: ${errors.join('; ')}`);
   return value as BenchFile;
+}
+
+export type Given = { name: string; file: BenchFile };
+export function readBenchFile(path: string): BenchFile {
+  const refuse = (why: string) => new Error(`${escaped(path)}: ${why}`);
+  return checked(jsonOf(textOf(path, refuse), refuse), refuse);
+}
+// The files stdin holds as one JSON list, each by its place in it.
+export function readStdinFiles(): Given[] {
+  const refuse = (why: string) => new Error(`stdin: ${why}`), list = jsonOf(textOf(0, refuse), refuse);
+  if (!Array.isArray(list) || list.length > MAX_FILES) throw refuse(`is no list of at most ${MAX_FILES} files`);
+  return list.map((value, i) => ({ name: `file ${i + 1} of stdin`, file: checked(value, (why) => new Error(`file ${i + 1} of stdin: ${why}`)) }));
 }
 
 // A try of a file as the measures read a line: its state, score, time, tokens and dollars alone.
@@ -144,34 +158,42 @@ function setupLabel(s: Setup): string {
   return `${labelOf(configuration)}${s.models.length ? ` [${s.models.join('+')}]` : ''}${s.reviewModels.length ? ` review [${s.reviewModels.join('+')}]` : ''}, CedarLoom ${s.cedarloom ?? '-'}${s.pinned ? ' (pinned)' : ''}, agent ${s.agentVersions.join(' and ') || '-'}${s.settings.length ? `, changed settings ${s.settings.join(', ')}` : ''}`;
 }
 
-// The files side by side: one table over all of them where each holds the same tasks, else one per file and why their numbers cannot be
-// compared.
-export function compareLines(files: { name: string; file: BenchFile }[]): string[] {
-  const [first] = files, count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
-  const unread = files.some(({ file }) => file.tasksKey === null);
-  const same = !unread && files.every(({ file }) => file.tasksKey === first!.file.tasksKey && file.tasks.length === first!.file.tasks.length);
+// The files side by side: the document of bench compare --json. tasks: whether each file holds the same tasks, or a file does not say
+// which (unknown); only for the same ones can the numbers be compared. judges: each model that judged a try. setups: each setup by its
+// key in parts, with the number of its file from 1 and its name. parts: one over all files where the tasks are the same, else one per file.
+export type Comparison = { tasks: 'same' | 'different' | 'unknown'; judges: string[]; files: { name: string; tasks: number; setups: number; tries: number; planned: number | null }[]; setups: { setup: string; file: number; name: string }[]; parts: Part[] };
+export function comparisonOf(files: Given[]): Comparison {
+  const [first] = files;
+  const tasks = files.some(({ file }) => file.tasksKey === null) ? 'unknown' as const : files.every(({ file }) => file.tasksKey === first!.file.tasksKey && file.tasks.length === first!.file.tasks.length) ? 'same' as const : 'different' as const;
   const setups = new Map<Run, string>(), scores = new Map<string, number | null>();
-  const lines = files.map(({ file }, f) => {
-    // One string per setup: a file may hold thousands of tries of a setup with a long label.
-    const labels = file.setups.map((s, i) => `file ${f + 1}, setup ${i + 1}, ${setupLabel(s)}`);
-    return file.tries.map((t, i) => {
-      const run = lineOf(t, `${f}/${i}`);
-      setups.set(run, labels[t.setup - 1]!);
-      scores.set(run.trial!, t.score?.value ?? null);
-      return run;
-    });
-  });
-  const judges = unique(files.flatMap(({ file }) => file.tries.flatMap((t) => t.judge?.model ?? [])));
-  const shown = (name: string, runs: Run[]) => {
-    const part = partOf('all', name, runs, (trial) => scores.get(trial) ?? null, (r) => setups.get(r)!);
+  // One string per setup: a file may hold thousands of tries of a setup with a long name.
+  const named = files.map(({ file }, f) => file.setups.map((s, i) => { const name = setupLabel(s); return { setup: `file ${f + 1}, setup ${i + 1}, ${name}`, file: f + 1, name }; }));
+  const lines = files.map(({ file }, f) => file.tries.map((t, i) => {
+    const run = lineOf(t, `${f}/${i}`);
+    setups.set(run, named[f]![t.setup - 1]!.setup);
+    scores.set(run.trial!, t.score?.value ?? null);
+    return run;
+  }));
+  const part = (name: string, runs: Run[]): Part => {
+    const all = partOf('all', name, runs, (trial) => scores.get(trial) ?? null, (r) => setups.get(r)!);
     // The file holds no other measure.
-    return partLines([{ ...part, measures: part.measures.filter((m) => ['score', 'usdPerSolved'].includes(m.key) || m.setups.some((s) => s.value !== null)) }]);
+    const measures = all.measures.filter((m) => ['score', 'usdPerSolved'].includes(m.key) || m.setups.some((s) => s.value !== null));
+    return { ...all, measures, groups: all.groups.filter(({ key }) => measures.some((m) => m.key === key)) };
   };
+  return {
+    tasks, judges: unique(files.flatMap(({ file }) => file.tries.flatMap((t) => t.judge?.model ?? []))),
+    files: files.map(({ name, file }) => ({ name: escaped(name), tasks: file.tasks.length, setups: file.setups.length, tries: file.tries.length, planned: file.planned })),
+    setups: named.flat(), parts: tasks === 'same' ? [part('all', lines.flat())] : lines.map((runs, f) => part(`file ${f + 1}`, runs)),
+  };
+}
+
+export function compareLines({ tasks, judges, files, parts }: Comparison): string[] {
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
   return [
-    ...files.map(({ name, file }, f) => `file ${f + 1}: ${name}, ${count(file.tasks.length, 'task')}, ${count(file.setups.length, 'setup')}, ${file.tries.length} of ${file.planned ?? '-'} planned tries`), '',
-    ...(same ? ['The files hold the same tasks, so their numbers can be compared.', ...(judges.length > 1 ? [`More than one model judged (${judges.slice(0, 5).join(', ')}${judges.length > 5 ? ` and ${judges.length - 5} more` : ''}), so a difference in the score may be the judges'.`] : []), '', ...shown('all', lines.flat())] : [
-      unread ? 'The numbers of these files cannot be compared: a file does not say which tasks it holds, so they may differ.' : 'The tasks differ, so the numbers of these files cannot be compared.', 'Each file stands alone:', '',
-      ...lines.flatMap((runs, f) => [`file ${f + 1}`, ...shown('all', runs)]),
+    ...files.map((f, i) => `file ${i + 1}: ${f.name}, ${count(f.tasks, 'task')}, ${count(f.setups, 'setup')}, ${f.tries} of ${f.planned ?? '-'} planned tries`), '',
+    ...(tasks === 'same' ? ['The files hold the same tasks, so their numbers can be compared.', ...(judges.length > 1 ? [`More than one model judged (${judges.slice(0, 5).join(', ')}${judges.length > 5 ? ` and ${judges.length - 5} more` : ''}), so a difference in the score may be the judges'.`] : []), '', ...partLines(parts)] : [
+      tasks === 'unknown' ? 'The numbers of these files cannot be compared: a file does not say which tasks it holds, so they may differ.' : 'The tasks differ, so the numbers of these files cannot be compared.', 'Each file stands alone:', '',
+      ...parts.flatMap((p) => [p.name, ...partLines([p])]),
     ]),
   ].map((line) => escaped(line)).slice(0, -1);
 }

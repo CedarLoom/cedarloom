@@ -3,6 +3,7 @@ import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { SaveRun } from './bench-save.tsx';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
@@ -80,8 +81,8 @@ const Buttons = ({ run, ask }: { run: BenchRunSummary; ask: (kind: Kind) => void
 };
 
 /**
- * What can be done with a run: stop one that runs; run an ended one again or score it again. Each asks first in a dialog, as each spends
- * usage or ends work, and says what it did in a line that keeps its place.
+ * What can be done with a run: stop one that runs; save an ended one as a file, run it again or score it again. All but the save ask
+ * first in a dialog, as each spends usage or ends work, and say what they did in a line that keeps its place.
  */
 export const RunActions = ({ client, run }: { client: Api; run: BenchRunSummary }): ReactNode => {
   const queries = useQueryClient();
@@ -95,15 +96,18 @@ export const RunActions = ({ client, run }: { client: Api; run: BenchRunSummary 
     await queries.invalidateQueries({ queryKey: ['bench'] });
   };
   return (
-    // As wide as its two buttons, so the end of a run, which swaps one for two, moves nothing beside it.
-    <Stack gap={4} align="flex-end" miw="16rem">
-      <Buttons
-        run={run}
-        ask={(kind) => {
-          request.reset();
-          setAsked(kind);
-        }}
-      />
+    // As wide as its three buttons, so the end of a run, which swaps one for two, moves nothing beside it.
+    <Stack gap={4} align="flex-end" miw="19rem">
+      <Group gap="xs">
+        <SaveRun client={client} run={run} />
+        <Buttons
+          run={run}
+          ask={(kind) => {
+            request.reset();
+            setAsked(kind);
+          }}
+        />
+      </Group>
       <Text size="sm" c="dimmed" mih="1.5rem" aria-live="polite">
         {request.data !== undefined &&
           (request.data !== 'stop' || run.state === 'running') &&
