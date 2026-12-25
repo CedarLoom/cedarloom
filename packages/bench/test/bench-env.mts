@@ -126,7 +126,7 @@ export function cedarloom() {
 
 // A fake codex on PATH: exec writes done and a session file in CODEX_HOME whose one response used FAKE_CODEX_TOKENS input tokens, 100
 // of them cache reads, and 50 output tokens.
-export const FAKE_CODEX = `
+const FAKE_CODEX = `
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 if (process.argv[2] === '--version') { process.stdout.write('codex-cli 0.99.0\\n'); process.exit(0); }
