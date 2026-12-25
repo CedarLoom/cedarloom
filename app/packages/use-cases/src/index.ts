@@ -114,6 +114,7 @@ export {
   type Start,
   startIn,
 } from './command-runner.ts';
+export { guardList, guardTest } from './guard.ts';
 export { historyEntries, historyRevert } from './history.ts';
 export { extensionRuns } from './extension-run.ts';
 export { kaizenRuns } from './kaizen-run.ts';

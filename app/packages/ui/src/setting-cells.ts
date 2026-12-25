@@ -144,3 +144,22 @@ export const tableValue = ({ shape, rows }: TableDraft): JsonValue | undefined =
   const values = rows?.map((row) => rowValue(shape, row));
   return values?.every((value) => value !== undefined) === true ? values : undefined;
 };
+
+/** A setting of several fixed fields, edited as one row. */
+export interface FieldsDraft {
+  kind: 'fields';
+  shape: RowShape;
+  row: RowDraft;
+}
+
+/** The fields an object setting is edited as, holding `value`; null for any other schema. */
+export const fieldsDraftOf = (node: SchemaNode, value: JsonValue | undefined): FieldsDraft | null => {
+  const shape = rowShape(node);
+  return shape === null ? null : { kind: 'fields', shape, row: rowDraftOf(shape, value) };
+};
+
+/** The object the fields hold, undefined while none is filled in or one it needs is not. */
+export const fieldsValue = ({ shape, row }: FieldsDraft): JsonValue | undefined => {
+  const value = rowValue(shape, row);
+  return Object.keys(value ?? {}).length === 0 ? undefined : value;
+};

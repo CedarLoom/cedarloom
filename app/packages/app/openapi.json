@@ -9772,6 +9772,218 @@
           }
         ]
       },
+      "GuardListInput": {
+        "type": "object",
+        "properties": {
+          "on": { "type": "boolean" },
+          "locked": { "type": "boolean" },
+          "lock": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "state": { "type": "string", "enum": ["locked", "outdated", "open", "faulty", "none"] },
+                "problems": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["agent", "state", "problems"]
+            }
+          },
+          "repo": { "type": ["string", "null"] },
+          "warnings": { "type": "array", "items": { "type": "string" } },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "provider": { "type": "string" },
+                "description": { "type": "string" },
+                "kind": { "type": "string", "enum": ["pattern", "check", "both"] },
+                "match": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "check": { "type": "string" },
+                      "command": { "type": "string" },
+                      "option": { "type": "string" },
+                      "provider": { "type": "string" },
+                      "method": { "type": "string" },
+                      "route": { "type": "string" },
+                      "mutation": { "type": "string" },
+                      "path": { "type": "string" },
+                      "setting": { "type": "string" }
+                    }
+                  }
+                },
+                "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "row": { "type": ["string", "null"] },
+                "reason": { "type": "string" },
+                "logs": { "type": ["string", "null"] },
+                "lifts": { "type": "array", "items": { "type": "string" } },
+                "layer": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
+                "examples": {
+                  "type": "object",
+                  "properties": {
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"]
+                          }
+                        ]
+                      }
+                    },
+                    "passes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"]
+                          }
+                        ]
+                      }
+                    },
+                    "when": { "type": ["string", "null"] }
+                  },
+                  "required": ["refused", "passes", "when"]
+                }
+              },
+              "required": [
+                "id",
+                "provider",
+                "description",
+                "kind",
+                "match",
+                "action",
+                "row",
+                "reason",
+                "logs",
+                "lifts",
+                "layer",
+                "state",
+                "examples"
+              ]
+            }
+          }
+        },
+        "required": ["on", "locked", "lock", "repo", "warnings", "rules"]
+      },
+      "GuardTestInput": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["command", "path"] },
+          "text": { "type": "string", "minLength": 1, "maxLength": 10000, "pattern": "^[^\\0]*$" }
+        },
+        "required": ["kind", "text"],
+        "additionalProperties": false
+      },
+      "GuardAnswerInput": {
+        "type": "object",
+        "properties": {
+          "on": { "type": "boolean" },
+          "locked": { "type": "boolean" },
+          "outcome": { "type": "string", "enum": ["passes", "logged", "refused", "depends"] },
+          "otherwise": { "anyOf": [{ "type": "string", "enum": ["passes", "logged"] }, { "type": "null" }] },
+          "rule": { "type": ["string", "null"] },
+          "reason": { "type": ["string", "null"] },
+          "asks": { "type": "array", "items": { "type": "string" } },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "provider": { "type": "string" },
+                "description": { "type": "string" },
+                "kind": { "type": "string", "enum": ["pattern", "check", "both"] },
+                "match": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "check": { "type": "string" },
+                      "command": { "type": "string" },
+                      "option": { "type": "string" },
+                      "provider": { "type": "string" },
+                      "method": { "type": "string" },
+                      "route": { "type": "string" },
+                      "mutation": { "type": "string" },
+                      "path": { "type": "string" },
+                      "setting": { "type": "string" }
+                    }
+                  }
+                },
+                "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "row": { "type": ["string", "null"] },
+                "reason": { "type": "string" },
+                "logs": { "type": ["string", "null"] },
+                "lifts": { "type": "array", "items": { "type": "string" } },
+                "layer": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
+                "examples": {
+                  "type": "object",
+                  "properties": {
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"]
+                          }
+                        ]
+                      }
+                    },
+                    "passes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"]
+                          }
+                        ]
+                      }
+                    },
+                    "when": { "type": ["string", "null"] }
+                  },
+                  "required": ["refused", "passes", "when"]
+                }
+              },
+              "required": [
+                "id",
+                "provider",
+                "description",
+                "kind",
+                "match",
+                "action",
+                "row",
+                "reason",
+                "logs",
+                "lifts",
+                "layer",
+                "state",
+                "examples"
+              ]
+            }
+          }
+        },
+        "required": ["on", "locked", "outcome", "otherwise", "rule", "reason", "asks", "rules"]
+      },
       "FlowListInput": {
         "type": "object",
         "properties": {
@@ -20607,6 +20819,231 @@
           }
         ]
       },
+      "GuardList": {
+        "type": "object",
+        "properties": {
+          "on": { "type": "boolean" },
+          "locked": { "type": "boolean" },
+          "lock": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "state": { "type": "string", "enum": ["locked", "outdated", "open", "faulty", "none"] },
+                "problems": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["agent", "state", "problems"],
+              "additionalProperties": false
+            }
+          },
+          "repo": { "type": ["string", "null"] },
+          "warnings": { "type": "array", "items": { "type": "string" } },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "provider": { "type": "string" },
+                "description": { "type": "string" },
+                "kind": { "type": "string", "enum": ["pattern", "check", "both"] },
+                "match": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "check": { "type": "string" },
+                      "command": { "type": "string" },
+                      "option": { "type": "string" },
+                      "provider": { "type": "string" },
+                      "method": { "type": "string" },
+                      "route": { "type": "string" },
+                      "mutation": { "type": "string" },
+                      "path": { "type": "string" },
+                      "setting": { "type": "string" }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "row": { "type": ["string", "null"] },
+                "reason": { "type": "string" },
+                "logs": { "type": ["string", "null"] },
+                "lifts": { "type": "array", "items": { "type": "string" } },
+                "layer": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
+                "examples": {
+                  "type": "object",
+                  "properties": {
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "passes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "when": { "type": ["string", "null"] }
+                  },
+                  "required": ["refused", "passes", "when"],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "provider",
+                "description",
+                "kind",
+                "match",
+                "action",
+                "row",
+                "reason",
+                "logs",
+                "lifts",
+                "layer",
+                "state",
+                "examples"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["on", "locked", "lock", "repo", "warnings", "rules"],
+        "additionalProperties": false
+      },
+      "GuardTest": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["command", "path"] },
+          "text": { "type": "string", "minLength": 1, "maxLength": 10000, "pattern": "^[^\\0]*$" }
+        },
+        "required": ["kind", "text"],
+        "additionalProperties": false
+      },
+      "GuardAnswer": {
+        "type": "object",
+        "properties": {
+          "on": { "type": "boolean" },
+          "locked": { "type": "boolean" },
+          "outcome": { "type": "string", "enum": ["passes", "logged", "refused", "depends"] },
+          "otherwise": { "anyOf": [{ "type": "string", "enum": ["passes", "logged"] }, { "type": "null" }] },
+          "rule": { "type": ["string", "null"] },
+          "reason": { "type": ["string", "null"] },
+          "asks": { "type": "array", "items": { "type": "string" } },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "provider": { "type": "string" },
+                "description": { "type": "string" },
+                "kind": { "type": "string", "enum": ["pattern", "check", "both"] },
+                "match": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "check": { "type": "string" },
+                      "command": { "type": "string" },
+                      "option": { "type": "string" },
+                      "provider": { "type": "string" },
+                      "method": { "type": "string" },
+                      "route": { "type": "string" },
+                      "mutation": { "type": "string" },
+                      "path": { "type": "string" },
+                      "setting": { "type": "string" }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "row": { "type": ["string", "null"] },
+                "reason": { "type": "string" },
+                "logs": { "type": ["string", "null"] },
+                "lifts": { "type": "array", "items": { "type": "string" } },
+                "layer": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
+                "examples": {
+                  "type": "object",
+                  "properties": {
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "passes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["path", "text"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "when": { "type": ["string", "null"] }
+                  },
+                  "required": ["refused", "passes", "when"],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "provider",
+                "description",
+                "kind",
+                "match",
+                "action",
+                "row",
+                "reason",
+                "logs",
+                "lifts",
+                "layer",
+                "state",
+                "examples"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["on", "locked", "outcome", "otherwise", "rule", "reason", "asks", "rules"],
+        "additionalProperties": false
+      },
       "FlowList": {
         "type": "object",
         "properties": {
@@ -24235,6 +24672,70 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchUse" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/guard": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GuardList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/guard/test": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GuardTestInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GuardAnswer" } } }
           },
           "4XX": {
             "description": "Default Response",
