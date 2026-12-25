@@ -12,7 +12,7 @@ import { program } from '@cedarloom/shared/git';
 import { classModels, overrideBelow } from '@cedarloom/config/model-override';
 import type { Item } from '@cedarloom/contracts/tracker';
 import type { PullRequest } from '@cedarloom/contracts/tracker';
-import { eventSupport, inActiveHours, READ_TRIGGERS, runPair, TRIAGE_FLOW, type TriggerSpec, triggerState, withinRunWindow } from '@cedarloom/config/triggers';
+import { ANALYZE_FLOW, eventSupport, inActiveHours, READ_TRIGGERS, runPair, TRIAGE_FLOW, type TriggerSpec, triggerState, withinRunWindow } from '@cedarloom/config/triggers';
 import type { TrackerEntry } from '@cedarloom/config/config';
 import type { Candidate } from '@cedarloom/config/account-usage';
 import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, type FlowStart, Unread } from './runs/facts.mts';
@@ -20,7 +20,7 @@ import { startFlowRun } from './runs/start.mts';
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '@cedarloom/flow/journal';
 import { CHANGE_PAGE, issueChange, mergesSince } from './schedules.mts';
 import { background, backgroundRun } from './background.mts';
-import { type Config, homeOf, type Job, key, labelsOf, log, message, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf, trackersOf, watched } from './common.mts';
+import { type Config, homeOf, key, labelsOf, log, message, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf, trackersOf, watched } from './common.mts';
 import { FlowValidationError } from '@cedarloom/config/flow';
 import { endHolds } from './runs/trust.mts';
 import { unsandboxed } from './run-journal.mts';
@@ -113,14 +113,11 @@ export function backedOff(spec: TriggerSpec, at: string, { row, last }: { row: n
   for (let t = nextDue(spec.at ?? '', spec.timezone, Date.parse(last)); t <= Date.parse(at) && due < every; t = nextDue(spec.at ?? '', spec.timezone, t)) due++;
   return due >= every ? null : `backoff: ${row} runs failed in a row, so it fires on every ${every === 2 ? '2nd' : `${every}th`} due time`;
 }
-// Why a background trigger of repo starts no due run now, or null: backgroundRun holds it, the weekly analysis of repo runs (a scheduled
-// job of jobs), or the candidates its run starts on (room) have no room under the worker cap or no more than MIN_ROOM percent usage room
-// left (unknown room counts as room).
-function backgroundHold(repo: string, cfg: Config, now: Date, runs: RunState[], jobs: Job[], room: () => { fits: boolean; line: string; room: number | null }): string | null {
+// Why a background trigger of repo starts no due run now, or null: backgroundRun holds it, or the candidates its run starts on
+// (room) have no room under the worker cap or no more than MIN_ROOM percent usage room left (unknown room counts as room).
+function backgroundHold(repo: string, cfg: Config, now: Date, runs: RunState[], room: () => { fits: boolean; line: string; room: number | null }): string | null {
   const open = backgroundRun(repo, cfg, now, runs);
   if (open) return open;
-  const analysis = jobs.find((j) => j.schedule !== undefined && !j.handled && sameRepo(j.repo, repo));
-  if (analysis) return `the ${analysis.schedule} run ${analysis.job} runs`;
   // Read only now: a room that does not fit holds the machine's leftover runs (starts.mts admitted).
   const { fits, line, room: left } = room();
   if (!fits) return line;
@@ -348,9 +345,9 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     const below = spec.models === undefined ? null : overrideBelow('build', spec.models as Candidate[], classModels(cfg.models, risk).floors, risk, cfg.grades);
     if (below !== null) { pass(m, where, `the trigger's models run below the floor: ${below}`, 'warn'); continue; }
     if (background(spec)) {
-      // Room on the candidates the run builds on: its risk class's level where levels are set (classModels).
-      const build = spec.models ? { candidates: spec.models as Candidate[] } : cfg.models.levels?.build[risk] ?? cfg.models.build;
-      const busy = backgroundHold(repo, cfg, now, runs(), poll.jobs, () => io.room(poll, { build, ...(spec.models ? { override: true as const } : {}) }));
+      // Room on the candidates the run starts on: the analysis's own role, else its risk class's level where levels are set (classModels).
+      const build = spec.flow === ANALYZE_FLOW ? cfg.models.analyze : spec.models ? { candidates: spec.models as Candidate[] } : cfg.models.levels?.build[risk] ?? cfg.models.build;
+      const busy = backgroundHold(repo, cfg, now, runs(), () => io.room(poll, { build, ...(spec.models ? { override: true as const } : {}) }));
       if (busy !== null) { held = said(`held: ${busy}`); break; }
     }
     const hold = readyHold(cfg.flow.points.ready.before, { repo, ...(outside ? { tracker: home } : {}), issue: subject === 'pull-request' ? null : n, title: found.title, labels: found.labels, risk, branch });

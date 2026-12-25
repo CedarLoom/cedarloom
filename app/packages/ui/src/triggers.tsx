@@ -9,6 +9,7 @@ import { StatusBadge } from './badge.tsx';
 import { Choice } from './choice.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
 import { ConfirmBox } from './confirm-box.tsx';
+import { type Feedback, FeedbackLine } from './feedback-line.tsx';
 import { dataOf, Failed, failureOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { ScopePick } from './scope-pick.tsx';
@@ -43,8 +44,6 @@ import { deleteStep, isStepFlow, newStepFlowId, readStep, type ReadStep, saveSte
 import type { TriggersSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
-type Feedback = { tone: 'ok' | 'bad' | 'info'; message: string } | null;
-
 // What a card shows for a call's result: the error of a failed one, else what `done` makes of its data.
 const feedbackOf = <T,>(
   res: { ok: true; data: T } | { ok: false; error: string },
@@ -55,16 +54,6 @@ const startedFeedback = ({ runId }: { runId: string }): Feedback => ({
   tone: 'ok',
   message: text('ui.triggers.run-started', { runId }),
 });
-
-const FeedbackLine = ({ feedback }: { feedback: Feedback }): ReactNode => (
-  <div className="triggers-status" role="status">
-    {feedback !== null && (
-      <Text size="xs" c={feedback.tone === 'bad' ? 'red' : 'dimmed'}>
-        {feedback.message}
-      </Text>
-    )}
-  </div>
-);
 
 const TriggerCloneChoice = ({
   watched,

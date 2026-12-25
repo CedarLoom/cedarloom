@@ -1,6 +1,7 @@
 // The owner's open pull requests as overview and pr list them: the host's open lists and follow-up comments with the watcher's notes.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { waitsForMerge } from '@cedarloom/config/grade';
 import { checkStates } from '@cedarloom/config/merge';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { hostEach, type Labels, stateFolder } from './plugin.mts';
@@ -24,6 +25,13 @@ export function ownerReasons(): Map<string, Owned> {
 // Why a pull request with the needs-human label waits, null without the label.
 export const needsHumanOf = (pr: { labels: { name: string }[] }, key: string, label: string, owned: Map<string, Owned>): Owned | null =>
   (labelled(pr, label) ? owned.get(key.toLowerCase()) ?? { reason: 'needs-human, reason not logged', cap: null } : null);
+
+// Whether cedarloom merge may take pull request key: it lacks the needs-human label, or the watcher set it because the merge alone waits
+// for the owner, at this head. An unreadable owner.json names no such label.
+export function takenByMerge(pr: { labels: { name: string }[]; headRefOid: string }, key: string, label: string): boolean {
+  if (!labelled(pr, label)) return true;
+  try { return waitsForMerge(ownerReasons().get(key.toLowerCase())?.reason ?? '', pr.headRefOid); } catch { return false; }
+}
 
 // The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's packages/watcher/src/merge/comments.mts).
 const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;

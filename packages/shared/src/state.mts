@@ -22,8 +22,8 @@ export const configHome = (env: Record<string, string | undefined> = process.env
   (env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'));
 export const userFolder = (env: Record<string, string | undefined> = process.env) => join(configHome(env), 'cedarloom');
 // The files only the owner writes, which the guard keeps from sessions: the user config and, of the watcher's state, the model overrides, the usage
-// caps and the record of the last worker without a sandbox, which decides whether an owner gate takes an approval.
-export const ownerFiles = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'cedarloom.json'), ...['overrides.json', 'caps.json', 'unsandboxed.json'].map((name) => join(stateFolder(env), 'watcher', name))];
+// caps, the record of the last worker without a sandbox, which decides whether an owner gate takes an approval, and this machine's limits.
+export const ownerFiles = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'cedarloom.json'), ...['overrides.json', 'caps.json', 'unsandboxed.json', 'host.json'].map((name) => join(stateFolder(env), 'watcher', name))];
 // The owner's folders, each file below one an owner's file: the user's flow templates, which name commands the watcher runs on this
 // machine (a run step) and the instruction files its workers follow, the extension store, whose approvals and grants the
 // ext approve and ext grant commands write from their own process, the hooks' compiled code (packages/shared/src/compile-cache.mts), which the guard runs,

@@ -3,7 +3,8 @@
 import { readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULTS, type Gate, gatesOf, keepCpu, machineOf, PRESSURE, psRows, readHost, readings, startsOf, system, type Readings } from './capacity.mts';
+import { type Gate, gatesOf, keepCpu, machineOf, PRESSURE, psRows, readHost, readings, startsOf, system, type Readings } from './capacity.mts';
+import { HOST_DEFAULTS } from '@cedarloom/config/host';
 import { executable } from '@cedarloom/shared/git';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { keepReading } from './day-readings.mts';
@@ -150,7 +151,7 @@ export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 
   const components = attribute(rows, { ...c, jobs, self: c.self ?? [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
   const now = read();
   const m = machineOf(now);
-  const host = c.folder ? readHost(c.folder) : DEFAULTS;
+  const host = c.folder ? readHost(c.folder) : HOST_DEFAULTS;
   return {
     at: new Date().toISOString(),
     machine: { totalBytes: m.total, usedBytes: Math.max(0, m.total - m.available), compressedBytes: m.compressor, freeBytes: m.free, pressure: m.pressure === null ? null : PRESSURE[m.pressure] ?? null, load: m.load, cores: m.cores, diskFreeBytes: m.diskFree, diskTotalBytes: now.diskTotal },

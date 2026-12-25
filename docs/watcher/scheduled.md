@@ -207,7 +207,7 @@ None of these needs a server of yours; each runs through the watcher's own reads
 The watcher sends one notice, after the poll, through the same notifications as a machine incident (the log, the desktop, `notify.ntfy`, `notify.command` and `notify.providers`) when it takes an owner step:
 
 - **needs-human**: it labels a pull request or issue `cl:needs-human`, an owner issue of a failed workflow or a security alert too.
-- **owner merge**: it holds a green pull request for your merge, as its files are on the [sensitive paths](follow-ups.md#sensitive-paths) or it weakens tests.
+- **owner merge**: it holds a green pull request for your merge, as its files are on the [sensitive paths](follow-ups.md#sensitive-paths), it weakens tests or [the merge itself waits for you](follow-ups.md#merges-that-wait).
 - **red default branch**: it holds a fix of a red default branch for your merge.
 - **step failed**: its step on a pull request fails with an error, other than one the next poll handles: a default branch that moved during the poll, or GitHub calls paused after a rate limit.
 

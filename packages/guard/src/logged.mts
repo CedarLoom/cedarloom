@@ -1,5 +1,5 @@
 // What the guard writes to CedarLoom's logs of a command: its calls without their secrets, the action log's entries and the target of a removal.
-import { program, shown } from '@cedarloom/config/guard-names';
+import { everyHeld, program, shown } from '@cedarloom/config/guard-names';
 import type { RuleId } from '@cedarloom/config/guard-rules';
 import { type ActionEntry, actionOf } from './action-log.mts';
 import { JUDGES } from './judges.mts';
@@ -18,7 +18,7 @@ export function actions(calls: string[][], command: string, refused?: RuleId): A
     const text = logged(words);
     if (seen.has(text)) continue;
     seen.add(text);
-    const found = actionOf(words, JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, false) ?? null);
+    const found = actionOf(words, everyHeld(() => JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, false) ?? null));
     if (found) entries.push({ ...found, refused: refused !== undefined, ...(refused ? { rule: refused } : {}), command: text });
   }
   return entries;

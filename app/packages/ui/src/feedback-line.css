@@ -1,0 +1,7 @@
+/* Reserved line height, so a result never moves what follows. */
+.feedback-line {
+  min-height: 1.5rem;
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}

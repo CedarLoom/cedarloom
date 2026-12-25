@@ -6056,6 +6056,122 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/guard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['GuardList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/guard/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['GuardTestInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['GuardAnswer'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/features': {
     parameters: {
       query?: never;
@@ -7868,7 +7984,6 @@ export interface components {
         repo: string;
         numbers: number[];
         titles: string[];
-        schedule?: string;
         sessionProvider: string;
         started: string;
         status: string;
@@ -8576,6 +8691,7 @@ export interface components {
         week: string;
         flow:
           | (
+              | 'builtin/analyze'
               | 'builtin/backlog'
               | 'builtin/fix-pull-request'
               | 'builtin/full'
@@ -8590,9 +8706,11 @@ export interface components {
           | null;
         /** @enum {string} */
         step:
-          | 'groom'
+          | 'collect'
+          | 'analyze'
           | 'done'
           | 'failed'
+          | 'groom'
           | 'fix'
           | 'checks'
           | 'plan'
@@ -11848,6 +11966,120 @@ export interface components {
             minutes: number;
           };
         };
+    GuardListInput: {
+      on: boolean;
+      locked: boolean;
+      lock: {
+        agent: string;
+        /** @enum {string} */
+        state: 'locked' | 'outdated' | 'open' | 'faulty' | 'none';
+        problems: string[];
+      }[];
+      repo: string | null;
+      rules: {
+        id: string;
+        provider: string;
+        description: string;
+        /** @enum {string} */
+        kind: 'pattern' | 'check' | 'both';
+        match: {
+          check?: string;
+          command?: string;
+          option?: string;
+          provider?: string;
+          method?: string;
+          route?: string;
+          mutation?: string;
+          path?: string;
+          setting?: string;
+        }[];
+        /** @enum {string} */
+        action: 'refuse' | 'ask' | 'allow';
+        row: string | null;
+        reason: string;
+        logs: string | null;
+        lifts: string[];
+        layer: string;
+        /** @enum {string} */
+        state: 'on' | 'off' | 'changed' | 'locked';
+        examples: {
+          refused: (
+            | string
+            | {
+                path: string;
+                text: string;
+              }
+          )[];
+          passes: (
+            | string
+            | {
+                path: string;
+                text: string;
+              }
+          )[];
+          when: string | null;
+        };
+      }[];
+    };
+    GuardTestInput: {
+      /** @enum {string} */
+      kind: 'command' | 'path';
+      text: string;
+    };
+    GuardAnswerInput: {
+      on: boolean;
+      locked: boolean;
+      /** @enum {string} */
+      outcome: 'passes' | 'logged' | 'refused' | 'depends';
+      otherwise: ('passes' | 'logged') | null;
+      rule: string | null;
+      reason: string | null;
+      asks: string[];
+      rules: {
+        id: string;
+        provider: string;
+        description: string;
+        /** @enum {string} */
+        kind: 'pattern' | 'check' | 'both';
+        match: {
+          check?: string;
+          command?: string;
+          option?: string;
+          provider?: string;
+          method?: string;
+          route?: string;
+          mutation?: string;
+          path?: string;
+          setting?: string;
+        }[];
+        /** @enum {string} */
+        action: 'refuse' | 'ask' | 'allow';
+        row: string | null;
+        reason: string;
+        logs: string | null;
+        lifts: string[];
+        layer: string;
+        /** @enum {string} */
+        state: 'on' | 'off' | 'changed' | 'locked';
+        examples: {
+          refused: (
+            | string
+            | {
+                path: string;
+                text: string;
+              }
+          )[];
+          passes: (
+            | string
+            | {
+                path: string;
+                text: string;
+              }
+          )[];
+          when: string | null;
+        };
+      }[];
+    };
     FlowListInput: {
       templates: (
         | {
@@ -12979,7 +13211,6 @@ export interface components {
         repo: string;
         numbers: number[];
         titles: string[];
-        schedule?: string;
         sessionProvider: string;
         started: string;
         status: string;
@@ -13687,6 +13918,7 @@ export interface components {
         week: string;
         flow:
           | (
+              | 'builtin/analyze'
               | 'builtin/backlog'
               | 'builtin/fix-pull-request'
               | 'builtin/full'
@@ -13701,9 +13933,11 @@ export interface components {
           | null;
         /** @enum {string} */
         step:
-          | 'groom'
+          | 'collect'
+          | 'analyze'
           | 'done'
           | 'failed'
+          | 'groom'
           | 'fix'
           | 'checks'
           | 'plan'
@@ -16967,6 +17201,120 @@ export interface components {
             minutes: number;
           };
         };
+    GuardList: {
+      on: boolean;
+      locked: boolean;
+      lock: {
+        agent: string;
+        /** @enum {string} */
+        state: 'locked' | 'outdated' | 'open' | 'faulty' | 'none';
+        problems: string[];
+      }[];
+      repo: string | null;
+      rules: {
+        id: string;
+        provider: string;
+        description: string;
+        /** @enum {string} */
+        kind: 'pattern' | 'check' | 'both';
+        match: {
+          check?: string;
+          command?: string;
+          option?: string;
+          provider?: string;
+          method?: string;
+          route?: string;
+          mutation?: string;
+          path?: string;
+          setting?: string;
+        }[];
+        /** @enum {string} */
+        action: 'refuse' | 'ask' | 'allow';
+        row: string | null;
+        reason: string;
+        logs: string | null;
+        lifts: string[];
+        layer: string;
+        /** @enum {string} */
+        state: 'on' | 'off' | 'changed' | 'locked';
+        examples: {
+          refused: (
+            | string
+            | {
+                path: string;
+                text: string;
+              }
+          )[];
+          passes: (
+            | string
+            | {
+                path: string;
+                text: string;
+              }
+          )[];
+          when: string | null;
+        };
+      }[];
+    };
+    GuardTest: {
+      /** @enum {string} */
+      kind: 'command' | 'path';
+      text: string;
+    };
+    GuardAnswer: {
+      on: boolean;
+      locked: boolean;
+      /** @enum {string} */
+      outcome: 'passes' | 'logged' | 'refused' | 'depends';
+      otherwise: ('passes' | 'logged') | null;
+      rule: string | null;
+      reason: string | null;
+      asks: string[];
+      rules: {
+        id: string;
+        provider: string;
+        description: string;
+        /** @enum {string} */
+        kind: 'pattern' | 'check' | 'both';
+        match: {
+          check?: string;
+          command?: string;
+          option?: string;
+          provider?: string;
+          method?: string;
+          route?: string;
+          mutation?: string;
+          path?: string;
+          setting?: string;
+        }[];
+        /** @enum {string} */
+        action: 'refuse' | 'ask' | 'allow';
+        row: string | null;
+        reason: string;
+        logs: string | null;
+        lifts: string[];
+        layer: string;
+        /** @enum {string} */
+        state: 'on' | 'off' | 'changed' | 'locked';
+        examples: {
+          refused: (
+            | string
+            | {
+                path: string;
+                text: string;
+              }
+          )[];
+          passes: (
+            | string
+            | {
+                path: string;
+                text: string;
+              }
+          )[];
+          when: string | null;
+        };
+      }[];
+    };
     FlowList: {
       templates: (
         | {
