@@ -309,7 +309,7 @@ test('a run is saved as a file: its whole text first, and with titles the warnin
   expect([...new Set(asked)]).toEqual(['without', 'with']);
   await accessible(page);
   const saving = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: 'Save this file' }).click();
+  await dialog.getByRole('link', { name: 'Save this file' }).click();
   const saved = await saving;
   expect(saved.suggestedFilename()).toBe('cedarloom-bench-20261209070000000.json');
   expect(JSON.parse(await readFile(await saved.path(), 'utf8'))).toEqual(file);
@@ -337,7 +337,7 @@ test('runs and files compare in one table, and in one each with a warning where 
   const compare = panel.getByRole('button', { name: 'Compare', exact: true });
   await expect(compare).toBeDisabled();
   await panel.getByLabel('Your runs').click();
-  await page.getByRole('option').first().click();
+  await page.getByRole('listbox').getByRole('option').first().click();
   await page.keyboard.press('Escape');
   const chosen = async (name: string, body: string): Promise<void> => {
     const choosing = page.waitForEvent('filechooser');
