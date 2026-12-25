@@ -204,11 +204,13 @@ const prRun = (runId: string, head: string) => {
 };
 const { FLOW } = await import('@cedarloom/config/flow');
 const { ruleHashOf } = await import('@cedarloom/config/verdict');
+// The text and labels the gate judged #7 with.
+const JUDGED = { body: '', labels: [] };
 // The result of merging #7 at head abc while GitHub reads the head as current (with queue, enqueuing it at current), and the gh calls it made.
 const run = (current: string, queue = false) => {
   writeFileSync(calls, '');
   writeFileSync(headFile, `${current}\n`);
-  const result = merge('o/r', 7, queue ? current : 'abc', '', 'main', queue, () => false);
+  const result = merge('o/r', 7, queue ? current : 'abc', JUDGED, 'main', queue, () => false);
   return { result, gh: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
 };
 
@@ -233,7 +235,7 @@ test('watcher merge: merge queue enqueue: a base that requires a merge queue get
 test('watcher merge: a queue entry that carries an auto-merge flag (a GitLab train car) keeps it: the flag is not turned off and the entry is not taken out', () => {
   writeFileSync(calls, '');
   writeFileSync(headFile, 'queue-armed\n');
-  assert.equal(merge('o/r', 7, 'queue-armed', '', 'main', true, () => false), 'queued queue-armed');
+  assert.equal(merge('o/r', 7, 'queue-armed', JUDGED, 'main', true, () => false), 'queued queue-armed');
   const gh = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
   assert.deepEqual(gh.filter((c) => c.includes('--disable-auto') || c.includes('dequeuePullRequest')), []);
 });
@@ -241,7 +243,7 @@ test('watcher merge: a queue entry that carries an auto-merge flag (a GitLab tra
 test('watcher merge: an auto-merge the author turned on before the enqueue is turned off first, and the entry stays', () => {
   writeFileSync(calls, '');
   writeFileSync(headFile, 'queue-preset\n');
-  assert.equal(merge('o/r', 7, 'queue-preset', '', 'main', true, () => false), 'queued queue-preset');
+  assert.equal(merge('o/r', 7, 'queue-preset', JUDGED, 'main', true, () => false), 'queued queue-preset');
   const gh = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
   const off = gh.findIndex((c) => c === 'pr merge 7 -R o/r --disable-auto'), on = gh.findIndex((c) => c.includes('enqueuePullRequest'));
   assert.ok(off >= 0 && off < on, gh.join('\n'));
@@ -252,7 +254,7 @@ test('watcher merge: auto-merge may be on after a read again or a turn-off that 
   for (const head of ['unread', 'armed']) {
     writeFileSync(calls, '');
     writeFileSync(headFile, `${head}\n`);
-    const result = merge('o/r', 7, head, '', 'main', false, () => false);
+    const result = merge('o/r', 7, head, JUDGED, 'main', false, () => false);
     const gh = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
     assert.match(result, /^not confirmed merged \(.*\); auto-merge may be on: check it; labelled cl:needs-human$/, head);
     assert.equal(gh.filter((c) => c === 'pr merge 7 -R o/r --disable-auto').length, head === 'armed' ? 2 : 1, gh.join('\n'));
@@ -266,7 +268,7 @@ test('watcher merge: a refused merge gives the host\'s whole answer to learn, an
     writeFileSync(calls, '');
     writeFileSync(headFile, 'refused\n');
     let refusal = '';
-    const result = merge('o/r', 7, 'refused', '', 'main', false, () => false, undefined, undefined, false, (text) => { refusal = text; return learned; });
+    const result = merge('o/r', 7, 'refused', JUDGED, 'main', false, () => false, undefined, undefined, false, (text) => { refusal = text; return learned; });
     assert.match(refusal, /Commits must have verified signatures\./);
     assert.match(result, /Repository rule violations found Commits must have verified signatures\./);
     assert.equal(readFileSync(calls, 'utf8').split('\n').includes(label), learned.length === 0, result);
@@ -275,22 +277,22 @@ test('watcher merge: a refused merge gives the host\'s whole answer to learn, an
 
 test('watcher merge: a passing run a fork pull request started at the head does not hide its own failed run', () => {
   writeFileSync(headFile, 'fork\n');
-  assert.equal(merge('o/r', 7, 'fork', '', 'main', false, () => false), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'fork', JUDGED, 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge: a fork\'s passing run whose run id GitHub leaves null is judged by its details URL and hides no failed run', () => {
   writeFileSync(headFile, 'nullid\n');
-  assert.equal(merge('o/r', 7, 'nullid', '', 'main', false, () => false), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'nullid', JUDGED, 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge: a pending commit status beside a green check run is not merged', () => {
   writeFileSync(headFile, 'status\n');
-  assert.equal(merge('o/r', 7, 'status', '', 'main', false, () => false), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'status', JUDGED, 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge no checks: a clean head whose re-read shows no checks merges', () => {
   writeFileSync(headFile, 'bare\n');
-  assert.equal(merge('o/r', 7, 'bare', '', 'main', false, () => false), 'merged bare');
+  assert.equal(merge('o/r', 7, 'bare', JUDGED, 'main', false, () => false), 'merged bare');
 });
 
 test('watcher merge: the release lists judge the title the pull request has at the merge', () => {
@@ -299,7 +301,7 @@ test('watcher merge: the release lists judge the title the pull request has at t
     writeFileSync(calls, '');
     writeFileSync(headFile, 'abc\n');
     writeFileSync(titleFile, `${title}\n`);
-    assert.equal(merge('o/r', 7, 'abc', '', 'main', false, () => false, release), merged ? 'merged abc' : 'not merged: a release-please pull request: the owner merges it', title);
+    assert.equal(merge('o/r', 7, 'abc', JUDGED, 'main', false, () => false, release), merged ? 'merged abc' : 'not merged: a release-please pull request: the owner merges it', title);
   }
   writeFileSync(titleFile, 'chore: release 1.0\n');
 });
@@ -310,9 +312,10 @@ test('watcher merge: a head that moved since the gate judged it is not merged', 
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
 });
 
-test('watcher merge: a pull request whose held Done when rows changed since the gate judged its text is not merged', () => {
+test('watcher merge: a pull request whose text or risk label changed since the gate judged it is not merged', () => {
   run('abc');
-  assert.equal(merge('o/r', 7, 'abc', '## Done when\n\n- Not met: x', 'main', false, () => false), 'not merged: the Done when rows changed');
+  assert.equal(merge('o/r', 7, 'abc', { ...JUDGED, body: '## Done when\n\n- Not met: x' }, 'main', false, () => false), 'not merged: its text changed, judged on the next poll');
+  assert.equal(merge('o/r', 7, 'abc', { ...JUDGED, labels: [{ name: 'cl:risk:low' }] }, 'main', false, () => false), 'not merged: its risk label changed, judged on the next poll');
 });
 
 // The log lines of one cycle on pull request n of o/a, which GitHub reads as conflicting with main.
@@ -425,7 +428,7 @@ test('watcher reviews: a single owner cl:needs-human pull request gets no commen
 
 type Gate = {
   files?: string; tree?: string; base?: string; conclusion?: string; m?: Memory | undefined; config?: object; grade?: Grade | undefined; author?: string;
-  labels?: { name: string }[] | undefined; threads?: object[]; built?: boolean | undefined;
+  labels?: { name: string }[] | undefined; threads?: object[]; built?: boolean | Risk | undefined;
   conflict?: boolean;
 };
 // One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
@@ -447,7 +450,7 @@ const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAI
   writeFileSync(calls, '');
   const jobsFile = join(dir, 'jobs.json');
   const jobs = JSON.parse(readFileSync(jobsFile, 'utf8'));
-  const medium = numbers.filter((n: number) => built && !jobs.some((j: Job) => j.flow && j.branch === heads[n]![1])).map((n: number) => ({ job: `medium-${n}`, sessionProvider: providerScript, repo: 'o/a', branch: heads[n]![1], flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'medium' } }));
+  const medium = numbers.filter((n: number) => built && !jobs.some((j: Job) => j.flow && j.branch === heads[n]![1])).map((n: number) => ({ job: `medium-${n}`, sessionProvider: providerScript, repo: 'o/a', branch: heads[n]![1], flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: typeof built === 'string' ? built : 'medium' } }));
   writeFileSync(jobsFile, JSON.stringify([...jobs, ...medium]));
   if (!m) {
     m = memory();
@@ -528,8 +531,8 @@ test('watcher merge: a merge follows the merge row at its task\'s risk: the stri
   for (const [config, merged, asked] of [
     [atLevel('always'), null, 'low'], [lowOnly, 'low', 'medium'], [atLevel('elevated'), 'medium', 'high'], [atLevel('critical'), 'high', 'critical'], [{ needsHuman: 'never' }, 'critical', null],
   ] as [object, Risk | null, Risk | null][]) {
-    // No flow run and no build job: its label alone gives the class, and none gives critical.
-    const at = (risk: Risk) => gate([10], { files: A_TXT, config, built: false, labels: risk === 'critical' ? [] : [{ name: `cl:risk:${risk}` }] });
+    // The build job gives the class; without one its own label, which a session can set, gives none.
+    const at = (risk: Risk) => gate([10], { files: A_TXT, config, ...(risk === 'critical' ? { built: false, labels: [{ name: 'cl:risk:low' }] } : { built: risk }) });
     if (merged) {
       const { lines } = at(merged);
       assert.ok(lines.includes(`o/a#10: merged ${tip('feat/7-x')}`), lines.join('\n'));
@@ -582,7 +585,9 @@ test('watcher merge: where a flow run holds the pull request the ask opens its o
     gateCommand(['approve', 'o/a#10']);
     const rose = gate([10], { ...waits, labels: [owner], grade: { closing: '[{"repo":"o/a","number":5}]', labels: ['cl:risk:high'] }, m: seen() });
     assert.ok(rose.lines.includes(asksAt('high')), rose.lines.join('\n'));
-    const merged = gate([10], { ...waits, labels: [owner], m: seen() });
+    // The approval took off the label its gate had set; one set since, for the higher risk or by you, holds the head.
+    assert.deepEqual(gate([10], { ...waits, labels: [owner], m: seen() }).gh.filter((c) => c.startsWith('pr merge')), []);
+    const merged = gate([10], { ...waits, m: seen() });
     assert.ok(merged.lines.includes(`o/a#10: merged ${head}; the owner approved its gate at ${head}`), merged.lines.join('\n'));
   } finally {
     writeFileSync(jobsFile, before);
@@ -783,12 +788,13 @@ test('watcher merge: unmet rows accepted: the owner\'s approval of the gate that
     gateCommand(['approve', 'o/a#10']);
     const later = gate([10], { ...body(ROWS.replace('\n\n', '\n- **Not met:** A later row.\n\n'), LOW), labels, m: seen() });
     assert.ok(later.lines.some((l) => l.startsWith('o/a#10: not merged, ') && l.endsWith('"Not met: A later row."')), later.lines.join('\n'));
-    const merged = gate([10], { ...body(ROWS, LOW), labels, m: seen() });
+    // The approval took its label off.
+    const merged = gate([10], { ...body(ROWS, LOW), m: seen() });
     assert.ok(merged.lines.includes(`o/a#10: merged ${head}; the owner accepted ${UNMET}`), merged.lines.join('\n'));
     // One of the accepted rows met since leaves the other accepted; a grade that rose to high since is not.
-    const fewer = gate([10], { ...body(ROWS.replace('**Not met:** The', '**Met:** The'), LOW), labels, m: seen() });
+    const fewer = gate([10], { ...body(ROWS.replace('**Not met:** The', '**Met:** The'), LOW), m: seen() });
     assert.ok(fewer.lines.some((l) => l.startsWith(`o/a#10: merged ${head}; the owner accepted `)), fewer.lines.join('\n'));
-    const rose = gate([10], { ...body(ROWS, ONE_WAY), labels, m: seen() });
+    const rose = gate([10], { ...body(ROWS, ONE_WAY), m: seen() });
     assert.ok(rose.lines.some((l) => l.startsWith('o/a#10: not merged, labelled cl:needs-human: merge grade high')), rose.lines.join('\n'));
     rmSync(runDir(runId), { recursive: true, force: true });
     prRun(other, head);
@@ -896,10 +902,10 @@ test('watcher merge: approved head merges once its threads are resolved', () => 
     writeFileSync(headFile, `${head}\n`);
     assert.deepEqual(gateCommand(['approve', 'o/a#10']), { task: 'o/a#10', pr: 10, run: runId, gate: `owner-${head}`, head, decision: 'approved' });
     const open = gate([10], { ...held, labels, threads: [thread], m });
-    assert.ok(open.lines.includes(`o/a#10: skip: it waits for the owner (cl:needs-human): 0 follow-ups ran and still 1 unresolved review thread(s) at ${head}`), open.lines.join('\n'));
+    assert.ok(open.lines.includes(`o/a#10: needs-human: 0 follow-ups ran and still 1 unresolved review thread(s) at ${head}`), open.lines.join('\n'));
     assert.deepEqual(open.gh.filter((c) => c.startsWith('pr merge')), []);
-    // Resolve the thread with no other change: the next poll with the same memory merges.
-    const resolved = gate([10], { ...held, labels, threads: [], m });
+    // The approval took its label off, and the one the thread brought goes with the thread: the next poll merges.
+    const resolved = gate([10], { ...held, threads: [], m });
     assert.ok(resolved.lines.includes(`o/a#10: merged ${head}; the owner approved its gate at ${head} past merge grade high (merge risk lines high)`), resolved.lines.join('\n'));
     assert.deepEqual(resolved.gh.filter((c) => c.startsWith('pr merge')), [`pr merge 10 -R o/a --squash --match-head-commit ${head}`]);
   } finally {

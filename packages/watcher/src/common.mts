@@ -126,7 +126,7 @@ export const CAPS = join(DIR, 'caps.json');
 // request needs-human (Owned), by key(repo, n). The cedarloom command's overview reads both.
 export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.json'), RESOURCES = join(DIR, 'resources.jsonl');
 export const NOTICES = join(DIR, 'notices.json');
-const OWNED = join(DIR, 'owner.json');
+export const OWNED = join(DIR, 'owner.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
 // reruns.json: each rerun of a pull request's head whose jobs never got a runner (starts/lost-runner.mts), by key(repo, n), and of a red
@@ -391,8 +391,8 @@ export function ownerStep(step: OwnerStep, repo: string, n: number, on: Item) {
 // The REST call creates the label when the repository has none of that name.
 export const label = (repo: string, n: number, on: Item, step: OwnerStep = 'needs-human') => { labels(repo, on).add(n, labelsOf(repo).needsHuman); ownerStep(step, repo, n, on); };
 // Why the watcher labelled a pull request needs-human: the line it logged for it and, for a worker it stopped past its usage cap, that
-// cap's metric, else null.
-type Owned = { reason: string; cap: Metric | null };
+// cap's metric, else null; gate: the head whose owner gate asks all the label waits for, so its approval takes the label off.
+export type Owned = { reason: string; cap: Metric | null; gate?: string };
 // owner.json, rewritten with change by the watcher process alone; one that cannot be read or written is logged and left as it is.
 // shortcut: an entry stays once its pull request merges or closes; drop those once owner.json grows large.
 const owned = (change: (all: Record<string, Owned>) => void) => {
@@ -402,9 +402,9 @@ const owned = (change: (all: Record<string, Owned>) => void) => {
   try { writeJson(OWNED, all); } catch (e) { log(`owner.json not written: ${message(e)}`, 'error'); }
 };
 // A pull request goes to the owner: needs-human, then its reason in owner.json.
-export const ownerLabel = (repo: string, n: number, on: Item, reason: string, cap: Metric | null = null, step: OwnerStep = 'needs-human') => {
+export const ownerLabel = (repo: string, n: number, on: Item, reason: string, cap: Metric | null = null, step: OwnerStep = 'needs-human', gate?: string) => {
   label(repo, n, on, step);
-  owned((all) => { all[key(repo, n)] = { reason, cap }; });
+  owned((all) => { all[key(repo, n)] = { reason, cap, ...(gate ? { gate } : {}) }; });
 };
 export const unlabel = (repo: string, n: number, on: Item) => labels(repo, on).remove(n, labelsOf(repo).needsHuman);
 // The watcher lifts needs-human: the label, then its reason in owner.json. The `cap` command's removal leaves owner.json to the

@@ -10,12 +10,11 @@ import { heldRows } from '@cedarloom/shared/issue-text';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { byAgent } from '@cedarloom/shared/thread';
-import { comment, message, note, ownerLift, repositoryOf, sameLabel } from '../common.mts';
+import { comment, message, note, repositoryOf } from '../common.mts';
 import { chose, defaulted, texts } from '../ends.mts';
 import { type On, ownerTakes, type PullAct } from '../poll/pull-poll.mts';
 import { kaizenIssues } from '../proposals.mts';
 import { runsOf } from '../records/flow-runs.mts';
-import { hasLabel } from '../records/pull-request.mts';
 import { gateSummary, ownerGate, unsandboxed } from '../run-journal.mts';
 import { isFlowRun, stackParent } from '../runs/facts.mts';
 import { stacksOn } from '../stack.mts';
@@ -64,13 +63,6 @@ function outdated({ r: { repo, poll, base, clone, rulesOf, ownOf }, pr }: PullAc
   try { required = inForce(rulesOf(base), ownOf(base)).upToDate; } catch (e) { note(poll, `${repo} ${base} rules`, `not read, taken as no up-to-date rule: ${message(e)}`, 'warn'); }
   return required && !holdsTip(clone(), pr, tip);
 }
-// Takes needs-human off a pull request whose owner gate at this head is approved, the only one judged with the label on: the merge refuses
-// one that carries it, and a head the watcher moves gets a gate of its own only without it.
-function liftApproved({ r: { repo, names }, pr }: PullAct) {
-  if (!hasLabel(pr, names.needsHuman)) return;
-  ownerLift(repo, pr.number, 'pull request');
-  pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
-}
 // Merges the base into a head behind it, one pull request of a repository per poll, as each push starts a CI run and the first merge
 // leaves the others behind again; it merges on a later poll, once green. A conflict waits for GitHub to report it.
 // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
@@ -81,7 +73,6 @@ function updateHead(a: PullAct, tip: string): string {
   const pushed = mergeBase(clone(), pr, signs(pr.baseRefName), fence, undefined, mergeMessage(pr));
   if (Array.isArray(pushed)) return `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts in ${pushed.join(', ')}: the conflict follow-up takes it once GitHub reports it`;
   r.updated = true;
-  liftApproved(a);
   return `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;
 }
 // How long a head with a merge queue waits for GitHub to make a test merge again that no longer shows what would land.
@@ -92,6 +83,7 @@ type MergeWay = { tip: string; queue: boolean; stacked: boolean };
 const ROWS_SHOWN = 10;
 const ROW_SHOWN = 140;
 const GRADE_SHOWN = 250;
+const ROWS_ASKED = 'Done when rows not met or not checked: ';
 // The Done when rows of body that hold the merge, as they are named to the owner, each in quotes, a cut one with the hash of its whole
 // text, so an approval of one covers no other; none where every row is met.
 const rowsOf = (body: string): string[] => [...new Set(heldRows(body).map((row) => row.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').replaceAll('"', "'").trim()))]
@@ -142,12 +134,13 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   fence();
   // The rows its text says are not met or not checked hold it at every level, whoever opened it, until they are met or accepted.
   const high = graded?.grade === 'high', rows = rowsOf(body), firstRows = rows.slice(0, ROWS_SHOWN);
-  const unmet = rows.length ? `Done when rows not met or not checked: ${firstRows.join(', ')}${rows.length > ROWS_SHOWN ? ` and ${rows.length - ROWS_SHOWN} more` : ''}` : '';
+  const unmet = rows.length ? `${ROWS_ASKED}${firstRows.join(', ')}${rows.length > ROWS_SHOWN ? ` and ${rows.length - ROWS_SHOWN} more` : ''}` : '';
   // An approval of the owner gate of this head covers what that gate names alone: the high grade, which it names first, and its rows,
   // so not a grade that rose or a row written since.
-  const risk = own && !kaizen.length ? mergeRisk(own, riskOf) : 'critical', rowAsks = own !== null && answerAt(cfg.answers, 'merge', risk) === 'ask';
+  const risk = own && !kaizen.length ? mergeRisk(poll, repo, pr, own, flowRuns, riskOf) : 'critical', rowAsks = own !== null && answerAt(cfg.answers, 'merge', risk) === 'ask';
   const holding = high || rows.length || rowAsks ? holder() : null, asked = holding ? gateSummary(holding.runId, pr.headRefOid) : '';
-  const coversRows = rows.every((row) => asked.includes(row)), ok = asked !== '' && approved(pr.headRefOid);
+  // The rows it names stand last, after what may quote the body's own text.
+  const askedRows = asked.slice(asked.lastIndexOf(ROWS_ASKED)), coversRows = asked.includes(ROWS_ASKED) && rows.every((row) => askedRows.includes(row)), ok = asked !== '' && approved(pr.headRefOid);
   const approvedHigh = high && ok && asked.startsWith('merge grade high'), accepted = unmet !== '' && ok && coversRows, owed = unmet !== '' && !accepted;
   // The merge row at the merge's risk: an approval covers it where the gate named a high grade, or this risk or a higher one.
   const approvedMerge = rowAsks && ok && (asked.startsWith('merge grade high') || RISKS.slice(RISKS.indexOf(risk)).some((r) => asked.startsWith(mergeAsks(r))));
@@ -158,6 +151,8 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const reasons = (grade: string) => [...(high && !approvedHigh ? [grade] : []), ...(asksMerge ? [mergeAsks(risk)] : []), ...(owed ? [unmet] : [])].join('; ');
   // A long grade beside rows is cut, so that the rows an approval is to cover fit the gate's summary.
   const summary = reasons(owed ? why.slice(0, GRADE_SHOWN) : why).slice(0, MAX_SUMMARY);
+  // The label waits for that gate alone where the gate, not decided yet, asks all of it.
+  const waitsAt = gate && !ok && (asked === '' || asked === summary) ? pr.headRefOid : undefined;
   if (owed && !lastPost(all, poll.self ?? '', `${ROWS_HELD} ${pr.headRefOid}:`)) {
     const open = !asksCritical && hold.owner === null && !asksHigh;
     const say = () => comment(repo, pr.number, rowsComment(pr.headRefOid, firstRows, rows.length - firstRows.length, open ? null : names.needsHuman, gate && hold.owner === null && rows.length <= ROWS_SHOWN && (asked === '' || coversRows) ? at : null));
@@ -174,7 +169,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     fence();
     line = `not merged, labelled ${names.needsHuman}: ${named}${reasons(why)}`;
     if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, summary);
-    ownerTakes(a, line, step);
+    ownerTakes(a, line, step, waitsAt);
   } else if (owed) {
     line = `not merged, left open: ${named}${unmet}`;
     if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, summary);
@@ -203,7 +198,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     // The head and the way, which cedarloom merge reads (waitsForMerge).
     line = `not merged, labelled ${names.needsHuman}: ${named}${mergeAsks(risk)} at ${pr.headRefOid}${byHost ? ', at the host alone' : ''}`;
     if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, summary);
-    ownerTakes(a, line, step);
+    ownerTakes(a, line, step, waitsAt);
   } else return landMerge(a, way, { hold, body, graded, why, risk, approvedHigh, approvedMerge, accepted: accepted ? unmet : null, holds });
   return line;
 }
@@ -216,10 +211,9 @@ function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, body, grade
   if (cfg.flow.points.merge.before.length && texts(repo, pr.number).some((t) => !byAgent(t.body) && !all.some((x) => x.url === t.url && x.body === t.body))) return 'not merged: a new text came while its merge.before steps ran, judged on the next poll';
   const enqueued = (poll.enqueued ??= new Map());
   const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
-  liftApproved(a);
   // Set first: a merge can land and the read after it fail. An enqueue moves no base, so the next pull request enqueues too.
   r.merged = true;
-  let line = merge(repo, pr.number, pr.headRefOid, body, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked, (text) => r.learn(base, refusedRules(text)));
+  let line = merge(repo, pr.number, pr.headRefOid, { body, labels: pr.labels }, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked, (text) => r.learn(base, refusedRules(text)));
   if (line === 'skip: taken' || line.startsWith('queued ')) r.merged = false;
   // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
   const entered = line.startsWith('queued ') || line.startsWith('pending ');

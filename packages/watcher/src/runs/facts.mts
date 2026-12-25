@@ -97,6 +97,8 @@ export function runStart(state: RunState): { sandbox: string | null; baseBranch:
 }
 // The pull request a run's pull request stacks on (FlowStart's stack), null for a run that builds on the default branch.
 export const stackParent = (state: RunState) => runStart(state).stack;
+// Whether a run of a pull request built it: one of your own trigger that continued its branch did not.
+export const builtPull = (r: RunState) => r.issue !== null || r.trigger === null || runStart(r).continued === null;
 // The red default branch commit a red fix's run fixes (red.mts fixRed), null for another run or one whose start was
 // not recorded. A recorded start that cannot be read throws, as alertsOf does, so no caller takes a red fix's run for another.
 export function redOf(state: RunState): { oid: string } | null {
