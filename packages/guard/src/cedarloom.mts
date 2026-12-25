@@ -41,7 +41,8 @@ export function cliCategory(args: string[], command: string, allow: boolean) {
   if (args[0] === 'gate' && (['approve', 'reject'].includes(args[1] ?? '') || filled(args[1] ?? '')) && held('cedarloom-merge')) return 'cedarloom-merge';
   if (args[0] === 'backlog' && args[1] === 'apply') return backlogCategory(args.slice(2), allow);
   if (((args[0] === 'merge' && args[1] === 'on') || (args[0] === 'watch' && ['add', 'remove'].includes(args[1] ?? '')) || (args[0] === 'mode' && args[2] !== 'off' && !(args[2] === 'watch' && LITERAL.test(args[1] ?? '') && isWatched(args[1] ?? ''))) || args[0] === 'cap') && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
-  if (args[0] === 'setup' && (args.includes('--yes') || applies(args.slice(1))) && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
+  // ${name} is $name here, no brace expansion.
+  if (args[0] === 'setup' && (args.includes('--yes') || applies(args.slice(1).map((a) => a.replace(/\$\{(\w+)\}/g, '$$$1')))) && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
   // A command or a subcommand the shell fills in may be any of them, a config set of the guard's own settings too.
   if (((args[0] ?? '').includes(FILLED) || (args[0] === 'config' && (args[1] ?? '').includes(FILLED))) && held('guard-settings')) return 'guard-settings';
   if (['merge', 'watch', 'triggers'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED) && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';

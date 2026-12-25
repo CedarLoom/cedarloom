@@ -10,8 +10,8 @@ import { issueRef, type ReadyRef, UNREAD_REF } from './ready.mts';
 
 type Action = { issue?: unknown; approved?: unknown; kind?: unknown; reason?: unknown; body?: unknown; add?: string[]; remove?: string[] };
 
-// Whether the shell may give other words for word than the guard reads: an unquoted fill, "$@", a glob or a brace expansion (${name} is none).
-const spreads = (word: string) => word.includes(SPLIT) || /[*?[{]|\$@/.test(word.replace(/\$\{\w+\}/g, ''));
+// Whether the shell may give other words for word than the guard reads: an unquoted fill, "$@", a glob or a brace expansion.
+const spreads = (word: string) => word.includes(SPLIT) || /[*?[{]|\$@/.test(word);
 // Whether the words after backlog apply or setup may hold --apply: a word the shell fills in may be it, other than the plan's path in quotes.
 export const applies = (args: string[]) => args.some((a, i) => a === '--apply' || spreads(a) || (fill(a) && args[i - 1] !== '--plan' && !a.startsWith('--plan=')));
 
