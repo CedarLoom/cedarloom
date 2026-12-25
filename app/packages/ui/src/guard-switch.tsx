@@ -17,9 +17,11 @@ type Rule = GuardList['rules'][number];
 
 const pathOf = (id: string): string[] => ['guard', 'rules', id];
 
-// Why the page switches no rule: the rule guards the guard itself, an administrator's lock decides or a config file is refused; else null.
-const fixedBy = ({ lock, warnings }: GuardList, { state }: Rule): string | null => {
+// Why the page switches no rule: the rule guards the guard itself, it is the owner's or the repository's own, whose entry a reset would remove,
+// an administrator's lock decides or a config file is refused; else null.
+const fixedBy = ({ lock, warnings }: GuardList, { state, provider, layer }: Rule): string | null => {
   if (state === 'locked') return 'rule';
+  if (provider === 'own') return layer === 'project' ? 'repository' : 'own';
   // Beside a lock, one with a fault too, only its own settings switch a rule off.
   if (lock.some((one) => one.state !== 'none')) return 'lock';
   return warnings.length > 0 ? 'config' : null;

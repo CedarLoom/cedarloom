@@ -637,6 +637,7 @@ export const MESSAGE_IDS = [
   'ui.guards.off.unread.why',
   'ui.guards.on',
   'ui.guards.open',
+  'ui.guards.own',
   'ui.guards.part',
   'ui.guards.pick',
   'ui.guards.providers',
@@ -1916,6 +1917,7 @@ export interface MessagePlaceholders {
   'ui.guards.off.unread.why': never;
   'ui.guards.on': 'on';
   'ui.guards.open': never;
+  'ui.guards.own': never;
   'ui.guards.part': 'part';
   'ui.guards.pick': never;
   'ui.guards.providers': never;

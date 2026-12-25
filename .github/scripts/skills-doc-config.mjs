@@ -78,7 +78,12 @@ function projectSchema() {
   // The loader's own maximum, so no second place states it.
   const { minimum, description, ...form } = schema.properties.limits.properties.maxWorkers;
   schema.properties.limits.properties.maxWorkers = { ...form, minimum, maximum: MAX_WORKERS, description };
-  nameSettings(schema, { properties: namedForms() }, schema.$defs);
+  const forms = namedForms();
+  // An own guard rule is given in the loader's own form, but that a project config switches none off.
+  const own = forms.guard.properties.rules.patternProperties['^custom-'], { title } = own.properties.enabled;
+  const enabled = { title, type: 'boolean', enum: [true], default: true, description: 'The rule is on. This file cannot switch it off: remove the rule instead.' };
+  schema.properties.guard.properties.rules.patternProperties['^custom-'] = { ...own, properties: { ...own.properties, enabled } };
+  nameSettings(schema, { properties: forms }, schema.$defs);
   return pretty(schema);
 }
 

@@ -30,6 +30,7 @@ const PROVIDERS = new Map([
   ['azure', 'Azure DevOps'],
   ['jira', 'Jira'],
   ['linear', 'Linear'],
+  ['own', text('ui.guards.own')],
 ]);
 
 const wordsOf = ({ id, description, match }: Rule): string =>

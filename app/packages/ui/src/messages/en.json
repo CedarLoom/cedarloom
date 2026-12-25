@@ -2417,6 +2417,10 @@
             "An administrator's lock decides on this machine which rules are off, so you cannot switch them here."
           ],
           "config": ["A config file has an error, so every rule is on. Fix it first, then you can switch rules here."],
+          "own": ["This is a rule of your own. You change it in the user config."],
+          "repository": [
+            "This rule comes from this repository's cedarloom.json, in the repository's words. It is changed there."
+          ],
           "other": ["This rule protects the guard itself, so nothing can switch it off."]
         }
       ]
@@ -2485,6 +2489,7 @@
     ],
     "ui.guards.on": [["on", "select", { "true": ["The guard is on."], "other": ["The guard is off."] }]],
     "ui.guards.open": ["Open rule"],
+    "ui.guards.own": ["Own rules"],
     "ui.guards.part": [
       [
         "part",

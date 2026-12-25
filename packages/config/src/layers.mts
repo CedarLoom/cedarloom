@@ -13,7 +13,7 @@ import { autonomyErrors, oldAutonomyErrors } from './settings-actions.mts';
 import { alertErrors, notifyErrors } from './settings-alerts.mts';
 import { branchRuleErrors } from './settings-branch-rules.mts';
 import { flowErrors } from './settings-flow.mts';
-import { featureErrors, guardRuleErrors, knownRules, labelErrors } from './settings-guard.mts';
+import { featureErrors, guardRuleErrors, knownRules, labelErrors, ownExampleErrors, ownIds } from './settings-guard.mts';
 import { ownerPathErrors } from './settings-merge.mts';
 import { type Lists, modelServerErrors, refuseUnlisted } from './settings-models.mts';
 import { benchErrors } from './settings-monitor.mts';
@@ -34,13 +34,13 @@ const formsErrors = (section: Record<string, unknown>, prefix: string, keys: str
 });
 
 // The errors of the repo settings in section, their key paths after prefix. In the project config a user-only key is refused;
-// ignored takes its unknown keys (unknownKeys).
-export function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
+// ignored takes its unknown keys (unknownKeys). own: the own guard rules of the sections before it (settings-guard.mts ownIds).
+export function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[], own?: string[]): string[] {
   const refused = layer === 'project' ? NOT_PROJECT.filter((key) => section[key] !== undefined) : [];
   const unfit = formsErrors(ignored ? { ...section, guard: knownRules(section['guard']) } : section, prefix, layer === 'project' ? PROJECT_KEYS : REPO_SETTINGS, ignored);
   return [
     ...featureErrors(section, prefix, layer, ignored),
-    ...guardRuleErrors(section['guard'], prefix, layer, ignored),
+    ...guardRuleErrors(section['guard'], prefix, layer, ignored, own),
     ...ownerPathErrors(section, layer),
     ...branchRuleErrors(section['branchRules'], prefix, layer),
     ...(section['flow'] === undefined ? [] : flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored)),
@@ -60,7 +60,7 @@ export function userErrors(doc: unknown, rulesIn?: string): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   const old = [...oldAutonomyErrors(doc), ...oldRiskErrors(doc, riskPrefixes(doc))];
   if (old.length) return old;
-  return [
+  const errors = [
     ...entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`),
     ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models')),
     ...(doc['grades'] === undefined ? [] : gradeErrors(doc['grades'], 'grades')),
@@ -74,16 +74,20 @@ export function userErrors(doc: unknown, rulesIn?: string): string[] {
     ...modelServerErrors(doc['modelServers']),
     ...notifyErrors(doc['notify']),
     ...watchErrors(doc),
-    ...(doc['owners'] === undefined ? [] : ownerKeyErrors(doc['owners'], (entry, at) => sectionErrors(entry, at, 'owner'))),
-    ...(doc['repos'] === undefined ? [] : repoKeyErrors(doc['repos'], 'repos', (entry, at) => sectionErrors(entry, at, 'local', rulesIn))),
+    ...(doc['owners'] === undefined ? [] : ownerKeyErrors(doc['owners'], (entry, at) => sectionErrors(entry, at, 'owner', undefined, ownIds(doc['guard'])))),
+    ...(doc['repos'] === undefined ? [] : repoKeyErrors(doc['repos'], 'repos', (entry, at, name) => sectionErrors(entry, at, 'local', rulesIn, [doc, ownerSection(doc['owners'], name)?.[1]].flatMap((section) => (isObject(section) ? ownIds(section['guard']) : []))))),
   ];
+  // An example is tried on a rule that is whole.
+  return errors.length ? errors : ownExampleErrors([['', doc], ...['owners', 'repos'].flatMap((key) => (isObject(doc[key]) ? entries(doc[key]).map(([name, entry]): [string, unknown] => [`${key}[${JSON.stringify(shown(name))}].`, entry]) : []))]);
 }
 
+// The owners section of a repository's owner with its key, matched without case as GitHub names are.
+const ownerSection = (owners: unknown, repo: string | undefined) => (isObject(owners) ? entries(owners).find(([login]) => login.toLowerCase() === repo?.split('/')[0]!.toLowerCase()) : undefined);
 // The errors of an owners or repos section of the user config at at: a repository section's keys, checked as layer sets them.
-function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local', rulesIn?: string): string[] {
+function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local', rulesIn?: string, own?: string[]): string[] {
   const bad = unknownKeys(entry, at, layer === 'owner' ? OWNER_KEYS : REPO_KEYS);
   if (bad.length || !isObject(entry)) return bad;
-  return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules'], rulesIn).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer)];
+  return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules'], rulesIn).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer, undefined, own)];
 }
 
 // The errors of owners, keyed by a GitHub login, each owner once ignoring case; value checks an entry.
@@ -107,7 +111,8 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[], prefixes
   if (old.length) return old;
   for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
-  return [...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  const errors = [...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return errors.length ? errors : ownExampleErrors([['', doc]]);
 }
 
 // The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.

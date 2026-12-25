@@ -34,12 +34,12 @@ function inSection(section: unknown, prefix: string): string[] {
 // The deepest a setting stands is 11 levels (watch.owners.<o>.repos.<r>.flow.select[i].when.labels[j]); what a file nests below this is no setting.
 const DEEPEST = 16;
 type Text = { path: string; key: string; text: string };
-// Every text of value down to DEEPEST with its path and the last key above it, in the order of the file.
+// Every text of value down to DEEPEST with its path and the last key above it, in the order of the file; a guard section names no risk class, unlike what an owner or a repository named guard sets.
 function textsOf(value: unknown, path = '', key = '', depth = 0): Text[] {
   if (typeof value === 'string') return [{ path, key, text: value }];
   if (depth === DEEPEST) return [];
   if (Array.isArray(value)) return value.flatMap((v, i) => textsOf(v, `${path}[${i}]`, key, depth + 1));
-  return isObject(value) ? entries(value).flatMap(([k, v]) => textsOf(v, /^\w+$/.test(k) ? `${path}${path && '.'}${k.slice(0, KEY_SHOWN)}` : `${path}[${JSON.stringify(named(k))}]`, k, depth + 1)) : [];
+  return isObject(value) ? entries(value).filter(([k]) => k !== 'guard' || key === 'owners' || key === 'repos').flatMap(([k, v]) => textsOf(v, /^\w+$/.test(k) ? `${path}${path && '.'}${k.slice(0, KEY_SHOWN)}` : `${path}[${JSON.stringify(named(k))}]`, k, depth + 1)) : [];
 }
 // The prefixes doc gives risk labels in its labels sections.
 export const riskPrefixes = (doc: unknown): string[] => textsOf(doc).filter(({ path }) => /(^|\.)labels\.risk$/.test(path)).map(({ text }) => text);

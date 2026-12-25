@@ -987,12 +987,13 @@ void test('config: a risk class name of before is refused with one error that na
     autonomy: { levels: { careful: { merge: { elevated: 'ask', critical: 'ask' } } }, actions: { ready: { block: [{ label: 'CL:risk:routine' }] } } },
     repos: { 'owner/repo': { flow: { gates: { elevated: { spec: true } }, select: [{ when: { risk: ['routine', 'critical'] }, template: 'builtin/implement' }] } } },
     watch: { owners: { owner: { repos: { app: { flow: { batch: { flow: { routine: 'builtin/implement' } } } } } } } },
+    owners: { guard: { flow: { select: [{ when: { labels: ['cl:risk:routine'] }, template: 'builtin/implement' }] } } },
     // A risk label in a rule or a block list would match no issue under its new name.
     flow: { select: [{ when: { labels: ['bug', 'cl:risk:elevated'] }, template: 'builtin/implement' }] },
   };
   assert.throws(() => resolveConfig(setup({ user })), (e) => {
     const said = refusal(e).message;
-    for (const place of ['models.build.routine', 'autonomy.levels["careful"].merge.elevated', 'repos["owner/repo"].flow.gates.elevated', 'repos["owner/repo"].flow.select[0].when.risk: routine', 'watch.owners["owner"].repos["app"].flow.batch.flow.routine', 'flow.select[0].when.labels[1]: cl:risk:elevated', 'actions.ready.block[0].label: CL:risk:routine']) assert.ok(said.includes(place), `${place} in ${said}`);
+    for (const place of ['models.build.routine', 'autonomy.levels["careful"].merge.elevated', 'repos["owner/repo"].flow.gates.elevated', 'repos["owner/repo"].flow.select[0].when.risk: routine', 'watch.owners["owner"].repos["app"].flow.batch.flow.routine', 'flow.select[0].when.labels[1]: cl:risk:elevated', 'owners.guard.flow.select[0].when.labels[0]: cl:risk:routine', 'actions.ready.block[0].label: CL:risk:routine']) assert.ok(said.includes(place), `${place} in ${said}`);
     assert.equal(said.split('"routine" is now "medium", the risk class "elevated" is now "high"').length, 2, said);
     return true;
   });

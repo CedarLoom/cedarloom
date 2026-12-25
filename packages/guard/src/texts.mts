@@ -1,11 +1,13 @@
 // What each rule of the guard says, and the refusal it gives. A forge's texts stand in its guard module, which only a command that reaches the forge loads.
 import { shown } from '@cedarloom/config/guard-names';
 import type { Pattern } from '@cedarloom/config/guard-patterns';
-import { PROVIDER_RULES, type RuleId, type RuleProvider, type RuleText, type RuleTexts } from '@cedarloom/config/guard-rules';
+import { type OwnId, PROVIDER_RULES, type RuleId, type RuleProvider, type RuleText, type RuleTexts } from '@cedarloom/config/guard-rules';
+import { escaped } from '@cedarloom/shared/child';
 import { TEXTS as cedarloom } from './cedarloom.mts';
 import { type Forge, forge } from './forges.mts';
 import { TEXTS as git } from './git.mts';
 import { PATTERNS, TEXTS as github } from './github.mts';
+import type { OwnHit } from './own-rules.mts';
 
 const general: RuleTexts<'general'> = {
   'shell-budget': { description: 'a command too long or nested too deep for it to read', reason: "Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.", match: 'A command past the limit of length or nesting the guard reads', examples: { refused: ['echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo $(echo a))))))))'], passes: ['echo $(git rev-parse HEAD)'] } },
@@ -36,10 +38,21 @@ export function patternsOf(id: RuleId): Pattern[] {
 }
 
 // what: what the call is, as the refusal and a question name it; none where the guard could not check the call. calls: those it names, the one in what first.
-export type Refused = { rule: RuleId; text: string; what?: string; calls?: string[][] };
+export type Refused<Id = RuleId> = { rule: Id; text: string; what?: string; calls?: string[][] };
 /** The refusal of a rule, for the call (its words) or the command (a text) where one is named. said: what it says where it differs from the rule's own text. more: the other calls it holds for. */
 export function refuse(rule: RuleId, named?: string | string[], said: Pick<RuleText, 'description' | 'reason'> = textOf(rule), more: string[][] = []): Refused {
   const calls = Array.isArray(named) ? { calls: [named, ...more] } : {}, call = Array.isArray(named) ? named.join(' ') : named;
   const what = `${said.description}${call === undefined ? '' : `: \`${shown(call).slice(0, 120)}\``}`;
   return { rule, what, text: `CedarLoom guard refused ${what}. ${said.reason}`, ...calls };
+}
+/**
+ * The refusal of an own rule and, as asks, its question. The words of a project config are the repository's and stand as its quotes: never as the owner's.
+ * stopped: why a rule that asks refuses this call, null where it refuses each.
+ */
+export function refuseOwn({ rule: { id, description, reason, layer }, calls, filled }: OwnHit, stopped: string | null): Refused<OwnId> & { asks: string } {
+  const [call] = calls, named = call ? `\`${shown(call.join(' ')).slice(0, 120)}\`` : '', repository = layer === 'project';
+  const what = repository ? `${named || 'a call'} by a rule of this repository's cedarloom.json, in the repository's words, not the owner's: ${JSON.stringify(description)}` : `${description}${named && `: ${named}`}`;
+  const says = `${repository ? 'The repository' : 'The owner'} says: ${repository ? JSON.stringify(reason) : `"${reason}"`}`;
+  const more = `${filled ? ' The shell fills in a part of this call, which counts as a match: write it literally, or quote a value.' : ''}${stopped ? ` The rule is set to ask, but ${stopped}.` : ''}`;
+  return { rule: id, what, text: `CedarLoom guard refused ${what}. ${says}${more}`, asks: `It asks before ${escaped(what)}. ${says} [${id}]`, calls };
 }
