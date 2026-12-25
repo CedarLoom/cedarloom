@@ -486,7 +486,7 @@ test('full chip: every view says that CedarLoom decides on its own, linking to t
   await expect(badge).toBeVisible();
   await accessibleInBoth(page);
   await badge.click();
-  await expect(page).toHaveURL(new URL('/settings?key=needsHuman', target.url).href);
+  await expect(page).toHaveURL(new URL('/settings?key=autonomy.level', target.url).href);
   await expect(badge).toBeVisible();
   full = false;
   await page.reload();
