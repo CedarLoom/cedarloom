@@ -149,7 +149,7 @@
         "packages/shared/src/test-files.mts",
         "packages/shared/src/thread.mts",
         "plugins/cedarloom/release.json",
-        "plugins/cedarloom/skills-version.json",
+        "plugins/cedarloom-skills/skills/backlog/scripts/backlog.mts",
         "packages/shared/src/ranks.mts",
         "packages/watcher/src/log-tail.mts"
       ]

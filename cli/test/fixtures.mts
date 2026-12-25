@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Usage } from '../src/arguments.mts';
 import { parse } from '../src/commands.mts';
-import { copyPlugin, stagedSkills } from '../../packages/shared/test/bundled.mts';
+import { copyPlugin, SKILLS } from '../../packages/shared/test/bundled.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 export const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
@@ -24,7 +24,7 @@ export function setup(user: string) {
   const file = join(home, 'config', 'cedarloom', 'cedarloom.json');
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(file, user);
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data'), CODEX_HOME: join(home, 'codex'), CEDARLOOM_SKILLS_DIR: stagedSkills(), ...released(home, 'v0.0.0') };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data'), CODEX_HOME: join(home, 'codex'), CEDARLOOM_SKILLS_DIR: SKILLS, ...released(home, 'v0.0.0') };
   delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   const run = (extra: NodeJS.ProcessEnv) => (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 2 ** 30 });
   return { home, file, env, cli: Object.assign(run({}), { env: run }) };

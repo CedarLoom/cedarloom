@@ -12,8 +12,8 @@ test('the Copilot skills install runs in the home folder, whatever folder it is 
   mkdirSync(repository);
   writeFileSync(join(home, 'copilot'), '#!/bin/sh\necho "$(pwd -P) $*" >> "$HOME/calls"\n');
   chmodSync(join(home, 'copilot'), 0o755);
-  const command = SKILLS.copilot.install({ repo: 'o/r', bundle: 'b', marketplace: 'm', version: '1.0.0' } as Parameters<typeof SKILLS.copilot.install>[0]);
+  const command = SKILLS.copilot.install();
   const after = execFileSync('/bin/sh', ['-c', `${command}\npwd -P`], { cwd: repository, env: { ...process.env, HOME: home, PATH: `${home}:${process.env['PATH']}` }, encoding: 'utf8' });
-  assert.match(readFileSync(join(home, 'calls'), 'utf8'), new RegExp(`^${home} plugin marketplace add o/r#\\S+\\n${home} plugin install b@m\\n$`));
+  assert.match(readFileSync(join(home, 'calls'), 'utf8'), new RegExp(`^${home} plugin marketplace add CedarLoom/cedarloom#stable\\n${home} plugin install cedarloom-skills@cedarloom\\n$`));
   assert.equal(after.trim(), repository);
 });

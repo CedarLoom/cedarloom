@@ -8,7 +8,7 @@ metadata:
 
 # Kaizen
 
-`<skill-folder>` is this skill's folder (Claude Code: `${CLAUDE_SKILL_DIR}`). Under `node_modules` Node runs no `.mts`: run the `.mjs` beside each script. Change nothing for a proposal: each accepted change becomes its own task started by the user.
+`<skill-folder>` is this skill's folder (Claude Code: `${CLAUDE_SKILL_DIR}`). Change nothing for a proposal: each accepted change becomes its own task started by the user.
 
 ## 1. Detect mode
 

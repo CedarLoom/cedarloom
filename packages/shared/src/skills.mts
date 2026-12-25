@@ -1,36 +1,24 @@
-// Locates the pinned @cedarloom/skills package or host-installed skill plugins and reads their SKILL.md and shared references.
+// Locates the cedarloom-skills plugin, beside this plugin or as a host installed it, and reads its SKILL.md files and shared references.
 import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, sep } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { codexVersions } from './codex-cache.mts';
 import { PLUGIN } from './plugin-folder.mts';
 
-export type SkillsPin = {
-  package: string;
-  version: string;
-  constraint: string;
-  repo: string;
-  marketplace: string;
-  bundle: string;
-};
+/** The plugin's name and the marketplace that offers it. */
+export const SKILLS = 'cedarloom-skills';
+const MARKETPLACE = 'cedarloom';
 
 export type ResolveOptions = {
   skillsDir?: string | undefined;
-  startDir?: string | undefined;
+  /** The cedarloom plugin's folder, beside which the skills lie in a checkout, a clone of the release branch, Antigravity and Copilot. */
+  plugin?: string | undefined;
   env?: NodeJS.ProcessEnv | undefined;
 };
 
-const PIN_PATH = join(PLUGIN, 'skills-version.json');
 export const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** The most bytes a step's SKILL.md may hold. */
 export const MAX_SKILL_BYTES = 256 * 1024;
-
-let cachedPin: SkillsPin | undefined;
-
-export function skillsVersion(): SkillsPin {
-  if (!cachedPin) cachedPin = JSON.parse(readFileSync(PIN_PATH, 'utf8')) as SkillsPin;
-  return cachedPin;
-}
 
 // Only accept absolute paths from environment variables so a relative override cannot resolve inside an untrusted workspace.
 function absEnv(env: NodeJS.ProcessEnv, key: string): string | undefined {
@@ -71,28 +59,20 @@ function explicitSkillsRoot(opts: ResolveOptions = {}): string | null | undefine
   return undefined;
 }
 
-// Package root of @cedarloom/skills: explicit option, absolute CEDARLOOM_SKILLS_DIR, or nearest node_modules/@cedarloom/skills walking upward via dirname().
-export function resolveSkillsPackageRoot(opts: ResolveOptions = {}): string | null {
-  const explicit = explicitSkillsRoot(opts);
-  if (explicit !== undefined) return explicit;
-  const pkgParts = skillsVersion().package.split('/');
-  let dir = opts.startDir ?? PLUGIN;
-  for (;;) {
-    const candidate = join(dir, 'node_modules', ...pkgParts);
-    if (readText(join(candidate, 'package.json')) !== null) return candidate;
-    const parent = dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
+// The skills beside the plugin, null where the host keeps each plugin in a folder of its own.
+function siblingRoot({ plugin = PLUGIN }: ResolveOptions): string | null {
+  const root = join(plugin, '..', SKILLS);
+  return readText(join(root, 'package.json')) !== null ? root : null;
 }
 
-function claudePluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
+// Claude Code's install folders of the plugin.
+function claudePluginRoots(env: NodeJS.ProcessEnv, home: string): string[] {
   const pluginsDir = absEnv(env, 'CLAUDE_CODE_PLUGIN_CACHE_DIR') ?? join(absEnv(env, 'CLAUDE_CONFIG_DIR') ?? join(home, '.claude'), 'plugins');
   const raw = readText(join(pluginsDir, 'installed_plugins.json'));
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as { plugins?: Record<string, ({ installPath?: string } | null)[]> };
-    const entries = parsed.plugins?.[`${pin.bundle}@${pin.marketplace}`] ?? [];
+    const entries = parsed.plugins?.[`${SKILLS}@${MARKETPLACE}`] ?? [];
     return entries
       .map((e) => e?.installPath)
       .filter((p): p is string => typeof p === 'string' && p.length > 0 && isAbsolute(p));
@@ -101,137 +81,82 @@ function claudePluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string)
   }
 }
 
-function codexPluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
+function codexPluginRoots(env: NodeJS.ProcessEnv, home: string): string[] {
   const codexHome = absEnv(env, 'CODEX_HOME') ?? join(home, '.codex');
-  const cache = join(codexHome, 'plugins', 'cache', pin.marketplace, pin.bundle);
+  const cache = join(codexHome, 'plugins', 'cache', MARKETPLACE, SKILLS);
   return codexVersions(cache).map((ver) => join(cache, ver));
 }
 
-function otherPluginRoots(pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
+function otherPluginRoots(env: NodeJS.ProcessEnv, home: string): string[] {
   const agyHome = absEnv(env, 'ANTIGRAVITY_HOME');
   const agyBases = [
     agyHome ? join(agyHome, 'plugins') : join(home, '.gemini', 'antigravity', 'plugins'),
     join(home, '.gemini', 'config', 'plugins'),
   ];
   const copilotPlugins = join(absEnv(env, 'COPILOT_HOME') ?? join(home, '.copilot'), 'installed-plugins');
-  const copilotBases = [join(copilotPlugins, pin.marketplace), join(copilotPlugins, '_direct')];
-  return [...agyBases, ...copilotBases].map((base) => join(base, pin.bundle));
+  const copilotBases = [join(copilotPlugins, MARKETPLACE), join(copilotPlugins, '_direct')];
+  return [...agyBases, ...copilotBases].map((base) => join(base, SKILLS));
 }
 
 // The skills plugin's install folders on each host, each holding skills/<skill>/SKILL.md: Claude Code's, Codex's in the order
 // it picks one, then Antigravity's and Copilot's.
-const hostPluginRoots = (pin: SkillsPin, env: NodeJS.ProcessEnv, home: string) => [...claudePluginRoots(pin, env, home), ...codexPluginRoots(pin, env, home), ...otherPluginRoots(pin, env, home)];
+const hostPluginRoots = (env: NodeJS.ProcessEnv, home: string) => [...claudePluginRoots(env, home), ...codexPluginRoots(env, home), ...otherPluginRoots(env, home)];
 
-// Candidate real package roots across explicit skillsDir/CEDARLOOM_SKILLS_DIR, host plugin caches, and node_modules/@cedarloom/skills,
-// without reading SKILL.md. Resolves ONLY realpathSync(pkgRoot) so pnpm's symlinked package root works while keeping any symlinked
-// skills/ or <skill>/ subdirectory visible to the caller's lstatSync checks.
-export function externalSkillRoots(opts: ResolveOptions = {}): string[] {
-  const env = opts.env ?? process.env;
-  const seen = new Set<string>();
-  const out: string[] = [];
-  const pushRoot = (root: string) => {
-    let realRoot: string;
-    try {
-      realRoot = realpathSync(root);
-    } catch {
-      return;
-    }
-    if (seen.has(realRoot)) return;
-    seen.add(realRoot);
-    out.push(realRoot);
-  };
-
+// The skills folders in the order they are looked at: an explicit one alone, else the one beside this plugin, which is of its release,
+// then each host's installs.
+function skillRoots(opts: ResolveOptions): string[] {
   const explicit = explicitSkillsRoot(opts);
-  if (explicit !== undefined) {
-    if (explicit) pushRoot(explicit);
-    return out;
-  }
-
-  const pin = skillsVersion();
-  const home = absEnv(env, 'HOME') ?? homedir();
-  for (const root of hostPluginRoots(pin, env, home)) pushRoot(root);
-  const pkgRoot = resolveSkillsPackageRoot(opts);
-  if (pkgRoot) pushRoot(pkgRoot);
-  return out;
+  if (explicit !== undefined) return explicit ? [explicit] : [];
+  const env = opts.env ?? process.env;
+  const sibling = siblingRoot(opts);
+  return [...(sibling ? [sibling] : []), ...hostPluginRoots(env, absEnv(env, 'HOME') ?? homedir())];
 }
 
-// Resolves <skill>/SKILL.md. An explicit skillsDir or CEDARLOOM_SKILLS_DIR is authoritative; otherwise host plugin installs outside node_modules are preferred over node_modules so Node can run .mts scripts directly.
+/** The skills folder a host registers its skills from: an explicit one, else the one beside this plugin. */
+export function resolveSkillsRoot(opts: ResolveOptions = {}): string | null {
+  const explicit = explicitSkillsRoot(opts);
+  return explicit !== undefined ? explicit : siblingRoot(opts);
+}
+
+// The real path of each skills folder that exists, without reading SKILL.md. A symlinked skills/ or <skill>/ subdirectory stays
+// visible to the caller's lstatSync checks.
+export function externalSkillRoots(opts: ResolveOptions = {}): string[] {
+  return [...new Set(skillRoots(opts).flatMap((root) => {
+    try { return [realpathSync(root)]; } catch { return []; }
+  }))];
+}
+
+// The path of <skill>/SKILL.md in the first skills folder that holds it.
 export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): string | null {
   if (!SKILL_NAME.test(skillName)) return null;
-  const env = opts.env ?? process.env;
-  const explicit = explicitSkillsRoot(opts);
-  if (explicit !== undefined) {
-    if (!explicit) return null;
-    const direct = join(explicit, 'skills', skillName, 'SKILL.md');
-    return readText(direct) !== null ? direct : null;
-  }
-  const pin = skillsVersion();
-  const home = absEnv(env, 'HOME') ?? homedir();
-  const candidates = hostPluginRoots(pin, env, home).map((root) => join(root, 'skills', skillName, 'SKILL.md'));
-  for (const candidate of candidates) {
-    if (readText(candidate) !== null) return candidate;
-  }
-  const pkgRoot = resolveSkillsPackageRoot(opts);
-  if (pkgRoot) {
-    const direct = join(pkgRoot, 'skills', skillName, 'SKILL.md');
-    if (readText(direct) !== null) return direct;
-  }
-  return null;
+  return skillRoots(opts).map((root) => join(root, 'skills', skillName, 'SKILL.md')).find((file) => readText(file) !== null) ?? null;
 }
 
 // A script of an installed skill (skills/<skill>/scripts/<script>), or null when the skills are not installed or hold no such script.
-// The built .mjs comes first where the install ships one, whichever extension the caller names: the plugin's build renames .mts in its own code.
-// Node runs no .mts file under node_modules (by the real path), where OpenCode has the package: a script with only its .mts there is missing.
+// A release holds the script as .mjs and a checkout as .mts, whichever extension the caller names: the plugin's build renames .mts in its own code.
 export function skillScript(skill: string, script: string, opts: ResolveOptions = {}): string | null {
   const file = resolveSkillFile(skill, opts);
   if (file === null) return null;
   const base = join(dirname(file), 'scripts', script.replace(/\.m[jt]s$/, ''));
-  const paths = realpathSync(file).split(sep).includes('node_modules') ? [base + '.mjs'] : [base + '.mjs', base + '.mts'];
-  return paths.find((path) => statSync(path, { throwIfNoEntry: false })?.isFile()) ?? null;
+  return [`${base}.mjs`, `${base}.mts`].find((path) => statSync(path, { throwIfNoEntry: false })?.isFile()) ?? null;
 }
 
-// Returns the installed Claude Code plugin folder(s) for the cedarloom-skills@cedarloom-skills plugin,
-// so isolated workers loading cedarloom via --plugin-dir can satisfy its cross-marketplace dependency.
+// The folder of the skills plugin, for a Claude Code worker that loads cedarloom by --plugin-dir and reads none of the user's installs:
+// a local copy satisfies cedarloom's dependency on it.
 export function claudeDependencyPluginDirs(opts: ResolveOptions = {}): string[] {
-  const explicit = explicitSkillsRoot(opts);
-  if (explicit !== undefined) return [];
+  if (explicitSkillsRoot(opts) !== undefined) return [];
   const env = opts.env ?? process.env;
-  const home = absEnv(env, 'HOME') ?? homedir();
-  const pluginsDir = absEnv(env, 'CLAUDE_CODE_PLUGIN_CACHE_DIR') ?? join(absEnv(env, 'CLAUDE_CONFIG_DIR') ?? join(home, '.claude'), 'plugins');
-  const raw = readText(join(pluginsDir, 'installed_plugins.json'));
-  if (!raw) return [];
-  const pin = skillsVersion();
-  const id = `${pin.bundle}@${pin.marketplace}`;
-  try {
-    const parsed = JSON.parse(raw) as { plugins?: Record<string, ({ installPath?: string } | null)[]> };
-    const seen = new Set<string>();
-    const dirs: string[] = [];
-    for (const entry of parsed.plugins?.[id] ?? []) {
-      const p = entry?.installPath;
-      if (typeof p !== 'string' || !p || !isAbsolute(p) || seen.has(p)) continue;
-      if (statSync(p, { throwIfNoEntry: false })?.isDirectory()) {
-        seen.add(p);
-        dirs.push(p);
-      }
-    }
-    return dirs;
-  } catch {
-    return [];
-  }
+  const sibling = siblingRoot(opts);
+  const roots = sibling ? [sibling] : claudePluginRoots(env, absEnv(env, 'HOME') ?? homedir());
+  return [...new Set(roots)].filter((root) => statSync(root, { throwIfNoEntry: false })?.isDirectory());
 }
 
-// Loads the canonical risk-classes.md reference from @cedarloom/skills (explicit dir, host-installed cedarloom-skills plugin, or node_modules).
+// Loads the canonical risk-classes.md reference of the spec skill.
 export function loadRiskClasses(opts: ResolveOptions = {}): { path: string; text: string } | null {
-  const explicit = explicitSkillsRoot(opts);
-  if (explicit !== undefined) {
-    if (!explicit) return null;
-    const direct = join(explicit, 'skills', 'spec', 'references', 'risk-classes.md');
-    const text = readText(direct);
-    return text !== null ? { path: direct, text } : null;
+  for (const root of skillRoots(opts)) {
+    const path = join(root, 'skills', 'spec', 'references', 'risk-classes.md');
+    const text = readText(path);
+    if (text !== null) return { path, text };
   }
-  const specSkill = resolveSkillFile('spec', opts);
-  if (!specSkill) return null;
-  const refPath = join(dirname(specSkill), 'references', 'risk-classes.md');
-  const text = readText(refPath);
-  return text !== null ? { path: refPath, text } : null;
+  return null;
 }

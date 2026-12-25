@@ -7,4 +7,4 @@ esac`;
 // The same for agy, with the plugin on.
 export const AGY_LISTS = `if [ "$*" = 'plugin list --json' ]; then echo '[{"name":"cedarloom","enabled":true}]'; exit 0; fi`;
 // What Claude Code lists for id while its dependency is off.
-export const unmet = (id: string) => JSON.stringify([{ id, enabled: true, errors: ['Dependency "cedarloom-skills@cedarloom-skills" is disabled'] }]);
+export const unmet = (id: string) => JSON.stringify([{ id, enabled: true, errors: ['Dependency "cedarloom-skills@cedarloom" is disabled'] }]);

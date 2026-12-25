@@ -22,7 +22,7 @@ function writeSkill(baseDir: string, name: string, content: string) {
   writeFileSync(join(dir, 'SKILL.md'), content);
 }
 
-test('skill-resolve: defaults omitted step.skill to workflow and resolves exact project > user > @cedarloom/skills > core precedence', (t) => {
+test('skill-resolve: defaults omitted step.skill to workflow and resolves exact project > user > cedarloom-skills > core precedence', (t) => {
   const root = makeRoot(t);
   const { CEDARLOOM_SKILLS_DIR: _drop, ...baseEnv } = process.env;
   const isolatedEnv = { ...baseEnv, HOME: join(root, 'home'), XDG_CONFIG_HOME: join(root, 'xdg') };
@@ -36,7 +36,7 @@ test('skill-resolve: defaults omitted step.skill to workflow and resolves exact 
 
   // 2. Set up all four layers with a shared skill name "audit-flow" and prove strict precedence.
   const coreSkills = join(root, 'core-skills');
-  const extPkgReal = join(root, 'pnpm-store', 'skills-pkg');
+  const extPkgReal = join(root, 'store', 'cedarloom-skills');
   const userSkills = join(root, 'user-skills');
   const projectRoot = join(root, 'project');
   const projectSkills = join(projectRoot, '.cedarloom', 'skills');
@@ -46,10 +46,9 @@ test('skill-resolve: defaults omitted step.skill to workflow and resolves exact 
   writeFileSync(join(extPkgReal, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
   writeSkill(join(extPkgReal, 'skills'), 'audit-flow', '# external skill\n');
 
-  // Simulate pnpm's symlinked node_modules/@cedarloom/skills package root.
-  const workspace = join(root, 'ws');
-  mkdirSync(join(workspace, 'node_modules', '@cedarloom'), { recursive: true });
-  symlinkSync(extPkgReal, join(workspace, 'node_modules', '@cedarloom', 'skills'));
+  // The folder itself may be a link.
+  const linked = join(root, 'linked');
+  symlinkSync(extPkgReal, linked);
 
   // Only core present -> resolves core.
   const rCore = resolveStepSkill('audit-flow', {
@@ -62,11 +61,11 @@ test('skill-resolve: defaults omitted step.skill to workflow and resolves exact 
   assert.equal(rCore.layer, 'core');
   assert.equal(rCore.content, '# core skill\n');
 
-  // External (@cedarloom/skills via pnpm-symlinked node_modules) overrides core.
+  // External (cedarloom-skills) overrides core.
   const rExt = resolveStepSkill('audit-flow', {
     projectRoot,
     userSkillsDir: userSkills,
-    startDir: workspace,
+    skillsDir: linked,
     coreSkillsDir: coreSkills,
     env: isolatedEnv,
   });
@@ -78,7 +77,7 @@ test('skill-resolve: defaults omitted step.skill to workflow and resolves exact 
   const rUser = resolveStepSkill('audit-flow', {
     projectRoot,
     userSkillsDir: userSkills,
-    startDir: workspace,
+    skillsDir: linked,
     coreSkillsDir: coreSkills,
     env: isolatedEnv,
   });
@@ -90,7 +89,7 @@ test('skill-resolve: defaults omitted step.skill to workflow and resolves exact 
   const rProj = resolveStepSkill('audit-flow', {
     projectRoot,
     userSkillsDir: userSkills,
-    startDir: workspace,
+    skillsDir: linked,
     coreSkillsDir: coreSkills,
     env: isolatedEnv,
   });
