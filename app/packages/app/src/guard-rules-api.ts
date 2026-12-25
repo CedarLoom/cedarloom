@@ -26,7 +26,10 @@ export const guardRulesRoutes = (
   routes.get('/api/guard', cloneRead(BODIES.guardList), async ({ query }, reply) =>
     answer(reply, await inFolder(query.clone, guardList)),
   );
-  routes.post('/api/guard/test', cloneWrite(BODIES.guardTest, BODIES.guardAnswer), async ({ query, body }, reply) =>
-    answer(reply, await inFolder(query.clone, (exec) => guardTest(exec, body))),
-  );
+  routes.post('/api/guard/test', cloneWrite(BODIES.guardTest, BODIES.guardAnswer), async ({ query, body }, reply) => {
+    // The page cancels a test once another text is asked for: its command stops with it.
+    const left = new AbortController();
+    reply.raw.once('close', () => left.abort());
+    return answer(reply, await inFolder(query.clone, (exec) => guardTest(exec, body, left.signal)));
+  });
 };

@@ -84,6 +84,19 @@ const AgentsTab = ({ client, overrides }: ConfigTabProps): ReactNode => {
   );
 };
 
+// A failed read of the overrides says so below the rules, so none of them moves.
+const GuardsTab = ({ client, overrides, search }: ConfigTabProps & { search: GuardsSearch }): ReactNode => {
+  const read = dataOf(overrides.answered);
+  return (
+    <OverridesContext value={read?.overrides ?? []}>
+      <WithFindings findings={read?.findings ?? []}>
+        <GuardRules client={client} search={search} />
+        <FailedAnswer {...overrides} />
+      </WithFindings>
+    </OverridesContext>
+  );
+};
+
 /**
  * Settings, the tab of `tab` open, which reads and writes the user config alone: every setting of cedarloom's config
  * schema; each CedarLoom feature switch from `cedarloom config show --json` grouped by area with a toggle and description;
@@ -110,7 +123,7 @@ export const Settings = ({
     all: <AllSettings {...config} field={field} />,
     features: <FeaturesTab {...config} field={field} />,
     agents: <AgentsTab {...config} />,
-    guards: <GuardRules client={client} search={guards} />,
+    guards: <GuardsTab {...config} search={guards} />,
     config: <Config client={client} />,
     extensions: <ExtensionSettings client={client} />,
     display: <Display />,
