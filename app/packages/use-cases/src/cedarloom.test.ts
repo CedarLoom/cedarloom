@@ -1267,8 +1267,7 @@ it('resources past: the reading now and the watcher readings of the day, oldest 
 });
 
 const CHOICES = 'cedarloom choices --json --since 7d';
-const fullOf = (config: string) =>
-  autonomyFull(fake({ 'cedarloom config show --json --local': printed(config) }).exec);
+const fullOf = (config: string) => autonomyFull(fake({ 'cedarloom config show --json --local': printed(config) }).exec);
 const choices = async () => {
   const read = await choicesMade(fake({ [CHOICES]: printed(recorded('choices.json')) }).exec, { since: '7d' });
   if (!read.ok) throw new Error('choices not read');
