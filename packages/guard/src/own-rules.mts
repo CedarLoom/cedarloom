@@ -445,14 +445,14 @@ function documents(command: string): string {
 const TOP = '$(git rev-parse --show-toplevel)', TEMP = /\$\(mktemp(?: -d)?\)/g;
 function readCommand(given: string, place: Place, others: () => string[]): Read[] {
   const { start, env } = place, disk = diskOf(place);
-  // The root behind the cds before, read where it is one for all the folders they lead to. A cd starts at the one before it in a plain chain of calls, and else
+  // The root behind the cds before, read where it is one for all the folders they lead to. A cd starts at the one before it in a plain chain of folders that are there or made, and else
   // at any before it, as one may stand in a subshell or a text.
   const rootBehind = (before: string): string | null => {
-    const at = new Set([start]), text = before.replaceAll(`"${TOP}"`, '.').replaceAll(TOP, '.').replace(/(?:\b(?:cd|pushd)\s+)?["']?$/, ''), plain = !/[()`'"|{}\\]|\b(?:do|then)\b|(?<!&)&(?!&)/.test(text);
-    let last = start;
+    const at = new Set([start]), text = before.replaceAll(`"${TOP}"`, '.').replaceAll(TOP, '.').replace(/(?:\b(?:cd|pushd)\s+)?["']?$/, '');
+    let last = start, plain = !/[()`'"|{}\\]|\b(?:do|then)\b|(?<!&)&(?!&)/.test(text);
     for (const [, to = ''] of text.matchAll(/\b(?:cd|pushd)\b\s*["']?([^\s;&|"'()]*)/g)) {
       if (!/^(?!-)[\w@%+=:,./-]+$/.test(to) || at.size > 50) return null;
-      if (plain && !isFolder(from(last, to))) return null;
+      if (!isFolder(from(last, to)) && !/\bmkdir\b/.test(text)) plain = false;
       for (const folder of plain ? [last] : [...at]) at.add(last = from(folder, to));
     }
     const roots = new Set([...at].map(disk.rootOf)), [root = ''] = roots;
@@ -468,11 +468,11 @@ function readCommand(given: string, place: Place, others: () => string[]): Read[
   const named = (by: RegExp) => Array.from(command.matchAll(by), ([, name = '']) => name);
   const loops = Map.groupBy(named(/\bfor ([A-Za-z_]\w*) in\b/g), (name) => name), other = new Set([...named(/\b([A-Za-z_]\w*)\+?=/g), ...named(/\$\{([A-Za-z_]\w*)[^}\w]/g)]);
   if (!/\bread\b|\bprintf\s+-v/.test(command)) for (const [, name = '', list = ''] of command.matchAll(/\bfor ([A-Za-z_]\w*) in ([\w./*?-]+)\s*[;\n]\s*do\b/g)) if (loops.get(name)?.length === 1 && !other.has(name)) kept[name] = list;
-  // git reads a quoted * itself, which a dot and a slash fit too, and one the shell leaves as it stands, as no name in the folder fits it.
+  // git reads a quoted * itself, which a dot and a slash fit too, and one the shell leaves as it stands, as no name in a folder it may stand in fits it.
   const dots = DOTS.test(command), literal = /\bset\s+-\w*f|noglob/.test(command), bare = new Set(command.split(/[\s;&|()<>]+/));
   const met = (word: string, folders: string[]) => {
     const at = word.lastIndexOf('/') + 1, folder = word.slice(0, at), fits = globMatcher(word.slice(at));
-    return !place.disk || (!/[*?[$`~]/.test(folder) && !word.includes('[', at) && folders.every((one) => {
+    return !place.disk || (!/[*?[$`~]/.test(folder) && !word.includes('[', at) && folders.some((one) => {
       charge(LOOK);
       try { const names = readdirSync(from(one, folder || '.')); charge(names.length); return names.some((name) => !name.startsWith('.') && fits(name)); } catch { return false; }
     }));
