@@ -1392,7 +1392,7 @@ test('guard: a release, a run and a config edit pass only where every layer answ
 });
 
 test('guard: a config key, scope or command another command fills in counts as a setting of the guard, also where config edits pass', async () => {
-  for (const machine of [{ actions: { configEdits: 'allow' } }, { guard: { rules: { 'cedarloom-config-edit': { enabled: false } } } }]) {
+  for (const machine of [{ autonomy: { actions: { configEdits: 'allow' } } }, { guard: { rules: { 'cedarloom-config-edit': { enabled: false } } } }]) {
     const ask = removalGuard({}, machine);
     for (const command of [
       'cat keys | xargs -I{} cedarloom config set {} false',
