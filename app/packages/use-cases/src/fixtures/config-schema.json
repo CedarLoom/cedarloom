@@ -1345,6 +1345,33 @@
               "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review. Here only lower than the layers before it.",
               "title": "Largest change to recheck"
             },
+            "growth": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "description": "How much one fix round may add to a change before it stops and asks. Both limits must be passed; generated files and lockfiles do not count. Here only lower than the layers before it.",
+              "properties": {
+                "percent": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000,
+                  "default": 50,
+                  "description": "A fix round that makes the change larger by more than this percentage, and by more than lines, stops and asks whether to keep, split or cut it.",
+                  "title": "Growth in percent"
+                },
+                "lines": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000,
+                  "default": 100,
+                  "description": "A fix round that adds more changed lines than this to the change, and more than percent, stops and asks whether to keep, split or cut it.",
+                  "title": "Growth in lines"
+                }
+              },
+              "title": "Growth per fix round"
+            },
             "select": {
               "type": "array",
               "maxItems": 50,
@@ -6799,6 +6826,33 @@
                   "default": 0.25,
                   "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review."
                 },
+                "growth": {
+                  "title": "Growth per fix round",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "percent": {
+                      "title": "Growth in percent",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "default": 50,
+                      "description": "A fix round that makes the change larger by more than this percentage, and by more than the lines below, stops and asks whether to keep, split or cut it."
+                    },
+                    "lines": {
+                      "title": "Growth in lines",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000,
+                      "default": 100,
+                      "description": "A fix round that adds more changed lines than this to the change, and more than the percentage above, stops and asks whether to keep, split or cut it."
+                    }
+                  },
+                  "description": "How much one fix round may add to a change before it stops and asks. Both limits must be passed; generated files and lockfiles do not count."
+                },
                 "points": {
                   "title": "Extra steps in flows",
                   "type": "object",
@@ -10429,6 +10483,33 @@
                   "maximum": 1,
                   "default": 0.25,
                   "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review."
+                },
+                "growth": {
+                  "title": "Growth per fix round",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "percent": {
+                      "title": "Growth in percent",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "default": 50,
+                      "description": "A fix round that makes the change larger by more than this percentage, and by more than the lines below, stops and asks whether to keep, split or cut it."
+                    },
+                    "lines": {
+                      "title": "Growth in lines",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000,
+                      "default": 100,
+                      "description": "A fix round that adds more changed lines than this to the change, and more than the percentage above, stops and asks whether to keep, split or cut it."
+                    }
+                  },
+                  "description": "How much one fix round may add to a change before it stops and asks. Both limits must be passed; generated files and lockfiles do not count."
                 },
                 "points": {
                   "title": "Extra steps in flows",
@@ -15453,6 +15534,33 @@
           "maximum": 1,
           "default": 0.25,
           "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review."
+        },
+        "growth": {
+          "title": "Growth per fix round",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "percent": {
+              "title": "Growth in percent",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 50,
+              "description": "A fix round that makes the change larger by more than this percentage, and by more than the lines below, stops and asks whether to keep, split or cut it."
+            },
+            "lines": {
+              "title": "Growth in lines",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 100,
+              "description": "A fix round that adds more changed lines than this to the change, and more than the percentage above, stops and asks whether to keep, split or cut it."
+            }
+          },
+          "description": "How much one fix round may add to a change before it stops and asks. Both limits must be passed; generated files and lockfiles do not count."
         },
         "points": {
           "title": "Extra steps in flows",

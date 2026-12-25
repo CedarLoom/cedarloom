@@ -16,6 +16,7 @@ export function labelRisk(labels: readonly string[], prefixes: readonly string[]
 // default: the flow template a run follows when no selection rule picks another (packages/flow/src/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (packages/config/src/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
 // new head may move and still get a recheck of the moved files in place of a review (packages/config/src/verdict.mts freshness).
+// growth: how much one fix round may add to the change, in percent and in lines, before it asks (skills/workflow/scripts/growth.mts).
 // batch: the watcher's grouping of related ready issues into one flow run and one pull request (packages/watcher/src/batch.mts). enabled: whether it
 // groups; flow: the template or chain id each batch's run follows, per class of the batch (its highest, never critical: a critical issue
 // keeps its own run); issues: the most issues in a batch; softFiles: where a batch stops taking issues, by the files its issues name; hardFiles:
@@ -23,12 +24,13 @@ export function labelRisk(labels: readonly string[], prefixes: readonly string[]
 export const BATCH_LABEL = 'cl:batch';
 export const BATCH_RISKS = ['low', 'medium', 'high'] as const;
 export type Batch = { enabled: boolean; flow: Record<(typeof BATCH_RISKS)[number], string>; issues: number; softFiles: number; hardFiles: number };
-export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec>; batch: Batch };
+export type Flow = { followUps: number; recheckShare: number; growth: { percent: number; lines: number }; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec>; batch: Batch };
 // The template flow.default names, and a batch's flow until a layer names one.
 const DEFAULT_TEMPLATE = 'builtin/implement';
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   recheckShare: 0.25,
+  growth: { percent: 50, lines: 100 },
   conflictFollowUps: 3,
   gates: {
     low: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
@@ -48,6 +50,8 @@ export const FLOW_RANGES = {
   review: [0, 1] as const,
   fixRounds: [0, 5] as const,
   followUps: [0, 10] as const,
+  growthPercent: [0, 1000] as const,
+  growthLines: [0, 10_000] as const,
   batchIssues: [2, 20] as const,
   batchFiles: [1, 1000] as const,
   loopRounds: [1, 10] as const,
