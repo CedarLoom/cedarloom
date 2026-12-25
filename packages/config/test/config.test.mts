@@ -1707,10 +1707,11 @@ void test('config: bench.retainTrials user only: the user config sets it, a proj
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-void test('answerAt: a low task asks where its row first asks at medium', () => {
-  const merge = { low: 'notify', medium: 'ask', high: 'ask', critical: 'ask' } as const;
-  assert.equal(answerAt({ ...ASKS_ALL, merge }, 'merge', 'low'), 'ask');
-  assert.equal(answerAt({ ...ASKS_ALL, merge: { ...merge, medium: 'notify' } }, 'merge', 'low'), 'notify');
+void test('answerAt: a low task asks where its row first asks at medium, but for its merge', () => {
+  const row = { low: 'notify', medium: 'ask', high: 'ask', critical: 'ask' } as const;
+  assert.equal(answerAt({ ...ASKS_ALL, questions: row }, 'questions', 'low'), 'ask');
+  assert.equal(answerAt({ ...ASKS_ALL, questions: { ...row, medium: 'notify' } }, 'questions', 'low'), 'notify');
+  assert.equal(answerAt({ ...ASKS_ALL, merge: row }, 'merge', 'low'), 'notify');
 });
 
 void test('levelAt: a check below critical asks where its action asks at the task\'s class, else keeps its level', () => {

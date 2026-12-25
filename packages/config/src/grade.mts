@@ -123,6 +123,12 @@ export const gradeComment = (head: string, g: Graded, needsHuman: string) => [
   ...(g.lines.length ? ['', `${MERGE_RISK}:`, '', ...g.lines.map((l) => `- ${l}`)] : []),
 ].join('\n');
 
+// Why a merge waits where the merge row asks at its risk: the reason in the log line, in owner.json and in the owner gate, whose approval
+// covers this risk and those below it.
+export const mergeAsks = (risk: Risk) => `merge at ${risk} risk asks you first`;
+// Whether a line of owner.json (not merged, labelled <label>: <reason>) names that alone, so `cedarloom merge` may take it.
+export const waitsForMerge = (line: string) => /^not merged, labelled (?:(?!: ).)+: (?:the fix of red \S+, )?merge at (?:low|medium|high|critical) risk asks you first$/.test(line);
+
 // A daily window of the watcher machine's local time, as of mergeHours, HH:MM-HH:MM, from its start to before its end; an end before the
 // start runs across midnight. Start and end differ.
 export const HOURS = /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/;
