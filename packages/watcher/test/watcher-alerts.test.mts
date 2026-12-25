@@ -65,13 +65,14 @@ beforeEach(() => {
   writeFileSync(alertsFile, '{}');
 });
 
-test('owner issues: the alerts of one package and manifest share one, which names the package and each severity and patched version; code scanning and secret scanning alerts get one each', () => {
+test('owner issues: the alerts of one package and manifest share one, which names the package and links each alert, without what can change; code scanning and secret scanning alerts get one each', () => {
   set({ dependabot: [lodash(1, '4.17.21', 'high'), lodash(2), { ...lodash(3), manifest: 'package.json' }], 'code-scanning': [{ number: 4, severity: 'high' }, { number: 5, severity: 'high' }], 'secret-scanning': [{ number: 6 }, { number: 7 }] });
   poll();
   assert.deepEqual(issues().map(([, , alerts]) => String(alerts)).toSorted((a, b) => a.localeCompare(b)), ['1,2', '3', '4', '5', '6', '7']);
   const issue = host().issues.find((i) => i.body.includes('dependabot/1'))!;
   assert.equal(issue.title, 'Security alert: lodash (npm) in web/package.json');
-  assert.match(issue.body, /dependabot\/1 \(severity high, patched version `4\.17\.21`\)\n- \S+dependabot\/2 \(severity medium, no patched version\)/);
+  assert.match(issue.body, /^- \S+dependabot\/1\n- \S+dependabot\/2$/m);
+  assert.doesNotMatch(issue.body, /4\.17\.21|high|medium/);
 });
 
 test('owner issues: a new alert joins the open issue, a fixed one leaves it, the last one closes it, and one that opens again gets an issue', () => {

@@ -194,8 +194,8 @@ export function issueText(repo: string, key: string, links: RepositoryLinks, fai
 
 // The longest title of a group: the search that finds an issue by its title takes 256 characters.
 const TITLE_MAX = 200;
-// The owner issue of alerts, all of one group: it names the package, and links each alert with its severity and patched version. links:
-// the alerts it stands for (ends.mts ownerIssue). An alert that names no package gets its link alone.
+// The owner issue of alerts, all of one group: it names the package and manifest and links each alert, whose page shows what can change, as its
+// severity and patched version. links: the alerts it stands for (ends.mts ownerIssue).
 export function reportText(alerts: Alert[]): { title: string; body: string; links: string[] } {
   const [first] = alerts;
   if (!first) throw new Error('an owner issue needs an alert');
@@ -209,8 +209,8 @@ export function reportText(alerts: Alert[]): { title: string; body: string; link
     title: named.length > TITLE_MAX ? numbered : named,
     body: [
       `Open alerts for \`${pkg.package}\` in \`${pkg.manifest}\`:`, '',
-      ...alerts.map((a) => `- ${a.url} (severity ${a.severity}, ${a.fix ? `patched version \`${a.fix.version}\`` : 'no patched version'})`), '',
-      'An update to its patched version fixes an alert. The CedarLoom watcher starts that fix itself only for an alert it finds fixable while the trigger `alerts` is on, so these wait for you: update the package, or dismiss the alerts. The watcher closes this issue once none of them is open.',
+      ...alerts.map((a) => `- ${a.url}`), '',
+      'Each link shows the severity and, once there is one, the patched version: update the package to it, or dismiss the alert. With the trigger `alerts` on, the CedarLoom watcher can start that update itself. It closes this issue once none of the alerts is open.',
     ].join('\n'),
     links,
   };
