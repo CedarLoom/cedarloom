@@ -1,5 +1,5 @@
 // The end of a flow run's step worker: its usage cap, its question or done issue, and the step's result.
-import { levelAt, levelFor } from '@cedarloom/config/config';
+import { takenAt } from '@cedarloom/config/config';
 import type { Status } from '@cedarloom/contracts/session';
 import { agentPost } from '@cedarloom/shared/thread';
 import { capOf } from '../caps.mts';
@@ -70,7 +70,7 @@ type IssueStep = FlowJob & { issue: number };
 export const isIssueStep = (job: FlowJob): job is IssueStep => job.issue !== undefined && !job.flow.branchPath?.length && job.flow.target === undefined && !job.stopped && !job.cancelled && !job.outOfTime && !job.stuck;
 // A flow run's step outside parallel branches and fanOut targets, on an issue, ends by its result file: its
 // question, where its brief offered one (flow.asks), goes to the issue with needs-human, and the step's worker, stopped, holds its
-// run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default needsHuman allows is posted once; while
+// run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default its level takes is posted once; while
 // the step runs and its run built nothing (mayEndDone), a done commit closes the issue at never, else goes to the owner, and ends
 // the run. An asked worker whose step or run ended meanwhile ends with it, and one whose continue failed (stuck) ends its step.
 // Its status as the step's end takes it, or null when the job stays or ended here.
@@ -98,7 +98,7 @@ export function issueStep(p: JobsPoll, job: IssueStep, read: Status, now: number
     else running.add(live(job));
     return null;
   }
-  const { question, taken } = workerEnd(s, false, () => levelAt(levelFor(answersOf(job.repo), 'questions'), job.role?.risk ?? 'medium'));
+  const { question, taken } = workerEnd(s, false, () => takenAt(answersOf(job.repo), 'questions', job.role?.risk ?? 'medium'));
   if (question && job.flow.asks) {
     if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); } }
     // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.
@@ -113,7 +113,7 @@ export function issueStep(p: JobsPoll, job: IssueStep, read: Status, now: number
     log(`${job.repo}#${n}: worker ${job.job} of flow run ${run} asked a question, labelled ${labelsOf(job.repo).needsHuman}`);
     return null;
   }
-  // A question no reply continues (resumeOnReply off, an outside tracker), as a default needsHuman always leaves to the owner, goes to
+  // A question no reply continues (resumeOnReply off, an outside tracker), as a default the questions row leaves to the owner, goes to
   // the issue once: its step fails below, and its run's end gives the issue to the owner
   // (flowEnded). Once: a poll that fails to record the step's end below does not post it again.
   if (question) {

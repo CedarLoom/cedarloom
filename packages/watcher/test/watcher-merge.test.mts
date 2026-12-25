@@ -489,7 +489,7 @@ test('watcher merge: at needsHuman never a sensitivePaths file merges with a com
   const held = gate([10], { files, config: { sensitivePaths: ['a.txt'] } });
   assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: sensitive paths a.txt'), held.lines.join('\n'));
   const taken = gate([10], { files, config: { sensitivePaths: ['a.txt'], needsHuman: 'never' } });
-  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; needsHuman never took the merge past sensitive paths a.txt')), taken.lines.join('\n'));
+  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; merged without asking past sensitive paths a.txt')), taken.lines.join('\n'));
   const said = taken.gh.indexOf('pr comment 10 -R o/a --body-file -');
   assert.ok(said > taken.gh.findIndex((c) => c.startsWith('pr merge 10 ')) && taken.gh[said + 1]!.startsWith('input: CedarLoom decided without asking: the merge: sensitive paths a.txt.'), taken.gh.join('\n'));
   const { at, ...recorded } = JSON.parse(readFileSync(join(dir, 'choices.jsonl'), 'utf8').trim().split('\n').at(-1)!);
@@ -497,7 +497,7 @@ test('watcher merge: at needsHuman never a sensitivePaths file merges with a com
   assert.deepEqual(recorded, { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'never', asks: 'critical', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical', pull: 10, row: { action: 'sensitivePaths', risk: 'critical', answer: 'notify' } });
   // The sensitivePaths row alone, at the default level, lets the merge pass.
   const row = gate([10], { files, config: { sensitivePaths: ['a.txt'], actions: { sensitivePaths: 'notify' } } });
-  assert.ok(row.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; actions took the merge past sensitive paths a.txt')), row.lines.join('\n'));
+  assert.ok(row.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; merged without asking past sensitive paths a.txt')), row.lines.join('\n'));
   // At allow, read by the sensitivePaths row though the merge row asks, the merge posts no comment, and its line says allow.
   const listed = decisions();
   const quiet = gate([10], { files, config: { sensitivePaths: ['a.txt'], actions: { sensitivePaths: 'allow' } } });
@@ -628,7 +628,7 @@ test('watcher merge: merge grade high holds: a one-way door or a body without th
     assert.ok(asks.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (merge risk lines high)'), asks.lines.join('\n'));
   }
   const taken = gate([10], { files: A_TXT, config: { needsHuman: 'never' }, grade: { body: risk(...ONE_WAY) } });
-  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; needsHuman never took the merge past merge grade high (merge risk lines high)')), taken.lines.join('\n'));
+  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; merged without asking past merge grade high (merge risk lines high)')), taken.lines.join('\n'));
 });
 
 test('watcher merge: kaizen proposal merge hold: a pull request whose issue a kaizen proposal was filed or linked as takes cl:needs-human at a low grade and at needsHuman never, until the owner approves its gate; one of a backlog proposal merges', () => {
@@ -1073,7 +1073,7 @@ test('watcher merge: a red fix run\'s pull request takes the gates of any other 
         assert.ok(held.lines.includes(WAITS_CI), held.lines.join('\n'));
         assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
       }
-      mergedLine(gate([10], { config: { actions: { ciPaths: 'notify' } } }), '; actions took the merge past owner-only paths (ciPaths) .github/workflows/ci.yml');
+      mergedLine(gate([10], { config: { actions: { ciPaths: 'notify' } } }), '; merged without asking past owner-only paths (ciPaths) .github/workflows/ci.yml');
       // A medium grade waits for no window while main is red.
       mergedLine(gate([10], { files: A_TXT, config: { mergeHours: `${at(2)}-${at(3)}` }, grade: { body: risk(LOW[0]!, 'Impact: medium - the merge step of every repository.', ...LOW.slice(2)) } }), '; merge grade medium (merge risk lines medium)');
       // A run its files raised to critical grades high, as any critical run does.
@@ -1289,7 +1289,7 @@ test('watcher merge: merge.before atNever per step: at needsHuman never a step s
   } finally { writeFileSync(issueComments, '0\n'); }
   step('never-merge', '{"pass":false,"text":"advisory"}');
   const taken = gate([10], { files: A_TXT, config: { needsHuman: 'never', ...points({ run: ['never-merge'], atNever: 'merge' }) } });
-  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; needsHuman never took the merge past merge.before run never-merge (user): advisory')), taken.lines.join('\n'));
+  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; merged without asking past merge.before run never-merge (user): advisory')), taken.lines.join('\n'));
 });
 
 test('watcher merge: merge.before cache per head: a verdict is reused for the same head tree, base tip and steps, run again once the steps or the head tree change, and a step with no verdict holds and runs again', () => {

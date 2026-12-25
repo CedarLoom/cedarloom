@@ -31,12 +31,12 @@ import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, typ
 import { answered, briefOf, candidatesOf, criticalModels, defaultConfig, type Resolved, retried, threadOf, topLevel } from './runs/briefs.mts';
 import { pullRequestGate } from './runs/checks-gate.mts';
 import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
-import { endFlowRun, stopFlowRun } from './runs/end.mts';
+import { endFlowRun, stopFlowRun, unkept } from './runs/end.mts';
 import { type FlowHooks, flowWorktree, isFlowRun, issueHome, lastPush, openFlowRuns, outputsRoot, read, Unread } from './runs/facts.mts';
 import { type AgentStep, agentStepsOf, branchTree, completedOf, mergeTargets, type Place, placeFields, placeName, placeOf, placeSide, running, samePlace, started, targetTree } from './runs/places.mts';
 import { classUnread, readClass, settlesFirst, settleTicket } from './runs/class.mts';
 import { instructionOf, readsPr, runPlan } from './runs/plan.mts';
-import { dropHandOff, handOff, handOffBranch, pushPullRequest } from './runs/push.mts';
+import { dropHandOff, handOff, handOffBranch, holdHandOff, pushPullRequest } from './runs/push.mts';
 import { loopEnd, nextRound, postAnswers, postFindings, readThreads, roundOf } from './runs/review-loop.mts';
 import { runGate, runScript, staleWork } from './runs/scripts.mts';
 import { Skipped, skipWhy } from './runs/skips.mts';
@@ -320,19 +320,21 @@ const failStep = ({ state, step, place }: AgentStep, reason: string) => appendEv
 // hand-off waits for it (queueFlowSteps).
 function retireFlowJobs(poll: Poll) {
   for (const job of poll.jobs.filter((j) => j.flow !== undefined && j.handled)) {
-    const at = `${job.repo} flow run ${job.flow!.run}`;
+    const run = job.flow!.run, at = `${job.repo} flow run ${run}`;
+    // The run whose hand-off branch goes with this job.
+    let handed: RunState | undefined;
     try {
+      if (job.flow!.handOff && !poll.jobs.some((j) => j !== job && j.flow?.run === run && j.flow.handOff)) {
+        handed = reduceRun(run, readJournal(run).events);
+        // Before the cleanup, as a provider may not know the job after it. An open run's drop holds what no step landed itself.
+        if (handed.status === 'ended' && unkept(run)) holdHandOff(handed, flowWorktree(run));
+      }
       const out = provider(job.sessionProvider, 'cleanup', job.job) as Cleaned;
       if (!out.removed) { note(poll, at, `worker ${job.job} not cleaned up, tried again next poll: ${cleaned(out)}`, 'warn'); continue; }
     } catch (e) {
       if (!missingJob(e)) { note(poll, at, `worker ${job.job} not cleaned up, tried again next poll: ${message(e)}`, 'warn'); continue; }
     }
-    const run = job.flow!.run;
-    if (job.flow!.handOff && !poll.jobs.some((j) => j !== job && j.flow?.run === run && j.flow.handOff)) {
-      let state: RunState;
-      try { state = reduceRun(run, readJournal(run).events); } catch (e) { note(poll, at, `worker ${job.job} kept, tried again next poll: its run was not read: ${message(e)}`, 'warn'); continue; }
-      if (!dropHandOff(state, handOffBranch(run))) continue;
-    }
+    if (handed && !dropHandOff(handed, handOffBranch(run))) continue;
     poll.jobs.splice(poll.jobs.indexOf(job), 1);
     writeJobs(poll.jobs);
   }

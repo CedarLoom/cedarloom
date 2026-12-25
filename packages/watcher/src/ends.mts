@@ -12,9 +12,9 @@ import { accountName, resetOf } from '@cedarloom/config/account-usage';
 import { measure, readings as hostReadings, reserved } from './capacity.mts';
 import { writers } from '@cedarloom/shared/precheck';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
-import { accountsMap, type Action, answerAt } from '@cedarloom/config/config';
-import { choiceOf, type Decided, rowOfTaken, type Taken } from './choices.mts';
-import { type NeedsHuman, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { accountsMap, type Action, answerAt, type Taking } from '@cedarloom/config/config';
+import { asksNobody, choiceOf, type Decided, rowOfTaken, type Taken } from './choices.mts';
+import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { ENTRY, entryOf } from './queue.mts';
 import { type CareHeld, careHeldOf } from './care.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
@@ -125,19 +125,19 @@ function unfinished(repo: string, n: number): boolean {
 }
 // Issue n of repo goes to the owner when it is unfinished (above): one comment that says why (none when why is null, after `stop`) and
 // quotes detail, then needs-human, which ends unfinished, so a failed comment is posted again next poll. The retry names its ready
-// label, or its queue entry for an issue the owner's queue started (queued). At needsHuman never (since: when its worker started) the
+// label, or its queue entry for an issue the owner's queue started (queued). Where the questions row does not ask at critical (leftOpen; since: when its worker started) the
 // issue stays open without needs-human and leaves the owner's queue, so no worker starts it again on its own: the comment says why,
 // once after since. next: what the owner can do, where a plain retry ends the same. True once the owner has it.
-export function toOwner(repo: string, n: number, why: string | null, ready: string, queued: boolean, detail: Question | string | null, atNever?: { self: string | null; since: string }, next?: string): boolean {
+export function toOwner(repo: string, n: number, why: string | null, ready: string, queued: boolean, detail: Question | string | null, leftOpen?: { self: string | null; since: string }, next?: string): boolean {
   if (!unfinished(repo, n)) return false;
   const quoted = detail ? `\n\n${typeof detail === 'string' ? quote(detail) : formatQuestion(detail)}` : '';
-  if (atNever) {
+  if (leftOpen) {
     // Out of the queue first: a failed write throws before the comment, so the next poll tries both again.
     if (queued) edited(QUEUE, () => writeJson(QUEUE, readJson<string[]>(QUEUE, []).filter((e) => { const q = entryOf(e); return !(q && sameRepo(q.tracker, repo) && q.n === n); })));
     const posts = trackerOf(repo).comments(repo, n, false);
-    const said = posts.some((p) => (atNever.self === null || p.author?.toLowerCase() === atNever.self.toLowerCase()) && byAgent(p.body ?? '') && currentWords(p.body ?? '').startsWith(TOOK) && Date.parse(p.at) >= Date.parse(atNever.since));
+    const said = posts.some((p) => (leftOpen.self === null || p.author?.toLowerCase() === leftOpen.self.toLowerCase()) && byAgent(p.body ?? '') && currentWords(p.body ?? '').startsWith(TOOK) && Date.parse(p.at) >= Date.parse(leftOpen.since));
     const retry = queued ? 'queue it again with `cedarloom queue add`' : `add \`${ready}\` again`;
-    if (!said && why !== null) defaulted({ repo, n, issue: true, kind: 'issue open', ask: 'never', reason: why }, () => trackerOf(repo).comment(repo, n, agentPost(`${TOOK} leaving the issue open: ${why}. No worker starts it again on its own: to retry, ${retry}; to take it yourself, add \`${labelsOf(repo).needsHuman}\`.${quoted}`)));
+    if (!said && why !== null) defaulted({ repo, n, issue: true, kind: 'issue open', reason: why }, () => trackerOf(repo).comment(repo, n, agentPost(`${TOOK} leaving the issue open: ${why}. No worker starts it again on its own: to retry, ${retry}; to take it yourself, add \`${labelsOf(repo).needsHuman}\`.${quoted}`)));
     return false;
   }
   const retry = queued ? ': it stays queued' : ` and add \`${ready}\` again`;
@@ -172,24 +172,24 @@ export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready:
   dropLabel(job.repo, job.issue, 'issue', job.ready);
   // gh prints no link for a close's comment: the issue's stands for it.
   const n = job.issue;
-  defaulted({ repo: job.repo, n, issue: true, kind: 'close', ask: 'never', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, (allow) => {
+  defaulted({ repo: job.repo, n, issue: true, kind: 'close', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, (allow) => {
     trackerOf(job.repo).close(job.repo, n, allow ? { reason: 'completed' } : { reason: 'completed', comment: agentPost(`${TOOK} closing the issue: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`) });
     return item.url;
   });
   return `closed as completed at ${sha.slice(0, 7)} by actions.closes`;
 }
-// The heading of the comment with which the watcher retries a flow run's issue once (needsHuman looser than always), and the words
+// The heading of the comment with which the watcher retries a flow run's issue once (where the questions row does not ask), and the words
 // before the branch it names where the retried worker pushed one.
 export const RETRY = 'CedarLoom retries this issue once:';
 export const RETRY_BRANCH = 'which continues the branch';
 // Whether a comment by author with body is the watcher's (self) retry comment.
 export const retryPost = (author: string | null | undefined, body: string | null, self: string) => self !== '' && author?.toLowerCase() === self.toLowerCase() && byAgent(body) && body?.startsWith(RETRY) === true;
-// The issue of a flow run whose worker failed outside its work (why) gets one retry in place of the owner, as needsHuman ask allows: the
+// The issue of a flow run whose worker failed outside its work (why) gets one retry in place of the owner, taken at the level ask: the
 // issue loses cl:session and gets its ready label again (a queued one stays queued), so the next worker continues the branch, to
 // which push puts this one's commits first (pushForRetry), or starts afresh where there are none. False, and nothing changed, when the issue is not unfinished or has the watcher's
 // (self) retry comment already, or is an outside tracker's, whose comments the watcher cannot tell as its own: the failure goes to the
 // owner. The labels go first and the comment last, so a failed call retries whole next poll.
-export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker' | 'queued'> & { ready: string; risk?: Risk }, why: string, ask: Exclude<NeedsHuman, 'always'>, self: string, push: () => void): boolean {
+export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker' | 'queued'> & { ready: string; risk?: Risk }, why: string, ask: Taking, self: string, push: () => void): boolean {
   if (job.tracker !== undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
   const posts = trackerOf(job.repo).comments(job.repo, job.issue, false);
   if (posts.some((p) => retryPost(p.author, p.body, self))) return false;
@@ -198,7 +198,7 @@ export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker'
   if (!job.queued) addLabel(job.repo, job.issue, 'issue', job.ready);
   const n = job.issue;
   // Posted at allow too: the comment is how the watcher tells the retry was taken once (retryPost).
-  defaulted({ repo: job.repo, n, issue: true, kind: 'retry', ask, reason: `its worker ${why} without a pull request`, ...(job.risk ? { risk: job.risk } : {}) }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`needsHuman\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'never' ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
+  defaulted({ repo: job.repo, n, issue: true, kind: 'retry', ask, reason: `its worker ${why} without a pull request`, ...(job.risk ? { risk: job.risk } : {}) }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${asksNobody(ask) ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
   return true;
 }
 export const waitsOn = (job: Pick<Job, 'waited'>, cause: WaitCause) => job.waited?.some((w) => w.cause === cause && w.to === undefined) ?? false;

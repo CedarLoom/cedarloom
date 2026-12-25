@@ -16,7 +16,7 @@ import { retireClosed } from './records/closed.mts';
 import type { Pr } from './records/pull-request.mts';
 import { pruneRecords } from './review-record.mts';
 
-export { merge, mergeBase, mergedAtNever } from './merge/land.mts';
+export { merge, mergeBase, mergedPast } from './merge/land.mts';
 export { cappedRun } from './starts/follow-up.mts';
 
 // The experimental provider lines this watcher process logged, once each: a repository and its experimental providers.

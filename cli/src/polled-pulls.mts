@@ -18,12 +18,12 @@ export type Pr = { number: number; url: string; state: string; isDraft: boolean;
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
 // its checks in the plugin's neutral shape and updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
 // sensitivePaths: those that hold the repository's merges, as the poll wrote them (none where its sensitivePaths row does not ask);
-// ownerPaths: each kind of the built-in owner-only list with the level its row reaches and the config's allow and block paths.
+// ownerPaths: each kind of the built-in owner-only list with whether its row asks and the config's allow and block paths.
 // reviewBots: the review bots' logins of its config (reviewBots.logins). cut: the poll read only its newest open pull requests.
 export type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: Record<string, OwnerList>; reviewBots?: string[]; cut?: boolean; prs: PolledPr[] };
 // title and author: '' and null where the entry holds none.
 type PolledPr = Pr & { title: string; author: { login: string } | null };
-type OwnerList = { level: string; allow: string[]; block: string[] };
+type OwnerList = { asks: boolean; allow: string[]; block: string[] };
 // The repositories of the polls young enough.
 export const polledRepos = (polled: PolledPulls | null): string[] => [...(polled?.fresh.values() ?? [])].map(({ repo }) => repo);
 export type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
@@ -61,7 +61,7 @@ export function readPolledPulls(ttl = PULLS_TTL): PolledPulls | null {
     const bucket: PolledBucket = { repo, polled: entry['polled'], prs: [] };
     if (typeof entry['merge'] === 'boolean') bucket.merge = entry['merge'];
     if (Array.isArray(entry['sensitivePaths']) && entry['sensitivePaths'].every((s) => typeof s === 'string')) bucket.sensitivePaths = entry['sensitivePaths'];
-    if (isObject(entry['ownerPaths']) && Object.values(entry['ownerPaths']).every((l) => isObject(l) && typeof l['level'] === 'string' && Array.isArray(l['allow']) && Array.isArray(l['block']))) bucket.ownerPaths = entry['ownerPaths'] as Record<string, OwnerList>;
+    if (isObject(entry['ownerPaths']) && Object.values(entry['ownerPaths']).every((l) => isObject(l) && typeof l['asks'] === 'boolean' && Array.isArray(l['allow']) && Array.isArray(l['block']))) bucket.ownerPaths = entry['ownerPaths'] as Record<string, OwnerList>;
     if (Array.isArray(entry['reviewBots']) && entry['reviewBots'].every((s) => typeof s === 'string')) bucket.reviewBots = entry['reviewBots'];
     if (entry['cut'] === true) bucket.cut = true;
     fresh.set(repo.toLowerCase(), bucket);

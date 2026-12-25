@@ -27,7 +27,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `git-push-unread` | git | A git push that may hold a tag, where the guard cannot tell | `actions.release` | `git fetch --tags && git push origin topic` |
 | `cedarloom-merge` | cedarloom | cedarloom merge of a pull request, and cedarloom gate approve and reject | none | `cedarloom merge` |
 | `guard-settings` | cedarloom | cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key, scope or command the shell, xargs, find -exec or parallel fills in, which may name one | none, locked | `cedarloom config set features.guard false` |
-| `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template | none | `cedarloom watch add o/r` |
+| `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add and remove, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template | none | `cedarloom watch add o/r` |
 | `cedarloom-config-edit` | cedarloom | cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope | `actions.configEdits` | `cedarloom config set models.light standard` |
 | `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none | `cedarloom model set o/r#5 model:frontier` |
 | `cedarloom-ext-approve` | cedarloom | cedarloom ext approve, ext grant and ext run --confirm | none | `cedarloom ext approve acme` |

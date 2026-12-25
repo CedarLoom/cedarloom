@@ -415,7 +415,22 @@ if (args[0] === 'start') {
     const ended = await advanceFlowRun(forged);
     assert.deepEqual([ended.steps[0]!.status, ended.outcome], ['failed', 'failed']);
     assert.match(ended.steps[0]!.reason!, /tracks \.CedarLoom\/Verdict\u017f\.jsonl/);
+    const kept = (clone: string, run: string) => git(clone, 'for-each-ref', '--format=%(objectname)', `refs/heads/cedarloom/kept/${run}*`);
+    assert.equal(kept(f.clone, forged), git(build!.worktree!, 'rev-parse', 'HEAD'));
     drop(forged);
+    // A run cancelled before a step landed what its worker pushed keeps it too, and the branch goes.
+    const c = start('handed', { body }), cancelledOrigin = join(root, `origin-${n}`);
+    writeFileSync(join(root, 'hand-origin'), cancelledOrigin);
+    gh({ origin: cancelledOrigin, branch: c.branch, checks: [] });
+    const cancelled = startFlowRun(c);
+    await advanceFlowRun(cancelled);
+    poll();
+    const pushed = jobs().find((j) => j.flow?.run === cancelled)!;
+    git(pushed.worktree!, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');
+    git(pushed.worktree!, 'push', '-q', 'origin', `HEAD:refs/heads/${pushed.flow!.handOff!.branch}`);
+    stopFlowRun(cancelled);
+    assert.deepEqual([kept(c.clone, cancelled), git(cancelledOrigin, 'branch', '--list', 'cedarloom/hand-off/*'), existsSync(flowWorktree(cancelled))], [git(pushed.worktree!, 'rev-parse', 'HEAD'), '', false]);
+    drop(cancelled);
   } finally { writeFileSync(config, before); }
   // Build candidates all of a model server's: the build step takes the server, which answers, in the run's worktree.
   const gpu = installSessionProvider(`console.log(JSON.stringify(process.argv[2] === 'status' ? { state: 'up', model: 'Qwen/Qwen3.8-27B-FP8' } : { stopped: true }));`, { id: 'gpu-ext', provider: 'vllm', capability: 'model' });

@@ -1712,7 +1712,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   const vars = readFileSync(join(dir, 'home', 'env.txt'), 'utf8');
   assert.match(vars, new RegExp(`^CLAUDE_CODE_OAUTH_TOKEN=${TOKENS.claude}$`, 'm'));
   assert.match(vars, new RegExp(`^GH_TOKEN=${TOKENS.github}$`, 'm'));
-  assert.match(vars, /^PATH=\/cedarloom-tools\/claude-2\.1\.345-x64:\/cedarloom-tools\/gh-2\.107\.0-x64\/bin:\/cedarloom-tools\/node-24\.24\.0-x64\/bin:/m);
+  assert.match(vars, /^PATH=\/cedarloom-tools\/claude-2\.1\.345-x64:\/cedarloom-tools\/gh-2\.108\.0-x64\/bin:\/cedarloom-tools\/node-24\.24\.0-x64\/bin:/m);
   assert.match(vars, new RegExp(`^CEDARLOOM_SANDBOX=${engine}$`, 'm'));
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8')), { id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' });
   // The worker settings pin the environment in the container, not the host's.
@@ -1757,7 +1757,7 @@ test('sandbox: a container sandbox worker with a GitHub App token runs the job\'
   const ran = spawnSync(c.file, c.args, { env: { ...c.env, PATH: `${bin}${delimiter}${process.env['PATH']}` }, encoding: 'utf8' });
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(readFileSync(join(root, 'gh.txt'), 'utf8'), `${join(dir, 'app', 'gh')}\n`);
-  assert.match(readFileSync(join(dir, 'app', 'gh'), 'utf8'), /\nexec '\/cedarloom-tools\/gh-2\.107\.0-x64\/bin\/gh' "\$@"\n$/);
+  assert.match(readFileSync(join(dir, 'app', 'gh'), 'utf8'), /\nexec '\/cedarloom-tools\/gh-2\.108\.0-x64\/bin\/gh' "\$@"\n$/);
 });
 
 test('step output read container: a worker\'s container binds the folders of earlier steps\' outputs read-only, on podman and docker', (t) => {
@@ -1829,7 +1829,7 @@ printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a
   assert.match(vars, new RegExp(`^CODEX_API_KEY=${key}$`, 'm'));
   assert.match(vars, new RegExp(`^CODEX_HOME=${codexHome}$`, 'm'));
   assert.doesNotMatch(vars, /^CLAUDE_CODE_OAUTH_TOKEN=/m);
-  assert.match(vars, /^PATH=\/cedarloom-tools\/codex-0\.178\.0-x64\/vendor\/x86_64-unknown-linux-musl\/bin:/m);
+  assert.match(vars, /^PATH=\/cedarloom-tools\/codex-0\.180\.0-x64\/vendor\/x86_64-unknown-linux-musl\/bin:/m);
   const calls = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
   assert.equal(readFileSync(log, 'utf8').includes(key), false, 'the key reached an engine argument');
   const exec = calls.find(([what, verb, , user]) => what === 'podman' && verb === 'exec' && user === 'dev');

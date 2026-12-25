@@ -73,12 +73,12 @@ type Rows = Parameters<typeof mergeHoldOn>[4];
 type Lists = Rows['owned'];
 type Levels = { sensitive: NeedsHuman; owned: Lists; merge: NeedsHuman; dependencies?: NeedsHuman; dependencyScope?: Rows['dependencyScope'] };
 const lists = (level: Levels['sensitive'] = 'always', over: { [K in keyof Lists]?: Partial<Lists[K]> } = {}): Lists => {
-  const one = (kind: keyof Lists) => ({ level, allow: [], block: [], ...over[kind] });
+  const one = (kind: keyof Lists) => ({ asks: level !== 'never', allow: [], block: [], ...over[kind] });
   return { ciPaths: one('ciPaths'), hookPaths: one('hookPaths'), gatePaths: one('gatePaths'), trustPaths: one('trustPaths'), providerPaths: one('providerPaths'), supplyChainPaths: one('supplyChainPaths') };
 };
 type HoldArgs = Parameters<typeof mergeHoldOn>;
 const mergeHold = (files: HoldArgs[0], tree: HoldArgs[1], manifests: HoldArgs[2], paths: HoldArgs[3], { sensitive, owned, merge, dependencies, dependencyScope }: Levels, added?: HoldArgs[5], release?: HoldArgs[6]) =>
-  mergeHoldOn(files, tree, manifests, paths, { answers: answersAt({ sensitivePaths: sensitive, merge, dependencies, ...Object.fromEntries(Object.entries(owned).map(([kind, { level }]) => [kind, level])) }), owned, ...(dependencyScope ? { dependencyScope } : {}) }, added, release);
+  mergeHoldOn(files, tree, manifests, paths, { answers: answersAt({ sensitivePaths: sensitive, merge, dependencies, ...Object.fromEntries(Object.entries(owned).map(([kind, { asks }]) => [kind, asks ? 'always' : 'never'])) }), owned, ...(dependencyScope ? { dependencyScope } : {}) }, added, release);
 
 test('watch: a run a newer run of its workflow follows on the same head starts no follow-up; a red latest run still does', () => {
   const at = (name: string, run: number, conclusion: string, startedAt: string): Check => ({ by: null, name, workflow: 'Checks', state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: '' });
@@ -396,8 +396,8 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.deepEqual(mergeHold(flow, [], [], [], held(lists('never'))), { owner: null, by: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml', took: ['ciPaths'] });
   assert.deepEqual(mergeHold([file('Dockerfile'), file('src/a.ts')], [], [], [], held(lists('never'))), { owner: null, by: null, taken: 'owner-only paths (hookPaths) Dockerfile', took: ['hookPaths'] });
   // A kind passed while another asks stays the owner's; each kind answers for its own files.
-  assert.equal(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { block: [gate.path] } }))).owner, 'sensitive paths .github/workflows/ci.yml, packages/watcher/src/merge-checks.mts');
-  assert.deepEqual(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { level: 'never' }, gatePaths: { level: 'never', block: [gate.path] } }))), { owner: null, by: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml; owner-only paths (gatePaths) packages/watcher/src/merge-checks.mts', took: ['ciPaths', 'gatePaths'] });
+  assert.equal(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { asks: false }, gatePaths: { block: [gate.path] } }))).owner, 'sensitive paths .github/workflows/ci.yml, packages/watcher/src/merge-checks.mts');
+  assert.deepEqual(mergeHold([...flow, gate], [], [], [], held(lists('always', { ciPaths: { asks: false }, gatePaths: { asks: false, block: [gate.path] } }))), { owner: null, by: null, taken: 'owner-only paths (ciPaths) .github/workflows/ci.yml; owner-only paths (gatePaths) packages/watcher/src/merge-checks.mts', took: ['ciPaths', 'gatePaths'] });
   // An allow entry frees the file it names and what is under it, not a parent of it.
   assert.equal(mergeHold([file('.claude')], [], [], [], held(lists('always', { hookPaths: { allow: ['.claude/settings.json'] } }))).owner, 'sensitive paths .claude');
   // The allow list takes built-in entries out of a kind, the block list adds paths to it, whatever the allow list says; neither reaches another kind.
@@ -416,9 +416,9 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   const upLink: Parameters<typeof mergeHold>[1] = [['docs/up', () => '..']];
   const docsOpen = lists('always', { ciPaths: { allow: ['docs'] } });
   assert.equal(mergeHold([file('.github/workflows/release.yml')], upLink, [], [], held(docsOpen)).owner, 'sensitive paths .github/workflows/release.yml');
-  assert.equal(mergeHold([file('.gitlab/CODEOWNERS')], [], [], [], held(lists('always', { ciPaths: { level: 'never' } }))).owner, 'sensitive paths .gitlab/CODEOWNERS');
+  assert.equal(mergeHold([file('.gitlab/CODEOWNERS')], [], [], [], held(lists('always', { ciPaths: { asks: false } }))).owner, 'sensitive paths .gitlab/CODEOWNERS');
   // The CLI's list of held files follows the same rows.
-  assert.deepEqual(heldFiles(['.github/workflows/ci.yml', 'packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts', 'src/a.ts'], ['src/billing'], lists('always', { ciPaths: { level: 'never' }, gatePaths: { block: [gate.path] } }), []), ['packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts']);
+  assert.deepEqual(heldFiles(['.github/workflows/ci.yml', 'packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts', 'src/a.ts'], ['src/billing'], lists('always', { ciPaths: { asks: false }, gatePaths: { block: [gate.path] } }), []), ['packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts']);
   // Each row its own: the sensitive paths taken past at never, the weakened tests still the owner's where the merge row asks.
   assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'never', owned: lists(), merge: 'critical' }), { owner: 'weakened tests test/a.test.mjs adds .skip(', by: 'merge', taken: null, took: [] });
   assert.deepEqual(mergeHold('the comparison is more than GitHub lists', [], [], [], { sensitive: 'never', owned: lists(), merge: 'never' }), { owner: 'the comparison is more than GitHub lists', by: null, taken: null, took: [] });
@@ -1020,7 +1020,7 @@ test('watch: lettered question posts under CedarLoom follow-up question as a let
   assert.throws(() => workerEnd(JSON.parse(`{"status":"done","result":{"question":""}}`), false, () => 'critical'), /question must be an object/);
 });
 
-test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it; a default is taken looser than always and asked at always', () => {
+test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it; a default is taken at its level and asked where the level gives none', () => {
   const q: Question = { text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' };
   const asked = { question: q };
   const chose = { question: null, default: ' Port 8080. ' };
@@ -1033,7 +1033,7 @@ test('watch: a worker that ended loses cl:session, also after its question or st
     [{ status: 'needs-you', result: null, reason: 'Merge it?' }, true, 'critical', { question: null, taken: null, ended: true }],
     [{ status: 'done', result: chose }, false, 'elevated', { question: null, taken: { text: 'Port 8080.', ask: 'elevated' }, ended: true }],
     [{ status: 'done', result: chose }, false, 'never', { question: null, taken: { text: 'Port 8080.', ask: 'never' }, ended: true }],
-    [{ status: 'done', result: chose }, false, 'always', { question: 'Port 8080.', taken: null, ended: true }],
+    [{ status: 'done', result: chose }, false, null, { question: 'Port 8080.', taken: null, ended: true }],
     [{ status: 'done', result: { ...chose, question: q } }, false, 'critical', { question: q, taken: null, ended: true }],
     [{ status: 'stopped', result: chose }, true, 'critical', { question: null, taken: null, ended: true }],
   ];
