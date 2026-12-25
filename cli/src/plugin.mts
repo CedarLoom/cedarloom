@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson as readConfig } from '@cedarloom/config/files';
+import type { OwnBranchRules } from '@cedarloom/contracts/tracker-rules';
 import { GITHUB_REPO } from '@cedarloom/extensions/directory';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
@@ -363,7 +364,7 @@ export function configIn(configs: Map<string, Resolved | Error>, repo: string): 
 // The config of one repository (configsOf).
 export const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 // The label names by role that the CLI reads (labels in the plugin's packages/config/src/config.mts).
-export type Labels = Record<'ready' | 'session' | 'needsHuman' | 'decision' | 'deferred', string>;
+export type Labels = Record<'ready' | 'session' | 'needsHuman' | 'decision' | 'deferred' | 'risk', string>;
 // Each repository's labels as the watcher reads them: the user config sets them, never a cedarloom.json, so one loader process reads
 // those of all repositories without the host. A refused repository returns its Error without failing the others. Read once per run.
 const repoLabels = new Map<string, Promise<Labels | Error>>();
@@ -387,7 +388,7 @@ export async function labelsFor(repo: string): Promise<Labels> {
   if (own instanceof Error) throw own;
   return own;
 }
-export type Resolved = { agents: string[]; skipped?: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; merge: boolean; alerts: { enabled: boolean }; branchRules: { add: { requiredChecks?: string[] } }; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { default: string; select: { layer: string }[]; triggers: { implement: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, Watch['owners'][string] & { repos: Watch['repos'] }>; repos: Watch['repos'] }; workMode: Mode | null; priority: Priority | null; needsHuman: string | null; limits: Limits | null; sources: Record<string, string> };
+export type Resolved = { agents: string[]; skipped?: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; merge: boolean; alerts: { enabled: boolean }; branchRules: OwnBranchRules; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Record<string, Record<string, string>>; flow: { default: string; select: { layer: string }[]; triggers: { implement: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, Watch['owners'][string] & { repos: Watch['repos'] }>; repos: Watch['repos'] }; workMode: Mode | null; priority: Priority | null; needsHuman: string | null; limits: Limits | null; sources: Record<string, string> };
 // The repositories with a watch entry, under their owner or in watch.repos, whose work mode is not off.
 export const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(cfg.watch.repos)].filter((r) => modeOf(cfg.watch, r) !== 'off');
 

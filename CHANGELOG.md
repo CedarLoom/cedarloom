@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.65.0](https://github.com/CedarLoom/cedarloom/compare/v0.64.0...v0.65.0) (2026-12-24)
+
+
+### Features
+
+* **app:** a task's runs show the rounds of a review loop, and the flow editor sets them ([#3067](https://github.com/CedarLoom/cedarloom/issues/3067)) ([3d5e354](https://github.com/CedarLoom/cedarloom/commit/3d5e354092cb6a46fff57ca05936008696dbd273))
+* **app:** Kaizen starts with four things to do, each with its count, cost and results ([#3073](https://github.com/CedarLoom/cedarloom/issues/3073)) ([a44740f](https://github.com/CedarLoom/cedarloom/commit/a44740f8828917729e570358e9c0977e0a980787))
+* **app:** Settings has the tab Display in place of Shortcuts ([#3047](https://github.com/CedarLoom/cedarloom/issues/3047)) ([b2ea23e](https://github.com/CedarLoom/cedarloom/commit/b2ea23eb10dc79aceb09c191309d83816a58544e))
+* **app:** the pull requests that need you come from the watcher's store ([#3076](https://github.com/CedarLoom/cedarloom/issues/3076)) ([a9835f8](https://github.com/CedarLoom/cedarloom/commit/a9835f800ae2e1d5d52546bfca6c9f89a0c906e6))
+* **watcher:** a flow template can review and fix in rounds until a review finds nothing ([#3064](https://github.com/CedarLoom/cedarloom/issues/3064)) ([909612b](https://github.com/CedarLoom/cedarloom/commit/909612b81fdccc5c91c83a4d5c680eb69f4e6ea0))
+
+
+### Bug fixes
+
+* **app:** the work mode menu opens on the current mode, so a quick Enter never switches a repository off ([#3091](https://github.com/CedarLoom/cedarloom/issues/3091)) ([f535e91](https://github.com/CedarLoom/cedarloom/commit/f535e91fa2a4a543f85696b47ceeb7961a6e65c3))
+* **cli:** doctor reads the security alerts, time limits hold, and lists and counts say what they leave out ([#3081](https://github.com/CedarLoom/cedarloom/issues/3081)) ([eeae76d](https://github.com/CedarLoom/cedarloom/commit/eeae76d19a5c0711f68632e13cda71ebefa8e298))
+* **cli:** doctor works again from the npm package ([#3082](https://github.com/CedarLoom/cedarloom/issues/3082)) ([a5ac50b](https://github.com/CedarLoom/cedarloom/commit/a5ac50b095ab58b7e5576b61965600103c6d91cd))
+* **watcher:** a missing required check waits while CI of its head still runs ([#3090](https://github.com/CedarLoom/cedarloom/issues/3090)) ([9d4c4a5](https://github.com/CedarLoom/cedarloom/commit/9d4c4a5aa5678ac6b86bdfb1e6a0147783aaa0bd))
+* **watcher:** a run whose branch moved on ends with a reason of its own ([#3079](https://github.com/CedarLoom/cedarloom/issues/3079)) ([b236d20](https://github.com/CedarLoom/cedarloom/commit/b236d206f8a230d1b32fbab0c7f29ae783e7b66e))
+* **watcher:** a taken job ends with its pull request, a paused follow-up with its moved branch ([#3088](https://github.com/CedarLoom/cedarloom/issues/3088)) ([ee53123](https://github.com/CedarLoom/cedarloom/commit/ee5312309418b45a227ed0eebe289a6ba1a206a6))
+* **watcher:** stop ends a busy watcher quickly, and start replaces an old one ([#3084](https://github.com/CedarLoom/cedarloom/issues/3084)) ([8aa40c2](https://github.com/CedarLoom/cedarloom/commit/8aa40c22c80dd5bfd07338898c45df76fffbba12))
+
+
+### Performance
+
+* **cli:** doctor and status read side by side ([#3078](https://github.com/CedarLoom/cedarloom/issues/3078)) ([5bcf86a](https://github.com/CedarLoom/cedarloom/commit/5bcf86adfbe55af9d43d30ca975ee5a9c2dd43f9))
+
 ## [0.64.0](https://github.com/CedarLoom/cedarloom/compare/v0.63.0...v0.64.0) (2026-12-24)
 
 

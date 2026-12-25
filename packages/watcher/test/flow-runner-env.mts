@@ -173,7 +173,7 @@ export const https = () => {
 };
 // The config of o/r as a start reads it, with over set.
 export const configWith = (over: Partial<Resolved> = {}): Resolved => ({ ...resolveConfig({ project: null, repo: 'o/r' }), ...over });
-export const start = (id: string, extra: Partial<FlowStart> = {}): FlowStart => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', labels: [], taskKeys: ['o/r#1'], template: id, sandbox: 'none', files: [], config: configWith(), ...extra });
+export const start = (id: string, extra: Partial<FlowStart> = {}): FlowStart => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'medium', labels: [], taskKeys: ['o/r#1'], template: id, sandbox: 'none', files: [], config: configWith(), ...extra });
 export const stateOf = (runId: string) => reduceRun(runId, readJournal(runId).events);
 export const startsOf = (runId: string, step: string) => readJournal(runId).events.filter((e) => e.event === 'step.started' && e.step === step).length;
 // Stops each open run of runIds and drops their jobs, so no later poll starts or reads their steps.
@@ -215,8 +215,8 @@ export const skillStep = (id: string, writeAccess: string, ok: string) => ({ id,
 template('skill-build', 'build', [skillStep('build', 'workspace', 'look'), skillStep('look', 'read-only', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
 template('skill-look', 'look', [skillStep('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
 template('instruction-look', 'look', [{ id: 'look', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', text: 'List the stale issues by age.', transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')]);
-// A build whose security review runs where the gates of its run's class ask for one: critical work, not routine; and one whose
-// template asks for it at routine too.
+// A build whose security review runs where the gates of its run's class ask for one: critical work, not medium; and one whose
+// template asks for it at medium too.
 const guarded = [
   skillStep('build', 'workspace', 'security'),
   { id: 'security', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'built', findings: 'failed', fail: 'failed' } },
@@ -229,7 +229,7 @@ template('reviewed', 'build', [
   { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'built', findings: 'found', fail: 'failed' } },
   end('built', 'escalated'), end('found', 'stopped'), end('failed', 'failed'),
 ]);
-template('guarded-strict', 'build', guarded, { routine: { securityReview: true } });
+template('guarded-strict', 'build', guarded, { medium: { securityReview: true } });
 // Two tries at a build side by side, each on its own model; the same, then a pick of one, a pick that changes nothing, or a combination of them.
 const fan = (next: string) => ({ id: 'fan', kind: 'fanOut', writeAccess: 'workspace', text: 'Build it.', targets: [{ agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet' }], transitions: { ok: next, fail: 'failed' } });
 template('fan', 'fan', [fan('built'), end('built', 'escalated'), end('failed', 'failed')]);
@@ -298,13 +298,13 @@ export const queuedTracker = () => {
   execFileSync(git, ['-C', dir, 'remote', 'set-url', 'origin', 'ghalias:o/r.git']);
   Object.assign(process.env, { GIT_SSH_COMMAND: ssh, GIT_SSH_VARIANT: 'simple' });
   const head = { name: 'main', target: { oid: 'd'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } };
-  const issue = { state: 'OPEN', title: 'Issue 5', createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: '**Goal:** A thing works.\n\n**Done when:**\n- It works. Check: `true`\n\n**Size:** S\n', labels: { nodes: [{ name: 'cl:risk:elevated' }] }, closedByPullRequestsReferences: { nodes: [] } };
+  const issue = { state: 'OPEN', title: 'Issue 5', createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: '**Goal:** A thing works.\n\n**Done when:**\n- It works. Check: `true`\n\n**Size:** S\n', labels: { nodes: [{ name: 'cl:risk:high' }] }, closedByPullRequestsReferences: { nodes: [] } };
   const answers: [string, object][] = [
     ['r0: repository', { data: { r0: { defaultBranchRef: head } } }],
     ['files(first: 100)', { data: { repository: {} } }],
     ['defaultBranchRef', { data: { repository: { defaultBranchRef: head, f0: null, f1: null, f2: null, f3: null } } }],
     ['closedByPullRequestsReferences', { data: { repository: { issue } } }],
-    ['api repos/o/tracker/issues/5 --jq', { author: 'me', association: 'OWNER', body: issue.body, at: '2026-12-08T00:00:00Z', url: 'https://github.com/o/tracker/issues/5', number: 5, title: 'Issue 5', state: 'OPEN', labels: [{ name: 'cl:risk:elevated' }], repo: 'o/tracker', pullRequest: false }],
+    ['api repos/o/tracker/issues/5 --jq', { author: 'me', association: 'OWNER', body: issue.body, at: '2026-12-08T00:00:00Z', url: 'https://github.com/o/tracker/issues/5', number: 5, title: 'Issue 5', state: 'OPEN', labels: [{ name: 'cl:risk:high' }], repo: 'o/tracker', pullRequest: false }],
   ];
   const done = () => {
     delete process.env['GIT_SSH_COMMAND'];

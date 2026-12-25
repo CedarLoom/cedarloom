@@ -22,11 +22,13 @@ export const rulesForms = (): Record<string, Schema> => ({
 // Claude Code replaces a SessionStart context above 10,000 characters with a preview (https://code.claude.com/docs/en/hooks), so the
 // working rules, the heading and the organization's file together stay below it, with room for the hook's notice line. Counted in
 // bytes, which is stricter than characters for text outside ASCII.
-const CONTEXT_CAP = 9_500;
+export const CONTEXT_CAP = 9_500;
 // The headings the working rules hook puts before the organization's file and the repository's local file, so the model reads each as that file.
 export const ORGANIZATION_HEADING = '# Organization rules\n\n';
 export const LOCAL_HEADING = '# Local rules\n\n';
-type RulesLayer = { file: string; text: string } | { file: string; error: string } | undefined;
+// bytes: the size of the file; room: the bytes it leaves of the session context, 0 for one that is too long. Neither where the file was not read.
+type Size = { bytes: number; room: number };
+type RulesLayer = ({ file: string; text: string } & Size) | ({ file: string; error: string } & Partial<Size>) | undefined;
 
 // The user config's text, parsed: undefined where it does not exist, else the document or the error that keeps it from being read.
 function userRulesDoc(user: string): { doc: unknown } | { error: string; raw?: string } | undefined {
@@ -53,16 +55,16 @@ function rulesText(file: string, room: number): RulesLayer {
     return { file, error: error instanceof Refused ? error.message : `${shown(file)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
   }
   const size = Buffer.byteLength(text);
-  if (size > room) return { file, error: `${shown(file)}: has ${size} bytes, more than the ${room} the session context has room for beside the working rules` };
-  return { file, text };
+  if (size > room) return { file, bytes: size, room: 0, error: `${shown(file)}: has ${size} bytes, more than the ${room} the session context has room for beside the working rules` };
+  return { file, text, bytes: size, room: room - size };
 }
 
-// The room in the session context for the rules files and their headings: the cap less the working rules.
-function rulesRoom(): number {
-  let room = CONTEXT_CAP - 1;
-  try { room -= Buffer.byteLength(readFileSync(RULES, 'utf8')); } catch { /* the working rules hook warns of its own files */ }
-  return room;
+// The working rules' size; none where they cannot be read, which the working rules hook warns of.
+function workingRulesSize(): Partial<Size> {
+  try { const bytes = Buffer.byteLength(readFileSync(RULES, 'utf8')); return { bytes, room: CONTEXT_CAP - 1 - bytes }; } catch { return {}; }
 }
+// The room in the session context for the rules files and their headings: the cap less the working rules.
+const rulesRoom = () => workingRulesSize().room ?? CONTEXT_CAP - 1;
 
 // The organization layer: rules.extra of the user config with its text, read alone, so a user
 // config refused for another key still loads it. None when there is no user config, or none that sets rules.extra. A user
@@ -118,10 +120,14 @@ export function localRules(repo: () => string | undefined, env: Env = process.en
   return rulesText(file, rulesRoom() - used - Buffer.byteLength(LOCAL_HEADING));
 }
 
-// The instruction layers the working rules hook adds for repo, each with its file, and an organization or local layer's error that
+// The instruction layers the working rules hook adds for repo, each with its file and size, and an organization or local layer's error that
 // keeps it out; none with the rules feature off.
-export function instructionLayers(features: { rules: boolean }, env: Env, repo: string | undefined): { name: string; file: string; error?: string }[] {
+export function instructionLayers(features: { rules: boolean }, env: Env, repo: string | undefined): ({ name: string; file: string; error?: string } & Partial<Size>)[] {
   if (!features.rules) return [];
-  const extra = ([['organization', organizationRules(env)], ['local', localRules(() => repo, env)]] as const).filter(([, layer]) => layer);
-  return [{ name: 'working rules', file: RULES }, ...extra.map(([name, layer]) => ({ name, file: layer!.file, ...('error' in layer! ? { error: layer.error } : {}) }))];
+  const extra = ([['organization', organizationRules(env)], ['local', localRules(() => repo, env)]] as const).flatMap(([name, layer]) => {
+    if (!layer) return [];
+    const { file, bytes, room } = layer;
+    return [{ name, file, ...(bytes === undefined || room === undefined ? {} : { bytes, room }), ...('error' in layer ? { error: layer.error } : {}) }];
+  });
+  return [{ name: 'working rules', file: RULES, ...workingRulesSize() }, ...extra];
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,7 +14,7 @@ mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': { path: join(root, 'clone') } } } }));
 
-// gh: the repository's config query fails as a refused config does.
+// gh: the repository's config query fails as a refused config does. Of o/r's branches run/open has an open pull request, run/fork one of a fork; o/gone is no repository to the login, and o/down cannot be read.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
@@ -22,6 +22,10 @@ echo "$1 $2 $3" >> "${join(root, 'gh.log')}"
 case "$*" in
   "api user --jq .login") echo me ;;
   "pr view 7 "*) echo '{"state":"MERGED","labels":[]}' ;;
+  "pr list -R o/r "*"--head run/open "*) echo '[{"number":8,"headRefName":"run/open","isCrossRepository":false,"labels":[]}]' ;;
+  "pr list -R o/r "*"--head run/fork "*) echo '[{"number":9,"headRefName":"run/fork","isCrossRepository":true,"labels":[]}]' ;;
+  "pr list -R o/r "*"--head run/"*) echo '[]' ;;
+  *" o/gone "*) echo "GraphQL: Could not resolve to a Repository with the name 'o/gone'. (repository)" >&2; exit 1 ;;
   "pr list -R o/r --head feat/9-x "*) /bin/cat "${join(root, 'pulls.json')}" ;;
   "pr list -R o/r "*) echo '[]' ;;
   "issue view 6 "*) echo '{"number":6,"state":"CLOSED","labels":[]}' ;;
@@ -84,6 +88,17 @@ test('watcher: a closed job whose cleanup was refused is not read or cleaned aga
   assert.equal(poll.jobs.length, 1);
 });
 
+test('watcher daily cleanup: the journal of an ended flow run without a recorded pull request stays while its branch has an open one or that cannot be read, and goes where its repository is gone', async () => {
+  writeFileSync(calls, '');
+  jobs([]);
+  for (const [run, repo] of [['open', 'o/r'], ['fork', 'o/r'], ['none', 'o/r'], ['gone', 'o/gone'], ['down', 'o/down']] as const) {
+    appendEvent(`flow-${run}`, { event: 'run.started', repo, template: 't', risk: 'medium', issue: 1, branch: `run/${run}`, taskKeys: [`${repo}#1`] }, { at: '2026-11-01T00:00:00.000Z' });
+    appendEvent(`flow-${run}`, { event: 'run.ended', outcome: 'failed' }, { at: '2026-11-01T00:00:00.000Z' });
+  }
+  await cleanup([], 7, false, null, 'daily');
+  assert.deepEqual(readdirSync(join(dir, 'runs')).filter((run) => run.startsWith('flow-')).sort(), ['flow-down', 'flow-open']);
+});
+
 test('watcher: the take of a merged pull request ends by itself, its worktree goes to the cleanup, and that of an open one stays', () => {
   writeFileSync(calls, '');
   // An earlier follow-up of the merged one ended before the take. The provider keeps the worktree of `held`, which has unsaved work.
@@ -143,7 +158,7 @@ test('watcher list: a job handed back since the last poll is taken until the nex
 // The slots a poll holds before it reads any ready issue, with a step job of a flow run of issue #issue that a person took by that issue.
 const takenStep = (job: string, issue: number) => {
   const run = `flow-${job}`, branch = `feat/${issue}-x`;
-  appendEvent(run, { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'routine', issue, pr: null, branch, taskKeys: [`o/r#${issue}`] });
+  appendEvent(run, { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'medium', issue, pr: null, branch, taskKeys: [`o/r#${issue}`] });
   acquireClaim(`${job}.take`, { holder: 'owner', taskKeys: [`o/r#${issue}`], repo: 'o/r', issue, jobId: job });
   appendEvent(`${job}.take`, { event: 'claim.taken', generation: 1 });
   const taken = { job, sessionProvider: providerScript, repo: 'o/r', issue, branch, started: '2026-12-21T10:00:00Z', takenAt: '2026-12-21T11:00:00Z', flow: { run, step: 'build', occurrence: 1, kind: 'build' as const } };

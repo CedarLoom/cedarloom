@@ -386,7 +386,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         return held(...a);
       };
       // A step of a run whose ticket has no class yet reads or refines it, so it takes the class of a ticket without a label.
-      const risk = state.risk ?? (step.writeAccess === 'read-only' ? 'elevated' : 'critical');
+      const risk = state.risk ?? (step.writeAccess === 'read-only' ? 'high' : 'critical');
       const fail = (why: string) => {
         failStep(p, `its worker did not start: ${why}`);
         hold(`${what} failed: its worker did not start: ${why}`, null);
@@ -404,7 +404,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       // The asked worker's own slot is the one its continue takes, as the run's is its step's while no other step of it runs.
       if (asked) poll.running.delete(live(asked));
       if (own && !poll.jobs.some((j) => j.flow?.run === runId && !j.handled && j !== asked && poll.running.has(live(j)))) poll.running.delete(own);
-      // A routine step may run on a model server (resolveRoomBeforeStart), unless it
+      // A low or medium step may run on a model server (resolveRoomBeforeStart), unless it
       // continues an asked worker, whose continue no model server takes.
       const role: Role = { build: { candidates }, risk, ...(asked ? { noModelServer: true as const } : {}), ...(risk === 'critical' ? { critical: true as const } : {}), ...(state.retry && retried(p) ? { retry: true as const } : {}), ...(override ? { override: true as const } : {}) };
       const admittedRoom = admitted(poll, role);

@@ -70,7 +70,7 @@ function counted(repo: string, oid: string, runs: CiRun[]): CiRun[] {
 export const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.jobs.flatMap((j) => j.steps.filter((s) => s.conclusion === 'failure')
   .map((s) => ({ run: r.name, job: j.name, step: s.name, lines: j.unread === undefined ? stepLog(j.log ?? '', s) : [`(log not read: ${j.unread})`] }))));
 // The class a red fix's run starts at; a sensitive file it changes raises it to critical (runs/step-ends.mts escalate).
-const RED_RISK = 'elevated' as const;
+const RED_RISK = 'high' as const;
 // The trigger that starts a red fix's run (flow.triggers).
 const RED_TRIGGER = 'red-main';
 // A failed check (checkKey: `run\n<name>\n<workflow>`, or `status\n<name>` for a commit status) as the owner knows it.

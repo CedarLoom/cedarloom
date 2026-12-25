@@ -19,7 +19,7 @@ function makeEnv(t: TestContext) {
 
 const event = (over: { repo?: string; trigger?: string; dedupKey?: string; cursor?: string } = {}) => ({ repo: 'acme/app', trigger: 'labelled', event: 'issue.labeled', dedupKey: 'acme/app#7', cursor: 'c1', ...over });
 // The run.started a triggered start writes.
-const started = (env: NodeJS.ProcessEnv, key = event()) => (runId: string) => appendEvent(runId, { event: 'run.started', repo: key.repo, template: 'builtin/implement-review', risk: 'routine', trigger: key.trigger, dedupKey: key.dedupKey }, { env });
+const started = (env: NodeJS.ProcessEnv, key = event()) => (runId: string) => appendEvent(runId, { event: 'run.started', repo: key.repo, template: 'builtin/implement-review', risk: 'medium', trigger: key.trigger, dedupKey: key.dedupKey }, { env });
 
 test('trigger dedup: one (repo, trigger, dedupKey) starts one run, and the cursor moves with it in one write', (t) => {
   const env = makeEnv(t);
@@ -84,7 +84,7 @@ test('trigger dedup: processes racing on one event start one run', async (t) => 
       import { startTriggered } from ${JSON.stringify(STATE_URL)};
       import { appendEvent } from ${JSON.stringify(JOURNAL_URL)};
       const r = startTriggered({ repo: 'acme/app', trigger: 'labelled', dedupKey: 'acme/app#7', cursor: 'c1', runId: ${JSON.stringify(runId)} },
-        (id) => appendEvent(id, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'routine', trigger: 'labelled', dedupKey: 'acme/app#7' }));
+        (id) => appendEvent(id, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium', trigger: 'labelled', dedupKey: 'acme/app#7' }));
       process.stdout.write(JSON.stringify(r));`], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', err = '';
     child.stdout.on('data', (d) => { out += d; });

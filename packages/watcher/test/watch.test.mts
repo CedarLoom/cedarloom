@@ -318,8 +318,8 @@ test('watch: needsHuman elevated takes the default for a capped worker\'s pull r
 });
 
 test('watch: needsHuman never takes one more follow-up at a safety stop, then leaves the pull request open; owner-only work keeps cl:needs-human', () => {
-  const count = (n: number) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
-  const six = [1, 2, 3, 4, 5, 6].map(count);
+  const count = (n: number, upTo?: string) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${upTo ? ` It got the trusted text up to ${upTo}.` : ''}${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const six = [1, 2, 3, 4, 5, 6].map((n) => count(n));
   const never = { needsHuman: 'never' as const };
   const more = decide(pr(red), ctx({ texts: six, ...never }));
   assert.deepEqual([more.action, more.n, more.of, more.reasons], ['follow-up', 7, 7, ['CI red: checks', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row)']]);
@@ -352,11 +352,11 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.equal(decide(blocked, ctx({ threads: () => [person], needsHuman: 'critical' })).action, 'needs-human');
   // A follow-up that carried a person's request and ran out of time (redo, its start head's date): the request goes to the next
   // follow-up, not to the merge, also when it was the first and its push moved the head past the request.
-  const asked = [count(1), say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T11:30:00Z'), count(2)];
+  const asked = [count(1), say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T11:30:00Z'), count(2, '2026-12-01T11:30:00Z')];
   assert.equal(decide(pr(), ctx({ texts: asked, ...never })).action, 'merge');
   const redo = decide(pr(), ctx({ texts: asked, redo: '2026-12-01T09:00:00Z', ...never }));
   assert.deepEqual([redo.action, redo.n, redo.texts!.map((t) => t.body)], ['follow-up', 3, ['rename foo']]);
-  const first = [say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T10:30:00Z'), count(1)];
+  const first = [say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T10:30:00Z'), count(1, '2026-12-01T10:30:00Z')];
   const pushed = { headDate: '2026-12-01T11:45:00Z', ...never };
   assert.equal(decide(pr(), ctx({ texts: first, ...pushed })).action, 'merge');
   assert.deepEqual(decide(pr(), ctx({ texts: first, redo: '2026-12-01T09:00:00Z', ...pushed })).texts!.map((t) => t.body), ['rename foo']);
@@ -463,7 +463,7 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
     say('rabbit[bot]', 'NONE', 'nit: handle null', '2026-12-01T10:06:00Z', 'review', 'COMMENTED'),
     say('rabbit[bot]', 'NONE', 'BOT SUMMARY', '2026-12-01T10:07:00Z'),
     say('owner', 'OWNER', 'LGTM', '2026-12-01T10:08:00Z', 'review', 'APPROVED'),
-    say('owner', 'OWNER', 'OLD TEXT', '2026-12-01T08:00:00Z'),
+    say('rabbit[bot]', 'NONE', 'OLD TEXT', '2026-12-01T08:00:00Z', 'review', 'COMMENTED'),
   ];
   assert.deepEqual(requests(texts, trust, Date.parse('2026-12-01T09:00:00Z')).map((t) => t.body), ['rename foo', 'add a test', 'nit: handle null']);
   const d = toFix(pr(), ctx({ texts }));
@@ -475,6 +475,28 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
   assert.deepEqual(requests([say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z')], { ...trust, trustedAuthors: ['owner'] }, Date.parse('2026-12-01T09:00:00Z')).map((t) => t.body), ['rename foo']);
   // A session's end moves the baseline: what it saw is answered.
   assert.equal(decide(pr(), ctx({ texts, sessionEnd: '2026-12-01T11:00:00Z' })).action, 'merge');
+});
+
+test('watch: a person\'s change request is answered only by a follow-up that got it and pushed: no newer head, review fix or other follow-up answers it', () => {
+  const asks = (at = '2026-12-01T10:00:00Z') => say('owner', 'OWNER', 'rename foo', at);
+  const count = (at: string, upTo?: string, kind = 'CedarLoom follow-up') => say('me', 'OWNER', `${kind} 1 of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${upTo ? ` It got the trusted text up to ${upTo}.` : ''}${AGENT}`, at);
+  const on = (texts: Text[], over: Partial<Context> = {}) => { const d = decide(pr(), ctx({ texts, headDate: '2026-12-01T12:00:00Z', followUps: 6, ...over })); return d.texts?.length ? d.texts.map((t) => t.body) : d.action; };
+  // A merge of the base, a rebase or a person's own push makes the head newer than the text.
+  assert.deepEqual(on([asks()]), ['rename foo']);
+  assert.deepEqual(on([asks(), count('2026-12-01T11:00:00Z', undefined, 'CedarLoom review fix')]), ['rename foo']);
+  assert.deepEqual(on([asks(), count('2026-12-01T11:00:00Z')]), ['rename foo']);
+  assert.equal(on([asks(), count('2026-12-01T11:00:00Z', '2026-12-01T10:00:00Z')]), 'merge');
+  // Written while the worker started: its brief did not hold it.
+  assert.deepEqual(on([asks('2026-12-01T10:59:00Z'), count('2026-12-01T11:00:00Z', '2026-12-01T10:00:00Z')]), ['rename foo']);
+  // A follow-up that got it and pushed nothing: one cut off leaves it to the next, one that ended by itself to the owner, whose removal of
+  // the label settles it.
+  const got = [asks(), count('2026-12-01T11:00:00Z', '2026-12-01T10:00:00Z')];
+  assert.deepEqual(on(got, { unpushed: 'cut' }), ['rename foo']);
+  const idle = decide(pr(), ctx({ texts: got, unpushed: 'done', followUps: 6 }));
+  assert.deepEqual([idle.action, idle.reason], ['needs-human', 'a follow-up answered the trusted text without a push']);
+  assert.equal(on(got, { unpushed: 'done', needsOwner: { labelled: '2026-12-01T12:00:00Z', unlabelled: '2026-12-01T13:00:00Z' } }), 'merge');
+  // A review bot's text before the head commit stays answered by it.
+  assert.equal(on([say('rabbit[bot]', 'NONE', 'nit', '2026-12-01T10:00:00Z', 'review', 'COMMENTED')]), 'merge');
 });
 
 // CodeRabbit's markers: an inline comment's head and a review body's badge.
@@ -883,13 +905,13 @@ test('watch: a follow-up brief rechecks its own range and runs no review of the 
   assert.ok(!text.includes('the review step of the workflow skill'));
 });
 
-test('follow-up brief no recheck: on an elevated or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
+test('follow-up brief no recheck: on a high or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
   const fix = toFix(pr(red), ctx());
   const conflict = toFix(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
   const merge = { commit: 'b'.repeat(40), conflicts: [] };
   const briefed: [ReturnType<typeof toFix>, { merge?: typeof merge }][] = [[fix, {}], [conflict, { merge }]];
   for (const [d, over] of briefed) {
-    for (const reviewAfter of ['elevated', 'critical'] as const) {
+    for (const reviewAfter of ['high', 'critical'] as const) {
       const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter });
       assert.ok(!text.includes(RECHECK) && !text.includes('`cedarloom:recheck`'), `${d.action} ${reviewAfter}`);
     }
@@ -900,13 +922,13 @@ test('follow-up brief no recheck: on an elevated or critical pull request of the
   }
   // Trusted text keeps the recheck, the review follow-up's own findings do not: it rechecks those.
   const texts = [say('me', 'MEMBER', 'Rename foo to bar.', '2026-12-01T10:00:00Z')];
-  assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, texts, reviewAfter: 'elevated' }).includes(RECHECK));
-  assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'elevated' }).includes(RECHECK));
+  assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, texts, reviewAfter: 'high' }).includes(RECHECK));
+  assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'high' }).includes(RECHECK));
 });
 
 test('review after merge off: with merge off no review follow-up runs, so no worker skips its review', () => {
-  const gates = { routine: { review: 1 }, elevated: { review: 1 }, critical: { review: 1 } };
-  assert.deepEqual((['routine', 'elevated', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, 'elevated', 'critical']);
+  const gates = { low: { review: 1 }, medium: { review: 1 }, high: { review: 1 }, critical: { review: 1 } };
+  assert.deepEqual((['low', 'medium', 'high', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, null, 'high', 'critical']);
   assert.equal(reviewAfterOf('critical', { merge: false, flow: { gates } }), null);
   assert.equal(reviewAfterOf('critical', { merge: true, flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
 });
@@ -1285,7 +1307,7 @@ ${providerBody}
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = issues.map((n: number) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
-  const full = (n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
+  const full = (n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:high' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -1417,7 +1439,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = (n: number) => [{ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready-for-agent' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
-  const full = (repo: string, n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/${repo}/issues/${n}` });
+  const full = (repo: string, n: number) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:high' }], repo, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/${repo}/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -1895,7 +1917,7 @@ test('watcher: taking recovered: a take that stopped between taking and taken is
   assert.match(log, /o\/r#7: worker a stopped for its take, taken/);
 });
 
-// The review gate of an elevated or critical pull request of the watcher (decide's review).
+// The review gate of a high or critical pull request of the watcher (decide's review).
 const gate = (standing: Standing, fixRounds = 2) => () => ({ standing, fixRounds });
 const reviewed = { trust: { ...trust, writes: (login: string | undefined) => login === 'me' || login === 'collab' } };
 
@@ -1913,7 +1935,7 @@ test('review follow-up starts on a green head without valid verdicts, its brief 
   assert.deepEqual([recheck.action, recheck.recheck], ['review', { since, files: ['src/a.ts'] }]);
   const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'critical', facts, head: HEAD, recheck: null, findings: [] });
   assert.match(text, /\n# Workflow\n[^]*run step 3 of the workflow skill above, no other step, for risk class critical on `origin\/main\.\.\.HEAD`/);
-  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: recheck.recheck!, findings: [] });
+  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'high', facts, head: HEAD, recheck: recheck.recheck!, findings: [] });
   assert.match(delta, new RegExp(`git diff ${since} HEAD -- <file>\`, in these files: \`src/a\\.ts\``));
   assert.doesNotMatch(delta, /run step 3/);
   // Valid verdicts: the gate holds nothing.
@@ -1945,7 +1967,7 @@ test('review follow-up head moved: the running review follow-up of a moved head 
 });
 
 test('review brief head check: the review follow-up reads the remote head before each reviewer', () => {
-  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'elevated', facts, head: HEAD, recheck: null, findings: [] });
+  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'high', facts, head: HEAD, recheck: null, findings: [] });
   assert.match(text, new RegExp(`before each reviewer starts[^\\n]*\`git ls-remote origin refs/heads/feat/x\`[^\\n]*${HEAD}`));
 });
 

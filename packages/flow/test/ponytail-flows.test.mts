@@ -19,13 +19,13 @@ test('the flows of the ponytail extension: none loads until it is on; its review
   assert.equal(load('ponytail/audit').steps.every((s) => s.writeAccess === 'read-only'), true);
 
   // The steps a run takes whose reviews find something, or nothing, and how it ends.
-  const run = async (risk: 'routine' | 'critical', found: boolean) => {
+  const run = async (risk: 'low' | 'critical', found: boolean) => {
     const started: string[] = [];
     const out = await advanceFlow(compileFlow(load('ponytail/review'), FLOW, risk), { completed: [], onComplete: () => {}, runStep: ({ step }) => { started.push(step.id); return { outcome: step.id.startsWith('security') || step.id === 'review' ? (found ? 'findings' : 'approved') : step.kind === 'gate' ? 'approved' : 'ok' }; } });
     return [started.join(' '), out.status === 'done' && out.terminalOutcome];
   };
-  assert.deepEqual(await run('routine', true), ['ready classify build stale review fix review fix review', 'escalated']);
+  assert.deepEqual(await run('low', true), ['ready classify build stale review fix review fix review', 'escalated']);
   assert.deepEqual(await run('critical', true), ['ready classify build stale review security-findings fix review security-findings fix review security-findings', 'escalated']);
-  assert.deepEqual(await run('routine', false), ['ready classify build stale review checks merge', 'merged']);
+  assert.deepEqual(await run('low', false), ['ready classify build stale review checks merge', 'merged']);
   assert.deepEqual(await run('critical', false), ['ready classify build stale review security checks merge', 'merged']);
 });

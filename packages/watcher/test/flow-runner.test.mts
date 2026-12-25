@@ -11,6 +11,7 @@ import { gitProgram } from '@cedarloom/shared/git';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import type { Config, Job, Poll } from '../src/common.mts';
+import { endFlowRun } from '../src/runs/end.mts';
 import type { FlowStart } from '../src/runs/facts.mts';
 import type { TriggerIo } from '../src/trigger-runner.mts';
 import { pollOf } from './poll-memory.mts';
@@ -352,7 +353,7 @@ test('flow runner placeholder arguments: {{branch}} fills one argument, and a va
 });
 
 test('flow runner placeholder plan: a run refuses at its start a placeholder of a step its risk drops', () => {
-  // A spec step runs at critical risk alone: a routine run's plan has no spec, so its report could never be filled.
+  // A spec step runs at critical risk alone: a medium run's plan has no spec, so its report could never be filled.
   template('spec-summary', 'spec', [
     { ...skillStep('spec', 'read-only', 'report'), role: 'spec' },
     { id: 'report', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', text: 'Report on {{steps.spec.summary}}', transitions: { ok: 'done', fail: 'failed' } },
@@ -1130,7 +1131,7 @@ const buildIn = (tree: string, file: string, title: string) => {
 };
 test('Implement flow: the build step runs on the build model of the run\'s current risk class, at its start and after the class rose', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }], elevated: [{ agent: 'claude', model: 'sonnet', effort: 'high' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } }));
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { low: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }], medium: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }], high: [{ agent: 'claude', model: 'sonnet', effort: 'high' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } }));
   const buildModel = async (risk: Risk, raiseTo?: Risk) => {
     gh({ issue: { labels: [{ name: `cl:risk:${risk}` }] } });
     const s = start('builtin/implement', { risk, labels: [`cl:risk:${risk}`] });
@@ -1145,30 +1146,49 @@ test('Implement flow: the build step runs on the build model of the run\'s curre
     return `${model} ${effort}`;
   };
   try {
-    assert.deepEqual([await buildModel('routine'), await buildModel('elevated'), await buildModel('critical'), await buildModel('routine', 'critical')], ['sonnet medium', 'sonnet high', 'opus high', 'opus high']);
+    assert.deepEqual([await buildModel('medium'), await buildModel('high'), await buildModel('critical'), await buildModel('medium', 'critical')], ['sonnet medium', 'sonnet high', 'opus high', 'opus high']);
   } finally { writeFileSync(config, before); gh({}); }
 });
 
 test('batch ready check: a batch of two ready issues passes, and one whose second issue has no Size line ends not ready and names that issue', async (t) => {
   const batched = async (body: string) => {
-    const runId = startFlowRun(start('builtin/implement-review', { body: plainBody('routine'), taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body }], hardFiles: 100 } }));
+    const runId = startFlowRun(start('builtin/implement-review', { body: plainBody('medium'), taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body }], hardFiles: 100 } }));
     t.after(() => drop(runId));
     return advanceFlowRun(runId);
   };
-  const both = await batched(plainBody('elevated'));
+  const both = await batched(plainBody('high'));
   assert.deepEqual([both.steps[0]!.step, both.steps[0]!.transition], ['ready', 'ok']);
-  const bad = await batched(plainBody('routine').replace('**Size:** S\n', '').replace(' Check: `true`', ''));
+  const bad = await batched(plainBody('medium').replace('**Size:** S\n', '').replace(' Check: `true`', ''));
   assert.equal(bad.outcome, 'not-ready');
   assert.equal(bad.reason, 'o/r#2: size: no Size line, not S, M or L; done[0]: no Check: with the command in a code span');
 });
 
-// An Implement run of a routine issue whose build, on model, ended with a changed CODEOWNERS file, which is critical.
+test('batch stale work: a ticket done elsewhere leaves its batch, and the others get their ready label back, at the stale check and before the pull request', async () => {
+  template('stale-first', 'stale', [{ id: 'stale', kind: 'script', script: 'stale-check', writeAccess: 'read-only', transitions: { ok: 'look', rejected: 'stopped', fail: 'failed' } }, skillStep('look', 'read-only', 'done'), end('done', 'done'), end('stopped', 'stopped'), end('failed', 'failed')]);
+  const body = '**Goal:** Build it.\n', ticket = [' n=2', { data: { repository: { issue: { state: 'CLOSED', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }];
+  for (const id of ['stale-first', 'checks']) {
+    const run = loose(id, { taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body }], hardFiles: 100 } });
+    run.forge({ answers: [ticket] });
+    const { outcome, pr } = await advanceFlowRun(run.runId, { ended: flowEnded });
+    assert.deepEqual([outcome, pr], ['stopped', null], id);
+    const sent = readFileSync(join(root, 'gh.log'), 'utf8'), ready = (n: number) => sent.includes(`api -X POST repos/o/r/issues/${n}/labels -f labels[]=cl:ready-for-agent`);
+    assert.deepEqual([ready(1), ready(2)], [true, false], sent);
+  }
+  // A branch on origin, as after a push whose pull request was not opened, holds the work of both: a next run would go on from it.
+  const pushed = loose('checks', { taskKeys: ['o/r#1', 'o/r#2'], batch: { issues: [{ number: 2, title: 'Second', body }], hardFiles: 100 } });
+  inTree(pushed.tree, 'push', '-q', join(root, `origin-${n}`), `HEAD:refs/heads/${stateOf(pushed.runId).branch}`);
+  pushed.forge({ answers: [ticket] });
+  assert.equal((await advanceFlowRun(pushed.runId, { ended: flowEnded })).outcome, 'stopped');
+  assert.doesNotMatch(readFileSync(join(root, 'gh.log'), 'utf8'), /labels\[\]=cl:ready-for-agent/);
+});
+
+// An Implement run of a medium issue whose build, on model, ended with a changed CODEOWNERS file, which is critical.
 const builtPlain = async (t: TestContext, model: string) => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine: [{ agent: 'claude', model, effort: 'medium' }], elevated: [{ agent: 'claude', model, effort: 'high' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } }));
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { low: [{ agent: 'claude', model, effort: 'medium' }], medium: [{ agent: 'claude', model, effort: 'medium' }], high: [{ agent: 'claude', model, effort: 'high' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } }));
   t.after(() => writeFileSync(config, before));
-  const s = plainStart('routine', { config: configWith({ decisions: { target: 'repo' } }) });
-  gh({ issue: { labels: [{ name: 'cl:risk:routine' }] }, origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
+  const s = plainStart('medium', { config: configWith({ decisions: { target: 'repo' } }) });
+  gh({ issue: { labels: [{ name: 'cl:risk:medium' }] }, origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
   const runId = startFlowRun(s);
   t.after(() => { drop(runId); gh({}); });
   await advanceFlowRun(runId);
@@ -1203,7 +1223,7 @@ test('Implement flow second build: a build on the critical model gets none when 
 });
 
 test('Implement flow: builtin/implement takes a ready issue with a risk label to its worker, whose fields open the pull request, skips triage and refine, runs no spec, review, fix or recheck step, and ends merged once the poll merged it', async () => {
-  const issue = { labels: [{ name: 'cl:risk:elevated' }] }, s = plainStart('elevated');
+  const issue = { labels: [{ name: 'cl:risk:high' }] }, s = plainStart('high');
   const origin = join(root, `origin-${n}`);
   gh({ issue, origin, branch: s.branch, checks: [] });
   const runId = startFlowRun(s);
@@ -1212,7 +1232,7 @@ test('Implement flow: builtin/implement takes a ready issue with a risk label to
   // The build worker's brief is the instruction step's: the issue's thread, the step's text and the pull request fields, with no skill.
   const build = jobs().find((j) => j.flow?.run === runId)!;
   const brief = readFileSync(join(root, `brief-${build.job}`), 'utf8');
-  for (const part of ['Thread:', 'pull-request.json', 'scripts/gate.mts --risk elevated']) assert.ok(brief.includes(part), part);
+  for (const part of ['Thread:', 'pull-request.json', 'scripts/gate.mts --risk high']) assert.ok(brief.includes(part), part);
   assert.doesNotMatch(brief, /^Skill: /m);
   buildIn(flowWorktree(runId), 'b.js', 'feat: build it');
   status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
@@ -1285,7 +1305,7 @@ test('flow run moved head recheck: a head a follow-up moved past the run\'s verd
     git(tree, 'commit', '-q', '-m', 'Change a');
     assert.equal((await advanceFlowRun(runId)).pr, 7);
     const head = git(tree, 'rev-parse', 'HEAD');
-    appendEvent(runId, { event: 'verdict.recorded', step: 'recheck', reviewer: 'claude', verdict: 'pass', treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: base, headSha: head, ruleHash: ruleHashOf('routine', s.config.flow.gates.routine) });
+    appendEvent(runId, { event: 'verdict.recorded', step: 'recheck', reviewer: 'claude', verdict: 'pass', treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: base, headSha: head, ruleHash: ruleHashOf('medium', s.config.flow.gates.medium) });
     change(tree);
     git(tree, 'commit', '-q', '--allow-empty', '-m', 'Follow-up');
     const next = git(tree, 'rev-parse', 'HEAD');
@@ -1358,6 +1378,10 @@ test('flow runner checks gate follow-up: the head the watcher\'s follow-up on th
     gh({ origin, branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
     state = await advanceFlowRun(runId);
     assert.deepEqual([state.outcome, state.steps.at(-1)!.transition], ['done', 'approved']);
+    // A regenerate job's push is the run's too.
+    const regenerated = await pushedOn();
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, followUp: undefined, regenerate: { base: head, files: ['a.lock'], count: '' }, head: regenerated.head, handled: true, left: [regenerated.next] }]));
+    assert.deepEqual([(await advanceFlowRun(regenerated.runId)).status, pushes(regenerated.runId)], ['open', [regenerated.head, regenerated.next]]);
     // A push onto the run's pull request after the watcher's follow-up there left its head as it was is no longer the run's.
     const other = await pushedOn();
     writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, head: other.head, handled: true, left: [other.head] }]));
@@ -1408,7 +1432,7 @@ test('flow runner continued branch: a run of an issue whose branch is on origin 
   drop(looked, runId);
 });
 
-test('decision record: with decisions.target repo a critical run and a spec-step run add one numbered file under docs/decisions/, while off and plain routine runs add none', async () => {
+test('decision record: with decisions.target repo a critical run and a spec-step run add one numbered file under docs/decisions/, while off and plain medium runs add none', async () => {
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const withTarget = (target: 'off' | 'repo') => configWith({ decisions: { target } });
   const addedDecisions = (origin: string, branch: string) => git(origin, 'diff', '--name-only', '--diff-filter=A', 'main', branch).split('\n').filter((p) => /^docs\/decisions\/\d{4}-.+\.md$/.test(p));
@@ -1438,24 +1462,24 @@ test('decision record: with decisions.target repo a critical run and a spec-step
   assert.equal((await advanceFlowRun(offRun)).pr, 7);
   assert.deepEqual(addedDecisions(offOrigin, offStart.branch), []);
 
-  // With decisions.target "repo", a routine run without a spec step or group adds none.
-  const plainStart = start('checks', { risk: 'routine', body: '**Goal:** Routine tweak.\n', config: withTarget('repo') });
+  // With decisions.target "repo", a medium run without a spec step or group adds none.
+  const plainStart = start('checks', { risk: 'medium', body: '**Goal:** Medium tweak.\n', config: withTarget('repo') });
   const plainOrigin = join(root, `origin-${n}`);
   gh({ origin: plainOrigin, branch: plainStart.branch, checks: [] });
   const plainRun = startFlowRun(plainStart);
-  git(flowWorktree(plainRun), 'commit', '-q', '--allow-empty', '-m', 'Routine work');
+  git(flowWorktree(plainRun), 'commit', '-q', '--allow-empty', '-m', 'Medium work');
   assert.equal((await advanceFlowRun(plainRun)).pr, 7);
   assert.deepEqual(addedDecisions(plainOrigin, plainStart.branch), []);
 
-  // With decisions.target "repo", a routine run whose template has a spec step adds one numbered file under docs/decisions/.
+  // With decisions.target "repo", a medium run whose template has a spec step adds one numbered file under docs/decisions/.
   template('spec-shipped', 'spec', [
     { id: 'spec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'spec', agent: 'claude', model: 'opus', text: 'Write spec.', transitions: { ok: 'build', fail: 'failed' } },
     skillStep('build', 'workspace', 'checks'),
     { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
     end('done', 'escalated'), end('failed', 'failed'),
-  ], { routine: { spec: true } });
+  ], { medium: { spec: true } });
   const specConfig = withTarget('repo');
-  const specStart = start('spec-shipped', { risk: 'routine', body: '**Goal:** Add caching layer.\n', config: specConfig });
+  const specStart = start('spec-shipped', { risk: 'medium', body: '**Goal:** Add caching layer.\n', config: specConfig });
   const specOrigin = join(root, `origin-${n}`);
   gh({ origin: specOrigin, branch: specStart.branch, checks: [] });
   const specRun = startFlowRun(specStart);
@@ -1656,10 +1680,10 @@ test('decision record change asks once: a later run that changes a group decisio
   };
   const cfgWithQuestions = (questions: Resolved['answers']['questions']) => configWith({ decisions: { target: 'repo' }, answers: { ...configWith().answers, questions } });
 
-  // At needsHuman elevated, an elevated run that changes the group decision asks the owner once, recorded in its run journal.
+  // At needsHuman elevated, a high run that changes the group decision asks the owner once, recorded in its run journal.
   const { dir: dir1, origin: origin1 } = makeGroupRepo();
-  const askCfg = cfgWithQuestions({ routine: 'notify', elevated: 'ask', critical: 'ask' });
-  const askStart = start('checks', { clone: dir1, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-change', risk: 'elevated', config: askCfg });
+  const askCfg = cfgWithQuestions({ low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
+  const askStart = start('checks', { clone: dir1, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-change', risk: 'high', config: askCfg });
   gh({ origin: origin1, branch: askStart.branch, checks: [], answers: groupAnswers });
   const askRun = startFlowRun(askStart);
   const askTree = flowWorktree(askRun);
@@ -1682,22 +1706,22 @@ test('decision record change asks once: a later run that changes a group decisio
   assert.equal(resumed.pr, 7);
   assert.equal(readJournal(askRun).events.filter((e) => e.event === 'question.asked').length, 1);
 
-  // At needsHuman critical (routine does not ask), a routine run that changes the group decision asks nothing.
+  // At needsHuman critical (medium does not ask), a medium run that changes the group decision asks nothing.
   const { dir: dir2, origin: origin2 } = makeGroupRepo();
-  const noAskCfg = cfgWithQuestions({ routine: 'notify', elevated: 'notify', critical: 'ask' });
-  const noAskStart = start('checks', { clone: dir2, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-routine', risk: 'routine', config: noAskCfg });
+  const noAskCfg = cfgWithQuestions({ low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' });
+  const noAskStart = start('checks', { clone: dir2, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-medium', risk: 'medium', config: noAskCfg });
   gh({ origin: origin2, branch: noAskStart.branch, checks: [], answers: groupAnswers });
   const noAskRun = startFlowRun(noAskStart);
   const noAskTree = flowWorktree(noAskRun);
-  writeFileSync(join(noAskTree, recordPath), '# 0001: Queue format\n\nIssues: o/r#31, o/r#32\n\n## Decision\n\nRoutine change.\n');
+  writeFileSync(join(noAskTree, recordPath), '# 0001: Queue format\n\nIssues: o/r#31, o/r#32\n\n## Decision\n\nMedium change.\n');
   git(noAskTree, 'add', recordPath);
-  git(noAskTree, 'commit', '-q', '-m', 'Routine decision update');
+  git(noAskTree, 'commit', '-q', '-m', 'Medium decision update');
   assert.equal((await advanceFlowRun(noAskRun)).pr, 7);
   assert.equal(readJournal(noAskRun).events.filter((e) => e.event === 'question.asked').length, 0);
 
   // Unrecognized or negative answers fail closed (e.g. "B" or "Decline" rejects without opening a PR).
   const { dir: dir3, origin: origin3 } = makeGroupRepo();
-  const rejStart = start('checks', { clone: dir3, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-reject', risk: 'elevated', config: askCfg });
+  const rejStart = start('checks', { clone: dir3, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-reject', risk: 'high', config: askCfg });
   gh({ origin: origin3, branch: rejStart.branch, checks: [], answers: groupAnswers });
   const rejRun = startFlowRun(rejStart);
   const rejTree = flowWorktree(rejRun);
@@ -1713,7 +1737,7 @@ test('decision record change asks once: a later run that changes a group decisio
 
   // Once a worker outside a sandbox could write the answer, the change fails the run, unasked and without a pull request.
   const { dir: dir4, origin: origin4 } = makeGroupRepo();
-  const looseStart = start('checks', { clone: dir4, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-loose', risk: 'elevated', config: askCfg });
+  const looseStart = start('checks', { clone: dir4, issue: 32, taskKeys: ['o/r#32'], branch: 'cedarloom/32-loose', risk: 'high', config: askCfg });
   gh({ origin: origin4, branch: looseStart.branch, checks: [], answers: groupAnswers });
   const looseRun = startFlowRun(looseStart), looseTree = flowWorktree(looseRun);
   writeFileSync(join(looseTree, recordPath), '# 0001: Queue format\n\nIssues: o/r#31, o/r#32\n\n## Decision\n\nLoose change.\n');
@@ -1823,7 +1847,7 @@ test('flow runner gates without a sandbox, forged start: a step behind a checks 
 
 test('flow runner owner and spec gates without a sandbox: a run with one fails before it pushes, whatever its journal says and whichever template a forged escalation names', async () => {
   template('checks-owner', 'checks', [gateStep('checks', 'checks', 'approve'), gateStep('approve', 'owner', 'done'), end('done', 'done'), end('failed', 'failed')]);
-  template('spec-checks', 'agreed', [gateStep('agreed', 'spec', 'checks'), gateStep('checks', 'checks', 'done'), end('done', 'done'), end('failed', 'failed')], { routine: { spec: true } });
+  template('spec-checks', 'agreed', [gateStep('agreed', 'spec', 'checks'), gateStep('checks', 'checks', 'done'), end('done', 'done'), end('failed', 'failed')], { medium: { spec: true } });
   const unpushed = async (run: ReturnType<typeof loose>, gate: string) => {
     const state = await run.advance();
     assert.deepEqual([state.outcome, state.pr], ['failed', null]);
@@ -1835,13 +1859,13 @@ test('flow runner owner and spec gates without a sandbox: a run with one fails b
   await unpushed(spec, 'agreed');
   const swapped = loose('checks-owner');
   const { planHash } = readJournal(loose('checks').runId).events.find((e) => e.event === 'run.started') as { planHash: string };
-  appendEvent(swapped.runId, { event: 'run.escalated', fromRisk: 'routine', toRisk: 'routine', reason: 'x', template: 'checks', planHash });
+  appendEvent(swapped.runId, { event: 'run.escalated', fromRisk: 'medium', toRisk: 'medium', reason: 'x', template: 'checks', planHash });
   await unpushed(swapped, 'approve');
   // Nor does an escalation to a template without any gate end a run whose own has a checks gate.
   template('no-gate', 'ready', [{ id: 'ready', kind: 'script', writeAccess: 'read-only', script: 'ready-check', transitions: { ok: 'done', rejected: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')]);
   const bare = loose('checks');
   const other = readJournal(loose('no-gate').runId).events.find((e) => e.event === 'run.started') as { planHash: string };
-  appendEvent(bare.runId, { event: 'run.escalated', fromRisk: 'routine', toRisk: 'routine', reason: 'x', template: 'no-gate', planHash: other.planHash });
+  appendEvent(bare.runId, { event: 'run.escalated', fromRisk: 'medium', toRisk: 'medium', reason: 'x', template: 'no-gate', planHash: other.planHash });
   assert.match((await bare.advance()).reason!, /^gate checks: worker w ran without a sandbox, and only the run journal/);
 });
 
@@ -1851,8 +1875,8 @@ test('flow runner owner gate behind a worker: without a sandbox the run does not
   assert.throws(() => startFlowRun(start('build-owner')), /owner gate approve, which no run passes here/);
   // Nor does one whose class, still to come from its triage, may ask for the spec gate.
   template('triage-spec', 'triage', [{ id: 'triage', kind: 'script', writeAccess: 'read-only', script: 'triage', when: { labels: { lacks: ['@risk'] } }, transitions: { ok: 'agreed', fail: 'failed' } }, gateStep('agreed', 'spec', 'build'), skillStep('build', 'read-only', 'checks'), gateStep('checks', 'checks', 'done'), end('done', 'done'), end('failed', 'failed')]);
-  assert.throws(() => startFlowRun(start('triage-spec', { risk: 'elevated' })), /spec gate agreed, which no run passes here/);
-  drop(startFlowRun(start('triage-spec', { labels: ['cl:risk:routine'] })));
+  assert.throws(() => startFlowRun(start('triage-spec', { risk: 'high' })), /spec gate agreed, which no run passes here/);
+  drop(startFlowRun(start('triage-spec', { labels: ['cl:risk:medium'] })));
   assert.equal(openFlowRuns().length, before);
   drop(startFlowRun(start('build-owner', { sandbox: 'srt', clone: https() })));
 });
@@ -1912,15 +1936,15 @@ test('flow runner class without a sandbox: a class the journal gives a run that 
     const run = loose('classed');
     run.forge({ issue: { labels: labels.map((name) => ({ name })) } });
     for (const event of ['step.started', 'step.ended'] as const) appendEvent(run.runId, event === 'step.started' ? { event, step: 'triage', kind: 'script' } : { event, step: 'triage', outcome: 'ok', transition: 'ok' });
-    appendEvent(run.runId, { event: 'run.classified', risk: 'routine' });
+    appendEvent(run.runId, { event: 'run.classified', risk: 'medium' });
     appendEvent(run.runId, { event: 'step.started', step: 'look', kind: 'skill' });
     const { risk } = await run.advance();
     drop(run.runId);
     return risk;
   };
   assert.equal(await classed([]), 'critical');
-  assert.equal(await classed(['cl:risk:elevated']), 'elevated');
-  assert.equal(await classed(['cl:risk:routine']), 'routine');
+  assert.equal(await classed(['cl:risk:high']), 'high');
+  assert.equal(await classed(['cl:risk:medium']), 'medium');
 });
 
 test('flow runner judged head: the poll may merge a run\'s pull request once the run waits at its merged gate, not while a gate before it is open', async () => {
@@ -1937,13 +1961,13 @@ test('flow runner judged head: the poll may merge a run\'s pull request once the
 test('flow runner unreadable journal: the run still counts for its pull request, as critical work of no known flow', () => {
   const run = loose('checks', { branch: 'cedarloom/1-lost' });
   const pr = { number: 71, headRefName: 'cedarloom/1-lost' }, found = () => { const runs = flowRunsOf({} as Poll, 'o/r', pr); return [runs.critical, runs.map((r) => [r.runId, r.risk, r.template])]; };
-  assert.deepEqual(found(), [false, [[run.runId, 'routine', 'checks']]]);
+  assert.deepEqual(found(), [false, [[run.runId, 'medium', 'checks']]]);
   appendFileSync(journalPath(run.runId), 'x\n');
   assert.deepEqual(found(), [true, [[run.runId, 'critical', null]]]);
   rmSync(journalPath(run.runId));
 });
 
-test('flow runner end without a sandbox: a good end fires its trigger once the forge passes the gates before it, never where the journal alone gives it, and holds back no other end', async () => {
+test('flow runner end without a sandbox: a good end fires its trigger once the forge passes the gates before it, any other once the watcher ended the run, never where the journal alone gives it, and it holds back no other end', async () => {
   const base = configWith(), cfg = { ...base, flow: { ...base.flow, triggers: { next: { enabled: true, trigger: 'run.ended', flow: 'skill-look' } } } } as unknown as Config;
   const p = { ...pollOf(cfg), jobs: [{ job: 'loose', repo: 'o/r', sandbox: 'none', handled: true, started: new Date(0).toISOString() } as Job] }, after: (string | undefined)[] = [];
   let refused = '';
@@ -1953,12 +1977,13 @@ test('flow runner end without a sandbox: a good end fires its trigger once the f
     return [...after];
   };
   fired();
-  const [run, forged, failed] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
+  const [run, forged, failed, forgedFail] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
   run.forge({ checks: [GREEN] });
   assert.equal((await run.advance()).outcome, 'done');
   forge(forged.runId, 'checks');
   appendEvent(forged.runId, { event: 'run.ended', outcome: 'done' });
-  appendEvent(failed.runId, { event: 'run.ended', outcome: 'failed' });
+  appendEvent(forgedFail.runId, { event: 'run.ended', outcome: 'failed' });
+  endFlowRun(failed.runId, 'failed', 'a step failed', {});
   run.forge({ checks: [RED] });
   assert.deepEqual(fired(), [failed.runId]);
   assert.deepEqual(fired(), []);
@@ -1970,7 +1995,7 @@ test('flow runner end without a sandbox: a good end fires its trigger once the f
   const [first, second] = [loose('checks', { issue: null, taskKeys: [] }), loose('checks', { issue: null, taskKeys: [] })];
   first.forge({ checks: [GREEN] });
   assert.equal((await first.advance()).outcome, 'done');
-  appendEvent(second.runId, { event: 'run.ended', outcome: 'failed' });
+  endFlowRun(second.runId, 'failed', 'a step failed', {});
   first.forge({ checks: [RED] });
   refused = second.runId;
   assert.deepEqual(fired(), []);

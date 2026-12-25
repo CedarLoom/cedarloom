@@ -12,6 +12,7 @@ import { agent } from '@cedarloom/hosts/agent/contract';
 import { git, workerEnv } from '@cedarloom/providers/session/worker';
 import { escaped } from '@cedarloom/shared/child';
 import { resolveConfig } from '@cedarloom/config/config';
+import { withLock } from '@cedarloom/shared/lock';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
 import { type Configuration, type Defect, isObject, labelOf, modelLabel, type Reviewer, type Run, type Scorer, SCORERS, SEVERITIES, text } from '@cedarloom/watcher/bench-lines';
@@ -334,11 +335,11 @@ export function clean(env: Env, now = new Date()): number {
 }
 
 // Grades the retained trials of suite again, with no worker run, by the scorers: the checks with the retained diff applied at the task's
-// start, and the review and, where it is solved, the judge's score of that diff. A trial is graded by a scorer when its line has no key of it (missing, or from before), or, unless
+// start, and the review and, where it is solved, the judge's score of that diff; started: only the bench run that started then. A trial is graded by a scorer when its line has no key of it (missing, or from before), or, unless
 // missing, when the key differs from now (a changed check, reference file, review or judge). So a second call with nothing changed grades
 // nothing and leaves bench.jsonl as it is. A trial whose files are gone, its task not in the suite or that did not end cleanly is
 // skipped. SIGINT or SIGTERM stops the running check and keeps the lines graded so far. Returns the lines changed.
-export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORERS], log = console.error }: { repo: string; missing: boolean; scorers?: Scorer[]; log?: (line: string) => void }): Promise<number> {
+export async function rescore(suite: Suite, { repo, missing, started, scorers = [...SCORERS], log = console.error }: { repo: string; missing: boolean; started?: string; scorers?: Scorer[]; log?: (line: string) => void }): Promise<number> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const file = join(stateFolder(env), 'bench.jsonl');
@@ -363,7 +364,7 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
     try { r = JSON.parse(line) as Run; } catch { lines.push(line); continue; }
     if (!isObject(r)) { lines.push(line); continue; }
     const task = suite.tasks.find((t) => t.title === r.task);
-    const folder = r.trial === undefined || r.suite !== suite.name ? undefined : join(trialsOf(env, suite.name), r.trial);
+    const folder = r.trial === undefined || r.suite !== suite.name || (started !== undefined && r.started !== started) ? undefined : join(trialsOf(env, suite.name), r.trial);
     if (task === undefined || folder === undefined || r.error !== null || !existsSync(join(folder, 'diff.patch'))) { lines.push(line); continue; }
     const { reviewer, judge } = diffReviewers(config.models, r.configuration.agent);
     const stale = (sc: Scorer) => scorers.includes(sc) && (r.scored?.[sc] === undefined || (!missing && r.scored[sc] !== scoreKey(sc, task, reviewer, judge)));
@@ -419,9 +420,11 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
   process.off('SIGINT', signal);
   process.off('SIGTERM', signal);
   if (changed) {
-    // The lines a bench run appended meanwhile stay; the file is replaced whole, so a crash leaves the old one.
-    const now = readFileSync(file, 'utf8');
-    writeFileAtomic(file, lines.join('\n') + (now.startsWith(text) ? now.slice(text.length) : ''));
+    // The lines a bench run appended meanwhile stay, which appends under the same lock; the file is replaced whole, so a crash leaves the old one.
+    withLock(`${file}.lock`, () => {
+      const now = readFileSync(file, 'utf8');
+      writeFileAtomic(file, lines.join('\n') + (now.startsWith(text) ? now.slice(text.length) : ''));
+    }, 10_000);
   }
   return changed;
 }

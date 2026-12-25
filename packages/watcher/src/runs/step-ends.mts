@@ -14,7 +14,7 @@ import { appendEvent, atPlace, MAX_SUMMARY, readArtifact, readJournal, recordArt
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
-import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { belowHigh, type Risk } from '@cedarloom/shared/ranks';
 import { checkFiled } from '@cedarloom/shared/run-files';
 import { type Job, log, message } from '../common.mts';
 import type { Finding } from '../review-record.mts';
@@ -55,11 +55,11 @@ function escalate(runId: string): string | null {
   const { files, links } = changesOf(tree, state, head);
   const resolved = resolveConfig({ project: tree, repo });
   const sensitive = sensitiveFiles(files, [...resolved.sensitivePaths, ...blockedPaths(resolved.ownerPaths)], links);
-  // A diff over the footprint threshold raises the class one step, once per run: its reason starts as FOOTPRINT_REASON.
+  // A diff over the footprint threshold raises the class below high to high and high to critical, once per run: its reason starts as FOOTPRINT_REASON.
   const lines = sensitive.length || risk === 'critical' || state.escalations.some((e) => e.reason.startsWith(FOOTPRINT_REASON)) ? 0 : footprintBetween(tree, runStart(state).base!, head);
   const threshold = lines ? cachedThreshold() : null;
   const over = threshold !== null && lines > threshold;
-  const toRisk: Risk = sensitive.length ? 'critical' : over ? RISKS[rankOf(risk, RISKS) + 1]! : risk;
+  const toRisk: Risk = sensitive.length ? 'critical' : over ? belowHigh(risk) ? 'high' : 'critical' : risk;
   const { flow, models } = resolveConfig({ project: tree, repo, skipProject: true });
   // A pick of no rule, flow.default, leaves the run's own: the run started on its first pick.
   const at = { git: hookFreeGit(tree), ref: `refs/remotes/origin/${runStart(state).baseBranch ?? ''}`, modelFloor: modelFloors(models) };

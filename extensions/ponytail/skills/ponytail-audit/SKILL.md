@@ -21,7 +21,7 @@ One entry each:
 - `title`: the issue's title, at most 200 characters.
 - `why`, `impact`, `evidence`: one line of at most 500 characters each: the problem with its case, what happens if it stays, and a file and line or a command with its output.
 - `removal`: true when the fix deletes a feature, something a person or a program can use today, else false. Dead code that nothing reaches is no feature. The body of a removal says what its users lose.
-- `risk`: the risk class of the fix. `critical` where it touches sign-in, permissions, money, stored data or what ships and deploys; `routine` for docs, tests and dead code; else `elevated`.
+- `risk`: the risk class of the fix, by the worst outcome if it is wrong. `low`: nothing runs differently, as in docs, comments, tests and dead code. `medium`: behavior of one part changes, easy to undo. `high`: it can break the build, the release or another part, or changes shared behavior or a dependency. `critical`: it can harm people, security, data or money, or cannot be undone. In doubt the higher one.
 - `body`: the issue as a worker builds it without a question, at most 150 words: a line `**Goal:** <the result>`, then `**Done when:**` with 1 to 6 list items that each end in ``Check: `<a command that proves it>` ``, then a line `**Size:** S`, `M` or `L`. No line ends in a question mark.
 
 The entries are as public as the repository: no path of this machine, and each login in backticks.

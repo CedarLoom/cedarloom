@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
@@ -817,6 +817,22 @@ test('approvedAgentPlugins enforces approval, git integrity and symlink boundari
   assert.throws(() => approvedAgentPlugins(env), /git directory or worktree does not match/);
   git(extDir, 'config', '--unset', 'core.worktree');
   writeFileSync(pluginFile, origPlugin);
+
+  // A change that keeps a file's size and time is read too, where the store's own git config compares those two alone.
+  git(extDir, 'config', 'core.checkStat', 'minimal');
+  git(extDir, 'config', 'core.trustctime', 'false');
+  const past = new Date('2020-01-01T00:00:00Z');
+  utimesSync(pluginFile, past, past);
+  git(extDir, 'update-index', '--refresh');
+  assert.deepEqual(approvedAgentPlugins(env), [expectedDir]);
+  const other = join(root, 'other.json');
+  writeFileSync(other, origPlugin.replace('helper', 'HELPER'));
+  utimesSync(other, past, past);
+  renameSync(other, pluginFile);
+  assert.throws(() => approvedAgentPlugins(env), /differs from approved commit/);
+  writeFileSync(pluginFile, origPlugin);
+  git(extDir, 'config', '--unset', 'core.checkStat');
+  git(extDir, 'config', '--unset', 'core.trustctime');
 
   const alternates = join(extDir, '.git', 'objects', 'info', 'alternates');
   mkdirSync(join(extDir, '.git', 'objects', 'info'), { recursive: true });
@@ -1943,7 +1959,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
       { name: 'use', description: 'Make account active.', slot: 'accounts.row', row: 'id', role: 'use', when: { '//': 'comment stripped', provider: 'cswap', vendor: 'claude' }, argv: ['bin/run.mjs', 'use'], output: { type: 'object' } },
       { name: 'set-limit', description: 'Set 5h limit.', slot: 'accounts.row', row: 'id', when: { provider: 'cswap', agent: ['claude', 'codex'] }, input: percent, argv: ['bin/run.mjs', 'set-limit'], output: { type: 'object' } },
       { name: 'apply-limits', description: 'Apply global limits.', slot: 'accounts.header', when: { provider: 'cswap-slot/accounts' }, argv: ['bin/run.mjs', 'apply-limits'], output: { type: 'object' } },
-      { name: 'check-task', description: 'Run follow-up action.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'elevated', status: 'running' }, argv: ['bin/run.mjs', 'check-task'], output: { type: 'object' } },
+      { name: 'check-task', description: 'Run follow-up action.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'high', status: 'running' }, argv: ['bin/run.mjs', 'check-task'], output: { type: 'object' } },
     ],
     settings: [
       { name: 'five-hour-limit', description: 'Global 5-hour limit.', slot: 'accounts.header', schema: percent },
@@ -1974,7 +1990,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
     { name: 'use', description: 'Make account active.', slot: 'accounts.row', when: { provider: 'cswap', vendor: 'claude' }, row: 'id', role: 'use', granted: false },
     { name: 'set-limit', description: 'Set 5h limit.', slot: 'accounts.row', when: { provider: 'cswap', agent: ['claude', 'codex'] }, row: 'id', input: percent, granted: false },
     { name: 'apply-limits', description: 'Apply global limits.', slot: 'accounts.header', when: { provider: 'cswap-slot/accounts' }, granted: false },
-    { name: 'check-task', description: 'Run follow-up action.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'elevated', status: 'running' }, granted: false },
+    { name: 'check-task', description: 'Run follow-up action.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'high', status: 'running' }, granted: false },
   ]);
   assert.equal(Object.hasOwn(entry.actions[0], 'view'), false);
   assert.deepEqual(entry.settings, [
@@ -2049,7 +2065,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
     ['when invalid provider value', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { provider: 'BAD/../../x' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.provider: must be a provider name/],
     ['when duplicate values', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { vendor: ['claude', 'claude'] }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.vendor: duplicate values are not allowed/],
     ['when empty array', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { vendor: [] }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.vendor: must be a string or list/],
-    ['when invalid risk', base({ actions: [{ name: 'a', description: 'A.', slot: 'task.detail', when: { risk: 'extreme' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.risk: must be one of routine, elevated, critical/],
+    ['when invalid risk', base({ actions: [{ name: 'a', description: 'A.', slot: 'task.detail', when: { risk: 'extreme' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.risk: must be one of low, medium, high, critical/],
     ['when invalid repo traversal', base({ actions: [{ name: 'a', description: 'A.', slot: 'board.toolbar', when: { repo: 'owner/..repo' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.repo: must be an owner\/repo slug/],
   ];
   for (const [label, manifest, expectErr] of badCases) {

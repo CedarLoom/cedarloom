@@ -97,7 +97,7 @@ const Row = ({ row, of: { attention, picked, client } }: { row: InboxRow; of: Ro
     <Table.Td>
       <div className="inbox-actions">
         <RowAction client={client} fix={attentionFix(row.item, attention.reads)} />
-        <MarkButtons marks={attention} item={row.item} lists />
+        <MarkButtons marks={attention} item={row.item} />
       </div>
     </Table.Td>
   </Table.Tr>
@@ -335,10 +335,10 @@ const Groups = ({ attention, layout, rows, picked, client, journal, keep }: Grou
           resolved={picked === 'dismissed'}
         />
       )}
-      <Waiting loading={attention.verdict === null || journal.held} shown={shown} picked={picked} />
+      <Waiting loading={attention.loading || journal.held} shown={shown} picked={picked} />
       {problems.length > 0 && (
         <Section title={groupText('problems')}>
-          <Problems items={problems} attention={attention} client={client} lists picked={pick} />
+          <Problems items={problems} attention={attention} client={client} picked={pick} />
         </Section>
       )}
       {groups.length > 0 && (
@@ -358,7 +358,7 @@ const Groups = ({ attention, layout, rows, picked, client, journal, keep }: Grou
         </section>
       ))}
       {(picked === undefined || picked === 'logs') && <LatestLogLines client={client} />}
-      <AttentionFailures answers={attention.answers} />
+      <AttentionFailures asked={Object.values(attention.answers)} />
     </div>
   );
 };

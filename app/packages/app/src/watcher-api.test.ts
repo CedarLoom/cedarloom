@@ -9,16 +9,11 @@ import { Session } from './session.ts';
 import type { Machine } from './route-context.ts';
 
 const HOST = '127.0.0.1:0';
-const BENCH = '/state/cedarloom/bench.jsonl';
-const BENCH_STATE = '/state/cedarloom/bench-run.json';
-// The machine's files, no long-running extension action to start, and a process 42 that runs.
+// The machine's files, and no long-running extension action to start.
 const FIXED = {
-  bench: BENCH,
-  benchState: BENCH_STATE,
   answered: idleMachine.answered,
   watcher: '/state/cedarloom/watcher',
   spawn: () => null,
-  alive: async (pid: number) => pid === 42,
   stored: idleMachine.stored,
 };
 
@@ -54,13 +49,8 @@ const recorder = () => {
   return { ran, stdin, note };
 };
 
-// The reads of `files`: one as text, and a config file as its JSON, null where there is none.
-const readsIn = (files: Record<string, string>): Pick<Machine, 'read' | 'config'> => ({
-  read: async (path) => {
-    const text = files[path];
-    if (text === undefined) throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
-    return text;
-  },
+// The config files of `files` as their JSON, null where there is none.
+const readsIn = (files: Record<string, string>): Pick<Machine, 'config'> => ({
   config: async (path) => ({ ok: true, value: path in files ? JSON.parse(files[path] ?? '') : null }),
 });
 
@@ -765,7 +755,7 @@ const runOf = (runId: string, pr: number) => ({
   tracker: null,
   issue: null,
   pr,
-  risk: 'elevated',
+  risk: 'high',
   step: null,
   gates: {},
 });
@@ -1586,36 +1576,69 @@ describe('the usage report', () => {
 // The answer to a request whose `field` the route's schema refuses.
 const refused = (field: string) => [400, { code: 'api.bad-fields', params: { issues: [field] } }];
 
-describe('the bench routes', () => {
-  it('reads the runs of bench.jsonl in the state folder', async () => {
-    const tokens = { input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3, cache_read_input_tokens: 4 };
-    const configuration = { agent: 'claude', model: 'opus', variant: 'full' };
-    const run = {
-      at: '2026-12-12T10:00:00.000Z',
-      repo: null,
-      suite: 'default',
+// What bench runs --json prints of a run of acme/app that runs, or that ended.
+const BENCH_RUN = '20261212090000000';
+const BENCH_LIST = 'cedarloom bench runs --json';
+const benchRunsOf = (state: 'running' | 'done') => ({
+  runs: [
+    {
+      run: BENCH_RUN,
+      suite: 'nightly',
+      repo: 'acme/app',
       started: '2026-12-12T09:00:00.000Z',
+      ended: state === 'running' ? null : '2026-12-12T10:00:00.000Z',
+      state,
+      stopped: null,
+      setups: [{ setup: 'claude/opus/full', configuration: { agent: 'claude', model: 'opus', variant: 'full' } }],
+      tasks: 1,
       planned: 2,
-      task: 'acme/site#7',
-      configuration,
-      run: 1,
-      solved: true,
-      capped: false,
-      timedOut: false,
-      error: null,
-      checks: [0, null],
-      tokens,
-      wallMs: 60_000,
-    };
-    const { send } = await served({}, { [BENCH]: `\n${JSON.stringify(run)}` });
-    expect(await send('GET', '/api/bench')).toEqual([
-      200,
-      { runs: [{ ...run, repo: 'acme/site' }], state: null, findings: [] },
-    ]);
-  });
+      tries: 1,
+      solved: 1,
+      ms: 60_000,
+      tokens: 1200,
+      usd: null,
+    },
+  ],
 });
 
 describe('the bench run routes', () => {
+  it('stops a run only while it runs, and starts none again meanwhile', async () => {
+    const at = `/api/bench/runs/${BENCH_RUN}`;
+    const running = await served({
+      [BENCH_LIST]: JSON.stringify(benchRunsOf('running')),
+      [`cedarloom bench stop ${BENCH_RUN}`]: 'stops\n',
+      ...IN_APP,
+    });
+    expect(await running.send('GET', '/api/bench/runs')).toEqual([200, benchRunsOf('running')]);
+    expect(await running.send('POST', `${at}/stop`)).toEqual([200, { output: 'stops\n' }]);
+    expect(await running.send('POST', '/api/bench/runs/20261211090000000/stop')).toEqual([
+      409,
+      { code: 'bench.not-running', params: {} },
+    ]);
+    expect(await running.send('POST', `${at}/again`, { repo: 'acme/app' })).toEqual([
+      409,
+      { code: 'bench.running', params: { suite: 'nightly', started: '2026-12-12T09:00:00.000Z' } },
+    ]);
+    expect(running.ran.filter((line) => line.startsWith('cedarloom bench stop') || line.endsWith('&'))).toEqual([
+      `cedarloom bench stop ${BENCH_RUN}`,
+    ]);
+  });
+
+  it('runs an ended run again or scores it again on its own in the clone of its repository', async () => {
+    const at = `/api/bench/runs/${BENCH_RUN}`;
+    const done = await served({ [BENCH_LIST]: JSON.stringify(benchRunsOf('done')), ...IN_APP });
+    expect(await done.send('POST', `${at}/again`, { repo: 'acme/app' })).toEqual([200, { started: true }]);
+    expect(await done.send('POST', `${at}/rescore`, { repo: 'acme/app' })).toEqual([200, { started: true }]);
+    expect(await done.send('POST', '/api/bench/runs/--help/again', { repo: 'acme/app' })).toEqual(refused('run'));
+    expect(done.ran.filter((line) => line.endsWith('&'))).toEqual([
+      `cedarloom bench run --again ${BENCH_RUN} &`,
+      `cedarloom bench rescore --run ${BENCH_RUN} &`,
+    ]);
+    expect(done.folders).toEqual([APP_CLONE, APP_CLONE]);
+  });
+});
+
+describe('the bench run panel', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
     const args =
       'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/implement-review --review codex:gpt-5.6:high';
@@ -1629,6 +1652,7 @@ describe('the bench run routes', () => {
     };
     const { send, ran, folders } = await served({
       [`cedarloom ${args} --dry-run --json`]: JSON.stringify(plan),
+      [BENCH_LIST]: JSON.stringify(benchRunsOf('done')),
       ...IN_APP,
     });
     const picks = {
@@ -1650,21 +1674,21 @@ describe('the bench run routes', () => {
     expect(await send('POST', '/api/bench/run', { ...picks, configs: ['claude:op\u0000us'] })).toEqual(
       refused('configs.0'),
     );
-    expect(commands(ran)).toEqual(['watch list', 'bench run', 'watch list', 'bench run &']);
+    expect(commands(ran)).toEqual(['watch list', 'bench run', 'watch list', 'bench runs', 'bench run &']);
     // What starts is what was planned.
-    expect(ran[3]).toBe(`${ran[1]?.replace(' --dry-run --json', '')} &`);
+    expect(ran[4]).toBe(`${ran[1]?.replace(' --dry-run --json', '')} &`);
     expect(folders).toEqual([APP_CLONE, APP_CLONE]);
     const started = '2026-12-12T09:00:00.000Z';
-    const running = await served(IN_APP, { [BENCH_STATE]: JSON.stringify({ suite: 'nightly', started, pid: 42 }) });
+    const running = await served({ [BENCH_LIST]: JSON.stringify(benchRunsOf('running')), ...IN_APP });
     expect(await running.send('POST', '/api/bench/run', picks)).toEqual([
       409,
       { code: 'bench.running', params: { suite: 'nightly', started } },
     ]);
-    expect(commands(running.ran)).toEqual(['watch list']);
+    expect(commands(running.ran)).toEqual(['watch list', 'bench runs']);
   });
 });
 
-// bench promote's comparison of the suite nightly: a routine pick with a build and a review change, an elevated class with none.
+// bench promote's comparison of the suite nightly: a medium pick with a build and a review change, a high class with none.
 const opus = { agent: 'claude', model: 'opus', effort: 'high' };
 const sonnet = { agent: 'claude', model: 'sonnet' };
 const row = {
@@ -1683,7 +1707,7 @@ const compared = {
   margin: 0.05,
   classes: [
     {
-      risk: 'routine',
+      risk: 'medium',
       configurations: [{ ...row, configuration: 'claude/sonnet/full', verdict: 'as good', k: null }],
       pick: 'claude/sonnet/full',
       decided: true,
@@ -1691,12 +1715,12 @@ const compared = {
       k: null,
       held: [],
       changes: [
-        { scope: 'user', key: 'models.build.routine', current: [opus], value: [sonnet] },
-        { scope: 'user', key: 'models.review.routine', current: [opus], value: [[sonnet]] },
+        { scope: 'user', key: 'models.build.medium', current: [opus], value: [sonnet] },
+        { scope: 'user', key: 'models.review.medium', current: [opus], value: [[sonnet]] },
       ],
     },
     {
-      risk: 'elevated',
+      risk: 'high',
       configurations: [],
       pick: null,
       decided: false,
@@ -1711,8 +1735,8 @@ const compared = {
 describe('the bench promote routes', () => {
   it('sets the models changes bench promote suggests now where they are the confirmed ones, and refuses other changes', async () => {
     const promote = 'cedarloom bench promote nightly --json';
-    const build = `cedarloom config set --scope user models.build.routine ${JSON.stringify([sonnet])}`;
-    const review = `cedarloom config set --scope user models.review.routine ${JSON.stringify([[sonnet]])}`;
+    const build = `cedarloom config set --scope user models.build.medium ${JSON.stringify([sonnet])}`;
+    const review = `cedarloom config set --scope user models.review.medium ${JSON.stringify([[sonnet]])}`;
     const { send, ran } = await served({
       [promote]: JSON.stringify(compared),
       [build]: 'set\n',
@@ -1720,17 +1744,17 @@ describe('the bench promote routes', () => {
       ...IN_APP,
     });
     const confirmed = [
-      { key: 'models.build.routine', value: [sonnet] },
-      { key: 'models.review.routine', value: [[sonnet]] },
+      { key: 'models.build.medium', value: [sonnet] },
+      { key: 'models.review.medium', value: [[sonnet]] },
     ];
-    const body = { repo: 'acme/app', suite: 'nightly', risk: 'routine', changes: confirmed };
+    const body = { repo: 'acme/app', suite: 'nightly', risk: 'medium', changes: confirmed };
     expect(await send('POST', '/api/bench/promote', body)).toEqual([200, compared]);
-    const changed = [409, { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'routine' } }];
+    const changed = [409, { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'medium' } }];
     // A change the comparison no longer suggests, and a class it suggests none for, set nothing.
     expect(await send('POST', '/api/bench/promote', { ...body, changes: confirmed.slice(0, 1) })).toEqual(changed);
-    expect(await send('POST', '/api/bench/promote', { ...body, risk: 'elevated' })).toEqual([
+    expect(await send('POST', '/api/bench/promote', { ...body, risk: 'high' })).toEqual([
       409,
-      { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'elevated' } },
+      { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'high' } },
     ]);
     expect(commands(ran)).toEqual([
       'watch list',
@@ -2209,7 +2233,7 @@ const shownFiles = (files: object) =>
     files,
     repo: 'acme/app',
     sources: { merge: 'user', workers: 'user' },
-    answers: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } },
+    answers: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } },
     merge: false,
     workers: { githubToken: { file: '/home/sam/token' } },
   });
@@ -2266,7 +2290,7 @@ describe('settings apply', () => {
       },
       hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
       sources: { merge: 'user' },
-      resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
+      resolved: { actions: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
       repo: 'acme/app',
     });
     // The value in effect of each key a repository's config may set, so none of workers.
@@ -2292,17 +2316,13 @@ describe('settings apply', () => {
     ],
   ])('sets %j with config set and its value as JSON, then answers the settings read again', async (payload, line) => {
     const { send, ran } = await served({ ...settingsAnswers(), ...IN_APP, [line]: 'written\n' }, configs);
+    // The page read the settings before, so the write uses the schema of that read.
+    await send('GET', '/api/settings?clone=acme/app');
+    ran.length = 0;
     const [status, body] = await send('POST', '/api/settings?clone=acme/app', payload);
     expect([status, body.hidden.user]).toEqual([200, ['notify.ntfy']]);
     expect(JSON.stringify(body)).not.toContain(NTFY);
-    expect(commands(ran)).toEqual([
-      'watch list',
-      'config schema',
-      'config show',
-      'config set',
-      'config schema',
-      'config show',
-    ]);
+    expect(commands(ran)).toEqual(['watch list', 'config show', 'config set', 'config show']);
   });
 });
 
@@ -2349,14 +2369,7 @@ describe('config set null and scope', () => {
     const { send, ran } = await served({ ...settingsAnswers(), ...IN_APP, [line]: 'written\n' }, configs);
     const [status] = await send('POST', '/api/settings?clone=acme/app', payload);
     expect(status).toBe(200);
-    expect(commands(ran)).toEqual([
-      'watch list',
-      'config schema',
-      'config show',
-      'config set',
-      'config schema',
-      'config show',
-    ]);
+    expect(commands(ran)).toEqual(['watch list', 'config schema', 'config show', 'config set', 'config show']);
   });
 });
 

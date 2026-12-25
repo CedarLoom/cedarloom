@@ -337,7 +337,7 @@ const overrideGrades = {
 };
 
 const overrideChoicesDoc = {
-  risk: 'elevated',
+  risk: 'high',
   steps: OVERRIDE_STEPS,
   grades: overrideGrades,
   choices: overrideChoices,
@@ -486,7 +486,7 @@ test('each of Queue and Bench explains an empty view and what fills it', async (
   await viewWith(page, {
     ...dashboards,
     'GET /api/queue': () => [200, { ...queue, starts: [] }],
-    'GET /api/bench': () => [200, { runs: [], state: null, findings: [] }],
+    'GET /api/bench/runs': () => [200, { runs: [] }],
   });
   const panel = page.getByRole('main');
   await page.goto(new URL('/board?tab=queue', target.url).href);

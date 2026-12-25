@@ -22,13 +22,12 @@
         "count",
         "plural",
         {
-          "one": ["#", " routinemäßige oder erhöhte Entscheidung wurde"],
-          "other": ["#", " routinemäßige oder erhöhte Entscheidungen wurden"]
+          "one": ["#", " Entscheidung mit niedrigem, mittlerem oder hohem Risiko wurde"],
+          "other": ["#", " Entscheidungen mit niedrigem, mittlerem oder hohem Risiko wurden"]
         }
       ],
       " am letzten Tag für Sie getroffen."
     ],
-    "attention.clear": ["Alles in Ordnung"],
     "attention.health": ["Die Gesundheitsprüfung ", ["check"], " zeigt ", ["value"], ", gegen ", ["threshold"], "."],
     "attention.job-capped": ["Der Job ", ["job"], " für ", ["at"], " wurde an seiner Nutzungsgrenze gestoppt."],
     "attention.job-set-aside": [
@@ -77,25 +76,6 @@
       ["shows", "select", { "left": ["frei"], "other": ["belegt"] }],
       "."
     ],
-    "attention.verdict": [
-      ["problems", "plural", { "0": ["Keine Probleme"], "one": ["#", " Problem"], "other": ["#", " Probleme"] }],
-      ", ",
-      [
-        "waiting",
-        "plural",
-        {
-          "0": ["nichts wartet auf Sie"],
-          "one": ["#", " Eintrag wartet auf Sie"],
-          "other": ["#", " Einträge warten auf Sie"]
-        }
-      ],
-      [
-        "complete",
-        "select",
-        { "true": [], "other": [" in den Abfragen, die geantwortet haben; die anderen haben nicht geantwortet"] }
-      ],
-      "."
-    ],
     "attention.watcher-restarted": [
       "Der Watcher wurde in den letzten 24 Stunden ",
       ["count", "plural", { "one": ["einmal"], "other": ["#", " Mal"] }],
@@ -111,30 +91,13 @@
       ["suite"],
       " nicht mehr vor. Prüfen Sie seinen Vergleich erneut."
     ],
+    "bench.not-running": ["Dieser Bench-Lauf läuft nicht mehr."],
     "bench.running": [
       "Die Suite ",
       ["suite"],
       " läuft seit ",
       ["started"],
       ". Starten Sie einen weiteren Bench-Lauf, wenn sie endet."
-    ],
-    "bench.state-unreadable": [
-      ["path"],
-      " enthält keinen Bench-Laufzustand, den diese App lesen kann, daher fehlt der Fortschritt des letzten Suite-Laufs."
-    ],
-    "bench.truncated": [
-      "Zeile ",
-      ["line"],
-      " von ",
-      ["path"],
-      " enthält einen abgeschnittenen Bench-Lauf, der übersprungen wurde."
-    ],
-    "bench.unreadable": [
-      "Zeile ",
-      ["line"],
-      " von ",
-      ["path"],
-      " ist kein Bench-Lauf, den diese App lesen kann. Aktualisieren Sie cedarloom-app und laden Sie diese Seite dann neu."
     ],
     "cli.bad-value": [["value"], " ist kein gültiger Wert für ", ["flag"], "."],
     "cli.flag-conflict": ["Diese Optionen können nicht zusammen verwendet werden: ", ["flags"], "."],

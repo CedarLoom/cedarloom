@@ -289,7 +289,7 @@ test('plan poll: the owner\'s accepted plans run first, then the plans of the ki
 
 test('plan poll: the accepted items with a risk class are labelled with it, and the ready ones build as one batch', () => {
   const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
-  const body = planBody([stored(1, undefined, { body: spec, risk: 'routine' }), stored(2, undefined, { body: spec, risk: 'elevated' }), stored(3, undefined, { body: spec, risk: 'elevated' }), stored(4, undefined, { risk: 'routine' })], LABELS);
+  const body = planBody([stored(1, undefined, { body: spec, risk: 'low' }), stored(2, undefined, { body: spec, risk: 'high' }), stored(3, undefined, { body: spec, risk: 'high' }), stored(4, undefined, { risk: 'low' })], LABELS);
   const poll = (group: (issues: number[]) => void) => {
     const { gh, issues } = github({ 20: { state: 'OPEN', title: 'Plan: acme/audit 2026-12-14', body: body.replace('- [ ] 1.', '- [x] 1.').replace('- [ ] 3.', '- [x] 3.').replace('- [ ] 4.', '- [x] 4.'), labels: ['cl:from-maintain', 'cl:plan-accepted'], comments: [], events: [['owner']] } });
     const logs: string[] = [];
@@ -299,7 +299,7 @@ test('plan poll: the accepted items with a risk class are labelled with it, and 
   const grouped: number[][] = [];
   const { issues } = poll((list) => grouped.push(list));
   assert.deepEqual(grouped, [[101, 102]]);
-  assert.deepEqual([101, 102, 103].map((n) => issues[n]!.labels), [['cl:ready-for-agent', 'cl:risk:routine'], ['cl:ready-for-agent', 'cl:risk:elevated'], ['cl:plan', 'cl:risk:routine']]);
+  assert.deepEqual([101, 102, 103].map((n) => issues[n]!.labels), [['cl:ready-for-agent', 'cl:risk:low'], ['cl:ready-for-agent', 'cl:risk:high'], ['cl:plan', 'cl:risk:low']]);
   // Where batches are off the issues are filed all the same.
   const off = poll(() => { throw new Error('flow.batch.enabled is off'); });
   assert.equal(off.issues[20]!.state, 'CLOSED');

@@ -14,7 +14,7 @@ import { byAgent } from '@cedarloom/shared/thread';
 import type { Violation } from './branch-check.mts';
 import type { Kind } from './choices.mts';
 import type { Lost } from './starts/lost-runner.mts';
-import { CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, fenced, FINDINGS, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, RULES_BROKEN, RULES_LEFT, STARTED, stop, stopComment, THREADS_LEFT, UNLISTED, UNSIGNED, WORKER } from './merge/comments.mts';
+import { CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, fenced, FINDINGS, gaveUpTo, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, RULES_BROKEN, RULES_LEFT, STARTED, stop, stopComment, THREADS_LEFT, UNLISTED, UNSIGNED, WORKER } from './merge/comments.mts';
 import { type Release, releaseOf } from './merge/release.mts';
 import type { RuleCheck, RulePart } from './merge/rule-check.mts';
 import { authorOf, type Decision, hasLabel, isOwnAuthor, type NeedsOwner, type Pr, type Text, type Trust } from './records/pull-request.mts';
@@ -300,14 +300,15 @@ export function redTask({ repo, base, oid, checks }: { repo: string; base: strin
   ].join('\n');
 }
 
-// What to do with pr. headDate: the head commit's committer date; sessionEnd: when cl:session was last removed, or null; taken: the
+// What to do with pr. headDate: the head commit's committer date, which answers a review bot's text before it; unpushed: the newest
+// follow-up that got trusted text left the pull request without a push of its own, done where it ended by itself, else cut; sessionEnd: when cl:session was last removed, or null; taken: the
 // last take of its newest job, from a person's `take` to its release, whose text counts until a follow-up after the release counted;
 // self: the watcher's gh login; codeOwners: the logins CODEOWNERS on the default branch names, teams resolved; waiting: its worker
 // waits for an answer; needsOwner: the needs-human label times; resume: resumeOnReply is on; watchOnly: the repository is in work mode watch,
 // so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix flow runs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
-// commits and a commit of the pull request has no verified signature. followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. needsHuman: the repository's level, always where not given. review: reads the review gate of an elevated or critical pull request of the watcher (merge/review-gate.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the watcher's own fix of a red default branch has its flow run's class, elevated until a sensitive file raises it. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
+// commits and a commit of the pull request has no verified signature. followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. needsHuman: the repository's level, always where not given. review: reads the review gate of a high or critical pull request of the watcher (merge/review-gate.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the watcher's own fix of a red default branch has its flow run's class, high until a sensitive file raises it. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
 // review thread itself. At never a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
@@ -336,7 +337,7 @@ export const mergeable = (state: string, bots: string[]) => state === 'CLEAN' ||
 // What decide and changesAsked read of a pull request (decide).
 // rules: how it stands to a part of its base's branch rules (rule-check.mts ruleCheck); headSeen: when the watcher first saw its head;
 // lastEnd: when the last of its head's checks and workflow runs ended (runs/checks-gate.mts lastEnd).
-type Context = { threads: () => Thread[]; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
+type Context = { threads: () => Thread[]; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; unpushed?: 'done' | 'cut' | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
 // The trusted text no session and no follow-up has answered (requested), and what it is read from: the follow-ups that ran, less those
 // whose worker ended quickly, and whose text counts.
 function unanswered(c: Context) {
@@ -361,8 +362,16 @@ function unanswered(c: Context) {
   // which carried trusted text, ran out of time (redo: the commit date of the head it started on, the baseline in place of the head's,
   // which its own push may have moved past the text): no needs-human made the owner look, so its text goes on too.
   const raised = c.capRaised === true;
-  const answered = raised || c.redo !== undefined ? counted.slice(0, -1) : counted;
+  const again = raised || c.redo !== undefined;
+  const answered = again ? counted.slice(0, -1) : counted;
   const baseline = Math.max(...(answered.length ? answered : merged ? [] : [Date.parse(c.redo ?? c.headDate)]), session);
+  // A person's text is answered only by a follow-up that got it (gaveUpTo) and pushed, or by a session: no other push says that anybody
+  // read it, be it a merge of the base, a rebase, a review fix or a person's own. The newest that got text and pushed nothing (unpushed) answered
+  // it only where it ended by itself (done), once the owner, who gets the pull request then (declined), took the needsHuman label off.
+  const got = counts.filter((t) => soundText(t, noBots)).flatMap((t) => { const upTo = Math.min(gaveUpTo(t.body), Date.parse(t.at)); return Number.isNaN(upTo) ? [] : [{ at: Date.parse(t.at), upTo }]; });
+  const newest = got.at(-1);
+  const idle = newest !== undefined && (c.unpushed === 'cut' || (c.unpushed === 'done' && !(Date.parse(c.needsOwner.unlabelled ?? '') > newest.at)));
+  const heard = Math.max(...(again || idle ? got.slice(0, -1) : got).map((g) => g.upTo), session);
   // Trusted text after base, and the text written while a person held the pull request (taken), which the head or the session end
   // would cover: they counted from the take, not from what the person did.
   const window = c.taken !== undefined && !answered.some((a) => a > Date.parse(c.taken?.to ?? '')) ? c.taken : undefined;
@@ -378,12 +387,12 @@ function unanswered(c: Context) {
     return unresolved !== null && !unresolved.has(t.thread);
   };
   const resolved = (t: Text) => trustOf(t, c.trust) === 'listed' && listed(t.author) && settled(t);
-  const since = (base: number, of = trustOf) => {
-    const after = requests(c.texts, c.trust, base, of);
+  const since = (base: number, of = trustOf, people = base) => {
+    const after = [...requests(c.texts, c.trust, base, of).filter((t) => listed(t.author)), ...requests(c.texts, c.trust, people, of).filter((t) => !listed(t.author))];
     const during = window ? requests(c.texts, c.trust, Date.parse(window.from), of).filter((t) => Date.parse(t.at) <= Date.parse(window.to)) : [];
     return c.texts.filter((t) => (after.includes(t) || during.includes(t)) && !resolved(t));
   };
-  const requested = () => since(baseline);
+  const requested = () => since(baseline, trustOf, heard);
   // When the watcher first named a text to the owner under EDITED_LEFT, or null.
   const told = (t: Text) => c.texts.filter((x) => x.kind === 'comment' && x.author?.toLowerCase() === c.self.toLowerCase() && byAgent(x.body) && x.body.startsWith(EDITED_LEFT) && soundText(x, c.trust) && x.body.split(/\r?\n/).includes(`- ${t.url}`)).map((x) => Date.parse(x.at)).sort((a, b) => a - b)[0] ?? null;
   // The texts of accounts that count that ask for changes and were edited by an account that does not: no worker reads them, so they are the
@@ -393,7 +402,9 @@ function unanswered(c: Context) {
     && !(told(t) !== null && (settled(t) || Date.parse(c.needsOwner.unlabelled ?? '') > (told(t) ?? Infinity))));
   // Whether a thread's opening comment counts by its editors, so a worker may read it.
   const soundThread = (th: Thread) => { const [first] = c.texts.filter((t) => th.comment !== null && t.thread === th.comment).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); return !first || soundText(first, c.trust); };
-  return { listed, kept, counts, counted, conflicts, raised, requested, edited, told, soundThread };
+  // Whether the newest follow-up that got text answered it without a push, and none of asked is newer than what it got.
+  const declined = (asked: Text[]) => newest !== undefined && idle && c.unpushed === 'done' && asked.length > 0 && asked.every((t) => !(Date.parse(t.at) > newest.upTo));
+  return { listed, kept, counts, counted, conflicts, raised, requested, edited, told, soundThread, declined };
 }
 // Whether a trusted text after since (ms) that no follow-up has answered asks for changes: a review that requests them or an inline
 // comment, never a plain comment, which may say anything.
@@ -402,7 +413,7 @@ export const changesAsked = (c: Context, since: number) => [unanswered(c)].flatM
 function decided(pr: Pr, c: Context): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
   if (skipped) return { action: 'skip', reason: skipped };
-  const { listed, kept, counts, counted, conflicts, raised, requested, edited, told, soundThread } = unanswered(c);
+  const { listed, kept, counts, counted, conflicts, raised, requested, edited, told, soundThread, declined } = unanswered(c);
   // A pull request with the needsHuman label gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
   // add the label, it waits. A label set for review threads goes once they are resolved (lift). While its question waits for a reply,
   // only a conflict follow-up starts. A reply to the question that set the label lifts it and brings the change requests along (held
@@ -542,7 +553,7 @@ function decided(pr: Pr, c: Context): Decision {
       };
       const stuck = head === pr.headRefOid ? `a follow-up left the head at ${head}`
         : head && failed.length && !merged && !cancelled && same(last) && same(counts.at(-2)) ? 'the same checks failed after two follow-ups in a row' : null;
-      return stuck ?? (counts.length < c.followUps ? null : `${counts.length} follow-ups ran and still ${reasons.join('; ')}`);
+      return stuck ?? (declined(asked) ? 'a follow-up answered the trusted text without a push' : null) ?? (counts.length < c.followUps ? null : `${counts.length} follow-ups ran and still ${reasons.join('; ')}`);
     };
     const streak = halt(counts) === null ? counts : fresh(counts);
     const why = halt(streak);
@@ -677,7 +688,7 @@ function decided(pr: Pr, c: Context): Decision {
   const gated = c.rules('gate', true).violations, theirs = gated.filter(owners);
   if (theirs.length) return toOwner(theirs);
   if (gated.length) return { action: 'wait', reason: `the rules of ${pr.baseRefName} are not met: ${listedRules(gated)}` };
-  // An elevated or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
+  // A high or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
   // merge, a fix of a red default branch too. A review follow-up gives them, and its findings start a fix follow-up,
   // at most fixRounds of them. Only the watcher's own comments count: the findings it posted for its review worker at this head, and its count
   // comments, less those of workers that ended quickly (noTries).

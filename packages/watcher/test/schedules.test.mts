@@ -59,7 +59,7 @@ test('schedules: maintain files one plan of its findings, adds a later run\'s ne
   assert.deepEqual(second.added, [{ n: 3, title: 'Fix d' }]);
   assert.deepEqual(Object.values(issues).map((i) => [i.title, i.labels]), [['Plan: maintain 2026-12-14', ['cl:from-maintain', 'cl:needs-human']]]);
   // Another flow's findings make a plan of their own, whose security findings are a number alone, whatever fields their drafts have.
-  const third = run([{ security: 2, body: 'SECRET-A' }, { ...draft('SECRET-B'), security: true }, { ...draft('e'), removal: true, risk: 'routine' }, { ...draft('f'), risk: 'none' }], '2026-12-21', 'acme/audit');
+  const third = run([{ security: 2, body: 'SECRET-A' }, { ...draft('SECRET-B'), security: true }, { ...draft('e'), removal: true, risk: 'low' }, { ...draft('f'), risk: 'none' }], '2026-12-21', 'acme/audit');
   assert.deepEqual(third.added, [{ n: 1, title: 'Fix e' }, { n: 2, title: '3 security findings, kept out of this plan' }]);
   assert.equal(third.dropped.length, 1);
   assert.equal(issues[102]!.title, 'Plan: acme/audit 2026-12-21');

@@ -23,7 +23,7 @@ import type { Status } from '@cedarloom/contracts/session';
 import { stateFolder } from '@cedarloom/shared/state';
 import { type Configuration, type Defect, isObject, labelOf, leavesOf, modelLabel, type Reviewer, type Run, spent, type StepSpend } from '@cedarloom/watcher/bench-lines';
 import { reap } from '@cedarloom/shared/leftovers';
-import { requireProgram, withLockAsync } from '@cedarloom/shared/lock';
+import { requireProgram, withLock, withLockAsync } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { diffReviewers, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 import { versionAt } from './claude.mts';
@@ -173,8 +173,8 @@ function textsOf(c: Configuration, planHash: string | null): string | undefined 
   if (planHash === null && extra === null) return undefined;
   return createHash('sha256').update(JSON.stringify([planHash, extra === null ? null : readFileSync(extra, 'utf8')])).digest('hex').slice(0, 16);
 }
-// The risk class a flow run of task takes: an unknown one runs as elevated.
-const runRisk = (task: Task, suite: Suite): Risk => { const risk = riskOf(task, suite); return risk === 'unknown' ? 'elevated' : risk; };
+// The risk class a flow run of task takes: an unknown one runs as high.
+const runRisk = (task: Task, suite: Suite): Risk => { const risk = riskOf(task, suite); return risk === 'unknown' ? 'high' : risk; };
 // The document of the user config file, {} without one.
 export const userDoc = (config: ReturnType<typeof resolveConfig>): Doc => (config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc);
 
@@ -221,8 +221,8 @@ function preflight(suite: Suite, repo: string, origin: string | null, config: Re
   });
 }
 
-// The latest bench run's state in the state folder: { suite, started, pid } while it runs, then also ended and stopped (why it stopped
-// early, null when it ran each planned run). The app reads it to tell a running suite from a stopped one.
+// The latest bench run's state in the state folder: { suite, started, pid } while it runs, its Plan once its checks passed, then also ended
+// and stopped (why it stopped early, null when it ran each planned run). bench runs and bench show read it.
 export const BENCH_RUN = 'bench-run.json';
 export const BENCH_LOCK = 'bench-run.lock';
 
@@ -241,14 +241,15 @@ export async function runSuite(suite: Suite, options: Options): Promise<{ runs: 
   const started = now().toISOString();
   const folder = stateFolder(workerEnv());
   const file = join(folder, BENCH_RUN);
+  let plan: Partial<Plan> = {};
   const state = (more: Record<string, unknown>) => {
-    writeFileAtomic(file, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...more }));
+    writeFileAtomic(file, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...plan, ...more }));
   };
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   return withLockAsync(join(folder, BENCH_LOCK), async () => {
     state({});
     try {
-      const ran = await suiteRuns(suite, { ...options, now }, started);
+      const ran = await suiteRuns(suite, { ...options, now }, started, (made) => { plan = made; state({}); });
       state({ ended: now().toISOString(), stopped: ran.stopped });
       return ran;
     } catch (e) {
@@ -326,8 +327,9 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
   }
 }
 
-// The suite run of runSuite, started at started.
-async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE, ccusage = '' }: Options, started: string): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+type Plan = Pick<Run, 'repo' | 'k' | 'cells'>;
+// The suite run of runSuite, started at started; onPlan gets what it runs before the first run.
+async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE, ccusage = '' }: Options, started: string, onPlan: (plan: Plan) => void): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = userDoc(config);
@@ -381,6 +383,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
     if (refused.size < suite.configurations.length) for (const line of gapLines(suite, env, repo, counted)) log(line);
     const cells = suite.tasks.flatMap((t) => suite.configurations.filter((c) => !refused.has(labelOf(c))).map((c) => ({ task: t.title, configuration: c })));
     const planned = cells.length * k;
+    onPlan({ repo: origin, k, cells });
     const installed = new Map([...new Set(suite.configurations.map((c) => c.agent))].map((a) => [a, BENCH_HOSTS[a].installedVersion?.(env, repo) ?? null]));
     // The agents whose run ended at their usage limit or signed out: their later runs are skipped, the others' go on.
     const out = new Map<string, string>();
@@ -421,8 +424,8 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         const about = () => ({ at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, content: contentOf(task, refs[t]!), ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }), run: i, ...(risk === 'unknown' ? {} : { risk }), ...(size === undefined ? {} : { size }), ...(language === undefined ? {} : { language }) });
         const record = (run: Run) => {
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
-          // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
-          appendFileSync(file, `\n${JSON.stringify(run)}`);
+          // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own. Under the lock, as a rescore replaces the file.
+          withLock(`${file}.lock`, () => appendFileSync(file, `\n${JSON.stringify(run)}`), 10_000);
           runs.push(run);
         };
         try {

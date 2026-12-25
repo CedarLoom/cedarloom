@@ -25,7 +25,7 @@ function readsOf(repo: string, poll: Poll) {
     if (mode !== 'watch') read(() => labelledIssues(repo, names.session));
     if (mode === 'build') {
       read(() => acceptedPlans(repo, budget));
-      if (cfg.answers.plans.elevated !== 'ask') read(() => ownPlans(repo, budget, (kind) => inScope(cfg.scopes.plans, kind)));
+      if (cfg.answers.plans.high !== 'ask') read(() => ownPlans(repo, budget, (kind) => inScope(cfg.scopes.plans, kind)));
     }
   }
   if (alertsDue) read(() => workflowReads(repo, base));

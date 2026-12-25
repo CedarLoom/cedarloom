@@ -93,8 +93,16 @@ async function setupCommand(command: Setup) {
 
   for (const check of await extensionFindings(pluginFolder(), cfg.extensions ?? [])) steps.push(check.text);
 
-  const missing = run(process.execPath, [script('labels.mts'), 'missing', repo], { input: JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo)) });
-  if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
+  const names = JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo));
+  const [missing, old] = ['missing', 'old'].map((read) => {
+    const out = run(process.execPath, [script('labels.mts'), read, repo], { input: names });
+    if (out.status !== 0) throw new Error(out.stderr || 'the setup labels script failed');
+    return out;
+  }) as [ReturnType<typeof run>, ReturnType<typeof run>];
+  for (const pair of old.stdout.split('\n').filter(Boolean)) {
+    const [was, now] = pair.split('\t');
+    steps.push(`label ${was}: it names no risk class any more; rename it to ${now} at the issue host, which keeps it on its issues and pull requests; where ${now} exists already, give them ${now} first, then delete it`);
+  }
   const labels = missing.stdout.split('\n').filter(Boolean);
 
   console.log(`cedarloom setup: ${repo} in ${c.path}; agents: ${agents.join(', ')}`);

@@ -33,7 +33,7 @@ function run() {
   git('commit', '-qam', 'change');
   const bin = mkdtempSync(join(root, 'bin-'));
   writeFileSync(join(bin, 'pr-step'), STEP, { mode: 0o755 });
-  const r = () => spawnSync(process.execPath, [gate, '--risk', 'routine', '--changed', 'main', '--', process.execPath, '-e', '0'], { cwd: repo, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` } });
+  const r = () => spawnSync(process.execPath, [gate, '--risk', 'medium', '--changed', 'main', '--', process.execPath, '-e', '0'], { cwd: repo, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` } });
   return { r, repo, git };
 }
 

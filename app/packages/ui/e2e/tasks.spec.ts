@@ -185,7 +185,7 @@ test('a queued task shows its board card: title, state, blockers, place in the s
   await expect(panel.getByRole('button', { name: 'Hold the start of acme/app#15' })).toBeVisible();
   await expect(panel).toContainText('Assigned to ada');
   await expect(panel).toContainText('area:files');
-  await expect(panel).toContainText('Routine');
+  await expect(panel).toContainText('Medium');
   await expect(panel).toContainText('Goal: Each exported file is named after its content.');
   await expect(panel.getByRole('list', { name: 'Done when' }).getByRole('listitem')).toHaveText([
     'The export names each file after its title.',

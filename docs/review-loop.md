@@ -16,9 +16,9 @@ For a spec change the session posts a short summary of the behavior and its purp
 
 | Flow | Review | Fix | Review of the fix |
 |---|---|---|---|
-| default (routine, elevated) | once, each reviewer | 1 round | each reviewer that raised a finding, only after the round fixed a Blocking finding or rejected a finding |
+| default (low, medium, high) | once, each reviewer | 1 round | each reviewer that raised a finding, only after the round fixed a Blocking finding or rejected a finding |
 | critical | once, each reviewer, deeper and with a security pass | up to 2 rounds | one scoped recheck per round, always |
-| routine that `behavior-free.mts` passes (plain prose nothing follows, runs or reads), without a security review | skipped | skipped | skipped |
+| low or medium that `behavior-free.mts` passes (plain prose nothing follows, runs or reads), without a security review | skipped | skipped | skipped |
 
 The table shows the defaults: `flow.gates` sets the review, fix rounds and recheck of each risk class ([Keys](watcher/config.md#keys)).
 
