@@ -81,5 +81,9 @@
       "tokens": 1574938,
       "usd": 14.72
     }
-  ]
+  ],
+  "changed": {
+    "parts": ["models"],
+    "models": ["claude/claude-opus-5-6"]
+  }
 }

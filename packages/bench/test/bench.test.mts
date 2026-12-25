@@ -855,6 +855,13 @@ test('bench: suggest picks kinds and sizes in proportion, several tries first, t
   assert.deepEqual(cover.stdout.trim().split('\n').slice(1).map((l) => l.split(/ {2,}/).slice(0, 3)), [['feat', 'M', 'acme/widget#4'], ['fix', 'S', 'acme/widget#6']]);
 });
 
+test('bench: suggest picks a task of each risk class while there is room', () => {
+  const { bench } = widgetHome({ issues: { 1: widget('fix: one', 'S', 'critical'), 2: widget('fix: two', 'S'), 3: widget('fix: three', 'S'), 4: widget('fix: four', 'S') }, events: ['01', '02', '03', '04'].flatMap((day, i) => merged(i + 1, day, 1)) });
+  const out = bench('suggest', '--pick', '2', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual((JSON.parse(out.stdout) as { task: string; risk: string }[]).map((s) => [s.task, s.risk]), [['acme/widget#4', 'medium'], ['acme/widget#1', 'critical']]);
+});
+
 test('bench: suggest skips a task a suite holds and a title alike without its conventional prefix', () => {
   const { bench, suites } = widgetHome({
     issues: { 1: widget('feat: widget one', 'M'), 2: widget('feat(cli): align with the handbook', 'S'), 3: widget('docs: Align with the handbook.', 'S'), 4: widget('fix: count four', 'S') },
@@ -1250,6 +1257,9 @@ test('bench run picks', () => {
   assert.deepEqual(one.tasks.map((t) => t.title), ['Acme/Widget#5', 'Fix the parser']);
   assert.deepEqual(one.configurations, suite.configurations);
   assert.deepEqual(withPicks(suite, { configs: ['claude:opus:max', 'claude:opus:max', 'claude:sonnet'] }, grades).configurations, [{ agent: 'claude', model: 'opus', effort: 'max', variant: 'full' }, { agent: 'claude', model: 'sonnet', variant: 'full' }]);
+  // A configuration as JSON holds what a suite file's does, checked the same.
+  assert.deepEqual(withPicks(suite, { configs: [JSON.stringify({ ...CLAUDE, flow: 'builtin/implement-review', tokenCap: 5 })] }, grades).configurations, [{ ...CLAUDE, flow: 'builtin/implement-review', tokenCap: 5 }]);
+  assert.throws(() => withPicks(suite, { configs: [JSON.stringify({ ...CLAUDE, settings: { features: { guard: false } } })] }, grades), /features\.guard/);
   assert.deepEqual(withPicks(suite, { grade: 'fast' }, grades).configurations, [{ agent: 'claude', model: 'haiku', effort: 'medium', variant: 'full' }]);
   // A grade of an agent the bench cannot read is refused before its models are picked.
   const open: Suite = { ...suite, configurations: [{ agent: 'opencode', model: 'gpu/a/old', variant: 'full' }] };
@@ -1369,12 +1379,13 @@ test('bench run estimate: the median earlier tokens of each configuration times 
   const sonnet = { ...CLAUDE, model: 'sonnet' };
   const suite: Suite = { name: 's', configurations: [CLAUDE, sonnet], tasks, tokenCap: 1000 };
   const tokens = (n: number) => ({ input_tokens: n, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
-  const run = (configuration: Configuration, n: number, more: Partial<Run> = {}) => ({ suite: 's', repo: 'acme/widget', configuration, error: null, tokens: tokens(n), ...more }) as Run;
+  const run = (configuration: Configuration, n: number, more: Partial<Run> = {}) => ({ suite: 's', repo: 'acme/widget', configuration, error: null, tokens: tokens(n), wallMs: n, spend: [{ agent: 'claude', model: 'm', tokens: tokens(n), usd: n / 100 }], ...more }) as Run;
   // Opus: 100, 300 and 900 tokens; a failed, a contaminated, another suite's and another repository's run left out: median 300, times
   // 2 tasks times k 3.
   const left = ([{ error: 'crashed' }, { contaminated: true }, { suite: 'other' }, { repo: 'acme/other' }] satisfies Partial<Run>[]).map((more) => run(CLAUDE, 50_000, more));
   const runs = [run(CLAUDE, 100), run(CLAUDE, 900), run(CLAUDE, 300), ...left];
-  assert.deepEqual(estimateOf(suite, 3, runs, 'Acme/Widget'), { tokens: 1800, unestimated: ['claude/sonnet/high/full'] });
+  assert.deepEqual(estimateOf(suite, 3, runs, 'Acme/Widget'), { tokens: 1800, usd: 18, ms: 1800, unestimated: ['claude/sonnet/high/full'] });
+  assert.equal(estimateOf(suite, 3, [...runs, run(CLAUDE, 300, { spend: [{ agent: 'claude', model: 'm', tokens: tokens(300), usd: null }] })], 'acme/widget').usd, null);
 });
 
 // The held-out runs of a configuration on each task by its shares: each share s of k 2 is 2 runs, 2s of them solved.

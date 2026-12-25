@@ -286,7 +286,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
       },
     ],
   });
-  await main.getByRole('button', { name: 'acme/site#7' }).click();
+  await main.getByRole('button', { name: 'acme/site#7', exact: true }).click();
   await expect(main.getByRole('button', { name: 'escalate' })).toBeVisible();
 });
 

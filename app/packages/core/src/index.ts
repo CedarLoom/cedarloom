@@ -125,16 +125,16 @@ export {
 export {
   BenchAdd,
   BenchConfiguration,
-  BenchGrade,
   BenchPlan,
-  BenchPromote,
-  BenchPromoteApply,
-  BenchPromotePicks,
   BenchRunPicks,
   BenchCandidate,
   BenchScope,
   BenchSuiteName,
+  BenchSuggested,
   BenchSuites,
+  BenchToday,
+  BenchUse,
+  BenchUseApply,
 } from './bench.ts';
 export {
   BenchCompare,

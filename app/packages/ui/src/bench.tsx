@@ -1,52 +1,70 @@
-import { Stack } from '@mantine/core';
+import type { BenchRunList } from '@cedarloom/core';
+import { Anchor, Stack, Text } from '@mantine/core';
+import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { BenchComparePanel } from './bench-compare.tsx';
 import { EVERY_MS } from './bench-format.ts';
-import { BenchPromotePanel } from './bench-promote.tsx';
-import { BenchRunPanel } from './bench-run.tsx';
 import { RunsList } from './bench-runs.tsx';
 import { FeatureGate } from './feature-notice.tsx';
 import { dataOf, Pending, Shown, useAnswer } from './load.tsx';
+import { language, text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
-import type { WatchedRepos } from './watched-repos.ts';
 
-// The runs, then what compares runs and files, what starts one and what compares a suite's held-out runs. Those three wait for the first
-// answer, so the list pushes nothing down when it arrives, and then stay, so Try again keeps what was picked.
-const BenchPage = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
+// What changed since the last run, so its result may no longer hold, in a line that keeps its height.
+const Changed = ({ changed }: Pick<BenchRunList, 'changed'>): ReactNode => (
+  <Text size="sm" mih="1.5rem">
+    {changed !== null && (
+      <>
+        {text('ui.bench.changed', {
+          list: new Intl.ListFormat(language).format([
+            ...changed.models.map((model) => text('ui.bench.changed.part', { part: 'model', model })),
+            ...changed.parts.map((part) => text('ui.bench.changed.part', { part, model: '' })),
+          ]),
+        })}{' '}
+        <Anchor inherit renderRoot={(props) => <Link to="/bench/start" {...props} />}>
+          {text('ui.bench.start')}
+        </Anchor>
+      </>
+    )}
+  </Text>
+);
+
+// The runs below what changed since the last one, then what compares runs and files. That waits for the first answer, so the list pushes
+// nothing down when it arrives, and then stays, so Try again keeps what was picked.
+const BenchPage = ({ client, picked }: { client: Api; picked: string | undefined }): ReactNode => {
   const read = useAnswer(['bench', 'runs'], () => client.GET('/api/bench/runs'), EVERY_MS);
   const [ready, setReady] = useState(false);
   if (read.answered !== null && !ready) setReady(true);
   if (!ready) return <Pending reads={undefined} />;
-  const runs = dataOf(read.answered)?.runs ?? [];
-  const latest = runs[0] ?? null;
-  const clones = (dataOf(watched.answered)?.repos ?? []).filter(({ clone }) => clone !== null).map(({ repo }) => repo);
   return (
     <Stack gap="xl">
       <Shown {...read}>
-        {() =>
+        {({ runs, changed }) =>
           runs.length === 0 ? (
             <RunsList runs={runs} />
           ) : (
-            <Scoped refs={runs.map(({ repo }) => repo)}>
-              {(keep) => <RunsList runs={runs.filter(({ repo }) => keep(repo))} />}
-            </Scoped>
+            <Stack gap="xs">
+              <Changed changed={changed} />
+              <Scoped refs={runs.map(({ repo }) => repo)}>
+                {(keep) => <RunsList runs={runs.filter(({ repo }) => keep(repo))} />}
+              </Scoped>
+            </Stack>
           )
         }
       </Shown>
-      <BenchComparePanel client={client} runs={runs} />
-      <BenchRunPanel client={client} clones={clones} latest={latest} />
-      <BenchPromotePanel client={client} clones={clones} />
+      <BenchComparePanel client={client} runs={dataOf(read.answered)?.runs ?? []} first={picked} />
     </Stack>
   );
 };
 
 /**
- * The bench runs of `cedarloom bench runs --json` under the filter by each run's repository, read again while the page shows, then the
- * panel that starts one; only a notice while the feature is off.
+ * The bench runs of `cedarloom bench runs --json` under the filter by each run's repository, read again while the page shows, below what
+ * changed since the last one, then the panel that compares them, with the run `picked` already in it; only a notice while the feature is
+ * off.
  */
-export const Bench = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
+export const Bench = ({ client, picked }: { client: Api; picked: string | undefined }): ReactNode => (
   <FeatureGate client={client} feature="bench">
-    <BenchPage client={client} watched={watched} />
+    <BenchPage client={client} picked={picked} />
   </FeatureGate>
 );
