@@ -1,7 +1,7 @@
 // Judges a shell command: the first rule one of its calls breaks, as the refusal, or what it passes that a log keeps.
 import type { Guarded } from '@cedarloom/config/config';
 import { ownersRead } from '@cedarloom/config/guard-calls';
-import { type BodyEdit, collectingEdits, passingFor, SPLIT } from '@cedarloom/config/guard-names';
+import { type BodyEdit, collectingEdits, held, passingFor, SPLIT } from '@cedarloom/config/guard-names';
 import { passedBy, type RuleId, RULES } from '@cedarloom/config/guard-rules';
 import type { readyDecision } from '@cedarloom/config/ready-label';
 import { unreadPlan } from './backlog.mts';
@@ -15,7 +15,7 @@ import { known } from './known-values.mts';
 import { logged } from './logged.mts';
 import { disk, namesOwnerFile } from './owner-files.mts';
 import { type Added, relabels, riskRefs } from './ready-call.mts';
-import { reads } from './reads.mts';
+import { onlyReads, reads } from './reads.mts';
 import { refuse, type Refused } from './texts.mts';
 import { shellCategory } from './unread.mts';
 
@@ -52,7 +52,7 @@ const isRemoval = (id: RuleId | null) => id !== null && RULES[id].action === 're
 async function textRefusal(command: string, allow: (action: Guarded, thing?: string | null) => boolean, consent: (calls: string[][]) => Promise<boolean>, ready: (words: string[], added: Added) => ReturnType<typeof readyDecision>, read: string[][], comment: (command: string, calls: string[][]) => string[] | undefined, env: NodeJS.ProcessEnv = process.env, cwd = '.', until = Infinity, olds = new Map<string, Old>(), all = (): string[][] => []): Promise<Found> {
   const removals = new Set<string>();
   // The calls that edit an issue's or a pull request's text, each with its edits (heldEdit).
-  const edits: { words: string[]; held: BodyEdit[] }[] = [];
+  const edits: { words: string[]; sent: BodyEdit[] }[] = [];
   folder(cwd);
   // The ready decision of each call as written: every shell reading gives the call again, and gh reads an issue once for it.
   const readied = new Map<string, { rule: RuleId; words: string[]; decided: ReturnType<typeof ready> }>();
@@ -63,20 +63,20 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   await loadForges(marked);
   const writes = WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, ''));
   const plan = unreadPlan(command, marked, reads, writes);
-  if (plan) return stop('cedarloom-plan-unread', plan.join(' '));
+  if (plan && held('cedarloom-plan-unread')) return stop('cedarloom-plan-unread', plan.join(' '));
   const keys = disk();
   // Before the owner's files, which hold the extension store too.
-  const ran = ranExtension(command, raw, calls, cwd, env, keys);
+  const ran = held('cedarloom-ext-run') ? ranExtension(command, raw, calls, cwd, env, keys) : null;
   if (ran) return stop('cedarloom-ext-run', ran.words.join(' '), ran.said);
   const owned = namesOwnerFile(command, calls, redirects, cwd, env, keys);
-  if (owned && (writes || calls.some((words) => !reads(words)))) return stop(owned, command);
+  if (owned && (writes || (calls.some((words) => !reads(words)) && !onlyReads(command, raw)))) return stop(owned, command);
   const switched = switchedByShell(command, calls, written, cwd, env, keys);
   if (switched) return stop(switched, command);
   for (const [n, words] of calls.entries()) {
     const judge = judgeOf(marked[n]!);
-    const held: BodyEdit[] = [];
-    const strict = collectingEdits(held, () => judge?.(words.slice(1), command, false) ?? null);
-    if (held.length) edits.push({ words, held });
+    const sent: BodyEdit[] = [];
+    const strict = collectingEdits(sent, () => judge?.(words.slice(1), command, false) ?? null);
+    if (sent.length) edits.push({ words, sent });
     // Only a removal, a release, a run or a config edit reads the actions, which resolves the config; passed, the call is judged again
     // with the passes, which go on to the rest of the call: what else it holds is still refused.
     // The strict reading names no thing: its pass reads the action's row alone, and the judge again each thing against its lists.
@@ -100,19 +100,19 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
     // A removal it passed, logged: the one the strict reading found, or one a passed release or run stood before.
     if (allowed && (isRemoval(strict) || isRemoval(rejudge(false)))) removals.add(logged(words));
   }
-  const unmarked = comment(command, calls);
+  const unmarked = held('comment-unmarked') ? comment(command, calls) : undefined;
   if (unmarked) return stop('comment-unmarked', unmarked.join(' '));
   // A call no judge refused but the shell builds unread, after the judges' refusals, which name more.
-  const unread = calls.find((_, n) => shellCategory(marked[n]!) !== null);
+  const unread = held('shell-unread') ? calls.find((_, n) => shellCategory(marked[n]!) !== null) : undefined;
   if (unread) return stop('shell-unread', unread.join(' '));
   // Last, as it asks GitHub for each item's old text.
   const edited = new Map<string, Edited>();
   const shell = { command, calls, reads, cwd, olds, until };
-  for (const { words, held } of edits) {
-    const read = readEdits(held, shell);
+  for (const { words, sent } of edits) {
+    const read = readEdits(sent, shell);
     if (read) for (const e of read) edited.set(JSON.stringify(e), e);
     else if (allow('removals')) removals.add(logged(words));
-    else return stop('github-body', words.join(' '));
+    else if (held('github-body')) return stop('github-body', words.join(' '));
   }
   // A risk label the command adds counts beside the ready label, in whatever order the two stand; one on an issue the guard cannot tell counts for each.
   let added: Added = new Map();

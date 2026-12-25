@@ -15,6 +15,7 @@ import { readJson } from './files.mts';
 import { BATCH_RISKS, GATE_FIELDS, POINT_NAMES } from './flow.mts';
 import { capabilitiesOf, gatesLine, modelLine, modelOf, writeSessionEnv } from './hook-output.mts';
 import { cut, leftOut } from './hook-settings.mts';
+import { hostShown } from './host.mts';
 import { DEFAULTS } from './layers.mts';
 import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig, resolveFull } from './resolve.mts';
@@ -51,7 +52,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
     offWins: OFF_WINS.includes(key),
   });
   const triggerPart = (name: string) => partOf(`flow.triggers.${name}.enabled`, ALL_SCOPES, 'off-only');
-  const scheduleParts = ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened'].map(triggerPart);
+  const scheduleParts = ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened', 'analyze'].map(triggerPart);
   const featureDetails = {
     ...Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => {
       const scopes = 'userOnly' in f ? USER_SCOPE : f.model ? OWNER_SCOPES : ALL_SCOPES;
@@ -78,7 +79,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
       scopes: USER_SCOPE,
       project: null as ProjectRule,
       offWins: false,
-      parts: [partOf('monitor.analyze', USER_SCOPE, null)],
+      parts: [],
     },
     schedules: {
       key: null,
@@ -164,7 +165,8 @@ function main() {
     for (const { shown: text } of warnings) console.error(text);
     return console.log(`${modelLine(result, name as Agent)}\n${gatesLine(result.flow)}`);
   }
-  const printed = printedOf(result, lookup.repo, lists);
+  const host = hostShown(process.env);
+  const printed = { ...printedOf(result, lookup.repo, lists), host };
   const { instructions } = printed;
   if (json) return console.log(JSON.stringify(printed, null, 2));
   if (get !== undefined) {
@@ -233,6 +235,7 @@ function main() {
       : ({ 'ready.before': p.ready.before, 'followUp.redCi': p.followUp.redCi, 'review.before': p.review.before, 'review.findings': p.review.findings, 'pr.before': p.pr.before })[name].map((s) => `${'run' in s ? `run ${s.run.map(shown).join(' ')}` : `ext ${s.ext}`} (${s.layer})`);
     console.log(`flow.points.${name}: ${steps.length ? steps.join('; ') : 'none'}`);
   }
+  console.log(`guard.rules: ${list(Object.entries(result.guard.rules).map(([id, { enabled, layer }]) => `${id} ${enabled ? 'on' : 'off'} (${layer})`))}`);
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
   console.log(`gate: minutes ${result.gate.minutes}`);
@@ -243,6 +246,7 @@ function main() {
   console.log(`usage.lines: ${Object.entries(result.usage.lines).map(([agent, l]) => `${agent} ${l.fiveHour}/${l.weekly} (${l.layer})`).join(', ')}`);
   console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}, waits ${result.caps.waits === false ? 'off' : `${result.caps.waits} hours`}, progress ${result.caps.progress ? 'on' : 'off'}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
+  console.log(`host.json (${shown(host.file)}): ${host.error ? `${host.error}, so no worker starts` : Object.entries(host.settings).map(([key, { value, layer }]) => `${key} ${value} (${layer})`).join(', ')}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
   console.log(`maxNeedsOwner: ${result.maxNeedsOwner}`);
   console.log(`mergeHours: ${result.mergeHours || 'off'}`);
@@ -264,7 +268,6 @@ function main() {
   const servers = Object.entries(result.modelServers);
   console.log(`modelServers: ${servers.length ? servers.map(([id, ref]) => `${id} ${ref}`).join(', ') : 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
-  console.log(`scheduleHours: ${result.scheduleHours}`);
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);

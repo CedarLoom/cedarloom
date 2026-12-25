@@ -1,11 +1,11 @@
 // The issues a call that adds the ready label names (docs/plugins/github.md#the-ready-label), for the guard to decide each at its class
 // (packages/config/src/ready-label.mts). A repository the call does not show as one plain owner/name, and an issue it does not show as one plain
 // number or issue URL, are unread: the guard counts them as critical and as no repository, whatever else the call says.
-import { optionValues, positionals } from '@cedarloom/config/guard-calls';
-import { ghRequest, operandsOf, pathParts } from './github.mts';
+import { filledLabel, optionValues, positionals } from '@cedarloom/config/guard-calls';
+import { addsUnread, ghRequest, operandsOf, pathParts } from './github.mts';
 
-// repo, n: the repository and issue number, null where unread; created: a new issue; unread: the labels the issue has cannot be read
-// (a label rename, a number or flag the guard does not know).
+// repo, n: the repository and issue number, null where unread; created: a new issue; unread: the labels the issue has or gets cannot be
+// read (a label rename, a number or flag the guard does not know, a label the shell or a file fills in, which may name a risk class).
 export type ReadyRef = { repo: string | null; n: string | null; created: boolean; unread: boolean };
 export const UNREAD_REF: ReadyRef = { repo: null, n: null, created: false, unread: true };
 
@@ -31,18 +31,18 @@ export function ghReadyRefs(args: string[]): ReadyRef[] {
     const { words: [group, sub], rest } = positionals(args, values);
     const repo = plainRepo(optionValues(rest, 'R', 'repo'));
     if (group === 'label') return [{ repo, n: null, created: false, unread: true }];
-    if (group === 'issue' && sub === 'create') return [{ repo, n: null, created: true, unread: false }];
+    if (group === 'issue' && sub === 'create') return [{ repo, n: null, created: true, unread: addsUnread(sub, rest) }];
     if (group === 'issue' && sub === 'edit') {
       const [first, ...issues] = operandsOf(rest, EDIT.values, EDIT.bools) ?? [];
-      return first === sub && issues.length ? issues.map((w) => issueWord(w, repo)) : [{ repo, n: null, created: false, unread: true }];
+      return first === sub && issues.length ? issues.map((w) => issueWord(w, repo)).map((ref) => ({ ...ref, unread: ref.unread || addsUnread(sub, rest) })) : [{ repo, n: null, created: false, unread: true }];
     }
     if (group !== 'api') return [];
-    const { endpoint, input } = ghRequest(rest);
+    const { endpoint, input, labelsUnread = input } = ghRequest(rest);
     const parts = pathParts(endpoint);
     const at = parts[0] === 'repos' && REPO.test(`${parts[1]}/${parts[2]}`) ? `${parts[1]}/${parts[2]}` : null;
     if (parts[3] !== 'issues') return [{ repo: at, n: null, created: false, unread: true }];
     const n = /^[1-9]\d*$/.test(parts[4] ?? '') ? parts[4]! : null;
-    return [{ repo: at, n, created: parts.length === 4, unread: parts.length === 4 ? input : n === null }];
+    return [{ repo: at, n, created: parts.length === 4, unread: labelsUnread || (parts.length === 4 ? input : n === null) }];
   });
   return found.length ? found : [UNREAD_REF];
 }
@@ -60,11 +60,11 @@ export function cedarloomReadyRefs(args: string[]): ReadyRef[] {
   if (group === 'queue') return [sub === 'add' ? issueRef(operandsOf(args.slice(2), [], [])?.[0]) : UNREAD_REF];
   if (group === 'issue' && sub === 'edit') {
     const operands = operandsOf(args.slice(2), ['--title', '--body', '--body-file', '--add-label', '--remove-label', '--milestone'], ['--clear-milestone', '--json']);
-    return [operands?.length === 1 ? issueRef(operands[0]) : UNREAD_REF];
+    return [operands?.length === 1 && !optionValues(args.slice(2), '', 'add-label').some(filledLabel) ? issueRef(operands[0]) : UNREAD_REF];
   }
   if (group === 'issue' && sub === 'split') {
     const parent = issueRef(operandsOf(args.slice(2), ['--label'], ['--chain', '--block-parent', '--json'])?.[0]);
-    return [{ repo: parent.repo, n: null, created: true, unread: false }];
+    return [{ repo: parent.repo, n: null, created: true, unread: optionValues(args.slice(2), '', 'label').some(filledLabel) }];
   }
   return [UNREAD_REF];
 }

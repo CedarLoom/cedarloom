@@ -95,6 +95,11 @@ async function checks(resolved: Resolved): Promise<Check[]> {
     });
   };
   const [rules, rest] = await Promise.all([hostRules(repos), others()]);
-  return rest.flatMap(({ repo, config, read }) => [...check(repo, resolved, sections, config, rules.get(repo) ?? { why: 'no answer' }), ...read]);
+  // One line for all: merge is on, and the merge row asks at every risk, so each merge waits for the owner.
+  const waiting = rest.flatMap(({ repo, config }) => (!(config instanceof Error) && config.merge && config.answers['merge']?.['low'] === 'ask' ? [repo] : []));
+  return [
+    ...(waiting.length ? [{ id: 'merge-level', status: 'advice' as const, text: escaped(`merge is on for ${waiting.join(', ')}, but every merge there waits for you. To let the watcher merge up to medium risk: cedarloom config set actions.merge '{"low":"notify","medium":"notify"}'`) }] : []),
+    ...rest.flatMap(({ repo, config, read }) => [...check(repo, resolved, sections, config, rules.get(repo) ?? { why: 'no answer' }), ...read]),
+  ];
 }
 export default { order: 130, async run({ resolved }) { const r = await resolved(); return r ? checks(r) : []; } } satisfies CheckModule;

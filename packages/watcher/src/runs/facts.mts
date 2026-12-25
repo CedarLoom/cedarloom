@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import type { OwnerPaths } from '@cedarloom/config/config';
 import { BRANCH_SUCCESS_OUTCOMES, type Flow, type FlowStep, type Gate, GATE_FIELDS, type TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
+import { ANALYZE_FLOW } from '@cedarloom/config/triggers';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 import type { TerminalOutcome, TriggerKind } from '@cedarloom/contracts/trigger-events';
 import { GitFailed } from '@cedarloom/extensions/verify';
@@ -24,8 +25,10 @@ import { type Config, DIR, edited, HOUR, log, message, namesOf, readJson, reposi
 import { refOf } from '../queue.mts';
 
 export const ISSUE_BODY = 'issue-body';
-// A step's drafts, its result's drafts list, which the end of a run files as a plan (ended.mts flowEnded).
+// A step's drafts, its result's drafts list, which the end of a run files as a plan or as the weekly analysis's issues (ended.mts flowEnded).
 export const DRAFTS = 'drafts';
+// The flows whose done run files its drafts; one of any other flow files them where it ends with proposals only.
+export const DRAFT_FLOWS: readonly (string | null)[] = ['builtin/maintain', ANALYZE_FLOW];
 // The other issues of a batch run, each with its title and body as the start read them.
 export const BATCH_ISSUES = 'batch-issues';
 // The kind of the record of a head the run's merged gate judged to stand by its verdicts (restand), named after that head.
@@ -97,6 +100,12 @@ export function runStart(state: RunState): { sandbox: string | null; baseBranch:
 }
 // The pull request a run's pull request stacks on (FlowStart's stack), null for a run that builds on the default branch.
 export const stackParent = (state: RunState) => runStart(state).stack;
+// Whether a run of a pull request built it: one of your own trigger that continued its branch, or whose start cannot be read, did not.
+export function builtPull(r: RunState): boolean {
+  if (r.issue !== null || r.trigger === null) return true;
+  const { clone, continued } = runStart(r);
+  return clone !== null && continued === null;
+}
 // The red default branch commit a red fix's run fixes (red.mts fixRed), null for another run or one whose start was
 // not recorded. A recorded start that cannot be read throws, as alertsOf does, so no caller takes a red fix's run for another.
 export function redOf(state: RunState): { oid: string } | null {

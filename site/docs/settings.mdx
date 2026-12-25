@@ -63,6 +63,12 @@ In depth: [Watcher config](../../docs/watcher/config.md#keys)
 
 The watcher's capacity check, `capacity.mts`, reads `host.json` in the watcher's state folder: `$XDG_STATE_HOME/cedarloom/watcher/host.json` (`watcher/host.json` of an absolute `$CEDARLOOM_STATE_DIR` where that is set). Every setting is optional. While the file is invalid, no worker starts.
 
+`cedarloom config set --scope host <key> <value>` writes the file and refuses what the watcher would not take; `null` as the value removes the key. `cedarloom config show` prints each value and whether the file sets it.
+
+```sh
+cedarloom config set --scope host cpu.holdPct 90
+```
+
 | Setting | Type | Default |
 |---|---|---|
 | [`maxWorkers`](#host-maxWorkers) | string or integer | `auto` |
@@ -76,7 +82,7 @@ The watcher's capacity check, `capacity.mts`, reads `host.json` in the watcher's
 
 **Type** string or integer · **Allowed** auto, 1 to 128 · **Default** `auto`
 
-The most workers at once on the computer. `"auto"` allows one per core. The user config's `maxWorkers` replaces the `"auto"` ceiling. Lower it to keep the computer usable for other work.
+The most workers at once on the computer. `"auto"` allows one per core. Your user config has a `maxWorkers` too: a number there wins over this one, a higher one too, and while it is `"auto"`, its default, this one holds. Lower it to keep the computer usable for other work.
 
 ```json
 {

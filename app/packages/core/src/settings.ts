@@ -149,6 +149,8 @@ export type SettingSet = z.infer<typeof SettingSet>;
 
 // The watcher reads these as secrets and config show never prints them: the view shows only whether a scope sets them.
 const SECRET_SETTINGS: ReadonlySet<string> = new Set(['notify']);
+// The credentials of a sandboxed worker, each named by a file, a command or an app.
+const CREDENTIALS = 'workers';
 // The keys other views or scopes own: the Features tab writes features, owners holds the owner scope and repos the local scope.
 const NOT_SETTINGS: ReadonlySet<string> = new Set(['features', 'owners', 'repos']);
 // A $ref chain longer than this is refused rather than followed.
@@ -406,8 +408,34 @@ const keysOf = (key: string, value: JsonValue): string[] =>
 /** Whether the top-level key `name` holds secrets, of which the view knows only whether a scope sets them. */
 export const isSecretSetting = (name: string): boolean => SECRET_SETTINGS.has(name);
 
-/** A scope's settings with the secrets left out, and the dotted keys of the secrets it sets. */
-export const withoutSecrets = (values: SettingValues): { values: SettingValues; hidden: string[] } => ({
-  values: Object.fromEntries(Object.entries(values).filter(([key]) => !SECRET_SETTINGS.has(key))),
-  hidden: Object.entries(values).flatMap(([key, value]) => (SECRET_SETTINGS.has(key) ? keysOf(key, value) : [])),
-});
+// Whether a credential, or the key of its app, comes from a command, whose arguments can hold the secret.
+const isByCommand = (source: JsonValue | undefined): boolean =>
+  isObject(source) &&
+  (Object.hasOwn(source, 'command') || (isObject(source['app']) && isByCommand(own(source['app'], 'key'))));
+
+// The dotted keys below `key` of the credentials that come from a command.
+const commandKeys = (key: string, value: JsonValue): string[] => {
+  if (isByCommand(value)) return [key];
+  return isObject(value) ? Object.entries(value).flatMap(([k, v]) => commandKeys(`${key}.${k}`, v)) : [];
+};
+
+// `value` without what `hidden` names below `key`.
+const without = (key: string, value: JsonValue, hidden: readonly string[]): JsonValue =>
+  isObject(value)
+    ? Object.fromEntries(
+        Object.entries(value)
+          .filter(([k]) => !hidden.includes(`${key}.${k}`))
+          .map(([k, v]) => [k, without(`${key}.${k}`, v, hidden)]),
+      )
+    : value;
+
+/** A scope's settings with the secrets and the commands that print one left out, and the dotted keys of those it sets. */
+export const withoutSecrets = (values: SettingValues): { values: SettingValues; hidden: string[] } => {
+  const commands = commandKeys(CREDENTIALS, values[CREDENTIALS] ?? null);
+  const shown = Object.entries(values).filter(([key]) => !SECRET_SETTINGS.has(key));
+  const secrets = Object.entries(values).filter(([key]) => SECRET_SETTINGS.has(key));
+  return {
+    values: Object.fromEntries(shown.map(([key, value]) => [key, without(key, value, commands)])),
+    hidden: [...secrets.flatMap(([key, value]) => keysOf(key, value)), ...commands],
+  };
+};

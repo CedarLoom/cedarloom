@@ -1,11 +1,12 @@
 // Guard-related settings: the features and the mode a hook reads first (features, mode), the workflows a session may dispatch
-// (dispatchWorkflows), the label names (labels), and which labels and settings are the owner's.
+// (dispatchWorkflows), the label names (labels), the guard rules switched off (guard.rules), and which labels and settings are the owner's.
 import { fold } from '@cedarloom/shared/fold';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { readJson, userFile } from './files.mts';
 import { labelRisk } from './flow.mts';
+import { type RuleId, RULES } from './guard-rules.mts';
 import { REPO_KEYS } from './setting-keys.mts';
-import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, lastOf, type Layer, type Layers, named, pattern, Refused, ruled, type Schema, unknownKeys } from './values.mts';
+import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, keyed, lastOf, type Layer, type Layers, named, pattern, Refused, ruled, type Schema, shown, unknownKeys } from './values.mts';
 
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
@@ -74,16 +75,19 @@ const sharedLabels = (labels: Partial<Record<LabelRole, unknown>>) => LABEL_ROLE
 }));
 export type Features = Record<keyof typeof FEATURES, boolean>;
 export const featureDefaults = () => Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, f.default])) as Features;
+// The guard rules a layer names, each as the last layer that sets it switches it, and that layer.
+export type GuardRules = Partial<Record<RuleId, { enabled: boolean; layer: Layer }>>;
 export type GuardSettings = {
   features: Features;
   mode: string;
   dispatchWorkflows: string[];
   // The name of each label role (LABELS), each from the last layer that sets it.
   labels: Labels;
+  guard: { rules: GuardRules };
 };
 export const FEATURE_SOURCES = Object.keys(FEATURES).map((k) => `features.${k}`);
 export const LABEL_SOURCES = LABEL_ROLES.map((r) => `labels.${r}`);
-export const GUARD_EFFECTS: Record<string, Effect[]> = { 'features.guard': ['security'], 'features.rules': ['security'], 'features.kaizen': ['security'], labels: ['security'], dispatchWorkflows: ['security'] };
+export const GUARD_EFFECTS: Record<string, Effect[]> = { 'features.guard': ['security'], 'features.rules': ['security'], 'features.kaizen': ['security'], labels: ['security'], dispatchWorkflows: ['security'], guard: ['security'] };
 
 // What a feature only the user config sets does on this machine, else undefined.
 const userOnly = (key: string) => (FEATURES as Record<string, { userOnly?: string }>)[key]?.userOnly;
@@ -108,6 +112,35 @@ export function featureErrors(section: Record<string, unknown>, prefix: string, 
 // What the form cannot state: two roles with one name.
 export const labelErrors = (labels: unknown, prefix: string): string[] => (isObject(labels) ? sharedLabels(labels).map((pair) => `${prefix}labels: ${pair} share a name: each role needs its own`) : []);
 
+// The edits that make b of a: a character added, taken away or changed.
+function editsTo(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 0; i < a.length; i += 1) {
+    const next = [i + 1];
+    for (let j = 0; j < b.length; j += 1) next.push(Math.min(next[j]! + 1, row[j + 1]! + 1, row[j]! + (a[i] === b[j] ? 0 : 1)));
+    row = next;
+  }
+  return row[b.length]!;
+}
+// What the form of guard cannot state: an entry names a rule a setting may change, and only the user config switches one off, as a layer
+// after it may only make the guard stricter. A rule the project config names and this version does not know goes to ignored (unknownKeys).
+export function guardRuleErrors(guard: unknown, prefix: string, layer: Layer, ignored?: string[]): string[] {
+  const rules = isObject(guard) ? guard['rules'] : undefined;
+  return !isObject(rules) ? [] : entries(rules).flatMap(([id, entry]) => {
+    const at = `${prefix}guard.rules.${shown(id)}`;
+    if (!Object.hasOwn(RULES, id)) {
+      if (ignored) { ignored.push(at); return []; }
+      const closest = Object.keys(RULES).map((known) => ({ known, edits: editsTo(id, known) })).sort((a, b) => a.edits - b.edits).slice(0, 3);
+      return [`${at}: no guard rule has this id, the closest are ${closest.map(({ known }) => known).join(', ')}; cedarloom guard list prints them all`];
+    }
+    if (RULES[id as RuleId].locked) return [`${at}: this guard rule guards the guard itself, so no setting changes it`];
+    return layer !== 'user' && isObject(entry) && entry['enabled'] === false ? [`${at}.enabled: only the user config's top level switches a guard rule off; here it may only be true`] : [];
+  });
+}
+
+// The section without the entries of rules this version does not know, whose form a newer version may have changed.
+export const knownRules = (guard: unknown): unknown => (isObject(guard) && isObject(guard['rules']) ? { ...guard, rules: Object.fromEntries(Object.entries(guard['rules']).filter(([id]) => Object.hasOwn(RULES, id))) } : guard);
+
 export function resolveGuard({ found, owners }: Layers): GuardSettings {
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
   // A role holds a name when it is the name, or model or effort holds a prefix of it: the vendor's longer prefix would else take the labels that role's prefix took before.
@@ -120,7 +153,12 @@ export function resolveGuard({ found, owners }: Layers): GuardSettings {
     const on = found.findLast(({ settings }) => typeof (settings['features'] as Partial<Features> | undefined)?.[key] === 'boolean')?.settings['features'] as Features | undefined;
     if (on) features[key] = on[key];
   }
-  return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels };
+  const rules: GuardRules = {};
+  for (const { layer, settings } of found) {
+    const { rules: set = {} } = (knownRules(settings['guard']) ?? {}) as { rules?: Record<string, { enabled?: boolean }> };
+    for (const [id, { enabled }] of Object.entries(set)) if (enabled !== undefined) rules[id as RuleId] = { enabled, layer };
+  }
+  return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels, guard: { rules } };
 }
 
 const FEATURE_TITLES: Record<keyof Features, string> = {
@@ -143,6 +181,11 @@ export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
   })])), 'The hooks and features, each on or off.'))),
   mode: named('How sessions start', { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' }),
   labels: named('Issue label names', fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, named(LABEL_TITLES[r], ruled(LABEL_RULE, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] }))])), 'The name of each label role, each unique, case aside; the user and local configs set them.')),
+  guard: named('Guard rules', fields({
+    rules: named('Built-in guard rules', keyed(/^(?!\/\/)/, fields({
+      enabled: named('Rule is on', { ...bool('false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.', true), 'x-on-only': true }),
+    }, 'A guard rule by its id, as cedarloom guard list prints it.'), 'The guard rules switched on or off, by id. A locked rule takes no entry.')),
+  }, 'What the guard refuses; features.guard switches the whole guard.')),
   dispatchWorkflows: named('Workflows sessions may start', ruled('must be a list of workflow file names as snapshots.yml, without a folder', { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' })),
 });
 

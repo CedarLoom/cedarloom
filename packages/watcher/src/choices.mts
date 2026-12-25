@@ -1,17 +1,20 @@
-// The defaults taken in place of an owner ask (docs/monitor.md#choices): the watcher appends one line per default to choices.jsonl
-// in its state folder, as it writes tasks.jsonl, and this script lists them newest first.
+// The decisions an answer of actions made (docs/monitor.md#choices): the watcher appends one line per default taken and per stop for the
+// owner to choices.jsonl in its state folder, as it writes tasks.jsonl, and this script lists the defaults the owner is told of, newest first.
 // Usage: node choices.mts [--json] [--since <n>m|h|d | <date>]
 import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import type { Action } from '@cedarloom/config/config';
-import { NEEDS_HUMAN, rankOf, REPO_LEVELS, RISKS, type Level, type NeedsHuman, type Risk } from '@cedarloom/shared/ranks';
+import type { Action, Taking } from '@cedarloom/config/config';
+import { type Answer, ASKS_FROM, NEEDS_HUMAN, rankOf, REPO_LEVELS, RISKS, type Level, type Risk } from '@cedarloom/shared/ranks';
 import { rows, since, tasksFile } from './tasks.mts';
 
 // at: when it was taken (UTC); task: owner/repo#n; ask: the level that took it; asks: the loosest level that still asks the owner;
 // url: the link of the comment that says it, null where none was read.
-export type Choice = { at: string; task: string; reason: string; ask: Exclude<NeedsHuman, 'always'>; asks: Level; choice: string; url: string | null; risk: Risk };
+export type Choice = { at: string; task: string; reason: string; ask: Taking; asks: Level; choice: string; url: string | null; risk: Risk };
+// What each line holds of its decision: the number where the task is a pull request, else null, and the row it was judged by: the action, the
+// class it was read at and the answer. A stop for the owner (ask) holds this, at, task and reason alone.
+export type Decided = { pull: number | null; row: { action: Action; risk: Risk; answer: Answer } };
 
 // Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
 // elevated (usage cap, retry) are medium; a safety stop at never high; outside text, sensitive paths, weakened tests
@@ -31,6 +34,8 @@ const KINDS = {
   'owner-path merge': ['critical', 'critical', 'merge'],
   'dependency merge': ['critical', 'critical', 'merge'],
   'release merge': ['critical', 'critical', 'merge'],
+  // A merge that nothing but its risk could hold; its task's risk is its class, and the loosest level that asks there (choiceOf).
+  'plain merge': ['always', 'low', 'merge'],
   close: ['critical', 'critical', 'close the issue as completed'],
   'thin ticket': ['critical', 'high', 'refine the ticket before its build'],
   'large ticket': ['critical', 'high', 'make the ticket smaller before its build'],
@@ -39,6 +44,9 @@ const KINDS = {
 // A worker's default counts by the most its level lets it decide: at elevated a reading of the issue's text, at critical a product
 // choice too, at never anything but work the owner alone can do, a critical task among it. The loosest level that still asks is the
 // one before its level (asksOf).
+const LOOSEST: Taking = 'never';
+// Whether the owner is asked nothing at the level ask.
+export const asksNobody = (ask: Taking) => ask === LOOSEST;
 const WORKER: Record<Choice['ask'], Risk> = { elevated: 'medium', critical: 'high', never: 'critical' };
 const asksOf = (ask: Choice['ask']) => NEEDS_HUMAN[rankOf(ask) - 1] as Level;
 export type Kind = keyof typeof KINDS | 'worker';
@@ -59,6 +67,7 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'owner-path merge': ['gatePaths', 'critical'],
   'dependency merge': ['dependencies', 'critical'],
   'release merge': ['release', 'critical'],
+  'plain merge': ['merge', 'low'],
   close: ['closes', 'critical'],
   'thin ticket': ['questions', 'medium'],
   'large ticket': ['questions', 'medium'],
@@ -66,25 +75,28 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
 };
 // The row, read at the higher of the kind's class and its task's (risk), where the task's is known.
 export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask' | 'risk' | 'action'>): readonly [Action, Risk] => {
-  const [row, own] = c.kind === 'worker' ? (['questions', WORKER[c.ask]] as const) : ROWS[c.kind];
+  const [row, own] = c.kind === 'worker' ? (['questions', WORKER[c.ask ?? LOOSEST]] as const) : ROWS[c.kind];
   const action = c.action ?? row;
   return [action, RISKS[Math.max(rankOf(own, RISKS), rankOf(c.risk ?? 'medium', RISKS))]!];
 };
-export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string; risk?: Risk; action?: Action };
+// issue: n is an issue, not a pull request. ask: the level that took it, LOOSEST where not given.
+export type Taken = { repo: string; n: number; issue?: true; kind: Kind; ask?: Choice['ask']; reason: string; choice?: string; risk?: Risk; action?: Action };
 
 // The line of a default taken: choice, a worker's default text, in place of its kind's.
 export function choiceOf(c: Taken, url: string | null, at = new Date().toISOString()): Choice {
-  const [asks, risk, choice] = c.kind === 'worker' ? [asksOf(c.ask), WORKER[c.ask], ''] : KINDS[c.kind];
+  const ask = c.ask ?? LOOSEST;
+  const [asks, risk, choice] = c.kind === 'worker' ? [asksOf(ask), WORKER[ask], ''] : KINDS[c.kind];
   // Its class: the kind's, or its task's where that is higher.
-  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk: c.risk && rankOf(c.risk, RISKS) > rankOf(risk, RISKS) ? c.risk : risk };
+  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask, asks: c.kind === 'plain merge' ? REPO_LEVELS.findLast((l) => rankOf(ASKS_FROM[l]!, RISKS) <= rankOf(c.risk ?? risk, RISKS))! : asks, choice: c.choice ?? choice, url, risk: c.risk && rankOf(c.risk, RISKS) > rankOf(risk, RISKS) ? c.risk : risk };
 }
 
 export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');
 
-// The choices of file; a line that is no choice (a write a crash cut off, or a level or risk this version does not name) is skipped.
+// The choices of file the owner is told of; a line that is none (a write a crash cut off, a level or risk this version does not name, a stop
+// for the owner or a default an allow answer took) is skipped.
 // A line written before the level every was named always reads as always.
 export const readChoices = (file: string): Choice[] =>
-  rows<Choice>(file).map((c) => ((c.asks as string) === 'every' ? { ...c, asks: 'always' as const } : c)).filter((c): c is Choice => typeof c.at === 'string' && !Number.isNaN(Date.parse(c.at)) && typeof c.task === 'string' && typeof c.choice === 'string'
+  rows<Choice & Decided>(file).filter((c) => c.row?.answer !== 'allow').map(({ pull: _pull, row: _row, ...c }) => ((c.asks as string) === 'every' ? { ...c, asks: 'always' as const } : c)).filter((c): c is Choice => typeof c.at === 'string' && !Number.isNaN(Date.parse(c.at)) && typeof c.task === 'string' && typeof c.choice === 'string'
     && Object.hasOwn(WORKER, c.ask ?? '') && (REPO_LEVELS as readonly string[]).includes(c.asks ?? '') && (RISKS as readonly string[]).includes(c.risk ?? ''));
 
 // The choices taken at or after --since, newest first.

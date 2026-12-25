@@ -1,16 +1,16 @@
 // The triage step of a flow run: the risk and priority labels of the run's ticket, and the question to its owner where the text is too thin to
 // build from, or the ticket is large and worth little. A run of no ticket triages the repository's open ones (../triage-open.mts).
 // The model's answer (../triage.mts) and the question are in the journal before the tracker shows anything, so a restart asks neither twice.
-import { levelAt, levelFor } from '@cedarloom/config/config';
+import { takenAt } from '@cedarloom/config/config';
 import { labelRisk, type TransitionOutcome } from '@cedarloom/config/flow';
 import { STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, type QuestionState, readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { size } from '@cedarloom/shared/issue-text';
 import { choiceIn } from '@cedarloom/shared/question';
-import { RISKS, storedRisks } from '@cedarloom/shared/ranks';
+import { type Risk, RISKS, storedRisks } from '@cedarloom/shared/ranks';
 import { agentPost } from '@cedarloom/shared/thread';
-import { addLabel, answersOf, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
-import { defaulted, labelTimes } from '../ends.mts';
+import { addLabel, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
+import { defaulted, labelTimes, recordAsk } from '../ends.mts';
 import { fenced, questionComment } from '../merge/comments.mts';
 import { UNTRUSTED } from '../issue-trust.mts';
 import { priority } from '../ready.mts';
@@ -56,31 +56,35 @@ const questionOf = (found: Triage & { low: boolean }): { kind: 'large ticket' | 
   return found.enough ? null : { kind: 'thin ticket', options: THIN, prompt: [...open, 'Should CedarLoom refine the ticket first, or build it as it is? You can also change its text and then answer.'].join('\n\n') };
 };
 const WHY: Record<string, string> = { [REFINE]: 'A refined ticket says what done means, so the worker guesses nothing.', [SMALLER]: 'The part worth building first costs less, and the rest can wait.' };
-const held = (repo: string, n: number, runId: string) => ownerLabel(repo, n, 'issue', `flow run ${runId} asked how to go on with this ticket before its build`);
+// The owner's label, and the line of the stop at the ticket's class, both once.
+function held(repo: string, n: number, runId: string, risk: Risk, answers: Config['answers']) {
+  ownerLabel(repo, n, 'issue', `flow run ${runId} asked how to go on with this ticket before its build`);
+  recordAsk({ repo, n, issue: true, reason: 'its triage asked how to go on', action: 'questions', risk }, answers);
+}
 // Puts the question on the ticket, then the owner's label.
-function post(state: RunState, n: number, prompt: string, options: readonly string[]) {
+function post(state: RunState, n: number, prompt: string, options: readonly string[], risk: Risk, answers: Config['answers']) {
   const repo = state.repo ?? '';
   trackerOf(repo).comment(repo, n, agentPost(questionComment({ text: prompt, options: { A: { label: options[0]! }, B: { label: options[1]! }, ...(options[2] === undefined ? {} : { C: { label: options[2] } }) }, recommended: 'A', why: WHY[options[0]!]! })));
-  held(repo, n, state.runId);
+  held(repo, n, state.runId, risk, answers);
 }
 
 // The owner's answer to the open question asked, null while there is none: the refine label, a reply, or the owner's label lifted by hand, which
 // builds the ticket as it is unless a reply says otherwise. A reply that names no option adds to the ticket, so the first option's refining comes first and
 // reads it. Where resumeOnReply is off, a reply counts only once the owner's label is gone. A question the ticket does not show yet is
 // posted.
-function answerOf(state: RunState, n: number, asked: QuestionState, { resumeOnReply }: Config): { answer: string; actor?: string; text?: string } | null {
+function answerOf(state: RunState, n: number, asked: QuestionState, { resumeOnReply, answers }: Config): { answer: string; actor?: string; text?: string } | null {
   const repo = state.repo ?? '', names = labelsOf(repo), options = asked.options ?? THIN, first = options[0]!;
   const has = trackerOf(repo).read(repo, n, false).labels.map((l) => l.name);
   if (has.some((l) => sameLabel(l, names.refine))) return { answer: first };
-  const found = askedOf(repo, n, asked);
-  if (!found) { post(state, n, asked.prompt, options); return null; }
+  const found = askedOf(repo, n, asked), triage = foundOf(state), risk = triage && 'risk' in triage ? triage.risk : 'medium';
+  if (!found) { post(state, n, asked.prompt, options, risk, answers); return null; }
   const waits = has.some((l) => sameLabel(l, names.needsHuman));
   const { question, reply } = found;
   const lifted = !waits && Date.parse(labelTimes(repo, n, true)('unlabeled', names.needsHuman) ?? '') >= Date.parse(question.at);
   if (reply && (lifted || resumeOnReply)) return { answer: options['ABC'.indexOf(choiceIn(question.body, reply.body)?.letter ?? 'A')] ?? first, ...replyFields(reply) };
   if (lifted) return { answer: AS_IS };
   // The question's post stopped before its label.
-  if (!waits) held(repo, n, state.runId);
+  if (!waits) held(repo, n, state.runId, risk, answers);
   return null;
 }
 
@@ -123,15 +127,15 @@ export async function runTriage(runId: string, state: RunState, step: string, ap
     const question = questionOf(found);
     if (question === null) return { outcome: 'ok' };
     if (state.tracker !== null) return { outcome: 'fail', output: found.enough ? 'the ticket is large and worth little' : 'the ticket is too thin to build from' };
-    const { kind, options, prompt } = question, level = levelAt(levelFor(answersOf(repo), 'questions'), found.risk);
-    if (level === 'always') {
+    const { kind, options, prompt } = question, level = takenAt(cfg.answers, 'questions', found.risk);
+    if (level === null) {
       appendEvent(runId, { event: 'question.asked', questionId: TRIAGE_QUESTION, prompt, options, step });
-      post(state, n, prompt, options);
+      post(state, n, prompt, options, found.risk, cfg.answers);
       return STEP_PENDING;
     }
     addLabel(home, n, 'issue', names.refine);
     const points = [...(found.low ? [lowPoint(found)] : []), ...(found.enough ? [] : [openPoints(found)])].join('\n\n');
-    defaulted({ repo, n, kind, ask: level, risk: found.risk, reason: found.low ? 'it is large and its triage suggests the lowest priority' : 'its text leaves open what a worker needs to build it' }, () => trackerOf(repo).comment(repo, n, agentPost(`CedarLoom ${found.low ? 'makes this ticket smaller' : 'refines this ticket'} before it builds it: by \`needsHuman\` ${level} it takes that default in place of asking you. ${points}`)));
+    defaulted({ repo, n, issue: true, kind, ask: level, risk: found.risk, reason: found.low ? 'it is large and its triage suggests the lowest priority' : 'its text leaves open what a worker needs to build it' }, () => trackerOf(repo).comment(repo, n, agentPost(`CedarLoom ${found.low ? 'makes this ticket smaller' : 'refines this ticket'} before it builds it, and takes that default in place of asking you. ${points}`)));
     return { outcome: 'ok' };
   } catch (e) {
     log(`${repo} flow run ${runId} step ${step}: tried again next poll: ${message(e)}`, 'warn');

@@ -74,3 +74,30 @@ it('an area keeps the form it is written in: a list until it has a limit, and au
   expect(edited(auto)).toEqual(auto);
   expect(edited(auto, two)).toEqual({ paths: ['apps/web/**'], maxWorkers: 2 });
 });
+
+it('a row keeps an empty value its other inputs did not touch, and drops one that is emptied', () => {
+  const fields = shapeOf({
+    type: 'object',
+    properties: {
+      note: { type: 'string' },
+      tags: { type: 'array', items: { type: 'string' } },
+      on: { type: 'boolean' },
+    },
+  });
+  const held = rowDraftOf(fields, { note: '', tags: [], on: false });
+  const on = { kind: 'boolean', value: true } as const;
+  expect(rowValue(fields, { ...held, cells: { ...held.cells, on } })).toEqual({ note: '', tags: [], on: true });
+  const filled = rowDraftOf(fields, { note: 'docs', on: true });
+  const note = { kind: 'string', text: '' } as const;
+  expect(rowValue(fields, { ...filled, cells: { ...filled.cells, note } })).toEqual({ on: true });
+});
+
+it('an object whose field "a.b" shares its name with the field b of an object a has no inputs, as one would overwrite the other', () => {
+  const b: SchemaNode = { type: 'string' };
+  expect(rowShape({ type: 'object', properties: { 'a.b': b, a: { type: 'object', properties: { b } } } })).toBeNull();
+});
+
+it('an object with one in it that may be null has no inputs, as they would turn the null into an object', () => {
+  const options: SchemaNode = { type: ['object', 'null'], properties: { note: { type: 'string' } } };
+  expect(rowShape({ type: 'object', properties: { options, enabled: { type: 'boolean' } } })).toBeNull();
+});

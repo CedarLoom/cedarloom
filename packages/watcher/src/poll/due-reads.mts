@@ -1,4 +1,4 @@
-// The reads of a polled repository that are due after its pull requests: chains, issues, triggers, plans, reverts, analysis and alerts.
+// The reads of a polled repository that are due after its pull requests: chains, issues, triggers, plans, reverts and alerts.
 import { answerAt, inScope } from '@cedarloom/config/config';
 import { checkStates } from '@cedarloom/config/merge';
 import { inActiveHours, inMode, triggerState } from '@cedarloom/config/triggers';
@@ -11,7 +11,6 @@ import { pollIssues, pollLabelRuns, releaseStaleClaims } from '../issues.mts';
 import { pollPlans } from '../plan.mts';
 import { refOf } from '../queue.mts';
 import { pollAfterMerge } from '../records/closed.mts';
-import { pollAnalyze } from '../runs.mts';
 import { pollAlerts } from '../select/alert-runs.mts';
 import { followChains } from '../select/chains.mts';
 import { LABEL_RUNS } from '../select/issue-reads.mts';
@@ -19,7 +18,7 @@ import { pollWorkflows } from '../select/red.mts';
 import { fireTriggers } from '../trigger-runner.mts';
 import type { RepoPoll } from './repo.mts';
 
-// The reads of the repository that are due after its pull requests: chains, issues, triggers, plans, reverts, analysis and alerts.
+// The reads of the repository that are due after its pull requests: chains, issues, triggers, plans, reverts and alerts.
 export function pollDue(r: RepoPoll) {
   const { repo, poll, cfg, base, defaultHead, prs, clone, writes, mode, watchOnly, queued, alertsDue, issuesDue, configRead } = r;
   // Only the mode build takes new work: a chain's next flow, a queued issue and an accepted plan too, which no trigger starts.
@@ -52,13 +51,11 @@ export function pollDue(r: RepoPoll) {
   if (issuesDue && !watchOnly) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
   // Accepted plans, with the ready issues' read; the mode's line stands for the chains, refine and shape issues and triggers above too.
   if (issuesDue && !builds) note(poll, `${repo} plans, chains and triggers`, held);
-  else if (issuesDue) try { pollPlans({ repo, gh: budget, ready: readyIsOn, trustedAuthors: cfg.trustedAuthors, appBot: poll.appBot, own: answerAt(cfg.answers, 'plans', 'high') !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, kind: 'plan accepted', ask: 'never', reason: `a ${kind} plan` }, null, cfg.answers), group: (issues) => { batchCommand(['start', ...issues.map((n) => refOf(repo, n, false))]); } }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
+  else if (issuesDue) try { pollPlans({ repo, gh: budget, ready: readyIsOn, trustedAuthors: cfg.trustedAuthors, appBot: poll.appBot, own: answerAt(cfg.answers, 'plans', 'high') !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, issue: true, kind: 'plan accepted', reason: `a ${kind} plan` }, null, cfg.answers), group: (issues) => { batchCommand(['start', ...issues.map((n) => refOf(repo, n, false))]); } }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Reverts of recent merges, with the ready issues' read.
   if (issuesDue) try { pollAfterMerge(repo, clone, base); } catch (e) { note(poll, `${repo} reverts and fixes after merge`, message(e), 'warn'); }
   // Held issues that left the queue without a worker, with the ready issues' read.
   if (issuesDue) try { pollDequeued(repo, poll); } catch (e) { note(poll, `${repo} queued tasks`, message(e), 'warn'); }
-  // The weekly analysis, on each poll that read the config.
-  if (configRead) try { pollAnalyze(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} analyze run`, message(e), 'error'); }
   // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in every mode.
   if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
   if (alertsDue && configRead) r.tellRules();

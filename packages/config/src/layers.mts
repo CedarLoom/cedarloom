@@ -12,7 +12,7 @@ import { actionErrors, actionsErrors, askErrors, rowOrderErrors } from './settin
 import { alertErrors, notifyErrors } from './settings-alerts.mts';
 import { branchRuleErrors } from './settings-branch-rules.mts';
 import { flowErrors } from './settings-flow.mts';
-import { featureErrors, labelErrors } from './settings-guard.mts';
+import { featureErrors, guardRuleErrors, knownRules, labelErrors } from './settings-guard.mts';
 import { ownerPathErrors } from './settings-merge.mts';
 import { type Lists, modelServerErrors, refuseUnlisted } from './settings-models.mts';
 import { benchErrors } from './settings-monitor.mts';
@@ -36,9 +36,10 @@ const formsErrors = (section: Record<string, unknown>, prefix: string, keys: str
 // ignored takes its unknown keys (unknownKeys).
 function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
   const refused = layer === 'project' ? NOT_PROJECT.filter((key) => section[key] !== undefined) : [];
-  const unfit = formsErrors(section, prefix, layer === 'project' ? PROJECT_KEYS : REPO_SETTINGS, ignored);
+  const unfit = formsErrors(ignored ? { ...section, guard: knownRules(section['guard']) } : section, prefix, layer === 'project' ? PROJECT_KEYS : REPO_SETTINGS, ignored);
   return [
     ...featureErrors(section, prefix, layer, ignored),
+    ...guardRuleErrors(section['guard'], prefix, layer, ignored),
     ...ownerPathErrors(section, layer),
     ...branchRuleErrors(section['branchRules'], prefix, layer),
     ...(section['flow'] === undefined ? [] : flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored)),

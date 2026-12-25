@@ -18,15 +18,7 @@ type Watched = components['schemas']['WatcherOverview'];
 const FIRST = 10;
 
 // A running job's repository and each issue or pull request number linked to GitHub.
-const JobTarget = ({
-  repo,
-  numbers,
-  schedule,
-}: {
-  repo: string;
-  numbers: readonly number[];
-  schedule?: string | undefined;
-}): ReactNode => (
+const JobTarget = ({ repo, numbers }: { repo: string; numbers: readonly number[] }): ReactNode => (
   <>
     <ItemLink item={repo} />
     {numbers.map((number) => (
@@ -35,7 +27,6 @@ const JobTarget = ({
         <ItemLink item={`${repo}#${String(number)}`}>{`#${String(number)}`}</ItemLink>
       </span>
     ))}
-    {schedule === undefined ? '' : ` ${schedule}`}
   </>
 );
 
@@ -51,7 +42,7 @@ export const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode
           rows={first.map((job) => [
             job.job,
             workText(job.kind),
-            <JobTarget repo={job.repo} numbers={job.numbers} schedule={job.schedule} />,
+            <JobTarget repo={job.repo} numbers={job.numbers} />,
             job.titles.join('; '),
             <StatusBadge kind="job" status={job.status}>
               {jobStatusText(job.status)}

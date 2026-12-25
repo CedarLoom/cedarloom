@@ -130,8 +130,9 @@ export function inScope(scope: ActionScope, value: string | Thing | undefined, n
   return !scope.block.some((e) => hits(e) || below(e)) && scope.allow.every((list) => list.some(hits));
 }
 // Whether no context of the user config doc asks for action at critical: the guard cannot tell which repository a call reaches.
-const passesEverywhere = (doc: Record<string, unknown>, action: Guarded) =>
-  contextsOf(doc).every(([level, layers]) => mergedRow(level, (doc['levels'] ?? {}) as Record<string, Overrides>, layers.map(([, l]) => l), action).critical !== 'ask');
+const passesIn = (doc: Record<string, unknown>, action: Guarded | 'ready') => ([level, layers]: Context) =>
+  mergedRow(level, (doc['levels'] ?? {}) as Record<string, Overrides>, layers.map(([, l]) => l), action).critical !== 'ask';
+const passesEverywhere = (doc: Record<string, unknown>, action: Guarded | 'ready') => contextsOf(doc).every(passesIn(doc, action));
 // The answers of level, each action's row merged with each layer of overrides (mergedRow), which the user config's validation keeps
 // in order (rowOrderErrors). tighten, the project config's level and actions, only moves a cell toward ask, and each class at least
 // as far as the one below it.
@@ -147,8 +148,8 @@ function answersOf(level: string, levels: Record<string, Overrides>, overrides: 
 // Every action asks at every class: the answers of a repository whose config cannot be read.
 export const ASKS_ALL: Answers = answersOf('always', {}, []);
 // What CedarLoom does for action at risk: at the class a check judges, its task's where that is higher. A low
-// task is read as medium, so a row that first asks at medium asks for it too.
-export const answerAt = (answers: Answers, action: Action, risk: Risk): Answer => answers[action][risk === 'low' ? 'medium' : risk];
+// task is read as medium, so a row that first asks at medium asks for it too; the merge row alone answers a low one by its own cell.
+export const answerAt = (answers: Answers, action: Action, risk: Risk): Answer => answers[action][risk === 'low' && action !== 'merge' ? 'medium' : risk];
 // The built-in level an action's row reaches: always where low or medium asks, else elevated where high asks, else critical
 // where critical asks, else never: for a text, a log line or a record that names it. What needs no name reads answerAt.
 const rowLevel = (row: AnswerRow): NeedsHuman => {
@@ -156,11 +157,11 @@ const rowLevel = (row: AnswerRow): NeedsHuman => {
   return from === undefined ? 'never' : from === 'critical' ? 'critical' : belowHigh(from) ? 'always' : 'elevated';
 };
 // The level a pass of a row is recorded under: elevated too where only low passes, as always takes nothing.
-export const takenAt = (row: AnswerRow): NeedsHuman => { const level = rowLevel(row); return level === 'always' && row.low !== 'ask' ? 'elevated' : level; };
+export type Taking = Exclude<NeedsHuman, 'always'>;
+export const passedAt = (row: AnswerRow): Taking => { const level = rowLevel(row); return level === 'always' ? 'elevated' : level; };
 export const levelFor = (answers: Answers, action: Action): NeedsHuman => rowLevel(answers[action]);
-// The level under which a default for a task of class risk is taken and recorded: always, which takes none, where the action's row
-// (level, levelFor) asks at that class; else level.
-export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (asksAt(level, risk) ? 'always' : level);
+// The level under which a default of action at risk is taken in place of the owner and recorded; null where the row asks there.
+export const takenAt = (answers: Answers, action: Action, risk: Risk): Taking | null => (answerAt(answers, action, risk) === 'ask' ? null : passedAt(answers[action]));
 
 // The shape of an entry of action a as an error names it.
 const shapeOf = (a: Scoped) => `{ ${MATCH_FIELDS[a].map((f) => `"${f}": "<glob>"`).join(', ')} }${MATCH_FIELDS[a].length > 1 ? ' of one or more of these fields' : ''}`;
@@ -208,6 +209,9 @@ export type ActionSettings = {
   // The strictest answer of the ready action per risk class over the resolved row and every context of the user config, as the guard
   // cannot tell which repository a call reaches.
   readyAt: Record<Risk, Answer>;
+  // The layer that decides whether the guard passes each of its actions: the project config where it alone makes the action ask, else the
+  // user config where it passes the action or sets its row, else default.
+  actionLayers: Record<Guarded | 'ready', Layer>;
 };
 export const ACTION_EFFECTS: Record<string, Effect[]> = { levels: ['security', 'merging'], actions: ['security', 'merging'], needsHuman: ['security', 'merging'] };
 
@@ -238,6 +242,14 @@ export function resolveActions({ user, repo, repoFile }: Layers, watch: Watched)
   // Each scoped action's lists: the named level's table, the user config's actions, each watch entry's and the project config's block lists.
   const levelName = top ?? own ?? 'always';
   const scopeLayers = [((user['levels'] ?? {}) as Record<string, Layered>)[levelName], user['actions'] as Layered, ...(repo ? actionsOf(watch, repo) as Layered[] : []), repoFile?.settings['actions'] as Layered | undefined];
+  const rows = [((user['levels'] ?? {}) as Record<string, Overrides>)[top ?? ''], user['actions'] as Overrides | undefined];
+  const tightened = repoFile?.settings['actions'] as Overrides | undefined;
+  const layerOf = (a: Guarded | 'ready'): Layer => {
+    // The answer of ready reads its lists too (hookSettings).
+    const blocked = a === 'ready' && scopeOf(a, [tightened]).block.length > 0;
+    if (passesEverywhere(user, a) && (answers[a].critical === 'ask' || blocked)) return 'project';
+    return passesIn(user, a)(contextsOf(user)[0]!) || rows.some((r) => r?.[a] !== undefined) ? 'user' : 'default';
+  };
   const scopes = Object.fromEntries(SCOPED.map((a) => [a, a === 'dependencies' || a === 'plans' ? scopeOf(a, scopeLayers) : everywhere(user, a, scopeOf(a, scopeLayers))])) as Record<Scoped, ActionScope>;
   return {
     settings: {
@@ -246,6 +258,7 @@ export function resolveActions({ user, repo, repoFile }: Layers, watch: Watched)
       passes: Object.fromEntries(GUARDED.map((a) => [a, answers[a].critical !== 'ask' && passesEverywhere(user, a)])) as Record<Guarded, boolean>,
       scopes,
       readyAt: Object.fromEntries(RISKS.map((r) => [r, [answers.ready[r], ...contextsOf(user).map(([level, layers]) => mergedRow(level, (user['levels'] ?? {}) as Record<string, Overrides>, layers.map(([, l]) => l), 'ready')[r])].reduce(stricter)])) as Record<Risk, Answer>,
+      actionLayers: Object.fromEntries(([...GUARDED, 'ready'] as const).map((a) => [a, layerOf(a)])) as Record<Guarded | 'ready', Layer>,
     },
     sources: askSource,
   };

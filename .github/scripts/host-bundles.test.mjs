@@ -76,6 +76,15 @@ test('a bundle with another host\'s hooks or agents, a source file or a path it 
   ]);
 });
 
+test('an Antigravity agent that names a model instead of a tier fails the check', () => {
+  const dir = join(out, 'planted-antigravity');
+  cpSync(join(out, 'plugins/antigravity'), dir, { recursive: true });
+  assert.deepEqual(bundleProblems(dir, 'antigravity'), []);
+  const agent = join(dir, 'agents/review.md');
+  writeFileSync(agent, readFileSync(agent, 'utf8').replace(/^model: .*$/m, 'model: gemini-4-neon-high'));
+  assert.deepEqual(bundleProblems(dir, 'antigravity'), ['agents/review.md: gemini-4-neon-high is no model tier of Antigravity, which skips the agent']);
+});
+
 test('a bundle runs its hooks, its session provider and its packages from its own folder', () => {
   const home = mkdtempSync(join(tmpdir(), 'host-bundles-home-'));
   try {

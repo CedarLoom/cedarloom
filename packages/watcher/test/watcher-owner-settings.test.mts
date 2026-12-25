@@ -14,7 +14,7 @@ mkdirSync(configDir, { recursive: true });
 const config = (value: object) => writeFileSync(join(configDir, 'cedarloom.json'), JSON.stringify(value));
 const { noteOwnerSettings } = await import('../src/owner-settings.mts');
 
-test('watcher: a change of an owner setting or overrides.json is noted once, by name; other settings and no change are not', () => {
+test('watcher: a change of an owner setting, overrides.json or host.json is noted once, by name; other settings and no change are not', () => {
   const seen = join(root, 'seen.json');
   config({ merge: false, models: { light: 'standard' } });
   assert.deepEqual(noteOwnerSettings(process.env, seen), []);
@@ -25,4 +25,6 @@ test('watcher: a change of an owner setting or overrides.json is noted once, by 
   assert.deepEqual(noteOwnerSettings(process.env, seen), ['repos.o/r.app.merge']);
   writeFileSync(join(watcher, 'overrides.json'), '{"o/r#1":{"model":"opus"}}');
   assert.deepEqual(noteOwnerSettings(process.env, seen), ['overrides.json']);
+  writeFileSync(join(watcher, 'host.json'), '{"maxWorkers":128}');
+  assert.deepEqual(noteOwnerSettings(process.env, seen), ['host.json']);
 });

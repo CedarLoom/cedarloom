@@ -8,7 +8,7 @@ import { ownerFiles, ownerFolders, stateFolder, userFolder } from '@cedarloom/sh
 import { diskFold } from '@cedarloom/shared/fold';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
-import { OVER, program, shown } from '@cedarloom/config/guard-names';
+import { held, OVER, program, shown } from '@cedarloom/config/guard-names';
 import { GIT_VALUES } from './commands.mts';
 import { reads } from './reads.mts';
 import { IN_FOLDER } from './unwrap.mts';
@@ -136,9 +136,9 @@ const XDG_NAMES = [
   new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}rules(?![\\w.-])`, 'i'),
   ...COMPILED_NAMES,
   new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}flows(?![\\w.-])`, 'i'),
-  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}watcher${S}(?:overrides|caps|unsandboxed)\\.json`, 'i'),
+  new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}watcher${S}(?:overrides|caps|unsandboxed|host)\\.json`, 'i'),
   new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}extensions(?![\\w.-])`, 'i'),
-  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}(?:overrides|caps|unsandboxed)\\.json`, 'i'),
+  new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}(?:overrides|caps|unsandboxed|host)\\.json`, 'i'),
   new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}extensions(?![\\w.-])`, 'i'),
 ];
 // The lock of an administrator (docs/plugins/guard.md): its files, by name, so that a folder cedarloom elsewhere is none, and each host's locked settings.
@@ -152,7 +152,7 @@ type Owned = { files: string[]; folders: string[]; names: RegExp[] };
 const all = (env: NodeJS.ProcessEnv): Owned => ({ files: [...ownerFiles(env), ...LOCK.files], folders: [...ownerFolders(env), ...LOCK.folders], names: XDG_NAMES });
 const guards = (env: NodeJS.ProcessEnv): Owned => ({ files: [join(userFolder(env), 'cedarloom.json'), ...LOCK.files], folders: [join(stateFolder(env), 'compile-cache'), ...LOCK.folders], names: [CONFIG_NAME, ...COMPILED_NAMES] });
 // The rule of a write that touches one of the owner's files (touches): guard-files where it may be one the guard runs by, else the others'.
-const ruleOf = (env: NodeJS.ProcessEnv, touches: (owned: Owned) => boolean) => (!touches(all(env)) ? null : touches(guards(env)) ? 'guard-files' : 'owner-files');
+const ruleOf = (env: NodeJS.ProcessEnv, touches: (owned: Owned) => boolean) => (!touches(all(env)) ? null : held('guard-files') && touches(guards(env)) ? 'guard-files' : held('owner-files') ? 'owner-files' : null);
 const below = (path: string, folder: string) => { const rel = relative(folder, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
 // The real path of a file, a link resolved too, else of its folder; and the path a link names, as a command would spell it.
 export const whole = (path: string) => { try { return realpathSync.native(path); } catch { try { return resolve(realpathSync.native(dirname(path)), basename(path)); } catch { return path; } } };

@@ -1,5 +1,5 @@
 // The poll of one open pull request: who holds it, the decision (decide-pull.mts) and what it starts, merges or leaves to the owner.
-import { answerAt, levelFor } from '@cedarloom/config/config';
+import { answerAt } from '@cedarloom/config/config';
 import { checkStates } from '@cedarloom/config/merge';
 import { keep } from '@cedarloom/config/policy';
 import type { FlowStep } from '@cedarloom/config/flow';
@@ -13,7 +13,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { applied, capOf } from '../caps.mts';
 import { CARE_TRIGGER, careHeldOf } from '../care.mts';
 import { branchKey, comment, dropLabel, headChecks, isTaken, type Job, key, labelsOf, log, message, namesOf, note, notes, noTried, ownerLift, ownerStep, type Poll, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
-import { defaulted } from '../ends.mts';
+import { defaulted, recordAsk } from '../ends.mts';
 import { prRisk } from '../merge/grade.mts';
 import { NextPoll } from '../merge/land.mts';
 import { mergePull } from '../merge/merge-pull.mts';
@@ -25,7 +25,7 @@ import { flowRunsOf, listedOf, runsOf } from '../records/flow-runs.mts';
 import { type Decision, hasLabel, isOwnAuthor, type Pr } from '../records/pull-request.mts';
 import { prKeys, prTaken } from '../records/takes.mts';
 import { gateDecision, type GateHolder, takeMoved, unsandboxed } from '../run-journal.mts';
-import { isFlowRun, openFlowRuns, runsNoReviews, runStart } from '../runs/facts.mts';
+import { builtPull, isFlowRun, openFlowRuns, runsNoReviews } from '../runs/facts.mts';
 import { pickable, pickAt } from '../runs/plan.mts';
 import { markStopped, provider } from '../starts.mts';
 import { movedReviews, reviewAfterOf } from '../starts/brief.mts';
@@ -33,7 +33,7 @@ import { asPending, type Lost, rerunLost } from '../starts/lost-runner.mts';
 import { followUpPull, mergedInCode, reviewPull } from '../starts/pull-follow-up.mts';
 import { greenWait, held, releaseComment, staleSession, withoutBots, WORKTREE_MINUTES } from '../watch.mts';
 import { decidePull, handedBack, reviewThreads } from './decide-pull.mts';
-import { isJobOf, ownerTakes, type PullAct, type PullHold, type PullPoll } from './pull-poll.mts';
+import { isJobOf, liftApproved, ownerTakes, type PullAct, type PullHold, type PullPoll } from './pull-poll.mts';
 import type { RepoPoll } from './repo.mts';
 
 // The key of a release pull request's note: one that is red or old is the owner's step, with its cause; one gone green and young, or closed, is no more.
@@ -69,10 +69,9 @@ function pullOf(r: RepoPoll, pr: Pr): PullPoll {
   // The flow runs of it, which take its build job's role there.
   const flowRuns = flowRunsOf(poll, repo, pr);
   // Where no flow of it reviews, it has no review gate but for a verdict that asks for the owner, and no review follow-up: CI and the
-  // merge rules decide. A run of your own trigger that continued its branch did not build it. A flow that cannot be read keeps the review, as
+  // merge rules decide. A flow that cannot be read keeps the review, as
   // does a run journal that cannot be read, which may be of the run that built it.
   let none: boolean | undefined;
-  const built = (r: (typeof flowRuns)[number]) => r.issue !== null || r.trigger === null || runStart(r).continued === null;
   const careReviews = () => {
     const unread = listedOf(poll).unreadable.find((u) => isFlowRun(u.runId));
     if (unread) {
@@ -87,7 +86,7 @@ function pullOf(r: RepoPoll, pr: Pr): PullPoll {
       return true;
     }
   };
-  const noReviews = () => (none ??= flowRuns.every(runsNoReviews) && (flowRuns.some(built) || !careReviews()));
+  const noReviews = () => (none ??= flowRuns.every(runsNoReviews) && (flowRuns.some(builtPull) || !careReviews()));
   // A critical risk label, whoever added it, makes it critical work for its merge grade and the review bots' fixes too.
   const labelledCritical = pr.labels.some((l) => sameLabel(l.name, `${labelsOf(repo).risk}:critical`));
   // Its risk class, read once it is needed (prRisk).
@@ -148,7 +147,7 @@ export function stopMoved({ r: { repo, poll, leadAt }, pr, at }: PullPoll) {
   }
 }
 function pullHold(p: PullPoll): PullHold {
-  const { r, pr, at, approved, careHeld } = p;
+  const { r, pr, at, careHeld } = p;
   const { repo, poll, cfg, names, writes, repoBot, mergers, providers, defaultHead, seenAt, leadAt, watchOnly } = r;
   // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
   // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
@@ -189,19 +188,18 @@ function pullHold(p: PullPoll): PullHold {
   const unpushed = asked?.head === undefined || asked.head !== (asked.left?.[0] ?? pr.headRefOid) ? undefined : asked.left ? 'done' : 'cut';
   let threads: Thread[] | undefined;
   const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
-  const approvedHead = hasLabel(pr, names.needsHuman) && approved(pr.headRefOid);
+  const lifted = liftApproved(p, !taken && !watchOnly && cfg.merge);
   const lead = running ? null : leadAt(pr);
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names, release);
-  // An approval, and the unresolved review threads of an approved head, change nothing GitHub shows on the pull request, so both are
-  // part of the state a cached skip holds for. A head without an approval reads no threads for it.
-  const state = JSON.stringify([capRaised, redo, unpushed, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, levelFor(cfg.answers, 'questions')]);
+  // An approval changes nothing GitHub showed on the pull request, so it is part of the state a cached skip holds for.
+  const state = JSON.stringify([capRaised, redo, unpushed, lifted, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, cfg.answers.questions]);
   const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
   return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, unpushed, openThreads, state, skipped };
 }
 // Acts on the decision: the line it logs, or null where the start order logs it (startAll).
 function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>): string | null {
   const { r, pr, stage, newest, fence } = a;
-  const { repo, poll, names } = r;
+  const { repo, poll, cfg, names } = r;
   let d = decided;
   // Handed back at merge, a conflict that merges cleanly needs nobody; any other goes to the owner.
   if (stage === 'merge' && d.action === 'follow-up') {
@@ -225,14 +223,16 @@ function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>
     if (d.comment) comment(repo, pr.number, d.comment);
     fence();
     ownerTakes(a, `${d.action}: ${d.reason}`);
+    // Any other it leaves open where the questions row does not ask at critical.
+    if (!d.always) recordAsk({ repo, n: pr.number, reason: d.reason, action: 'questions', risk: 'critical' }, cfg.answers);
     if (stage === 'merge' && newest) {
       delete newest.stage;
       writeJobs(poll.jobs);
     }
   } else if ('took' in d && d.comment) {
-    // needsHuman never leaves it open: why, once per head.
+    // Left open without asking: why, once per head.
     const said = d.comment;
-    defaulted({ repo, n: pr.number, ask: 'never', ...d.took }, () => comment(repo, pr.number, said));
+    defaulted({ repo, n: pr.number, ...d.took }, () => comment(repo, pr.number, said));
   } else if (d.action === 'lift') {
     ownerLift(repo, pr.number, 'pull request');
     pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));

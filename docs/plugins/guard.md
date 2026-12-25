@@ -3,8 +3,8 @@
 Each refusal of the [guard](github.md#guard) ends with the id of its rule in brackets, such as `[github-merge]`. This page lists the rules. `cedarloom guard list` prints them with what holds on your machine, and `cedarloom guard test` says which rule a call meets ([The cedarloom command](../cli/guard.md)).
 
 - The id is stable: the [action log](../monitor.md#action-log) records it, and it stays when the text of a refusal changes.
-- A setting passes a rule at the levels the config gives it ([Levels and actions](../watcher/config.md#levels-and-actions)). A rule without one refuses every session.
-- A locked rule guards the guard itself: no setting may ever pass it. An administrator can also [lock the whole guard](#lock-the-guard).
+- A setting passes a rule at the levels the config gives it ([Levels and actions](../watcher/config.md#levels-and-actions)). A rule without one refuses every session until you [switch it off](#switch-a-rule-off).
+- A locked rule guards the guard itself: no setting may ever pass it or switch it off. An administrator can also [lock the whole guard](#lock-the-guard).
 - `Logged` names the calls of a rule that pass and leave a line in `watcher.log`.
 
 <!-- generated:guard-rules -->
@@ -20,14 +20,14 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `guard-switch` | general | A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings | none, locked | `claude plugin disable cedarloom` |
 | `guard-path` | general | A new or changed `PATH` in the `env` of Claude Code's settings, the user's or a project's | none, locked | `write { "env": { "PATH": "/tmp/bin" } } to .claude/settings.json` |
 | `guard-shell` | general | A write, a move or a removal of `.zshenv` or its compiled `.zshenv.zwc` in the home folder, the folder `ZDOTDIR` names or one the shell fills in | none, locked | `echo "export A=1" >> ~/.zshenv` |
-| `owner-files` | general | A write of the watcher's overrides.json, caps.json or unsandboxed.json, the user's flow templates, a rules file or the extension store | none | `rm ~/.local/state/cedarloom/watcher/overrides.json` |
+| `owner-files` | general | A write of the watcher's overrides.json, caps.json, unsandboxed.json or host.json, the user's flow templates, a rules file or the extension store | none | `rm ~/.local/state/cedarloom/watcher/overrides.json` |
 | `git-alias-unread` | git | A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases | none | `git -c "alias.p=$ALIAS" p` |
 | `git-credentials` | git | git credential fill, and the get of a credential helper | none | `git credential fill` |
 | `git-tag-push` | git | A git push that names a tag or sends all tags, by its words or by the settings of the repository | `actions.release` | `git push origin --tags` |
 | `git-push-unread` | git | A git push that may hold a tag, where the guard cannot tell | `actions.release` | `git fetch --tags && git push origin topic` |
 | `cedarloom-merge` | cedarloom | cedarloom merge of a pull request, and cedarloom gate approve and reject | none | `cedarloom merge` |
 | `guard-settings` | cedarloom | cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key or command the shell fills in, which may name one | none, locked | `cedarloom config set features.guard false` |
-| `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template | none | `cedarloom watch add o/r` |
+| `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add and remove, mode but to off, or to watch where the watcher works, cap, and flow save and delete of a user template | none | `cedarloom watch add o/r` |
 | `cedarloom-config-edit` | cedarloom | cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope | `actions.configEdits` | `cedarloom config set models.light standard` |
 | `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none | `cedarloom model set o/r#5 model:frontier` |
 | `cedarloom-ext-approve` | cedarloom | cedarloom ext approve, ext grant and ext run --confirm | none | `cedarloom ext approve acme` |
@@ -82,6 +82,21 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `linear-owner-label` | linear | A label change by the API, which names labels by id | none | `http POST https://api.linear.app/graphql query='mutation { issueAddLabel(id: "A-1", labelId: "l") { success } }'` |
 <!-- /generated:guard-rules -->
 
+## Switch a rule off
+
+`guard.rules` in the user config switches single rules off by their id. In a terminal of your own:
+
+```sh
+cedarloom config set guard.rules.cedarloom-model.enabled false
+```
+
+- **Effect.** The guard no longer refuses what the rule matches. Every other rule still holds for the same call, and the [action log](../monitor.md#action-log) goes on. A call the rule matched also leaves no record of its own: no line in `watcher.log` for a removal `actions.removals` passes, and nothing for a ready label `actions.ready` passes, in `cedarloom choices` or in `watcher.log`. A text edit the guard reads, and every `gh pr edit`, is still logged. A `gh issue edit` it cannot read is logged only where `actions.removals` passes. `cedarloom issue edit` and `issue split`, which check labels and texts themselves, follow the setting.
+- **Layers.** Only the top level of the user config switches a rule off. An `owners` or `repos` section of it and a project config may only set `true`, which keeps the rule on there. As in the rest of the config, the folder a session runs in decides which sections count, not the repository a call names.
+- **Refused entries.** An entry for a locked rule is an error, and so is an id no rule has, which names the closest ones. A project config's unknown id is ignored and named, as a newer version may know it. While a config file is refused, every rule is on.
+- **Rules for what the guard cannot read.** `shell-unread` and the other rules with `unread` in their id refuse a call because a part of it is hidden from the guard. With one off, such a call passes, whatever that part holds.
+- **Who changes it.** You do: the guard refuses a session's change of `guard` (`guard-settings`).
+- **Where it shows.** `cedarloom guard list` and `guard test` print the rule as `off` with the layer that set it, `cedarloom config show` lists it, and `cedarloom doctor` and `cedarloom status` name the rules that are off. For an agent with a [lock](#lock-the-guard) no rule is off.
+
 ## Lock the guard
 
 Without a lock, `features.guard: false` in the user config switches the guard off. With the lock an administrator sets, no setting of the user or a project does: the agent runs a second guard hook from settings and code only the administrator can write. The lock works for Claude Code and Codex on Linux. OpenCode, Antigravity and Copilot CLI have none, and a worker in a container runs outside the lock of its host.
@@ -96,7 +111,7 @@ Without a lock, `features.guard: false` in the user config switches the guard of
 | `/etc/claude-code/managed-settings.d/50-cedarloom.json` | The hook of Claude Code ([managed settings](https://code.claude.com/docs/en/managed-settings)) |
 | `/etc/codex/requirements.toml` | The hook of Codex ([hooks](https://learn.chatgpt.com/docs/hooks)), beside the administrator's other requirements |
 
-- **Settings.** The guard is off only where the user config and `guard.json` both say so. The user config may be stricter than `guard.json`. The levels and `actions` of the config count as before.
+- **Settings.** The guard is off only where the user config and `guard.json` both say so. The user config may be stricter than `guard.json`: a rule it [switches off](#switch-a-rule-off) stays on. The levels and `actions` of the config count as before.
 - **Hooks.** The lock adds a hook and leaves every other one on. The plugin's own guard hook goes on beside it and writes the logs; where the user config switches that one off, the locked guard writes them.
 - **Node.js.** The lock needs a Node.js only an administrator can write, such as one of the system's packages in `/usr/bin`. Where there is none, the command prints how to install one into `/etc/cedarloom`.
 - **Environment.** Node.js starts with an empty environment and loads code from the locked copy alone. The session's variables reach the guard as data, so it knows which host `gh` asks. It asks the `gh` and `git` on the session's `PATH`, so what it looks up, such as a label with your consent, is as safe as the folders there. An agent may not set `PATH` in the `env` of Claude Code's settings (`guard-path`). The home folder comes from the system's user database. `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `CEDARLOOM_STATE_DIR` count only as `guard.sh` sets them; the command prints them in where they are set.

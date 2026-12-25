@@ -16,14 +16,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Reserved line height so Test / Try it now feedback never shifts cards below. */
-.triggers-status {
-  min-height: 1.5rem;
-  display: flex;
-  align-items: center;
-  font-variant-numeric: tabular-nums;
-}
-
 .triggers-filter-bar {
   display: flex;
   align-items: center;

@@ -1,5 +1,6 @@
 import type { JsonValue, SchemaNode } from '@cedarloom/core';
 import { draftKind, type SimpleDraft, simpleDraft, simpleValue } from './setting-draft.ts';
+import { offOrOf } from './off-or-value.ts';
 import { isObject, valueAt } from './setting-rows.ts';
 
 /** An input of a row: its place in the row's value, its schema and whether the row needs it. */
@@ -39,30 +40,40 @@ export type RowChange = 'added' | 'removed';
 /** An input's name in its row. */
 export const cellKey = ({ path }: Cell): string => path.join('.');
 
-// The input of a field: a number that is else a word, such as auto, is one with the word as its default, shown while it is empty.
+const isNumber = ({ type }: SchemaNode): boolean => type === 'integer' || type === 'number';
+
+// The input of a field: a number that is else auto is one with auto as its default, shown while it is empty.
 const inputOf = (node: SchemaNode): SchemaNode => {
-  const [word, number] = node.anyOf ?? [];
-  const isNumber = number?.type === 'integer' || number?.type === 'number';
-  return node.anyOf?.length === 2 && typeof word?.const === 'string' && isNumber
-    ? { ...number, default: word.const }
-    : node;
+  const form = offOrOf(node);
+  return form?.off === 'auto' && isNumber(form.value) ? { ...form.value, default: form.off } : node;
 };
 
-// The word that `value` holds for a number.
-const wordAt = ({ path, node }: Cell, value: JsonValue): JsonValue | undefined => {
+// The auto that `value` holds for a number.
+const autoAt = ({ path, node }: Cell, value: JsonValue): JsonValue | undefined => {
   const held = valueAt(value, path);
-  return (node.type === 'integer' || node.type === 'number') && typeof held === 'string' ? held : undefined;
+  return isNumber(node) && held === 'auto' ? held : undefined;
 };
 
-// The inputs of an object's fields, those of an object in it included; null where one takes no single input.
+// Whether a field takes one input: null, "" or an object among its choices does not, as an input holds those for nothing or no value.
+const takesInput = (node: SchemaNode): boolean =>
+  draftKind(node) !== 'json' && (node.enum ?? []).every((one) => one !== '' && typeof one !== 'object');
+
+// Whether a field takes inputs. An optional object with fields it requires does not, as they are needed only once it is there, nor does
+// one that may be null, as its fields would make it an object.
+const takesInputs = (node: SchemaNode, required: boolean): boolean =>
+  node.properties === undefined
+    ? takesInput(node)
+    : node.type === 'object' && (required || node.required === undefined);
+
+// The inputs of an object's fields, those of an object in it included; null where one takes none.
 const cellsOf = (node: SchemaNode, path: readonly string[] = []): Cell[] | null => {
   const cells: Cell[] = [];
   for (const [key, field] of Object.entries(node.properties ?? {})) {
     const child = inputOf(field);
     const at = [...path, key];
     const required = node.required?.includes(key) === true;
+    if (!takesInputs(child, required)) return null;
     const single = child.properties === undefined;
-    if (single && draftKind(child) === 'json') return null;
     const inner = single ? [{ path: at, node: { ...child, description: undefined }, required }] : cellsOf(child, at);
     if (inner === null) return null;
     cells.push(...inner);
@@ -97,14 +108,18 @@ const shortOf = ({ anyOf = [] }: SchemaNode): { node: SchemaNode; short: string 
   return kind !== 'json' && fieldKind(node, short) === kind ? { node, short } : null;
 };
 
-/** The inputs of a row of the object `node` describes; null where a field takes no single input. */
+// Whether each input has a name of its own: a field "a.b" beside a field b of an object a shares one.
+const areNamed = (cells: readonly Cell[]): boolean => new Set(cells.map(cellKey)).size === cells.length;
+
+/** The inputs of a row of the object `node` describes; null where a field takes none or two share a name. */
 export const rowShape = (node: SchemaNode): RowShape | null => {
   const either = shortOf(node);
   if (either !== null) {
     const shape = rowShape(either.node);
     return shape && { ...shape, blank: null, short: either.short };
   }
-  const cells = node.type === 'object' ? cellsOf(node) : null;
+  const all = node.type === 'object' ? cellsOf(node) : null;
+  const cells = all !== null && areNamed(all) ? all : null;
   const variants = variantsOf(node);
   if (cells === null || cells.length === 0 || variants === null) return null;
   const blank = blankOf(node);
@@ -126,7 +141,7 @@ export const rowDraftOf = ({ kinds, blank, short }: RowShape, value: JsonValue =
   const kind = names.length === 1 ? names[0] : names.find((name) => valueAt(whole, [name]) !== undefined);
   const cells = (kinds.get(kind ?? '') ?? []).map((cell): [string, SimpleDraft] => [
     cellKey(cell),
-    simpleDraft(cell.node, wordAt(cell, whole) === undefined ? valueAt(whole, cell.path) : undefined),
+    simpleDraft(cell.node, autoAt(cell, whole) === undefined ? valueAt(whole, cell.path) : undefined),
   ]);
   return { kind: kind ?? '', cells: Object.fromEntries(cells), from: value };
 };
@@ -145,19 +160,21 @@ const withAt = (
     : { ...at, [key]: next };
 };
 
-// What an input holds: undefined for nothing, null for text that is no value of its kind.
-const cellValue = ({ node }: Cell, draft: SimpleDraft | undefined): JsonValue | undefined => {
+// What an input holds: undefined for nothing, as once it is emptied but not where `from` holds that empty value, and null for text
+// that is no value of its kind.
+const cellValue = ({ node, path }: Cell, draft: SimpleDraft | undefined, from: JsonValue): JsonValue | undefined => {
   if (draft === undefined) return undefined;
   const value = simpleValue(node, draft);
-  if (value === '' || (Array.isArray(value) && value.length === 0)) return undefined;
+  if (value === '' || (Array.isArray(value) && value.length === 0))
+    return JSON.stringify(valueAt(from, path)) === JSON.stringify(value) ? value : undefined;
   return value === undefined && 'text' in draft && (draft.text ?? '').trim() !== '' ? null : value;
 };
 
-// What an input gives its row, the word the row holds for an empty number included; null while it holds no value of its kind or a
+// What an input gives its row, the auto the row holds for an empty number included; null while it holds no value of its kind or a
 // value it needs is missing.
 const given = (cell: Cell, { cells, from }: RowDraft): JsonValue | undefined => {
-  const entered = cellValue(cell, cells[cellKey(cell)]);
-  const value = entered === undefined ? wordAt(cell, from) : entered;
+  const entered = cellValue(cell, cells[cellKey(cell)], from);
+  const value = entered === undefined ? autoAt(cell, from) : entered;
   return value === undefined && cell.required ? null : value;
 };
 
@@ -199,4 +216,23 @@ export const isFirstMatch = ({ items }: SchemaNode): boolean => items?.required?
 export const tableValue = ({ shape, rows }: TableDraft): JsonValue | undefined => {
   const values = rows?.map((row) => rowValue(shape, row));
   return values?.every((value) => value !== undefined) === true ? values : undefined;
+};
+
+/** A setting of several fixed fields, edited as one row. */
+export interface FieldsDraft {
+  kind: 'fields';
+  shape: RowShape;
+  row: RowDraft;
+}
+
+/** The fields an object setting is edited as, holding `value`; null for any other schema. */
+export const fieldsDraftOf = (node: SchemaNode, value: JsonValue | undefined): FieldsDraft | null => {
+  const shape = rowShape(node);
+  return shape === null ? null : { kind: 'fields', shape, row: rowDraftOf(shape, value) };
+};
+
+/** The object the fields hold, undefined while none is filled in or one it needs is not. */
+export const fieldsValue = ({ shape, row }: FieldsDraft): JsonValue | undefined => {
+  const value = rowValue(shape, row);
+  return Object.keys(value ?? {}).length === 0 ? undefined : value;
 };

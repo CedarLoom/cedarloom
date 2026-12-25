@@ -43,11 +43,11 @@ export function gitCategory(args: string[], command: string) {
   }
   // A case-insensitive file system finds git-credential-<name> in any case.
   const sub = (args[i] ?? '').toLowerCase();
-  if (unread.has(sub) || args[0] === DEEP_ALIAS) return 'git-alias-unread';
+  if ((unread.has(sub) || args[0] === DEEP_ALIAS) && held('git-alias-unread')) return 'git-alias-unread';
   const rest = args.slice(i + 1);
   // A -c value the shell fills in may set an alias.
-  if (args.slice(0, i).some((a, k) => args[k - 1] === '-c' && filled(a))) return 'git-alias-unread';
-  if (sub.startsWith('credential') && (rest.includes(sub === 'credential' ? 'fill' : 'get') || rest.some(filled))) return 'git-credentials';
+  if (args.slice(0, i).some((a, k) => args[k - 1] === '-c' && filled(a)) && held('git-alias-unread')) return 'git-alias-unread';
+  if (sub.startsWith('credential') && (rest.includes(sub === 'credential' ? 'fill' : 'get') || rest.some(filled)) && held('git-credentials')) return 'git-credentials';
   // A push of a tag is a release, as gh release create is; a tag the call does not name as one tag is judged without one. A setting that
   // makes every push follow tags or sets a remote's refspecs or mirror names none either: set with -c or in the command (a git config
   // or GIT_CONFIG_* it runs first, which leaves the push unsure), or read from the repository's config by git-push.mts. fresh: the command

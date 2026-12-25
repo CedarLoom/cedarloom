@@ -161,12 +161,15 @@ test('cli: doctor guard: a released install, which holds .mjs files alone, clear
   assert.equal(JSON.parse(out.stdout).checks.find((x: { id: string }) => x.id === 'guard').status, 'pass');
 });
 
-test('cli: doctor and status say where no administrator locked the guard', () => {
-  const { home, cli } = setup('{}');
+test('cli: doctor and status say where no administrator locked the guard, and which of its rules are off', () => {
+  const { home, cli } = setup('{"guard":{"rules":{"shell-unread":{"enabled":false}}}}');
   const run = cli.env({ PATH: `${join(home, 'none')}:/usr/bin:/bin` });
-  const { status, text } = JSON.parse(run('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'guard-lock');
-  assert.equal(status, 'advice');
-  assert.ok(run('status').stdout.split('\n').includes(text));
+  const checks: { id: string; status: string; text: string }[] = JSON.parse(run('doctor', '--json').stdout).checks, lines = run('status').stdout.split('\n');
+  for (const [id, status] of [['guard-lock', 'advice'], ['guard-rules', 'advice'], ['guard-rules:shell-unread', 'warn']]) {
+    const check = checks.find((x) => x.id === id);
+    assert.equal(check?.status, status, id);
+    assert.ok(lines.includes(check!.text), id);
+  }
 });
 
 test('cli: doctor guard: the failure is read in the folder an absolute CEDARLOOM_STATE_DIR names, and a relative one is ignored', () => {
@@ -307,8 +310,8 @@ test('cli: doctor names a default branch without a required check while merge is
   rmSync(watcher);
   cpSync(own, watcher, { recursive: true, filter: (from) => !from.includes('/test') });
   writeFileSync(join(watcher, 'src', 'host-rules.mts'), `for (const repo of process.argv.slice(2)) console.log(JSON.stringify({ repo, ...${JSON.stringify(answers)}[repo] }));\n`);
-  const checks = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c: { id: string }) => /^(required-check|alerts|risk-labels):/.test(c.id)).map((c: { id: string; status: string }) => [c.id, c.status]);
-  assert.deepEqual(checks, [['required-check:o/bare', 'warn'], ['alerts:o/bare:dependabot', 'advice'], ['alerts:o/bare:secret-scanning', 'warn'], ['risk-labels:o/held:cl:risk:routine', 'warn']]);
+  const checks = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c: { id: string }) => /^(merge-level|(required-check|alerts|risk-labels):.*)$/.test(c.id)).map((c: { id: string; status: string }) => [c.id, c.status]);
+  assert.deepEqual(checks, [['merge-level', 'advice'], ['required-check:o/bare', 'warn'], ['alerts:o/bare:dependabot', 'advice'], ['alerts:o/bare:secret-scanning', 'warn'], ['risk-labels:o/held:cl:risk:routine', 'warn']]);
 });
 
 test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {

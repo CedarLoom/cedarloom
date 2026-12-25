@@ -255,6 +255,7 @@ const READS = new Set([
   'history --json',
   'model --json',
   'model choices',
+  'project --json',
   'proposals list',
   'queue --json',
   'run list',
