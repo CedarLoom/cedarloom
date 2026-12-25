@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { type CheckModule, line } from '../doctor.mts';
 import { gib } from '../values.mts';
 
-// The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's packages/watcher/src/starts.mts).
+// The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's packages/watcher/src/capacity.mts).
 const DISK_FLOOR = 20 * 2 ** 30;
 
 const check = () => {
