@@ -273,8 +273,8 @@ function applyCancellation(job: Job, c: Job) {
 export function syncCancelled(job: Job): boolean {
   if (job.cancelled && job.stopped) return true;
   return edited(JOBS, () => {
-    const disk = readJson<Job[]>(JOBS, []);
-    const c = disk.find((j) => j.job === job.job && j.cancelled && j.stopped);
+    const cancelled = new Map(readJson<Job[]>(JOBS, []).filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
+    const c = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
     if (!c) return false;
     applyCancellation(job, c);
     return true;
