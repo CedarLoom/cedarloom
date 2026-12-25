@@ -14,7 +14,7 @@ import {
   withCell,
   withoutCells,
 } from '@cedarloom/core';
-import { Anchor, Radio, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Radio, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { type AskedChange, ChangeBar, type Said, useAskedChange } from './asked-change.tsx';
@@ -22,6 +22,7 @@ import { ActionsTable } from './autonomy-table.tsx';
 import { APP_REPO_URL } from './github-page.ts';
 import { text } from './message.ts';
 import { Overridden } from './overridden.tsx';
+import { SettingName } from './setting-name.tsx';
 
 // The steps no level takes from the owner.
 const YOURS_URL = `${APP_REPO_URL}/blob/main/docs/watcher/config.md#levels-and-actions`;
@@ -29,17 +30,25 @@ const YOURS_URL = `${APP_REPO_URL}/blob/main/docs/watcher/config.md#levels-and-a
 const levelText = (level: string): string => text('ui.autonomy.level', { level });
 
 const Levels = ({
+  title,
   levels,
   picked,
   disabled,
   pick,
 }: {
+  title: string | undefined;
   levels: readonly string[];
   picked: string;
   disabled: boolean;
   pick: (level: string) => void;
 }): ReactNode => (
-  <Radio.Group label={text('ui.autonomy.level.label')} value={picked} onChange={pick}>
+  <Radio.Group
+    label={<SettingName id="autonomy-level" title={title} settingKey="autonomy.level" />}
+    // A label sits in a line of its own width, which would leave the heading none.
+    labelProps={{ w: '100%' }}
+    value={picked}
+    onChange={pick}
+  >
     <Stack gap="xs" mt="xs">
       {levels.map((level) => (
         <Radio
@@ -93,11 +102,13 @@ const actionWords = ({ before, value, undo, isAsked }: Said): string => {
 
 // The level with the place that asks before it is saved; `shown` is the user config with the picked level.
 const LevelForm = ({
+  title,
   user,
   shown,
   change,
   disabled,
 }: {
+  title: string | undefined;
   user: SettingValues;
   shown: SettingValues;
   change: AskedChange;
@@ -106,6 +117,7 @@ const LevelForm = ({
   <div className="autonomy-level">
     <Stack gap="xs">
       <Levels
+        title={title}
         levels={autonomyLevels(user)}
         picked={autonomyLevel(shown)}
         disabled={disabled || change.saving.sending}
@@ -149,11 +161,15 @@ const Form = ({ client, read, level, actions }: FormProps): ReactNode => {
   const shown = withAutonomy(user, { level: picked, actions: table.value ?? {} });
   return (
     <>
-      <LevelForm user={user} shown={shown} change={alone(levelChange, table)} disabled={table.busy} />
+      <LevelForm
+        title={level.node.title}
+        user={user}
+        shown={shown}
+        change={alone(levelChange, table)}
+        disabled={table.busy}
+      />
       <Stack gap="xs">
-        <Title order={3} size="h5" id="autonomy-actions">
-          {text('ui.autonomy.actions')}
-        </Title>
+        <SettingName id="autonomy-actions" title={actions.node.title} settingKey="autonomy.actions" />
         <Text size="sm">{text('ui.autonomy.answers.about')}</Text>
         <ActionsTable
           user={shown}

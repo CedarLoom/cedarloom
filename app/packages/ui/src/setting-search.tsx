@@ -2,7 +2,7 @@ import { TextInput } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
 
-/** The search over settings by key or description. */
+/** The search over settings by title, key or description. */
 export const SettingSearch = ({ query, search }: { query: string; search: (query: string) => void }): ReactNode => (
   <TextInput
     label={text('ui.settings.search')}

@@ -131,7 +131,7 @@ export const simpleValue = (node: SchemaNode, draft: SimpleDraft): JsonValue | u
 const entryKeys = ({ value }: SettingField): string[] =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.keys(value) : [];
 
-/** Filters settings by search query (key, entry keys and description, case-insensitive) and set-only toggle. */
+/** Filters settings by search query (key, title, entry keys and description, case-insensitive) and set-only toggle. */
 export const filterSettingFields = (
   fields: readonly SettingField[],
   { query, setOnly }: { query: string; setOnly: boolean },
@@ -141,7 +141,8 @@ export const filterSettingFields = (
     if (setOnly && field.value === undefined && !field.hidden) return false;
     if (needle === '') return true;
     const key = field.path.join('.');
-    const texts = [key, ...entryKeys(field).map((entry) => `${key}.${entry}`), field.node.description ?? ''];
+    const { title = '', description = '' } = field.node;
+    const texts = [key, title, ...entryKeys(field).map((entry) => `${key}.${entry}`), description];
     return texts.some((one) => one.toLowerCase().includes(needle));
   });
 };

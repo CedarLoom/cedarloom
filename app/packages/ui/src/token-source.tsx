@@ -4,7 +4,8 @@ import { text } from './message.ts';
 import { fitsCommand, fitsText, NO_TOKEN, type TokenBy, type TokenDraft, type TokenForms } from './token-source.ts';
 
 interface TokenControlProps {
-  label: ReactNode;
+  /** What names the pick of the source: a label of its own or the heading of the setting's row. */
+  naming: { label?: ReactNode; 'aria-labelledby'?: string };
   description: string | undefined;
   forms: TokenForms;
   draft: TokenDraft;
@@ -13,7 +14,7 @@ interface TokenControlProps {
 }
 
 // The fields of the picked source; a text that does not fit is marked.
-const Fields = ({ forms, draft, disabled, edit }: Omit<TokenControlProps, 'label' | 'description'>): ReactNode => {
+const Fields = ({ forms, draft, disabled, edit }: Omit<TokenControlProps, 'naming' | 'description'>): ReactNode => {
   const { by, file, command, client, key } = draft;
   const shared = { disabled, spellCheck: false, autoComplete: 'off' };
   if (by === 'file')
@@ -52,7 +53,7 @@ const Fields = ({ forms, draft, disabled, edit }: Omit<TokenControlProps, 'label
         onChange={(event) => edit({ ...draft, client: event.currentTarget.value })}
       />
       <TokenControl
-        label={text('ui.settings.token', { part: 'key' })}
+        naming={{ label: text('ui.settings.token', { part: 'key' }) }}
         description={undefined}
         forms={forms.app.key}
         draft={key ?? NO_TOKEN}
@@ -64,13 +65,13 @@ const Fields = ({ forms, draft, disabled, edit }: Omit<TokenControlProps, 'label
 };
 
 /** The source of a token or key, File, Command or App, with its fields. It names where the secret is and never holds it. */
-export const TokenControl = ({ label, description, ...fields }: TokenControlProps): ReactNode => {
+export const TokenControl = ({ naming, description, ...fields }: TokenControlProps): ReactNode => {
   const { forms, draft, disabled, edit } = fields;
   const sources: TokenBy[] = forms.app === null ? ['file', 'command'] : ['file', 'command', 'app'];
   return (
     <Stack gap="xs">
       <NativeSelect
-        label={label}
+        {...naming}
         description={description}
         disabled={disabled}
         data={['' as const, ...sources].map((by) => ({

@@ -186,11 +186,11 @@ export function resolveGuard({ found, owners }: Layers, lock?: { guard?: unknown
 }
 
 const FEATURE_TITLES: Record<keyof Features, string> = {
-  rules: 'Working rules in sessions', guard: 'Command guard', away: 'Skill for working away', scores: 'Score each task', judge: 'Grade finished jobs',
-  bench: 'Model benchmarks', kaizen: 'Kaizen improvements', cswap: 'Switch Claude accounts', ponytail: 'Write less code',
+  rules: 'Working rules in sessions', guard: 'Command guard', away: 'Away mode', scores: 'Score each task', judge: 'Grade finished jobs',
+  bench: 'Model benchmarks', kaizen: 'Kaizen improvements', cswap: 'Switch Claude accounts', ponytail: 'Ponytail (less code)',
 };
 const LABEL_TITLES: Record<LabelRole, string> = {
-  ready: 'Ready for an agent', session: 'A worker holds it', needsHuman: 'Waiting for you', decision: 'Question for you', triage: 'Needs sorting',
+  ready: 'Ready for an agent', session: 'A worker is on it', needsHuman: 'Waiting for you', decision: 'Question for you', triage: 'Needs sorting',
   shape: 'Needs shaping', refine: 'Text may be rewritten', plan: 'Plan without starting', planAccepted: 'Plan you accepted', deferred: 'Parked for later',
   followUp: 'Found during other work', removalOk: 'Removal allowed', fromBacklog: 'Planned from backlog', fromMaintain: 'Planned from maintenance',
   fromImprove: 'Planned from Kaizen', uncapped: 'No usage caps', model: 'Model override prefix', effort: 'Effort override prefix',

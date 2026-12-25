@@ -10,7 +10,7 @@ import type {
 } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { RoleCards } from './agents.tsx';
 import type { Api } from './api.ts';
 import { BackLink, settingText } from './back-link.tsx';
@@ -29,6 +29,7 @@ import {
   valueAt,
 } from './setting-rows.ts';
 import { holdsEntries, settingWrite, settingWrites } from './setting-map.ts';
+import { namedBy, SettingName } from './setting-name.tsx';
 import { SettingSearch } from './setting-search.tsx';
 import {
   AskWrite,
@@ -67,16 +68,18 @@ const startOf = (field: SettingField, { value }: SettingRow): SettingField => {
   return { ...field, value: taken };
 };
 
-// The setting's control, which saves by itself, and Close.
+// The setting's control, which saves by itself and is named by its row's heading, and Close.
 const Editor = ({
   control,
+  headedBy,
   close,
 }: {
   control: ReturnType<typeof useSettingEdit>['control'];
+  headedBy: string;
   close: () => void;
 }): ReactNode => (
   <Stack gap="xs">
-    <SavingControl {...control} />
+    <SavingControl {...control} field={{ ...control.field, headedBy }} />
     <Group gap="xs">
       <Button size="xs" variant="default" disabled={control.disabled} onClick={close}>
         {text('ui.settings.close')}
@@ -156,10 +159,12 @@ const Changes = ({
   read,
   place,
   save,
+  headedBy,
   children,
 }: Omit<PanelProps, 'owner'> & {
   row: SettingRow;
   field: SettingField;
+  headedBy: string;
   children: (actions: ReactNode, below: ReactNode, open: boolean) => ReactNode;
 }): ReactNode => {
   const [open, setOpen] = useState(false);
@@ -192,7 +197,7 @@ const Changes = ({
   return children(
     <Actions {...actions} />,
     <>
-      {open && <Editor control={control} close={leave} />}
+      {open && <Editor control={control} headedBy={headedBy} close={leave} />}
       {asked !== null && <AskWrite {...ask} write={write(asked.value)} />}
       {asked === null && <Outcome change={change} field={field} scope={place} />}
     </>,
@@ -200,20 +205,18 @@ const Changes = ({
   );
 };
 
-// One setting: its name and description, its value and where that comes from, Change and the link back.
+// One setting: its title and key, its description, its value and where that comes from, Change and the link back.
 const Row = ({ row, read, owner, place, save }: PanelProps & { row: SettingRow }): ReactNode => {
-  const { id, field, value, origin, description, copy } = row;
+  const { id, title, field, value, origin, description, copy } = row;
+  const nameId = useId();
   const shown = (actions: ReactNode, below: ReactNode, open: boolean): ReactNode => (
     <div className="setting-row" role="group" aria-label={id}>
       <Stack gap="xs">
         <div className="setting-row-main">
           <div className="setting-row-name">
-            <Group gap="xs">
-              <Code fw={600} fz="sm">
-                {id}
-              </Code>
+            <SettingName id={nameId} title={title} settingKey={id}>
               <Effects effects={field?.effects ?? []} />
-            </Group>
+            </SettingName>
             {!open && description !== undefined && (
               <Text size="xs" c="dimmed">
                 {description}
@@ -241,7 +244,7 @@ const Row = ({ row, read, owner, place, save }: PanelProps & { row: SettingRow }
   );
   if (field === null) return shown(null, <Elsewhere row={row} place={place} />, false);
   return (
-    <Changes row={row} field={field} read={read} place={place} save={save}>
+    <Changes row={row} field={field} read={read} place={place} save={save} headedBy={namedBy(nameId)}>
       {shown}
     </Changes>
   );
@@ -287,6 +290,7 @@ const groupBody = (
         key={place}
         client={client}
         states={clone.features}
+        read={read}
         scope={place}
         backOf={featureBack(read, clone.features, place)}
         heldOf={featureHeld(read, place)}
@@ -319,7 +323,7 @@ const OPEN: ReadonlySet<SettingGroup> = new Set(['work', 'merging']);
 /** The settings of a project or an organization by group, each with its value, where that comes from, Change and the link back, and a search over them. */
 export const ScopeSettings = ({ rows, field, ...rest }: SettingsProps): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
-  const shown = rows.filter(({ id, description }) => matches(query, id, description));
+  const shown = rows.filter(({ id, title, description }) => matches(query, id, title, description));
   return (
     <Stack gap="md">
       <SettingSearch query={query} search={setQuery} />

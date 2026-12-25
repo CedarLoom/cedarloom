@@ -1,0 +1,46 @@
+import './setting-name.css';
+import { Code, CopyButton, Title, Tooltip, UnstyledButton } from '@mantine/core';
+import type { ReactNode } from 'react';
+import { text } from './message.ts';
+
+/** The ids that name a control after the heading and the key of `SettingName` with `id`. */
+export const namedBy = (id: string): string => `${id}-title ${id}-key`;
+
+/** The key as a small label that copies itself, named `id`-key; its "Copied" floats, so nothing moves. */
+export const KeyLabel = ({ id, name }: { id?: string; name: string }): ReactNode => (
+  <CopyButton value={name}>
+    {({ copied, copy }) => (
+      <Tooltip label={text('ui.copy', { copied })} opened={copied} withArrow>
+        <UnstyledButton className="setting-key" onClick={copy} aria-label={text('ui.copy-key', { copied, key: name })}>
+          <Code id={id === undefined ? undefined : `${id}-key`}>{name}</Code>
+        </UnstyledButton>
+      </Tooltip>
+    )}
+  </CopyButton>
+);
+
+/**
+ * A setting's title as its heading, its key beside it, below it where there is no room, and `children` after them. A setting
+ * without a title has its key as the heading too, and one without a key shows no label.
+ */
+export const SettingName = ({
+  id,
+  title,
+  settingKey,
+  children,
+}: {
+  id: string;
+  title: string | undefined;
+  settingKey: string | null;
+  children?: ReactNode;
+}): ReactNode => (
+  <div className="setting-name">
+    <div className="setting-name-line">
+      <Title order={3} size="sm" id={`${id}-title`} tabIndex={-1}>
+        {title ?? settingKey}
+      </Title>
+      {settingKey !== null && <KeyLabel id={id} name={settingKey} />}
+      {children}
+    </div>
+  </div>
+);

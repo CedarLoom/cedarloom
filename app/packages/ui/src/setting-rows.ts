@@ -63,6 +63,7 @@ export interface Back {
 /** A setting of a project or an organization: its value in effect, the layer it comes from and what the picked place holds. */
 export interface SettingRow {
   id: string;
+  title: string | undefined;
   group: SettingGroup;
   /** The setting as the picked place holds it; null where that place cannot hold it. */
   field: SettingField | null;
@@ -177,7 +178,8 @@ const scopeRows = (
       const group = groupOf(id);
       const back = backFrom(read, place, any.path, any.node.default);
       const field = held.get(id) ?? null;
-      return { id, group, field, description: any.node.description, entry: null, value, origin, back };
+      const { title, description } = any.node;
+      return { id, title, group, field, description, entry: null, value, origin, back };
     });
 };
 
@@ -270,7 +272,8 @@ export const projectRows = (read: SettingsRead, project: ProjectSettings, place:
     const { value, origin } = entryInEffect(read, project, entry, name);
     const copy = valueAt(read.values.project, (IN_PROJECT[name] ?? name).split('.'));
     const back = entryBack(read, entry, { name, node: field.node, place });
-    const shown = { id: name, group: groupOf(name), description: field.node.description, value, origin, back };
+    const { title, description } = field.node;
+    const shown = { id: name, title, group: groupOf(name), description, value, origin, back };
     if (place === 'local') return Object.assign(shown, { field, entry: name, copy: copy === value ? undefined : copy });
     const held = inProject.get(IN_PROJECT[name] ?? '') ?? null;
     return Object.assign(shown, { field: held, entry: null, copy: copy === value ? undefined : copy });
@@ -304,6 +307,7 @@ export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
     const under = user ?? defaultOf(read, name, field.node);
     return {
       id: name,
+      title: field.node.title,
       group: groupOf(name),
       field,
       description: field.node.description,
@@ -317,7 +321,7 @@ export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
   return read.repo === null ? entries : [...entries, ...scopeRows(read, only, new Set())];
 };
 
-/** Whether a setting's key or description holds every character of `query` in a row, in any case. */
+/** Whether a setting's key, title or description holds every character of `query` in a row, in any case. */
 export const matches = (query: string, ...texts: (string | undefined)[]): boolean => {
   const needle = query.trim().toLowerCase();
   return needle === '' || texts.some((text) => text?.toLowerCase().includes(needle) === true);
