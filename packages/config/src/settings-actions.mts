@@ -144,8 +144,13 @@ function answersOf(level: string, levels: Record<string, Overrides>, overrides: 
     return [a, Object.fromEntries(RISKS.map((r) => [r, below = stricter(stricter(stricter(row[r], floor[r]), own[r]), below)]))];
   })) as Answers;
 }
+// Every action asks at every class: the answers of a repository whose config cannot be read.
+export const ASKS_ALL: Answers = answersOf('always', {}, []);
+// What CedarLoom does for action at risk: at the class a check judges, its task's where that is higher. A low
+// task is read as medium, so a row that first asks at medium asks for it too.
+export const answerAt = (answers: Answers, action: Action, risk: Risk): Answer => answers[action][risk === 'low' ? 'medium' : risk];
 // The built-in level an action's row reaches: always where low or medium asks, else elevated where high asks, else critical
-// where critical asks, else never. The watcher's checks compare this level as they compare needsHuman.
+// where critical asks, else never: for a text, a log line or a record that names it. What needs no name reads answerAt.
 const rowLevel = (row: AnswerRow): NeedsHuman => {
   const from = RISKS.find((r) => row[r] === 'ask');
   return from === undefined ? 'never' : from === 'critical' ? 'critical' : belowHigh(from) ? 'always' : 'elevated';
@@ -153,8 +158,8 @@ const rowLevel = (row: AnswerRow): NeedsHuman => {
 // The level a pass of a row is recorded under: elevated too where only low passes, as always takes nothing.
 export const takenAt = (row: AnswerRow): NeedsHuman => { const level = rowLevel(row); return level === 'always' && row.low !== 'ask' ? 'elevated' : level; };
 export const levelFor = (answers: Answers, action: Action): NeedsHuman => rowLevel(answers[action]);
-// The level a check below critical compares for a task of class risk: always where the action's row (level, levelFor) asks at that
-// class, so the check asks, as it reads its row at the higher of its own class and the task's; else level.
+// The level under which a default for a task of class risk is taken and recorded: always, which takes none, where the action's row
+// (level, levelFor) asks at that class; else level.
 export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (asksAt(level, risk) ? 'always' : level);
 
 // The shape of an entry of action a as an error names it.

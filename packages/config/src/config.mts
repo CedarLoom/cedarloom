@@ -44,7 +44,7 @@ export { configSchema } from './config-schema.mts';
 export { commandLabel, pickReviewer, rowsOn, SANDBOXED_REVIEW } from './role-picks.mts';
 export { buildFor, candidatesAt, described, GRADES, modelFloors, modelOnAgent, withEffort } from './settings-roles.mts';
 export { defaultModel, listedModels } from './settings-models.mts';
-export { inScope, levelAt, levelFor } from './settings-actions.mts';
+export { answerAt, ASKS_ALL, inScope, levelAt, levelFor } from './settings-actions.mts';
 export { FEATURES, LABELS, overrideLabel, ownerOnlyLabel, ownerPath, ownerSetting, readyClass, riskLabel } from './settings-guard.mts';
 export { accountsMap } from './settings-accounts.mts';
 export { sandboxSessionWhy } from './settings-session.mts';

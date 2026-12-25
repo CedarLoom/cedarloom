@@ -1,6 +1,6 @@
 // The watcher's decisions for one open pull request, without I/O (docs/watcher/follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
-import type { Labels } from '@cedarloom/config/config';
+import { answerAt, type Answers, type Labels } from '@cedarloom/config/config';
 import { FLOW } from '@cedarloom/config/flow';
 import { checkKey, checkStates, FAILED } from '@cedarloom/config/merge';
 import { inMode } from '@cedarloom/config/triggers';
@@ -9,7 +9,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import type { Check, OwnedRepository, RepositoryLinks, Thread } from '@cedarloom/contracts/tracker';
 import { authorLogin, trusts } from '@cedarloom/shared/precheck';
 import { choiceIn, parseQuestion, type Question, QUESTION } from '@cedarloom/shared/question';
-import type { NeedsHuman } from '@cedarloom/shared/ranks';
+import type { NeedsHuman, Risk } from '@cedarloom/shared/ranks';
 import { byAgent } from '@cedarloom/shared/thread';
 import type { Violation } from './branch-check.mts';
 import type { Kind } from './choices.mts';
@@ -107,11 +107,12 @@ export function capStopped(texts: Text[], self: string, needsOwner: NeedsOwner, 
   return !!post?.body.startsWith(CAP_STOP) && Date.parse(post.at) >= labelled;
 }
 
-// Whether the stop of a worker past its usage cap takes the default in place of needs-human: looser than always, on a pull request read as
-// it ends without needs-human and without a red check; at never with a red check too. The usual rules (decide) then hold it: it waits
+// Whether the stop of a worker past its usage cap takes the default in place of needs-human, on a pull request read as it ends without
+// needs-human: where the cappedStop row does not ask at risk, at critical with a red check. The usual rules (decide) then hold it: it waits
 // for pending checks, gets follow-ups within their caps, goes to the owner for what is the owner's at its level, and merges once green.
-export const capDefault = (level: NeedsHuman, pr: Pick<Pr, 'checks' | 'labels'>, needsHuman: string) =>
-  level !== 'always' && !hasLabel(pr, needsHuman) && (level === 'never' || !checkStates(pr.checks).some((x) => x.state === 'red'));
+export const capDefault = (answers: Answers, risk: Risk, pr: Pick<Pr, 'checks' | 'labels'>, needsHuman: string) =>
+  !hasLabel(pr, needsHuman) && answerAt(answers, 'cappedStop', hasRed(pr) ? 'critical' : risk) !== 'ask';
+export const hasRed = (pr: Pick<Pr, 'checks'>) => checkStates(pr.checks).some((x) => x.state === 'red');
 
 // The replies to question: a text after it by an account that may answer (answers), never agent text.
 export const replies = (texts: Text[], answers: (t: Text) => boolean, question: Text) =>
@@ -308,7 +309,7 @@ export function redTask({ repo, base, oid, checks }: { repo: string; base: strin
 // so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix flow runs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
-// commits and a commit of the pull request has no verified signature. followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. needsHuman: the repository's level, always where not given. review: reads the review gate of a high or critical pull request of the watcher (merge/review-gate.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the watcher's own fix of a red default branch has its flow run's class, high until a sensitive file raises it. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
+// commits and a commit of the pull request has no verified signature. followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. answers: what each action does without the owner in the repository; risk: the class of the pull request's task. review: reads the review gate of a high or critical pull request of the watcher (merge/review-gate.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the watcher's own fix of a red default branch has its flow run's class, high until a sensitive file raises it. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
 // review thread itself. At never a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
@@ -337,7 +338,7 @@ export const mergeable = (state: string, bots: string[]) => state === 'CLEAN' ||
 // What decide and changesAsked read of a pull request (decide).
 // rules: how it stands to a part of its base's branch rules (rule-check.mts ruleCheck); headSeen: when the watcher first saw its head;
 // lastEnd: when the last of its head's checks and workflow runs ended (runs/checks-gate.mts lastEnd).
-type Context = { threads: () => Thread[]; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; unpushed?: 'done' | 'cut' | undefined; needsHuman?: NeedsHuman; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
+type Context = { threads: () => Thread[]; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; unpushed?: 'done' | 'cut' | undefined; answers: Answers; risk: Risk; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
 // The trusted text no session and no follow-up has answered (requested), and what it is read from: the follow-ups that ran, less those
 // whose worker ended quickly, and whose text counts.
 function unanswered(c: Context) {
@@ -431,8 +432,7 @@ function decided(pr: Pr, c: Context): Decision {
     return chosen ? [{ ...chosen, reply }] : [];
   })[0];
   const waits = `it waits for the owner (${needsHuman})${asks && !question ? `; its question ${asks.url} was edited by an account whose text does not count, so no reply resumes it` : ''}${unheard.length ? `; the reply ${unheard.map((t) => t.url).join(', ')} was edited by an account whose text does not count, so it answers nothing: write it as a new comment` : ''}`;
-  const ask = c.needsHuman ?? 'always';
-  const atNever = ask === 'never';
+  const atNever = answerAt(c.answers, 'questions', 'critical') !== 'ask';
   // Said, and so recorded, once per head and kind: another kind's default at that head gets its comment too.
   const open = (why: string, kind: Kind = 'left open', shown = `${why}.`): Decision => {
     const heading = `${OPEN} ${pr.headRefOid}${kind === 'left open' ? '' : ` (${kind})`}:`;
@@ -656,8 +656,8 @@ function decided(pr: Pr, c: Context): Decision {
   }
   if (owner) return { action: 'skip', reason: waits };
   if (lost?.stop) return atNever ? open(lost.why) : { action: 'needs-human', reason: lost.why, comment: `${NO_RUNNER} ${pr.headRefOid}: ${lost.why}. No worker starts for that. Start the failed jobs again once it is settled, or push, and remove \`${needsHuman}\`.` };
-  // At elevated, a default taken waits DEFAULT_HOLD for the owner to overrule it.
-  const until = ask === 'elevated' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
+  // Where questions first asks at high, a default taken on a task below that waits DEFAULT_HOLD for the owner to overrule it.
+  const until = answerAt(c.answers, 'questions', c.risk) !== 'ask' && answerAt(c.answers, 'questions', 'high') === 'ask' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };
   if (c.watchOnly) return { action: 'wait', reason: `${WATCH_ONLY}, no merge` };
