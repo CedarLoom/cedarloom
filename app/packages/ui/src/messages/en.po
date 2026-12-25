@@ -1996,6 +1996,34 @@ msgid "ui.settings.map-remove"
 msgstr "Remove {entry} from {key}"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.map-refused"
+msgstr "{taken, select, true {{entry} is already in {key}.} other {{entry} does not fit {key}: its description says what goes here.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row"
+msgstr "Row {n} of {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-add"
+msgstr "Add a row to {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-remove"
+msgstr "Remove row {n} from {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-kind"
+msgstr "Kind"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.row-kinds"
+msgstr "{kind, select, run {Command} ext {Extension} other {{kind}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.unfinished"
+msgstr "Not saved yet: fill in each row, at least the fields marked with *."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.remove"
 msgstr "Remove"
 

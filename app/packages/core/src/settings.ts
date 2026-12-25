@@ -233,31 +233,36 @@ export const settingSection = (schema: SchemaNode, name: string, scope: ConfigSc
 const unsetValue = ({ resolved: decided, sources, inEffect }: SettingsRead, key: string): JsonValue | undefined =>
   own(decided, key) ?? (sources[key] === 'default' ? own(inEffect, key) : undefined);
 
+// Whether a map's row holds the whole entry, as it is one value or has fixed keys it requires; any other entry has settings of its own.
+const isRowEntry = ({ type, required }: SchemaNode): boolean =>
+  required !== undefined || type === 'string' || type === 'integer' || type === 'number';
+
 /**
- * Each setting a scope may set, in schema order. A map of key patterns is listed by the entries the scope holds, and as one
- * field where it holds none; a map of any other keys, such as actions, always as one field.
+ * Each setting a scope may set, in schema order. A map is one field, and an entry the scope holds with settings of its own,
+ * such as a watched repository, is listed by them after it.
  */
 export const settingFields = (read: SettingsRead, scope: ConfigScope): SettingField[] => {
   const { schema } = read;
   const hidden = read.hidden[scope];
   const fields: SettingField[] = [];
   const walk = (node: SchemaNode, path: string[], value: JsonValue | undefined, effects: SettingEffect[]): void => {
-    const entries = heldEntries(node, value);
-    if (isField(node) && entries.length === 0) {
+    if (isField(node)) {
       const key = path.join('.');
       fields.push({
         path,
-        node,
+        node: node.items === undefined ? node : { ...node, items: resolved(schema, node.items) },
         value,
         hidden: hidden.includes(key),
         effects,
         resolved: unsetValue(read, key),
       });
-      return;
     }
     for (const [key, child] of Object.entries(node.properties ?? {}))
       walk(resolved(schema, child), [...path, key], isObject(value) ? own(value, key) : undefined, effects);
-    for (const { key, entry, child } of entries) walk(resolved(schema, child), [...path, key], entry, effects);
+    for (const { key, entry, child } of heldEntries(node, value)) {
+      const entryNode = resolved(schema, child);
+      if (!isRowEntry(entryNode)) walk(entryNode, [...path, key], entry, effects);
+    }
   };
   for (const [key, top] of Object.entries(schema.properties ?? {})) {
     if (NOT_SETTINGS.has(key) || !(top['x-scopes'] ?? []).includes(scope)) continue;
@@ -360,12 +365,12 @@ const featureNullRefusal = (
 const isAllowedTarget = (schema: SchemaNode, node: SchemaNode, path: string[], value: JsonValue | undefined) =>
   isField(node) || (value === null && isRemovableEntry(schema, node, path));
 
-// Whether a target takes the value: as a field, or a new entry of fixed keys as a whole object. An entry the scope does not hold has
-// nothing to remove, and a map that holds entries is not removed as a whole.
+// Whether a target takes the value: as a field, or a map's entry of fixed keys, new as a whole object or removed. An entry the scope
+// does not hold has nothing to remove, and a map that holds entries is not removed as a whole.
 const takes = (schema: SchemaNode, target: Target, path: string[], value: JsonValue | undefined): boolean => {
-  const { node, isNew } = target;
+  const { node, isEntry, isNew } = target;
   if (value === null && (isNew || heldEntries(node, target.value).length > 0)) return false;
-  return isAllowedTarget(schema, node, path, value) || (isNew && isObject(value));
+  return isAllowedTarget(schema, node, path, value) || (isEntry && (isNew ? isObject(value) : value === null));
 };
 
 /**

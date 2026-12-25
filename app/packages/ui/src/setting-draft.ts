@@ -3,18 +3,12 @@ import { JsonValue, type SchemaNode, type SettingField } from '@cedarloom/core';
 /** How a setting is entered: toggle, enum choice, number, text, string list, or fallback JSON. */
 export type DraftKind = 'boolean' | 'enum' | 'integer' | 'number' | 'string' | 'list' | 'json';
 
-/** A map setting, edited as key-value rows: the one pattern its keys match and the kind and schema of its values. */
-export interface MapSchema {
-  pattern: RegExp;
-  value: 'integer' | 'number' | 'string';
-  valueNode: SchemaNode;
-}
-
-/** One row of a map setting: its key and its value as control text. */
-export interface MapEntry {
-  key: string;
-  text: string;
-}
+/** What a control of one input holds; undefined is a value the scope does not set. */
+export type SimpleDraft =
+  | { kind: 'boolean'; value: boolean | undefined }
+  | { kind: 'list'; items: string[] | undefined }
+  | { kind: 'string'; text: string | undefined }
+  | { kind: 'enum' | 'integer' | 'number' | 'json'; text: string };
 
 const isStringList = (node: SchemaNode): boolean =>
   node.type === 'array' &&
@@ -41,35 +35,13 @@ export const stringSuggestions = (node: SchemaNode): string[] =>
 export const listItemChoices = (node: SchemaNode): string[] =>
   (node.items?.enum ?? []).filter((value): value is string => typeof value === 'string');
 
-const MAP_VALUES = ['integer', 'number', 'string'] as const;
-
-/** Compiles a schema regex with the Unicode flag JSON Schema uses, or null when the pattern is invalid. */
+/** A schema's pattern with the Unicode flag JSON Schema uses, or null where it is invalid. */
 export const compiled = (pattern: string): RegExp | null => {
   try {
     return new RegExp(pattern, 'u');
   } catch {
     return null;
   }
-};
-
-const mapEntryKind = (entry: SchemaNode): MapSchema['value'] | undefined =>
-  entry.enum === undefined ? MAP_VALUES.find((kind) => kind === entry.type) : undefined;
-
-// A map of one key pattern to `entry` values; null where the pattern is invalid, or a required key it refuses cannot be added
-// as a row, so the JSON editor takes such a schema.
-const patternMap = (node: SchemaNode, pattern: string, entry: SchemaNode): MapSchema | null => {
-  const value = mapEntryKind(entry);
-  const regex = value === undefined ? null : compiled(pattern);
-  if (value === undefined || regex === null || !(node.required ?? []).every((key) => regex.test(key))) return null;
-  return { pattern: regex, value, valueNode: entry };
-};
-
-/** The map a setting's schema node describes: an object of one key pattern to numbers, integers or strings; else null. */
-export const mapOf = (node: SchemaNode): MapSchema | null => {
-  if (node.type !== 'object' || node.enum !== undefined || node.properties !== undefined) return null;
-  const patterns = Object.entries(node.patternProperties ?? {});
-  const [only] = patterns;
-  return patterns.length !== 1 || only === undefined ? null : patternMap(node, ...only);
 };
 
 /** The control a setting's schema node takes. */
@@ -130,30 +102,6 @@ const takesEmpty = (node: SchemaNode): boolean => {
 export const stringDraftValue = (node: SchemaNode, text: string | undefined): string | undefined =>
   text === undefined || (text === '' && !takesEmpty(node)) ? undefined : text;
 
-/** Whether a map setting takes `key` beside the keys `taken`: its pattern matches, it is not `__proto__`, and no row holds it yet. */
-export const mapKeyFits = (map: MapSchema, taken: readonly string[], key: string): boolean =>
-  key !== '__proto__' && map.pattern.test(key) && !taken.includes(key);
-
-/** Initial map rows from a scope value (undefined while not set in this scope). */
-export const mapDraftOf = (map: MapSchema, value: JsonValue | undefined): MapEntry[] | undefined =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? Object.entries(value).map(([key, entry]) => ({ key, text: draftOf(map.value, entry) }))
-    : undefined;
-
-/** The object map rows send, undefined while a key does not fit or a value is not of the map's kind. */
-export const mapDraftValue = (map: MapSchema, entries: readonly MapEntry[] | undefined): JsonValue | undefined => {
-  if (entries === undefined) return undefined;
-  const keys = entries.map(({ key }) => key);
-  if (!keys.every((key, at) => mapKeyFits(map, keys.slice(0, at), key))) return undefined;
-  const pairs: [string, JsonValue][] = [];
-  for (const { key, text } of entries) {
-    const value = map.value === 'string' ? stringDraftValue(map.valueNode, text) : draftValue(map.value, text);
-    if (value === undefined) return undefined;
-    pairs.push([key, value]);
-  }
-  return Object.fromEntries(pairs);
-};
-
 /** Initial boolean draft from a scope value (undefined while not set in this scope). */
 export const booleanDraftOf = (value: JsonValue | undefined): boolean | undefined =>
   typeof value === 'boolean' ? value : undefined;
@@ -162,7 +110,28 @@ export const booleanDraftOf = (value: JsonValue | undefined): boolean | undefine
 export const listDraftOf = (value: JsonValue | undefined): string[] | undefined =>
   Array.isArray(value) && value.every((item): item is string => typeof item === 'string') ? [...value] : undefined;
 
-/** Filters settings by search query (key and description, case-insensitive) and set-only toggle. */
+/** The state of a control of one input from its value. */
+export const simpleDraft = (node: SchemaNode, value: JsonValue | undefined): SimpleDraft => {
+  const kind = draftKind(node);
+  if (kind === 'boolean') return { kind, value: booleanDraftOf(value) };
+  if (kind === 'list') return { kind, items: listDraftOf(value) };
+  if (kind === 'string') return { kind, text: value === undefined ? undefined : draftOf(kind, value) };
+  return { kind, text: draftOf(kind, value) };
+};
+
+/** The value a control of one input holds, undefined while it holds none of its kind. */
+export const simpleValue = (node: SchemaNode, draft: SimpleDraft): JsonValue | undefined => {
+  if (draft.kind === 'boolean') return draft.value;
+  if (draft.kind === 'list') return draft.items;
+  if (draft.kind === 'string') return stringDraftValue(node, draft.text);
+  return draftValue(draft.kind, draft.text);
+};
+
+// The keys of a map's entries, which its search finds as well.
+const entryKeys = ({ value }: SettingField): string[] =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.keys(value) : [];
+
+/** Filters settings by search query (key, entry keys and description, case-insensitive) and set-only toggle. */
 export const filterSettingFields = (
   fields: readonly SettingField[],
   { query, setOnly }: { query: string; setOnly: boolean },
@@ -171,9 +140,9 @@ export const filterSettingFields = (
   return fields.filter((field) => {
     if (setOnly && field.value === undefined && !field.hidden) return false;
     if (needle === '') return true;
-    const key = field.path.join('.').toLowerCase();
-    const description = (field.node.description ?? '').toLowerCase();
-    return key.includes(needle) || description.includes(needle);
+    const key = field.path.join('.');
+    const texts = [key, ...entryKeys(field).map((entry) => `${key}.${entry}`), field.node.description ?? ''];
+    return texts.some((one) => one.toLowerCase().includes(needle));
   });
 };
 

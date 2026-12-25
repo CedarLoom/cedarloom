@@ -90,7 +90,7 @@ const ProjectForm = ({
 }): ReactNode => {
   const [place, setPlace] = useState<'local' | 'project'>('local');
   const queries = useQueryClient();
-  const save: SaveRow = async ({ entry }, { path }, value) => {
+  const save: SaveRow = async ({ entry }, { path, value }) => {
     if (entry !== null) {
       const failed = await saveEntry(client, queries, { repo, setting: entry, value });
       if (failed === null && entry === 'workMode') changed();
@@ -178,7 +178,7 @@ export const OwnerSettings = ({
   const reads = useConfigReads(client, clone);
   const queries = useQueryClient();
   const read = dataOf(reads.settings.answered);
-  const save: SaveRow = async ({ entry }, { path }, value) => {
+  const save: SaveRow = async ({ entry }, { path, value }) => {
     const at = entry === null || read === null ? null : ownerEntry(read, owner);
     if (entry === null || at === null) return saveSetting(client, queries, { path, scope: 'owner', value }, clone);
     const failed = await saveSetting(client, queries, { path: [...at, entry], scope: 'user', value }, clone);

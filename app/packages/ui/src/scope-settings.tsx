@@ -28,11 +28,20 @@ import {
   type SettingRow,
   valueAt,
 } from './setting-rows.ts';
+import { holdsEntries, settingWrite } from './setting-map.ts';
 import { SettingSearch } from './setting-search.tsx';
-import { Ask, Effects, initialDraft, Outcome, SavingControl, useSettingEdit } from './settings-form.tsx';
+import {
+  AskWrite,
+  Effects,
+  initialDraft,
+  Outcome,
+  SavingControl,
+  TriggersLink,
+  useSettingEdit,
+} from './settings-form.tsx';
 
-/** Saves `value` of a row's setting, or removes it with null, at the picked place; its refusal, or null once made. */
-export type SaveRow = (row: SettingRow, field: SettingField, value: JsonValue) => Promise<string | null>;
+/** Makes the write of a row's setting, null to remove it, at the picked place; its refusal, or null once made. */
+export type SaveRow = (row: SettingRow, write: ReturnType<typeof settingWrite>) => Promise<string | null>;
 
 // Where a value comes from, as seen from the page of `owner` or of one of its repositories.
 const originText = (origin: ConfigLayer, owner: string, place: Place): string =>
@@ -45,11 +54,15 @@ const Value = ({ name, value }: { name: string; value: JsonValue | undefined }):
   return shown.startsWith('{') || shown.startsWith('[') ? <Code>{shown}</Code> : shown;
 };
 
-// The control starts from the place's own value, else from a single value in effect; a list starts empty, as most add to the other layers'.
+// The kinds of control that hold several items, which are often changed one by one.
+const ITEMS: ReadonlySet<string> = new Set(['list', 'map', 'table']);
+
+const kindOf = (field: SettingField) => initialDraft(field).kind;
+
+// The control starts from the place's own value, else from a single value in effect; items start empty, as most add to the other layers'.
 const startOf = (field: SettingField, { value }: SettingRow): SettingField => {
-  const { kind } = initialDraft(field);
-  const single = kind !== 'list' && kind !== 'map' && kind !== 'json';
-  const taken = field.value === undefined && single ? value : field.value;
+  const kind = kindOf(field);
+  const taken = field.value === undefined && !ITEMS.has(kind) && kind !== 'json' ? value : field.value;
   return { ...field, value: taken };
 };
 
@@ -87,6 +100,7 @@ const Elsewhere = ({ row, place }: { row: SettingRow; place: Place }): ReactNode
   );
 
 interface PanelProps {
+  read: SettingsRead;
   owner: string;
   place: Place;
   save: SaveRow;
@@ -138,10 +152,11 @@ const Actions = ({
 const Changes = ({
   row,
   field,
+  read,
   place,
   save,
   children,
-}: Pick<PanelProps, 'place' | 'save'> & {
+}: Omit<PanelProps, 'owner'> & {
   row: SettingRow;
   field: SettingField;
   children: (actions: ReactNode, below: ReactNode, open: boolean) => ReactNode;
@@ -152,15 +167,15 @@ const Changes = ({
     setOpen(false);
     setLeft((now) => now + 1);
   };
+  const write = (value: JsonValue) => settingWrite(read, place, field, value);
   const { control, drop, ...change } = useSettingEdit(
     field,
     startOf(field, row),
-    (value) => save(row, field, value),
-    // A list is often changed item by item, and a switch turned on often gets another value.
-    ['list', 'offOr'].includes(initialDraft(field).kind) ? undefined : close,
+    (value) => save(row, write(value)),
+    // A switch turned on often gets another value.
+    ITEMS.has(kindOf(field)) || kindOf(field) === 'offOr' ? undefined : close,
   );
-  const { saving, asked, start, confirm, cancel, reset } = change;
-  const busy = saving.sending || asked !== null;
+  const { asked, start, confirm, cancel, reset } = change;
   const toggle = (): void => {
     reset();
     drop();
@@ -170,13 +185,14 @@ const Changes = ({
     drop();
     close();
   };
-  const back = field.value === undefined ? null : row.back;
-  const actions = { name: row.id, back, open, busy, refocus: left, toggle, reset: () => start(null) };
+  const back = field.value === undefined || holdsEntries(field) ? null : row.back;
+  const actions = { name: row.id, back, open, busy: control.disabled, refocus: left, toggle, reset: () => start(null) };
+  const ask = { field, scope: place, send: confirm, cancel };
   return children(
     <Actions {...actions} />,
     <>
       {open && <Editor control={control} close={leave} />}
-      {asked !== null && <Ask field={field} scope={place} value={asked.value} send={confirm} cancel={cancel} />}
+      {asked !== null && <AskWrite {...ask} write={write(asked.value)} />}
       {asked === null && <Outcome change={change} field={field} scope={place} />}
     </>,
     open,
@@ -184,7 +200,7 @@ const Changes = ({
 };
 
 // One setting: its name and description, its value and where that comes from, Change and the link back.
-const Row = ({ row, owner, place, save }: PanelProps & { row: SettingRow }): ReactNode => {
+const Row = ({ row, read, owner, place, save }: PanelProps & { row: SettingRow }): ReactNode => {
   const { id, field, value, origin, description, copy } = row;
   const shown = (actions: ReactNode, below: ReactNode, open: boolean): ReactNode => (
     <div className="setting-row" role="group" aria-label={id}>
@@ -224,7 +240,7 @@ const Row = ({ row, owner, place, save }: PanelProps & { row: SettingRow }): Rea
   );
   if (field === null) return shown(null, <Elsewhere row={row} place={place} />, false);
   return (
-    <Changes row={row} field={field} place={place} save={save}>
+    <Changes row={row} field={field} read={read} place={place} save={save}>
       {shown}
     </Changes>
   );
@@ -256,11 +272,11 @@ const featureHeld =
 
 // What a group holds under the search: its rows, or the cards of the models or the features of a clone; null for nothing.
 const groupBody = (
-  { client, read, clone, query, ...panel }: PanelProps & Omit<SettingsProps, 'rows' | 'field'> & { query: string },
+  { client, clone, query, ...panel }: PanelProps & Omit<SettingsProps, 'rows' | 'field'> & { query: string },
   group: SettingGroup,
   rows: readonly SettingRow[],
 ): ReactNode => {
-  const { place } = panel;
+  const { read, place } = panel;
   if (group === 'models' || group === 'features') {
     if (clone === null) return null;
     return group === 'models' ? (
@@ -282,13 +298,13 @@ const groupBody = (
       {rows.map((row) => (
         <Row key={`${place} ${row.id}`} row={row} {...panel} />
       ))}
+      {group === 'flows' && <TriggersLink />}
     </div>
   );
 };
 
 interface SettingsProps extends PanelProps {
   client: Api;
-  read: SettingsRead;
   rows: readonly SettingRow[];
   /** The models and features of the clone; null without one. */
   clone: CloneReads | null;

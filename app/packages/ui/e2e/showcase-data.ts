@@ -84,6 +84,7 @@ const REPO_STATUS = {
 /** Each answer of the app's API, by method and path, that the showcase views ask for. */
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase' },
+  'GET /api/flows': { templates: [] },
   'GET /api/settings/overrides': { overrides: [{ key: 'merge', by: [APP] }], findings: [] },
   'GET /api/overview': WatcherOverviewResult.parse(overview),
   'GET /api/queue': StartQueueResult.parse(queue),
