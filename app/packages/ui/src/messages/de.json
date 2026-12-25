@@ -322,14 +322,29 @@
     "ui.autonomy.action": ["Aktion"],
     "ui.autonomy.answer": [["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }]],
     "ui.autonomy.answers.about": [
-      "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt. Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
+      "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ",
+      [
+        "of",
+        "select",
+        {
+          "user": ["● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt."],
+          "level": [
+            "● zeigt eine Antwort, die diese Stufe setzt. Eine Aktion, die sie nicht nennt, fragt bei jedem Risiko."
+          ],
+          "entry": ["● zeigt eine Antwort, die hier gesetzt ist. Die anderen folgen dem, was ohne sie gilt."],
+          "other": [
+            "● zeigt eine Antwort, die cedarloom.json setzt. Sie fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese."
+          ]
+        }
+      ],
+      " Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
     "ui.autonomy.cell": [
       ["action"],
       ", ",
       ["risk"],
-      ["own", "select", { "true": [", Ihre eigene Antwort"], "other": [] }]
+      ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
     ],
     "ui.autonomy.cell.hint": [
       [
@@ -340,27 +355,6 @@
           "other": ["Eine Wahl fragt zuerst und speichert dann nur dieses Feld."]
         }
       ]
-    ],
-    "ui.autonomy.cell.said": [
-      [
-        "said",
-        "select",
-        {
-          "asked": [["undo", "select", { "true": ["Zurücknehmen: "], "other": [] }]],
-          "other": [["undo", "select", { "true": ["Zurückgenommen. "], "other": ["Gespeichert. "] }]]
-        }
-      ],
-      [
-        "to",
-        "select",
-        {
-          "cell": [["action"], " bei ", ["risk"], ": ", ["answer"], "."],
-          "cellLevel": [["action"], " bei ", ["risk"], " folgt der Stufe."],
-          "row": [["action"], " hat eigene Antworten."],
-          "other": [["action"], " folgt der Stufe."]
-        }
-      ],
-      ["said", "select", { "asked": [" Es ändert, was ohne Sie läuft und gemergt wird."], "other": [] }]
     ],
     "ui.autonomy.first": [
       ["answer"],
@@ -451,8 +445,41 @@
         }
       ]
     ],
+    "ui.autonomy.list": [
+      ["list", "select", { "allow": [["action"], ": nur diese"], "other": [["action"], ": bei diesen immer fragen"] }]
+    ],
+    "ui.autonomy.lists": [["action", "select", { "none": ["Listen"], "other": ["Listen: ", ["action"]] }]],
     "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
-    "ui.autonomy.narrowed": ["In jedem Projekt strenger, weil eines davon oder eine Organisation es so einstellt."],
+    "ui.autonomy.narrowed": [
+      [
+        "of",
+        "select",
+        {
+          "user": ["In jedem Projekt strenger, weil eines davon oder eine Organisation es so einstellt."],
+          "other": [
+            "Der Guard fragt hier trotzdem: Er entscheidet das für alle Projekte zugleich, also gilt die strengste Ihrer Einstellungen."
+          ]
+        }
+      ]
+    ],
+    "ui.autonomy.own.about": [
+      "Eine eigene Stufe antwortet für jede Aktion. Fügen Sie eine hinzu, setzen Sie ihre Antworten und wählen Sie sie dann oben."
+    ],
+    "ui.autonomy.own.hint": ["Eine Änderung fragt zuerst und speichert dann nur diese Stufe."],
+    "ui.autonomy.own.name": ["Name der neuen Stufe"],
+    "ui.autonomy.own.refused": [
+      [
+        "taken",
+        "select",
+        {
+          "true": ["Die Stufe ", ["name"], " gibt es schon."],
+          "other": [
+            ["name"],
+            " kann nicht der Name einer Stufe sein: Beginnen Sie mit einem Kleinbuchstaben, nehmen Sie bis zu 32 Buchstaben, Ziffern und Bindestriche und keinen Namen einer eingebauten Stufe."
+          ]
+        }
+      ]
+    ],
     "ui.autonomy.read-at": ["Zählt immer als ", ["risk"]],
     "ui.autonomy.replay": ["Was wäre passiert?"],
     "ui.autonomy.replay.about": [
@@ -505,6 +532,47 @@
     "ui.autonomy.replay.unknown": [
       ["count", "plural", { "one": ["#", " Entscheidung lässt"], "other": ["#", " Entscheidungen lassen"] }],
       " sich nicht vergleichen: Eine ältere Version hat zu wenig aufgezeichnet, was nach 30 Tagen herausfällt, eine Ihrer Listen oder eine cedarloom.json, die CedarLoom nicht aufbewahrt hat, könnte entschieden haben, oder die Aufzeichnung nennt kein Repository."
+    ],
+    "ui.autonomy.reset": [["action", "select", { "none": ["Zurücksetzen"], "other": ["Zurücksetzen: ", ["action"]] }]],
+    "ui.autonomy.said": [
+      [
+        "said",
+        "select",
+        {
+          "asked": [["undo", "select", { "true": ["Zurücknehmen: "], "other": [] }]],
+          "other": [["undo", "select", { "true": ["Zurückgenommen. "], "other": ["Gespeichert. "] }]]
+        }
+      ],
+      ["level", "select", { "none": [], "other": [["level"], ": "] }],
+      [
+        "to",
+        "select",
+        {
+          "cell": [["action"], " bei ", ["risk"], ": ", ["answer"], "."],
+          "cellLevel": [["action"], " bei ", ["risk"], " folgt der Stufe."],
+          "cellUnder": [["action"], " bei ", ["risk"], " ist hier nicht mehr gesetzt."],
+          "row": [["action"], " hat eigene Antworten."],
+          "rowLevel": [["action"], " folgt der Stufe."],
+          "rowUnder": [["action"], " ist hier nicht mehr gesetzt."],
+          "list": [["action"], " hat geänderte Listen."],
+          "lifted": [
+            ["action"],
+            " hat hier keine eigene Liste mehr, was es höchstens darf. Es gilt eine allgemeinere Liste, oder alles ist erlaubt."
+          ],
+          "several": [["count", "plural", { "one": ["#", " Aktion"], "other": ["#", " Aktionen"] }], " geändert."],
+          "added": ["Die Stufe kommt hinzu."],
+          "other": ["Die Stufe wird entfernt."]
+        }
+      ],
+      [
+        "to",
+        "select",
+        {
+          "added": [],
+          "removed": [],
+          "other": [["said", "select", { "asked": [" Es ändert, was ohne Sie läuft und gemergt wird."], "other": [] }]]
+        }
+      ]
     ],
     "ui.autonomy.scope": [
       ["only", "select", { "all": [], "other": ["Nur ", ["allow"], ". "] }],
@@ -4451,6 +4519,11 @@
       ["effect", "select", { "security": ["Betrifft die Sicherheit"], "other": ["Betrifft das Mergen"] }]
     ],
     "ui.settings.first-match": ["Die erste passende Zeile gilt."],
+    "ui.settings.guard-rules": [
+      ["changed", "plural", { "one": ["#", " Regel geändert"], "other": ["#", " Regeln geändert"] }],
+      ["own", "plural", { "0": [], "one": [", ", "#", " eigene Regel"], "other": [", ", "#", " eigene Regeln"] }]
+    ],
+    "ui.settings.guards-link": ["Guard-Regeln im Tab „Guards“ bearbeiten"],
     "ui.settings.held": [
       [
         "held",
@@ -4492,6 +4565,9 @@
     "ui.settings.map-value": ["Wert von ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Ruft ein Modell auf"],
     "ui.settings.models-link": ["Modelle im Tab „Agenten“ bearbeiten"],
+    "ui.settings.no-control": [
+      "Die App hat kein Eingabefeld für einen Wert dieser Form. Setzen Sie ihn in einem Terminal:"
+    ],
     "ui.settings.no-matches": ["Keine Einstellungen passen zum aktuellen Filter."],
     "ui.settings.none": ["Nicht gesetzt"],
     "ui.settings.not-number": [

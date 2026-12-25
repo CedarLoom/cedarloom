@@ -19,7 +19,12 @@ const schema: SchemaNode = {
     autonomy: {
       properties: { level: risk, actions: whole },
       'x-scopes': ['user', 'project'],
-      'x-project': { properties: { level: risk, actions: { properties: { merge: risk, release: risk } } } },
+      'x-project': {
+        properties: {
+          level: risk,
+          actions: { ...whole, propertyNames: { enum: ['merge', 'release'] }, properties: { release: risk } },
+        },
+      },
     },
     merge: { type: 'boolean', 'x-scopes': ['user', 'owner', 'local', 'project'] },
     maxOpenPullRequests: { ...count, default: 20, 'x-scopes': ['user'] },
@@ -122,7 +127,7 @@ it('the level of autonomy of an entry goes over the one of the user config', () 
   expect(level?.field?.path).toEqual(['autonomy', 'level']);
 });
 
-it('actions show what each layer sets, whole for this machine and by action in the repository', () => {
+it('actions show what each layer sets, as one setting for this machine and in the repository', () => {
   const actions = { merge: { critical: 'ask' }, release: 'ask' };
   const site = { autonomy: { actions } };
   const watch = { owners: { acme: { autonomy: { actions: { merge: 'notify' } }, repos: { 'acme/site': site } } } };
@@ -136,5 +141,7 @@ it('actions show what each layer sets, whole for this machine and by action in t
     ],
   ]);
   const inRepository = projectRows(set, project, 'project').filter(({ id }) => id.startsWith('autonomy.actions'));
-  expect(inRepository.map(({ id }) => id)).toEqual(['autonomy.actions.merge', 'autonomy.actions.release']);
+  expect(inRepository.map(({ id, field }) => [id, field?.path])).toEqual([
+    ['autonomy.actions', ['autonomy', 'actions']],
+  ]);
 });

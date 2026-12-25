@@ -1,40 +1,40 @@
-import { type ActionChange, type JsonValue, sameSaved, type SettingField } from '@cedarloom/core';
+import { type JsonValue, sameSaved, type SettingField, type SettingsRead } from '@cedarloom/core';
 import { Button, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { cloneQuery } from './config-clone.ts';
 import { Failed, focused, refusalText } from './load.tsx';
 import { text } from './message.ts';
-import { valueAt } from './setting-rows.ts';
-import { changedBy, saveSetting, useFocusBack, useSettingChange } from './settings-form.tsx';
+import { changedBy, useFocusBack, useSettingChange } from './settings-form.tsx';
 import { SavedLine } from './undo.tsx';
 
+/** Where a setting that is asked about is kept: what a new read holds of it, in `clone` where one is named, and its write, which gives the refusal or null. */
+export interface Kept {
+  clone?: string | undefined;
+  heldIn: (values: SettingsRead['values']) => JsonValue | undefined;
+  write: (over: JsonValue | undefined, value: JsonValue) => Promise<string | null>;
+}
+
 /**
- * A change of a setting of the user config that is asked about first, and the value the page shows meanwhile. It is written as it was
- * asked about, by `writeOf`: `over` is what the config held then, and `stale` that it holds something else since. The config is read
- * once more before the write, which a change this page has not seen yet refuses.
+ * A change of a setting that is asked about first, and the value the page shows meanwhile. It is written as it was asked about, by
+ * `write`: `over` is what the config held then, and `stale` that it holds something else since. The config is read once more before the
+ * write, which a change this page has not seen yet refuses.
  */
-export const useAskedChange = (
-  client: Api,
-  field: SettingField,
-  writeOf: (over: JsonValue | undefined, value: JsonValue) => Pick<ActionChange, 'path' | 'value'> | null,
-) => {
+export const useAskedChange = (client: Api, field: SettingField, { clone, heldIn, write }: Kept) => {
   const queries = useQueryClient();
   const [over, setOver] = useState(field.value);
   const change = useSettingChange(
     field,
     async (value) => {
-      const { data, error } = await client.GET('/api/settings');
+      const { data, error } = await client.GET('/api/settings', { params: { query: cloneQuery(clone) } });
       if (data === undefined) return refusalText(error);
-      const now = valueAt(data.values.user, field.path);
+      const now = heldIn(data.values);
       if (!sameSaved(over, now)) {
         void queries.invalidateQueries({ queryKey: ['settings'] });
         return text('ui.autonomy.stale');
       }
-      const write = writeOf(now, value);
-      return write === null
-        ? null
-        : saveSetting(client, queries, { path: write.path, value: write.value, scope: 'user' });
+      return write(now, value);
     },
     () => undefined,
   );

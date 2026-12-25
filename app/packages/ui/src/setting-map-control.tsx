@@ -93,17 +93,15 @@ const MapRow = ({ keyName, map, entry, focus, disabled, change, remove }: MapRow
   );
 };
 
-// Takes the key of a new row, and says why one is refused before anything is sent.
-const AddKey = ({
-  keyName,
-  map,
-  taken,
+/** Takes the key of a new row under `label`, and says what `refusal` gives for one before anything is sent. */
+export const AddKey = ({
+  label,
+  refusal,
   disabled,
   add,
 }: {
-  keyName: string;
-  map: MapSchema;
-  taken: readonly string[];
+  label: string;
+  refusal: (key: string) => string | null;
   disabled: boolean;
   add: (key: string) => void;
 }): ReactNode => {
@@ -115,10 +113,9 @@ const AddKey = ({
     if (key === '') return;
     // The button is off once the key is taken, so the focus waits in the input.
     input.current?.focus();
-    if (!mapKeyFits(map, taken, key)) {
-      setRefused(text('ui.settings.map-refused', { entry: key, key: keyName, taken: String(taken.includes(key)) }));
-      return;
-    }
+    const why = refusal(key);
+    setRefused(why);
+    if (why !== null) return;
     setPending('');
     add(key);
   };
@@ -126,7 +123,7 @@ const AddKey = ({
     <Group gap="xs" align="flex-start">
       <PendingTextInput
         ref={input}
-        label={text('ui.settings.map-key', { key: keyName })}
+        label={label}
         width={240}
         value={pending}
         error={refused}
@@ -151,14 +148,18 @@ export const MapControl = ({ field, draft, disabled, onChange }: RowsProps<MapDr
   const { map } = draft;
   const keyName = field.path.join('.');
   const entries = draft.entries ?? [];
+  const taken = entries.map(({ key }) => key);
   const edit = (next: MapEntry[], change?: RowChange) => onChange({ ...draft, entries: next }, change);
   return (
     <Stack gap={6}>
       <FieldHeading keyName={keyName} description={field.node.description} headed={field.headedBy !== undefined} />
       <AddKey
-        keyName={keyName}
-        map={map}
-        taken={entries.map(({ key }) => key)}
+        label={text('ui.settings.map-key', { key: keyName })}
+        refusal={(key) =>
+          mapKeyFits(map, taken, key)
+            ? null
+            : text('ui.settings.map-refused', { entry: key, key: keyName, taken: String(taken.includes(key)) })
+        }
         disabled={disabled}
         add={(key) => {
           const entry = newEntry(map, key);

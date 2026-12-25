@@ -106,6 +106,6 @@ export function hostForm(): Schema {
     cpu: section('cpu', 'CPU limits', 'The CPU use above which starts hold and follow-ups pause.'),
     load: section('load', 'Load limits', 'The load average that decides where the CPU use cannot be read.'),
     containers: section('containers', 'Containers of waiting workers', 'When the containers of a worker that waits stop.'),
-    usage: scoped(named('Account usage check', object({ enabled: named('Check account usage', { enum: ['auto', false], default: 'auto', description: 'auto: the watcher reads each agent\'s account usage and holds starts near its usage lines. false: it does not.' }) }, 'The account usage check.'))),
+    usage: scoped(named('Account usage check', object({ enabled: named('Check account usage', { enum: ['auto', false], default: 'auto', description: 'auto: the watcher reads each agent\'s account usage and holds starts near its usage lines. Off: it does not.' }) }, 'The account usage check.'))),
   }, 'The limits of this machine, in host.json in the watcher\'s state folder.');
 }

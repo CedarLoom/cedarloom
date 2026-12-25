@@ -6,6 +6,7 @@ import { AutonomyBlock } from './autonomy.tsx';
 import { configKey } from './config-clone.ts';
 import { Config } from './config.tsx';
 import { Display } from './display.tsx';
+import { EntryActions } from './entry-actions.tsx';
 import { ExtensionSettings } from './extension-settings.tsx';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Features } from './features.tsx';
@@ -54,6 +55,7 @@ const AllSettings = ({ client, overrides, field }: ConfigTabProps & { field: str
           read={read}
           field={field}
           blocks={{ autonomy: <AutonomyBlock client={client} read={read} /> }}
+          actionsOf={(one) => <EntryActions client={client} read={read} field={one} />}
         />
       )}
     </WithOverrides>

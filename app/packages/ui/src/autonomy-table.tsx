@@ -1,6 +1,6 @@
-import { ACTION_GROUPS, type ActionRow, cellAnswers, type SettingValues, type withCell } from '@cedarloom/core';
+import { ACTION_GROUPS, type ActionRow, type ActionTable, type withCell } from '@cedarloom/core';
 import { Button, NativeSelect, Text, VisuallyHidden } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import { KeyLabel } from './setting-name.tsx';
 
@@ -50,8 +50,19 @@ const SteadyLine = ({ shown, all }: { shown: string; all: readonly string[] }): 
   </span>
 );
 
+/** The lists of an action, which a table opens under its row: whether it takes any, and their editor. */
+export interface RowLists {
+  has: (action: ActionRow['action']) => boolean;
+  show: (row: ActionRow) => ReactNode;
+}
+
 interface RowProps {
-  user: SettingValues;
+  /** The dotted key of the table's actions. */
+  keyName: string;
+  answers: ActionTable['answers'];
+  lists: RowLists;
+  /** Whether what a row leaves out follows a level, else what applies without the table's actions. */
+  ofLevel: boolean;
   row: ActionRow;
   /** The row at each level that can be picked. */
   atLevels: readonly ActionRow[];
@@ -61,15 +72,17 @@ interface RowProps {
 }
 
 const AnswerPick = ({
-  user,
+  answers: answersOf,
+  ofLevel,
   row: { action, title },
   cell,
   disabled,
   pick,
-}: Omit<RowProps, 'atLevels' | 'reset'> & { cell: Cell }): ReactNode => {
+}: Pick<RowProps, 'answers' | 'ofLevel' | 'row' | 'disabled' | 'pick'> & { cell: Cell }): ReactNode => {
   const { risk, answer: held, isOwn } = cell;
+  const own = ofLevel ? String(isOwn) : (isOwn && 'here') || 'false';
   // The held answer is always one to show, also while its change is only asked about.
-  const answers = cellAnswers(user, { action, risk }).map(({ answer, first }) => ({
+  const answers = answersOf(action, risk).map(({ answer, first }) => ({
     answer,
     first: answer === held ? null : first,
   }));
@@ -77,7 +90,7 @@ const AnswerPick = ({
     <span className="autonomy-cell">
       <NativeSelect
         size="xs"
-        aria-label={text('ui.autonomy.cell', { action: title, risk: riskText(risk), own: String(isOwn) })}
+        aria-label={text('ui.autonomy.cell', { action: title, risk: riskText(risk), own })}
         disabled={disabled}
         value={held}
         data={answers.map(({ answer, first }) => ({
@@ -99,15 +112,21 @@ const AnswerPick = ({
   );
 };
 
-// An action's name, the risk it always counts as, and what its lists and the projects narrow.
-const RowName = ({ row, atLevels }: Pick<RowProps, 'row' | 'atLevels'>): ReactNode => {
-  const narrowed = text('ui.autonomy.narrowed');
+// An action's name, the risk it always counts as, and what its lists and the projects narrow, with the button that opens the lists.
+const RowName = ({
+  row,
+  keyName,
+  ofLevel,
+  atLevels,
+  children,
+}: Pick<RowProps, 'row' | 'keyName' | 'ofLevel' | 'atLevels'> & { children: ReactNode }): ReactNode => {
+  const narrowed = text('ui.autonomy.narrowed', { of: ofLevel ? 'user' : 'place' });
   return (
     <th scope="row">
       <Text component="span" size="sm" fw={500}>
         {row.title}
       </Text>
-      <KeyLabel name={`autonomy.actions.${row.action}`} />
+      <KeyLabel name={`${keyName}.${row.action}`} />
       {row.readAt !== null && (
         <Text component="span" size="xs" c="dimmed">
           {text('ui.autonomy.read-at', { risk: riskText(row.readAt) })}
@@ -115,53 +134,82 @@ const RowName = ({ row, atLevels }: Pick<RowProps, 'row' | 'atLevels'>): ReactNo
       )}
       <SteadyLine shown={scopeText(row)} all={atLevels.map(scopeText)} />
       {row.narrowable && <SteadyLine shown={row.narrowed ? narrowed : ''} all={[narrowed]} />}
+      {children}
     </th>
   );
 };
 
-const Row = ({ row, atLevels, reset, ...rest }: RowProps): ReactNode => (
-  <tr>
-    <RowName row={row} atLevels={atLevels} />
-    {row.cells.map((cell) => (
-      <td
-        key={cell.risk}
-        data-label={riskText(cell.risk)}
-        data-unread={(row.readAt ?? cell.risk) !== cell.risk || undefined}
-      >
-        <AnswerPick row={row} cell={cell} {...rest} />
-      </td>
-    ))}
-    <td className="autonomy-back" data-shown={row.cells.some(({ isOwn }) => isOwn) || undefined}>
-      <Button
-        size="compact-xs"
-        variant="default"
-        disabled={rest.disabled}
-        aria-label={text('ui.autonomy.back', { action: row.title })}
-        onClick={(event) => {
-          event.currentTarget.focus();
-          reset(row.action);
-        }}
-      >
-        {text('ui.autonomy.back', { action: 'none' })}
-      </Button>
-    </td>
-  </tr>
-);
+const backText = (ofLevel: boolean, action: string): string =>
+  text(ofLevel ? 'ui.autonomy.back' : 'ui.autonomy.reset', { action });
+
+const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...pick }: RowProps): ReactNode => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <tr>
+        <RowName row={row} keyName={keyName} ofLevel={ofLevel} atLevels={atLevels}>
+          {lists.has(row.action) && (
+            <Button
+              size="compact-xs"
+              variant="default"
+              aria-expanded={open}
+              aria-label={text('ui.autonomy.lists', { action: row.title })}
+              onClick={() => setOpen((now) => !now)}
+            >
+              {text('ui.autonomy.lists', { action: 'none' })}
+            </Button>
+          )}
+        </RowName>
+        {row.cells.map((cell) => (
+          <td
+            key={cell.risk}
+            data-label={riskText(cell.risk)}
+            data-unread={(row.readAt ?? cell.risk) !== cell.risk || undefined}
+          >
+            <AnswerPick row={row} cell={cell} ofLevel={ofLevel} {...pick} />
+          </td>
+        ))}
+        <td className="autonomy-back" data-shown={row.cells.some(({ isOwn }) => isOwn) || undefined}>
+          <Button
+            size="compact-xs"
+            variant="default"
+            disabled={pick.disabled}
+            aria-label={backText(ofLevel, row.title)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              reset(row.action);
+            }}
+          >
+            {backText(ofLevel, 'none')}
+          </Button>
+        </td>
+      </tr>
+      {open && (
+        <tr className="autonomy-lists">
+          <td colSpan={6}>{lists.show(row)}</td>
+        </tr>
+      )}
+    </>
+  );
+};
 
 /**
- * What each action does at each risk: a choice per cell, marked where the user config's own actions give its answer, and the way back to
- * the level's answers. `notes` holds the rows at each level that can be picked, so a pick changes no height.
+ * What each action does at each risk: a choice per cell, marked where the table's own actions give its answer, the way back to what
+ * applies without them, and the lists of an action. `notes` holds the rows at each level that can be picked, so a pick changes no height.
  */
 export const ActionsTable = ({
+  headedBy,
   rows,
   notes,
   ...rest
 }: Omit<RowProps, 'row' | 'atLevels'> & {
+  /** The ids of the heading that names the table. */
+  headedBy: string;
   rows: readonly ActionRow[];
   notes: readonly (readonly ActionRow[])[];
 }): ReactNode => (
   <div className="autonomy-table-box">
-    <table className="autonomy-table" aria-labelledby="autonomy-actions-title">
+    <table className="autonomy-table" aria-labelledby={headedBy}>
       <thead>
         <tr>
           <th scope="col">{text('ui.autonomy.action')}</th>
@@ -171,7 +219,7 @@ export const ActionsTable = ({
             </th>
           ))}
           <td>
-            <VisuallyHidden>{text('ui.autonomy.back', { action: 'none' })}</VisuallyHidden>
+            <VisuallyHidden>{backText(rest.ofLevel, 'none')}</VisuallyHidden>
           </td>
         </tr>
       </thead>

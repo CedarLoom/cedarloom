@@ -1,17 +1,5 @@
 import type { JsonValue, SettingField } from '@cedarloom/core';
-import {
-  Button,
-  Code,
-  Group,
-  NativeSelect,
-  PasswordInput,
-  Pill,
-  Stack,
-  Switch,
-  Text,
-  Textarea,
-  TextInput,
-} from '@mantine/core';
+import { Button, Code, Group, NativeSelect, PasswordInput, Pill, Stack, Switch, Text, TextInput } from '@mantine/core';
 import {
   type ChangeEvent,
   type FocusEvent,
@@ -29,6 +17,8 @@ import { type DraftKind, listItemChoices, type SimpleDraft, stringSuggestions } 
 export type Entered = Pick<SettingField, 'path' | 'node' | 'resolved'> & {
   /** The heading of the setting's row, which names its control in place of a label of its own. */
   headedBy?: string | undefined;
+  /** The command that sets the setting, which shows where its form has no control. */
+  command?: string | undefined;
 };
 
 /** How the input of a setting is named: by its row's heading, else by the key as its label. */
@@ -330,7 +320,7 @@ const StringControl = ({
 };
 
 interface ScalarControlProps {
-  kind: Exclude<DraftKind, 'boolean' | 'list'>;
+  kind: Exclude<DraftKind, 'boolean' | 'list' | 'none'>;
   field: Entered;
   value: string;
   disabled: boolean;
@@ -345,7 +335,7 @@ const choiceText = (item: JsonValue): string => {
   return typeof item === 'string' ? item : JSON.stringify(item);
 };
 
-// Scalar and fallback JSON controls: enum select, numeric input, text input, or JSON textarea.
+// Scalar controls: enum select, numeric input or text input.
 const ScalarControl = ({ kind, ...input }: ScalarControlProps): ReactNode => {
   if (kind === 'string') return <StringControl {...input} />;
   const { field, value, disabled, required, edit, ending } = input;
@@ -365,17 +355,6 @@ const ScalarControl = ({ kind, ...input }: ScalarControlProps): ReactNode => {
     ];
     return <NativeSelect {...shared} data={data} value={value} onChange={(event) => edit(event.currentTarget.value)} />;
   }
-  if (kind === 'json')
-    return (
-      <Textarea
-        {...shared}
-        autosize
-        minRows={1}
-        ff="monospace"
-        value={value}
-        onChange={(event) => edit(event.currentTarget.value)}
-      />
-    );
   return (
     <TextInput
       {...shared}
@@ -403,7 +382,18 @@ interface SimpleControlProps {
   required?: boolean;
 }
 
-/** The control of one input for a schema of one value or a list of strings. */
+// A value whose form no control enters: its name and the command that sets it.
+const NoControl = ({ path, node, headedBy, command }: Entered): ReactNode => (
+  <Stack gap="xs">
+    <FieldHeading keyName={path.join('.')} description={node.description} headed={headedBy !== undefined} />
+    <Text size="sm">{text('ui.settings.no-control')}</Text>
+    <Code block style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
+      {command}
+    </Code>
+  </Stack>
+);
+
+/** The control of one input for a schema of one value or a list of strings; for any other, the command that sets it. */
 export const SimpleControl = ({
   field,
   draft,
@@ -412,6 +402,7 @@ export const SimpleControl = ({
   ending,
   required = false,
 }: SimpleControlProps): ReactNode => {
+  if (draft.kind === 'none') return <NoControl {...field} />;
   if (draft.kind === 'boolean')
     return (
       <BooleanControl

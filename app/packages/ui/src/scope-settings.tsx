@@ -10,10 +10,13 @@ import type {
 } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, use, useEffect, useId, useRef, useState } from 'react';
 import { RoleCards } from './agents.tsx';
 import type { Api } from './api.ts';
+import { useAskedChange } from './asked-change.tsx';
+import { PlaceActions } from './autonomy-actions.tsx';
 import { BackLink, settingText } from './back-link.tsx';
+import { CloneContext } from './config-clone.ts';
 import type { FeatureRow } from './feature-rows.ts';
 import { FeatureGroups } from './features.tsx';
 import { FoldSection } from './fold-section.tsx';
@@ -36,8 +39,10 @@ import {
   Effects,
   initialDraft,
   inOrder,
+  isActions,
   Outcome,
   SavingControl,
+  setCommand,
   TriggersLink,
   useSettingEdit,
 } from './settings-form.tsx';
@@ -64,27 +69,33 @@ const kindOf = (field: SettingField) => initialDraft(field).kind;
 // The control starts from the place's own value, else from a single value in effect; items start empty, as most add to the other layers'.
 const startOf = (field: SettingField, { value }: SettingRow): SettingField => {
   const kind = kindOf(field);
-  const taken = field.value === undefined && !ITEMS.has(kind) && kind !== 'json' ? value : field.value;
+  const taken = field.value === undefined && !ITEMS.has(kind) && kind !== 'none' ? value : field.value;
   return { ...field, value: taken };
 };
+
+const Close = ({ disabled, close }: { disabled: boolean; close: () => void }): ReactNode => (
+  <Group gap="xs">
+    <Button size="xs" variant="default" disabled={disabled} onClick={close}>
+      {text('ui.settings.close')}
+    </Button>
+  </Group>
+);
 
 // The setting's control, which saves by itself and is named by its row's heading, and Close.
 const Editor = ({
   control,
   headedBy,
+  command,
   close,
 }: {
   control: ReturnType<typeof useSettingEdit>['control'];
   headedBy: string;
+  command: string;
   close: () => void;
 }): ReactNode => (
   <Stack gap="xs">
-    <SavingControl {...control} field={{ ...control.field, headedBy }} />
-    <Group gap="xs">
-      <Button size="xs" variant="default" disabled={control.disabled} onClick={close}>
-        {text('ui.settings.close')}
-      </Button>
-    </Group>
+    <SavingControl {...control} field={{ ...control.field, headedBy, command }} />
+    <Close disabled={control.disabled} close={close} />
   </Stack>
 );
 
@@ -104,7 +115,10 @@ const Elsewhere = ({ row, place }: { row: SettingRow; place: Place }): ReactNode
   );
 
 interface PanelProps {
+  client: Api;
   read: SettingsRead;
+  /** The path of the `watch` entry whose settings show; null without one. */
+  entry: readonly string[] | null;
   owner: string;
   place: Place;
   save: SaveRow;
@@ -154,28 +168,72 @@ const Actions = ({
   );
 };
 
-// Change and the link back of a setting the picked place can hold, with the editor, the question before a change and its outcome below the row.
-const Changes = ({
-  row,
-  field,
-  read,
-  place,
-  save,
-  preview,
-  headedBy,
-  children,
-}: Omit<PanelProps, 'owner'> & {
+interface ChangesProps extends Omit<PanelProps, 'owner'> {
   row: SettingRow;
   field: SettingField;
   headedBy: string;
   children: (actions: ReactNode, below: ReactNode, open: boolean) => ReactNode;
-}): ReactNode => {
+}
+
+// Whether a row's editor is open, and the times it closed.
+const useOpen = () => {
   const [open, setOpen] = useState(false);
-  const [left, setLeft] = useState(0);
+  const [refocus, setRefocus] = useState(0);
   const close = (): void => {
     setOpen(false);
-    setLeft((now) => now + 1);
+    setRefocus((now) => now + 1);
   };
+  return { open, setOpen, refocus, close };
+};
+
+// Where a row is set, as a `cedarloom config set` names it: in the `watch` entry of the user config, or at the picked place.
+const commandOf = ({ row, field, entry, place }: Pick<ChangesProps, 'row' | 'field' | 'entry' | 'place'>): string =>
+  row.entry === null
+    ? setCommand(place, field.path.join('.'))
+    : setCommand('user', [...(entry ?? []), ...field.path].join('.'));
+
+// Change and the link back of the actions of a `watch` entry or of cedarloom.json, with their table below the row.
+const ActionsChanges = ({ client, row, field, read, entry, save, headedBy, children }: ChangesProps): ReactNode => {
+  const { open, setOpen, refocus, close } = useOpen();
+  const at = entry ?? [];
+  const ofEntry = row.entry !== null;
+  const change = useAskedChange(client, field, {
+    clone: use(CloneContext),
+    heldIn: ({ user, project }) => (ofEntry ? valueAt(user, [...at, ...field.path]) : valueAt(project, field.path)),
+    write: (_over, value) => save(row, { path: field.path, value }),
+  });
+  const reset = (): void => {
+    setOpen(true);
+    change.start(null);
+  };
+  const back = field.value === undefined ? null : row.back;
+  const actions = { name: row.id, back, open, busy: change.busy, refocus, toggle: () => setOpen((now) => !now), reset };
+  return children(
+    <Actions {...actions} />,
+    open && (
+      <Stack gap="xs">
+        <PlaceActions
+          read={read}
+          field={field}
+          of={
+            ofEntry
+              ? { kind: 'entry', path: at }
+              : { kind: 'project', path: at, level: valueAt(read.values.project, ['autonomy', 'level']) }
+          }
+          keyName={row.id}
+          headedBy={headedBy}
+          change={change}
+        />
+        <Close disabled={change.busy} close={close} />
+      </Stack>
+    ),
+    open,
+  );
+};
+
+// Change and the link back of a setting the picked place can hold, with the editor, the question before a change and its outcome below the row.
+const Changes = ({ row, field, read, entry, place, save, preview, headedBy, children }: ChangesProps): ReactNode => {
+  const { open, setOpen, refocus, close } = useOpen();
   const { control, drop, ...change } = useSettingEdit(
     field,
     startOf(field, row),
@@ -194,12 +252,14 @@ const Changes = ({
     close();
   };
   const back = field.value === undefined || holdsEntries(field) ? null : row.back;
-  const actions = { name: row.id, back, open, busy: control.disabled, refocus: left, toggle, reset: () => start(null) };
+  const actions = { name: row.id, back, open, busy: control.disabled, refocus, toggle, reset: () => start(null) };
   const ask = { field, scope: place, send: confirm, cancel };
   return children(
     <Actions {...actions} />,
     <>
-      {open && <Editor control={control} headedBy={headedBy} close={leave} />}
+      {open && (
+        <Editor control={control} headedBy={headedBy} command={commandOf({ row, field, entry, place })} close={leave} />
+      )}
       {asked !== null && <AskWrite {...ask} write={settingWrite(read, place, field, asked.value)} />}
       {asked === null ? <Outcome change={change} field={field} scope={place} /> : preview?.(row, asked.value)}
     </>,
@@ -235,7 +295,7 @@ const Row = ({ row, owner, ...panel }: PanelProps & { row: SettingRow }): ReactN
             </Text>
             {copy !== undefined && (
               <Text size="xs" c="dimmed">
-                {text('ui.project.copy', { value: typeof copy === 'string' ? copy : JSON.stringify(copy) })}
+                {text('ui.project.copy', { value: settingText(id, copy) })}
               </Text>
             )}
           </div>
@@ -246,10 +306,11 @@ const Row = ({ row, owner, ...panel }: PanelProps & { row: SettingRow }): ReactN
     </div>
   );
   if (field === null) return shown(null, <Elsewhere row={row} place={place} />, false);
+  const Edited = isActions(field) ? ActionsChanges : Changes;
   return (
-    <Changes row={row} field={field} {...panel} headedBy={namedBy(nameId)}>
+    <Edited row={row} field={field} {...panel} headedBy={namedBy(nameId)}>
       {shown}
-    </Changes>
+    </Edited>
   );
 };
 
@@ -279,11 +340,11 @@ const featureHeld =
 
 // What a group holds under the search: its rows, or the cards of the models or the features of a clone; null for nothing.
 const groupBody = (
-  { client, clone, query, ...panel }: PanelProps & Omit<SettingsProps, 'rows' | 'field'> & { query: string },
+  { clone, query, ...panel }: PanelProps & Omit<SettingsProps, 'rows' | 'field'> & { query: string },
   group: SettingGroup,
   rows: readonly SettingRow[],
 ): ReactNode => {
-  const { read, place } = panel;
+  const { client, read, place } = panel;
   if (group === 'models' || group === 'features') {
     if (clone === null) return null;
     return group === 'models' ? (
@@ -312,7 +373,6 @@ const groupBody = (
 };
 
 interface SettingsProps extends PanelProps {
-  client: Api;
   rows: readonly SettingRow[];
   /** The models and features of the clone; null without one. */
   clone: CloneReads | null;

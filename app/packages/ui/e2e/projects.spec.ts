@@ -304,6 +304,38 @@ test('organization: the settings hold for all its projects', async ({ page }) =>
   expect(sent).toEqual([{ path: ['watch', 'owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
 });
 
+// Picks what the actions of autonomy on the open page answer for a risky merge at high risk.
+const pickHigh = async (page: Page, answer: 'ask' | 'notify'): Promise<void> => {
+  const actions = page.getByRole('main').getByRole('group', { name: 'autonomy.actions', exact: true });
+  await actions.getByRole('button', { name: 'Change autonomy.actions' }).click();
+  await actions.getByRole('combobox', { name: 'Merge risky changes, High' }).selectOption(answer);
+  await accessibleInBoth(page);
+  await actions.getByRole('button', { name: 'Make the change' }).click();
+  await expect(actions.getByRole('button', { name: 'Undo: autonomy.actions' })).toBeVisible();
+};
+
+test('project: the actions of autonomy have their table, for this machine and in the repository', async ({ page }) => {
+  const { answers, sent } = pageAnswers();
+  await viewWith(page, answers, '/projects/acme/app?tab=settings');
+  await pickHigh(page, 'ask');
+  await page.getByRole('radio', { name: /^In the repository/ }).check();
+  await pickHigh(page, 'ask');
+  const value = { merge: { high: 'ask' } };
+  expect(sent).toEqual([
+    { repo: 'acme/app', setting: 'autonomy.actions', value },
+    { path: ['autonomy', 'actions'], scope: 'project', value },
+  ]);
+});
+
+test('organization: the actions of autonomy have their table and are written to its watch entry', async ({ page }) => {
+  const { answers, sent } = pageAnswers();
+  await viewWith(page, answers, '/projects/acme');
+  await pickHigh(page, 'ask');
+  expect(sent).toEqual([
+    { path: ['watch', 'owners', 'acme', 'autonomy', 'actions'], scope: 'user', value: { merge: { high: 'ask' } } },
+  ]);
+});
+
 for (const locale of ['en-US', 'de-DE']) {
   test.describe(`the pages in ${locale}`, () => {
     test.use({ locale });

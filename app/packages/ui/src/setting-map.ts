@@ -50,7 +50,7 @@ const mapValues = (entry: SchemaNode): MapValues | null => {
 };
 
 // A map of one key pattern to `entry` values; null where the pattern is invalid, or a required key it refuses cannot be added
-// as a row, so the JSON editor takes such a schema.
+// as a row, so such a schema has no control.
 const patternMap = (node: SchemaNode, pattern: string, entry: SchemaNode): MapSchema | null => {
   const values = mapValues(entry);
   const regex = values === null ? null : compiled(pattern);

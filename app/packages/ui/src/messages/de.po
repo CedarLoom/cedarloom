@@ -2005,7 +2005,7 @@ msgstr "Kein Rückgängig: Das wurde seitdem anderswo geändert."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
-msgstr "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt. Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
+msgstr "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. {of, select, user {● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt.} level {● zeigt eine Antwort, die diese Stufe setzt. Eine Aktion, die sie nicht nennt, fragt bei jedem Risiko.} entry {● zeigt eine Antwort, die hier gesetzt ist. Die anderen folgen dem, was ohne sie gilt.} other {● zeigt eine Antwort, die cedarloom.json setzt. Sie fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese.}} Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer"
@@ -2025,19 +2025,47 @@ msgstr "{group, select, merges {Merges} work {Arbeit an Issues} other {Issues, R
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.cell"
-msgstr "{action}, {risk}{own, select, true {, Ihre eigene Antwort} other {}}"
+msgstr "{action}, {risk}{own, select, true {, Ihre eigene Antwort} here {, hier gesetzt} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.cell.hint"
 msgstr "{preview, select, true {Speichern oder verwerfen Sie zuerst die Stufe oben.} other {Eine Wahl fragt zuerst und speichert dann nur dieses Feld.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.cell.said"
-msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{to, select, cell {{action} bei {risk}: {answer}.} cellLevel {{action} bei {risk} folgt der Stufe.} row {{action} hat eigene Antworten.} other {{action} folgt der Stufe.}}{said, select, asked { Es ändert, was ohne Sie läuft und gemergt wird.} other {}}"
+msgid "ui.autonomy.said"
+msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{level, select, none {} other {{level}: }}{to, select, cell {{action} bei {risk}: {answer}.} cellLevel {{action} bei {risk} folgt der Stufe.} cellUnder {{action} bei {risk} ist hier nicht mehr gesetzt.} row {{action} hat eigene Antworten.} rowLevel {{action} folgt der Stufe.} rowUnder {{action} ist hier nicht mehr gesetzt.} list {{action} hat geänderte Listen.} lifted {{action} hat hier keine eigene Liste mehr, was es höchstens darf. Es gilt eine allgemeinere Liste, oder alles ist erlaubt.} several {{count, plural, one {# Aktion} other {# Aktionen}} geändert.} added {Die Stufe kommt hinzu.} other {Die Stufe wird entfernt.}}{to, select, added {} removed {} other {{said, select, asked { Es ändert, was ohne Sie läuft und gemergt wird.} other {}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.back"
 msgstr "{action, select, none {Wie Stufe} other {Wie Stufe: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.reset"
+msgstr "{action, select, none {Zurücksetzen} other {Zurücksetzen: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.lists"
+msgstr "{action, select, none {Listen} other {Listen: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.list"
+msgstr "{list, select, allow {{action}: nur diese} other {{action}: bei diesen immer fragen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.own.about"
+msgstr "Eine eigene Stufe antwortet für jede Aktion. Fügen Sie eine hinzu, setzen Sie ihre Antworten und wählen Sie sie dann oben."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.own.name"
+msgstr "Name der neuen Stufe"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.own.refused"
+msgstr "{taken, select, true {Die Stufe {name} gibt es schon.} other {{name} kann nicht der Name einer Stufe sein: Beginnen Sie mit einem Kleinbuchstaben, nehmen Sie bis zu 32 Buchstaben, Ziffern und Bindestriche und keinen Namen einer eingebauten Stufe.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.own.hint"
+msgstr "Eine Änderung fragt zuerst und speichert dann nur diese Stufe."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.read-at"
@@ -2049,7 +2077,7 @@ msgstr "{only, select, all {} other {Nur {allow}. }}{never, select, none {} othe
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.narrowed"
-msgstr "In jedem Projekt strenger, weil eines davon oder eine Organisation es so einstellt."
+msgstr "{of, select, user {In jedem Projekt strenger, weil eines davon oder eine Organisation es so einstellt.} other {Der Guard fragt hier trotzdem: Er entscheidet das für alle Projekte zugleich, also gilt die strengste Ihrer Einstellungen.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.replay"
@@ -2170,6 +2198,10 @@ msgstr "{kind, select, run {Befehl} ext {Erweiterung} other {{kind}}}"
 #. js-lingui-explicit-id
 msgid "ui.settings.unfinished"
 msgstr "Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.no-control"
+msgstr "Die App hat kein Eingabefeld für einen Wert dieser Form. Setzen Sie ihn in einem Terminal:"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.remove"
@@ -4538,6 +4570,14 @@ msgstr "Warte auf Ausgabe."
 #. js-lingui-explicit-id
 msgid "ui.settings.models-link"
 msgstr "Modelle im Tab „Agenten“ bearbeiten"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.guard-rules"
+msgstr "{changed, plural, one {# Regel geändert} other {# Regeln geändert}}{own, plural, =0 {} one {, # eigene Regel} other {, # eigene Regeln}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.guards-link"
+msgstr "Guard-Regeln im Tab „Guards“ bearbeiten"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.triggers-link"

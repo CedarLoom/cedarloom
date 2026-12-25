@@ -1,4 +1,4 @@
-import { type JsonValue, type SettingField } from '@cedarloom/core';
+import type { JsonValue } from '@cedarloom/core';
 import { Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
@@ -17,7 +17,7 @@ import { currentDraftValue, initialDraft } from './settings-form.tsx';
 const listed = (client: Api) => client.GET('/api/extensions');
 // An extension as the client reads it, whose schemas and values are any JSON.
 type Extension = NonNullable<Awaited<ReturnType<typeof listed>>['data']>[number];
-type SettingProps = { client: Api; id: string; field: SettingField };
+type SettingProps = { client: Api; id: string; field: ReturnType<typeof extensionField> };
 
 /**
  * A setting's typed control from its schema, and Save once the value changed; the extensions it answers replace the list,
@@ -77,6 +77,7 @@ export const ListedSetting = ({
       description: setting.description,
       schema: setting['schema'],
       value: setting['value'],
+      command: `cedarloom ext set ${id} ${setting.name} '<value as JSON>'`,
     })}
   />
 );

@@ -308,10 +308,28 @@
     "ui.autonomy.action": ["Action"],
     "ui.autonomy.answer": [["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }]],
     "ui.autonomy.answers.about": [
-      "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ● marks your own answer, which holds at every level. A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
+      "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ",
+      [
+        "of",
+        "select",
+        {
+          "user": ["● marks your own answer, which holds at every level."],
+          "level": ["● marks an answer this level sets. An action it leaves out asks at every risk."],
+          "entry": ["● marks an answer set here. The others follow what applies without it."],
+          "other": [
+            "● marks an answer cedarloom.json sets. It only ever asks more: where your own settings are stricter, they count."
+          ]
+        }
+      ],
+      " A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Use level"], "other": ["Use level: ", ["action"]] }]],
-    "ui.autonomy.cell": [["action"], ", ", ["risk"], ["own", "select", { "true": [", your own answer"], "other": [] }]],
+    "ui.autonomy.cell": [
+      ["action"],
+      ", ",
+      ["risk"],
+      ["own", "select", { "true": [", your own answer"], "here": [", set here"], "other": [] }]
+    ],
     "ui.autonomy.cell.hint": [
       [
         "preview",
@@ -321,27 +339,6 @@
           "other": ["A pick asks first, then saves that one cell."]
         }
       ]
-    ],
-    "ui.autonomy.cell.said": [
-      [
-        "said",
-        "select",
-        {
-          "asked": [["undo", "select", { "true": ["Take back: "], "other": [] }]],
-          "other": [["undo", "select", { "true": ["Taken back. "], "other": ["Saved. "] }]]
-        }
-      ],
-      [
-        "to",
-        "select",
-        {
-          "cell": [["action"], " at ", ["risk"], ": ", ["answer"], "."],
-          "cellLevel": [["action"], " at ", ["risk"], " follows the level."],
-          "row": [["action"], " has its own answers."],
-          "other": [["action"], " follows the level."]
-        }
-      ],
-      ["said", "select", { "asked": [" It changes what runs and merges without you."], "other": [] }]
     ],
     "ui.autonomy.first": [
       ["answer"],
@@ -429,8 +426,41 @@
         }
       ]
     ],
+    "ui.autonomy.list": [
+      ["list", "select", { "allow": [["action"], ": only these"], "other": [["action"], ": always ask about these"] }]
+    ],
+    "ui.autonomy.lists": [["action", "select", { "none": ["Lists"], "other": ["Lists: ", ["action"]] }]],
     "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
-    "ui.autonomy.narrowed": ["Stricter in every project, as one of them or an organization sets it so."],
+    "ui.autonomy.narrowed": [
+      [
+        "of",
+        "select",
+        {
+          "user": ["Stricter in every project, as one of them or an organization sets it so."],
+          "other": [
+            "The guard asks here all the same: it decides this for every project at once, so the strictest of your settings holds."
+          ]
+        }
+      ]
+    ],
+    "ui.autonomy.own.about": [
+      "A level of your own answers for every action. Add one, set its answers, then pick it above."
+    ],
+    "ui.autonomy.own.hint": ["A change asks first, then saves that one level."],
+    "ui.autonomy.own.name": ["Name of the new level"],
+    "ui.autonomy.own.refused": [
+      [
+        "taken",
+        "select",
+        {
+          "true": ["A level ", ["name"], " is there already."],
+          "other": [
+            ["name"],
+            " cannot be the name of a level: start with a small letter, use up to 32 letters, digits and hyphens, and no name of a built-in level."
+          ]
+        }
+      ]
+    ],
     "ui.autonomy.read-at": ["Always counts as ", ["risk"]],
     "ui.autonomy.replay": ["What would have happened?"],
     "ui.autonomy.replay.about": [
@@ -484,6 +514,47 @@
         }
       ],
       " drops out after 30 days, a list of yours or a cedarloom.json that CedarLoom has not kept could have decided, or the record names no repository."
+    ],
+    "ui.autonomy.reset": [["action", "select", { "none": ["Reset"], "other": ["Reset: ", ["action"]] }]],
+    "ui.autonomy.said": [
+      [
+        "said",
+        "select",
+        {
+          "asked": [["undo", "select", { "true": ["Take back: "], "other": [] }]],
+          "other": [["undo", "select", { "true": ["Taken back. "], "other": ["Saved. "] }]]
+        }
+      ],
+      ["level", "select", { "none": [], "other": [["level"], ": "] }],
+      [
+        "to",
+        "select",
+        {
+          "cell": [["action"], " at ", ["risk"], ": ", ["answer"], "."],
+          "cellLevel": [["action"], " at ", ["risk"], " follows the level."],
+          "cellUnder": [["action"], " at ", ["risk"], " is no longer set here."],
+          "row": [["action"], " has its own answers."],
+          "rowLevel": [["action"], " follows the level."],
+          "rowUnder": [["action"], " is no longer set here."],
+          "list": [["action"], " has its lists changed."],
+          "lifted": [
+            ["action"],
+            " no longer has its own list here of the only things it may take. A more general list applies, or it may take anything."
+          ],
+          "several": [["count", "plural", { "one": ["#", " action"], "other": ["#", " actions"] }], " changed."],
+          "added": ["The level is added."],
+          "other": ["The level is removed."]
+        }
+      ],
+      [
+        "to",
+        "select",
+        {
+          "added": [],
+          "removed": [],
+          "other": [["said", "select", { "asked": [" It changes what runs and merges without you."], "other": [] }]]
+        }
+      ]
     ],
     "ui.autonomy.scope": [
       ["only", "select", { "all": [], "other": ["Only ", ["allow"], ". "] }],
@@ -4203,6 +4274,11 @@
     ],
     "ui.settings.effect": [["effect", "select", { "security": ["Affects security"], "other": ["Affects merging"] }]],
     "ui.settings.first-match": ["The first row that matches wins."],
+    "ui.settings.guard-rules": [
+      ["changed", "plural", { "one": ["#", " rule changed"], "other": ["#", " rules changed"] }],
+      ["own", "plural", { "0": [], "one": [", ", "#", " own rule"], "other": [", ", "#", " own rules"] }]
+    ],
+    "ui.settings.guards-link": ["Edit guard rules in the Guards tab"],
     "ui.settings.held": [
       [
         "held",
@@ -4244,6 +4320,7 @@
     "ui.settings.map-value": ["Value of ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Calls a model"],
     "ui.settings.models-link": ["Edit models in the Agents tab"],
+    "ui.settings.no-control": ["The app has no control for a value of this form. Set it in a terminal:"],
     "ui.settings.no-matches": ["No settings match the current filter."],
     "ui.settings.none": ["Not set"],
     "ui.settings.not-number": [

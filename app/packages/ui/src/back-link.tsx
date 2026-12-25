@@ -1,4 +1,4 @@
-import type { JsonValue } from '@cedarloom/core';
+import { actionTitles, isComment, type JsonValue } from '@cedarloom/core';
 import { Anchor, Tooltip } from '@mantine/core';
 import type { ReactNode, Ref } from 'react';
 import { text } from './message.ts';
@@ -14,9 +14,19 @@ export const valueText = (value: JsonValue): string => {
   return typeof value === 'object' ? JSON.stringify(value) : String(value);
 };
 
-/** The value of the setting `name`: a worker cap of auto in words, any other as valueText reads it. */
-export const settingText = (name: string, value: JsonValue): string =>
-  value === 'auto' && name.split('.').at(-1) === 'maxWorkers' ? text('ui.project.automatic') : valueText(value);
+/** Guard rules by how many of cedarloom's a config changes and how many of its own it holds. */
+export const guardRulesText = (value: JsonValue | undefined): string => {
+  const ids = Object.keys(value ?? {}).filter((id) => !isComment(id));
+  const own = ids.filter((id) => id.startsWith('custom-')).length;
+  return text('ui.settings.guard-rules', { changed: ids.length - own, own });
+};
+
+/** The value of the setting `name`: a worker cap of auto in words, actions by the names of those it sets, guard rules by their number, any other as valueText reads it. */
+export const settingText = (name: string, value: JsonValue): string => {
+  if (`.${name}`.endsWith('.autonomy.actions')) return valueText(actionTitles(value));
+  if (name === 'guard.rules') return guardRulesText(value);
+  return value === 'auto' && name.split('.').at(-1) === 'maxWorkers' ? text('ui.project.automatic') : valueText(value);
+};
 
 /** The link that takes the value of `name` out of a config, named by the layer that holds `back`, the value that then applies. */
 export const BackLink = ({

@@ -109,20 +109,27 @@ export const everywhere = (doc: Record<string, unknown>, a: Scoped, current: Act
   const block = scopes.flatMap((s) => s.block);
   return { allow: scopes.flatMap((s) => s.allow), block: block.filter((e, i) => block.findIndex((o) => same(o, e)) === i) };
 };
-const isScoped = (a: Action): a is Scoped => a in MATCH_FIELDS;
-// What the user config doc answers for action a in every repository: the row that holds and the lists that scope it;
-// narrowed, whether a watch entry asks where that row does not (for ready, answers stricter at all) or adds a list, which holds everywhere for an action the guard decides, and
-// narrowable, whether one that sets its own autonomy may.
+export const isScoped = (a: Action): a is Scoped => a in MATCH_FIELDS;
+// Whether some context of the user config doc asks where action a's row does not (for ready, answers stricter at all) or adds a list to its
+// scope, which holds everywhere for an action the guard decides.
+export const isGuarded = (a: Action): boolean => ([...GUARDED, 'ready'] as Action[]).includes(a);
+export function isNarrowed(doc: Record<string, unknown>, a: Action, { row, scope }: { row: AnswerRow; scope: ActionScope }): boolean {
+  if (!isGuarded(a)) return false;
+  const { levels = {} } = settingOf(doc);
+  const wide = isScoped(a) ? everywhere(doc, a, scope) : scope;
+  const isStricter = (its: Answer, own: Answer) => (a === 'ready' ? stricter(its, own) !== own : its === 'ask' && own !== 'ask');
+  return wide.block.length > scope.block.length || wide.allow.some((l) => JSON.stringify(l) !== JSON.stringify(scope.allow[0]))
+    || contextsOf(doc).some(([nearest, layers]) => { const its = mergedRow(nearest, levels, layers.map(([, l]) => l), a); return RISKS.some((r) => (READ_AT[a] ?? r) === r && isStricter(its[r], row[r])); });
+}
+// What the user config doc answers for action a in every repository: the row that holds, the lists that scope it, narrowed (isNarrowed)
+// and narrowable, whether a watch entry that sets its own autonomy may narrow it.
 export function userRow(doc: Record<string, unknown>, a: Action): { row: AnswerRow; scope: ActionScope; narrowed: boolean; narrowable: boolean } {
   const { level = 'none', levels = {}, actions } = settingOf(doc);
   const row = mergedRow(level, levels, [actions], a), scope = isScoped(a) ? scopeOf(a, [levels[level], actions]) : { allow: [], block: [] };
-  const wide = isScoped(a) ? everywhere(doc, a, scope) : scope;
-  const listed = wide.block.length > scope.block.length || wide.allow.some((l) => JSON.stringify(l) !== JSON.stringify(scope.allow[0]));
-  const isStricter = (its: Answer, own: Answer) => (a === 'ready' ? stricter(its, own) !== own : its === 'ask' && own !== 'ask');
-  const asks = contextsOf(doc).some(([nearest, layers]) => { const its = mergedRow(nearest, levels, layers.map(([, l]) => l), a); return RISKS.some((r) => (READ_AT[a] ?? r) === r && isStricter(its[r], row[r])); });
-  const guarded = ([...GUARDED, 'ready'] as Action[]).includes(a);
-  return { row, scope, narrowed: guarded && (asks || listed), narrowable: guarded && contextsOf(doc).some(([, , , isOwn]) => isOwn) };
+  return { row, scope, narrowed: isNarrowed(doc, a, { row, scope }), narrowable: isGuarded(a) && contextsOf(doc).some(([, , , isOwn]) => isOwn) };
 }
+// Whether name may name an own level, which no built-in one is called.
+export const isLevelName = (name: string): boolean => !BUILT_IN.includes(name) && /^[a-z][A-Za-z0-9-]{0,31}$/.test(name);
 // The names of the user config's own levels.
 export const ownLevels = (doc: Record<string, unknown>): string[] => { const levels = isObject(doc['autonomy']) ? doc['autonomy']['levels'] : undefined; return isObject(levels) ? Object.keys(levels).filter((name) => !name.startsWith('//')) : []; };
 // Each action's name for a reader, the title of its setting.

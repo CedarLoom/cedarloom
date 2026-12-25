@@ -296,20 +296,32 @@ export { failureReason } from './task-reason.ts';
 export { endedInQueue } from '@cedarloom/shared/task-record';
 export {
   ACTION_GROUPS,
-  type ActionChange,
   actionChange,
   type ActionRow,
   actionRows,
+  actionsChanged,
   actionTitle,
+  actionTitles,
   autonomyLevel,
   autonomyLevels,
   cellAnswers,
   isBuiltInLevel,
+  isLevelName,
   levelDisorder,
   withAutonomy,
   withCell,
   withoutCells,
 } from './autonomy.ts';
+export {
+  ACTION_LISTS,
+  type ActionsOf,
+  type ActionTable,
+  actionTable,
+  levelChange,
+  listNode,
+  listOf,
+  withList,
+} from './autonomy-tables.ts';
 export { ReplayQuery } from './replay-query.ts';
 export { isComment, sameSaved } from './same-saved.ts';
 export {

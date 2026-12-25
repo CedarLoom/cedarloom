@@ -187,6 +187,7 @@ const scopeRows = (
 const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   priority: 'priority',
   'autonomy.level': 'autonomy.level',
+  'autonomy.actions': 'autonomy.actions',
   maxWorkers: 'limits.maxWorkers',
   maxOpenPullRequests: 'limits.maxOpenPullRequests',
 };
@@ -282,7 +283,7 @@ export const projectRows = (read: SettingsRead, project: ProjectSettings, place:
   const layers = ['project', 'local', 'owner'] as const;
   const places = ['local', 'project'] as const;
   const rows = [...entries, ...scopeRows(read, { places, layers, place }, new Set(Object.values(IN_PROJECT)))];
-  // A setting the two places hold in another form, as actions whole and by action, shows in the form of the picked one.
+  // A setting the two places hold in another form, as the path limits whole and by limit, shows in the form of the picked one.
   const held = rows.filter(({ field }) => field !== null);
   return rows.filter((row) => row.field !== null || !held.some(({ id }) => covers(id, row.id)));
 };
