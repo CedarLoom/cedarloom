@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Alert, type AlertUpdates, type Handled, issueText, type OpenPr, reopen, retry, todo, triage, type Turn, turnOf } from '../src/alerts.mts';
+import { type Alert, type AlertUpdates, type Handled, issueText, type OpenPr, reopen, reportText, retry, todo, triage, type Turn, turnOf } from '../src/alerts.mts';
 import type { AlertUpdate, SecurityAlert } from '@cedarloom/contracts/tracker';
 import { githubLinks } from '@cedarloom/providers/tracker/github/repository';
 
@@ -155,7 +155,7 @@ test('alerts: a secret scanning alert gets one owner issue with its link, no sec
   };
   assert.deepEqual(poll(), { fixes: 0, reports: ['owner/repo secret-scanning-7-report'] });
   assert.deepEqual(poll(), { fixes: 0, reports: [] });
-  const { title, body } = issueText('Owner/Repo', 'owner/repo secret-scanning-7-report', githubLinks);
+  const { title, body } = reportText(triage('Owner/Repo', { 'secret-scanning': [alert] }, githubLinks));
   assert.ok(body.startsWith('https://github.com/Owner/Repo/security/secret-scanning/7\n'), body);
   assert.ok(!`${title}\n${body}`.includes('ghp_LEAKEDsecret123'));
 });

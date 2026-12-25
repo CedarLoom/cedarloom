@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { type Dirent, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { LabelHistory } from '@cedarloom/contracts/tracker';
+import type { Issue, LabelHistory } from '@cedarloom/contracts/tracker';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { formatQuestion, quote, type Question } from '@cedarloom/shared/question';
 import { unguarded } from '@cedarloom/providers/registry';
@@ -84,24 +84,25 @@ export function texts(repo: string, n: number): Text[] {
     ...repository.reviewComments(repo, n, true).map(of('review comment')),
   ];
 }
-// The state of issue n, or null when there is none (deleted, say): gh reports that it cannot resolve the number.
-export function issueState(repo: string, n: number): string | null {
-  try { return trackerOf(repo).view(repo, n).state; } catch (e) {
+// Issue n, or null when there is none (deleted, say): gh reports that it cannot resolve the number.
+export function issueAt(repo: string, n: number): Issue | null {
+  try { return trackerOf(repo).view(repo, n); } catch (e) {
     if (/Could not resolve to an issue/.test(String((e as { stderr?: string }).stderr ?? ''))) return null;
     throw e;
   }
 }
+export const issueState = (repo: string, n: number): string | null => issueAt(repo, n)?.state ?? null;
 // The commit of the job's branch on origin, or null when origin has no such branch: a new fix on it could not push without force.
 export const headOf = (job: Pick<Job, 'repo' | 'branch'>) => repositoryOf(job.repo).branchHead(job.repo, job.branch);
-// The owner issue of title: the issue a failed fix run retries (known) while it exists, else the one found by its exact title among
-// the watcher's own issues, else a new one, labelled needs-human. An open one gets the current text and the label again. One the owner
-// closed stays closed, but reopen (a failed fix run, or true for that issue's number) reopens it: closing it asked for the fix again.
-// Returns its number.
-export function ownerIssue(repo: string, { title, body }: { title: string; body: string }, reopen: boolean | ((n: number) => boolean) = false, known?: number, step: OwnerStep = 'needs-human'): number {
+// The owner issue of title: the issue known names while it exists and is open or reopen holds, else the one found by its exact title among
+// the watcher's own issues, an open one first and a closed one only where its body has all links, else a new one, labelled
+// needs-human. An open one gets the current text and the label again. One the owner closed stays closed, but reopen (a failed fix run,
+// or true for that issue's number) reopens it: closing it asked for the fix again. Returns its number.
+export function ownerIssue(repo: string, { title, body, links = [] }: { title: string; body: string; links?: string[] }, reopen: boolean | ((n: number) => boolean) = false, known?: number, step: OwnerStep = 'needs-human'): number {
   // Search drops punctuation, so the exact title is picked out here.
   const state = known === undefined ? null : issueState(repo, known);
-  const found = known !== undefined && state !== null ? { number: known, state }
-    : trackerOf(repo).list(repo, { state: 'all', search: `in:title "${title}" author:@me`, limit: 100 }).find((i) => i.title === title);
+  const found = known !== undefined && state !== null && (state === 'OPEN' || reopen) ? { number: known, state }
+    : trackerOf(repo).list(repo, { state: 'all', search: `in:title "${title}" author:@me`, limit: 100 }).filter((i) => i.title === title && (i.state === 'OPEN' || links.every((l) => i.body.split(/\s+/).includes(l)))).toSorted((a, b) => Number(b.state === 'OPEN') - Number(a.state === 'OPEN'))[0];
   const again = found !== undefined && found.state !== 'OPEN' && (typeof reopen === 'function' ? reopen(found.number) : reopen);
   if (found && again) trackerOf(repo).reopen(repo, found.number);
   if (found && (found.state === 'OPEN' || again)) {
