@@ -6922,7 +6922,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/needs-human-never': {
+  '/api/autonomy-full': {
     parameters: {
       query?: never;
       header?: never;
@@ -6944,7 +6944,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['NeedsHumanNever'];
+            'application/json': components['schemas']['AutonomyFull'];
           };
         };
         /** @description Default Response */
@@ -11545,8 +11545,8 @@ export interface components {
         }[];
       } | null;
     };
-    NeedsHumanNeverInput: {
-      never: boolean;
+    AutonomyFullInput: {
+      full: boolean;
     };
     ExtensionListInput: {
       id: string;
@@ -16823,8 +16823,8 @@ export interface components {
         }[];
       } | null;
     };
-    NeedsHumanNever: {
-      never: boolean;
+    AutonomyFull: {
+      full: boolean;
     };
     ExtensionList: {
       id: string;

@@ -586,6 +586,8 @@ export const MESSAGE_IDS = [
   'ui.flows.uses.none',
   'ui.flows.uses.reading',
   'ui.flows.uses.some',
+  'ui.full',
+  'ui.full.detail',
   'ui.gates.act',
   'ui.gates.ask',
   'ui.gates.confirm-title',
@@ -752,8 +754,6 @@ export const MESSAGE_IDS = [
   'ui.nav.close',
   'ui.nav.group',
   'ui.nav.open',
-  'ui.never',
-  'ui.never.detail',
   'ui.organization.link',
   'ui.overview.health',
   'ui.overview.merged',
@@ -1822,6 +1822,8 @@ export interface MessagePlaceholders {
   'ui.flows.uses.none': never;
   'ui.flows.uses.reading': never;
   'ui.flows.uses.some': never;
+  'ui.full': never;
+  'ui.full.detail': never;
   'ui.gates.act': 'decision';
   'ui.gates.ask': 'decision' | 'task';
   'ui.gates.confirm-title': 'decision';
@@ -1988,8 +1990,6 @@ export interface MessagePlaceholders {
   'ui.nav.close': never;
   'ui.nav.group': 'group';
   'ui.nav.open': never;
-  'ui.never': never;
-  'ui.never.detail': never;
   'ui.organization.link': 'owner';
   'ui.overview.health': 'item';
   'ui.overview.merged': 'since';

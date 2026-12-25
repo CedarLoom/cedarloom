@@ -1,5 +1,5 @@
 // The one write of a config file: checked by the plugin's loader, then replaced in one step.
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { hostFile, parseHost } from '@cedarloom/config/host';
@@ -13,6 +13,12 @@ import { run } from './process.mts';
 import { type Doc, isObject } from './values.mts';
 import { wake } from './wake.mts';
 
+// Whether two paths lead to one file or folder, through any link.
+const identical = (a: string, b: string) => {
+  const [one, other] = [a, b].map((path) => statSync(path, { throwIfNoEntry: false }));
+  return one !== undefined && other !== undefined && one.dev === other.dev && one.ino === other.ino;
+};
+
 // Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
 // watcher's own loader, for host.json its reader, accepted the result, through a temporary file and a rename, config set and setup
 // keeping the file it replaces as <file>.bak, and wakes a running watcher so it reads it.
@@ -24,6 +30,10 @@ export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) 
   // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
   if (project && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
   const file = project ? join(process.cwd(), 'cedarloom.json') : scope === 'host' ? hostFile() : userFile();
+  // A link to a file that does not exist yet may lead here.
+  if (project && !existsSync(userFile()) && lstatSync(userFile(), { throwIfNoEntry: false })) throw new Error(`--scope project: the user config ${userFile()} links to a file that does not exist, which may be the cedarloom.json here; create that file first`);
+  // The user config's folder, or the one its link leads to, may be a repository too, whose cedarloom.json is the user config.
+  if (project && (identical(file, userFile()) || identical(dirname(file), dirname(userFile())))) throw new Error('--scope project: the cedarloom.json here is the user config; set it with --scope user');
   if (!project) mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   withLock(`${file}.lock`, () => replace(file, c, planned, quiet), 30_000);
   wake(quiet ? () => undefined : console.log);

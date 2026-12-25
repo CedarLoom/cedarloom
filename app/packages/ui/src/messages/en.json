@@ -2200,6 +2200,10 @@
     "ui.flows.uses.none": ["No chain, trigger or default uses it."],
     "ui.flows.uses.reading": ["Reading what uses it…"],
     "ui.flows.uses.some": ["These use it and start no run of it after the delete:"],
+    "ui.full": ["Decides on its own"],
+    "ui.full.detail": [
+      "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
+    ],
     "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
     "ui.gates.ask": [
       [
@@ -3050,10 +3054,6 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
-    "ui.never": ["Decides on its own"],
-    "ui.never.detail": [
-      "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
-    ],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.overview.health": [
       [

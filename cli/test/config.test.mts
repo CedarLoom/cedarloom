@@ -208,6 +208,25 @@ test('cli: config set --scope project follows no link the repository holds, and 
   assert.deepEqual(readdirSync(folder).filter((f) => f.startsWith('cedarloom')), []);
 });
 
+test('cli: config set --scope project writes no user config whose folder, or the one it links to, is a repository', () => {
+  const { home, file, env } = setup('{}\n');
+  const dotfiles = join(home, 'dotfiles');
+  const set = (cwd: string) => {
+    mkdirSync(join(cwd, '.git'), { recursive: true });
+    return spawnSync(process.execPath, [CLI, 'config', 'set', '--scope', 'project', 'merge', 'true'], { cwd, env, encoding: 'utf8' });
+  };
+  assert.match(set(dirname(file)).stderr, /the cedarloom\.json here is the user config/);
+  assert.equal(readFileSync(file, 'utf8'), '{}\n');
+  mkdirSync(dotfiles);
+  rmSync(file);
+  symlinkSync(join(dotfiles, 'cedarloom.json'), file);
+  assert.match(set(dotfiles).stderr, /links to a file that does not exist/);
+  assert.ok(!existsSync(file));
+  writeFileSync(join(dotfiles, 'cedarloom.json'), '{}\n');
+  assert.match(set(dotfiles).stderr, /the cedarloom\.json here is the user config/);
+  assert.equal(readFileSync(file, 'utf8'), '{}\n');
+});
+
 test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing agent in one row', () => {
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
