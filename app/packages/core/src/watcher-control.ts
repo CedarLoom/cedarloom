@@ -299,13 +299,25 @@ export type StartQueue = z.infer<typeof StartQueue>;
 export const StartQueueResult = StartQueue.extend({ findings: z.array(Finding) });
 
 /**
- * `cedarloom status --json`: whether the watcher runs, when its run started, and its runs of the last 7 days, oldest
- * first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether the end was
+ * `cedarloom status --json`: whether the watcher runs, when its run started, when its last poll ended and when the
+ * round that runs now began, its newest sign of life, how many starts wait (null where not read), each scope's workers after that poll with the host's room as the last start
+ * check found it, and its runs of the last 7 days, oldest first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether the end was
  * planned, null while running.
  */
 export const WatcherRuns = z.object({
   running: z.boolean(),
   started: z.iso.datetime().nullable(),
+  polled: z.string().nullable(),
+  began: z.string().nullable(),
+  beat: z.string().nullable(),
+  waiting: z.int().nullable(),
+  scopes: z.array(
+    z.object({
+      name: z.string(),
+      workers: z.int(),
+      room: z.object({ limit: z.int(), limitedBy: z.string() }).nullable().optional(),
+    }),
+  ),
   runs: z.array(
     z.object({
       start: z.iso.datetime(),
@@ -316,6 +328,8 @@ export const WatcherRuns = z.object({
   ),
 });
 export type WatcherRuns = z.infer<typeof WatcherRuns>;
+/** The runs alone, without what the last poll left. */
+export type RunHistory = Pick<WatcherRuns, 'running' | 'started' | 'runs'>;
 export const WatcherRunsResult = WatcherRuns.extend({ findings: z.array(Finding) });
 
 /** An issue as <repository>#number, its repository a RepoName; it starts with no dash, so no command takes it for a flag. */

@@ -21,12 +21,13 @@ import { doneItems, size } from '@cedarloom/shared/issue-text';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { type Answer, type Risk, RISKS, storedByRisk } from '@cedarloom/shared/ranks';
 import { sizeOfAll } from '../batch.mts';
-import { type Config, DIR, edited, HOUR, log, message, readJson, repositoryOf, writeJson } from '../common.mts';
+import { type Config, DIR, edited, HOUR, log, message, namesOf, readJson, repositoryOf, writeJson } from '../common.mts';
 import { refOf } from '../queue.mts';
 
 export const ISSUE_BODY = 'issue-body';
-// A step's drafts, its result's drafts list, which the end of a run of a DRAFT_FLOWS flow files (ended.mts flowEnded).
+// A step's drafts, its result's drafts list, which the end of a run files as a plan or as the weekly analysis's issues (ended.mts flowEnded).
 export const DRAFTS = 'drafts';
+// The flows whose done run files its drafts; one of any other flow files them where it ends with proposals only.
 export const DRAFT_FLOWS: readonly (string | null)[] = ['builtin/maintain', ANALYZE_FLOW];
 // The other issues of a batch run, each with its title and body as the start read them.
 export const BATCH_ISSUES = 'batch-issues';
@@ -152,9 +153,11 @@ export function batchIssuesOf(state: RunState): { number: number; title: string;
 // The body the pull request's done rows are checked against: the run's issue body, for a batch its Done when items and those of the other
 // issues in one list, one row each.
 export const checkBodyOf = (state: RunState, body: string) => (state.batch === null ? body : `**Done when:**\n${[body, ...batchIssuesOf(state).map((i) => i.body)].flatMap((b) => doneItems(b).map((item) => item.replace(/^[ \t]+/, ''))).join('\n')}\n`);
-// The line of the run's pull request that names its issue: the repository provider's closing line, or for an outside tracker's issue,
-// which no closing reference reaches, its reference, and the merge closes it (closeOutside).
-export const closingOf = (state: RunState, issue: number) => (state.tracker === null ? repositoryOf(state.repo ?? '').closingLine(state.repo ?? '', issue) : refOf(state.tracker, issue, state.key));
+// Whether the issues of repo live on another host than its code, whose own issue of the same number a closing line would close.
+export const issuesElsewhere = (repo: string) => { const { repository, issues } = namesOf(repo); return repository !== issues; };
+// The line of the run's pull request that names its issue: the repository provider's closing line, or for an issue on another host or
+// an outside tracker, which no closing reference reaches, its reference, and the merge closes it (closeOutside).
+export const closingOf = (state: RunState, issue: number) => (state.tracker === null && !issuesElsewhere(state.repo ?? '') ? repositoryOf(state.repo ?? '').closingLine(state.repo ?? '', issue) : refOf(state.tracker ?? state.repo ?? '', issue, state.key));
 export const run = promisify(execFile);
 
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');

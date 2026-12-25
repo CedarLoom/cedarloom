@@ -4,7 +4,7 @@ import { text } from './message.ts';
 import { When } from './when.tsx';
 
 /** Whether the watcher runs, with its process where known. */
-export const watcherText = (running: boolean, pid: number | null): string => {
+const watcherText = (running: boolean, pid: number | null): string => {
   if (!running) return text('ui.overview.watcher', { running: 'no', pid: '' });
   return text('ui.overview.watcher', { running: pid === null ? 'yes' : 'pid', pid: pid ?? '' });
 };

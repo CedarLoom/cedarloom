@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "ponytail/review",
+  "name": "Ponytail review",
+  "description": "Builds a ready issue in Ponytail's mode, then a review loop with Ponytail's review of the whole change, a fresh reviewer each round and at most 3 rounds, then the pull request's checks and merge. A loop that ends with open findings leaves the pull request to the owner.",
+  "entry": "ready",
+  "steps": [
+    {"id": "ready", "stage": "Prepare", "kind": "script", "writeAccess": "read-only", "script": "ready-check", "transitions": {"ok": "classify", "rejected": "not-ready", "fail": "failed"}},
+    {"id": "classify", "stage": "Prepare", "kind": "script", "writeAccess": "read-only", "script": "risk-classes", "transitions": {"ok": "build", "fail": "failed"}},
+    {"id": "build", "stage": "Build", "kind": "skill", "skill": "ponytail/ponytail", "writeAccess": "workspace", "role": "build", "modelRole": "build", "text": "Do the task in the Thread or Task block above, and nothing else. The repository's own rule files (AGENTS.md, CLAUDE.md, CONTRIBUTING.md and what they link) are part of this step: follow them for how to build, test, check and commit. Run the project's own checks on your change before you finish, and fix what fails. Commit your work.", "transitions": {"ok": "stale", "fail": "failed"}},
+    {"id": "stale", "stage": "Build", "kind": "script", "writeAccess": "read-only", "script": "stale-check", "transitions": {"ok": "review", "rejected": "already-done", "fail": "failed"}},
+    {"id": "review", "stage": "Review", "kind": "skill", "skill": "ponytail/ponytail-review", "writeAccess": "read-only", "role": "review", "modelRole": "review", "loop": {"rounds": 3}, "transitions": {"approved": "security", "findings": "security-findings", "escalated": "escalated", "fail": "failed"}},
+    {"id": "security", "stage": "Review", "kind": "skill", "skill": "ponytail/ponytail-review", "writeAccess": "read-only", "role": "securityReview", "modelRole": "review", "text": "Review for security alone: what the change lets an attacker read, change, run or stop.", "transitions": {"approved": "checks", "findings": "fix", "escalated": "escalated", "fail": "failed"}},
+    {"id": "security-findings", "stage": "Review", "kind": "skill", "skill": "ponytail/ponytail-review", "writeAccess": "read-only", "role": "securityReview", "modelRole": "review", "text": "Review for security alone: what the change lets an attacker read, change, run or stop.", "transitions": {"approved": "fix", "findings": "fix", "escalated": "escalated", "fail": "failed"}},
+    {"id": "fix", "stage": "Review", "kind": "skill", "skill": "ponytail/ponytail", "writeAccess": "workspace", "role": "fix", "modelRole": "build", "text": "Fix the findings below, each with the smallest change that removes its cause, and nothing else. The repository's own rule files are part of this step. Run the project's own checks on your change before you finish, and fix what fails. Commit your work.", "transitions": {"ok": "review", "fail": "failed"}},
+    {"id": "checks", "stage": "Merge", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "checks", "transitions": {"approved": "merge", "retry": "review", "rejected": "failed"}},
+    {"id": "merge", "stage": "Merge", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "merged", "transitions": {"approved": "merged", "retry": "review", "rejected": "stopped"}},
+    {"id": "merged", "kind": "end", "writeAccess": "read-only", "outcome": "merged"},
+    {"id": "stopped", "kind": "end", "writeAccess": "read-only", "outcome": "stopped"},
+    {"id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed"},
+    {"id": "escalated", "kind": "end", "writeAccess": "read-only", "outcome": "escalated"},
+    {"id": "not-ready", "kind": "end", "writeAccess": "read-only", "outcome": "not-ready"},
+    {"id": "already-done", "kind": "end", "writeAccess": "read-only", "outcome": "stopped"}
+  ]
+}

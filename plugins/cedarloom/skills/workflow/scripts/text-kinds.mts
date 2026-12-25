@@ -3,7 +3,11 @@
 import { CHECK, MAX_DONE, MAX_DONE_L, MAX_WORDS } from '@cedarloom/shared/issue-text';
 import { SIZES } from '@cedarloom/shared/ranks';
 import { ID, LABEL_WORDS, OPTION_LIMITS } from '@cedarloom/shared/question';
+import { FLOW_RANGES } from '@cedarloom/config/flow';
 import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '@cedarloom/config/grade';
+
+// The most issues a pull request closes: those of the largest batch.
+const MOST_CLOSED = FLOW_RANGES.batchIssues[1];
 
 // An ID with the owner/repo before it. That name starts at its word's start or behind another ID, so a long word is read once.
 const NAMED_ID = new RegExp(String.raw`(?:(?:(?<![\w.-])|(?!\d)(?<=#\d+))[\w.-]+\/[\w.-]+)?` + ID.source, 'g');
@@ -30,6 +34,8 @@ type Kind = { fields: Record<string, Field>; words?: number; render: (v: Values,
 const text = (v: Values, name: string) => (v[name] as string | undefined) ?? '';
 const list = (v: Values, name: string) => (v[name] as string[] | undefined) ?? [];
 const rows = (v: Values, name: string) => (v[name] as Record<string, string>[] | undefined) ?? [];
+// The lines of a pull request that close its issues.
+export const closingLines = (v: Values, closingLine: ClosingLine) => list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => { const [repo = '', n = ''] = ref.split('#'); return closingLine(repo, Number(n)); });
 // A list item: its marker, then its text with every further line indented under the text, so a line break stays in the item.
 const entry = (marker: string, item: string) => `${marker}${item.replace(/\n(?=.)/g, `\n${' '.repeat(marker.length)}`)}`;
 const bullets = (items: string[]) => items.map((item) => entry('- ', item)).join('\n');
@@ -149,12 +155,12 @@ export const KINDS: Record<string, Kind> = {
         },
       },
       ui: { about: 'yes when the change alters a view and its before and after screenshots are not in the table yet', optional: true, oneOf: ['yes'], plain: true },
-      closes: { about: 'the task\'s issue and any other issue this finishes, as owner/repo#number; none when the task has no issue', items: [1, 5], plain: true },
+      closes: { about: 'the task\'s issue and any other issue this finishes, as owner/repo#number; none when the task has no issue', items: [1, MOST_CLOSED], plain: true },
       related: { about: 'issues it refers to without closing them, as owner/repo#number', optional: true, items: [1, 5], plain: true },
       done: {
         about: 'one row per Done when item of the task\'s issue, in its order; left out when the task has no issue',
         optional: true,
-        items: [1, 12],
+        items: [1, MOST_CLOSED * MAX_DONE_L],
         keys: {
           status: { about: 'met, not met or not checked (it could not be checked); one that is not met holds the merge until the owner accepts it', oneOf: ['met', 'not met', 'not checked'], plain: true },
           item: { about: 'the done item in a few words', words: 20 },
@@ -166,7 +172,7 @@ export const KINDS: Record<string, Kind> = {
     },
     render: (v, closingLine) => blocks(
       `## Summary\n\n${text(v, 'summary')}\n\n${text(v, 'ui') === 'yes' ? `${rows(v, 'changes').length ? `${beforeAfter(rows(v, 'changes'))}\n\n` : ''}UI change: add before and after screenshots here.` : beforeAfter(rows(v, 'changes'))}`,
-      `## Linked issue\n\n${[...list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => { const [repo = '', n = ''] = ref.split('#'); return closingLine(repo, Number(n)); }), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
+      `## Linked issue\n\n${[...closingLines(v, closingLine), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
       `## Done when\n\n${bullets(rows(v, 'done').map((row) => `**${row['status'] === 'met' ? 'Met' : row['status'] === 'not met' ? 'Not met' : 'Not checked'}:** ${row['item']} ${row['evidence']}`)) || 'None'}`,
       `## Risk\n\n${text(v, 'risk')}`,
       `## ${MERGE_RISK}\n\n${bullets(list(v, 'merge'))}`,

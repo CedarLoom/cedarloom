@@ -353,8 +353,9 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
     try { checkDecisionChange(runId, latest, step.tree, job.flow.step, hooks, typeof s.result?.decisionChange === 'string' ? s.result.decisionChange : undefined); } catch (e) { [transition, reason] = ['fail', message(e).split('\n')[0] ?? 'decision change check failed']; }
   }
   if (again && transition === 'ok') transition = 'escalated';
-  // The drafts of a DRAFT_FLOWS flow's step are kept for the run's end, which files them; drafts that cannot be kept fail the step.
-  if (!broken && transition !== 'fail' && DRAFT_FLOWS.includes(state.template)) {
+  // A step's drafts are kept for the end of a run that files them, one of a DRAFT_FLOWS flow or one that can end with proposals only; drafts
+  // that cannot be kept fail the step.
+  if (!broken && transition !== 'fail' && (DRAFT_FLOWS.includes(state.template) || (s.result?.drafts !== undefined && runPlan(state).steps.some((x) => x.kind === 'end' && x.outcome === 'proposals-only')))) {
     if (!Array.isArray(s.result?.drafts)) [transition, reason] = ['fail', 'its result has no drafts list'];
     else try { recordJson(runId, `drafts-${id}-${occurrence}.json`, DRAFTS, job.flow.step, s.result.drafts.slice(0, MAX_DRAFTS)); } catch (e) { [transition, reason] = ['fail', `its drafts were not kept: ${message(e).split('\n')[0] ?? ''}`]; }
   }

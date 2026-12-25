@@ -105,6 +105,12 @@ test('bench compare: files of the same tasks share a table, and those of other o
   assert.match(compared([{ name: 'a', file: a }, { name: 'd', file: { ...a, tasksKey: null } }]).join('\n'), /cannot be compared: a file does not say which tasks it holds/);
 });
 
+test('bench compare: a file CedarLoom 0.65 wrote opens, its risk classes under their names of now', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'bench-compare-')), 'f.json');
+  writeFileSync(path, `{"schemaVersion":1,"tasksKey":"793773bd498ce5ce8e7936d9e04d089fabffab2b70ffaa91168174a7ba158b91","planned":3,"tasks":[{"title":"Fix list 1","risk":"routine","size":null,"language":null},{"title":null,"risk":"elevated","size":null,"language":null},{"title":null,"risk":"critical","size":null,"language":null}],"setups":[{"agent":"claude","model":"opus","effort":"high","variant":"full","flow":null,"review":null,"pinned":false,"tokenCap":null,"settings":[],"models":["claude-opus-5-6"],"reviewModels":[],"cedarloom":"1.4.0","agentVersions":["2.1.345"]}],"tries":[{"task":1,"setup":1,"state":"solved","counted":true,"score":{"value":0.7,"by":"judge"},"judge":{"score":0.7,"model":"other"},"ms":60000,"tokens":1000,"usd":0.2}]}`);
+  assert.deepEqual(readBenchFile(path).tasks.map((t) => t.risk), ['medium', 'high', 'critical']);
+});
+
 test('bench compare: a file that is too large, no JSON or not as the schema says is refused, its text escaped', () => {
   const folder = mkdtempSync(join(tmpdir(), 'bench-compare-')), path = join(folder, 'f.json'), good = exportOf(recorded([LINE]), ID, nobody);
   const refusal = (content: unknown) => { writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content)); try { readBenchFile(path); return ''; } catch (e) { return (e as Error).message.slice(path.length + 2); } };

@@ -18,12 +18,12 @@ import { workerEnd } from '../watch.mts';
 import { type FlowJob, type JobsPoll, outcomeOf, pastWaits } from './jobs.mts';
 
 type CappedStep = FlowJob & { capped: NonNullable<Job['capped']>; issue: number };
-export const isCappedStep = (job: FlowJob): job is CappedStep => job.capped !== undefined && !job.stopped && !job.cancelled && job.issue !== undefined;
+export const isCappedStep = (job: FlowJob): job is CappedStep => job.capped !== undefined && !job.stopped && !job.cancelled && !job.stuck && job.issue !== undefined;
 // A flow run's step worker stopped past its usage cap waits for the owner, as a capped build's pull request does, and holds its run:
 // its end is recorded as capped, and its issue gets needs-human and the command that raises its cap. Once the owner's cap of its task
 // is set after that stop (`cedarloom cap`), needs-human goes and it continues in the run's worktree as a worker at its usage limit
 // does (continueLimited). Past the wait limit it is set aside, its cap still read; one whose step or run ended meanwhile ends with it.
-// True when the job stays or ended here.
+// One whose continue failed (stuck) ends its step instead. True when the job stays or ended here.
 export function cappedStep(p: JobsPoll, job: CappedStep, s: Status, now: number): boolean {
   const { cfg, caps, jobs, running, aside } = p;
   const owner = capOf(caps, job, jobs);
@@ -67,12 +67,12 @@ export function cappedStep(p: JobsPoll, job: CappedStep, s: Status, now: number)
   return false;
 }
 type IssueStep = FlowJob & { issue: number };
-export const isIssueStep = (job: FlowJob): job is IssueStep => job.issue !== undefined && !job.flow.branchPath?.length && job.flow.target === undefined && !job.stopped && !job.cancelled && !job.outOfTime;
+export const isIssueStep = (job: FlowJob): job is IssueStep => job.issue !== undefined && !job.flow.branchPath?.length && job.flow.target === undefined && !job.stopped && !job.cancelled && !job.outOfTime && !job.stuck;
 // A flow run's step outside parallel branches and fanOut targets, on an issue, ends by its result file: its
 // question, where its brief offered one (flow.asks), goes to the issue with needs-human, and the step's worker, stopped, holds its
 // run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default needsHuman allows is posted once; while
 // the step runs and its run built nothing (mayEndDone), a done commit closes the issue at never, else goes to the owner, and ends
-// the run. An asked worker whose step or run ended meanwhile ends with it.
+// the run. An asked worker whose step or run ended meanwhile ends with it, and one whose continue failed (stuck) ends its step.
 // Its status as the step's end takes it, or null when the job stays or ended here.
 export function issueStep(p: JobsPoll, job: IssueStep, read: Status, now: number): Status | null {
   const { cfg, memory, jobs, appBot, running, aside } = p;

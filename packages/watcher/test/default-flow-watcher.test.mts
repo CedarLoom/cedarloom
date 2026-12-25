@@ -31,6 +31,12 @@ const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"st
 const calls = join(root, 'gh.log');
 // While these files are there, issue 4 has no risk label and a body without the ready form.
 const unclassed = join(root, 'unclassed'), thin = join(root, 'thin');
+// While this file is there, the open issue 2 blocks issue 4.
+const blocked = join(root, 'blocked');
+// While the file closer-n=<number> is there, it is the answer on the pull requests that close that issue.
+const closer = join(root, 'closer-');
+// The open pull requests, none without the file.
+const pulls = join(root, 'pulls');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=$(cat)
 echo "$*" >> '${calls}'
@@ -44,7 +50,7 @@ case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
-  *'issue(number: $n)'*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  *'issue(number: $n)'*) for last; do :; done; if [ -e '${closer}'"$last" ]; then cat '${closer}'"$last"; else echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}'; fi ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[{"name":"cl:batch:x"},{"name":"cl:risk:high"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[{"name":"cl:batch:x"}'"$risk4"'],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":'"$body4"'}]' ;;
   "issue list -R o/a"*) echo '[]' ;;
@@ -52,13 +58,15 @@ case "$*" in
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
+  *issues/4/dependencies/*) if [ -e '${blocked}' ]; then printf 'HTTP/2.0 200 OK\\n\\n1\\n{"number":2,"state":"OPEN","repo":"o/a"}\\n'; fi ;;
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
   "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"},{"name":"cl:risk:high"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
   "api repos/o/a/issues/4 "*) echo '{"number":4,"title":"Issue 4","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}'"$risk4"'],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 4","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/4"}' ;;
+  "api repos/o/a/issues/5 "*) echo '{"number":5,"title":"Issue 5","state":"OPEN","labels":[],"repo":"o/a","pullRequest":false,"author":"x","association":"NONE","body":"Body 5","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/5"}' ;;
   "api repos/o/a/issues/9 "*) echo '{"number":9,"title":"Part 9","state":"OPEN","labels":[{"name":"cl:deferred"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 9","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/9"}' ;;
   "api repos/o/a/issues/8 "*) echo 'HTTP 404: Not Found' >&2; exit 1 ;;
   "api repos/o/a/issues/6 "*) echo '{"number":6,"title":"Part 6","state":"OPEN","labels":[],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 6","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/6"}' ;;
-  "pr list"*) echo '[]' ;;
+  "pr list"*) if [ -e '${pulls}' ]; then cat '${pulls}'; else echo '[]'; fi ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -165,6 +173,38 @@ test('batch run: a ready issue with a risk label but without the ready form star
   stopAll();
 }));
 
+test('ready issue with an open pull request: one of the repository that closes it holds its start and keeps it out of a batch, one of a fork or on its own branch does not', () => withOrigin(() => {
+  const closedBy = (n: number, headRefName: string, isCrossRepository: boolean) => writeFileSync(`${closer}n=${n}`, JSON.stringify({ data: { repository: { issue: { state: 'OPEN', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [{ number: 7, state: 'OPEN', headRefName, headRefOid: 'e'.repeat(40), isCrossRepository }] } } } } }));
+  configure({ host: { maxWorkers: 2 }, repo: {} });
+  try {
+    closedBy(2, 'by-hand', false);
+    const { started, lines } = run();
+    assert.deepEqual(started, [4]);
+    assert.ok(lines.some((l) => l.startsWith('o/a#2: not started: an open pull request closes it')), lines.join('\n'));
+    stopAll();
+    for (const [branch, fork] of [['by-hand', true], ['feat/2-issue-2', false]] as const) {
+      closedBy(2, branch, fork);
+      assert.deepEqual(run().started, [2, 4], branch);
+      stopAll();
+    }
+    // Held once, it leaves its room to the next issue while that pull request is open.
+    closedBy(2, 'by-hand', false);
+    configure({ host: { maxWorkers: 1 }, repo: {} });
+    writeFileSync(pulls, JSON.stringify([{ number: 7, url: 'https://github.com/o/a/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'by-hand', headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', files: [], changedFiles: 0 }]));
+    run();
+    stopAll();
+    assert.deepEqual(run().started, [4]);
+    stopAll();
+    rmSync(pulls);
+    rmSync(`${closer}n=2`);
+    closedBy(4, 'by-hand', false);
+    configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true, flow: 'builtin/implement-review' } });
+    assert.deepEqual(run().started, [2]);
+    assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch]), [[2, null]]);
+  } finally { for (const n of [2, 4]) rmSync(`${closer}n=${n}`, { force: true }); rmSync(pulls, { force: true }); }
+  stopAll();
+}));
+
 // The list of the groups, the one batch command that gives the planned ones.
 const listed = () => {
   const result = batchCommand(['list']);
@@ -248,9 +288,9 @@ test('batch end: a batch run whose ready check refused one issue gives that one 
 // The Shape run of builtin/full on issue n of o/a that ended done, its file step naming filed where given and an earlier step naming
 // earlier, settled by the watcher's end of a flow run (runs/ended.mts flowEnded).
 let shaped = 0;
-const shapeEnded = (n: number, filed?: number[], earlier?: number[], batch?: { issues: number[]; hardFiles: number }) => {
+const shapeEnded = (n: number, filed?: number[], earlier?: number[], batch?: { issues: number[]; hardFiles: number }, next = 'builtin/implement-review') => {
   const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/shape', risk: 'medium', issue: n, pr: null, branch: `shape/${n}`, taskKeys: [`o/a#${n}`, ...(batch ? batch.issues.map((m) => `o/a#${m}`) : [])], ...(batch ? { batch } : {}), chainOf: 'builtin/full', next: ['builtin/implement-review'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/shape', risk: 'medium', issue: n, pr: null, branch: `shape/${n}`, taskKeys: [`o/a#${n}`, ...(batch ? batch.issues.map((m) => `o/a#${m}`) : [])], ...(batch ? { batch } : {}), chainOf: 'builtin/full', next: [next] });
   if (batch) {
     const file = join(root, `batch-${shaped}.json`);
     writeFileSync(file, JSON.stringify(batch.issues.map((number) => ({ number, title: `Issue ${number}`, body: `Body ${number}` }))));
@@ -305,6 +345,17 @@ test('batch chain: a done link of a chain goes on with its batch where its first
   stopAll();
 }));
 
+test('batch chain: a batch issue that the run\'s own issue blocks goes on with it to the next run', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} }, false);
+  writeFileSync(blocked, '');
+  try {
+    const parent = shapeEnded(2, undefined, undefined, { issues: [4], hardFiles: 100 });
+    run();
+    assert.deepEqual(openFlowRuns().filter((r) => r.parentRunId === parent).map((r) => [r.issue, r.batch?.issues]), [[2, [4]]]);
+  } finally { rmSync(blocked); }
+  stopAll();
+}));
+
 test('chain split parts: each issue the Shape run\'s last step filed gets its Implement with review run, one an earlier step named, one gone or filed before that step gets none, and the split issue loses its claim', () => withOrigin(() => {
   configure({ host: { maxWorkers: 3 }, repo: {} }, false);
   const parent = shapeEnded(2, [6, 4, 8], [7]);
@@ -323,6 +374,21 @@ test('chain last step: what an earlier step filed starts nothing when the step t
   run();
   assert.deepEqual(followers(parent), [[2, 'builtin/implement-review', 1, 'builtin/full', []]]);
   stopAll();
+}));
+
+test('chain refused: the run\'s own issue goes to the owner with the reason where the next flow is gone or its own text does not count, and one that is gone does not', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} }, false);
+  const sent = (n: number, next?: string) => {
+    const parent = shapeEnded(n, undefined, undefined, undefined, next);
+    writeFileSync(calls, '');
+    run();
+    assert.deepEqual([followers(parent), Object.hasOwn(JSON.parse(readFileSync(join(dir, 'unsettled.json'), 'utf8')), parent)], [[], false]);
+    const said = readFileSync(calls, 'utf8').split('\n');
+    return [said.includes(`api -X POST repos/o/a/issues/${n}/labels -f labels[]=cl:needs-human`), said.filter((l) => l.startsWith('> ')).map((l) => l.slice(0, 40))];
+  };
+  assert.deepEqual(sent(2, 'gone-flow'), [true, ['> #2: flow template gone-flow: not found']]);
+  assert.deepEqual(sent(5), [true, ['> #5: its title and body are not by trus']]);
+  assert.deepEqual(sent(8), [false, []]);
 }));
 
 test('chain hold: a filed part on hold waits for its Implement with review run, and the chain run stays pending', () => withOrigin(() => {
