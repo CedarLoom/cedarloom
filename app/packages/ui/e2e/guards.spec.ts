@@ -120,6 +120,29 @@ test('Guards: the test box names the rule that decides, and keeps the answer unt
   await expect(page.getByRole('region', { name: 'Open rule' })).toContainText('a merge outside the merge path');
 });
 
+// Prints how far the page is scrolled, how tall it is, and what lengthens it past the window.
+const probe = async (page: Page, step: string) => {
+  const found = await page.evaluate(() => {
+    const past = [...document.querySelectorAll('main *')].filter((node) => {
+      const { position } = getComputedStyle(node);
+      const parent = node instanceof HTMLElement ? node.offsetParent : null;
+      return position === 'absolute' && parent?.closest('.guards') === null;
+    });
+    const main = document.querySelector('main')?.getBoundingClientRect();
+    return {
+      scrollY,
+      tall: document.documentElement.scrollHeight,
+      window: innerHeight,
+      main: [main?.top, main?.bottom],
+      grid: document.querySelector('.guards')?.getBoundingClientRect().bottom,
+      pane: document.querySelector('.guards-rule')?.scrollTop,
+      focus: document.activeElement?.outerHTML.slice(0, 120),
+      past: past.map((node) => `${node.outerHTML.slice(0, 120)} ${node.getBoundingClientRect().bottom}`).slice(0, 5),
+    };
+  });
+  process.stdout.write(`PROBE ${step} ${JSON.stringify(found)}\n`);
+};
+
 test('Guards: a rule goes off only after the question, and on and back to built-in without one, and nothing moves', async ({
   page,
 }) => {
@@ -131,27 +154,34 @@ test('Guards: a rule goes off only after the question, and on and back to built-
   await expect(control).toBeEnabled();
   await expect(open.getByRole('button', { name: 'Reset' })).toBeDisabled();
   let before = await places(page);
+  await probe(page, 'start');
 
   await control.click();
+  await probe(page, 'asked');
   const question = open.getByRole('group', { name: 'Switch the rule off' });
   await expect(question).toContainText('gh pr "$VERB" 5');
   await expect(question.getByRole('alert')).toContainText('The guard then misses commands it cannot read');
-  expect(await places(page)).toEqual(before);
+  expect.soft(await places(page)).toEqual(before);
   await expect(question.getByRole('button', { name: 'Switch the rule off' })).toBeInViewport();
   await inBothSchemes(page, 'guards-off');
+  await probe(page, 'pictures');
   // A screenshot scrolls the page to its element.
   before = await places(page);
   await question.getByRole('button', { name: 'Cancel' }).click();
+  await probe(page, 'cancel');
   await expect(control).toBeFocused();
   await expect(control).toBeChecked();
   expect(sent).toEqual([]);
 
   await control.click();
+  await probe(page, 'asked again');
   await question.getByRole('button', { name: 'Switch the rule off' }).click();
+  await probe(page, 'confirm');
   await expect(said).toHaveText('Saved: off in your config.');
   await expect(control).not.toBeChecked();
   await expect(row).toContainText('Off');
-  expect(await places(page)).toEqual(before);
+  await probe(page, 'saved');
+  expect.soft(await places(page)).toEqual(before);
 
   await control.click();
   await expect(said).toHaveText('Saved: on in your config.');
@@ -159,17 +189,26 @@ test('Guards: a rule goes off only after the question, and on and back to built-
   await open.getByRole('button', { name: 'Reset' }).click();
   await expect(said).toHaveText('Reset: your config no longer sets this rule.');
   await expect(open.getByRole('button', { name: 'Reset' })).toBeDisabled();
-  expect(await places(page)).toEqual(before);
+  expect.soft(await places(page)).toEqual(before);
   expect(sent).toEqual([
     { path: ['guard', 'rules', 'shell-unread'], scope: 'user', value: { enabled: false } },
     { path: ['guard', 'rules', 'shell-unread', 'enabled'], scope: 'user', value: true },
     { path: ['guard', 'rules', 'shell-unread'], scope: 'user', value: null },
   ]);
+});
 
-  // On a narrow window the page scrolls, not the pane: a switch at the lower edge still brings its question into view.
+test('Guards: on a narrow window, where the page scrolls and not the pane, a switch at the lower edge brings its question into view', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 800 });
+  await withRule(page, 'shell-unread');
+  const open = page.getByRole('region', { name: 'Open rule' });
+  const control = open.getByRole('switch', { name: 'Rule is on' });
+  const question = open.getByRole('group', { name: 'Switch the rule off' });
+  await expect(control).toBeEnabled();
   await control.evaluate((node) => node.scrollIntoView({ block: 'end' }));
   await control.click();
+  await probe(page, 'narrow');
   await expect(question.getByRole('alert')).toBeInViewport({ ratio: 1 });
   await expect(question.getByRole('button', { name: 'Switch the rule off' })).toBeInViewport({ ratio: 1 });
 });
