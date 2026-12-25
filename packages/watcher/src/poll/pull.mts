@@ -157,7 +157,7 @@ function pullHold(p: PullPoll): PullHold {
   const running = taken || poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)) || aside !== undefined;
   const waiting = poll.waiting.get(key(repo, pr.number));
   const waits = waiting !== undefined || (aside !== undefined && !aside.limited);
-  // What it is to actions.release: not a release pull request, one the owner merges, or one the row passes at critical and its lists let
+  // What it is to autonomy.actions.release: not a release pull request, one the owner merges, or one the row passes at critical and its lists let
   // through; only a provider the default branch has the config of passes. Read again at the merge with the labels and title it then has.
   const releaseKind = releaseOf(pr);
   // Not the code owners: one of a team may have triage only. The label history is the issue provider's, the pull request's only on GitHub, whose pull requests share the issues' numbers; a failed read holds the pull request.

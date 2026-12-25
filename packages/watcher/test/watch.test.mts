@@ -63,7 +63,7 @@ const asThread = (t: Seeded): Thread => ({ comment: null, line: null, outdated: 
 const ctx = ({ threads = () => [], level, ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[]; level?: Autonomy } = {}): Context => ({ answers: answersAt({ questions: level }), risk: 'medium', watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
-// What a release pull request is to actions.release: of provider, the owner's or passed.
+// What a release pull request is to autonomy.actions.release: of provider, the owner's or passed.
 const release = (provider: NonNullable<Release>['provider'], passes: boolean) => ({ provider, passes });
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
@@ -381,7 +381,7 @@ test('watch: autonomy full takes one more follow-up at a safety stop, then leave
   assert.deepEqual(decide(pr(), ctx({ texts: first, redo: '2026-12-01T09:00:00Z', ...pushed })).texts!.map((t) => t.body), ['rename foo']);
   // A capped worker's pull request takes the default with a red check too, never over cl:needs-human.
   assert.deepEqual([capDefault('full', pr(red), LABELS.needsHuman), capDefault('high', pr(red), LABELS.needsHuman), capDefault('full', pr({ labels: [{ name: 'cl:needs-human' }] }), LABELS.needsHuman)], [true, false, false]);
-  // The config's sensitive paths and weakened tests merge at never; the built-in owner-only paths and an unread comparison do not.
+  // The config's sensitive paths and weakened tests merge at full; the built-in owner-only paths and an unread comparison do not.
   const file = (path: string, over = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '+x', ...over });
   const billing = [file('src/billing/pay.ts'), file('test/a.test.mjs', { patch: '+test.skip(\'a\')' })];
   assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'high', owned: lists(), merge: 'high' }), { owner: 'sensitive paths src/billing/pay.ts', by: 'sensitivePaths', taken: null, took: [] });
@@ -419,7 +419,7 @@ test('watch: autonomy full takes one more follow-up at a safety stop, then leave
   assert.equal(mergeHold([file('.gitlab/CODEOWNERS')], [], [], [], held(lists('none', { ciPaths: { asks: false } }))).owner, 'sensitive paths .gitlab/CODEOWNERS');
   // The CLI's list of held files follows the same rows.
   assert.deepEqual(heldFiles(['.github/workflows/ci.yml', 'packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts', 'src/a.ts'], ['src/billing'], lists('none', { ciPaths: { asks: false }, gatePaths: { block: [gate.path] } }), []), ['packages/watcher/src/merge-checks.mts', 'src/billing/pay.ts']);
-  // Each row its own: the sensitive paths taken past at never, the weakened tests still the owner's where the merge row asks.
+  // Each row its own: the sensitive paths taken past at full, the weakened tests still the owner's where the merge row asks.
   assert.deepEqual(mergeHold(billing, [], [], ['src/billing'], { sensitive: 'full', owned: lists(), merge: 'high' }), { owner: 'weakened tests test/a.test.mjs adds .skip(', by: 'merge', taken: null, took: [] });
   assert.deepEqual(mergeHold('the comparison is more than GitHub lists', [], [], [], { sensitive: 'full', owned: lists(), merge: 'full' }), { owner: 'the comparison is more than GitHub lists', by: null, taken: null, took: [] });
   assert.deepEqual(mergeHold([file('src/a.ts')], [], [], [], { sensitive: 'full', owned: lists(), merge: 'full' }), { owner: null, by: null, taken: null, took: [] });
@@ -437,7 +437,7 @@ test('watch: autonomy full takes one more follow-up at a safety stop, then leave
   // A release pull request, and one with cl:needs-human, stay the owner's.
   assert.equal(decide(pr({ headRefName: 'release-please--branches--main', labels: [{ name: 'cl:needs-human' }] }), ctx({ ...never, release: release(PLEASE, false) })).action, 'skip');
   assert.equal(decide(pr({ ...red, labels: [{ name: 'cl:needs-human' }] }), ctx({ texts: six, ...never })).action, 'skip');
-  // Where actions.release passes, a green release pull request merges, past release-please's manifest alone; a red one gets no follow-up.
+  // Where autonomy.actions.release passes, a green release pull request merges, past release-please's manifest alone; a red one gets no follow-up.
   const rel = { headRefName: 'release-please--branches--main' };
   assert.equal(decide(pr(rel), ctx({ release: release(PLEASE, true) })).action, 'merge');
   assert.equal(decide(pr({ ...rel, ...red }), ctx({ release: release(PLEASE, true) })).action, 'skip');
@@ -2035,7 +2035,7 @@ test('watch: a release pull request is the owner\'s step while a check is red or
   assert.equal(releaseCause({ ...pr, checks: [check('lint', 'SUCCESS')] }, now), null);
 });
 
-test('watch: a provider table names the release pull requests, only where the repository uses the provider, and actions.release lists scope them by provider, branch, label and title', () => {
+test('watch: a provider table names the release pull requests, only where the repository uses the provider, and autonomy.actions.release lists scope them by provider, branch, label and title', () => {
   const head = (headRefName: string) => ({ headRefName, isCrossRepository: false });
   assert.deepEqual(['release-please--branches--main', 'release-please--branches--main--components--cli', 'changeset-release/main', 'changeset-release', 'feat/changeset-release/x', 'release-please'].map((branch) => releaseOf(head(branch))?.name ?? null), ['release-please', 'release-please', 'changesets', null, null, null]);
   // A fork's head of a provider's branch is no release pull request.
@@ -2055,7 +2055,7 @@ test('watch: a provider table names the release pull requests, only where the re
   assert.equal(skipReason(pr(), false, LABELS, release(CHANGESETS, true)), null);
 });
 
-test('watch: a release passes only where the config is on the default branch and the row is at never, an allow entry counts only labels a trusted login added, a block entry any label', () => {
+test('watch: a release passes only where the config is on the default branch and the row is at full, an allow entry counts only labels a trusted login added, a block entry any label', () => {
   const view = { headRefName: 'changeset-release/main', title: 'Version Packages', labels: [{ name: 'release' }, { name: 'ready' }] };
   const trusted = () => [{ name: 'ready' }];
   const passes = (allow: Scope['allow'], block: Scope['block'], over = {}) => releasePasses({ provider: CHANGESETS, configured: [CHANGESETS], never: true, scope: { allow, block }, pr: view, trusted, ...over });

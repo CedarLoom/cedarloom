@@ -1,4 +1,4 @@
-// The tags a git push names (docs/plugins/github.md#releases-and-tags), for the guard to judge each as a release (actions.release). A push
+// The tags a git push names (docs/plugins/github.md#releases-and-tags), for the guard to judge each as a release (autonomy.actions.release). A push
 // that names no tag is no release here: it pushes the branches its refspecs or the repository's settings name.
 import { devNull, homedir, userInfo } from 'node:os';
 import { existsSync, realpathSync } from 'node:fs';

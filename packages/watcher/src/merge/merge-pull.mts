@@ -244,8 +244,8 @@ function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, body, grade
     }
     // A release pull request is recorded by the release row, which notify lists among the choices, any other that nothing held by the merge row.
     if (release?.passes) {
-      line += '; actions.release took the merge of a release pull request';
-      mergedPast({ repo, n: pr.number, kind: 'release merge', reason: 'a release pull request' }, `${TOOK} the merge of this release pull request (actions.release). Review the release yourself.`, (e) => note(poll, `${at} release merge comment`, `not posted: ${message(e)}`, 'warn'));
+      line += '; autonomy.actions.release took the merge of a release pull request';
+      mergedPast({ repo, n: pr.number, kind: 'release merge', reason: 'a release pull request' }, `${TOOK} the merge of this release pull request (autonomy.actions.release). Review the release yourself.`, (e) => note(poll, `${at} release merge comment`, `not posted: ${message(e)}`, 'warn'));
     // A stack's merge that still runs is read again on the next poll, and recorded once.
     } else if (taken === null && !approvedHigh && !approvedMerge && !(line.startsWith('pending ') && poll.seen.get(at)?.startsWith(`pending ${pr.headRefOid}`))) {
       const ask = takenAt(cfg.answers, 'merge', risk);

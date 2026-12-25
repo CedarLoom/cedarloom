@@ -26,7 +26,7 @@ export type Decision =
   | { action: 'skip' | 'wait' | 'lift'; reason: string }
   // always: it goes to the owner at every answer.
   | { action: 'needs-human'; reason: string; comment?: string; always?: true }
-  // A pull request left open at never: the kind of that default and why, which its comment, once per head, records (choices.mts).
+  // A pull request left open at full: the kind of that default and why, which its comment, once per head, records (choices.mts).
   | { action: 'wait'; reason: string; comment?: string; took: { kind: Kind; reason: string } }
   // Taken out of its base's merge queue, for the finding reason names, a trusted text's or a failed verdict's, before its follow-up
   // starts on a later poll. read: when its texts were read.

@@ -10,6 +10,7 @@ import {
   ModelGrade,
   type ModelRole,
   roleAllowedInProject,
+  sameSaved,
   settingSection,
   type SettingsRead,
   shellLine,
@@ -27,7 +28,6 @@ import { type ChoiceContext, ChoiceEditor } from './model-choice.tsx';
 import { Overridden } from './overridden.tsx';
 import { InEffect, valueText } from './role-effect.tsx';
 import { type Back, backFrom } from './setting-rows.ts';
-import { sameSaved } from './setting-map.ts';
 import { Ask, ChangedUnder, saveSetting, useSettingChange } from './settings-form.tsx';
 
 // The `models.<role>` value a config layer holds.
