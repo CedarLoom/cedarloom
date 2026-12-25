@@ -27,10 +27,10 @@ export const needsHumanOf = (pr: { labels: { name: string }[] }, key: string, la
   (labelled(pr, label) ? owned.get(key.toLowerCase()) ?? { reason: 'needs-human, reason not logged', cap: null } : null);
 
 // Whether cedarloom merge may take pull request key: it lacks the needs-human label, or the watcher set it because the merge alone waits
-// for the owner. An unreadable owner.json names no such label.
-export function takenByMerge(pr: { labels: { name: string }[] }, key: string, label: string): boolean {
+// for the owner, at this head. An unreadable owner.json names no such label.
+export function takenByMerge(pr: { labels: { name: string }[]; headRefOid: string }, key: string, label: string): boolean {
   if (!labelled(pr, label)) return true;
-  try { return waitsForMerge(ownerReasons().get(key.toLowerCase())?.reason ?? ''); } catch { return false; }
+  try { return waitsForMerge(ownerReasons().get(key.toLowerCase())?.reason ?? '', pr.headRefOid); } catch { return false; }
 }
 
 // The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's packages/watcher/src/merge/comments.mts).

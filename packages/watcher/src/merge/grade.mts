@@ -64,7 +64,7 @@ export function mergeGrade(repo: string, pr: Pr, body: string, issues: ReturnTyp
 }
 const highest = (risks: Risk[]): Risk | null => RISKS[Math.max(...risks.map((r) => rankOf(r, RISKS)))] ?? null;
 // The risk a merge of pr is judged at: critical at a high grade, which an unread issue has too, else the higher of its own class (prRisk)
-// and its issues' now.
+// and its issues' now. An issue only raises it, as the closing line is the author's text: one with no class of its own stays critical.
 export const mergeRisk = (graded: Graded & { issueRisk: Risk | null }, own: () => Risk): Risk => (graded.grade === 'high' ? 'critical' : highest([own(), ...(graded.issueRisk ? [graded.issueRisk] : [])])!);
 // The risk class of pr, a pull request of the watcher: the highest of its build job's level, the classes of its flow runs (flowRunsOf, a
 // run escalated after its last step job included) and its own risk label; without any of them the risk label of its build job's issue,

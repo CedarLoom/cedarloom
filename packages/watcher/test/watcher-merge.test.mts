@@ -93,6 +93,9 @@ writeFileSync(issueComments, '0\n');
 // #10's unresolved review threads as the watcher's --jq filter prints them, one JSON line each; none by default.
 const threadsFile = join(root, 'threads');
 writeFileSync(threadsFile, '');
+// The labels of #10 as a read of it gives them, its list's until the label is taken off.
+const labelsFile = join(root, 'labels.json');
+writeFileSync(labelsFile, '[]');
 // The title of pull request o/r#7 as a read of its title field gives it.
 const titleFile = join(root, 'title');
 writeFileSync(titleFile, 'chore: release 1.0\n');
@@ -150,7 +153,7 @@ case "$*" in
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
   "pr view 21 -R o/a --json number,"*) printf '%s\\n' '{"number":21,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/21-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"${recent}","mergedAt":"${recent}","mergeCommit":null}' ;;
   "pr view 22 -R o/a --json number,"*) printf '%s\\n' '{"number":22,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/22-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"2020-01-02T00:00:00Z","mergedAt":"2020-01-02T00:00:00Z","mergeCommit":null}' ;;
-  "pr view 10 -R o/a --json number,"*) state=OPEN; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; read -r body < '${bodyFile}'; printf '%s\\n' '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":'"$body"',"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  "pr view 10 -R o/a --json number,"*) state=OPEN; read -r labels < '${labelsFile}'; grep -q '^api -X DELETE repos/o/a/issues/10/labels/' '${calls}' && labels='[]'; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; read -r body < '${bodyFile}'; printf '%s\\n' '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":'"$body"',"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":'"$labels"',"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   *"-f name=a -f oid=${MAIN}"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${mainChecks}' ;;
   *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
   "api repos/o/a/actions/runs/31 "*) echo o/a ;;
@@ -440,6 +443,7 @@ const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAI
   writeFileSync(threadsFile, threads.map((t) => JSON.stringify(t)).join('\n') + (threads.length ? '\n' : ''));
   merging(grade);
   writeFileSync(prs, JSON.stringify(numbers.map((number: number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: author }, headRefName: heads[number]![1], headRefOid: heads[number]![0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels, mergeable: conflict ? 'CONFLICTING' : 'MERGEABLE', mergeStateStatus: conflict ? 'DIRTY' : 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
+  writeFileSync(labelsFile, `${JSON.stringify(labels)}\n`);
   writeFileSync(calls, '');
   const jobsFile = join(dir, 'jobs.json');
   const jobs = JSON.parse(readFileSync(jobsFile, 'utf8'));
@@ -516,7 +520,7 @@ const ONE_WAY = ['Alignment: low - as the issue asks.', 'Impact: low - one file.
 
 // o/a at level, as its watch entry sets it.
 const atLevel = (level: string) => ({ watch: { repos: { 'o/a': { path: join(root, 'a'), needsHuman: level } } } });
-const asksAt = (risk: string) => `o/a#10: not merged, labelled cl:needs-human: merge at ${risk} risk asks you first`;
+const asksAt = (risk: string) => `o/a#10: not merged, labelled cl:needs-human: merge at ${risk} risk asks you first at ${tip('feat/7-x')}`;
 
 test('watcher merge: a merge follows the merge row at its task\'s risk: the strictest level merges nothing, each looser one up to its risk, and one without a known risk counts as critical', () => {
   holdsMain();
@@ -1040,7 +1044,7 @@ test('watcher merge: a red fix run\'s pull request takes the gates of any other 
       }
       // Low merge risk and no owner's path: it merges with no label and no comment, and waits as any other where every merge asks.
       const asks = gate([10], { files: A_TXT, config: always });
-      assert.ok(asks.lines.includes('o/a#10: not merged, labelled cl:needs-human: the fix of red main, merge at high risk asks you first'), asks.lines.join('\n'));
+      assert.ok(asks.lines.includes(`o/a#10: not merged, labelled cl:needs-human: the fix of red main, merge at high risk asks you first at ${head}`), asks.lines.join('\n'));
       const plain = gate([10], { files: A_TXT });
       mergedLine(plain);
       assert.deepEqual(plain.gh.filter((c) => c.startsWith('pr comment') || c.includes('--add-label cl:needs-human')), []);

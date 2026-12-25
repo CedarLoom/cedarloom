@@ -116,8 +116,8 @@ async function mergeSteps() {
 type Merge = { name: 'merge'; on: boolean; repo: string } | { name: 'merge steps' };
 export default command({
   help: { order: 230, text: `  merge on | off <owner/repo>      let the watcher merge there, or not
-  merge                            in a terminal: merge the pull requests of todo's merge steps you confirm, those without
-                                   the needs-human label, the watcher's own code last; each read again first, the first failure stops it` },
+  merge                            in a terminal: merge the pull requests of todo's merge steps you confirm, no other
+                                   with the needs-human label, the watcher's own code last; each read again first, the first failure stops it` },
   parse(args): Merge {
     const [on, repo] = args;
     if (on === undefined) return { name: 'merge steps' };

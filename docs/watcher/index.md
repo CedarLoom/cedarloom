@@ -22,7 +22,7 @@ The watcher polls every 3 minutes, sooner after a change on a pull request it ha
 5. An audit that the default trigger `maintain` or `backlog` starts runs at its time ([Maintain and backlog runs](scheduled.md#maintain-and-backlog-runs)).
 6. Once nothing else waits, usage room that the next 7-day reset would discard goes to a scoring batch, where `scoring.auto` with `features.judge` is on ([Leftover runs](scheduled.md#leftover-runs)).
 
-Each start needs room under the [worker cap](start-order.md#worker-cap) and the [limits per scope](start-order.md#limits-per-scope) that apply to it: only a ready issue's start needs room under `maxOpenPullRequests` and `maxNeedsOwner`. A green pull request merges where `merge` is on ([Merge](follow-ups.md#merge)). A decision that is yours gets the label `cl:needs-human`, and the watcher waits for you. Once a day it removes ended workers and merged branches ([Daily cleanup](scheduled.md#daily-cleanup)).
+Each start needs room under the [worker cap](start-order.md#worker-cap) and the [limits per scope](start-order.md#limits-per-scope) that apply to it: only a ready issue's start needs room under `maxOpenPullRequests` and `maxNeedsOwner`. A green pull request merges where `merge` is on ([Merge](follow-ups.md#merge)) and your level lets a merge at its risk run ([Merges that wait](follow-ups.md#merges-that-wait)). A decision that is yours gets the label `cl:needs-human`, and the watcher waits for you. Once a day it removes ended workers and merged branches ([Daily cleanup](scheduled.md#daily-cleanup)).
 
 ## Flow runs
 
