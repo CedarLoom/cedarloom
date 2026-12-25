@@ -157,7 +157,7 @@ function outdated(a: Account, until: number, now: number): boolean {
 
 // limits.json applied to usage at now (limits: each key's reset time, ms). An account held at its limit (key agent@id) counts as
 // switched off in its agent's reading, so a start picks another account, and the burn samples still count it. A start that cannot
-// pick its account (no --account, a sandbox, a leftover run) runs on the signed-in one, so its agent pauses while that account
+// pick its account (no --account, a sandbox, a kaizen run) runs on the signed-in one, so its agent pauses while that account
 // is held, until its reset; a start that picks its account (picks, of its agent) passes over the held signed-in one as another account
 // (held), so only starts that cannot pick wait for it. The agent also pauses, until the earliest held reset, once no reachable account is left, and until the latest
 // while its reading is not read. held names the accounts it waits on. A key of a whole agent, written when the account was

@@ -1,6 +1,7 @@
 import {
   CausesFind,
   CausesPlan,
+  KaizenAutoState,
   KaizenRunState,
   AgentSetup,
   AttentionThresholds,
@@ -151,6 +152,7 @@ export const BODIES = {
   scoreEstimate: ScoreEstimate.meta({ id: 'ScoreEstimate' }),
   causesFind: CausesFind.meta({ id: 'CausesFind' }),
   causesPlan: CausesPlan.meta({ id: 'CausesPlan' }),
+  kaizenAuto: KaizenAutoState.meta({ id: 'KaizenAutoState' }),
   kaizenRun: KaizenRunState.meta({ id: 'KaizenRunState' }),
   improvements: Improvements.meta({ id: 'Improvements' }),
   mishaps: MishapLog.meta({ id: 'MishapLog' }),
