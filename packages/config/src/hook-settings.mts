@@ -5,7 +5,8 @@ import { type Answer, type Autonomy, type Risk, RISKS } from '@cedarloom/shared/
 import { sameRepo } from '@cedarloom/shared/repository';
 import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig } from './resolve.mts';
-import { type ActionScope, GUARDED, type Guarded, inScope, levelOf, MATCH_FIELDS, SCOPED, type Scoped, type Thing } from './settings-actions.mts';
+import { type ActionScope, GUARDED, type Guarded, MATCH_FIELDS, SCOPED, type Scoped } from './action-rows.mts';
+import { inScope, levelOf, type Thing } from './settings-actions.mts';
 import { featureDefaults, type Features, type GuardRules, type OwnerLabels, ownersOf, settingPath } from './settings-guard.mts';
 import { type Monitor, monitorDefaults } from './settings-monitor.mts';
 import { type Env, type FileLayer, type Layer, Refused } from './values.mts';
