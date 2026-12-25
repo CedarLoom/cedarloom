@@ -5,10 +5,10 @@ import { Session } from './session.ts';
 
 const HOST = '127.0.0.1:0';
 
-it('passes the tested text on as one argument, unchanged, and a refused request runs nothing', async () => {
+it('passes the tested command on over stdin, unchanged, and a refused request runs nothing', async () => {
   let count = 0;
   const session = new Session({ now: () => 0, nonce: () => `s-${count++}` });
-  const calls: (readonly string[])[] = [];
+  const calls: [readonly string[], string | undefined][] = [];
   const passes = { on: true, locked: false, outcome: 'passes', otherwise: null, rule: null, reason: null };
   const app = await buildServer({
     metrics: { record: () => undefined },
@@ -16,8 +16,8 @@ it('passes the tested text on as one argument, unchanged, and a refused request 
     session,
     machine: {
       ...idleMachine,
-      exec: async (_command, args) => {
-        calls.push(args);
+      exec: async (_command, args, input) => {
+        calls.push([args, input]);
         return { exitCode: 0, stdout: JSON.stringify({ ...passes, asks: [], rules: [] }), stderr: '' };
       },
     },
@@ -36,7 +36,7 @@ it('passes the tested text on as one argument, unchanged, and a refused request 
   expect(await ask({ kind: 'command', text }, signedIn)).toBe(200);
   expect(await ask({ kind: 'path', text: '--notes.txt' }, signedIn)).toBe(200);
   expect(calls).toEqual([
-    ['guard', 'test', '--json', '--', text],
-    ['guard', 'test', '--json', '--path', './--notes.txt'],
+    [['guard', 'test', '--json', '-'], text],
+    [['guard', 'test', '--json', '--path', './--notes.txt'], undefined],
   ]);
 });

@@ -15,7 +15,7 @@ Prints whether the guard is on, and each rule with its id, what the guard does w
 - `lifts`: the rules an `allow` lifts. `layer`: the config layer that sets the rule. `state`: `on`, `off`, `changed` or `locked`.
 - `examples`: `refused`, calls the rule refuses, and `passes`, the nearest ordinary calls it lets through, with the default config. Each is a shell command, or `{"path", "text"}` for a write of a file with the file tool. `when`: what else must hold for them, or null. `refused` is empty for `guard-error` alone, which stands for a failure of the guard, not for a call.
 
-## `cedarloom guard test (<command> | --path <path>) [--json]`
+## `cedarloom guard test (<command> | - | --path <path>) [--json]`
 
 Prints what the guard answers when a session in the current folder runs `<command>` in its shell, or writes the file `<path>` with its file tool. It asks the function the hook asks. It runs nothing of the tested command, reads no network and writes no log. As in the hook, the config and the check of a push read the local repository with git.
 
@@ -25,7 +25,7 @@ The answer holds for every agent; where they differ, it is `depends`. A worker's
 - `depends`: the answer needs what the command did not ask, such as an issue's labels on GitHub, the tags of a remote, the new text of a settings file, or which agent runs the session. It names each open question, and the answer where the best reply to each lifts the refusal. An `actions.ready` list by label may count as unmet, which reads `refused`.
 - Below, each rule the call meets, the one that decides marked with `*`.
 
-Give the command as one quoted word: `cedarloom guard test "gh pr merge 5"`, after `--` where it starts with a `-`. Exit code 0 whatever the answer, 1 on an error, 2 on a usage error.
+Give the command as one quoted word: `cedarloom guard test "gh pr merge 5"`. `-` reads it from stdin, whatever characters it holds. Exit code 0 whatever the answer, 1 on an error, 2 on a usage error.
 
 `--json` prints `{"on", "locked", "outcome", "otherwise", "rule", "reason", "asks", "rules"}`: `otherwise` is the other answer of `depends`, else null, `asks` the open questions, `rule` the id that decides or null, and `rules` the rules the call meets as `guard list` prints them.
 
