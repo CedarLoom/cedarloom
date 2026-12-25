@@ -2208,10 +2208,12 @@ const shownFiles = (files: object) =>
   JSON.stringify({
     files,
     repo: 'acme/app',
-    sources: { merge: 'user', workers: 'user' },
+    sources: { merge: 'user', workers: 'user', maxWorkers: 'default', notify: 'user' },
     answers: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } },
     merge: false,
     workers: { githubToken: { file: '/home/sam/token' } },
+    maxWorkers: 'auto',
+    notify: { ntfy: NTFY },
   });
 const NTFY = 'https://ntfy.example/secret-topic';
 const configs = {
@@ -2269,8 +2271,11 @@ describe('settings apply', () => {
       resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
       repo: 'acme/app',
     });
-    // The value in effect of each key a repository's config may set, so none of workers.
-    expect([Object.keys(body.values.user), body.inEffect]).toEqual([['merge', 'watch'], { merge: false }]);
+    // The value in effect of each key but the secrets and the maps only the user config sets, as workers.
+    expect([Object.keys(body.values.user), body.inEffect]).toEqual([
+      ['merge', 'watch'],
+      { merge: false, maxWorkers: 'auto' },
+    ]);
     expect(JSON.stringify(body)).not.toContain(NTFY);
   });
 

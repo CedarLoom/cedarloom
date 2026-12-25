@@ -1,5 +1,13 @@
 import './scope-settings.css';
-import type { AgentSetup, ConfigLayer, FeatureStates, JsonValue, SettingField, SettingsRead } from '@cedarloom/core';
+import type {
+  AgentSetup,
+  ConfigLayer,
+  ConfigScope,
+  FeatureStates,
+  JsonValue,
+  SettingField,
+  SettingsRead,
+} from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -20,10 +28,9 @@ import {
   type SettingRow,
   valueAt,
 } from './setting-rows.ts';
-import { type FieldDraft, SettingControl } from './setting-control.tsx';
 import { draftKind, mapOf } from './setting-draft.ts';
 import { SettingSearch } from './setting-search.tsx';
-import { Ask, currentDraftValue, Effects, initialDraft, Outcome, useSettingChange } from './settings-form.tsx';
+import { Ask, Effects, Outcome, SavingControl, useSettingEdit } from './settings-form.tsx';
 
 /** Saves `value` of a row's setting, or removes it with null, at the picked place; its refusal, or null once made. */
 export type SaveRow = (row: SettingRow, field: SettingField, value: JsonValue) => Promise<string | null>;
@@ -40,43 +47,29 @@ const Value = ({ name, value }: { name: string; value: JsonValue | undefined }):
 };
 
 // The control starts from the place's own value, else from a single value in effect; a list starts empty, as most add to the other layers'.
-const startOf = (field: SettingField, { value }: SettingRow): FieldDraft => {
+const startOf = (field: SettingField, { value }: SettingRow): SettingField => {
   const kind = mapOf(field.node) === null ? draftKind(field.node) : 'json';
   const taken = field.value === undefined && kind !== 'list' && kind !== 'json' ? value : field.value;
-  return initialDraft({ ...field, value: taken });
+  return { ...field, value: taken };
 };
 
-// The setting's control with Save, once it holds another value than the place, and Cancel.
+// The setting's control, which saves by itself, and Close.
 const Editor = ({
-  row,
-  field,
-  disabled,
-  save,
+  control,
   close,
 }: {
-  row: SettingRow;
-  field: SettingField;
-  disabled: boolean;
-  save: (value: JsonValue) => void;
+  control: ReturnType<typeof useSettingEdit>['control'];
   close: () => void;
-}): ReactNode => {
-  const [draft, setDraft] = useState<FieldDraft>(() => startOf(field, row));
-  const value = currentDraftValue(field, draft);
-  const changed = value !== undefined && JSON.stringify(value) !== JSON.stringify(field.value);
-  return (
-    <Stack gap="xs">
-      <SettingControl field={field} draft={draft} disabled={disabled} onChange={setDraft} />
-      <Group gap="xs">
-        <Button size="xs" disabled={disabled || !changed} onClick={() => value !== undefined && save(value)}>
-          {text('ui.settings.save')}
-        </Button>
-        <Button size="xs" variant="default" disabled={disabled} onClick={close}>
-          {text('ui.feature.cancel')}
-        </Button>
-      </Group>
-    </Stack>
-  );
-};
+}): ReactNode => (
+  <Stack gap="xs">
+    <SavingControl {...control} />
+    <Group gap="xs">
+      <Button size="xs" variant="default" disabled={control.disabled} onClick={close}>
+        {text('ui.settings.close')}
+      </Button>
+    </Group>
+  </Stack>
+);
 
 // Why the picked place cannot hold the setting: its other place can, or the user config decides it for every repository.
 const Elsewhere = ({ row, place }: { row: SettingRow; place: Place }): ReactNode =>
@@ -114,14 +107,14 @@ const Actions = ({
   back: Back | null;
   open: boolean;
   busy: boolean;
-  /** Counts the times the editor was left, each of which moves the focus here. */
+  /** Counts the times the editor closed, each of which moves the focus here unless it is elsewhere. */
   refocus: number;
   toggle: () => void;
   reset: () => void;
 }): ReactNode => {
   const change = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (refocus > 0) change.current?.focus();
+    if (refocus > 0 && document.activeElement === document.body) change.current?.focus();
   }, [refocus]);
   return (
     <>
@@ -155,31 +148,35 @@ const Changes = ({
 }): ReactNode => {
   const [open, setOpen] = useState(false);
   const [left, setLeft] = useState(0);
-  const { saving, asked, start, send, cancel } = useSettingChange(
-    field,
-    (value) => save(row, field, value),
-    () => setOpen(false),
-  );
-  const busy = saving.sending || asked !== null;
-  const leave = (): void => {
-    cancel();
+  const close = (): void => {
     setOpen(false);
     setLeft((now) => now + 1);
   };
+  const { control, drop, ...change } = useSettingEdit(
+    field,
+    startOf(field, row),
+    (value) => save(row, field, value),
+    close,
+  );
+  const { saving, asked, start, confirm, cancel } = change;
+  const busy = saving.sending || asked !== null;
   const toggle = (): void => {
     saving.reset();
+    drop();
     setOpen((now) => !now);
+  };
+  const leave = (): void => {
+    drop();
+    close();
   };
   const back = field.value === undefined ? null : row.back;
   const actions = { name: row.id, back, open, busy, refocus: left, toggle, reset: () => start(null) };
   return children(
     <Actions {...actions} />,
     <>
-      {open && <Editor row={row} field={field} disabled={busy} save={start} close={leave} />}
-      {asked !== null && (
-        <Ask field={field} scope={place} value={asked.value} send={() => void send(asked.value)} cancel={leave} />
-      )}
-      <Outcome saved={saving.data} failed={saving.error} field={field} scope={place} />
+      {open && <Editor control={control} close={leave} />}
+      {asked !== null && <Ask field={field} scope={place} value={asked.value} send={confirm} cancel={cancel} />}
+      {asked === null && <Outcome change={change} field={field} scope={place} />}
     </>,
     open,
   );
@@ -248,6 +245,14 @@ const featureBack =
       : backFrom(read, place, path, features[feature]?.default);
   };
 
+// What `place` holds of a feature's switch, null for nothing: the features are read again before the settings after a switch.
+const featureHeld =
+  (read: SettingsRead, place: Place) =>
+  ({ key, on, source }: { key: string; on: boolean; source: ConfigScope | null }): boolean | null => {
+    const held = source === place ? on : valueAt(read.values[place], key.split('.'));
+    return typeof held === 'boolean' ? held : null;
+  };
+
 // What a group holds under the search: its rows, or the cards of the models or the features of a clone; null for nothing.
 const groupBody = (
   { client, read, clone, query, ...panel }: PanelProps & Omit<SettingsProps, 'rows' | 'field'> & { query: string },
@@ -266,6 +271,7 @@ const groupBody = (
         states={clone.features}
         scope={place}
         backOf={featureBack(read, clone.features, place)}
+        heldOf={featureHeld(read, place)}
         query={query}
       />
     );

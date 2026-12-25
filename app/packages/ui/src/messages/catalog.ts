@@ -852,6 +852,7 @@ export const MESSAGE_IDS = [
   'ui.settings.ask.label',
   'ui.settings.clone',
   'ui.settings.clone-none',
+  'ui.settings.close',
   'ui.settings.confirm',
   'ui.settings.confirm-off',
   'ui.settings.confirm-off-action',
@@ -869,6 +870,7 @@ export const MESSAGE_IDS = [
   'ui.settings.models-link',
   'ui.settings.no-matches',
   'ui.settings.none',
+  'ui.settings.not-number',
   'ui.settings.overridden',
   'ui.settings.part-description',
   'ui.settings.remove',
@@ -881,6 +883,8 @@ export const MESSAGE_IDS = [
   'ui.settings.source',
   'ui.settings.triggers-link',
   'ui.settings.unavailable',
+  'ui.settings.undo',
+  'ui.settings.undone',
   'ui.show-all',
   'ui.sidebar.link',
   'ui.skip',
@@ -1978,6 +1982,7 @@ export interface MessagePlaceholders {
   'ui.settings.ask.label': never;
   'ui.settings.clone': never;
   'ui.settings.clone-none': never;
+  'ui.settings.close': never;
   'ui.settings.confirm': never;
   'ui.settings.confirm-off': 'feature' | 'scope';
   'ui.settings.confirm-off-action': 'feature';
@@ -1995,6 +2000,7 @@ export interface MessagePlaceholders {
   'ui.settings.models-link': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
+  'ui.settings.not-number': 'key' | 'kind';
   'ui.settings.overridden': never;
   'ui.settings.part-description': 'part';
   'ui.settings.remove': never;
@@ -2007,6 +2013,8 @@ export interface MessagePlaceholders {
   'ui.settings.source': 'layer';
   'ui.settings.triggers-link': never;
   'ui.settings.unavailable': never;
+  'ui.settings.undo': 'key';
+  'ui.settings.undone': 'key';
   'ui.show-all': 'count';
   'ui.sidebar.link': 'link';
   'ui.skip': never;

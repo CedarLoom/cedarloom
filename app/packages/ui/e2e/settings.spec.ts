@@ -307,9 +307,6 @@ test('settings: All settings shows the settings of the user config, with its sec
   );
   const merge = page.getByRole('group', { name: 'merge', exact: true }).last();
   await expect(merge).toContainText('Off here.');
-  await expect(merge.getByRole('button', { name: 'Save' })).toHaveCount(0);
-  await merge.getByRole('switch', { name: 'merge' }).click();
-  await expect(merge.getByRole('button', { name: 'Save' })).toBeVisible();
   await page.getByLabel('Only set in this config').click();
   await expect(page.getByRole('group', { name: 'daysKept' })).toHaveCount(0);
   await page.getByLabel('Only set in this config').click();
@@ -353,7 +350,7 @@ test('settings: a setting that a project or organization sets itself links to it
   await expect(page.getByRole('group', { name: 'guard' }).getByRole('link')).toHaveCount(0);
 });
 
-test('settings: a refused Save or Use the default keeps the text entered, after asking as the setting affects merging', async ({
+test('settings: a refused change or Use the default keeps the text entered, after asking as the setting affects merging', async ({
   page,
 }) => {
   const reason = 'watch.logDays: must be at least 1';
@@ -361,7 +358,7 @@ test('settings: a refused Save or Use the default keeps the text entered, after 
   const sent = await settingsWith(page, [refused, refused]);
   const logDays = page.getByRole('group', { name: 'watch.logDays' });
   await logDays.getByLabel('watch.logDays', { exact: true }).fill('0');
-  await logDays.getByRole('button', { name: 'Save' }).click();
+  await logDays.getByLabel('watch.logDays', { exact: true }).press('Enter');
   await expect(logDays.getByRole('group', { name: 'Confirm the change' })).toContainText(
     'It affects security and merging.',
   );
@@ -385,7 +382,6 @@ test('settings: a change that affects security asks first, then says it is saved
   const sent = await settingsWith(page, [[200, { ...settingsRead, values: { ...settingsRead.values, user } }]]);
   const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
   await mode.getByLabel('workerPermissionMode', { exact: true }).selectOption('dontAsk');
-  await mode.getByRole('button', { name: 'Save' }).click();
   await expect(mode.getByRole('group', { name: 'Confirm the change' })).toContainText(
     'This sets workerPermissionMode to "dontAsk" in your user config. It affects security.',
   );
@@ -393,6 +389,96 @@ test('settings: a change that affects security asks first, then says it is saved
   await mode.getByRole('button', { name: 'Make the change' }).click();
   await expect(mode.getByRole('status')).toHaveText('Saved workerPermissionMode in the user config.');
   expect(sent).toEqual([{ path: ['workerPermissionMode'], scope: 'user', value: 'dontAsk' }]);
+});
+
+test('settings: a change is saved as its field is left, and Undo writes the former value or takes the setting out', async ({
+  page,
+}) => {
+  const sent: unknown[] = [];
+  let user: object = settingsRead.values.user;
+  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': read,
+      'POST /api/settings': (request) => {
+        const { value }: { value: number | null } = request.postDataJSON();
+        sent.push(request.postDataJSON());
+        user = value === null ? settingsRead.values.user : { ...settingsRead.values.user, daysKept: value };
+        return read();
+      },
+    },
+    '/settings',
+  );
+  const days = page.getByRole('group', { name: 'daysKept', exact: true }).last();
+  const input = days.getByLabel('daysKept', { exact: true });
+  const undo = days.getByRole('button', { name: 'Undo: daysKept' });
+  await input.fill('30');
+  await input.press('Enter');
+  await undo.click();
+  await expect(days.getByRole('status')).toHaveText('daysKept is as it was before.');
+  await expect(undo).toHaveCount(0);
+  await expect(input).toHaveValue('');
+  await input.fill('30');
+  await input.press('Enter');
+  await expect(undo).toBeVisible();
+  await input.fill('7');
+  await input.press('Tab');
+  await expect(days).toContainText('7 here.');
+  await undo.click();
+  await expect(input).toHaveValue('30');
+  await accessible(page);
+  expect(sent).toEqual([30, null, 30, 7, 30].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
+});
+
+test('the features tab of Settings: Undo takes a switch out of the config where it held none, else switches it back', async ({
+  page,
+}) => {
+  const sent: unknown[] = [];
+  let state = { on: false, layer: 'default' };
+  const read = () => {
+    const { features, ...rest } = featuresOf(false, 'default');
+    return { ...rest, features: { ...features, judge: { ...features.judge, ...state } } };
+  };
+  await viewWith(
+    page,
+    {
+      'GET /api/features': () => [200, read()],
+      'POST /api/features/switch': (request) => {
+        sent.push(request.postDataJSON());
+        state = { on: !state.on, layer: 'user' };
+        return [200, { ...read(), findings: [] }];
+      },
+      'POST /api/settings': (request) => {
+        sent.push(request.postDataJSON());
+        state = { on: false, layer: 'default' };
+        return [200, settingsRead];
+      },
+    },
+    '/settings?tab=features',
+  );
+  const judge = page.getByRole('group', { name: 'judge', exact: true });
+  const toggle = judge.getByRole('switch', { name: 'judge' });
+  const undo = judge.getByRole('button', { name: 'Undo: judge' });
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await undo.click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await undo.click();
+  await expect(toggle).toBeChecked();
+  await expect(undo).toHaveCount(0);
+  const change = { feature: 'judge', scope: 'user' };
+  expect(sent).toEqual([
+    { ...change, on: true },
+    { path: ['features', 'judge'], scope: 'user', value: null },
+    { ...change, on: true },
+    { ...change, on: false },
+    { ...change, on: true },
+  ]);
 });
 
 test('settings: the Config and Agents tabs open from their addresses', async ({ page }) => {

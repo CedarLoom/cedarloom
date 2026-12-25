@@ -9,7 +9,7 @@ import {
 import { Anchor, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { BackLink, valueText } from './back-link.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
@@ -21,7 +21,7 @@ import { text } from './message.ts';
 import { SettingSearch } from './setting-search.tsx';
 import { Refused, useRequest } from './request.ts';
 import { Overridden } from './overridden.tsx';
-import { type FieldDraft, SettingControl } from './setting-control.tsx';
+import { type Ending, type FieldDraft, SettingControl } from './setting-control.tsx';
 import {
   booleanDraftOf,
   draftKind,
@@ -36,6 +36,7 @@ import {
   settingSections,
   stringDraftValue,
 } from './setting-draft.ts';
+import { SavedLine, useLastChange } from './undo.tsx';
 
 /** A setting's control state from the value its scope holds. */
 export const initialDraft = (field: SettingField): FieldDraft => {
@@ -152,123 +153,272 @@ export const saveSetting = (
     return null;
   });
 
-// Save appears only when the value changed, the link that takes the value out for keys set in this config.
-const Actions = ({
-  field,
-  value,
-  sending,
-  start,
-}: {
-  field: SettingField;
-  value: JsonValue | undefined;
-  sending: boolean;
-  start: (value: JsonValue) => void;
-}): ReactNode => {
-  const { showSave, showRemove } = settingActions(field, value);
-  if (!showSave && !showRemove) return null;
-  return (
-    <Group gap="xs">
-      {showSave && value !== undefined && (
-        <Button size="xs" loading={sending} onClick={() => start(value)}>
-          {text('ui.settings.save')}
-        </Button>
-      )}
-      {showRemove && (
-        <BackLink
-          name={field.path.join('.')}
-          back={{ origin: 'default', value: field.node.default }}
-          disabled={sending}
-          onClick={() => start(null)}
-        />
-      )}
-    </Group>
-  );
-};
+/** A change of a setting: its value, null to remove it, and whether it takes the change before it back. */
+interface SettingChange {
+  value: JsonValue;
+  undo: boolean;
+  /** Whether it was asked about first, as the buttons that had the focus are then gone. */
+  confirmed: boolean;
+}
 
-/** The refusal of the last change, or the line that says it is made, which takes the focus from the button. */
+/** The refusal of the last change, or the line that says it is made, with Undo while it is the page's last one. */
 export const Outcome = ({
-  saved,
-  failed,
+  change: { saving, undo },
   field,
   scope,
 }: {
-  saved: JsonValue | undefined;
-  failed: string | null;
+  change: Pick<ReturnType<typeof useSettingChange>, 'saving' | 'undo'>;
   field: Pick<SettingField, 'path'>;
   scope: ConfigScope;
 }): ReactNode => {
-  if (failed !== null) return <Failed message={failed} focus />;
-  if (saved === undefined) return null;
+  const { error, data, submittedAt } = saving;
+  if (error !== null) return <Failed message={error} focus />;
+  if (data === undefined) return null;
+  const key = field.path.join('.');
+  const removed = data.value === null;
   return (
-    <Text size="sm" role="status" tabIndex={-1} ref={focused}>
-      {text('ui.settings.saved', { key: field.path.join('.'), scope, removed: String(saved === null) })}
-    </Text>
+    <SavedLine key={submittedAt} name={key} undo={undo} focus={data.undo || removed || data.confirmed}>
+      {data.undo
+        ? text('ui.settings.undone', { key })
+        : text('ui.settings.saved', { key, scope, removed: `${removed}` })}
+    </SavedLine>
   );
 };
+
+/**
+ * A change of a setting through `save`, which gives its refusal or null once made: `start` sends a value, or null to remove
+ * the setting, and asks first where the setting affects security or merging; `made` runs after each change made. `undo`
+ * writes what the field held before the page's last change, or removes it where it held nothing; null for another change and
+ * for a secret, whose value the page never gets. `cancelled`: a question was, so the button it came from takes the focus back.
+ */
+export const useSettingChange = (
+  { effects, value: held, hidden }: Pick<SettingField, 'effects' | 'value' | 'hidden'>,
+  save: (value: JsonValue) => Promise<string | null>,
+  made: (value: JsonValue) => void,
+) => {
+  // The change that affects security or merging and is asked about before it is sent.
+  const [asked, setAsked] = useState<SettingChange | null>(null);
+  const [cancelled, setCancelled] = useState(false);
+  const { isLast, mark } = useLastChange();
+  const saving = useRequest(async (change: SettingChange) => {
+    const failed = await save(change.value);
+    if (failed !== null) throw new Refused(failed);
+    mark();
+    return { ...change, before: hidden ? undefined : (held ?? null) };
+  });
+  const send = async (change: SettingChange): Promise<void> => {
+    setAsked(null);
+    if (await saving.send(change)) made(change.value);
+  };
+  const request = (change: SettingChange): void => {
+    if (effects.length === 0) {
+      void send(change);
+      return;
+    }
+    // The line with Undo stays for a question about it that is cancelled.
+    if (!change.undo) saving.reset();
+    setAsked(change);
+  };
+  const cancel = (): void => {
+    setCancelled(true);
+    setAsked(null);
+  };
+  const { data } = saving;
+  const before = isLast && asked === null && data?.undo === false ? data.before : undefined;
+  return {
+    saving,
+    asked,
+    cancelled,
+    start: (value: JsonValue) => request({ value, undo: false, confirmed: false }),
+    confirm: () => {
+      if (asked !== null) void send({ ...asked, confirmed: true });
+    },
+    cancel,
+    undo: before === undefined ? null : () => request({ value: before, undo: true, confirmed: false }),
+  };
+};
+
+// How a kind of control saves: as it changes, as its field is left, or by its Save button.
+const SAVES = {
+  boolean: 'now',
+  enum: 'now',
+  list: 'now',
+  string: 'left',
+  integer: 'left',
+  number: 'left',
+  map: 'button',
+  json: 'button',
+} as const satisfies Record<FieldDraft['kind'], 'now' | 'left' | 'button'>;
+
+// Gives the focus back to the control a change came from, which was disabled meanwhile, unless the focus moved on.
+const useFocusBack = (busy: boolean) => {
+  const from = useRef<Element | null>(null);
+  useEffect(() => {
+    if (busy) return;
+    if (from.current instanceof HTMLElement && document.activeElement === document.body) from.current.focus();
+    from.current = null;
+  }, [busy]);
+  return (element: Element | null): void => {
+    from.current = element;
+  };
+};
+
+// What a pick of a switch, a choice or a list sends: null where picking no value takes the held one out, undefined for no change.
+const pickedValue = (field: SettingField, next: FieldDraft): JsonValue | undefined => {
+  const picked = currentDraftValue(field, next);
+  const { showSave, showRemove } = settingActions(field, picked);
+  if (picked === undefined) return showRemove ? null : undefined;
+  return showSave ? picked : undefined;
+};
+
+// Whether what is typed changes nothing: it is blank, or what the scope holds.
+const isNoChange = (field: SettingField, draft: FieldDraft, value: JsonValue | undefined): boolean =>
+  value === undefined ? 'text' in draft && (draft.text ?? '').trim() === '' : !settingActions(field, value).showSave;
+
+// What is typed and not saved; `tried`: it was sent or cannot be, so leaving the field again does not send it.
+interface Typed {
+  draft: FieldDraft;
+  tried: boolean;
+}
+
+// How a setting's control saves what is picked or typed in it through `start`.
+const useEditing = (
+  field: SettingField,
+  { draft, value, busy }: { draft: FieldDraft; value: JsonValue | undefined; busy: boolean },
+  [typed, setTyped]: [Typed | null, (next: Typed | null) => void],
+  start: (value: JsonValue) => void,
+) => {
+  const keepFocus = useFocusBack(busy);
+  const onChange = (next: FieldDraft): void => {
+    if (SAVES[next.kind] !== 'now') {
+      setTyped({ draft: next, tried: false });
+      return;
+    }
+    const picked = pickedValue(field, next);
+    if (picked === undefined) return;
+    keepFocus(document.activeElement);
+    start(picked);
+  };
+  const leave: Ending['leave'] = (from, entered) => {
+    if (typed === null || (typed.tried && !entered)) return;
+    if (isNoChange(field, draft, value)) {
+      setTyped(null);
+      return;
+    }
+    setTyped({ ...typed, tried: true });
+    if (value === undefined) return;
+    // Without a question, a field left for elsewhere stays left.
+    if (field.effects.length > 0 || entered) keepFocus(from);
+    start(value);
+  };
+  return { onChange, leave };
+};
+
+// The setting as a change that is asked about or sent leaves it, so its control shows that change meanwhile.
+const changedBy = (
+  shown: SettingField,
+  { saving, asked }: Pick<ReturnType<typeof useSettingChange>, 'saving' | 'asked'>,
+): SettingField => {
+  const pending = asked ?? (saving.sending ? saving.variables : undefined);
+  return pending === undefined ? shown : { ...shown, value: pending.value ?? undefined };
+};
+
+/**
+ * A setting's control that saves by itself, and the change it makes: a switch, a choice and a list save at once, a text or
+ * number as its field is left, a map or JSON by its Save button. `shown` is the setting with the value the control starts
+ * from. What was typed stays after a refusal; a switch or choice shows what the scope holds.
+ */
+export const useSettingEdit = (
+  field: SettingField,
+  shown: SettingField,
+  save: (value: JsonValue) => Promise<string | null>,
+  made: () => void = () => undefined,
+) => {
+  const [typed, setTyped] = useState<Typed | null>(null);
+  const drop = (): void => setTyped(null);
+  const change = useSettingChange(field, save, () => {
+    drop();
+    made();
+  });
+  const { saving, asked, start } = change;
+  const draft = typed?.draft ?? initialDraft(changedBy(shown, change));
+  const value = currentDraftValue(field, draft);
+  const busy = saving.sending || asked !== null;
+  const { onChange, leave } = useEditing(field, { draft, value, busy }, [typed, setTyped], start);
+  const byButton = SAVES[draft.kind] === 'button';
+  const sends = byButton && !isNoChange(field, draft, value);
+  return {
+    ...change,
+    cancel: () => {
+      if (!byButton) drop();
+      change.cancel();
+    },
+    drop,
+    control: {
+      field: shown,
+      draft,
+      disabled: busy,
+      onChange,
+      ending: { leave, drop },
+      invalid: typed?.tried === true && value === undefined,
+      save: sends && value !== undefined ? () => start(value) : null,
+    },
+  };
+};
+
+/** The control of a setting that saves by itself, with Save for a map or JSON, and why what was typed is not sent. */
+export const SavingControl = ({
+  invalid,
+  save,
+  ...control
+}: ReturnType<typeof useSettingEdit>['control']): ReactNode => (
+  <>
+    <SettingControl {...control} />
+    {invalid && (
+      <Failed
+        focus={false}
+        message={text('ui.settings.not-number', { key: control.field.path.join('.'), kind: control.draft.kind })}
+      />
+    )}
+    {save !== null && (
+      <Group>
+        <Button size="xs" disabled={control.disabled} onClick={save}>
+          {text('ui.settings.save')}
+        </Button>
+      </Group>
+    )}
+  </>
+);
 
 interface SettingProps {
   client: Api;
   field: SettingField;
 }
 
-/**
- * A change of a setting through `save`, which gives its refusal or null once made: `start` sends a value, or null to remove
- * the setting, and asks first where the setting affects security or merging; `made` runs after each change made. `cancelled`: a question was, so the button it came from takes the focus back.
- */
-export const useSettingChange = (
-  { effects }: Pick<SettingField, 'effects'>,
-  save: (value: JsonValue) => Promise<string | null>,
-  made: (value: JsonValue) => void,
-) => {
-  // The value a change that affects security or merging asks about before it is sent.
-  const [asked, setAsked] = useState<{ value: JsonValue } | null>(null);
-  const [cancelled, setCancelled] = useState(false);
-  const saving = useRequest(async (next: JsonValue) => {
-    const failed = await save(next);
-    if (failed !== null) throw new Refused(failed);
-    return next;
-  });
-  const send = async (next: JsonValue): Promise<void> => {
-    setAsked(null);
-    if (await saving.send(next)) made(next);
-  };
-  const start = (next: JsonValue): void => {
-    if (effects.length === 0) {
-      void send(next);
-      return;
-    }
-    saving.reset();
-    setAsked({ value: next });
-  };
-  const cancel = (): void => {
-    setCancelled(true);
-    setAsked(null);
-  };
-  return { saving, asked, cancelled, start, send, cancel };
-};
-
-// A setting of the user config: its typed control, what the config holds, who sets it for themselves, Save (when changed) and the link back to the default; security/merging asks first.
+// A setting of the user config: its typed control, what the config holds, who sets it for themselves and the link back to the default; security/merging asks first.
 const Setting = ({ client, field }: SettingProps): ReactNode => {
-  const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
   const queries = useQueryClient();
-  const { saving, asked, start, send, cancel } = useSettingChange(
-    field,
-    (value) => saveSetting(client, queries, { path: field.path, scope: 'user', value }),
-    (value) => value === null && setDraft(initialDraft({ ...field, value: undefined })),
+  const { control, ...change } = useSettingEdit(field, field, (value) =>
+    saveSetting(client, queries, { path: field.path, scope: 'user', value }),
   );
-  const value = currentDraftValue(field, draft);
-  const { sending } = saving;
+  const { asked, saving, start, confirm, cancel } = change;
   return (
     <Stack gap={4} align="stretch" role="group" aria-label={field.path.join('.')}>
-      <SettingControl field={field} draft={draft} disabled={sending || asked !== null} onChange={setDraft} />
+      <SavingControl {...control} />
       <Held field={field} />
       <Overridden settingKey={field.path.join('.')} />
-      {asked !== null ? (
-        <Ask field={field} scope="user" value={asked.value} send={() => void send(asked.value)} cancel={cancel} />
-      ) : (
-        <Actions field={field} value={value} sending={sending} start={start} />
+      {asked !== null && <Ask field={field} scope="user" value={asked.value} send={confirm} cancel={cancel} />}
+      {asked === null && settingActions(field, undefined).showRemove && (
+        <Group>
+          <BackLink
+            name={field.path.join('.')}
+            back={{ origin: 'default', value: field.node.default }}
+            disabled={saving.sending}
+            onClick={() => start(null)}
+          />
+        </Group>
       )}
-      <Outcome saved={saving.data} failed={saving.error} field={field} scope="user" />
+      {asked === null && <Outcome change={change} field={field} scope="user" />}
     </Stack>
   );
 };
@@ -344,8 +494,8 @@ interface SettingsFormProps {
 
 /**
  * The All settings tab, every setting of the user config: schema-driven typed inputs (toggle, enum, number, text, list),
- * searchable and collapsible sections, a set-only filter, and Save shown only when changed, writing through
- * `cedarloom config set` with security/merge confirmations. A setting some project or organization sets itself names them.
+ * searchable and collapsible sections and a set-only filter, saving at once with Undo through `cedarloom config set`, with
+ * security/merge confirmations. A setting some project or organization sets itself names them.
  */
 export const SettingsForm = ({ client, read, field }: SettingsFormProps): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
