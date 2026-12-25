@@ -123,7 +123,7 @@ export const ownerSteps = {
   steps: [
     { kind: 'merge', target: 'acme/site#12', reason: 'green and clean', command: ['gh', 'pr', 'merge', '12'] },
     {
-      kind: 'needs-owner',
+      kind: 'needs-human',
       target: 'acme/docs#7',
       reason: 'review threads',
       page: 'https://github.com/acme/docs/pull/7',

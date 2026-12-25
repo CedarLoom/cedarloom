@@ -75,7 +75,8 @@ const parseRisk = (value: string | null | undefined): QueueRisk | null => {
 
 const queueStateOf = (held: string | null): QueueState => {
   if (held === null) return 'started';
-  if (/\bneeds-owner\b/i.test(held)) return 'needs-owner';
+  // The watcher's line names the needs-human label, which a config may call anything.
+  if (/\bwaits for the owner\b/i.test(held)) return 'needs-owner';
   if (/\bblocked\b/i.test(held)) return 'blocked';
   if (/\bwaits?\b|\broom\b|\bworker cap\b/i.test(held)) return 'waiting';
   return 'held';

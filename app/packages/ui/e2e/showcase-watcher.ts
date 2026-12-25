@@ -269,7 +269,7 @@ export const todo = {
   reads: [],
   steps: [
     {
-      kind: 'needs-owner',
+      kind: 'needs-human',
       target: `${APP}#89`,
       reason: 'question: keep the old week start on Sunday for US locales?',
       page: pull(APP, 89),

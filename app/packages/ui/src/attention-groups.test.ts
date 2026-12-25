@@ -57,7 +57,7 @@ describe('home groups', () => {
       ...[1, 2, 3, 4].map((n) => ownerIssue(n, `labeled needs-owner: Issue ${String(n)}`)),
       step('merge acme/site#12', 'green and clean'),
       warn('attention.pull-needs-owner', { pull: 'acme/app#21', reason: 'a question for you' }),
-      step('needs-owner acme/docs#7', 'labeled needs-owner: review threads'),
+      step('needs-human acme/docs#7', 'labeled cl:needs-human: review threads'),
     ];
     expect(groupSummary(items)).toEqual([
       { kind: 'merge', count: 1 },
