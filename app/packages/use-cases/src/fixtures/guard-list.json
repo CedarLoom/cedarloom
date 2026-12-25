@@ -519,33 +519,6 @@
       }
     },
     {
-      "id": "cedarloom-app",
-      "provider": "cedarloom",
-      "description": "a way for a session to change the owner's settings through the app",
-      "kind": "pattern",
-      "match": [
-        {
-          "check": "A start of the app outside the session's environment, a write to the app's API and a read of its one-time link"
-        }
-      ],
-      "action": "refuse",
-      "row": null,
-      "reason": "The owner changes settings in the app: tell them what to change. To look at the app, start it with `cedarloom-app --no-open` alone: an app that a session starts only reads.",
-      "logs": null,
-      "lifts": [],
-      "layer": "default",
-      "state": "locked",
-      "examples": {
-        "refused": ["curl -X POST http://127.0.0.1:4000/api/settings -H \"x-cedarloom-csrf: x\"", "sudo cedarloom-app"],
-        "passes": ["cedarloom-app --no-open", "curl http://127.0.0.1:4000/api/config"],
-        "when": null
-      },
-      "refusals": {
-        "count": 0,
-        "examples": []
-      }
-    },
-    {
       "id": "cedarloom-owner-settings",
       "provider": "cedarloom",
       "description": "a change of the owner's settings (cedarloom config set of an owner setting, ext set, merge on, watch add or remove, mode other than off, or than watch where the watcher works, cap, setup --yes or --apply, or flow save or delete of a user template)",
