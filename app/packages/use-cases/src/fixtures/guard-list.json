@@ -460,7 +460,7 @@
       "state": "on",
       "examples": {
         "refused": ["cedarloom watch add o/r"],
-        "passes": ["cedarloom watch remove o/r"],
+        "passes": ["cedarloom mode o/r off"],
         "when": null
       }
     },
