@@ -63,7 +63,7 @@ const BenchSuitesQuery = z.strictObject({ repo: RepoName });
 // task of an issue to a suite of a scope would add. POST /api/bench/add: adds it. Both run where benchIn says.
 // GET /api/bench/promote: the comparison of a suite's held-out runs in the clone of its repository. POST: applies the models changes
 // it suggests now for one risk class, only where they are the ones the client confirmed.
-export const promoteRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
+const promoteRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const compare = { schema: { querystring: BenchPromotePicks, response: { 200: BODIES.promote, ...ERRORS } } };
@@ -130,6 +130,7 @@ export const benchRunRoutes = (app: FastifyInstance, machine: Machine, lists: Re
   routes.post('/api/bench/runs/:run/rescore', inClone, async ({ params, body }, reply) =>
     answer(reply, await started(body.repo, (start) => benchRescore(start, params.run))),
   );
+  promoteRoutes(app, machine, lists);
 };
 
 // POST /api/bench/plan: the runs a bench run of the picks would start. POST /api/bench/run: starts it. Both run in the clone of

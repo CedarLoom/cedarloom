@@ -1124,6 +1124,7 @@
           "outcome": ["Outcome"],
           "score": ["Score"],
           "to_merge": ["Time to merge"],
+          "round": ["Round"],
           "rounds": ["Rounds"],
           "tokens": ["Tokens"],
           "phase": ["Phase"],
@@ -1538,6 +1539,8 @@
         }
       ]
     ],
+    "ui.display.about": ["How the app looks in this browser. A change shows at once and stays in this browser."],
+    "ui.display.theme": ["Theme"],
     "ui.doctor.plugin": [
       "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI:"
     ],
@@ -1971,6 +1974,7 @@
     "ui.flows.edit.instruction-inline": ["Inline"],
     "ui.flows.edit.instruction-mode": ["Where the instruction comes from"],
     "ui.flows.edit.kind": ["Kind"],
+    "ui.flows.edit.loop": ["Review rounds"],
     "ui.flows.edit.merge-from": ["Merges the results of"],
     "ui.flows.edit.model": ["Model"],
     "ui.flows.edit.model-role": ["Model role"],
@@ -2149,15 +2153,7 @@
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
     "ui.gates.title": ["Owner gates"],
     "ui.health.cap": [
-      [
-        "cap",
-        "select",
-        {
-          "auto": [["used"], " of an automatic cap"],
-          "none": [["used"], ", no cap"],
-          "other": [["used"], " of ", ["cap"]]
-        }
-      ]
+      ["cap", "select", { "auto": [["used"], " of an automatic cap"], "other": [["used"], " of ", ["cap"]] }]
     ],
     "ui.health.checks": [
       ["failed"],
@@ -2308,7 +2304,6 @@
     ],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
     "ui.inbox.all": ["Everything"],
-    "ui.inbox.close": ["Close inbox"],
     "ui.inbox.group": [
       [
         "group",
@@ -2334,7 +2329,6 @@
         }
       ]
     ],
-    "ui.inbox.open": ["Open inbox"],
     "ui.inbox.owner": [["owner"], " on GitHub"],
     "ui.inbox.proposals": [
       ["count", "plural", { "one": ["#", " proposal waiting"], "other": ["#", " proposals waiting"] }]
@@ -2384,7 +2378,37 @@
         }
       ]
     ],
-    "ui.kaizen.chart": ["Pass rate of ", ["scorer"], " per day"],
+    "ui.kaizen.ask": [
+      [
+        "kind",
+        "select",
+        {
+          "score": [["count", "plural", { "one": ["Score ", "#", " task"], "other": ["Score ", "#", " tasks"] }]],
+          "other": ["Find the causes in ", ["repo"]]
+        }
+      ],
+      "? This takes about ",
+      ["tokens"],
+      " input tokens; output tokens are not counted."
+    ],
+    "ui.kaizen.card": [
+      [
+        "card",
+        "select",
+        {
+          "score": ["Score finished tasks"],
+          "own": ["Give your own scores"],
+          "causes": ["Find causes"],
+          "decide": ["Decide proposals"],
+          "other": [["card"]]
+        }
+      ]
+    ],
+    "ui.kaizen.chart": ["Passed and failed checks of ", ["scorer"], " per day"],
+    "ui.kaizen.confirm": ["Start"],
+    "ui.kaizen.cost": [
+      ["paid", "select", { "yes": ["About ", ["tokens"], " input tokens"], "other": ["Free: no model runs"] }]
+    ],
     "ui.kaizen.dated": [
       [
         "status",
@@ -2441,20 +2465,53 @@
       ]
     ],
     "ui.kaizen.local": ["local session"],
+    "ui.kaizen.no-failures": ["No project has a failure in this window."],
+    "ui.kaizen.pick": ["Pick ", ["task"]],
+    "ui.kaizen.progress": [
+      ["done"],
+      " of ",
+      ["total", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      " done"
+    ],
+    "ui.kaizen.project": ["Project"],
+    "ui.kaizen.project-new": [["repo"], " (", ["count"], " new)"],
+    "ui.kaizen.proposals": ["Show the proposals"],
+    "ui.kaizen.result": [["result", "select", { "passed": ["Passed"], "other": ["Failed"] }]],
+    "ui.kaizen.scored": [
+      [
+        "graded",
+        "plural",
+        {
+          "0": ["not graded"],
+          "one": [["passed"], " of ", "#", " check passed"],
+          "other": [["passed"], " of ", "#", " checks passed"]
+        }
+      ]
+    ],
     "ui.kaizen.section": [
       [
         "section",
         "select",
         {
           "tokens": ["Tune and scorer tokens"],
-          "rates": ["Pass rate per day by scorer"],
+          "rates": ["Passed and failed checks per day by scorer"],
           "failed": ["Failed runs"],
           "causes": ["Ranked causes"],
           "mishaps": ["Causes by Seen lines"],
           "proposals": ["Proposals"],
-          "unscored": ["Unscored tasks"],
+          "actions": ["What you can do"],
           "judges": ["How often each judge agrees with you"],
           "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.kaizen.start": [
+      [
+        "kind",
+        "select",
+        {
+          "score": [["count", "plural", { "one": ["Score ", "#", " task"], "other": ["Score ", "#", " tasks"] }]],
+          "other": ["Find causes"]
         }
       ]
     ],
@@ -2472,6 +2529,44 @@
         }
       ]
     ],
+    "ui.kaizen.step": [
+      [
+        "step",
+        "select",
+        {
+          "read": ["Reading the failures of ", ["repo"]],
+          "group": [
+            [
+              "failures",
+              "plural",
+              {
+                "one": ["Grouping ", "#", " failure of ", ["repo"], " by cause"],
+                "other": ["Grouping ", "#", " failures of ", ["repo"], " by cause"]
+              }
+            ]
+          ],
+          "other": [
+            ["repo"],
+            ": ",
+            [
+              "causes",
+              "plural",
+              { "0": ["no cause found"], "one": ["#", " cause found"], "other": ["#", " causes found"] }
+            ],
+            ", ",
+            [
+              "proposals",
+              "plural",
+              { "0": ["no new proposal"], "one": ["#", " new proposal"], "other": ["#", " new proposals"] }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.kaizen.stop": ["Stop"],
+    "ui.kaizen.stopped": [
+      ["kind", "select", { "score": ["Stopped. A task that ended before keeps its scores."], "other": ["Stopped."] }]
+    ],
     "ui.kaizen.tab": [
       [
         "tab",
@@ -2486,6 +2581,7 @@
         }
       ]
     ],
+    "ui.kaizen.tasks": [["card", "select", { "score": ["Pick tasks"], "other": ["Show the tasks"] }]],
     "ui.kaizen.tile": [
       [
         "tile",
@@ -2510,6 +2606,59 @@
       ")"
     ],
     "ui.kaizen.too-few": ["too few to say"],
+    "ui.kaizen.waiting": [
+      [
+        "card",
+        "select",
+        {
+          "score": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["No task of the last 7 days waits for a score."],
+                "one": ["#", " task of the last 7 days waits for a score."],
+                "other": ["#", " tasks of the last 7 days wait for a score."]
+              }
+            ]
+          ],
+          "own": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["No task finished in this window waits for your score."],
+                "one": ["#", " task finished in this window has no score of yours."],
+                "other": ["#", " tasks finished in this window have no score of yours."]
+              }
+            ]
+          ],
+          "causes": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["No new failure in this window since the last search."],
+                "one": ["#", " new failure in this window since the last search."],
+                "other": ["#", " new failures in this window since the last search."]
+              }
+            ]
+          ],
+          "decide": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["No proposal waits for you."],
+                "one": ["#", " proposal waits for you."],
+                "other": ["#", " proposals wait for you."]
+              }
+            ]
+          ],
+          "other": [["count"]]
+        }
+      ]
+    ],
     "ui.kept": ["From the last read, ", ["ago"], "."],
     "ui.kept.failed": ["The newest read failed: ", ["reason"], " This answer is from the read before, ", ["ago"], "."],
     "ui.loading": ["Loading"],
@@ -2727,6 +2876,7 @@
     ],
     "ui.palette.back": ["Back to the commands"],
     "ui.palette.close": ["Close command palette"],
+    "ui.palette.command": [["command", "select", { "poll": ["Poll now"], "other": [["command"]] }]],
     "ui.palette.empty": ["No matching commands."],
     "ui.palette.feature": [
       ["on", "select", { "true": ["Turn on ", ["feature"]], "other": ["Turn off ", ["feature"]] }]
@@ -2908,6 +3058,7 @@
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
+    "ui.project.automatic": ["Automatic"],
     "ui.project.back": ["All projects"],
     "ui.project.change": [["name", "select", { "none": ["Change"], "other": ["Change ", ["name"]] }]],
     "ui.project.copy": [
@@ -3241,10 +3392,7 @@
           "steps": ["Reading the owner steps from GitHub"],
           "checks": ["Reading the checks of cedarloom doctor"],
           "repos": ["Reading the watched repositories from cedarloom watch list"],
-          "owner": ["Searching GitHub for pull requests labeled needs-owner"],
-          "status": ["Reading the watcher's status from GitHub"],
           "logs": ["Reading the watcher's last log lines"],
-          "list": ["Reading the watcher's workers"],
           "other": [["reads"]]
         }
       ]
@@ -3413,24 +3561,6 @@
       " (output tokens are not counted)."
     ],
     "ui.score.job": [["job"], ": ", ["scorers"], " (", ["tokens"], " tokens)"],
-    "ui.score.many.all": ["Score all ", ["count"], " shown (about ", ["tokens"], " input tokens)"],
-    "ui.score.many.intro": [
-      [
-        "count",
-        "plural",
-        { "one": ["#", " finished task has no score."], "other": ["#", " finished tasks have no score."] }
-      ]
-    ],
-    "ui.score.many.none": ["Every finished task in this filter has a score."],
-    "ui.score.many.pick": ["Pick ", ["task"]],
-    "ui.score.many.picked": ["Score picked (", ["count"], ", about ", ["tokens"], " input tokens)"],
-    "ui.score.many.state": [
-      [
-        "state",
-        "select",
-        { "scoring": ["Scoring…"], "scored": ["Scored"], "failed": ["Not graded"], "other": [["state"]] }
-      ]
-    ],
     "ui.score.open": ["Score"],
     "ui.score.session": ["session"],
     "ui.score.unreadable": ["Cannot be scored, as the transcript cannot be read: ", ["jobs"]],
@@ -3653,32 +3783,7 @@
         }
       ]
     ],
-    "ui.settings.tab": [
-      [
-        "tab",
-        "select",
-        {
-          "settings": ["All settings"],
-          "features": ["Features"],
-          "agents": ["Agents"],
-          "config": ["Config"],
-          "shortcuts": ["Shortcuts"],
-          "extensions": ["Extensions"],
-          "other": [["tab"]]
-        }
-      ]
-    ],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
-    "ui.shortcuts.command": [["command", "select", { "poll": ["Poll now"], "other": [["command"]] }]],
-    "ui.shortcuts.list": ["Workers, coordinators and scheduled runs"],
-    "ui.shortcuts.local": ["The buttons on this page change only the watcher on this machine."],
-    "ui.shortcuts.logs": ["Last log lines"],
-    "ui.shortcuts.needs-owner": ["Open pull requests labeled needs-owner"],
-    "ui.shortcuts.none": ["None."],
-    "ui.shortcuts.open-report": ["Open the usage report"],
-    "ui.shortcuts.report": ["Usage report"],
-    "ui.shortcuts.repos": ["Watched repositories"],
-    "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [
       [
@@ -3874,6 +3979,7 @@
           "trends": ["Trends per week"],
           "phases": ["Time per phase"],
           "owner": ["Owner time, apart from agent time"],
+          "rounds": ["Rounds of the review loop"],
           "steps": ["Steps of its runs"],
           "verdicts": ["Review verdicts"],
           "findings": ["Review findings"],
@@ -3989,7 +4095,12 @@
         "plural",
         { "0": ["Nothing waits for you"], "one": ["#", " item waits for you"], "other": ["#", " items wait for you"] }
       ],
-      ["complete", "select", { "true": [], "other": [" in the reads so far; Home reads the rest"] }]
+      [
+        "problems",
+        "plural",
+        { "0": [], "one": [", ", "#", " of them a problem"], "other": [", ", "#", " of them problems"] }
+      ],
+      ["complete", "select", { "true": [], "other": [" in the reads so far; the Inbox reads the rest"] }]
     ],
     "ui.top.free": [
       ["name"],
@@ -4492,6 +4603,12 @@
           "groups": ["Cost by group"],
           "plugins": ["Plugins"],
           "settings": ["Settings"],
+          "all": ["All settings"],
+          "features": ["Features"],
+          "agents": ["Agents"],
+          "config": ["Config"],
+          "extensions": ["Extensions"],
+          "display": ["Display"],
           "other": [["view"]]
         }
       ]

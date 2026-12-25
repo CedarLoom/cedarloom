@@ -93,7 +93,7 @@ msgstr "{command} printed output this app cannot read. Update that command, then
 
 #. js-lingui-explicit-id
 msgid "command.shape"
-msgstr "{command} printed {field} in a form cedarloom-app {app} cannot read{version, select, null {} other {, with {program} {version} installed}}. {version, select, null {Update the older of the two, then load this page again.} other {{program, select, cedarloom {It is at the version of this app, so this is a fault of CedarLoom; please report it.} other {Update the older of the two, then load this page again.}}}}"
+msgstr "{command} printed {field} in a form cedarloom-app {app} cannot read{version, select, null {} other {, with cedarloom {version} installed}}. {version, select, null {Update the older of the two, then load this page again.} other {It is at the version of this app, so this is a fault of CedarLoom; please report it.}}"
 
 #. js-lingui-explicit-id
 msgid "cli.mismatch"
@@ -105,7 +105,7 @@ msgstr "{command} was stopped before it ended: it ran past its time limit, print
 
 #. js-lingui-explicit-id
 msgid "command.partial"
-msgstr "{command} stopped with exit code {exitCode} after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
+msgstr "{command} stopped with exit code {exitCode} after a warning, so parts of this view may be missing{message, select, null {. Run it in a terminal to see the warning.} other {: {message}}}"
 
 #. js-lingui-explicit-id
 msgid "journal.unreadable"
@@ -232,6 +232,10 @@ msgid "bench.not-running"
 msgstr "This bench run is not running any more."
 
 #. js-lingui-explicit-id
+msgid "kaizen.running"
+msgstr "{kind, select, score {A score run} causes {A search for causes} other {A run}} is still going. Start another once it ends, or stop it."
+
+#. js-lingui-explicit-id
 msgid "bench.running"
 msgstr "The suite {suite} has been running since {started}. Start another bench run once it ends."
 
@@ -241,11 +245,11 @@ msgstr "The watcher is not running. Start it with cedarloom start."
 
 #. js-lingui-explicit-id
 msgid "attention.poll-stale"
-msgstr "The watcher's last poll ended {minutes} minutes ago, more than the {limit} minutes of app.stalePollMinutes."
+msgstr "The watcher's last poll ended {minutes} minutes ago, and it gave no sign of life for more than the {limit} minutes of app.stalePollMinutes."
 
 #. js-lingui-explicit-id
 msgid "attention.round-long"
-msgstr "A round has been running for {minutes} minutes, more than the {limit} minutes of app.stalePollMinutes."
+msgstr "A round has been running for {minutes} minutes, and the watcher gave no sign of life for more than the {limit} minutes of app.stalePollMinutes."
 
 #. js-lingui-explicit-id
 msgid "attention.task-gave-up"
@@ -294,14 +298,6 @@ msgstr "{count, plural, one {# routine or elevated choice was} other {# routine 
 #. js-lingui-explicit-id
 msgid "attention.job-set-aside"
 msgstr "The job {job} on {task} was set aside after its long wait; its work stays until you look."
-
-#. js-lingui-explicit-id
-msgid "attention.verdict"
-msgstr "{problems, plural, =0 {No problems} one {# problem} other {# problems}}, {waiting, plural, =0 {nothing waits for you} one {# item waits for you} other {# items wait for you}}{complete, select, true {} other { in the reads that answered; the others did not answer}}."
-
-#. js-lingui-explicit-id
-msgid "attention.clear"
-msgstr "All clear"
 
 #. js-lingui-explicit-id
 msgid "flow.unknown"

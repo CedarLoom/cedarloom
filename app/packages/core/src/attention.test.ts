@@ -1,7 +1,7 @@
 import { NO_WAITS, QUIET_COUNTS, UNREAD } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
 import { type Entry, type EntryReads, entryState, itemEntry } from './attention-entries.ts';
-import { type AttentionReads, attentionItems, attentionVerdict } from './attention.ts';
+import { type AttentionReads, attentionItems } from './attention.ts';
 import { ConfigThresholds } from './config.ts';
 import type { Finding } from './finding.ts';
 
@@ -123,7 +123,7 @@ const calm: AttentionReads = {
   setup: { checks: [{ id: 'gh', status: 'pass', text: 'gh: logged in' }] },
   health: healthOf(checkOf('queue-depth', 'ok', 2, 30)),
   tasks: [{ ...task, outcome: 'merged' }],
-  steps: { steps: [] },
+  steps: { steps: [], reads: [] },
   thresholds,
   usage: usageOf(40, 60),
   usageShows: 'used',
@@ -163,6 +163,7 @@ const troubled: AttentionReads = {
     { ...task, issue: 16, outcome: 'stopped' },
   ],
   steps: {
+    reads: [],
     steps: [
       { kind: 'merge', target: 'acme/app#12', reason: 'checks passed', command: ['gh', 'pr', 'merge', '12'] },
       { kind: 'login', target: '', reason: 'gh is logged out', command: ['gh', 'auth', 'login'] },
@@ -217,51 +218,39 @@ describe('attention items', () => {
       healthRow('warning', 'queue-depth', '40', '30'),
       { code: 'attention.job-capped', severity: 'warning', params: { job: 'job-2', at: 'acme/app #15 #16' } },
     ]);
-    expect(attentionVerdict(troubled, items, false)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 4, waiting: 6, complete: true },
-    });
   });
 });
 
-describe('attention verdicts', () => {
-  it('gives All clear for reads without a problem, and no verdict of all clear while a read is missing', () => {
+describe('attention without a problem', () => {
+  it('lists nothing for calm reads, also while a read is missing', () => {
     expect(attentionItems(calm, NOW)).toEqual([]);
-    expect(attentionVerdict(calm, [], false)).toEqual({ code: 'attention.clear', params: {} });
-    // A remembered calm answer whose fresh read failed is no verdict that nothing is wrong now.
-    expect(attentionVerdict(calm, [], true)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 0, waiting: 0, complete: false },
-    });
-    const unread = { ...calm, setup: null };
-    expect(attentionItems(unread, NOW)).toEqual([]);
-    expect(attentionVerdict(unread, [], false)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 0, waiting: 0, complete: false },
-    });
-    // Without the thresholds, the problems found so far are no verdict that nothing else is wrong.
-    const partial = { ...troubled, thresholds: null };
-    expect(attentionVerdict(partial, attentionItems(partial, NOW), false)).toEqual({
-      code: 'attention.verdict',
-      params: { problems: 3, waiting: 6, complete: false },
-    });
+    expect(attentionItems({ ...calm, setup: null }, NOW)).toEqual([]);
   });
 });
 
 describe('attention rows of jobs', () => {
   it("gives a failed task's row the failure reason of its last job, and none where it has none", () => {
     const reason = { class: 'no result', text: 'ended failed without a pull request' };
+    const ended = {
+      kind: 'build',
+      step: 'build',
+      start: '2026-12-08T08:00:00.000Z',
+      agent: 'codex',
+      outcome: null,
+      tokens: null,
+      calls: null,
+      reason: null,
+      ownerWaits: [],
+    };
     const tasks = [
       {
         ...task,
-        jobs: [{ kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason, ownerWaits: [] }],
+        jobs: [{ ...ended, reason }],
       },
       {
         ...task,
         issue: 14,
-        jobs: [
-          { kind: 'build', agent: 'codex', outcome: null, tokens: null, calls: null, reason: null, ownerWaits: [] },
-        ],
+        jobs: [ended],
       },
     ];
     expect(attentionItems({ ...calm, tasks }, NOW)).toEqual([
@@ -292,6 +281,20 @@ const shown = (app: object) => ({
   app: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, ...app },
 });
 
+// A last poll 40 minutes ago and a sign of life `beat` minutes ago, with the health checks of the last poll beside them.
+const signed = (beat: number, began: string | null): AttentionReads => {
+  const overview = {
+    health: { ...health, polled: ago(40), began, beat: ago(beat) },
+    pullRequests: [],
+    inProgress: [],
+  };
+  return {
+    ...polled(40, shown({})),
+    overview,
+    health: healthOf(checkOf('watcher-poll-age', 'warn', 40, 15), checkOf('watcher-poll-duration', 'fail', 900, 120)),
+  };
+};
+
 describe('attention thresholds', () => {
   it('keeps a 20-minute-old poll calm with app.stalePollMinutes at 30, and marks it red at 31 minutes', () => {
     const config = shown({ stalePollMinutes: 30 });
@@ -302,17 +305,14 @@ describe('attention thresholds', () => {
     ]);
   });
 
-  it('reports a running round past the limit as that, and not as a stale last poll', () => {
-    const round = (began: string | null): AttentionReads => {
-      const overview = { health: { ...health, polled: ago(40), began }, pullRequests: [], inProgress: [] };
-      return { ...polled(40, shown({})), overview };
-    };
-    // Running within the limit, stuck past it, then finished, which leaves the last poll's own age.
-    expect(attentionItems(round(ago(5)), NOW)).toEqual([]);
-    expect(attentionItems(round(ago(35)), NOW)).toEqual([
+  it('marks a round or an old last poll red only once the sign of life is past the limit', () => {
+    expect(attentionItems(signed(1, ago(35)), NOW)).toEqual([]);
+    expect(attentionItems(signed(1, null), NOW)).toEqual([]);
+    expect(attentionItems({ ...signed(1, ago(35)), thresholds: null }, NOW)).toEqual([]);
+    expect(attentionItems(signed(11, ago(35)), NOW)).toEqual([
       { code: 'attention.round-long', severity: 'error', params: { minutes: 35, limit: 10 } },
     ]);
-    expect(attentionItems(round(null), NOW)).toEqual([
+    expect(attentionItems(signed(11, null), NOW)).toEqual([
       { code: 'attention.poll-stale', severity: 'error', params: { minutes: 40, limit: 10 } },
     ]);
   });
@@ -430,7 +430,7 @@ describe('attention entries', () => {
   it('shows an owner step again once a new question on its target is newer than the one marked, also one asked before the mark', () => {
     const step = { kind: 'owner-issue', target: 'acme/app#12', reason: 'x', page: 'https://example.com/12' };
     const stateAt = (at: string): string => {
-      const steps = { steps: [{ ...step, at }] };
+      const steps = { steps: [{ ...step, at }], reads: [] };
       const [item] = attentionItems({ ...calm, steps }, NOW);
       const entry = entryOf(item, { overview: null, tasks: null, runs: null, steps });
       return entryState(entry, [{ ...mark('owner-step:owner-issue%20acme/app#12', 'seen', 10), event: ago(30) }]);
@@ -467,6 +467,19 @@ describe('the choices rows', () => {
 });
 
 const seen = (at: string) => [{ id: 'health:leftover-containers', state: 'seen' as const, at }];
+
+describe('watcher entries', () => {
+  it('shows a dismissed round again once it fell silent after a newer sign of life', () => {
+    const stateAt = (beat: number, began: string | null): string => {
+      const reads = signed(beat, began);
+      const [item] = attentionItems(reads, NOW);
+      const id = began === null ? 'poll-stale' : 'round-long';
+      return entryState(entryOf(item, reads), [{ ...mark(id, 'resolved', 12), event: ago(30) }]);
+    };
+    expect([stateAt(30, ago(35)), stateAt(11, ago(35))]).toEqual(['resolved', 'new']);
+    expect([stateAt(30, null), stateAt(11, null)]).toEqual(['resolved', 'new']);
+  });
+});
 
 describe('health entries', () => {
   it('makes a failed check an entry that a mark covers until its status changes', () => {

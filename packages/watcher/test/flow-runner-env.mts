@@ -17,7 +17,7 @@ process.env['XDG_STATE_HOME'] = join(root, 'state');
 process.env['XDG_CONFIG_HOME'] = join(root, 'config');
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 test.after(() => rmSync(root, { recursive: true, force: true }));
-// gh answers a call whose arguments hold a part of gh.json's answers with its output; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
+// gh answers a call whose arguments hold a part of gh.json's answers with its output, refused where that is REFUSED; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
 // comments gh.json sets, gives the default branch, with a cedarloom.json of the needsHuman gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
 // the body it opened with, or an edit gave it, to pr-body.md, each attached image it names as an uploaded one, where gh.json sets uploads only that many before it fails, fails to view it where gh.json sets unread, and gives its checks.
 const ghBin = join(root, 'gh-bin');
@@ -34,7 +34,8 @@ try { ctl = JSON.parse(readFileSync(file('gh.json'), 'utf8')); } catch {}
 const head = (b) => { try { return execFileSync(${JSON.stringify(git)}, ['-C', ctl.origin, 'rev-parse', '--verify', '-q', 'refs/heads/' + b], { encoding: 'utf8' }).trim(); } catch { return null; } };
 const out = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v));
 const answer = (ctl.answers ?? []).find(([part]) => args.join(' ').includes(part));
-if (answer) out(answer[1]);
+if (answer?.[1] === 'REFUSED') { console.error('gh: Resource not accessible by integration (HTTP 403)'); process.exit(1); }
+else if (answer) out(answer[1]);
 else if (args.join(' ').includes('userContentEdits')) out(${JSON.stringify(UNEDITED)});
 else if (args[0] === 'api' && args[1] === 'user') out('me');
 else if (args[0] === 'api' && ['repos/o/r/issues/1', 'repos/o/r/issues/2'].includes(args[1])) out({ author: 'me', association: 'OWNER', body: 'Goal: build it.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/' + args[1].at(-1), number: Number(args[1].at(-1)), title: 'x', state: 'OPEN', labels: [], repo: 'o/r', pullRequest: false, ...ctl.issue });
@@ -53,6 +54,7 @@ else if (ctl.origin && args[0] === 'pr' && args[1] === 'edit') {
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'view' && ctl.unread) { console.error('HTTP 502'); process.exit(1); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: ctl.uploads === undefined ? '' : readFileSync(file('pr-body.md'), 'utf8'), headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: ctl.labels ?? [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergedAt: ctl.state === 'MERGED' ? ctl.mergedAt ?? new Date().toISOString() : null, mergeCommit: null });
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
+else if (args.join(' ').includes('closedByPullRequestsReferences')) out({ data: { repository: { issue: { state: 'OPEN', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } });
 else out('[]');
 `, { mode: 0o755 });
 // New answers drop the branch rules the watcher kept from the old ones (packages/watcher/src/branch-rules.mts).

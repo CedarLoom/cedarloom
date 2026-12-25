@@ -100,7 +100,9 @@ test('projects: the mode a failed reread still shows as checked is sent when pic
   await page.getByRole('menuitemradio', { name: /^Watch/ }).click();
   await expect(button).toHaveAttribute('aria-busy', 'false');
   await button.click();
-  await page.getByRole('menuitemradio', { name: /^Build/ }).press('Enter');
+  // The menu opens on the current mode, so a quick Enter never switches the repository off.
+  await expect(page.getByRole('menuitemradio', { name: /^Build/ })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect
     .poll(() => sent)
     .toEqual([
@@ -133,8 +135,8 @@ const projectOf = (reset: boolean) => ({
       Object.entries(site.settings).map(([name, setting]) => [name, { ...setting, key: [...ENTRY, name] }]),
     ),
     session: { value: 'terminal', layer: 'user', key: [...ENTRY, 'session'] },
-    maxWorkers: { value: reset ? 2 : 3, layer: reset ? 'default' : 'user', key: [...ENTRY, 'maxWorkers'] },
-    maxOpenPullRequests: { value: 2, layer: 'default', key: [...ENTRY, 'maxOpenPullRequests'] },
+    maxWorkers: { value: reset ? 'auto' : 3, layer: reset ? 'default' : 'user', key: [...ENTRY, 'maxWorkers'] },
+    maxOpenPullRequests: { value: 20, layer: 'default', key: [...ENTRY, 'maxOpenPullRequests'] },
   },
 });
 
@@ -235,6 +237,7 @@ test('project: the settings offer every setting the project may hold, each with 
   await workers.getByRole('button', { name: 'Use the default: maxWorkers' }).press('Enter');
   expect(sent).toEqual([]);
   await workers.getByRole('button', { name: 'Make the change' }).press('Enter');
+  await expect(workers).toContainText('Automatic');
   await expect(workers).toContainText('Default');
   await expect(workers.getByRole('button', { name: 'Use the default: maxWorkers' })).toHaveCount(0);
 

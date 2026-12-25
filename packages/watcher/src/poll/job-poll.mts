@@ -12,6 +12,7 @@ import { labelTimes, late, limitEnd, setAside, stalled, texts, wait } from '../e
 import { linkOf } from '../records/takes.mts';
 import { ciWaited, ended, endWaits, GONE, provider, spent, timesOf } from '../starts.mts';
 import { counted, countJob } from '../starts/follow-up.mts';
+import { stepClosed } from '../runs/taken-steps.mts';
 import { labelComment } from '../watch.mts';
 import { cappedStep, endStep, isCappedStep, isIssueStep, issueStep } from './flow-job-ends.mts';
 import { endOutOfTime, endPull, endSchedule } from './job-ends.mts';
@@ -21,11 +22,12 @@ const { result: RESULT } = workerTools;
 // Whether the job is not read this poll: a person has it, or it waits for its usage limit or set aside.
 function unreadJob(p: JobsPoll, job: Job): boolean {
   const { cfg, jobs, wall, aside } = p;
-  // A task a person took (`take`) holds its slot and its pull request or branch, its time an owner wait, and the watcher leaves it
-  // alone, status unread, until its handback: no stop, nudge, continue, question, label or end.
+  // A task a person took (`take`) holds its slot, but for a step job whose work closed (stepClosed), and its pull request or branch, its time an owner wait, and the watcher leaves it
+  // alone, status unread, until its handback or its pull request's close: no stop, nudge, continue, question, label or end.
   if (isTaken(job)) {
     wait(job, 'owner', Date.now());
-    hold(p, job);
+    if (stepClosed(p, job) === null) { delete job.slotless; hold(p, job); }
+    else job.slotless = true;
     return true;
   }
   // A job handed back at build ends its stopped run with outcome taken and waits to continue its worker (continueLimited), as one

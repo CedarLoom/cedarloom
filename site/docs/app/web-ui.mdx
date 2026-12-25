@@ -16,7 +16,7 @@ npx @cedarloom/app
 - The server listens on `127.0.0.1` and runs until you press Ctrl+C.
 - It prints its URL with a one-time token and opens it in your default browser. The token in the link lets your browser in.
 - The UI reaches only this local server. It follows the light or dark theme of your system.
-- Usage shows as the part used (`62% used`), its default, or the part left (`38% left`): the `% used` and `% left` switch at the foot of the sidebar, in the menu on a phone, sets every usage meter, chart, the top bar and the usage warnings at once. The choice is kept in your browser; `cedarloom` output and your settings keep used percent.
+- Usage shows as the part used (`62% used`), its default, or the part left (`38% left`): the `% used` and `% left` switch at the foot of the sidebar, in the menu on a phone, and in the Display tab of [Settings](#settings) sets every usage meter, chart, the top bar and the usage warnings at once. The choice is kept in your browser; `cedarloom` output and your settings keep used percent.
 
 ## The cedarloom command
 
@@ -28,7 +28,7 @@ npm install --global @cedarloom/cli
 
 The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
 
-The app imports no plugin code, and these views change files only through eight kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Apply in Bench's comparison, which sets the `models.build` and `models.review` lists `cedarloom bench promote` suggests in your user config, Stop, Run again and Score again on a bench run, the watcher buttons in Shortcuts, the work mode menu in Projects and Shortcuts, which changes your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced.
+The app imports no plugin code, and these views change files only through eight kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Apply in Bench's comparison, which sets the `models.build` and `models.review` lists `cedarloom bench promote` suggests in your user config, Stop, Run again and Score again on a bench run, the watcher actions of the command palette, the work mode menu in Projects, which changes your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced.
 
 ## Filter
 
@@ -42,15 +42,15 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 - Cost and Metrics pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. The repositories go without a count there.
 - A bench run belongs to the repository it ran in, as `cedarloom bench run` records it.
 - An item without a repository counts under Unknown repository while no filter is on, and is hidden while one is; the note then says how many it hides.
-- On Kaizen the ranked causes name no repository and stay whole. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
+- On Kaizen the ranked causes stay whole. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
 - Usage report leaves its held starts and mishaps whole, since they name no repository.
 
 ## Reads
 
 - A read that fails says why, with Try again, which reads again in place.
 - An answer from the app's memory stays when the read after it fails, with a note that says why and no Try again, since the app starts that read again at most once a minute. Until a first answer arrives, a failed read stands for that minute, so Try again within it shows the same failure.
-- When a read of Home, Board, Pull requests, Owner steps, Health or Shortcuts runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
-- The views that read again every minute wait while their browser tab is hidden, and read at once when it shows again after a minute or more.
+- When a read of Home, Board, Pull requests, Owner steps or Health runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
+- What the watcher stores is read again as each of its polls ends, or every minute once the last one is six minutes old, the rest every minute where its section says so. Both wait while their browser tab is hidden, and read once it shows again.
 
 ## Views
 
@@ -62,28 +62,17 @@ A chart has its legend above it and a tooltip with each series' value under the 
 
 ### Home
 
-See at a glance what needs you, whether the watcher is healthy and what it is working on.
+See whether the watcher is healthy and what it is working on.
 
-![Home: the verdict with one tile per group of items that wait for you, then tiles for the tasks in progress, waiting, merged and failed, and the factory map of the tasks by repository.](../../../app/docs/screenshots/home-light.png#gh-light-mode-only)![Home: the verdict with one tile per group of items that wait for you, then tiles for the tasks in progress, waiting, merged and failed, and the factory map of the tasks by repository.](../../../app/docs/screenshots/home-dark.png#gh-dark-mode-only)
+![Home: tiles for the tasks in progress, waiting, merged and failed, then the factory map of the tasks by repository.](../../../app/docs/screenshots/home-light.png#gh-light-mode-only)![Home: tiles for the tasks in progress, waiting, merged and failed, then the factory map of the tasks by repository.](../../../app/docs/screenshots/home-dark.png#gh-dark-mode-only)
 
-The first view when the app opens, at `/`. A verdict counts the problems and the items that wait for you, or says All clear. The attention list below it shows the problems in red first:
-
-- The watcher is not running, or its last poll is older than `app.stalePollMinutes` (default 10). While a round runs, its own age counts instead.
-- A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
-- A check of `cedarloom doctor` failed.
-- CedarLoom took critical choices for you in the last 24 hours, counted in one row that leads to them.
-
-Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, the watcher's restarts in the last 24 hours, from `cedarloom status`, and the routine or elevated choices CedarLoom took for you in the last 24 hours, counted in one row that leads to the choices of that day. The thresholds are the ones `cedarloom config show` prints under `app`: your settings, else their defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage, the status and the choices are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
-
-Each problem has Mark seen and Dismiss. A seen or dismissed entry leaves Home, the verdict and the bell's count; the card you marked keeps its place, with its state and Restore, until Home opens again. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
+The first view when the app opens, at `/`. It starts with tiles for the tasks in progress, waiting for you, merged and failed, then the factory map. A read that one of its parts needs and that fails says why at the top. What needs you stands in the [Inbox](#inbox), which the bell opens.
 
 The usage chip in the top bar shows the agent closest to its limit. Its card has a section for each agent your `agents` lists, from the same reading as [Accounts](#accounts): a row per account, or per model group where groups have quotas of their own, with each window's use and reset. An API key account says that it pays per use, and an agent without a reading says why.
 
-The bell in the top bar counts the new problems and items and the open owner gates, and opens the same cards in a drawer, each with Mark seen and Dismiss.
+The bell in the top bar counts the new problems and items and the open owner gates, and opens the [Inbox](#inbox). A warning sign at the bell shows that a problem is among them.
 
-Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again every minute.
-
-Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
+Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again as each poll of the watcher ends.
 
 ### Inbox
 
@@ -91,13 +80,24 @@ Act on everything that waits for you in one list.
 
 ![Inbox: the groups of items that wait for you with their counts, the open owner gates with their task, risk and age, then the pull requests ready to merge and needing you, each by repository with its age and an action.](../../../app/docs/screenshots/inbox-light.png#gh-light-mode-only)![Inbox: the groups of items that wait for you with their counts, the open owner gates with their task, risk and age, then the pull requests ready to merge and needing you, each by repository with its age and an action.](../../../app/docs/screenshots/inbox-dark.png#gh-dark-mode-only)
 
-The Inbox lists the problems and waiting items Home counts, grouped as Home groups them; the groups and repositories on the left, each with its count, filter the list, and `j` and `k` move between the rows of the groups. Above them it shows how many proposals wait and the open owner gates. Each gate shows its pull request, head, risk and age with an Approve and a Reject button, which run `cedarloom gate approve|reject`.
+The Inbox lists what the bell counts, the problems first, then the waiting items by group; the groups and repositories on the left, each with its count, filter the list, and `j` and `k` move between the rows of the groups. Above them it shows how many proposals wait and the open owner gates. Each gate shows its pull request, head, risk and age with an Approve and a Reject button, which run `cedarloom gate approve|reject`.
 
 ![Approving an owner gate: the dialog names the pull request and the full head commit the watcher may then merge.](../../../app/docs/screenshots/inbox-gate-light.png#gh-light-mode-only)![Approving an owner gate: the dialog names the pull request and the full head commit the watcher may then merge.](../../../app/docs/screenshots/inbox-gate-dark.png#gh-dark-mode-only)
 
 A critical gate, or one of no known risk, first asks in a dialog that names the pull request and its full head. A refusal of the command shows its reason in the row.
 
-The Inbox lists new and seen entries. A new one has Mark seen and Dismiss, a seen one Dismiss and Restore; a row you mark keeps its place until the Inbox opens again. A box on each row picks it: Mark all seen and Dismiss selected sit on a line above the list, which stays while nothing is picked. Dismissed, last of the groups on the left, lists the dismissed entries, each with Restore, and Restore selected.
+The problems, in red:
+
+- The watcher is not running, or gave no sign of life for `app.stalePollMinutes` (default 10). A round that goes on gives one at each step, so a long round alone is no problem.
+- A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
+- A check of `cedarloom doctor` failed.
+- CedarLoom took critical choices for you in the last 24 hours, counted in one row that leads to them.
+
+Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, the watcher's restarts in the last 24 hours, from `cedarloom status`, and the routine or elevated choices CedarLoom took for you in the last 24 hours, counted in one row that leads to the choices of that day. The thresholds are the ones `cedarloom config show` prints under `app`: your settings, else their defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage, the status and the choices are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
+
+The Inbox lists new and seen entries; the bell counts the new ones. A new one has Mark seen and Dismiss, a seen one Dismiss and Restore; a row you mark keeps its place until the Inbox opens again. A box on each row picks it: Mark all seen and Dismiss selected sit on a line above the list, which stays while nothing is picked. Dismissed, last of the groups on the left, lists the dismissed entries, each with Restore, and Restore selected. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
+
+Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
 
 ### Board
 
@@ -105,7 +105,7 @@ Follow every issue from ready to merged across your repositories.
 
 ![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-light.png#gh-light-mode-only)![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-dark.png#gh-dark-mode-only)
 
-From `cedarloom overview` and `queue`, read again every minute, and `cedarloom todo`, read when the view opens:
+From `cedarloom overview`, `queue` and `todo`, read again as each poll of the watcher ends:
 
 - Ready: issues in start order, each with its `cl:p` rank, its size and how many issues it unblocks. Blocked issues follow with their blockers.
 - In progress: each job with its age, and each job the watcher set aside, from `cedarloom list`.
@@ -128,7 +128,7 @@ From `cedarloom queue`: what starts next from every source, in start order. To t
 
 See your open pull requests and what each one waits for.
 
-From `cedarloom pr`, read again every minute: your open pull requests in the watched repositories, those that need you first, with why, or what the watcher last said. Each row has its checks, with the review bots' checks that nothing waits on below them, its merge state and review, the workers on it, when it opened and, where there is one, the next step: Open to merge, Open on GitHub or Double cap.
+From `cedarloom pr`, read again as each poll of the watcher ends: your open pull requests in the watched repositories, those that need you first, with why, or what the watcher last said. Each row has its checks, with the review bots' checks that nothing waits on below them, its merge state and review, the workers on it, when it opened and, where there is one, the next step: Open to merge, Open on GitHub or Double cap.
 
 A pull request opens its own page, from `cedarloom pr <owner/repo#n>`. While it is open, the page starts with what it waits for: you, a branch rule or the watcher. Then:
 
@@ -191,7 +191,7 @@ See where one task spent its time and tokens.
 
 A task opens its phases with their time and tokens, and links its issue, its pull request and, once a pull request is recorded, that pull request's page. Its Runs tab opens each run with a summary: its trigger, the agent that works it, its pull request's head commit, status, total time and artifact count, and for a running step a live elapsed time with a bar against the mean time of that step's ended runs (a moving bar while none ended). Each step shows how it ended and, where it was skipped or failed, why. The same Refresh select reads the runs again in place. Its Scores tab sets each phase's time beside its typical time, the median over the finished tasks of the same repository that spent time in it, and marks a phase that took over twice as long. The time waiting for you shows apart, as your time, not the agents'. Under the phases, a merged task names the phases whose time cost its score points: the score's time part counts from the claim to the merge less the waits for you and for CI, an overlap once, by `waits` of `cedarloom tasks --json`, and the first hour costs nothing. A finished task has a Your score button, on its page and on its row in Tasks: Good, Usable or Bad is kept on the tap, and reasons to tick and a note can follow ([Your own scores](../../../docs/monitor.md#your-own-scores)). A task of an issue has an Add to bench button, which opens a form before it adds anything. You pick the suite, one that `cedarloom bench list --json` lists or a new name, with `default` first, and its scope: `user`, your suite folder for every repository on this machine, or `project`, `.cedarloom/bench` of the repository the app runs in. Picking a listed suite picks the scope that holds it, the project's when both do, as `cedarloom bench run` takes the project's first. A suite goes by its file's name, which `--suite` takes. The form then shows why the task is a candidate, from `cedarloom bench add --dry-run --json`: the suite file it would go into, its kind and size, its tries and score as `cedarloom bench suggest` ranks it, and the checks that grade a run. A task the suite holds already, or one of another repository, shows the refusal instead. Add runs `cedarloom bench add <owner/repo#n> --suite <name> --scope <scope>` and shows what it printed.
 
-A task's Runs tab lists the steps of its runs in the order they started, from `cedarloom run list` and `cedarloom run show`, then each review verdict with its findings, the count the session took of the count its reviewers raised (Experimental), and its freshness: verified at the tree it reviewed, stale, or head not read. It reads them again when a run changes and as its Refresh select says.
+A task's Runs tab lists the steps of its runs in the order they started, from `cedarloom run list` and `cedarloom run show`, then each review verdict with its findings, the count the session took of the count its reviewers raised (Experimental), and its freshness: verified at the tree it reviewed, stale, or head not read. A run whose flow has a [review loop](../../../docs/review-loop.md#the-review-loop-of-a-flow) also lists its rounds, each with its start, its time, the findings taken and the tokens of its workers. A run that says why it ended shows the reason under its status. It reads them again when a run changes and as its Refresh select says.
 
 ![A task's Runs tab: the steps of its runs with their start, end and outcome, then each review verdict with its findings and freshness.](../../../app/docs/screenshots/task-runs-light.png#gh-light-mode-only)![A task's Runs tab: the steps of its runs with their start, end and outcome, then each review verdict with its findings and freshness.](../../../app/docs/screenshots/task-runs-dark.png#gh-dark-mode-only)
 
@@ -202,6 +202,8 @@ Its Artifacts tab links the issue and the pull request and lists each file the t
 ### Cost
 
 See what a merged pull request costs, and whether it is going down.
+
+The page has three tabs: Cost, described here, [Usage report](#usage-report) and [Cost by group](#cost-by-group). Cost by group splits tokens and cost into groups: you pick under Per whether a group is one plugin, skill, subagent, MCP server, model or account. Its figures come from `cedarloom report --json --by <group>`.
 
 ![Cost: a bar per week with the median cost per merged pull request, split into build, review, fix and other, with dashed lines at setting changes and new versions.](../../../app/docs/screenshots/cost-light.png#gh-light-mode-only)![Cost: a bar per week with the median cost per merged pull request, split into build, review, fix and other, with dashed lines at setting changes and new versions.](../../../app/docs/screenshots/cost-dark.png#gh-dark-mode-only)
 
@@ -225,7 +227,7 @@ From `cedarloom report --json`, for the last 7, 30 or 90 days:
 - The ten lowest scored tasks, each linked to its pull request or issue.
 - The held starts by reason, and the ten mishap causes seen most in the window.
 
-The report reads every session transcript of the window and GitHub, so its first read takes a minute or more; the view then answers at once with that read while a fresh one runs. Shortcuts links here.
+The report reads every session transcript of the window and GitHub, so its first read takes a minute or more; the view then answers at once with that read while a fresh one runs.
 
 ### Cost by group
 
@@ -246,6 +248,7 @@ From `cedarloom flow`, for your user folder or the repository you pick:
 
 - A flow opens in Overview: its stages side by side, each with its steps. A square on a step is a task running there, a red outline is a stuck one and comes first, and a number such as +5 opens the list of all its tasks.
 - A click on a step opens Steps, the view to follow and edit a flow: one column of stages beside the settings, with ways back to an earlier step on the left and ways past steps on the right.
+- A review step has Review rounds: pick 1 to 10 and it starts a [review loop](../../../docs/review-loop.md#the-review-loop-of-a-flow), Not set for a single review.
 - A chain opens as its flows in order, each with its stages, their running tasks as in Overview and a link to its editor, and what starts the next one.
 - Built-in flows and chains, and the flows of an [extension](/extensions/where-to-hook-in#flows), are read-only: Duplicate to edit makes a copy of your own.
 - A chain of your own takes two or three flows: add, remove and move them, then save. The page checks it as you edit and says what is wrong before you save.
@@ -255,11 +258,13 @@ From `cedarloom flow`, for your user folder or the repository you pick:
 
 Choose what starts work by itself, and with which flow.
 
-From `cedarloom triggers list`, for the repository you pick: every trigger with its event, state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that only the repository's work mode keeps off names that mode, and a field shows what the layer you write to sets itself.
+Open it with Triggers in the sidebar, or with the Triggers link of a flow on the [Flows](#flows) page, which lists only the triggers that run that flow.
 
-- Pick the config layer to write to: user, organization, local or project. A project config only narrows a trigger or switches it off.
+From `cedarloom triggers list`, for the repository you pick: every trigger with its event, state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that only the repository's work mode keeps off names that mode, and a field shows what the layer you write to sets itself. With no repository picked, it shows the triggers of your user config.
+
+- Pick the config layer to write to: user, organization, local or project; all but user need a repository. A project config only narrows a trigger or switches it off.
 - The switch turns a trigger on or off in that layer. Edit opens its form; on a default trigger, a field left blank stays inherited.
-- Test says whether the trigger would start now and why not. Try it now asks, then starts one run by hand; the default triggers on a label, an open pull request, a red default branch or an alert have none.
+- Test and Try it now need a repository. Test says whether the trigger would start now and why not. Try it now asks, then starts one run by hand; the default triggers on a label, an open pull request, a red default branch or an alert have none.
 - Add trigger creates a trigger of your own. It asks when first, at a time or on an event with its filters, then what to run, and shows what it would match before you save.
 - A trigger runs a flow or a chain, one skill, or one instruction. For a skill or an instruction you say whether it may change files: No only reports, and Yes puts the change in a pull request once, which no reviewer reads and your merge rules decide on. A run allowed to change files that changes nothing ends failed.
 - One skill or one instruction is saved as a flow of one step, so its limits, sandbox, log and stop work as any flow's. The Flows page lists it apart, under Written by triggers, and deleting the trigger offers to delete it too.
@@ -323,7 +328,7 @@ See whether the watcher runs, where it hits its limits and which checks fail.
 
 At `/health`, each read shown as soon as it answers: tiles for the watcher, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks and those with a warning. The checks are those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do.
 
-From `cedarloom overview`, read again every minute: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
+From `cedarloom overview`, read again as each poll of the watcher ends: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
 
 From `cedarloom status`, read again every minute: the watcher's time down and restarts in the last 7 days, and a band of the week with its running and down stretches and a mark at each restart. A run whose log holds no end counts as running until the next one starts.
 
@@ -345,8 +350,13 @@ At `/kaizen`, in four tabs; only the open tab reads.
 
 Scores, the first tab, for the last 7, 30 or 90 days:
 
-- From `cedarloom scores`: each rubric scorer's pass rate per UTC day as a line, broken on a day without a graded run, and its graded and passed runs of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.
-- From `cedarloom improvements`: the causes the kaizen skill ranked by runs times severity, with the count of those that yield a proposal and of their issues open and closed, then each cause with its surface, runs, score, issue and why it yields a proposal or not.
+- What you can do, a card each with how many wait. The two that call a model show their estimated input tokens and ask once; a run goes on when you leave the page, one of each kind at a time, and Stop takes the place of its button.
+  - Score finished tasks: the finished tasks of the last 7 days without a score, or the ones you pick, up to 50 in one run of `cedarloom score`. Each task shows its result as it ends.
+  - Give your own scores: the tasks finished in the window without a score of yours, each with its Score button. Free.
+  - Find causes: `cedarloom kaizen improve find` for the project you pick, which needs a clone the watcher knows and an instruction file such as `AGENTS.md`. It fills the causes below and adds local proposals; it files nothing.
+  - Decide proposals: how many wait on the Proposals tab. Free.
+- From `cedarloom scores`: each rubric scorer's passed and failed runs per UTC day as stacked bars, and its graded and passed runs and pass rate of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.
+- From `cedarloom improvements`: the causes ranked by runs times severity, with the count of those that yield a proposal and of their issues open and closed, then each cause with its project (none for CedarLoom's own instructions), surface, runs, score, issue and why it yields a proposal or not.
 
 Mishaps, at `/kaizen?tab=mishaps`, from `cedarloom mishaps`, counting the Seen lines of the filter's repositories, each named as the watcher names it:
 
@@ -362,7 +372,7 @@ Review the defaults CedarLoom took in place of asking you.
 
 At `/kaizen?tab=choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the needsHuman level that took it (elevated, critical or never), its risk (routine, elevated or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its repositories.
 
-Each choice has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. Home's choices rows count only the choices that are new.
+Each choice has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. The Inbox's choices rows count only the choices that are new.
 
 While `cedarloom config show` gives `needsHuman` `never`, every view shows a banner that says the watcher asks you nothing, with a link here.
 
@@ -396,14 +406,10 @@ Its tabs, in this order:
 - **Features**: each feature switch of `cedarloom config show --json`, on or off, its default, the config that sets it, whether it calls a model, which spends this machine's usage, and what else it affects, as the schema marks it. Turning off a security-affecting feature asks first. Under each feature sits every automatic run as an opt-in part, off by default, with its live state, description and source layer: `scoring.auto` under `judge`, `monitor.analyze` under `monitor`, `flow.triggers.alerts.enabled` under `alerts`, and the scheduled runs (`flow.triggers.maintain.enabled`, `flow.triggers.backlog.enabled`, `flow.triggers.maintain-merges.enabled`, `flow.triggers.backlog-merges.enabled`, `flow.triggers.triage.enabled`, `flow.triggers.triage-opened.enabled`) under `schedules`. Each switch runs `cedarloom config set --scope user <key> <true|false>`, then `cedarloom poll`, and shows the reason of a refused change.
 - **Agents**: the models of each role. Each role of `models`, `verify` and `fableFallback` among them, shows what it runs now per risk class with the config layer that set it (from `cedarloom config show`), and its default. Set the role to a list of models with their efforts, a grade, or, for `build`, `review` and `verify`, a choice per risk class; Use the default takes your choice out again. Save asks first, then writes `cedarloom config set --scope user models.<role> <value>`. A value the editor cannot show in full, such as an effort range or a candidate with a `size`, stays read-only with the command that changes it.
 - **Config**: from `cedarloom config compare`, each agent's config against CedarLoom's suggestions, each fix ready to copy.
+- **Extensions**: the settings of each approved extension.
+- **Display**: the theme, and whether usage shows as the part used or left. Both are kept in this browser.
 
 ![Settings: every setting of the user config by its top-level key, with its value, its default and the settings that affect security or merging marked.](../../../app/docs/screenshots/settings-light.png#gh-light-mode-only)![Settings: every setting of the user config by its top-level key, with its value, its default and the settings that affect security or merging marked.](../../../app/docs/screenshots/settings-dark.png#gh-dark-mode-only)
-
-### Shortcuts
-
-Wake the watcher or set a repository's work mode without a terminal.
-
-A link to Usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each with its work mode, and your open pull requests labeled `cl:needs-human`. Its button runs `cedarloom poll`, and each repository's work mode opens a menu of the four modes, which runs `cedarloom mode <owner/repo> <mode>`; these change only the watcher on this machine.
 
 ## Options
 

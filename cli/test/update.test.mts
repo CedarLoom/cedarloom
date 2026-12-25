@@ -125,6 +125,7 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   const updated = run('update');
   assert.equal(updated.status, 1);
   assert.ok(updated.stderr.includes('cedarloom.json: needsHuman: takes only "never"'), updated.stderr);
+  assert.match(updated.stderr, /the watcher of the version before still runs: [^]*then run cedarloom start, which replaces it/);
   assert.equal(pid(), before);
   assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
 });
@@ -243,7 +244,7 @@ test('cli: update waits for a watcher in a long poll and starts it again, also w
   const until = async (holds: () => unknown, what: string) => {
     for (const end = Date.now() + 30_000; !holds(); await new Promise((r) => setTimeout(r, 100))) assert.ok(Date.now() < end, `${what}: ${printed}`);
   };
-  await until(() => printed.includes('waiting for the watcher to end the poll it runs'), 'no waiting line');
+  await until(() => printed.includes('waiting for the watcher to end the step it runs'), 'no waiting line');
   assert.ok(!log().includes('start'));
   // As the app ends the command at its time limit.
   child.kill('SIGTERM');

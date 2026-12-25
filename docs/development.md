@@ -1,6 +1,6 @@
 # Development
 
-This page states the repository's workflows, required checks, token budget, site build, bench and evals, for contributors. What CedarLoom does for its users: [Concepts](https://cedarloom.github.io/cedarloom/concepts).
+This page states the repository's workflows, required checks, token budget, site build and evals, for contributors. What CedarLoom does for its users: [Concepts](https://cedarloom.github.io/cedarloom/concepts).
 
 ## Workflows
 
@@ -134,12 +134,6 @@ The job `site` of `ci.yml` checks the site in `site/` where the change reaches i
 The tables of the extension reference come from the contract when the site builds (`.github/scripts/extension-docs.mjs`, read by `site/extension-plugin.ts`). The example extension of the docs lives in `site/extension-example/`; [CedarLoom/extension-example](https://github.com/CedarLoom/extension-example), the template people copy, is a copy of that folder. After a change there, update the copy: `git archive HEAD:site/extension-example | tar -x -C <clone of the template>`, then commit it there.
 
 The CedarLoom tokens, the Albert Sans fonts, the logos and the list of CedarLoom products live in [CedarLoom/brand](https://github.com/CedarLoom/brand) and ship as `@cedarloom/brand` on npm. The app's UI imports its `tokens.css` at the version the catalog in `pnpm-workspace.yaml` pins; the site imports it too, serves the logos from the package and builds its product switcher from the main products of the package's `products.json`, at the version `site/package.json` pins.
-
-## Bench
-
-`.cedarloom/bench/replay.json` is this repository's project suite `replay`: nine merged tasks of CedarLoom, each graded by its `referencePaths` from its `mergeRef`, in one configuration (`claude`, `opus`, `high`, `full`). `cedarloom bench run replay --split all` in a clone runs all nine on your own credential, with `features.bench` on, not in CI ([Bench](plugins/bench.md#bench)).
-
-`.cedarloom/bench/routine.json` is the project suite `routine`: ten merged tasks of routine work, in five configurations that compare the build and review models on routine work. Each builds on `opus` `high` with an `opus` `high` reviewer (`full`), with a `sonnet` `medium` reviewer, without the recheck (`no-recheck`) and without review (`no-review`), and the fifth builds on `sonnet` `medium` with an `opus` `high` reviewer. `cedarloom bench run routine --split all` runs all ten, and `cedarloom bench report routine` compares the configurations.
 
 ## Evals
 

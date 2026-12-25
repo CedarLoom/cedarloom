@@ -25,9 +25,6 @@ type Schemas = components['schemas'];
 // A check of cedarloom doctor or cedarloom health: its row key, its name, its status and what it found.
 type Check = { key: string; name: string; status: string; detail: string };
 
-// cedarloom overview reads GitHub once per run, so a minute keeps it current without spending the API quota.
-const REFRESH_MS = 60_000;
-
 const PLUGIN = 'https://cedarloom.github.io/cedarloom/';
 
 const cliChecks = ({ checks }: Schemas['SetupChecks']): Check[] =>
@@ -115,7 +112,7 @@ const HealthTiles = ({
 // A count against its cap: a meter where the cap is a number, else the count and the cap in words.
 const GaugeCell = ({ scope, cap: kind, gauge }: { scope: string; cap: 'workers' | 'pulls'; gauge: Gauge }) => {
   const { used, cap } = gauge;
-  const value = text('ui.health.cap', { used, cap: cap ?? 'none' });
+  const value = text('ui.health.cap', { used, cap });
   if (typeof cap !== 'number') return value;
   return (
     <Group gap="xs" wrap="nowrap">
@@ -230,7 +227,7 @@ const CheckReads = ({
  * The checks are those of `cedarloom doctor` and `cedarloom health`, shown as each answers. Each read loads on its own.
  */
 export const Health = ({ client }: { client: Api }): ReactNode => {
-  const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
+  const overview = useAnswer(['overview'], () => client.GET('/api/overview'));
   const setup = useAnswer(['setup'], () => client.GET('/api/setup'));
   const healthRead = useAnswer(['health'], () => client.GET('/api/health'));
   const flow = useAnswer(['metrics', { since: '7d' }], () =>

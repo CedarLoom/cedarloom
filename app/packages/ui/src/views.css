@@ -145,7 +145,7 @@ html {
   }
 }
 
-:where(.shell, .bell-drawer) a:focus-visible {
+:where(.shell) a:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
 }
@@ -456,7 +456,6 @@ main:focus {
 @media (max-width: 48em), (pointer: coarse) {
   .skip,
   .inbox-header a,
-  .bell-drawer .mantine-Anchor-root,
   .shell td .mantine-Anchor-root,
   .shell .mantine-Anchor-root[type="button"],
   .shell .mantine-Radio-label {
@@ -482,11 +481,8 @@ main:focus {
   .top-start,
   .top-palette,
   .top-bell,
-  .attention-chip,
   .inbox-groups a,
   .inbox-header a,
-  .bell-drawer .mantine-Anchor-root,
-  .bell-drawer .mantine-Button-root,
   .shell td .mantine-Anchor-root,
   .shell .mantine-Anchor-root[type="button"],
   .nav a,

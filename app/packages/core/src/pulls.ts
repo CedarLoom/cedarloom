@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AttributedTasks, FindingCounts, TaskRecords } from './measures.ts';
 import { Finding } from './finding.ts';
-import { IssueRef, WatcherOverview } from './watcher-control.ts';
+import { IssueRef, RepoName, RepoReads, WatcherOverview } from './watcher-control.ts';
 
 // A job's use of a metric against its cap: used null where unread, cap null where lifted.
 const Use = z.object({ used: z.int().nullable(), cap: z.int().nullable() });
@@ -29,7 +29,6 @@ const BotThread = z.object({ bot: z.string(), addressed: z.boolean() });
 
 const TaskJob = AttributedTasks.element.shape.jobs.element.extend({
   job: z.string(),
-  start: z.iso.datetime(),
   end: z.iso.datetime(),
   model: z.string().nullable(),
   effort: z.string().nullable(),
@@ -72,6 +71,11 @@ export const PullList = z.object({
       botChecks: z.array(z.string()),
     }),
   ),
+  // Those labeled needs-human, whoever opened them.
+  needsHuman: z.array(
+    z.object({ repo: RepoName, number: z.int(), title: z.string(), url: z.url({ protocol: /^https$/ }) }),
+  ),
+  reads: RepoReads,
 });
 export type PullList = z.infer<typeof PullList>;
 /** The list, and a warning when the command could not read a part. */

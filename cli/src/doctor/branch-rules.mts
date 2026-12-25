@@ -22,16 +22,27 @@ const gone = (repo: string, resolved: Resolved, sections: string[], why: string)
   const keys = [...watched, ...sections.filter((k) => same(k, repo)).map((k) => `repos.${k}`)];
   return `${repo}: no such repository (${why}): it no longer exists, was renamed, or this login cannot see it. Remove ${keys.join(' and ')} from ${userFile()}, or stop watching it: cedarloom watch remove ${repo}`;
 };
-// What the plugin's host-rules.mts prints of a repository, or why it prints nothing.
+// What the plugin's host-rules.mts prints of a repository, or why it read nothing.
 type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; optional?: string[]; checked?: boolean | null; refs?: Record<string, string>; pages?: { rules: string; settings: string }; changed: string[] | null };
-export async function hostRules(repo: string): Promise<Compared | { why: string }> {
-  const out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/host-rules.mts'), repo], { timeout: 120_000, killSignal: 'SIGKILL' }));
-  return out.status === 0 ? JSON.parse(out.stdout) as Compared : { why: out.stderr.trim() || 'no answer' };
+type Read = Compared | { why: string };
+// A line of the script's output; undefined for one of another form, as a plugin of another version prints.
+const readOf = (text: string): Read & { repo: string } | undefined => { try { return JSON.parse(text); } catch { return undefined; } };
+// The rules of each repository, read by four runs of the script at once, each with its share of them. Past 40 repositories one run reads
+// them all: about 18 calls each, four runs would pass the 900 a minute GitHub allows
+// (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits).
+export async function hostRules(repos: string[]): Promise<Map<string, Read>> {
+  const runs = repos.length > 40 ? 1 : Math.min(4, repos.length);
+  const shares = Array.from({ length: runs }, (_, run) => repos.filter((_repo, i) => i % runs === run));
+  return new Map((await Promise.all(shares.map(async (share) => {
+    const out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/host-rules.mts'), ...share], { timeout: 120_000 * share.length, killSignal: 'SIGKILL' }));
+    const read = new Map(out.stdout.split('\n').flatMap((text) => { const r = readOf(text); return r?.repo ? [[r.repo, r] as const] : []; }));
+    return share.map((repo) => [repo, read.get(repo) ?? { why: out.stderr.trim() || 'no answer' }] as const);
+  }))).flat());
 }
 // The line of a private repository on a GitHub plan without branch rules, where why says so: GitHub answers 403 with an upgrade message.
 export const withoutRules = (repo: string, why: string) => (/Upgrade to GitHub .*\(HTTP 403\)/.test(why) ? `${repo}: this GitHub plan has no branch rules for a private repository, so CedarLoom's own checks are the only protection there` : null);
-async function check(repo: string, resolved: Resolved, sections: string[], config: Resolved | Error): Promise<Check[]> {
-  const id = `ruleset:${repo}`, read = await hostRules(repo);
+function check(repo: string, resolved: Resolved, sections: string[], config: Resolved | Error, read: Read): Check[] {
+  const id = `ruleset:${repo}`;
   if ('why' in read) {
     const plan = withoutRules(repo, read.why);
     if (plan !== null) return [{ id, status: 'advice', text: plan }];
@@ -55,27 +66,33 @@ async function check(repo: string, resolved: Resolved, sections: string[], confi
     ...Object.entries(refs).map(([ref, said]) => ({ id: `ruleset:${repo}:${ref}`, status: 'warn' as const, text: escaped(said) })),
   ];
 }
-// A line for each kind of security alert that is off or cannot be read, while the watcher is to read them.
+// By repository, a line for each kind of security alert that is off or cannot be read. One list holds every read, so few processes make them.
 // shortcut: GitHub alone, as the other providers answer a refused alert read with no alert; name them once those reads tell.
-async function alerts(repo: string): Promise<Check[]> {
-  const read = await hostEach<unknown[]>('repository', 'alerts', ALERT_KINDS.map((kind) => ({ repo, args: [repo, kind] })));
-  return ALERT_KINDS.flatMap((kind, i): Check[] => {
-    const failed = read[i];
+async function alerts(repos: string[]): Promise<Map<string, Check[]>> {
+  const asked = repos.flatMap((repo) => ALERT_KINDS.map((kind) => ({ repo, args: [repo, kind] })));
+  const read = await hostEach<unknown[]>('repository', 'alerts', asked);
+  return new Map(repos.map((repo, r) => [repo, ALERT_KINDS.flatMap((kind, i): Check[] => {
+    const failed = read[r * ALERT_KINDS.length + i];
     if (!(failed instanceof Error)) return [];
     const off = /disabled|not enabled|must be enabled|no analysis found/i.test(failed.message);
     return [{ id: `alerts:${repo}:${kind}`, status: off ? 'advice' : 'warn', text: escaped(`${repo}: ${kind} alerts ${off ? 'are off' : 'cannot be read'}, so the watcher sees none: ${failed.message.split('\n')[0]}`) }];
-  });
+  })]));
 }
 async function checks(resolved: Resolved): Promise<Check[]> {
   const { repos: named } = userDoc(), sections = Object.keys(isObject(named) ? named : {});
   const repos = [...new Set([...entryNames(resolved), ...sections.filter((r) => ownerOf(resolved, r) !== undefined && modeOf(resolved.watch, r) !== 'off')].filter((r) => !r.startsWith('//')))];
   if (!repos.length) return [];
-  // Each repository's config with the cedarloom.json of its default branch, as the watcher reads it.
-  const files = await cedarloomFiles(repos), configs = await configsOf(new Map([...files].flatMap(([repo, file]) => (file instanceof Error ? [] : [[repo, file] as const]))));
-  return (await Promise.all(repos.map(async (repo) => {
-    const file = files.get(repo), config = file instanceof Error ? file : configs.get(repo) ?? new Error(`${repo}: no config printed`);
-    const unread: Check[] = config instanceof Error ? [{ id: `alerts:${repo}`, status: 'warn', text: escaped(`${config.message}. Not checked: its security alerts, and whether merge is on without a required check`) }] : [];
-    return (await Promise.all([check(repo, resolved, sections, config), config instanceof Error || !config.alerts.enabled ? unread : alerts(repo)])).flat();
-  }))).flat();
+  // Each repository's config with the cedarloom.json of its default branch, as the watcher reads it, and its alerts, beside the rules.
+  const others = async () => {
+    const files = await cedarloomFiles(repos), configs = await configsOf(new Map([...files].flatMap(([repo, file]) => (file instanceof Error ? [] : [[repo, file] as const]))));
+    const read = repos.map((repo) => { const file = files.get(repo); return { repo, config: file instanceof Error ? file : configs.get(repo) ?? new Error(`${repo}: no config printed`) }; });
+    const alerted = await alerts(read.flatMap(({ repo, config }) => (config instanceof Error || !config.alerts.enabled ? [] : [repo])));
+    return read.map(({ repo, config }) => {
+      const unread: Check[] = config instanceof Error ? [{ id: `alerts:${repo}`, status: 'warn', text: escaped(`${config.message}. Not checked: its security alerts, and whether merge is on without a required check`) }] : [];
+      return { repo, config, read: alerted.get(repo) ?? unread };
+    });
+  };
+  const [rules, rest] = await Promise.all([hostRules(repos), others()]);
+  return rest.flatMap(({ repo, config, read }) => [...check(repo, resolved, sections, config, rules.get(repo) ?? { why: 'no answer' }), ...read]);
 }
 export default { order: 130, async run({ resolved }) { const r = await resolved(); return r ? checks(r) : []; } } satisfies CheckModule;

@@ -5,7 +5,6 @@ import {
   type AttentionReads,
   type AttentionThresholds,
   attentionItems,
-  attentionVerdict,
   type ChoicesMade,
   choiceEntry,
   type Entry,
@@ -22,7 +21,7 @@ import {
   type UsageShows,
   type WatcherRuns,
 } from '@cedarloom/core';
-import { Anchor, Button, Group, Loader, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -53,7 +52,7 @@ import { useNow } from './when.tsx';
 // cedarloom overview reads GitHub once per run, so a minute keeps it current without spending the API quota.
 const REFRESH_MS = 60_000;
 
-/** The answers Home's attention list rests on, each as it arrived so far. */
+/** The answers the attention list rests on, each as it arrived so far. */
 export interface AttentionAnswers {
   overview: Asked<NonNullable<AttentionReads['overview']>>;
   setup: Asked<SetupChecks>;
@@ -133,21 +132,19 @@ const problemText = (item: Finding): { title: string; detail: string } =>
       };
 
 /**
- * The problems as cards: icon, short title, readable message, any failure reason, then its link, details, fix and marks;
- * with `picked`, a box that picks each for a bulk action. `lists` as for MarkButtons.
+ * The problems as cards: a box that picks each for a bulk action, icon, short title, readable message, any failure
+ * reason, then its link, details, fix and marks.
  */
 export const Problems = ({
   items,
   attention,
   client,
-  lists = false,
   picked,
 }: {
   items: readonly Finding[];
   attention: Attention;
   client: Api;
-  lists?: boolean;
-  picked?: Picked;
+  picked: Picked;
 }): ReactNode => (
   <ul className="problem-cards">
     {items.map((item, index) => {
@@ -159,8 +156,8 @@ export const Problems = ({
       // two items of one entry, such as two give-ups of a task, keep apart by how often it came before.
       const seen = items.slice(0, index).filter((before) => attention.keyOf(before) === key).length;
       return (
-        <li key={`${key}#${String(seen)}`} className="problem-card" data-picks={picked !== undefined || undefined}>
-          {picked === undefined ? null : <PickBox marks={attention} item={item} picked={picked} />}
+        <li key={`${key}#${String(seen)}`} className="problem-card">
+          <PickBox marks={attention} item={item} picked={picked} />
           <CircleX className="problem-icon" size={18} role="img" aria-label={text('ui.attention.problem-icon')} />
           <Stack gap={4} miw={0}>
             <Text size="sm" fw={600}>
@@ -176,7 +173,7 @@ export const Problems = ({
                 <GuideButton guide={String(item.params['detail'])} label={text('ui.attention.details')} />
               )}
               <RowAction client={client} fix={fix} />
-              <MarkButtons marks={attention} item={item} lists={lists} />
+              <MarkButtons marks={attention} item={item} />
             </Group>
           </Stack>
         </li>
@@ -186,14 +183,14 @@ export const Problems = ({
 );
 
 /** The attention reads; overview, doctor and todo read GitHub, so only where `lists` asks, else they show an earlier read. */
-const useAttentionAnswers = (
+export const useAttentionAnswers = (
   client: Api,
   lists: boolean,
 ): Omit<AttentionAnswers, 'overview'> & { overview: Renewed<components['schemas']['WatcherOverview']> } => ({
-  overview: useAnswer(['overview'], lists ? () => client.GET('/api/overview') : null, REFRESH_MS),
+  overview: useAnswer(['overview'], lists ? () => client.GET('/api/overview') : null),
   setup: useAnswer(['setup'], lists ? () => client.GET('/api/setup') : null),
   health: useAnswer(['health'], () => client.GET('/api/health'), REFRESH_MS),
-  tasks: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
+  tasks: useAnswer(['tasks'], () => client.GET('/api/tasks')),
   steps: useAnswer(['todo'], lists ? () => client.GET('/api/todo') : null),
   thresholds: useAnswer(['thresholds'], () => client.GET('/api/thresholds')),
   usage: useAccounts(client),
@@ -228,14 +225,10 @@ const readsOf = (answers: AttentionAnswers, usageShows: UsageShows): AttentionRe
   };
 };
 
-// Reads that failed for one cause say it once; Try again asks each failed read again. Home passes `excludeOverview`
-// because its `<Shown>` shows the overview's refusal below.
-const failuresOf = (answers: AttentionAnswers, excludeOverview: boolean): Map<string, (() => void)[]> => {
+// Reads that failed for one cause say it once; Try again asks each failed read again.
+const failuresOf = (asked: readonly Asked<unknown>[]): Map<string, (() => void)[]> => {
   const failures = new Map<string, (() => void)[]>();
-  const checked: Asked<unknown>[] = Object.values(answers).filter(
-    (asked) => !excludeOverview || asked !== answers.overview,
-  );
-  for (const { answered, again } of checked) {
+  for (const { answered, again } of asked) {
     const failure = problemOf(answered);
     const asks = failureOf(answered) === null ? [] : [again];
     if (failure !== null) failures.set(failure, [...(failures.get(failure) ?? []), ...asks]);
@@ -244,21 +237,21 @@ const failuresOf = (answers: AttentionAnswers, excludeOverview: boolean): Map<st
 };
 
 /**
- * What waits for the owner: the answers, their reads and items, the items as problems and groups, and the verdict. Each
+ * What waits for the owner: the answers, their reads and items, and the items as problems and groups. Each
  * item has a state (docs/decisions/0021-attention-states.md); an item the owner marks here keeps its slot until the view
  * opens again.
  */
 export interface Attention extends Marks<Finding> {
   answers: ReturnType<typeof useAttentionAnswers>;
   reads: AttentionReads;
-  /** The new items, for Home, the bell and its drawer. */
+  /** The new items, for the bell and the badge. */
   layout: AttentionLayout;
   /** The new and seen items, for the Inbox. */
   listed: AttentionLayout;
   /** The resolved items, which the Inbox shows on their own. */
   resolved: AttentionLayout;
-  /** The verdict over every read and the new items, or null while one has yet to answer. */
-  verdict: ReturnType<typeof attentionVerdict> | null;
+  /** Whether a read has yet to answer. */
+  loading: boolean;
 }
 
 // The entries an item stands for: its own, or for a choices row each new choice it counts.
@@ -318,39 +311,28 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
     resolves: true,
     restores: () => true,
     mark,
-    verdict: asked.some(({ answered }) => answered === null)
-      ? null
-      : attentionVerdict(
-          reads,
-          items.filter((item) => markedState(item, reads) === 'new'),
-          anyFailed(answers),
-        ),
+    loading: asked.some(({ answered }) => answered === null),
   };
 };
 
 /**
- * How many problems, items and open owner gates wait for the owner in the reads that answered, without reading GitHub
- * anew, for the Inbox link and the bell; complete once every attention read answered and none failed, as Home's verdict
- * counts it.
+ * How many problems, items and open owner gates wait for the owner in the reads that answered, and how many of them are
+ * problems, without reading GitHub anew, for the Inbox link and the bell; complete once every attention read answered and
+ * none failed.
  */
-export const useAttentionCount = (client: Api): { count: number; complete: boolean } => {
+export const useAttentionCount = (client: Api): { count: number; problems: number; complete: boolean } => {
   const { answers, reads, layout } = useAttention(client, false);
   const { open } = useInboxJournal(client, true);
   return {
     count: layout.groups.reduce((sum, { rows }) => sum + rows.length, layout.problems.length) + open,
+    problems: layout.problems.length,
     complete: !anyFailed(answers) && !Object.values(reads).includes(null),
   };
 };
 
-/** Why a read failed, each cause once, with Try again; Home omits the overview, which its own part shows. */
-export const AttentionFailures = ({
-  answers,
-  excludeOverview = false,
-}: {
-  answers: AttentionAnswers;
-  excludeOverview?: boolean;
-}): ReactNode =>
-  [...failuresOf(answers, excludeOverview)].map(([message, asks]) => (
+/** Why a read failed, each cause once, with Try again. */
+export const AttentionFailures = ({ asked }: { asked: readonly Asked<unknown>[] }): ReactNode =>
+  [...failuresOf(asked)].map(([message, asks]) => (
     <Failed
       key={message}
       message={message}
@@ -362,51 +344,3 @@ export const AttentionFailures = ({
       })}
     />
   ));
-
-/** One tile per warning group, with its count, each opening the Inbox at its group while keeping any repo filter. */
-export const GroupChips = ({ groups }: { groups: AttentionLayout['groups'] }): ReactNode => (
-  <ul className="attention-chips">
-    {groups.map(({ kind, rows }) => (
-      <li key={kind}>
-        <Link to="/inbox" search={{ group: kind }} className="attention-chip">
-          <span className="attention-chip-label">
-            {text('ui.attention.group', { kind: kind.replaceAll('-', '_') })}
-          </span>{' '}
-          <span className="attention-chip-count">{String(rows.length)}</span>
-        </Link>
-      </li>
-    ))}
-  </ul>
-);
-
-/**
- * The verdict once every read answered, the problems as cards, then one tile per warning group that opens the Inbox at
- * it, and why a read failed.
- */
-export const AttentionSummary = ({
-  client,
-  attention,
-  excludeOverview = false,
-}: {
-  client: Api;
-  attention: Attention;
-  excludeOverview?: boolean;
-}): ReactNode => {
-  const { answers, layout, verdict } = attention;
-  return (
-    <Stack gap="sm">
-      <div className="attention-verdict">
-        {verdict === null ? (
-          <Loader size="sm" role="status" aria-label={text('ui.loading')} />
-        ) : (
-          <Title order={2} size="h3">
-            {text(verdict.code, verdict.params)}
-          </Title>
-        )}
-      </div>
-      {layout.problems.length > 0 && <Problems items={layout.problems} attention={attention} client={client} />}
-      {layout.groups.length > 0 && <GroupChips groups={layout.groups} />}
-      <AttentionFailures answers={answers} excludeOverview={excludeOverview} />
-    </Stack>
-  );
-};

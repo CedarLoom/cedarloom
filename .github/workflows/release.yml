@@ -419,6 +419,13 @@ jobs:
           npm pack ./cli --pack-destination "$RUNNER_TEMP/cli-package"
           [ "$(ls "$RUNNER_TEMP/cli-package")" = "cedarloom-cli-$VERSION.tgz" ] || { echo "::error::the pack is not cedarloom-cli-$VERSION.tgz"; exit 1; }
           echo "digest=$(sha256sum "$RUNNER_TEMP/cli-package/cedarloom-cli-$VERSION.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      # Outside the repository, as installed. doctor exits 1 on a machine without the plugin, so its report decides.
+      - name: Run doctor of the packed command
+        run: | # zizmor: ignore[adhoc-packages] the package just packed
+          npm install --global --prefix "$RUNNER_TEMP/prefix" --no-audit --no-fund "$RUNNER_TEMP"/cli-package/*.tgz
+          cd "$(mktemp -d)"
+          HOME="$PWD" "$RUNNER_TEMP/prefix/bin/cedarloom" doctor --json > report.json || true
+          jq -e '.checks | length > 0' report.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-package

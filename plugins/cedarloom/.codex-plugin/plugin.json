@@ -1,6 +1,6 @@
 {
   "name": "cedarloom",
-  "version": "0.63.0",
+  "version": "0.65.0",
   "description": "Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue with a watcher that follows up and merges, adds the working rules, the guard, the away switch and the mishap log. Each feature is switched in cedarloom.json. In Codex, the watcher needs Claude Code on the machine.",
   "author": {
     "name": "CedarLoom",

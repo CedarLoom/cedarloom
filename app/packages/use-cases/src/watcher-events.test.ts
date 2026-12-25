@@ -7,6 +7,9 @@ const { events, watchOptions } = await vi.hoisted(async () => {
   return { events: new EventEmitter(), watchOptions: [] as unknown[] };
 });
 vi.mock('node:fs', () => ({
+  existsSync: () => true,
+  readFileSync: () => JSON.stringify({ polled: '2026-12-24T12:00:00.000Z' }),
+  statSync: () => undefined,
   watch: (_folder: string, options: unknown, listener: (...args: unknown[]) => void) => {
     watchOptions.push(options);
     return Object.assign(events.on('change', listener), { close: () => events.removeAllListeners() });
@@ -21,7 +24,7 @@ afterEach(() => {
 
 // A watcher over the mocked folder, and what it sent; `finish` runs its timers and stops it.
 const watched = () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ now: new Date('2026-12-24T12:00:00.000Z') });
   const sent: WatcherEvent[] = [];
   const stop = watchWatcher(
     'state',
@@ -32,8 +35,8 @@ const watched = () => {
   );
   return {
     sent,
-    finish: () => {
-      vi.runAllTimers();
+    finish: (ms = 100) => {
+      vi.advanceTimersByTime(ms);
       stop?.();
     },
   };
@@ -60,4 +63,14 @@ it.each(['change', 'rename'])('events proposals changed: reports a %s of the pro
   events.emit('change', kind, 'proposals.jsonl');
   finish();
   expect(sent).toEqual([{ type: 'proposals.changed' }]);
+});
+
+it('events store changed: reports the end of a poll, and each minute once the last one is six minutes old', () => {
+  const { sent, finish } = watched();
+  events.emit('change', 'rename', 'watcher.json');
+  events.emit('change', 'rename', 'watcher.json.tmp');
+  vi.advanceTimersByTime(5 * 60_000 + 100);
+  expect(sent).toEqual([{ type: 'store.changed' }]);
+  finish(2 * 60_000);
+  expect(sent).toHaveLength(3);
 });

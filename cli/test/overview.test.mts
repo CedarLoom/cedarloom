@@ -9,7 +9,6 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   // The watcher's last poll names the review bots its config of o/r lists, cedarloom.json's too.
-  writeFileSync(join(state, 'pulls.json'), JSON.stringify({ repos: { 'o/r': { polled: new Date().toISOString(), reviewBots: ['coderabbitai[bot]'] } }, pulls: {} }));
   const job = (fields: object) => ({ sessionProvider: 'plain', repo: 'o/r', branch: 'b', started: '2026-12-09T08:00:00.000Z', ...fields });
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([
     job({ job: 'b1', issue: 7 }),
@@ -42,14 +41,17 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   const status = (name: string, by: string) => ({ name, workflow: null, state: 'pending', conclusion: null, runId: null, startedAt: '', completedAt: '', url: '', by });
   const merged = (n: number, title: string, closedAt: string) => ({ number: n, title, url: `https://github.com/o/r/pull/${n}`, headRefName: `b${n}`, headRefOid: 'abc', isCrossRepository: false, labels: [], createdAt: '2020-01-01T00:00:00Z', closedAt });
   const item = (number: number, title: string, state: string) => ({ number, title, state, author: 'me', association: 'OWNER', body: '', at: '', url: '', labels: [], repo: 'o/r', pullRequest: false });
+  const open = [
+    openPr('o/r', 4, 'BLOCKED', { title: `A title long enough to be cut ${'x'.repeat(80)}`, labels: [], ...failed }),
+    openPr('o/r', 3, 'BLOCKED', { title: 'Three', reviewDecision: 'CHANGES_REQUESTED', ...failed }),
+    openPr('o/r', 6, 'BLOCKED', { title: 'Six', checks: [ranCheck('o/r', 6), status('CodeRabbit', 'app/coderabbitai'), status('deploy', 'someone')] }),
+    openPr('o/r', 5, 'BLOCKED', { title: 'Not mine', author: { login: 'someone' } }),
+  ];
+  const pulls = Object.fromEntries(open.map((pr) => [`o/r#${pr.number}`, pr]));
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({ repos: { 'o/r': { polled: new Date().toISOString(), merge: false, sensitivePaths: [], ownerPaths: {}, reviewBots: ['coderabbitai[bot]'] } }, pulls }));
   // The open pull requests of the login, not another's; #12, which the host does not read (a deleted issue), keeps its hold.
   fakeHost(home, hostAnswer, {
-    open: { 'o/r': [
-      openPr('o/r', 4, 'BLOCKED', { title: `A title long enough to be cut ${'x'.repeat(80)}`, labels: [], ...failed }),
-      openPr('o/r', 3, 'BLOCKED', { title: 'Three', reviewDecision: 'CHANGES_REQUESTED', ...failed }),
-      openPr('o/r', 6, 'BLOCKED', { title: 'Six', checks: [ranCheck('o/r', 6), status('CodeRabbit', 'app/coderabbitai'), status('deploy', 'someone')] }),
-      openPr('o/r', 5, 'BLOCKED', { title: 'Not mine', author: { login: 'someone' } }),
-    ] },
+    open: { 'o/r': open },
     comments: { 'o/r#3': [followUp('me', 1), followUp('someone', 2), followUp('me', 2)] },
     merged: { 'o/r': [merged(2, 'Two', new Date(Date.now() - 3_600_000).toISOString()), merged(1, 'Old', '2020-01-01T00:00:00Z')] },
     items: Object.fromEntries([item(7, 'Seven', 'OPEN'), item(3, 'Three', 'OPEN'), item(8, 'Eight', 'OPEN'), item(11, 'Eleven', 'MERGED'), item(13, 'Thirteen', 'OPEN'), item(14, 'Fourteen', 'OPEN'), item(15, 'Fifteen', 'CLOSED')].map((i) => [`o/r#${i.number}`, i])),
@@ -102,7 +104,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   assert.match(text.stdout, /^o\/r#3 .* 2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  cl:needs-human: 6 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
   assert.match(text.stdout, /^  worker f2 stopped at its cap; to go on: cedarloom cap o\/r#6 <x2\|unlimited>$/m);
-  assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
+  assert.match(text.stdout, /^host +2\/auto +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
   assert.match(text.stdout, /^o\/r +2 +1 +.+ ago$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
 });
@@ -154,6 +156,9 @@ test('cli: overview waits: --json sums the waits by cause of the tasks that ende
     closed(2, 12, ago(72), { start: ago(76), end: ago(73) }),
     { event: 'queued', at: ago(9), repo: 'o/r', issue: 3, pr: null },
     { event: 'claimed', at: ago(5), repo: 'o/r', issue: 3, pr: null },
+    // Left the queue an hour ago without a start: its 300 hours there are no wait of a task.
+    { event: 'queued', at: ago(301), repo: 'o/r', issue: 4, pr: null },
+    { event: 'dequeued', at: ago(1), repo: 'o/r', issue: 4, pr: null, state: 'stopped', closedBy: null },
   ].map((e) => JSON.stringify(e)).join('\n'));
   const bin = join(home, 'bin');
   mkdirSync(bin);

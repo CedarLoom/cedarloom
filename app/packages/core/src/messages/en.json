@@ -19,7 +19,6 @@
       ],
       " made for you in the last day."
     ],
-    "attention.clear": ["All clear"],
     "attention.health": ["The health check ", ["check"], " reads ", ["value"], ", against ", ["threshold"], "."],
     "attention.job-capped": ["The job ", ["job"], " on ", ["at"], " stopped at its usage cap."],
     "attention.job-set-aside": [
@@ -33,7 +32,7 @@
     "attention.poll-stale": [
       "The watcher's last poll ended ",
       ["minutes"],
-      " minutes ago, more than the ",
+      " minutes ago, and it gave no sign of life for more than the ",
       ["limit"],
       " minutes of app.stalePollMinutes."
     ],
@@ -41,7 +40,7 @@
     "attention.round-long": [
       "A round has been running for ",
       ["minutes"],
-      " minutes, more than the ",
+      " minutes, and the watcher gave no sign of life for more than the ",
       ["limit"],
       " minutes of app.stalePollMinutes."
     ],
@@ -62,17 +61,6 @@
       ["line"],
       "% ",
       ["shows", "select", { "left": ["left"], "other": ["used"] }],
-      "."
-    ],
-    "attention.verdict": [
-      ["problems", "plural", { "0": ["No problems"], "one": ["#", " problem"], "other": ["#", " problems"] }],
-      ", ",
-      [
-        "waiting",
-        "plural",
-        { "0": ["nothing waits for you"], "one": ["#", " item waits for you"], "other": ["#", " items wait for you"] }
-      ],
-      ["complete", "select", { "true": [], "other": [" in the reads that answered; the others did not answer"] }],
       "."
     ],
     "attention.watcher-restarted": [
@@ -139,7 +127,8 @@
       ["command"],
       " stopped with exit code ",
       ["exitCode"],
-      " after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
+      " after a warning, so parts of this view may be missing",
+      ["message", "select", { "null": [". Run it in a terminal to see the warning."], "other": [": ", ["message"]] }]
     ],
     "command.shape": [
       ["command"],
@@ -148,23 +137,14 @@
       " in a form cedarloom-app ",
       ["app"],
       " cannot read",
-      ["version", "select", { "null": [], "other": [", with ", ["program"], " ", ["version"], " installed"] }],
+      ["version", "select", { "null": [], "other": [", with cedarloom ", ["version"], " installed"] }],
       ". ",
       [
         "version",
         "select",
         {
           "null": ["Update the older of the two, then load this page again."],
-          "other": [
-            [
-              "program",
-              "select",
-              {
-                "cedarloom": ["It is at the version of this app, so this is a fault of CedarLoom; please report it."],
-                "other": ["Update the older of the two, then load this page again."]
-              }
-            ]
-          ]
+          "other": ["It is at the version of this app, so this is a fault of CedarLoom; please report it."]
         }
       ]
     ],
@@ -366,6 +346,10 @@
         }
       ],
       "."
+    ],
+    "kaizen.running": [
+      ["kind", "select", { "score": ["A score run"], "causes": ["A search for causes"], "other": ["A run"] }],
+      " is still going. Start another once it ends, or stop it."
     ],
     "node.version-unsupported": ["Node.js ", ["found"], " is running; CedarLoom needs Node.js ", ["required"], "."],
     "project.clone-unknown": [

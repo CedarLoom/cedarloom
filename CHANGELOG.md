@@ -1,5 +1,122 @@
 # Changelog
 
+## [0.65.0](https://github.com/CedarLoom/cedarloom/compare/v0.64.0...v0.65.0) (2026-12-24)
+
+
+### Features
+
+* **app:** a task's runs show the rounds of a review loop, and the flow editor sets them ([#3067](https://github.com/CedarLoom/cedarloom/issues/3067)) ([3d5e354](https://github.com/CedarLoom/cedarloom/commit/3d5e354092cb6a46fff57ca05936008696dbd273))
+* **app:** Kaizen starts with four things to do, each with its count, cost and results ([#3073](https://github.com/CedarLoom/cedarloom/issues/3073)) ([a44740f](https://github.com/CedarLoom/cedarloom/commit/a44740f8828917729e570358e9c0977e0a980787))
+* **app:** Settings has the tab Display in place of Shortcuts ([#3047](https://github.com/CedarLoom/cedarloom/issues/3047)) ([b2ea23e](https://github.com/CedarLoom/cedarloom/commit/b2ea23eb10dc79aceb09c191309d83816a58544e))
+* **app:** the pull requests that need you come from the watcher's store ([#3076](https://github.com/CedarLoom/cedarloom/issues/3076)) ([a9835f8](https://github.com/CedarLoom/cedarloom/commit/a9835f800ae2e1d5d52546bfca6c9f89a0c906e6))
+* **watcher:** a flow template can review and fix in rounds until a review finds nothing ([#3064](https://github.com/CedarLoom/cedarloom/issues/3064)) ([909612b](https://github.com/CedarLoom/cedarloom/commit/909612b81fdccc5c91c83a4d5c680eb69f4e6ea0))
+
+
+### Bug fixes
+
+* **app:** the work mode menu opens on the current mode, so a quick Enter never switches a repository off ([#3091](https://github.com/CedarLoom/cedarloom/issues/3091)) ([f535e91](https://github.com/CedarLoom/cedarloom/commit/f535e91fa2a4a543f85696b47ceeb7961a6e65c3))
+* **cli:** doctor reads the security alerts, time limits hold, and lists and counts say what they leave out ([#3081](https://github.com/CedarLoom/cedarloom/issues/3081)) ([eeae76d](https://github.com/CedarLoom/cedarloom/commit/eeae76d19a5c0711f68632e13cda71ebefa8e298))
+* **cli:** doctor works again from the npm package ([#3082](https://github.com/CedarLoom/cedarloom/issues/3082)) ([a5ac50b](https://github.com/CedarLoom/cedarloom/commit/a5ac50b095ab58b7e5576b61965600103c6d91cd))
+* **watcher:** a missing required check waits while CI of its head still runs ([#3090](https://github.com/CedarLoom/cedarloom/issues/3090)) ([9d4c4a5](https://github.com/CedarLoom/cedarloom/commit/9d4c4a5aa5678ac6b86bdfb1e6a0147783aaa0bd))
+* **watcher:** a run whose branch moved on ends with a reason of its own ([#3079](https://github.com/CedarLoom/cedarloom/issues/3079)) ([b236d20](https://github.com/CedarLoom/cedarloom/commit/b236d206f8a230d1b32fbab0c7f29ae783e7b66e))
+* **watcher:** a taken job ends with its pull request, a paused follow-up with its moved branch ([#3088](https://github.com/CedarLoom/cedarloom/issues/3088)) ([ee53123](https://github.com/CedarLoom/cedarloom/commit/ee5312309418b45a227ed0eebe289a6ba1a206a6))
+* **watcher:** stop ends a busy watcher quickly, and start replaces an old one ([#3084](https://github.com/CedarLoom/cedarloom/issues/3084)) ([8aa40c2](https://github.com/CedarLoom/cedarloom/commit/8aa40c22c80dd5bfd07338898c45df76fffbba12))
+
+
+### Performance
+
+* **cli:** doctor and status read side by side ([#3078](https://github.com/CedarLoom/cedarloom/issues/3078)) ([5bcf86a](https://github.com/CedarLoom/cedarloom/commit/5bcf86adfbe55af9d43d30ca975ee5a9c2dd43f9))
+
+## [0.64.0](https://github.com/CedarLoom/cedarloom/compare/v0.63.0...v0.64.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **bench:** a bench runs only by hand ([#3037](https://github.com/CedarLoom/cedarloom/issues/3037))
+* **app:** the work mode is set in the app and is fix until you choose build ([#3003](https://github.com/CedarLoom/cedarloom/issues/3003))
+* **watcher:** one work mode per project ([#3002](https://github.com/CedarLoom/cedarloom/issues/3002))
+* **triggers:** the care of open pull requests is a shipped trigger, and by default it only fixes ([#2986](https://github.com/CedarLoom/cedarloom/issues/2986))
+* **review:** a verdict records each finding as data ([#2976](https://github.com/CedarLoom/cedarloom/issues/2976))
+* **extensions:** cswap and ponytail ship with CedarLoom, trusted and switched on in Settings ([#2983](https://github.com/CedarLoom/cedarloom/issues/2983))
+* **notify:** a notice carries its kind and link, and can be tested ([#2975](https://github.com/CedarLoom/cedarloom/issues/2975))
+* **watcher:** a comment counts only when everyone who edited it is trusted ([#2938](https://github.com/CedarLoom/cedarloom/issues/2938))
+* **watcher,config:** red-main and alerts are triggers, and every shipped trigger takes a flow per scope ([#2915](https://github.com/CedarLoom/cedarloom/issues/2915))
+
+### Features
+
+* **app:** a flow chain has its own page and editor ([#2995](https://github.com/CedarLoom/cedarloom/issues/2995)) ([ed30fb3](https://github.com/CedarLoom/cedarloom/commit/ed30fb3e39d596649867c49c0f25ea87f45cd1d8))
+* **app:** a page shows its last answer or its local rows at once ([#3006](https://github.com/CedarLoom/cedarloom/issues/3006)) ([8569e71](https://github.com/CedarLoom/cedarloom/commit/8569e71069f8eeab5c3a2520443a3fd046398ea7))
+* **app:** a Pull requests view and a page per pull request ([#2984](https://github.com/CedarLoom/cedarloom/issues/2984)) ([771f7e8](https://github.com/CedarLoom/cedarloom/commit/771f7e8cab24fa80bfbd8ed281b7f0d8a20303ab))
+* **app:** cost per plugin, skill and model, and each trigger's state and flow per scope ([#2973](https://github.com/CedarLoom/cedarloom/issues/2973)) ([0e6a1bc](https://github.com/CedarLoom/cedarloom/commit/0e6a1bc654a450e5eb2e3b80b2220aed06bbf227))
+* **app:** the first tab of Cost shows what a merged pull request costs ([#3034](https://github.com/CedarLoom/cedarloom/issues/3034)) ([eb5dd14](https://github.com/CedarLoom/cedarloom/commit/eb5dd141d531b3c142024fcf4e8348e14a9ea8e0))
+* **app:** the flow page opens with an overview, and parallel steps open and can be edited ([#3048](https://github.com/CedarLoom/cedarloom/issues/3048)) ([93fd583](https://github.com/CedarLoom/cedarloom/commit/93fd583e77b12ea33a4422764d47e75eed8448e3))
+* **app:** the flow page shows stages, and no line crosses a card ([#3038](https://github.com/CedarLoom/cedarloom/issues/3038)) ([5760f17](https://github.com/CedarLoom/cedarloom/commit/5760f17e499c88549a6ce8d575a1db8388a86753))
+* **app:** the work mode is set in the app and is fix until you choose build ([#3003](https://github.com/CedarLoom/cedarloom/issues/3003)) ([7c02b72](https://github.com/CedarLoom/cedarloom/commit/7c02b726368ead65a78c7272795c3b423bba0a3d))
+* **bench:** compare any setting, each try in its own folders ([#3051](https://github.com/CedarLoom/cedarloom/issues/3051)) ([cf48b19](https://github.com/CedarLoom/cedarloom/commit/cf48b1900df6cf36ff79cd044466d0b6fc1f3048))
+* **bench:** each run and try reads in full, scored by its tests and a judge ([#3053](https://github.com/CedarLoom/cedarloom/issues/3053)) ([15c448c](https://github.com/CedarLoom/cedarloom/commit/15c448c59efd7106171bdc47e65910214951bc68))
+* **cli:** task and pr show one task and one pull request, and pr lists the open ones ([#2981](https://github.com/CedarLoom/cedarloom/issues/2981)) ([24d60e6](https://github.com/CedarLoom/cedarloom/commit/24d60e6fe4d787b2007d39d3a5003d0e22f09f80))
+* **doctor:** show where a host rule CedarLoom relies on is missing ([#2985](https://github.com/CedarLoom/cedarloom/issues/2985)) ([15baf52](https://github.com/CedarLoom/cedarloom/commit/15baf520b0bd7629dffab6f7b59489cec7639fe4))
+* **extensions:** cswap and ponytail ship with CedarLoom, trusted and switched on in Settings ([#2983](https://github.com/CedarLoom/cedarloom/issues/2983)) ([cf82939](https://github.com/CedarLoom/cedarloom/commit/cf82939f5afab63e2cb4a288d77f5996630ed484))
+* **extensions:** ext approve shows what an extension loads, and an update waits beside the approved version ([#3004](https://github.com/CedarLoom/cedarloom/issues/3004)) ([b36def7](https://github.com/CedarLoom/cedarloom/commit/b36def7e8e0c26ce237679c3e88f472c053032bd))
+* **guard:** agents set no PATH in Claude Code's settings and leave zsh's start file alone ([#2967](https://github.com/CedarLoom/cedarloom/issues/2967)) ([7419af6](https://github.com/CedarLoom/cedarloom/commit/7419af6003a80bbb00b6cc8ae2bb0f3a6fc58b85))
+* **guard:** lock the guard's own switches, by rule and by an administrator ([#2929](https://github.com/CedarLoom/cedarloom/issues/2929)) ([e3db44f](https://github.com/CedarLoom/cedarloom/commit/e3db44ff4547e83471e9e5d4253607c3f937c4c2))
+* **monitor:** opt-in OpenTelemetry capture of Claude Code and Codex workers through a collector on this machine ([#2951](https://github.com/CedarLoom/cedarloom/issues/2951)) ([3e59d31](https://github.com/CedarLoom/cedarloom/commit/3e59d317a5d01636ccf59773affcfb221de3f5f5))
+* **monitor:** show how many more agents fit and what limits them ([#2966](https://github.com/CedarLoom/cedarloom/issues/2966)) ([974b0ec](https://github.com/CedarLoom/cedarloom/commit/974b0ec849a17206219982f11d80770c89d9fa08))
+* **notify:** a notice carries its kind and link, and can be tested ([#2975](https://github.com/CedarLoom/cedarloom/issues/2975)) ([ec0958f](https://github.com/CedarLoom/cedarloom/commit/ec0958fe20a18e57b54d1100ab8340966686dcff))
+* **providers:** screenshots reach pull requests on GitLab, Gitea, Forgejo and Azure DevOps ([#3054](https://github.com/CedarLoom/cedarloom/issues/3054)) ([0d8f4c7](https://github.com/CedarLoom/cedarloom/commit/0d8f4c73a7efb8a1527ae37018ecdd18c58b3d28))
+* **review:** a verdict records each finding as data ([#2976](https://github.com/CedarLoom/cedarloom/issues/2976)) ([7826bf5](https://github.com/CedarLoom/cedarloom/commit/7826bf593cbccc73759947a7a558542dedaa2ea3))
+* **site:** the Products menu shows the main products only ([#3041](https://github.com/CedarLoom/cedarloom/issues/3041)) ([36199de](https://github.com/CedarLoom/cedarloom/commit/36199deac80b395677967eaa0ee6ed1ac2718f95))
+* **triggers:** a trigger can run one skill or one instruction ([#3036](https://github.com/CedarLoom/cedarloom/issues/3036)) ([6d54853](https://github.com/CedarLoom/cedarloom/commit/6d54853112311a367478ea6a7db07106f83f29d7))
+* **triggers:** the care of open pull requests is a shipped trigger, and by default it only fixes ([#2986](https://github.com/CedarLoom/cedarloom/issues/2986)) ([79b5be6](https://github.com/CedarLoom/cedarloom/commit/79b5be6b9132eeeb026377f90ef97470f7887701))
+* **watcher,config:** an alert's own fix run starts only where Dependabot brings no fix ([#2931](https://github.com/CedarLoom/cedarloom/issues/2931)) ([59b9389](https://github.com/CedarLoom/cedarloom/commit/59b93892703b6bfa4394949aacc404f433b5a6c4))
+* **watcher,config:** red-main and alerts are triggers, and every shipped trigger takes a flow per scope ([#2915](https://github.com/CedarLoom/cedarloom/issues/2915)) ([9f09fa2](https://github.com/CedarLoom/cedarloom/commit/9f09fa23131a7bbb2b93c7dfc1efc9ee5e17996a))
+* **watcher:** a pull request carries its screenshots, and an unmet or unchecked item holds the merge ([#3005](https://github.com/CedarLoom/cedarloom/issues/3005)) ([1f64c90](https://github.com/CedarLoom/cedarloom/commit/1f64c908d49b62014b112c44ef541606ff78ad9f))
+* **watcher:** a ready ticket without a risk label is triaged before the flow is picked ([#2977](https://github.com/CedarLoom/cedarloom/issues/2977)) ([def29ad](https://github.com/CedarLoom/cedarloom/commit/def29ad0da4336b90dc3ed5a17a6946294150f70))
+* **watcher:** host branch rules are checked before the merge, and broken ones start a fix or go to the owner ([#2926](https://github.com/CedarLoom/cedarloom/issues/2926)) ([8e9911e](https://github.com/CedarLoom/cedarloom/commit/8e9911e893acb2594bd4b8535f0e1611fe9e785c))
+* **watcher:** one work mode per project ([#3002](https://github.com/CedarLoom/cedarloom/issues/3002)) ([9ab9407](https://github.com/CedarLoom/cedarloom/commit/9ab94079c138e96111f7ccb37a0c18a3640b83ff))
+* **watcher:** one worker may start on a busy computer when none runs ([#3042](https://github.com/CedarLoom/cedarloom/issues/3042)) ([c6f54fa](https://github.com/CedarLoom/cedarloom/commit/c6f54fa7b6761eb1e9c7f6fcf1efc5228fc4d137))
+* **watcher:** status and doctor show the disk leftovers use, and clean moves unused state folders to the salvage ([#2909](https://github.com/CedarLoom/cedarloom/issues/2909)) ([6bd2d8a](https://github.com/CedarLoom/cedarloom/commit/6bd2d8a74b349aa24567ac4bce37e02045b64d20))
+
+
+### Bug fixes
+
+* **app:** the Inbox keeps its filters beside its list and names each problem ([#3000](https://github.com/CedarLoom/cedarloom/issues/3000)) ([532a47a](https://github.com/CedarLoom/cedarloom/commit/532a47a79a91b828589ddc2e333ff791ad008cab))
+* **cli:** update names the hook trust Codex needs again after it changed the plugin ([#2971](https://github.com/CedarLoom/cedarloom/issues/2971)) ([a47545d](https://github.com/CedarLoom/cedarloom/commit/a47545dc04e8a76502be9a416af4781770b86942))
+* **guard:** a branch push in a longer command line passes where it would pass alone ([#2952](https://github.com/CedarLoom/cedarloom/issues/2952)) ([413d55a](https://github.com/CedarLoom/cedarloom/commit/413d55ac1d6d93e532ce77c6d825d158749b0bea))
+* **guard:** a command is judged in the folder an option starts it in ([#3001](https://github.com/CedarLoom/cedarloom/issues/3001)) ([771f52f](https://github.com/CedarLoom/cedarloom/commit/771f52f6447326689aa9e2c0aff2cc944155d945))
+* **guard:** a direct run of an extension's file needs ext run ([#2933](https://github.com/CedarLoom/cedarloom/issues/2933)) ([13e3b3d](https://github.com/CedarLoom/cedarloom/commit/13e3b3dacdab30bf3502f9dadfbe8b0f65071cd6))
+* **health:** the Inbox reports a failure only when something failed ([#3046](https://github.com/CedarLoom/cedarloom/issues/3046)) ([0852966](https://github.com/CedarLoom/cedarloom/commit/0852966a3dd2381c068c58192b5c699d920c02cf))
+* **monitor:** health raises an alarm only for something a person can act on ([#2964](https://github.com/CedarLoom/cedarloom/issues/2964)) ([19fb789](https://github.com/CedarLoom/cedarloom/commit/19fb789499714a8b29c810dbe5ef6eb900928ec4))
+* **monitor:** scores, rework and usage readings say what is true ([#3035](https://github.com/CedarLoom/cedarloom/issues/3035)) ([aa786ca](https://github.com/CedarLoom/cedarloom/commit/aa786ca94e1bf71e6bb28d48c24a5de4937d13f7))
+* **plugin:** ext approve takes the commit to approve, one order of Codex's plugin cache, and usage codes ([#2957](https://github.com/CedarLoom/cedarloom/issues/2957)) ([afbe637](https://github.com/CedarLoom/cedarloom/commit/afbe637122d77588c10f14539bee2454a492f1d2))
+* setup keeps a mode saved meanwhile, and update names repositories that no longer build ([#3061](https://github.com/CedarLoom/cedarloom/issues/3061)) ([5194024](https://github.com/CedarLoom/cedarloom/commit/5194024e1880d6723969df94006571456dea6b49))
+* **setup:** a repository it cannot read gets no missing-ruleset warning ([#2969](https://github.com/CedarLoom/cedarloom/issues/2969)) ([ebe8743](https://github.com/CedarLoom/cedarloom/commit/ebe87434cb571080817dd7cef707459d952728e3))
+* small leftovers of the CLI, the app, the watcher and the hooks ([#3012](https://github.com/CedarLoom/cedarloom/issues/3012)) ([cfdc577](https://github.com/CedarLoom/cedarloom/commit/cfdc577fc405bfef5f8e2f37b63bdf465d06eb64))
+* **watcher:** a comment counts only when everyone who edited it is trusted ([#2938](https://github.com/CedarLoom/cedarloom/issues/2938)) ([3745e4c](https://github.com/CedarLoom/cedarloom/commit/3745e4cd2ec5d1495675b385eff2a182de44f09f))
+* **watcher:** a flow without a sandbox gets through the gates the forge decides ([#3049](https://github.com/CedarLoom/cedarloom/issues/3049)) ([e205e04](https://github.com/CedarLoom/cedarloom/commit/e205e04465d70ee757a4e7c56d3e3a591acdb5d4))
+* **watcher:** remote git calls leave no ssh, the disk is measured beside the poll, no profile path in the log ([#2982](https://github.com/CedarLoom/cedarloom/issues/2982)) ([4d4113a](https://github.com/CedarLoom/cedarloom/commit/4d4113a0fcd9148be984156cc187c17430f457a1))
+
+
+### Performance
+
+* **app:** slow pages share one read of the same data, and the commands behind them wait less ([#2965](https://github.com/CedarLoom/cedarloom/issues/2965)) ([743c3cd](https://github.com/CedarLoom/cedarloom/commit/743c3cd7d651fd6f95f8f757a9213970375d3fd4))
+* **cli:** measures counts the changed lines of each merge once ([#3063](https://github.com/CedarLoom/cedarloom/issues/3063)) ([b1917dc](https://github.com/CedarLoom/cedarloom/commit/b1917dc37469a6b01a30cbf1a8dcf3cf48a94287))
+* **guard:** a line with many pushes reads its folders and settings once ([#2927](https://github.com/CedarLoom/cedarloom/issues/2927)) ([4aa1a84](https://github.com/CedarLoom/cedarloom/commit/4aa1a84a99ea1c132868895d39a3bb9e4e1b38b7))
+* **watcher:** a round does not clean up again the finished jobs it kept ([#3045](https://github.com/CedarLoom/cedarloom/issues/3045)) ([71645ed](https://github.com/CedarLoom/cedarloom/commit/71645edc057438427654c0028ea2f9426194605e))
+* **watcher:** status waits for no processor sample it does not show ([#2993](https://github.com/CedarLoom/cedarloom/issues/2993)) ([f3a0315](https://github.com/CedarLoom/cedarloom/commit/f3a03159f9ee870f522bdc74e5abbdbd11afa564))
+* **watcher:** the poll reads four repositories at once, and decides one after the other ([#3056](https://github.com/CedarLoom/cedarloom/issues/3056)) ([27134d7](https://github.com/CedarLoom/cedarloom/commit/27134d7ad124f4af19f4e38332fac2f85ac068e7))
+
+
+### Documentation
+
+* a leaner AGENTS.md ([#2963](https://github.com/CedarLoom/cedarloom/issues/2963)) ([91943b8](https://github.com/CedarLoom/cedarloom/commit/91943b809a9daa00865e32d90bbdf3b1a9753403))
+* **extensions:** a guide from the first extension to every hook, with a small example ([#2988](https://github.com/CedarLoom/cedarloom/issues/2988)) ([2d01731](https://github.com/CedarLoom/cedarloom/commit/2d01731e722557b538d47d1db1c9deecd9401f95))
+
+
+### Refactoring
+
+* **bench:** a bench runs only by hand ([#3037](https://github.com/CedarLoom/cedarloom/issues/3037)) ([053e95a](https://github.com/CedarLoom/cedarloom/commit/053e95a151354fcb892fab5ab239d65d840dd71a))
+
 ## [0.63.0](https://github.com/CedarLoom/cedarloom/compare/v0.62.0...v0.63.0) (2026-12-23)
 
 

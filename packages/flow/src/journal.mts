@@ -16,6 +16,9 @@ export {
   type GateState,
   type WorkerFailure,
   type RunState,
+  FINDING_ANSWERS,
+  type FindingAnswer,
+  MAX_ANSWER,
   type Stage,
   isStage,
 } from './journal-records.mts';

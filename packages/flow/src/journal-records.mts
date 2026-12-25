@@ -13,6 +13,10 @@ export const TASK_OUTCOMES = ['closed', 'failed', 'question', 'refused', 'stoppe
 export const WAIT_CAUSES = ['owner', 'limit', 'unwatched', 'ci'] as const;
 
 export type StepOutcome = (typeof STEP_OUTCOMES)[number];
+export const FINDING_ANSWERS = ['fixed', 'rejected'] as const;
+export type FindingAnswer = (typeof FINDING_ANSWERS)[number];
+// The most characters of an answer's reason.
+export const MAX_ANSWER = 2000;
 type VerdictValue = (typeof VERDICTS)[number];
 export type GateDecision = (typeof GATE_DECISIONS)[number];
 type ProposalOrigin = (typeof PROPOSAL_ORIGINS)[number];
@@ -86,6 +90,8 @@ export type JournalEventPayload =
       event: 'step.started';
       step: string;
       kind: string;
+      // The round of the template's review loop a step of the loop runs in, from 1 over the whole run.
+      round?: number | undefined;
       agent?: string | undefined;
       model?: string | undefined;
       effort?: string | undefined;
@@ -277,6 +283,26 @@ export type JournalEventPayload =
       headSha: string;
     }
   | {
+      // The findings of a round of the run's review loop were posted as one review of headSha on its pull request, whose link url is, and
+      // the review comment that opened the thread of each finding that has one of its own. withheld: the ids of those posted without their
+      // details.
+      event: 'review.posted';
+      round: number;
+      headSha: string;
+      url: string;
+      threads: { finding: string; comment: string }[];
+      withheld: string[];
+    }
+  | {
+      // The fix of a round of the run's review loop answered a finding, or a person's open review thread (its finding t<comment id>).
+      event: 'finding.answered';
+      round: number;
+      finding: string;
+      answer: FindingAnswer;
+      reason?: string | undefined;
+      headSha: string;
+    }
+  | {
       event: 'run.ended';
       outcome: string;
       reason?: string | undefined;
@@ -296,6 +322,7 @@ export const atPlace = (s: StepPlace, place: StepPlace): boolean => (s.target ??
 export type StepState = StepPlace & {
   step: string;
   kind: string;
+  round?: number | undefined;
   status: 'running' | StepOutcome;
   startedAt: string;
   endedAt: string | null;

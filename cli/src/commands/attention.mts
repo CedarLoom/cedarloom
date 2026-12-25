@@ -31,7 +31,7 @@ type Attention = { name: 'attention'; verb: 'list' | 'seen' | 'resolve' | 'resto
 export default command({
   help: { order: 480, text: `  attention list [--json]          your seen and resolved marks on the entries that ask for you, each with when you set it
   attention seen|resolve <id>[=<time>]... [--json]
-                                   mark entries seen (off Home, the bell and badges) or resolved (out of their list too), each with its event's time
+                                   mark entries seen (off the bell and badges) or resolved (out of their list too), each with its event's time
   attention restore <id>... [--json]
                                    make marked entries new again` },
   parse: attentionArgs,

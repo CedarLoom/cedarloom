@@ -28,8 +28,7 @@ const movesOf = (plan: FlowPlan, id: string): Transitions | undefined => {
 const ends = { merged: 'merged', stopped: 'stopped', failed: 'failed', escalated: 'escalated', 'already-done': 'stopped', 'not-ready': 'not-ready' };
 
 // Today's spine, as skills/workflow/SKILL.md, docs/review-loop.md and docs/workflow.md describe it per risk class: the ready check first,
-// which ends an issue that fails it as not ready, and the stale check before the review and again before the gate, where a task done
-// elsewhere stops. At recheck blocking a fix round that fixed no Blocking
+// which ends an issue that fails it as not ready, and the stale check before the review, where a task done elsewhere stops. At recheck blocking a fix round that fixed no Blocking
 // finding (approved) goes on without a recheck.
 const STALE = { rejected: 'already-done', fail: 'failed' };
 const SPINE = {
@@ -37,10 +36,9 @@ const SPINE = {
   classify: { ok: 'build', fail: 'failed' },
   build: { ok: 'stale', fail: 'failed' },
   stale: { ok: 'review', ...STALE },
-  review: { approved: 'stale-again', findings: 'fix', fail: 'escalated' },
-  fix: { ok: 'recheck', approved: 'stale-again', fail: 'failed' },
-  recheck: { approved: 'stale-again', findings: 'fix', escalated: 'stale-again', fail: 'escalated' },
-  'stale-again': { ok: 'gate', ...STALE },
+  review: { approved: 'gate', findings: 'fix', fail: 'escalated' },
+  fix: { ok: 'recheck', approved: 'gate', fail: 'failed' },
+  recheck: { approved: 'gate', findings: 'fix', escalated: 'gate', fail: 'escalated' },
   gate: { approved: 'merge', findings: 'recheck', retry: 'review', rejected: 'failed' },
   merge: { approved: 'merged', findings: 'recheck', retry: 'review', rejected: 'stopped' },
   ...ends,
@@ -48,8 +46,8 @@ const SPINE = {
 // A routine change the behavior-free script passes (approved) goes from the stale check to the gate without its review.
 const ROUTINE = { ...SPINE, stale: { ok: 'behavior', ...STALE }, behavior: { approved: 'gate', ok: 'review', fail: 'review' } };
 // Review 0 runs no review, security review, fix or recheck, so nothing escalates.
-// The gates' re-review edges land on the stale check, as the review and recheck they lead to drop.
-const { review: _r, fix: _f, recheck: _c, escalated: _e, ...NO_REVIEW } = { ...SPINE, stale: { ok: 'stale-again', ...STALE }, gate: { ...SPINE.gate, findings: 'stale-again', retry: 'stale-again' }, merge: { ...SPINE.merge, findings: 'stale-again', retry: 'stale-again' } };
+// The gates' re-review edges land on the gate, as the review and recheck they lead to drop.
+const { review: _r, fix: _f, recheck: _c, escalated: _e, ...NO_REVIEW } = { ...SPINE, stale: { ok: 'gate', ...STALE }, gate: { ...SPINE.gate, findings: 'gate', retry: 'gate' }, merge: { ...SPINE.merge, findings: 'gate', retry: 'gate' } };
 
 test('default flow: builtin/implement-review compiles under the default gates into the spine of each risk class', () => {
   for (const [risk, spine] of [['routine', ROUTINE], ['elevated', SPINE]] as const) {
@@ -64,7 +62,7 @@ test('default flow: builtin/implement-review compiles under the default gates in
     classify: { ok: 'spec', fail: 'failed' },
     spec: { ok: 'build', fail: 'failed' },
     review: { approved: 'security', findings: 'security-findings', fail: 'escalated' },
-    security: { approved: 'stale-again', findings: 'fix', fail: 'escalated' },
+    security: { approved: 'gate', findings: 'fix', fail: 'escalated' },
     'security-findings': { approved: 'fix', findings: 'fix', fail: 'escalated' },
     // recheck always: every fix round is rechecked.
     fix: { ok: 'recheck', approved: 'recheck', fail: 'failed' },
@@ -80,15 +78,15 @@ test('default flow: flow.gates, flow.followUps and flow.points shape the plan', 
   assert.deepEqual([bare.gate.securityReview, bare.gate.fixRounds, bare.gate.recheck], [false, 0, 'never']);
   // No recheck: a fix round goes on to the gate.
   const { recheck: _n, ...noRecheck } = SPINE;
-  assert.deepEqual(graph(compileFlow(IMPLEMENT_REVIEW, flowWith({ elevated: { recheck: 'never' } }), 'elevated')), { ...noRecheck, fix: { ok: 'stale-again', approved: 'stale-again', fail: 'failed' }, gate: { ...SPINE.gate, findings: 'stale-again' }, merge: { ...SPINE.merge, findings: 'stale-again' } });
+  assert.deepEqual(graph(compileFlow(IMPLEMENT_REVIEW, flowWith({ elevated: { recheck: 'never' } }), 'elevated')), { ...noRecheck, fix: { ok: 'gate', approved: 'gate', fail: 'failed' }, gate: { ...SPINE.gate, findings: 'gate' }, merge: { ...SPINE.merge, findings: 'gate' } });
   // No fix rounds: findings go on to the gate, for the owner.
   const { fix: _x, recheck: _y, ...noFix } = ROUTINE;
-  assert.deepEqual(graph(compileFlow(IMPLEMENT_REVIEW, flowWith({ routine: { fixRounds: 0 } }), 'routine')), { ...noFix, review: { approved: 'stale-again', findings: 'stale-again', fail: 'escalated' }, gate: { ...ROUTINE.gate, findings: 'stale-again' }, merge: { ...ROUTINE.merge, findings: 'stale-again' } });
+  assert.deepEqual(graph(compileFlow(IMPLEMENT_REVIEW, flowWith({ routine: { fixRounds: 0 } }), 'routine')), { ...noFix, review: { approved: 'gate', findings: 'gate', fail: 'escalated' }, gate: { ...ROUTINE.gate, findings: 'gate' }, merge: { ...ROUTINE.merge, findings: 'gate' } });
   // Critical without spec and security review, as a user config may set it.
   assert.deepEqual(graph(compileFlow(IMPLEMENT_REVIEW, flowWith({ critical: { spec: false, securityReview: false } }), 'critical')), { ...SPINE, fix: { ok: 'recheck', approved: 'recheck', fail: 'failed' } });
   // A spec and a security review at routine, as a project config may tighten it: no review skip then.
   const tight = compileFlow(IMPLEMENT_REVIEW, flowWith({ routine: { spec: true, securityReview: true } }), 'routine');
-  assert.deepEqual([movesOf(tight, 'classify')?.ok, movesOf(tight, 'stale')?.ok, movesOf(tight, 'behavior'), movesOf(tight, 'review'), movesOf(tight, 'security')?.approved], ['spec', 'review', undefined, { approved: 'security', findings: 'security-findings', fail: 'escalated' }, 'stale-again']);
+  assert.deepEqual([movesOf(tight, 'classify')?.ok, movesOf(tight, 'stale')?.ok, movesOf(tight, 'behavior'), movesOf(tight, 'review'), movesOf(tight, 'security')?.approved], ['spec', 'review', undefined, { approved: 'security', findings: 'security-findings', fail: 'escalated' }, 'gate']);
 
   const before = [{ run: ['oxlint'], layer: 'user' as const }];
   const plan = compileFlow(IMPLEMENT_REVIEW, flowWith({}, { followUps: 0, points: { ...FLOW.points, gate: { before } } }), 'routine');
@@ -110,14 +108,14 @@ test('default flow: a template only tightens the config and must keep its plan u
   const stuck = { ...IMPLEMENT_REVIEW, steps: IMPLEMENT_REVIEW.steps.map((s) => (s.id === 'spec' ? { ...s, transitions: { fail: 'failed' } } : s)) };
   assert.throws(() => compileFlow(stuck, FLOW, 'routine'), /step spec cannot be left out at routine/);
   // A step whose way to an end ran through a step left out cannot be kept.
-  const loop = { ...IMPLEMENT_REVIEW, steps: IMPLEMENT_REVIEW.steps.map((s) => (s.kind === 'end' ? s : s.id === 'stale-again' ? { ...s, transitions: { ok: 'security' } } : s.id === 'security' ? { ...s, transitions: { ...s.transitions, approved: 'stale-again' } } : s)) };
-  assert.throws(() => compileFlow(loop, FLOW, 'routine'), /steps stale-again cannot reach an end at routine/);
+  const loop = { ...IMPLEMENT_REVIEW, steps: IMPLEMENT_REVIEW.steps.flatMap((s): FlowStep[] => (s.kind === 'end' || s.id !== 'security' ? [s] : [{ ...s, transitions: { ...s.transitions, approved: 'again' } }, { id: 'again', kind: 'script', writeAccess: 'read-only', script: 'stale-check', transitions: { ok: 'security' } }])) };
+  assert.throws(() => compileFlow(loop, FLOW, 'routine'), /steps again cannot reach an end at routine/);
   // Only a fix round that fixed no Blocking finding skips the recheck, and only at recheck blocking.
   const withFix = (transitions: Transitions) => ({ ...IMPLEMENT_REVIEW, steps: IMPLEMENT_REVIEW.steps.map((s) => (s.id === 'fix' ? { ...s, transitions } : s)) });
-  assert.throws(() => compileFlow(withFix({ ok: 'stale-again', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /dominance \(routine\): fix step fix can reach a shipping end step without a read-only recheck step/);
-  assert.throws(() => compileFlow(withFix({ approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /without a read-only recheck step/);
+  assert.throws(() => compileFlow(withFix({ ok: 'gate', approved: 'gate', fail: 'failed' }), FLOW, 'routine'), /dominance \(routine\): fix step fix can reach a shipping end step without a read-only recheck step/);
+  assert.throws(() => compileFlow(withFix({ approved: 'gate', fail: 'failed' }), FLOW, 'routine'), /without a read-only recheck step/);
   // A round that fixed a Blocking finding may not reach the skip through another round either.
-  assert.throws(() => compileFlow(withFix({ ok: 'fix', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /without a read-only recheck step/);
+  assert.throws(() => compileFlow(withFix({ ok: 'fix', approved: 'gate', fail: 'failed' }), FLOW, 'routine'), /without a read-only recheck step/);
   assert.deepEqual(movesOf(compileFlow(IMPLEMENT_REVIEW, flowWith({ routine: { recheck: 'always' } }), 'routine'), 'fix'), { ok: 'recheck', approved: 'recheck', fail: 'failed' });
   // The behavior-free verdict stands in for the review only on its approved outcome, only from the behavior-free script, and never as a
   // recheck.
@@ -127,7 +125,7 @@ test('default flow: a template only tightens the config and must keep its plan u
   assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'review', fail: 'review' }, 'wait-checks'), FLOW, 'routine'), /without a passing fresh read-only review step/);
   // Without an ok outcome beside it, a change the script does not pass would have no way on.
   assert.throws(() => compileFlow(withBehavior({ approved: 'gate', fail: 'review' }), FLOW, 'routine'), /without a passing fresh read-only review step/);
-  assert.throws(() => compileFlow(withFix({ ok: 'behavior', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /fix step fix can reach a shipping end step without a read-only recheck step/);
+  assert.throws(() => compileFlow(withFix({ ok: 'behavior', approved: 'gate', fail: 'failed' }), FLOW, 'routine'), /fix step fix can reach a shipping end step without a read-only recheck step/);
   // Elsewhere the verdict skips nothing: its approved outcome leads to the review, so the step drops.
   for (const [risk, flow] of [['elevated', FLOW], ['critical', FLOW], ['routine', flowWith({ routine: { securityReview: true } })]] as const) {
     assert.ok(!compileFlow(IMPLEMENT_REVIEW, flow, risk).steps.some((s) => s.id === 'behavior'), risk);
@@ -151,7 +149,7 @@ test('default flow: builtin/implement runs no reviews at any class, whatever the
 
 test('default flow: a run follows the steps of its risk class, so the verdict skips a review only at routine', async () => {
   const raw = JSON.parse(readFileSync(new URL('implement-review.flow.json', FLOWS), 'utf8'));
-  const OUTCOME: Partial<Record<string, TransitionOutcome>> = { classify: 'ok', build: 'ok', stale: 'ok', behavior: 'approved', 'stale-again': 'ok', review: 'approved', security: 'approved', gate: 'approved', merge: 'approved' };
+  const OUTCOME: Partial<Record<string, TransitionOutcome>> = { classify: 'ok', build: 'ok', stale: 'ok', behavior: 'approved', review: 'approved', security: 'approved', gate: 'approved', merge: 'approved' };
   const path = async (risk: Risk) => {
     const ran: string[] = [];
     const result = await executeFlow(raw, { validate: { risk }, maxWorkers: 1, async runStep({ step }) { ran.push(step.id); return { outcome: OUTCOME[step.id] ?? 'ok' }; } });
