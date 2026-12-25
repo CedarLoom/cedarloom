@@ -93,6 +93,7 @@ test("a watcher in its first round after a start reads the same on its chip and 
       ...dashboards,
       'GET /api/overview': () => [200, { ...overview, health: { ...overview.health, ended } }],
       'GET /api/setup': () => [200, { checks: [{ id: 'disk', status: 'pass', text: 'free disk 90 GiB' }] }],
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'build' }], findings: [] }],
       'GET /api/watcher/runs': () => [
         200,
         {
@@ -289,5 +290,5 @@ test('the home view pauses in a hidden tab and asks again once it shows', async 
   await hide(true);
   await polled(page);
   await hide(false);
-  await expect(panel).toContainText('cap 55');
+  await expect(panel).toContainText('1of 55');
 });
