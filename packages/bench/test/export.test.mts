@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Run } from '@cedarloom/watcher/bench-lines';
-import { compareLines, exportOf, readBenchFile } from '../src/export.mts';
+import { compareLines, comparisonOf, exportOf, type Given, readBenchFile } from '../src/export.mts';
 
 const ID = '20261202000000000', nobody = () => null;
 const tokens = { input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 };
@@ -89,18 +89,26 @@ test('bench export: a model outside the shipped names reads other, as it may nam
   assert.deepEqual([setups[0]!.model, setups[0]!.models], ['other', ['claude-sonnet-5-6', 'other', 'zai-org/GLM-5.3']]);
 });
 
+const compared = (files: Given[]) => compareLines(comparisonOf(files));
+
 test('bench compare: files of the same tasks share a table, and those of other or unknown tasks are said not to compare', () => {
   const fileOf = (more: Partial<Run>[]) => exportOf(recorded(more.map((m) => ({ ...LINE, ...m }))), ID, nobody);
   const both = (wallMs: number): Partial<Run>[] => [{ wallMs, task: 't1', content: 'a'.repeat(64) }, { wallMs, task: 't2', content: 'b'.repeat(64) }];
   const a = fileOf(both(60_000)), b = fileOf(both(120_000).toReversed());
-  const same = compareLines([{ name: 'a.json', file: a }, { name: 'b\u001b[2J.json', file: b }]).join('\n');
+  const same = compared([{ name: 'a.json', file: a }, { name: 'b\u001b[2J.json', file: b }]).join('\n');
   assert.match(same, /^file 2: b\?\[2J\.json, 2 tasks, 1 setup, 2 of 2 planned tries$/m);
   assert.match(same, /The files hold the same tasks/);
   assert.match(same, /^ {2}time +1\.0m .* +2\.0m .* #1/m);
-  const other = compareLines([{ name: 'a', file: a }, { name: 'c', file: fileOf([{ content: 'c'.repeat(64) }]) }]).join('\n');
+  const other = compared([{ name: 'a', file: a }, { name: 'c', file: fileOf([{ content: 'c'.repeat(64) }]) }]).join('\n');
   assert.match(other, /The tasks differ, so the numbers of these files cannot be compared\./);
   assert.doesNotMatch(other, /BEST/);
-  assert.match(compareLines([{ name: 'a', file: a }, { name: 'd', file: { ...a, tasksKey: null } }]).join('\n'), /cannot be compared: a file does not say which tasks it holds/);
+  assert.match(compared([{ name: 'a', file: a }, { name: 'd', file: { ...a, tasksKey: null } }]).join('\n'), /cannot be compared: a file does not say which tasks it holds/);
+});
+
+test('bench compare: a file CedarLoom 0.65 wrote opens, its risk classes under their names of now', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'bench-compare-')), 'f.json');
+  writeFileSync(path, `{"schemaVersion":1,"tasksKey":"793773bd498ce5ce8e7936d9e04d089fabffab2b70ffaa91168174a7ba158b91","planned":3,"tasks":[{"title":"Fix list 1","risk":"routine","size":null,"language":null},{"title":null,"risk":"elevated","size":null,"language":null},{"title":null,"risk":"critical","size":null,"language":null}],"setups":[{"agent":"claude","model":"opus","effort":"high","variant":"full","flow":null,"review":null,"pinned":false,"tokenCap":null,"settings":[],"models":["claude-opus-5-6"],"reviewModels":[],"cedarloom":"1.4.0","agentVersions":["2.1.345"]}],"tries":[{"task":1,"setup":1,"state":"solved","counted":true,"score":{"value":0.7,"by":"judge"},"judge":{"score":0.7,"model":"other"},"ms":60000,"tokens":1000,"usd":0.2}]}`);
+  assert.deepEqual(readBenchFile(path).tasks.map((t) => t.risk), ['medium', 'high', 'critical']);
 });
 
 test('bench compare: a file that is too large, no JSON or not as the schema says is refused, its text escaped', () => {

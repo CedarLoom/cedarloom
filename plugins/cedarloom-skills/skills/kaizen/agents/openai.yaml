@@ -1,0 +1,5 @@
+interface:
+  display_name: "Kaizen"
+  short_description: "Session history summary and mishap causes, with proposals to decide"
+policy:
+  allow_implicit_invocation: false

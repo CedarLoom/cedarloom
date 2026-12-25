@@ -137,6 +137,11 @@ export {
   BenchSuites,
 } from './bench.ts';
 export {
+  BenchCompare,
+  BenchComparison,
+  BenchExport,
+  BenchExportQuery,
+  type BenchPart,
   BenchRunId,
   BenchRunList,
   type BenchRunSummary,
@@ -297,6 +302,7 @@ export {
   SettingSet,
   SettingsRead,
   SettingValues,
+  isSecretSetting,
   withoutSecrets,
 } from './settings.ts';
 export { overridesOf, SettingOverrides } from './setting-overrides.ts';

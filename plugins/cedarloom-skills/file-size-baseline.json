@@ -1,0 +1,4 @@
+[
+  "plugins/cedarloom-skills/skills/audit/scripts/token-budget.mts",
+  "plugins/cedarloom-skills/skills/kaizen/scripts/mishap.mts"
+]
