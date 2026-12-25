@@ -154,6 +154,8 @@ export function lockStates({ env = process.env, probed = false, plugin = PLUGIN,
 }
 /** Whether the lock keeps the guard on for some agent on this machine, whatever the user config says. */
 export const locksOn = (states: LockState[]): boolean => states.some(({ state }) => state === 'locked' || state === 'outdated');
+/** Whether the lock's hook runs for some agent on this machine: with it no rule is off while the guard is on. */
+export const locksRules = (states: LockState[]): boolean => locksOn(states) || states.some(({ state }) => state === 'open');
 
 export const LOCK_STATES = { locked: 'locked', outdated: 'locked, with other guard code than the installed plugin: follow Update', open: 'not locked, as guard.json lets the user config switch the guard off', faulty: 'faulty', none: 'not locked' };
 const steps = (lines: string[]) => lines.map((l) => `  ${l}`).join('\n');

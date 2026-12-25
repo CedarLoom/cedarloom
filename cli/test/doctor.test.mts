@@ -161,12 +161,15 @@ test('cli: doctor guard: a released install, which holds .mjs files alone, clear
   assert.equal(JSON.parse(out.stdout).checks.find((x: { id: string }) => x.id === 'guard').status, 'pass');
 });
 
-test('cli: doctor and status say where no administrator locked the guard', () => {
-  const { home, cli } = setup('{}');
+test('cli: doctor and status say where no administrator locked the guard, and which of its rules are off', () => {
+  const { home, cli } = setup('{"guard":{"rules":{"shell-unread":{"enabled":false}}}}');
   const run = cli.env({ PATH: `${join(home, 'none')}:/usr/bin:/bin` });
-  const { status, text } = JSON.parse(run('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'guard-lock');
-  assert.equal(status, 'advice');
-  assert.ok(run('status').stdout.split('\n').includes(text));
+  const checks: { id: string; status: string; text: string }[] = JSON.parse(run('doctor', '--json').stdout).checks, lines = run('status').stdout.split('\n');
+  for (const [id, status] of [['guard-lock', 'advice'], ['guard-rules', 'advice'], ['guard-rules:shell-unread', 'warn']]) {
+    const check = checks.find((x) => x.id === id);
+    assert.equal(check?.status, status, id);
+    assert.ok(lines.includes(check!.text), id);
+  }
 });
 
 test('cli: doctor guard: the failure is read in the folder an absolute CEDARLOOM_STATE_DIR names, and a relative one is ignored', () => {

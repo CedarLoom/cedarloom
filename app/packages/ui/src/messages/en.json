@@ -2216,13 +2216,7 @@
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
     ],
-    "ui.guards.fixed": [
-      [
-        "state",
-        "select",
-        { "locked": ["This rule is locked: no setting can change it."], "other": ["No setting changes this rule."] }
-      ]
-    ],
+    "ui.guards.fixed": ["This rule is locked: no setting can change it."],
     "ui.guards.general": ["General"],
     "ui.guards.layer": [
       [
@@ -2238,7 +2232,9 @@
         }
       ]
     ],
-    "ui.guards.left-out": ["The guard could not read all of your config, so every action asks until it is fixed."],
+    "ui.guards.left-out": [
+      "The guard could not read all of your config, so until it is fixed, every action asks and every rule is on."
+    ],
     "ui.guards.lock": [
       ["agent"],
       ": ",
@@ -2278,6 +2274,12 @@
     "ui.guards.pick": ["Pick a rule in the list to see it here."],
     "ui.guards.providers": ["Provider"],
     "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
+    "ui.guards.rule-switch": [
+      ["key"],
+      " switches this rule on or off. An organization, a project or a lock can keep it on. This command sets it to ",
+      ["answer"],
+      ":"
+    ],
     "ui.guards.rules": ["Rules"],
     "ui.guards.shown": [
       ["all", "plural", { "one": [["shown"], " of ", "#", " rule"], "other": [["shown"], " of ", "#", " rules"] }]

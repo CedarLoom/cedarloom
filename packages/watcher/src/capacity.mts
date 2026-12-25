@@ -191,7 +191,7 @@ const memoryRoom = (m: Machine, config: HostConfig, memory: { estimate: number; 
 const mayRunAlone = (m: Machine, config: HostConfig, active: number, pending: number): boolean =>
   active === 0 && pending === 0 && !cpuOver(m, config.hardCpuPct, config.hardLoadPerCore).length;
 
-// The free disk a start leaves, as cleanup.diskFloorGB's default.
+// The free disk a start leaves, in bytes.
 export const DISK_FLOOR = 20 * 2 ** 30;
 // How near a resource is to holding new starts: its use and the use from which it holds them, in percent of the whole, and whether it
 // holds them now (hold) or also pauses running follow-ups (hard), as admit and followUpThrottle decide it. by names what holds it, or

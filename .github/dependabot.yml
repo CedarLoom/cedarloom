@@ -6,8 +6,9 @@
 # ci/tools and ci/srt are outside .github/, below which Dependabot opens pull requests for the github-actions ecosystem alone
 # (https://github.com/dependabot/dependabot-core/issues/15237).
 # Not covered, bumped by hand: Claude Code in .github/claude-code (pinned at the README's minimum), the container sandbox's Claude
-# Code, gh and Node.js (TOOLS of packages/providers/src/sandbox/container.mts, each with its SHA-256), actionlint and REUSE in
-# ci.yml, node-version in the workflows and the setup action with the Node image (version and digest) in .devcontainer/Dockerfile and the
+# Code, gh and Node.js (TOOLS of packages/providers/src/sandbox/container.mts, each with its SHA-256), REUSE in
+# ci.yml, actionlint in the shared gates.yml of LandinHaus/workflows, node-version in the workflows and the setup action with the Node
+# image (version and digest) in .devcontainer/Dockerfile and the
 # npm that packageManager of ci/tools/package.json names, the Debian packages of that Dockerfile, the engine test images in
 # packages/providers/test/container-engine.test.mts and devcontainer-engine.test.mts, and pnpm in ci/tools with packageManager in
 # package.json, whose versions match (check.mjs), and @dietrichgebert/ponytail in package.json with the version and hashes of

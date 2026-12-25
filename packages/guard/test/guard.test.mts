@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { holding } from '@cedarloom/config/guard-names';
 import { brokenConfig } from '../../shared/test/broken-config.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { decideHook, guardCommand } from './guard-helper.mts';
@@ -1335,13 +1334,10 @@ test('guard: the ready label passes only where every layer answers other than as
 });
 
 test('guard: without the rule on the owner\'s labels, a ready label beside labels the guard cannot read counts as critical', async () => {
-  const guard = removalGuard({ 5: { labels: ['cl:risk:low'] } }, { needsHuman: 'never', actions: { ready: { critical: 'ask' } } });
-  try {
-    holding((id) => id !== 'github-owner-label' && id !== 'cedarloom-owner-label');
-    assert.equal(await guard('gh issue edit 5 -R o/r --add-label cl:ready-for-agent'), null);
-    for (const command of ['gh issue edit 5 -R o/r --add-label "cl:ready-for-agent,$L"', 'gh api repos/o/r/issues/5/labels --input f', 'cedarloom issue edit o/r#5 --add-label "cl:ready-for-agent,$L"'])
-      assert.match(await guard(command) ?? '', /refused an addition of the ready label/, command);
-  } finally { holding(() => true); }
+  const guard = removalGuard({ 5: { labels: ['cl:risk:low'] } }, { needsHuman: 'never', actions: { ready: { critical: 'ask' } }, guard: { rules: { 'github-owner-label': { enabled: false }, 'cedarloom-owner-label': { enabled: false } } } });
+  assert.equal(await guard('gh issue edit 5 -R o/r --add-label cl:ready-for-agent'), null);
+  for (const command of ['gh issue edit 5 -R o/r --add-label "cl:ready-for-agent,$L"', 'gh api repos/o/r/issues/5/labels --input f', 'cedarloom issue edit o/r#5 --add-label "cl:ready-for-agent,$L"'])
+    assert.match(await guard(command) ?? '', /refused an addition of the ready label/, command);
 });
 
 test('guard: a release, a run and a config edit pass only where every layer answers other than ask; owner labels and settings never', async () => {

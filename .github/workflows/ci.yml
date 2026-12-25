@@ -62,7 +62,7 @@ jobs:
       languages: '["actions", "javascript-typescript"]'
       queries: security-and-quality
 
-  # The checks that need no test run: the core checks (REUSE, actionlint, zizmor and check.mjs --only core), each plugin as Claude
+  # The checks that need no test run: the core checks (REUSE and check.mjs --only core), each plugin as Claude
   # Code reads it, the CLI's JSON contract and, on a pull request, the contract's breaking mark in its title and the token budget's
   # change in the job summary. Claude Code is pinned by `.github/claude-code/pnpm-lock.yaml` at the minimum in the README's
   # Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand. The whole history: the contract
