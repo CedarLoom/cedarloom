@@ -13,7 +13,7 @@ msgstr "Wird geladen"
 
 #. js-lingui-explicit-id
 msgid "ui.reading"
-msgstr "{reads, select, pulls {Liest Pull Requests von GitHub} steps {Liest Ihre Schritte von GitHub} checks {Liest die Prüfungen von cedarloom doctor} repos {Liest die beobachteten Repositorys aus cedarloom watch list} logs {Liest die letzten Logzeilen des Watchers} other {{reads}}}"
+msgstr "{reads, select, pulls {Liest Pull Requests von GitHub} steps {Liest Ihre Schritte von GitHub} checks {Liest die Prüfungen von cedarloom doctor} repos {Liest die beobachteten Projekte aus cedarloom watch list} logs {Liest die letzten Logzeilen des Watchers} other {{reads}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.tab"
@@ -93,7 +93,7 @@ msgstr "Letzte Warnungen und Fehler"
 
 #. js-lingui-explicit-id
 msgid "ui.home.logs.none"
-msgstr "{filtered, select, yes {Keine Warnungen oder Fehler der gefilterten Repositorys in den letzten 24 Stunden.} cut {Keine Warnungen oder Fehler der gefilterten Repositorys unter den neuesten Zeilen der letzten 24 Stunden; ältere Zeilen fehlen.} other {Keine Warnungen oder Fehler in den letzten 24 Stunden.}}"
+msgstr "{filtered, select, yes {Keine Warnungen oder Fehler der gefilterten Projekte in den letzten 24 Stunden.} cut {Keine Warnungen oder Fehler der gefilterten Projekte unter den neuesten Zeilen der letzten 24 Stunden; ältere Zeilen fehlen.} other {Keine Warnungen oder Fehler in den letzten 24 Stunden.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.logs.all"
@@ -105,7 +105,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} steps {Ihre Schritte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} all {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} extensions {Erweiterungen} display {Anzeige} guards {Guards} other {{view}}}"
+msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} steps {Ihre Schritte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} measures {Metriken und Nutzung} runs {Läufe} all {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} extensions {Erweiterungen} display {Anzeige} guards {Guards} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -117,7 +117,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} switch {An} rule {Regel} refused_7 {Abgelehnt, 7 Tage} other {{column}}}"
+msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Projekt} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} switch {An} rule {Regel} refused_7 {Abgelehnt, 7 Tage} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -217,11 +217,11 @@ msgstr "{tile, select, sessions {Sitzungen} calls {Tool-Aufrufe} errors {Tool-Fe
 
 #. js-lingui-explicit-id
 msgid "ui.usage.section"
-msgstr "{section, select, tiles {Im Zeitraum} tokens {Tokens pro Tag nach Modell} repos {Repositorys nach Tokens} calls {Meistgenutzte Tools, Skills und Subagenten} lowest {Am niedrigsten bewertete Aufgaben} held {Angehaltene Starts nach Grund} mishaps {Im Zeitraum am häufigsten gesehene Pannen} other {{section}}}"
+msgstr "{section, select, tiles {Im Zeitraum} tokens {Tokens pro Tag nach Modell} repos {Projekte nach Tokens} calls {Meistgenutzte Tools, Skills und Subagenten} lowest {Am niedrigsten bewertete Aufgaben} held {Angehaltene Starts nach Grund} mishaps {Im Zeitraum am häufigsten gesehene Pannen} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.no-repo"
-msgstr "Kein Repository"
+msgstr "Kein Projekt"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.calls-sort"
@@ -229,7 +229,7 @@ msgstr "{sort, select, calls {Meiste Aufrufe zuerst} tokens {Meiste Tokens zuers
 
 #. js-lingui-explicit-id
 msgid "ui.usage.intro"
-msgstr "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Claude Code, Codex und Antigravity. Angehaltene Starts und Pannen nennen kein Repository, daher lässt der Filter sie ganz. Das erste Lesen dauert eine Minute oder länger."
+msgstr "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Claude Code, Codex und Antigravity. Angehaltene Starts und Pannen nennen kein Projekt, daher lässt der Filter sie ganz. Das erste Lesen dauert eine Minute oder länger."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.section"
@@ -453,11 +453,11 @@ msgstr "Die Startreihenfolge zeigt das nach der nächsten Abfrage des Watchers."
 
 #. js-lingui-explicit-id
 msgid "ui.queue.filter"
-msgstr "{filter, select, repo {Repository} other {Status}}"
+msgstr "{filter, select, repo {Projekt} other {Status}}"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.all"
-msgstr "{filter, select, repo {Alle Repositorys} other {Alle Status}}"
+msgstr "{filter, select, repo {Alle Projekte} other {Alle Status}}"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.state"
@@ -677,7 +677,7 @@ msgstr "Ansichten schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
-msgstr "{group, select, work {Arbeit} monitor {Überwachung} extensions {Erweiterungen} links {Links} other {Einrichtung}}"
+msgstr "{group, select, work {Arbeit} automate {Automatisieren} improve {Verbessern} system {System} extensions {Erweiterungen} other {Links}}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.from"
@@ -1325,7 +1325,7 @@ msgstr "Versuch {number}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run-in"
-msgstr "Repository: {repo}. Lauf {run}."
+msgstr "Projekt: {repo}. Lauf {run}."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run-name"
@@ -1357,7 +1357,7 @@ msgstr "{part, select, setups {Setups im Vergleich} tasks {Aufgaben} plan {Was d
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.repo"
-msgstr "Repository"
+msgstr "Projekt"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.class"
@@ -1401,7 +1401,7 @@ msgstr "{part, select, setup {Fügen Sie ein Setup hinzu.} model {Einem Setup fe
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.no-clone"
-msgstr "Kein beobachtetes Repository hat hier einen Klon. Ein Bench-Lauf startet jede Aufgabe in einem neuen Klon davon."
+msgstr "Kein beobachtetes Projekt hat hier einen Klon. Ein Bench-Lauf startet jede Aufgabe in einem neuen Klon davon."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.no-suite"
@@ -1645,11 +1645,11 @@ msgstr "Filter"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.by"
-msgstr "Repositorys"
+msgstr "Projekte"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.all"
-msgstr "Alle Repositorys"
+msgstr "Alle Projekte"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.count"
@@ -1665,7 +1665,7 @@ msgstr "Gefiltert auf {names}: Zahlen und Listen umfassen {kept} von {total} Ein
 
 #. js-lingui-explicit-id
 msgid "ui.filter.narrowed"
-msgstr "Gefiltert auf {names}: die Zahlen umfassen nur deren Repositorys."
+msgstr "Gefiltert auf {names}: die Zahlen umfassen nur deren Projekte."
 
 #. js-lingui-explicit-id
 msgid "ui.filter.none"
@@ -1673,11 +1673,11 @@ msgstr "Nichts in dieser Ansicht passt zum Filter."
 
 #. js-lingui-explicit-id
 msgid "ui.filter.unknown"
-msgstr "Unbekanntes Repository: {count, plural, one {# Eintrag} other {# Einträge}}"
+msgstr "Unbekanntes Projekt: {count, plural, one {# Eintrag} other {# Einträge}}"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.hidden"
-msgstr "{count, plural, one {# Eintrag ohne Repository ist ausgeblendet.} other {# Einträge ohne Repository sind ausgeblendet.}}"
+msgstr "{count, plural, one {# Eintrag ohne Projekt ist ausgeblendet.} other {# Einträge ohne Projekt sind ausgeblendet.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.most"
@@ -1693,15 +1693,15 @@ msgstr "{count, plural, one {# Organisation} other {# Organisationen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.repos"
-msgstr "{count, plural, one {# Repository} other {# Repositorys}}"
+msgstr "{count, plural, one {# Projekt} other {# Projekte}}"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.search"
-msgstr "Repositorys suchen"
+msgstr "Projekte suchen"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.whole"
-msgstr "alle ihre Repositorys"
+msgstr "alle ihre Projekte"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.only"
@@ -1721,23 +1721,23 @@ msgstr "Enter wählt, Umschalt+Enter wählt nur dieses, Esc schließt."
 
 #. js-lingui-explicit-id
 msgid "ui.filter.loading"
-msgstr "Die Repositorys werden geladen"
+msgstr "Die Projekte werden geladen"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.failed"
-msgstr "Die beobachteten Repositorys wurden nicht geladen: nur die Repositorys dieser Ansicht stehen zur Wahl."
+msgstr "Die beobachteten Projekte wurden nicht geladen: nur die Projekte dieser Ansicht stehen zur Wahl."
 
 #. js-lingui-explicit-id
 msgid "ui.filter.empty"
-msgstr "Noch kein Repository zur Wahl."
+msgstr "Noch kein Projekt zur Wahl."
 
 #. js-lingui-explicit-id
 msgid "ui.filter.no-match"
-msgstr "Kein Repository passt."
+msgstr "Kein Projekt passt."
 
 #. js-lingui-explicit-id
 msgid "ui.filter.unused"
-msgstr "Diese Ansicht zeigt jedes Repository: der Filter gilt für die Ansichten der Tasks, Läufe, Änderungen und Kosten."
+msgstr "Diese Ansicht zeigt jedes Projekt: der Filter gilt für die Ansichten der Tasks, Läufe, Änderungen und Kosten."
 
 #. js-lingui-explicit-id
 msgid "ui.attention.problem-icon"
@@ -1945,11 +1945,11 @@ msgstr "Jede Einstellung, die Ihre Benutzerkonfiguration enthalten darf, für je
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unavailable"
-msgstr "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
+msgstr "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Projekt: Wählen Sie eines mit Klon."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.clone"
-msgstr "Repository"
+msgstr "Projekt"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.clone-none"
@@ -2049,7 +2049,7 @@ msgstr "{only, select, all {} other {Nur {allow}. }}{never, select, none {} othe
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.narrowed"
-msgstr "In jedem Repository strenger, weil ein Projekt oder eine Organisation es so einstellt."
+msgstr "In jedem Projekt strenger, weil eines davon oder eine Organisation es so einstellt."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.ask.label"
@@ -2601,7 +2601,7 @@ msgstr "Aktiv"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.summary"
-msgstr "{count, plural, one {# Aufgabe} other {# Aufgaben}} in {repos, plural, one {# Repository} other {# Repositories}}, ein Quadrat pro Aufgabe"
+msgstr "{count, plural, one {# Aufgabe} other {# Aufgaben}} in {repos, plural, one {# Projekt} other {# Projekten}}, ein Quadrat pro Aufgabe"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.show"
@@ -2617,7 +2617,7 @@ msgstr "Aufgabenstatus"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.repos"
-msgstr "Repositories"
+msgstr "Projekte"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.filter"
@@ -2657,7 +2657,7 @@ msgstr "{stat, select, active {Aktiv} needs {Warten auf Sie} stuck {Stecken fest
 
 #. js-lingui-explicit-id
 msgid "ui.factory.scope-all"
-msgstr "Alle Repositories. Wählen Sie eines zum Fokussieren."
+msgstr "Alle Projekte. Wählen Sie eines zum Fokussieren."
 
 #. js-lingui-explicit-id
 msgid "ui.factory.scope-repo"
@@ -2741,7 +2741,7 @@ msgstr "Diese Vorfallursache steht nicht mehr im Vorfallprotokoll."
 
 #. js-lingui-explicit-id
 msgid "ui.details.mishap.section"
-msgstr "{section, select, trend {Letzte 14 Tage} proposal {Kaizen-Vorschlag} repos {Nach Repository} sightings {Sichtungen} other {{section}}}"
+msgstr "{section, select, trend {Letzte 14 Tage} proposal {Kaizen-Vorschlag} repos {Nach Projekt} sightings {Sichtungen} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.details.mishap.proposal"
@@ -2773,7 +2773,7 @@ msgstr "Nutzungsbericht"
 
 #. js-lingui-explicit-id
 msgid "ui.details.tool.section"
-msgstr "{section, select, repos {Nach Repository} days {Nach Tag} other {{section}}}"
+msgstr "{section, select, repos {Nach Projekt} days {Nach Tag} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.details.tool.tile"
@@ -2797,11 +2797,11 @@ msgstr "Behebung anzeigen"
 
 #. js-lingui-explicit-id
 msgid "ui.board.matrix.table"
-msgstr "Aufgaben nach Repository und Status"
+msgstr "Aufgaben nach Projekt und Status"
 
 #. js-lingui-explicit-id
 msgid "ui.board.matrix.repo"
-msgstr "Repository"
+msgstr "Projekt"
 
 #. js-lingui-explicit-id
 msgid "ui.board.matrix.all"
@@ -2937,7 +2937,7 @@ msgstr "Keine passenden Befehle."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {Ansicht} links {Links} actions {Aktionen} suggested {Vorschläge} repos {Repositories} projects {Projekte} features {Funktionen} settings {Einstellungen} pulls {Pull Requests} issues {Issues} jobs {Jobs} keys {Einstellungsschlüssel} inbox {Eingang} other {{group}}}"
+msgstr "{group, select, views {Ansicht} links {Links} actions {Aktionen} suggested {Vorschläge} modes {Arbeitsmodus} projects {Projekte} features {Funktionen} settings {Einstellungen} pulls {Pull Requests} issues {Issues} jobs {Jobs} keys {Einstellungsschlüssel} inbox {Eingang} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"
@@ -2973,7 +2973,7 @@ msgstr "{action} ausführen?"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.keywords"
-msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} repo {github repository quelltext cedarloom} support {sponsor spenden geld} theme {design wechseln farbe dunkel hell} doctor {prüfungen gesundheit diagnose einrichtung} other {{link}}}"
+msgstr "{link, select, bug {problem issue meldung feedback github} releases {version änderungen hinweise release} repo {github repository quelltext cedarloom} support {sponsor spenden geld} theme {design wechseln farbe dunkel hell} doctor {prüfungen gesundheit diagnose einrichtung} display {theme design dunkel hell nutzung % genutzt % übrig} other {{link}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.repo.github"
@@ -3085,7 +3085,7 @@ msgstr "Arbeitsmodus von {repo} auf {mode, select, off {Aus} watch {Beobachten} 
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.mode"
-msgstr "Aus im Arbeitsmodus {mode, select, off {Aus} watch {Beobachten} fix {Reparieren} other {Bauen}} des Repositorys"
+msgstr "Aus im Arbeitsmodus {mode, select, off {Aus} watch {Beobachten} fix {Reparieren} other {Bauen}} des Projekts"
 
 #. js-lingui-explicit-id
 msgid "ui.project.back"
@@ -3197,7 +3197,7 @@ msgstr "Einstellungen für alle Projekte von {owner}"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
-msgstr "Der Watcher beobachtet noch kein Repository."
+msgstr "Der Watcher beobachtet noch kein Projekt."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"
@@ -3809,7 +3809,7 @@ msgstr "Keine passenden Flow-Auslöser."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.clone-hint"
-msgstr "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen überwachten Repository-Klon, um Überschreibungen zu sehen, zu testen oder sofort zu starten."
+msgstr "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie ein beobachtetes Projekt mit Klon, um Überschreibungen zu sehen, zu testen oder sofort zu starten."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.filtered"
@@ -4021,7 +4021,7 @@ msgstr "und {count} weitere"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.preview.clone"
-msgstr "Wählen Sie einen überwachten Repository-Klon, um zu sehen, was dieser Auslöser träfe."
+msgstr "Wählen Sie ein beobachtetes Projekt mit Klon, um zu sehen, was dieser Auslöser träfe."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.preview.incomplete"
@@ -4681,7 +4681,7 @@ msgstr "{category, select, issues {Nur ein Issue, dessen Text von vertrauten Kon
 
 #. js-lingui-explicit-id
 msgid "ui.cost-groups.intro"
-msgstr "Aus cedarloom report --by, über alle Repositorys: Der Filter grenzt es nicht ein. Alle Kosten sind Schätzungen nach öffentlichen Listenpreisen, keine Rechnung. Das erste Lesen eines Zeitraums und einer Gruppe dauert eine Minute oder länger."
+msgstr "Aus cedarloom report --by, über alle Projekte: Der Filter grenzt es nicht ein. Alle Kosten sind Schätzungen nach öffentlichen Listenpreisen, keine Rechnung. Das erste Lesen eines Zeitraums und einer Gruppe dauert eine Minute oder länger."
 
 #. js-lingui-explicit-id
 msgid "ui.cost-groups.by"
@@ -4717,7 +4717,7 @@ msgstr "Größtes anderes Programm: {name} ({size} GiB)"
 
 #. js-lingui-explicit-id
 msgid "ui.pulls.empty"
-msgstr "Sie haben keinen offenen Pull Request in den beobachteten Repositorys."
+msgstr "Sie haben keinen offenen Pull Request in den beobachteten Projekten."
 
 #. js-lingui-explicit-id
 msgid "ui.pull.back"
@@ -4825,7 +4825,7 @@ msgstr "{key, select, watcher_alive {Der Watcher läuft nicht} watcher_poll_age 
 
 #. js-lingui-explicit-id
 msgid "ui.attention.health-detail"
-msgstr "{key, select, watcher_alive {Bis er wieder läuft, beginnt keine Arbeit von selbst.} watcher_poll_age {Sein letzter Blick auf die Repositorys liegt zu lange zurück.} watcher_poll_duration {Ein Blick auf alle Repositorys dauert länger als vorgesehen, neue Arbeit wartet so lange.} merges_per_day {In den letzten 7 Tagen begann Arbeit, aber keine davon wurde gemergt.} ready_to_merge_hours {In den letzten 7 Tagen war die mittlere Zeit vom Beginn einer Aufgabe bis zum Merge zu lang.} follow_up_rounds {Die gemergten Aufgaben der letzten 7 Tage brauchten mehr Nacharbeiten als erwartet.} failed_runs {Zu viele Läufe der letzten 7 Tage sind gescheitert.} oldest_ready_wait {Es könnte beginnen, aber noch kein Worker hat es übernommen.} stale_claims {Arbeit wurde vor langer Zeit reserviert und nie freigegeben, niemand sonst übernimmt sie.} branch_red {Seine Checks schlagen seit {value} Stunden fehl.} release_pr {Sein Release-Pull-Request bleibt offen, denn er ist rot oder liegt hinter seinem Basis-Branch.} cpu_busy {Zwei Messungen in Folge lagen über der Grenze, Arbeit auf diesem Rechner ist langsam.} free_memory {Wenig Speicher ist frei, Programme können langsamer werden oder abbrechen.} leftover_containers {Sie laufen noch, obwohl kein Worker sie nutzt.} orphan_processes {Sie laufen noch, obwohl weder ein Worker noch der Watcher sie nutzt.} log_errors {Derselbe Fehler trat in den letzten 24 Stunden immer wieder auf.} repeated_job_failures {Ein Grund hat in den letzten 7 Tagen mehrere Worker beendet.} tokens_per_task {Sie verbrauchte ein Vielfaches des Medians der letzten 7 Tage.} app_startup {Ihr letzter Start dauerte länger als vorgesehen.} app_render_p95 {Die langsamsten Seiten der letzten 24 Stunden brauchten zu lange.} app_route_p95 {Die langsamsten Antworten der letzten 24 Stunden brauchten zu lange.} app_client_errors {Der Browser hat in den letzten 24 Stunden Fehler gemeldet.} short_answers {Die Einstellungen nennen den Stil {value}, den es nicht mehr gibt.} other {}} {key, select, watcher_alive {} branch_red {} short_answers {} other {Gemessen: {value}. Grenze: {threshold}.}}"
+msgstr "{key, select, watcher_alive {Bis er wieder läuft, beginnt keine Arbeit von selbst.} watcher_poll_age {Sein letzter Blick auf die Projekte liegt zu lange zurück.} watcher_poll_duration {Ein Blick auf alle Projekte dauert länger als vorgesehen, neue Arbeit wartet so lange.} merges_per_day {In den letzten 7 Tagen begann Arbeit, aber keine davon wurde gemergt.} ready_to_merge_hours {In den letzten 7 Tagen war die mittlere Zeit vom Beginn einer Aufgabe bis zum Merge zu lang.} follow_up_rounds {Die gemergten Aufgaben der letzten 7 Tage brauchten mehr Nacharbeiten als erwartet.} failed_runs {Zu viele Läufe der letzten 7 Tage sind gescheitert.} oldest_ready_wait {Es könnte beginnen, aber noch kein Worker hat es übernommen.} stale_claims {Arbeit wurde vor langer Zeit reserviert und nie freigegeben, niemand sonst übernimmt sie.} branch_red {Seine Checks schlagen seit {value} Stunden fehl.} release_pr {Sein Release-Pull-Request bleibt offen, denn er ist rot oder liegt hinter seinem Basis-Branch.} cpu_busy {Zwei Messungen in Folge lagen über der Grenze, Arbeit auf diesem Rechner ist langsam.} free_memory {Wenig Speicher ist frei, Programme können langsamer werden oder abbrechen.} leftover_containers {Sie laufen noch, obwohl kein Worker sie nutzt.} orphan_processes {Sie laufen noch, obwohl weder ein Worker noch der Watcher sie nutzt.} log_errors {Derselbe Fehler trat in den letzten 24 Stunden immer wieder auf.} repeated_job_failures {Ein Grund hat in den letzten 7 Tagen mehrere Worker beendet.} tokens_per_task {Sie verbrauchte ein Vielfaches des Medians der letzten 7 Tage.} app_startup {Ihr letzter Start dauerte länger als vorgesehen.} app_render_p95 {Die langsamsten Seiten der letzten 24 Stunden brauchten zu lange.} app_route_p95 {Die langsamsten Antworten der letzten 24 Stunden brauchten zu lange.} app_client_errors {Der Browser hat in den letzten 24 Stunden Fehler gemeldet.} short_answers {Die Einstellungen nennen den Stil {value}, den es nicht mehr gibt.} other {}} {key, select, watcher_alive {} branch_red {} short_answers {} other {Gemessen: {value}. Grenze: {threshold}.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.on"

@@ -318,7 +318,7 @@ test('mishaps: the Mishaps tab of Kaizen ranks the causes by their Seen lines an
   await accessibleInBoth(page);
   await page.goto(new URL('/kaizen?tab=mishaps&repo=acme/app', target.url).href);
   await expect(panel).toContainText(
-    'Filtered to acme/app: the counts and lists cover 17 of 35 items. 6 items without a repository are hidden.',
+    'Filtered to acme/app: the counts and lists cover 17 of 35 items. 6 items without a project are hidden.',
   );
   await expectMishaps(
     panel,

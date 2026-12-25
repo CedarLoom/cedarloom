@@ -39,7 +39,7 @@ export const proposals = [
   },
 ];
 
-const pull = (repo: string, number: number) => `https://github.com/${repo}/pull/${number}`;
+export const pull = (repo: string, number: number) => `https://github.com/${repo}/pull/${number}`;
 
 export const overview = {
   since: '2026-12-10T14:20:00.000Z',

@@ -15,8 +15,13 @@ export default defineConfig({
   use: { contextOptions: { reducedMotion: 'reduce' } },
   projects: [
     { name: 'chromium', use: devices['Desktop Chrome'], testIgnore: 'showcase.spec.ts' },
-    // Chromium holds the one baseline of a view and scans it with axe.
-    { name: 'firefox', use: devices['Desktop Firefox'], testIgnore: 'showcase.spec.ts', ignoreSnapshots: true },
+    // Chromium holds the one baseline of a view, scans it with axe and measures the user's tasks.
+    {
+      name: 'firefox',
+      use: devices['Desktop Firefox'],
+      testIgnore: ['showcase.spec.ts', 'tasks-measured.spec.ts'],
+      ignoreSnapshots: true,
+    },
     // The screenshots of README.md and the app's docs, in docs/screenshots.
     {
       name: 'showcase',

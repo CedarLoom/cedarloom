@@ -5,6 +5,7 @@
 Files one issue in the repository from the file: its first line, without a heading's `#`, is the title, and the lines after it are the body.
 
 - The body must pass the plugin's ready check of a spec (`text.mts ready`: a Size of S, M or L, 1 to 6 Done when items (1 to 8 at size L) each with its `Check:` command, within the word cap, no open question; an HTML comment such as the agent marker counts as no text); else the command prints the failures, exits 1 and files nothing.
+- The text of a new issue is checked as that of an edited one: on GitLab, which runs quick actions from it, by the guard's quick-action rules while the guard is on ([GitLab](../plugins/github.md#gitlab)). A refused text files nothing.
 - It prints the new issue's link, as the issue provider gives it, and adds no label: `cedarloom ready` adds the ready label.
 
 ## `cedarloom issue view <ref> [--json]`
