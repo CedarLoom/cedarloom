@@ -10,6 +10,6 @@ const renderBanner = (never: boolean): Promise<string> =>
   ]);
 
 it('never chip: links to the setting while CedarLoom asks nothing, and shows nothing when it asks', async () => {
-  expect(await renderBanner(true)).toContain('href="/settings?key=autonomy.level"');
+  expect(await renderBanner(true)).toContain('href="/settings?key=needsHuman"');
   expect(await renderBanner(false)).not.toContain('<a');
 });
