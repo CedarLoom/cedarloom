@@ -1,6 +1,6 @@
 # Watcher: follow-ups and merges
 
-This page states how the [watcher](index.md) handles an open pull request: which ones it leaves alone, when a follow-up worker starts and stops, review threads, questions and replies, review requests, the merge and a red default branch. It ends with whose text counts and which paths it never merges. The other watcher pages: [the overview](index.md), [start order and limits](start-order.md), [scheduled work](scheduled.md), [config](config.md).
+This page states how the [watcher](index.md) handles an open pull request: which ones it leaves alone, when a follow-up worker starts and stops, review threads, questions and replies, review requests, the merge and a red default branch. It ends with whose text counts and which paths it never merges. Where it names a level of `autonomy`, it means the answers that level gives; a row of `autonomy.actions` replaces them for its action ([Levels and actions](config.md#levels-and-actions)). The other watcher pages: [the overview](index.md), [start order and limits](start-order.md), [scheduled work](scheduled.md), [config](config.md).
 
 ## Which pull requests
 
