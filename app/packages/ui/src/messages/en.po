@@ -1968,6 +1968,94 @@ msgid "ui.settings.default"
 msgstr "Default: {value, select, true {on} false {off} other {{value}}}."
 
 #. js-lingui-explicit-id
+msgid "ui.autonomy.level.label"
+msgstr "What CedarLoom decides without you"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level"
+msgstr "{level, select, none {None} low {Low} medium {Medium} high {High} full {Full} other {{level}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.about"
+msgstr "{level, select, none {Asks you about everything.} low {Decides low risk, asks from medium up.} medium {Decides up to medium, asks about high and critical.} high {Decides up to high, asks about critical only.} full {Decides everything and tells you after. A few steps always stay yours.} other {Your own level. The table below shows what it decides and what it asks.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.hint"
+msgstr "Pick a level to see its answers below before you save it."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.said"
+msgstr "{said, select, asked {{undo, select, true {Go back to {level}?} other {The table shows {level}, which is not saved yet.}} It changes what runs and merges without you.} other {{undo, select, true {The level is {level} again.} other {Saved. The level is {level}.}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.level.blocked"
+msgstr "Not with your own answers: {action} would be stricter at {lower} than at {higher}{at, select, entry { in {of}. Change that row or the answers of {of} first.} other {. Change that row first.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.yours"
+msgstr "What always stays yours"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.stale"
+msgstr "This changed elsewhere meanwhile, so nothing was saved. Pick again."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.moved"
+msgstr "No Undo: this changed elsewhere since."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.actions"
+msgstr "What each action does"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.answers.about"
+msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ● marks your own answer, which holds at every level. A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.answer"
+msgstr "{answer, select, ask {Ask} notify {Tell} other {Do}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.first"
+msgstr "{answer} (change {risk} first{at, select, entry { in {of}} other {}})"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.action"
+msgstr "Action"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.group"
+msgstr "{group, select, merges {Merges} work {Work on issues} other {Issues, releases and settings}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell"
+msgstr "{action}, {risk}{own, select, true {, your own answer} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell.hint"
+msgstr "{preview, select, true {Save or cancel the level above to change a cell.} other {A pick asks first, then saves that one cell.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.cell.said"
+msgstr "{said, select, asked {{undo, select, true {Take back: } other {}}} other {{undo, select, true {Taken back. } other {Saved. }}}}{to, select, cell {{action} at {risk}: {answer}.} cellLevel {{action} at {risk} follows the level.} row {{action} has its own answers.} other {{action} follows the level.}}{said, select, asked { It changes what runs and merges without you.} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.back"
+msgstr "{action, select, none {Use level} other {Use level: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.read-at"
+msgstr "Always counts as {risk}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.scope"
+msgstr "{only, select, all {} other {Only {allow}. }}{never, select, none {} other {Always asks about {block}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.narrowed"
+msgstr "Stricter in every repository, as a project or organization sets it so."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.ask.label"
 msgstr "Confirm the change"
 

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   fits,
@@ -903,4 +903,130 @@ test('the view of agents edits model roles in the user config', async ({ page })
   await light.getByRole('button', { name: 'Make the change' }).click();
   await expect(light.getByRole('status')).toHaveText('Saved Light tasks in the user config.');
   expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }]]);
+});
+
+// All settings with the autonomy group of a user config that a POST changes as `cedarloom config set` does, and the bodies it was sent.
+const autonomyWith = async (page: Page, autonomy: object) => {
+  const sent: unknown[] = [];
+  let user = { ...settingsRead.values.user, autonomy };
+  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': read,
+      'POST /api/settings': (request) => {
+        const { path, value }: { path: string[]; value: unknown } = request.postDataJSON();
+        sent.push({ path: path.join('.'), value });
+        user = { ...user };
+        let holder: Record<string, unknown> = user;
+        for (const key of path.slice(0, -1)) {
+          const next: Record<string, unknown> = { ...Object(holder[key]) };
+          holder[key] = next;
+          holder = next;
+        }
+        const last = path.at(-1) ?? '';
+        if (value === null) delete holder[last];
+        else holder[last] = value;
+        return read();
+      },
+    },
+    '/settings?key=autonomy',
+  );
+  return { sent, set: (next: object) => (user = { ...user, autonomy: next }) };
+};
+
+// Where a control lies on the page, however far it is scrolled, and its size.
+const placeOf = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const { top, height, width } = element.getBoundingClientRect();
+    return [top + window.scrollY, height, width].map(Math.round);
+  });
+
+test('autonomy: a picked cell asks, is written alone and comes back with Undo; a row of one answer is written whole', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const { sent } = await autonomyWith(page, { level: 'medium', actions: { closes: 'ask' } });
+  const cell = page.getByRole('combobox', { name: 'Merge risky changes, High' });
+  const table = page.getByRole('table', { name: 'What each action does' });
+  await expect(cell).toHaveValue('ask');
+  await expect(cell.getByRole('option', { name: 'Do (change Low first)' })).toBeDisabled();
+  await fits(page);
+  const before = await placeOf(table);
+
+  await cell.selectOption('notify');
+  const ask = page.getByRole('group', { name: 'Confirm the change' });
+  await expect(ask.locator(':focus')).toContainText('Merge risky changes at High: Tell.');
+  expect(sent).toEqual([]);
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(cell).toHaveValue('ask');
+  await expect(cell).toBeFocused();
+  await cell.selectOption('notify');
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByText('Saved. Merge risky changes at High: Tell.')).toBeFocused();
+  await expect(cell).toHaveAccessibleName('Merge risky changes, High, your own answer');
+  expect(await placeOf(table)).toEqual(before);
+  await page.getByRole('button', { name: 'Undo: autonomy.actions' }).click();
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(cell).toHaveValue('ask');
+
+  await page.getByRole('combobox', { name: 'Close finished issues, Low' }).selectOption('allow');
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await page.getByRole('button', { name: 'Use level: Close finished issues' }).click();
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByText('Saved. Close finished issues follows the level.')).toBeVisible();
+  await accessibleInBoth(page);
+  expect(sent).toEqual([
+    { path: 'autonomy.actions.merge.high', value: 'notify' },
+    { path: 'autonomy.actions.merge', value: null },
+    { path: 'autonomy.actions.closes', value: { low: 'allow', medium: 'ask', high: 'ask', critical: 'ask' } },
+    { path: 'autonomy.actions.closes', value: null },
+  ]);
+});
+
+test('autonomy: a picked level shows its answers before it is saved, moves nothing, and an own level can be picked', async ({
+  page,
+}) => {
+  const levels = { careful: { merge: { low: 'allow' } } };
+  const { sent } = await autonomyWith(page, { level: 'medium', levels });
+  const low = page.getByRole('combobox', { name: 'Merge risky changes, Low' });
+  const table = page.getByRole('table', { name: 'What each action does' });
+  await expect(page.getByRole('radio', { name: 'Medium' })).toBeChecked();
+  const before = await placeOf(table);
+  await page.getByRole('radio', { name: 'Medium' }).press('ArrowUp');
+  await expect(page.getByRole('radio', { name: 'Low' })).toBeFocused();
+  await page.getByRole('radio', { name: 'None' }).check();
+  await expect(low).toHaveValue('ask');
+  await expect(low).toBeDisabled();
+  expect(await placeOf(table)).toEqual(before);
+  await page.getByRole('radio', { name: 'careful' }).check();
+  await expect(low).toHaveValue('allow');
+  expect(await placeOf(table)).toEqual(before);
+  expect(sent).toEqual([]);
+  await page.getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByText('Saved. The level is careful.')).toBeFocused();
+  expect(sent).toEqual([{ path: 'autonomy.level', value: 'careful' }]);
+});
+
+test('autonomy: a cell asked about is not written once the actions changed elsewhere', async ({ page }) => {
+  const { sent, set } = await autonomyWith(page, { level: 'medium' });
+  await page.getByRole('combobox', { name: 'Merge risky changes, High' }).selectOption('notify');
+  set({ level: 'medium', actions: { closes: 'ask' } });
+  await page.evaluate(() => {
+    const channel = new BroadcastChannel('cedarloom-events');
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel takes no target origin
+    channel.postMessage('settings.changed');
+    channel.close();
+  });
+  await expect(page.getByText('This changed elsewhere meanwhile, so nothing was saved. Pick again.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Make the change' })).toBeDisabled();
+  expect(sent).toEqual([]);
+
+  // Also a change the page has not read yet.
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('combobox', { name: 'Merge risky changes, High' }).selectOption('notify');
+  set({ level: 'medium', actions: { closes: 'allow' } });
+  await page.getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByText('This changed elsewhere meanwhile, so nothing was saved. Pick again.')).toBeVisible();
+  expect(sent).toEqual([]);
 });

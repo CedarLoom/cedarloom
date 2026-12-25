@@ -1,4 +1,5 @@
 import {
+  isComment,
   type JsonValue,
   type SchemaNode,
   type SettingField,
@@ -56,8 +57,6 @@ const patternMap = (node: SchemaNode, pattern: string, entry: SchemaNode): MapSc
   if (values === null || regex === null || !(node.required ?? []).every((key) => regex.test(key))) return null;
   return { pattern: regex, ...values };
 };
-
-const isComment = (key: string): boolean => key.startsWith('//');
 
 /** The map a setting's schema node describes, comment keys aside: an object of one key pattern to rows; else null. */
 export const mapOf = (node: SchemaNode): MapSchema | null => {
@@ -161,15 +160,3 @@ export const settingWrites = (
   const first = settingWrite(read, scope, field, value);
   return value === null && holdsEntries(field) ? [first, { path: field.path, value }] : [first];
 };
-
-// What a scope holds as one text: none, null and an empty map alike, without a map's comments and key order.
-const written = (value: JsonValue | undefined): string =>
-  JSON.stringify(value ?? null, (_key, at: JsonValue) => {
-    if (!isObject(at)) return at;
-    const entries = Object.entries(at).filter(([key]) => !isComment(key));
-    return entries.length === 0 ? null : Object.fromEntries(entries.toSorted(([a], [b]) => a.localeCompare(b)));
-  });
-
-/** Whether two values a scope holds say the same. */
-export const sameSaved = (one: JsonValue | undefined, other: JsonValue | undefined): boolean =>
-  written(one) === written(other);
