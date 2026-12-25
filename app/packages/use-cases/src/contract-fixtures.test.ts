@@ -18,6 +18,7 @@ const documents: [string, string, () => unknown][] = [
     'bench-show',
     'bench-show-try',
     'choices',
+    'choices-as',
     'config-compare',
     'config-schema',
     'config-show',

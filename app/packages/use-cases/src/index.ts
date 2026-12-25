@@ -32,6 +32,7 @@ export {
 export {
   anonymousReport,
   choicesMade,
+  choicesReplayed,
   cliCompatibility,
   cliUpdate,
   lastTriage,

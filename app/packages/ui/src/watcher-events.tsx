@@ -15,6 +15,7 @@ export const CONFIG_READS: ReadonlySet<unknown> = new Set([
   'config',
   'overrides',
   'guard',
+  'replay',
   'kaizen-auto',
 ]);
 const CONFIG = [...CONFIG_READS].map((key) => ({ queryKey: [key] }));

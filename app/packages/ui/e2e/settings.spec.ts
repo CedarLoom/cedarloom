@@ -10,6 +10,7 @@ import {
   accessibleIn,
   accessibleInBoth,
   inBothSchemes,
+  recordedRead,
 } from './fixtures.ts';
 import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
 
@@ -929,6 +930,9 @@ test('the view of agents edits model roles in the user config', async ({ page })
   expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }]]);
 });
 
+// What another level would have done: two of seven decisions otherwise, and 41 that cannot be compared.
+const replayed = Object(recordedRead('choices-as.json'));
+
 // All settings with the autonomy group of a user config that a POST changes as `cedarloom config set` does, and the bodies it was sent.
 const autonomyWith = async (page: Page, autonomy: object) => {
   const sent: unknown[] = [];
@@ -953,6 +957,7 @@ const autonomyWith = async (page: Page, autonomy: object) => {
         else holder[last] = value;
         return read();
       },
+      'GET /api/choices/as': (request) => [200, { ...replayed, as: new URL(request.url()).searchParams.get('as') }],
     },
     '/settings?key=autonomy',
   );
@@ -1052,5 +1057,30 @@ test('autonomy: a cell asked about is not written once the actions changed elsew
   set({ level: 'medium', actions: { closes: 'allow' } });
   await page.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('This changed elsewhere meanwhile, so nothing was saved. Pick again.')).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test('autonomy: a picked level shows which decisions it would have taken otherwise, and how many cannot be compared', async ({
+  page,
+}) => {
+  const { sent } = await autonomyWith(page, { level: 'medium' });
+  const replay = page.getByRole('region', { name: 'What would have happened?' });
+  await expect(replay).toContainText('Pick another level');
+  const before = await placeOf(replay);
+  await page.getByRole('radio', { name: 'None' }).check();
+  await expect(replay).toContainText(
+    /With None, 2 of the 7 decisions .*: 2 with Ask, 0 with Tell, 0 with Do\. 41 decisions cannot be compared/,
+  );
+  await expect(replay.getByRole('listitem').first()).toContainText(
+    'Merge risky changes at Medium: Ask instead of Tell',
+  );
+  await expect(replay.getByRole('link', { name: 'acme/app#45' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/pull/46',
+  );
+  expect(await placeOf(replay)).toEqual(before);
+  await accessibleInBoth(page);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(replay).toContainText('Pick another level');
   expect(sent).toEqual([]);
 });
