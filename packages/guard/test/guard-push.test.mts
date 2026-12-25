@@ -41,7 +41,7 @@ test('guard push: a push the guard cannot tell is not called a release, and the 
     writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ needsHuman: 'never', actions: { release } }));
     return { XDG_CONFIG_HOME: home, XDG_STATE_HOME: home };
   };
-  const [allowed, listed] = [passing('allow'), passing({ routine: 'allow', elevated: 'allow', critical: 'allow', allow: [{ tag: 'v*' }] })];
+  const [allowed, listed] = [passing('allow'), passing({ low: 'allow', medium: 'allow', high: 'allow', critical: 'allow', allow: [{ tag: 'v*' }] })];
   for (const command of unsure) {
     assert.equal(await decide(session, command, allowed), null, command);
     assert.match(await decide(session, command, listed) ?? '', UNSURE, command);

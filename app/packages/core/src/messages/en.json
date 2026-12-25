@@ -15,7 +15,7 @@
       [
         "count",
         "plural",
-        { "one": ["#", " routine or elevated choice was"], "other": ["#", " routine or elevated choices were"] }
+        { "one": ["#", " low, medium or high choice was"], "other": ["#", " low, medium or high choices were"] }
       ],
       " made for you in the last day."
     ],

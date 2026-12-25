@@ -4,7 +4,7 @@ import { buildFor } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
 import { size, startsAfter } from '@cedarloom/shared/issue-text';
 import { areasOf, scopeRoom, sessionOf } from '@cedarloom/shared/order';
-import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { belowHigh, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
 import { handGroups, recordPlan } from '../batch-command.mts';
@@ -12,7 +12,7 @@ import { groupBatches, type Planned } from '../batch.mts';
 import { key, labelsOf, message, note, noteHeld, type Poll, readJson, READY_COMMENTS, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
 import type { IssueTrust } from '../issue-trust.mts';
 import { fenced } from '../merge/comments.mts';
-import { busyServers, planRoutine } from '../model-servers.mts';
+import { busyServers, planServer } from '../model-servers.mts';
 import { filesOf, paths, pick, tier } from '../ready.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { issueHome, openFlowRuns, stackParent } from '../runs/facts.mts';
@@ -44,10 +44,10 @@ function readyRoom(l: ReadyList): Limit | null {
     ? [...new Map(RISKS.flatMap((r) => [...cfg.models.levels!.build[r].candidates, ...(cfg.models.levels!.build[r].sized ?? [])]).map((c) => [JSON.stringify(c), c])).values()]
     : [...build.candidates, ...(build.sized ?? [])];
   const { byRisk: _byRisk, ...flatBuild } = build;
-  const routineCandidates = cfg.models.levels?.build.routine.candidates ?? build.candidates;
-  const serverFree = planRoutine({
-    risk: 'routine',
-    candidates: routineCandidates,
+  const serverCandidates = cfg.models.levels ? RISKS.filter(belowHigh).flatMap((r) => cfg.models.levels!.build[r].candidates) : build.candidates;
+  const serverFree = planServer({
+    risk: 'medium',
+    candidates: serverCandidates,
     servers: cfg.modelServers,
     pools: poll.serverPools,
     busy: busyServers(poll),

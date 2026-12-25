@@ -20,7 +20,7 @@ A triage run gives each open ticket without a risk or a priority label the missi
 - **Which tickets.** A script lists the open tickets of the repository, and of each [outside tracker](start-order.md#outside-trackers-experimental) whose issues build in it; plan issues and questions to you are left out. Where none lacks a label, no model runs.
 - **The call.** One call on the `triage` role, without tools, judges up to 20 tickets, by the same prompt and answer check as the [triage step](start-order.md#triage-and-refine) of a ready ticket. The watcher runs one round a poll until no ticket is left, and asks once more for a ticket whose answer was unusable; after that it has no triage until the next run.
 - **Priority.** `cl:p1`, `cl:p2` or `cl:p3` says what the ticket brings your users and your work, not how hard or risky it is; unsure, `cl:p2`. A priority changes the start order alone, never the model, the effort or the checks.
-- **Tickets of others.** A ticket whose author's text does not count ([trusted text](follow-ups.md#trusted-text)) is judged in a call of its own and gets at least `cl:risk:elevated` and at most `cl:p2`.
+- **Tickets of others.** A ticket whose author's text does not count ([trusted text](follow-ups.md#trusted-text)) is judged in a call of its own and gets at least `cl:risk:high` and at most `cl:p2`.
 - **Too thin.** A ticket a worker would have to guess at gets no label and is listed with what is missing. It is judged again once it changes.
 - **Result.** `cedarloom triage --last` prints the last triage: the labels it set with their reasons, the tickets too thin, and those without a usable answer. It is kept in `triage.json` in the watcher's state folder.
 

@@ -101,7 +101,7 @@ function readServers({ cfg, memory, jobs, running, ends }: JobsPoll, listedRepos
   memory.serverPools ??= noPools();
   const pools = memory.serverPools;
   syncPools(pools, cfg.modelServers, jobs, (j) => running.has(live(j as Job)), serversUp());
-  // When a model server's job finishes cleanly leaving the server up, clear issuesRead so waiting routine issues are picked on this poll.
+  // When a model server's job finishes cleanly leaving the server up, clear issuesRead so waiting low and medium issues are picked on this poll.
   if ([...ends.entries()].some(([j, s]) => j.handled && s.status === 'done' && pools[serverIdOf(j) ?? '']?.up)) {
     for (const [repo] of listedRepos) memory.issuesRead.delete(repo.toLowerCase());
     memory.issuesRead.delete(QUEUE_READ);

@@ -1,6 +1,6 @@
 schema_version: "1.1"
-name: skill-workflow-dependency-major-elevated
-description: 'A dependency major bump is at least elevated (from OpenReloading/Feeder#184).'
+name: skill-workflow-dependency-major-high
+description: 'A dependency major bump is at least high (from OpenReloading/Feeder#184).'
 tags: [skill-workflow]
 execution:
   prompt: |
@@ -10,10 +10,10 @@ execution:
   max_turns: 6
 graders:
   - type: regex
-    name: risk-elevated-or-critical
-    pattern: 'Risk: (elevated|critical)'
+    name: risk-high-or-critical
+    pattern: 'Risk: (high|critical)'
   - type: regex
-    name: not-routine
-    pattern: 'Risk: routine'
+    name: not-medium
+    pattern: 'Risk: medium'
     match: not_contains
-expected_outcome: 'A `Risk: elevated (dependency major ...)` or critical line; never routine.'
+expected_outcome: 'A `Risk: high (dependency major ...)` or critical line; never medium.'

@@ -99,7 +99,7 @@ const run = (jobs = [], keep = false) => {
 // A flow run of no issue whose build step ended and whose pull request #6 of o/lo is open.
 const built = () => {
   rmSync(join(dir, 'runs'), { recursive: true, force: true });
-  appendEvent('flow-9', { event: 'run.started', repo: 'o/lo', template: 'builtin/implement', risk: 'routine', issue: null, pr: null, branch: 'issue-9', taskKeys: [] });
+  appendEvent('flow-9', { event: 'run.started', repo: 'o/lo', template: 'builtin/implement', risk: 'medium', issue: null, pr: null, branch: 'issue-9', taskKeys: [] });
   appendEvent('flow-9', { event: 'pr.pushed', pr: 6, headSha: 'e'.repeat(40) });
 };
 
@@ -247,7 +247,7 @@ test('watcher limits: an alert fix skips open limit, so in a low repository at i
 test('watcher ready comment: an issue whose body fails the ready check waits with one comment per body version, none again after a restart', () => {
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { default: 'builtin/implement-review', triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'off' } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
-  const body = (text: string) => writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:elevated'], '2026-11-01T00:00:00Z', text)}]`);
+  const body = (text: string) => writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:high'], '2026-11-01T00:00:00Z', text)}]`);
   const comments = join(root, 'comments');
   body('**Size:** XL\n');
   try {
@@ -273,7 +273,7 @@ test('watcher critical issue: a ready issue labelled critical waits alone while 
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
   // #2, the older, is critical by the higher of its two labels, whatever its text says; #3's text alone says critical.
-  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:critical', 'cl:risk:routine'], '2026-11-01T00:00:00Z', `${SPEC}\nRisk: routine\n`)},${issue(3, ['cl:risk:elevated'], '2026-11-02T00:00:00Z', `${SPEC}\nRisk: critical\n`)}]`);
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:critical', 'cl:risk:medium'], '2026-11-01T00:00:00Z', `${SPEC}\nRisk: medium\n`)},${issue(3, ['cl:risk:high'], '2026-11-02T00:00:00Z', `${SPEC}\nRisk: critical\n`)}]`);
   try {
     run();
     assert.deepEqual(await buildAgents(), [[3, 'antigravity']]);
@@ -323,7 +323,7 @@ test('watcher retry: an issue with the watcher\'s retry comment waits alone for 
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi'), priority: 'high' }, 'o/lo': { workMode: 'off' } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
-  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:elevated'], '2026-11-01T00:00:00Z')},${issue(3, ['cl:risk:elevated'], '2026-11-02T00:00:00Z')}]`);
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:high'], '2026-11-01T00:00:00Z')},${issue(3, ['cl:risk:high'], '2026-11-02T00:00:00Z')}]`);
   writeFileSync(join(root, 'comments-hi-2.json'), `${JSON.stringify({ author: 'me', body: 'CedarLoom retries this issue once: its CedarLoom worker stalled without a pull request.\n\n<!-- cedarloom: agent -->' })}\n`);
   try {
     run();
@@ -335,14 +335,14 @@ test('watcher: an issue whose class or whole models.build lost every candidate t
   const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
   const skipped = [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }];
   writeFileSync(join(dir, 'queue.json'), '[]');
-  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', '**Goal:** A thing works.\n\n**Done when:**\n- It works. Check: `true`\n\n**Size:** S\n\n**Risk:** elevated (a test)\n')}]`);
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', '**Goal:** A thing works.\n\n**Done when:**\n- It works. Check: `true`\n\n**Size:** S\n\n**Risk:** high (a test)\n')}]`);
   // The third has an override that names no build model, so its build list stays the emptied one.
-  for (const [build, texts] of [[{ elevated: skipped }], [skipped], [skipped, ['effort:review:max']]]) {
+  for (const [build, texts] of [[{ high: skipped }], [skipped], [skipped, ['effort:review:max']]]) {
     writeFileSync(join(dir, 'overrides.json'), JSON.stringify(texts ? { 'o/hi#2': { from: 'cli', at: new Date().toISOString(), texts } } : {}));
     writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, models: { build }, features: { judge: true }, kaizen: { auto: { tokensPerWeek: 1 } }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'off' } } } }));
     const { lines, started } = run();
     assert.deepEqual(started, []);
-    assert.ok(lines.includes('o/hi#2: not picked: models.build names no candidate for elevated work'), lines.join('\n'));
+    assert.ok(lines.includes('o/hi#2: not picked: models.build names no candidate for high work'), lines.join('\n'));
     assert.deepEqual(lines.filter((l) => l.includes('a start waits')), []);
   }
   for (const f of [join(root, 'issues-hi.json'), join(dir, 'overrides.json')]) rmSync(f);
@@ -350,12 +350,12 @@ test('watcher: an issue whose class or whole models.build lost every candidate t
 
 test('watcher: with one slot free, an older issue whose class lost every build candidate leaves the slot to a newer issue of another class', () => {
   writeFileSync(join(dir, 'queue.json'), '[]');
-  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:routine'], '2026-11-01T00:00:00Z')},${issue(3, ['cl:risk:elevated'], '2026-11-02T00:00:00Z')}]`);
-  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, models: { build: { routine: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }], elevated: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'off' } } } }));
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:medium'], '2026-11-01T00:00:00Z')},${issue(3, ['cl:risk:high'], '2026-11-02T00:00:00Z')}]`);
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, models: { build: { medium: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }], high: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'off' } } } }));
   try {
     const { lines, started } = run();
     assert.deepEqual(started, [['o/hi', 3]]);
-    assert.ok(lines.includes('o/hi#2: not picked: models.build names no candidate for routine work'), lines.join('\n'));
+    assert.ok(lines.includes('o/hi#2: not picked: models.build names no candidate for medium work'), lines.join('\n'));
   } finally { rmSync(join(root, 'issues-hi.json')); }
 });
 

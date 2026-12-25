@@ -46,7 +46,7 @@ const readyBody = (goal: string, doneItem: string, size = 'M') => [
   '**Done when:**',
   `- ${doneItem}`,
   '',
-  '**Risk:** routine (local test fixture)',
+  '**Risk:** medium (local test fixture)',
   '',
   `**Size:** ${size}`,
   '',

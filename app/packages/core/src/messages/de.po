@@ -297,7 +297,7 @@ msgstr "{score, plural, =0 {} one {# beendete Aufgabe wartet auf eine Bewertung.
 
 #. js-lingui-explicit-id
 msgid "attention.choices-made"
-msgstr "{count, plural, one {# routinemäßige oder erhöhte Entscheidung wurde} other {# routinemäßige oder erhöhte Entscheidungen wurden}} am letzten Tag für Sie getroffen."
+msgstr "{count, plural, one {# Entscheidung mit niedrigem, mittlerem oder hohem Risiko wurde} other {# Entscheidungen mit niedrigem, mittlerem oder hohem Risiko wurden}} am letzten Tag für Sie getroffen."
 
 #. js-lingui-explicit-id
 msgid "attention.job-set-aside"

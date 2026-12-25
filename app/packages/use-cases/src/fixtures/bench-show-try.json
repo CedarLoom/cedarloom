@@ -50,7 +50,7 @@
     "at": "2026-12-09T07:05:13.500Z",
     "task": "larkspur-studio/field-notes#41",
     "heading": "Export a survey as CSV",
-    "risk": "routine",
+    "risk": "medium",
     "size": "S",
     "language": "TypeScript",
     "setup": "claude/opus/high/full [claude-opus-5-5]",

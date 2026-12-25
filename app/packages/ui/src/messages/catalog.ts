@@ -865,6 +865,7 @@ export const MESSAGE_IDS = [
   'ui.resources.used',
   'ui.resources.vm',
   'ui.resources.watcher',
+  'ui.risk.means',
   'ui.room',
   'ui.room.other',
   'ui.runs.field',
@@ -2022,6 +2023,7 @@ export interface MessagePlaceholders {
   'ui.resources.used': never;
   'ui.resources.vm': 'amount';
   'ui.resources.watcher': 'children' | 'run' | 'supervisor';
+  'ui.risk.means': 'risk';
   'ui.room': 'limitedBy' | 'more' | 'working';
   'ui.room.other': 'name' | 'size';
   'ui.runs.field': 'field';

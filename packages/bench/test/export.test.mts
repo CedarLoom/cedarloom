@@ -13,7 +13,7 @@ const configuration: Run['configuration'] = { agent: 'claude', model: 'opus', ef
 const LINE: Run = {
   at: '2026-12-02T00:10:00.000Z', repo: 'acme/widget', suite: 'core', started: '2026-12-02T00:00:00.000Z', planned: 2, k: 1, cells: [{ task: 'Add a list', configuration }], task: 'Add a list', heading: 'feat: a list', configuration,
   plugin: { version: '1.4.0', commit: 'c'.repeat(40) }, agentVersion: '2.1.345', inventory: 'abcdefabcdef', texts: 'abcdefabcdef', content: 'b'.repeat(64), models: ['claude-opus-5-6'], reviewModels: ['gpt-6.2-sol'], run: 1, solved: true, capped: false, timedOut: false, error: null, checks: [0], account: 'abcdefabcdef',
-  tokens, wallMs: 60_000, findings: 1, risk: 'routine', trial: '20261202001000000-aaaaaaaa', scored: { checks: 'k', findings: 'k', judge: 'k' }, rounds: 1, steps: [{ step: 'build', agent: 'claude', model: 'opus', tokens }], settings: { 'rules.extra': 'Be brief.', 'flow.triggers.nightly.at': 'Mon 04:00' },
+  tokens, wallMs: 60_000, findings: 1, risk: 'medium', trial: '20261202001000000-aaaaaaaa', scored: { checks: 'k', findings: 'k', judge: 'k' }, rounds: 1, steps: [{ step: 'build', agent: 'claude', model: 'opus', tokens }], settings: { 'rules.extra': 'Be brief.', 'flow.triggers.nightly.at': 'Mon 04:00' },
   size: 'M', language: 'typescript', before: [false], defects: [{ severity: 'minor', text: 'a slip' }], judge: { score: 0.75, reason: 'It fits.', by: 'codex/gpt-6.2-sol' }, spend: [{ agent: 'claude', model: 'claude-opus-5-6', tokens, usd: 0.5 }], waitMs: 1000, questions: 0, repeats: 0, refused: 0, scope: { files: 1, added: 2, removed: 3 },
 };
 // What only another line holds: a pinned version, which takes no flow, and an error.
@@ -34,7 +34,7 @@ test('bench export: the file holds these fields of a run and no other', () => {
   assert.deepEqual(exportOf(recorded([LINE, failed]), ID, nobody, true), {
     // The sha256 of the JSON list of the two contents, sorted.
     schemaVersion: 1, tasksKey: '2ba3056e95d23c0c154eca683e330401c46e441d5074523e16349e29d7597a64', planned: 2,
-    tasks: [{ title: null, risk: 'routine', size: 'other', language: 'other' }, { title: 'Add a list', risk: 'routine', size: 'M', language: 'typescript' }],
+    tasks: [{ title: null, risk: 'medium', size: 'other', language: 'other' }, { title: 'Add a list', risk: 'medium', size: 'M', language: 'typescript' }],
     setups: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full', flow: 'builtin/implement-review', review: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }, pinned: false, tokenCap: 5000, settings: ['flow.triggers', 'rules.extra'], models: ['claude-opus-5-6'], reviewModels: ['gpt-6.2-sol'], cedarloom: '1.4.0', agentVersions: ['2.1.345'] }],
     tries: [
       { task: 2, setup: 1, state: 'solved', counted: true, score: { value: 0.75, by: 'judge' }, judge: { score: 0.75, model: 'gpt-6.2-sol' }, ms: 60_000, tokens: 1000, usd: 0.5 },

@@ -42,7 +42,7 @@ writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const target = `"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}`;
-const issue = { number: 1, title: 'Issue 1', state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:elevated' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: 'Body of issue 1', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/1' };
+const issue = { number: 1, title: 'Issue 1', state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: 'cl:risk:high' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: 'Body of issue 1', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/1' };
 const listed = [{ number: 1, title: issue.title, labels: issue.labels, createdAt: issue.at, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null

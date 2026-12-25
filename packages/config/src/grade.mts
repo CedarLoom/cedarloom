@@ -75,7 +75,7 @@ export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { p
 }
 
 // An issue's risk class as a grade.
-const CLASS: Record<Risk, Grade> = { routine: 'low', elevated: 'medium', critical: 'high' };
+const CLASS: Record<Risk, Grade> = { low: 'low', medium: 'low', high: 'medium', critical: 'high' };
 
 // The grade of an agent's revert rate (revertRate). Below REVERT_MIN merged changes it counts nothing: one revert among a
 // few would hold every pull request of the agent.

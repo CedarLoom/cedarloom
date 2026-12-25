@@ -2,7 +2,7 @@
 import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { globMatcher } from '@cedarloom/shared/glob';
 import { actionsOf, needsHumanOf, type Watch as Watched } from '@cedarloom/shared/order';
-import { type Answer, ANSWERS, type Level, NEEDS_HUMAN, type NeedsHuman, rankOf, REPO_LEVELS, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { type Answer, ANSWERS, ASKS_FROM, belowHigh, type Level, NEEDS_HUMAN, type NeedsHuman, rankOf, REPO_LEVELS, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, oneOf, type Schema, shown, type Sources, unknownKeys } from './values.mts';
 
 // The errors of a repository's needsHuman at path: one of REPO_LEVELS or, outside the project config, a level of the user config's levels
@@ -11,13 +11,13 @@ export const askErrors = (value: unknown, path: string, named: string[] = []) =>
   : value === 'every' && !named.includes(value) ? [`${path}: "every" is now "always"`] : oneOf(value, [...REPO_LEVELS, ...named], path));
 
 // The actions a needsHuman level answers for (docs/watcher/config.md#needs-human). Each is judged at the risk class of its check: questions
-// (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at routine; every other stop at
+// (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at medium; every other stop at
 // critical), merge (a high-grade merge and merge.before holds, critical), sensitivePaths (critical), the six kinds of the built-in owner-only list (ciPaths, hookPaths,
 // gatePaths, trustPaths, providerPaths and supplyChainPaths, packages/contracts/src/owner-paths.mts: critical, asked at every built-in level), closes (as completed on passing
-// checks, critical), removals (the guard, critical), cappedStop (routine without a red check, critical with one), release (the guard's
+// checks, critical), removals (the guard, critical), cappedStop (medium without a red check, critical with one), release (the guard's
 // releases and tags and the watcher's merge of a release pull request, critical, asked at every built-in level), dispatch (the guard's workflow and pipeline runs outside dispatchWorkflows, critical), dependencies (a
 // merge that adds a package.json dependency, critical), configEdits (the guard's cedarloom config set of a key that is no owner
-// setting, outside the project scope, critical), ready (the guard's addition of the ready label, at the issue's class) and plans (the watcher's acceptance of a backlog or maintain plan, elevated, asked at every built-in level). Owner labels and owner settings are no action: they stay the owner's at every level.
+// setting, outside the project scope, critical), ready (the guard's addition of the ready label, at the issue's class) and plans (the watcher's acceptance of a backlog or maintain plan, high, asked at every built-in level). Owner labels and owner settings are no action: they stay the owner's at every level.
 export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits', 'ready', 'plans'] as const;
 export type Action = (typeof ACTIONS)[number];
 // The actions the guard decides for a session, which cannot tell the repository a call reaches: each passes only where every context of
@@ -40,8 +40,10 @@ type RowSet = Answer | (Partial<AnswerRow> & Lists);
 export type ActionScope = { allow: Match[][]; block: Match[] };
 const BUILT_IN: readonly string[] = NEEDS_HUMAN;
 const OPT_IN: readonly Action[] = ['release', 'plans', ...OWNER_KIND_NAMES];
+// Whether level asks at risk (ASKS_FROM).
+const asksAt = (level: NeedsHuman, risk: Risk) => { const from = ASKS_FROM[level]; return from !== null && rankOf(risk, RISKS) >= rankOf(from, RISKS); };
 // A built-in level's row: ask from the class it names up, notify below; never notifies at every class.
-const presetRow = (level: NeedsHuman): AnswerRow => Object.fromEntries(RISKS.map((r, i) => [r, i >= rankOf(level) ? 'ask' : 'notify'])) as AnswerRow;
+const presetRow = (level: NeedsHuman): AnswerRow => Object.fromEntries(RISKS.map((r) => [r, asksAt(level, r) ? 'ask' : 'notify'])) as AnswerRow;
 const rowOver = (base: AnswerRow, set: RowSet | undefined): AnswerRow => (set === undefined ? base : typeof set === 'string' ? Object.fromEntries(RISKS.map((r) => [r, set])) as AnswerRow : Object.fromEntries(RISKS.map((r) => [r, set[r] ?? base[r]])) as AnswerRow);
 const ALLOW_ROW = rowOver(presetRow('never'), 'allow');
 const stricter = (a: Answer, b: Answer) => (rankOf(a, ANSWERS) >= rankOf(b, ANSWERS) ? a : b);
@@ -142,16 +144,18 @@ function answersOf(level: string, levels: Record<string, Overrides>, overrides: 
     return [a, Object.fromEntries(RISKS.map((r) => [r, below = stricter(stricter(stricter(row[r], floor[r]), own[r]), below)]))];
   })) as Answers;
 }
-// The built-in level an action's row reaches: always where routine asks, else elevated where elevated asks, else critical where
-// critical asks, else never. The watcher's checks compare this level as they compare needsHuman.
-export const rowLevel = (row: AnswerRow): NeedsHuman => {
-  const from = RISKS.findIndex((r) => row[r] === 'ask');
-  return NEEDS_HUMAN[from < 0 ? RISKS.length : from]!;
+// The built-in level an action's row reaches: always where low or medium asks, else elevated where high asks, else critical
+// where critical asks, else never. The watcher's checks compare this level as they compare needsHuman.
+const rowLevel = (row: AnswerRow): NeedsHuman => {
+  const from = RISKS.find((r) => row[r] === 'ask');
+  return from === undefined ? 'never' : from === 'critical' ? 'critical' : belowHigh(from) ? 'always' : 'elevated';
 };
+// The level a pass of a row is recorded under: elevated too where only low passes, as always takes nothing.
+export const takenAt = (row: AnswerRow): NeedsHuman => { const level = rowLevel(row); return level === 'always' && row.low !== 'ask' ? 'elevated' : level; };
 export const levelFor = (answers: Answers, action: Action): NeedsHuman => rowLevel(answers[action]);
 // The level a check below critical compares for a task of class risk: always where the action's row (level, levelFor) asks at that
 // class, so the check asks, as it reads its row at the higher of its own class and the task's; else level.
-export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (rankOf(level) <= RISKS.indexOf(risk) ? 'always' : level);
+export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (asksAt(level, risk) ? 'always' : level);
 
 // The shape of an entry of action a as an error names it.
 const shapeOf = (a: Scoped) => `{ ${MATCH_FIELDS[a].map((f) => `"${f}": "<glob>"`).join(', ')} }${MATCH_FIELDS[a].length > 1 ? ' of one or more of these fields' : ''}`;

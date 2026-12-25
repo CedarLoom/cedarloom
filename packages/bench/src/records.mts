@@ -84,10 +84,10 @@ type Try = ReturnType<typeof tryOf>;
 
 // The candidate models.build starts a task of a risk class on today, undefined where it names none or the config could not be read.
 export type Today = (risk: Risk) => Pick<Configuration, 'agent' | 'model' | 'effort'> | undefined;
-// Whether r ran the configuration used today for its task's risk class, routine without one: that model, with nothing else changed.
+// Whether r ran the configuration used today for its task's risk class, medium without one: that model, with nothing else changed.
 // shortcut: a candidate models.build names for one issue size alone is not looked at, until a run's advice is given per size.
 const usesToday = (today: Today) => (r: Run) => {
-  const c = r.configuration, own = today(r.risk ?? 'routine');
+  const c = r.configuration, own = today(r.risk ?? 'medium');
   return own !== undefined && c.agent === own.agent && c.model === own.model && c.effort === own.effort && c.variant === 'full' && [c.version, c.flow, c.review, c.settings, c.tokenCap].every((v) => v === undefined);
 };
 

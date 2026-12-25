@@ -1,7 +1,7 @@
-// Usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]
-//        node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode|copilot] [--skip <agent>|<candidate>]...
-//        node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] [--loop <prefix> [--earlier <id>,...]] (--findings <file> [--surface <path>]... | --needs-human <reason> | --void)
-//        node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]
+// Usage: node review.mts before <base> <brief file> --risk low|medium|high|critical [--round <n>] [--blocking-fixed] [--rejected]
+//        node review.mts run <base> <brief file> --risk low|medium|high|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode|copilot] [--skip <agent>|<candidate>]...
+//        node review.mts verdict <base> --risk low|medium|high|critical --reviewer <name> [--round <n>] [--loop <prefix> [--earlier <id>,...]] (--findings <file> [--surface <path>]... | --needs-human <reason> | --void)
+//        node review.mts findings <base> <reviews file> --risk low|medium|high|critical [--round <n>]
 // Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
 // which the config's flow.gates allow per risk class: any round where review is 0, a round past fixRounds, or a recheck the recheck rule
 // leaves out (at blocking, one after a round that fixed no Blocking finding and rejected none, which --blocking-fixed and --rejected say), is refused with exit 2
@@ -58,7 +58,7 @@ import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, lis
 import { help } from '@cedarloom/shared/help';
 import { countsOf, FINDING_ID, isFindingFile, MAX_FINDING_TEXT, MAX_FINDINGS, parseVerdict, REVIEWER, ruleHashOf, SEVERITIES, verdictOf, VERDICTS, type Finding } from '@cedarloom/config/verdict';
 
-const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode|copilot] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] [--loop <prefix> [--earlier <id>,...]] (--findings <file> [--surface <path>]... | --needs-human <reason> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
+const USAGE = 'usage: node review.mts before <base> <brief file> --risk low|medium|high|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk low|medium|high|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode|copilot] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk low|medium|high|critical --reviewer <name> [--round <n>] [--loop <prefix> [--earlier <id>,...]] (--findings <file> [--surface <path>]... | --needs-human <reason> | --void)\n       node review.mts findings <base> <reviews file> --risk low|medium|high|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.
 const RAISES = ['Important', 'Blocking'];
 const SPEC_BYTES = 65536;
