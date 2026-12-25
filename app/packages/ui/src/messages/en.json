@@ -470,6 +470,48 @@
         }
       ]
     ],
+    "ui.bench.compare.about": [
+      "Pick your own runs, files saved from a run, or both, 2 to ",
+      ["most"],
+      " in all. The numbers of a file from someone else are their claim."
+    ],
+    "ui.bench.compare.file": [
+      ["name"],
+      ": ",
+      ["tasks", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      ", tries: ",
+      ["tries"]
+    ],
+    "ui.bench.compare.judges": [
+      "More than one model judged (",
+      ["judges"],
+      "), so a difference in the score may be the judges'."
+    ],
+    "ui.bench.compare.pick": [["what", "select", { "runs": ["Your runs"], "other": ["Files"] }]],
+    "ui.bench.compare.start": ["Compare"],
+    "ui.bench.compare.tasks": [
+      [
+        "tasks",
+        "select",
+        {
+          "same": ["The tasks are the same, so the numbers can be compared."],
+          "different": ["The tasks differ, so the numbers cannot be compared. Each table stands alone."],
+          "other": [
+            "At least one does not say which tasks it holds, so the numbers cannot be compared. Each table stands alone."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.compare.unreadable": [
+      [
+        "part",
+        "select",
+        {
+          "size": ["The files are larger than 8 MiB together."],
+          "other": [["name"], " is no file saved from a bench run."]
+        }
+      ]
+    ],
     "ui.bench.confirm": ["Add"],
     "ui.bench.cut": ["Only a part is shown, as the file is too long. The whole file is in ", ["folder"], "."],
     "ui.bench.empty": ["No bench runs yet. A run tells you which setup solves your tasks best, cheapest and fastest."],
@@ -659,6 +701,22 @@
     ],
     "ui.bench.run-in": ["Repository: ", ["repo"], ". Run ", ["run"], "."],
     "ui.bench.run-name": [["bench"], ", ", ["started"]],
+    "ui.bench.save": ["Save as file"],
+    "ui.bench.save.about": [
+      [
+        "titles",
+        "select",
+        {
+          "with": [
+            "Titles can hold names of people, customers, repositories or machines. Read them here before you share the file."
+          ],
+          "other": [
+            "This is the whole file. No code, prompt, log or name of yours is in it, and each task is a number. CedarLoom sends it nowhere: save it, then share it yourself if you want to."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.save.titles": ["Add the tasks' titles"],
     "ui.bench.scope": ["Suite folder"],
     "ui.bench.scope-option": [
       [
@@ -676,6 +734,7 @@
         "select",
         {
           "runs": ["Runs"],
+          "compare": ["Compare runs and files"],
           "setups": ["How the setups compare"],
           "chart": ["Score against cost, tokens or time"],
           "other": ["Cost per model"]
@@ -3540,7 +3599,7 @@
       " No data is deleted."
     ],
     "ui.settings.all": [
-      "Every setting your user config may hold, for every project on this machine, with its value and its default. Save runs cedarloom config set, which checks the result and keeps the file before it as a .bak file; Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
+      "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The descriptions come from cedarloom, in English."
     ],
     "ui.settings.area": [
       [
@@ -3586,6 +3645,7 @@
     "ui.settings.ask.label": ["Confirm the change"],
     "ui.settings.clone": ["Repository"],
     "ui.settings.clone-none": ["None, the user config only"],
+    "ui.settings.close": ["Close"],
     "ui.settings.confirm": ["Make the change"],
     "ui.settings.confirm-off": [
       "Turn ",
@@ -3671,6 +3731,12 @@
     "ui.settings.models-link": ["Edit models in the Agents tab"],
     "ui.settings.no-matches": ["No settings match the current filter."],
     "ui.settings.none": ["Not set"],
+    "ui.settings.not-number": [
+      ["key"],
+      " takes a ",
+      ["kind", "select", { "integer": ["whole number"], "other": ["number"] }],
+      "."
+    ],
     "ui.settings.overridden": ["Overridden in:"],
     "ui.settings.part-description": [
       [
@@ -3740,6 +3806,8 @@
     ],
     "ui.settings.triggers-link": ["Edit triggers on the Triggers page"],
     "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
+    "ui.settings.undo": [["key", "select", { "none": ["Undo"], "other": ["Undo: ", ["key"]] }]],
+    "ui.settings.undone": [["key"], " is as it was before."],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.sidebar.link": [
       [

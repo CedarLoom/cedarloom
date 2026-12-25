@@ -1,12 +1,13 @@
 import type { BenchRunList } from '@cedarloom/core';
 import { Anchor, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { BenchComparePanel } from './bench-compare.tsx';
 import { EVERY_MS } from './bench-format.ts';
 import { RunsList } from './bench-runs.tsx';
 import { FeatureGate } from './feature-notice.tsx';
-import { Load } from './load.tsx';
+import { dataOf, Pending, Shown, useAnswer } from './load.tsx';
 import { language, text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
 
@@ -29,25 +30,41 @@ const Changed = ({ changed }: Pick<BenchRunList, 'changed'>): ReactNode => (
   </Text>
 );
 
+// The runs below what changed since the last one, then what compares runs and files. That waits for the first answer, so the list pushes
+// nothing down when it arrives, and then stays, so Try again keeps what was picked.
+const BenchPage = ({ client, picked }: { client: Api; picked: string | undefined }): ReactNode => {
+  const read = useAnswer(['bench', 'runs'], () => client.GET('/api/bench/runs'), EVERY_MS);
+  const [ready, setReady] = useState(false);
+  if (read.answered !== null && !ready) setReady(true);
+  if (!ready) return <Pending reads={undefined} />;
+  return (
+    <Stack gap="xl">
+      <Shown {...read}>
+        {({ runs, changed }) =>
+          runs.length === 0 ? (
+            <RunsList runs={runs} />
+          ) : (
+            <Stack gap="xs">
+              <Changed changed={changed} />
+              <Scoped refs={runs.map(({ repo }) => repo)}>
+                {(keep) => <RunsList runs={runs.filter(({ repo }) => keep(repo))} />}
+              </Scoped>
+            </Stack>
+          )
+        }
+      </Shown>
+      <BenchComparePanel client={client} runs={dataOf(read.answered)?.runs ?? []} first={picked} />
+    </Stack>
+  );
+};
+
 /**
  * The bench runs of `cedarloom bench runs --json` under the filter by each run's repository, read again while the page shows, below what
- * changed since the last one; only a notice while the feature is off.
+ * changed since the last one, then the panel that compares them, with the run `picked` already in it; only a notice while the feature is
+ * off.
  */
-export const Bench = ({ client }: { client: Api }): ReactNode => (
+export const Bench = ({ client, picked }: { client: Api; picked: string | undefined }): ReactNode => (
   <FeatureGate client={client} feature="bench">
-    <Load queryKey={['bench', 'runs']} request={() => client.GET('/api/bench/runs')} every={EVERY_MS}>
-      {({ runs, changed }) =>
-        runs.length === 0 ? (
-          <RunsList runs={runs} />
-        ) : (
-          <Stack gap="xs">
-            <Changed changed={changed} />
-            <Scoped refs={runs.map(({ repo }) => repo)}>
-              {(keep) => <RunsList runs={runs.filter(({ repo }) => keep(repo))} />}
-            </Scoped>
-          </Stack>
-        )
-      }
-    </Load>
+    <BenchPage client={client} picked={picked} />
   </FeatureGate>
 );

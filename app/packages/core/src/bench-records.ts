@@ -124,6 +124,17 @@ const BenchAdvice = z.object({
   other: z.object({ setup: z.string(), value: Amount }).nullable(),
 });
 
+// The measures over the tries of each setup, of all tasks or of one class of them.
+const BenchPart = z.object({
+  by: z.enum(['all', 'risk', 'size', 'language']),
+  name: z.string(),
+  setups: z.array(z.object({ setup: z.string(), tasks: Count, tries: Count, solved: Count, uncounted: Count })),
+  // The measure that stands for each group.
+  groups: z.array(z.object({ group: Group, key: z.string() })),
+  measures: z.array(BenchMeasure),
+});
+export type BenchPart = z.infer<typeof BenchPart>;
+
 /**
  * `cedarloom bench show <run> --json`: a bench run with its advice, its setups, its tasks with a cell per setup, their measures over all its tasks and per risk class, size and
  * language, how often the judge's scores are the owner's, and its tries.
@@ -171,16 +182,7 @@ export const BenchShow = z.object({
       ),
     }),
   ),
-  parts: z.array(
-    z.object({
-      by: z.enum(['all', 'risk', 'size', 'language']),
-      name: z.string(),
-      setups: z.array(z.object({ setup: z.string(), tasks: Count, tries: Count, solved: Count, uncounted: Count })),
-      // The measure that stands for each group.
-      groups: z.array(z.object({ group: Group, key: z.string() })),
-      measures: z.array(BenchMeasure),
-    }),
-  ),
+  parts: z.array(BenchPart),
   // share and reliable are null until enough tries hold both scores.
   judge: z.object({
     tries: Count,
@@ -233,3 +235,34 @@ export const BenchShowTry = z.object({
   }),
 });
 export type BenchShowTry = z.infer<typeof BenchShowTry>;
+
+/**
+ * The file `cedarloom bench export` writes, made to be shared. The command builds and checks it by its own schema; the app shows and
+ * passes it on whole, so it names no field but the version.
+ */
+export const BenchExport = z.looseObject({ schemaVersion: z.int().positive() });
+export type BenchExport = z.infer<typeof BenchExport>;
+
+/** Whether an export holds the tasks' titles. */
+export const BenchExportQuery = z.strictObject({ titles: z.enum(['with', 'without']) });
+
+/** What to compare: own runs by their id, then exported files. */
+export const BenchCompare = z.strictObject({
+  runs: z.array(BenchRunId).max(20),
+  files: z.array(BenchExport).max(20),
+});
+export type BenchCompare = z.infer<typeof BenchCompare>;
+
+/**
+ * `cedarloom bench compare --json`: exports side by side, each setup by its key in parts with the number of its file, from 1. Only where
+ * tasks is same can the numbers be compared, and parts holds one part over all files; else one per file, in order.
+ */
+export const BenchComparison = z.object({
+  tasks: z.enum(['same', 'different', 'unknown']),
+  // The models that judged a try.
+  judges: z.array(z.string()),
+  files: z.array(z.object({ name: z.string(), tasks: Count, setups: Count, tries: Count, planned: Count.nullable() })),
+  setups: z.array(z.object({ setup: z.string(), file: z.int().positive(), name: z.string() })),
+  parts: z.array(BenchPart),
+});
+export type BenchComparison = z.infer<typeof BenchComparison>;

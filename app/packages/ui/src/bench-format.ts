@@ -1,6 +1,6 @@
-import type { BenchConfiguration, BenchShow } from '@cedarloom/core';
+import type { BenchConfiguration, BenchRunSummary, BenchShow } from '@cedarloom/core';
 import { language, text } from './message.ts';
-import { costText, durationText, percentText, tokensText } from './task-format.ts';
+import { costText, durationText, percentText, timeText, tokensText } from './task-format.ts';
 
 /** A measure of a bench run over its setups, as `cedarloom bench show --json` gives it. */
 export type Measure = BenchShow['parts'][number]['measures'][number];
@@ -83,6 +83,10 @@ export const setupNames = (
   );
   return (setup) => known.get(setup) ?? setup;
 };
+
+/** A run by its suite and start. */
+export const nameOfRun = ({ suite, started }: BenchRunSummary): string =>
+  text('ui.bench.run-name', { bench: suite, started: timeText(started) });
 
 /** How often the Bench pages read their runs again, so a running one fills in, in milliseconds. */
 export const EVERY_MS = 15_000;

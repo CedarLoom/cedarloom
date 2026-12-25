@@ -14,6 +14,8 @@ export {
   benchAdd,
   benchAgain,
   benchCandidate,
+  benchCompare,
+  benchExport,
   benchPlan,
   benchRescore,
   benchRunList,

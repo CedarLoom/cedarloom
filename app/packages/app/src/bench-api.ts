@@ -1,10 +1,20 @@
-import { BenchAdd, BenchRunId, type BenchScope, BenchSuiteName, BenchTryNumber, RepoName } from '@cedarloom/core';
+import {
+  BenchAdd,
+  BenchExportQuery,
+  BenchRunId,
+  type BenchScope,
+  BenchSuiteName,
+  BenchTryNumber,
+  RepoName,
+} from '@cedarloom/core';
 import {
   benchAdd,
   benchAgain,
   benchPlan,
   benchStart,
   benchCandidate,
+  benchCompare,
+  benchExport,
   benchRescore,
   benchRunList,
   benchShow,
@@ -51,7 +61,28 @@ const repoOf = (issue: string): string => issue.slice(0, issue.indexOf('#'));
 const InRepo = z.strictObject({ repo: RepoName });
 
 const RunPath = z.strictObject({ run: BenchRunId });
+// As much as cedarloom bench compare reads.
+const COMPARE_BYTES = 8 * 1024 * 1024;
 const TryPath = z.strictObject({ run: BenchRunId, try: BenchTryNumber });
+
+// GET /api/bench/runs/<run>/export: the file made to be shared, which the page shows before it saves it. POST /api/bench/compare: such
+// files and own runs side by side.
+const fileRoutes = (app: FastifyInstance, machine: Machine): void => {
+  const { answer } = replies(machine.version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const { exec } = machine;
+  const file = {
+    schema: { params: RunPath, querystring: BenchExportQuery, response: { 200: BODIES.benchExport, ...ERRORS } },
+  };
+  routes.get('/api/bench/runs/:run/export', file, async ({ params, query }, reply) =>
+    answer(reply, await benchExport(exec, params.run, query.titles === 'with')),
+  );
+  const compare = {
+    bodyLimit: COMPARE_BYTES,
+    schema: { body: BODIES.benchCompare, response: { 200: BODIES.benchComparison, ...ERRORS } },
+  };
+  routes.post('/api/bench/compare', compare, async ({ body }, reply) => answer(reply, await benchCompare(exec, body)));
+};
 
 // GET /api/bench/runs: every recorded bench run. GET /api/bench/runs/<run> and /tries/<try> below it: one in full, and one of its
 // tries. POST /stop below a run: ends it while it runs. POST /again: runs its plan once more, and /rescore: grades its kept tries
@@ -70,6 +101,7 @@ export const benchRunRoutes = (app: FastifyInstance, machine: Machine, lists: Re
   routes.get('/api/bench/runs/:run/tries/:try', showTry, async ({ params }, reply) =>
     answer(reply, await benchShowTry(exec, params.run, params.try)),
   );
+  fileRoutes(app, machine);
   const stop = { schema: { params: RunPath, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/bench/runs/:run/stop', stop, async ({ params }, reply) =>
     output(reply, await benchStop(exec, params.run)),

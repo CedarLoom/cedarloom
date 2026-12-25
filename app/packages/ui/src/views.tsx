@@ -13,6 +13,7 @@ import { text } from './message.ts';
 import { isPluginsTab, type PluginsTab } from './plugins-tab.ts';
 import {
   benchRunSearch,
+  benchSearch,
   benchTrySearch,
   type ChoicesSearch,
   choicesSearch,
@@ -247,10 +248,13 @@ const routeTree = root.addChildren([
       return route;
     }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/bench' }).lazy(() =>
-    import('./bench.tsx').then(({ Bench }) =>
-      createLazyRoute('/bench')({ component: () => <Bench client={useClient()} /> }),
-    ),
+  createRoute({ getParentRoute: () => root, path: '/bench', validateSearch: benchSearch }).lazy(() =>
+    import('./bench.tsx').then(({ Bench }) => {
+      const route = createLazyRoute('/bench')({
+        component: () => <Bench client={useClient()} picked={route.useSearch().with} />,
+      });
+      return route;
+    }),
   ),
   createRoute({ getParentRoute: () => root, path: '/bench/start' }).lazy(() =>
     import('./bench-start.tsx').then(({ BenchStart }) =>
