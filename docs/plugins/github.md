@@ -167,7 +167,7 @@ node plugins/cedarloom/skills/workflow/scripts/text.mts ready <file> [--red-firs
 ```
 
 - Kinds: `goal` and `bug` (issues), `pr`, `review` (findings or the answers to them), `comment` (item comments and reports), `question` (the question tool and an item ask, as JSON with both forms), `release`.
-- Each kind opens with its summary: the result, decision or request. Then come what changed and why, the evidence, open points and reference detail.
+- Each kind opens with its summary: the result, decision or request, and for a pull request the problem and its effect. Then come what changed and why, the evidence, open points and reference detail.
 - The `comment` and `review` kinds take `agent`: `yes` for a comment posted under the owner's login that the user did not dictate, which then ends with the agent line.
 - `check` skips each line that the template file also holds: that text is the project's. A template with an empty closing line (`Closes #`) needs the text to fill it as `Closes owner/repo#number`, or say `None`.
 - The `pr` kind's `closes` is required: the task's issue as `owner/repo#number`, or `none` for a task without one.
