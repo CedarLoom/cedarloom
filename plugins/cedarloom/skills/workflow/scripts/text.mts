@@ -28,7 +28,7 @@ import { CHECK, doneItems, ready, statesStatus } from '@cedarloom/shared/issue-t
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, hostProgram, links, runner } from '@cedarloom/providers/registry';
 import type { RepositoryLinks } from '@cedarloom/contracts/tracker';
-import { KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
+import { closingLines, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '@cedarloom/config/grade';
 import { ownImages } from '@cedarloom/shared/images';
 import { help } from '@cedarloom/shared/help';
@@ -137,6 +137,10 @@ export function fill(kind: string, values: Values, issue?: string, repoLinks: Pi
   problems.push(...found);
   const text = problems.length ? '' : spec.render(values, repoLinks.closingLine);
   problems.push(...imageProblems(text));
+  if (kind === 'pr' && text) {
+    const meant = closingLines(values, repoLinks.closingLine);
+    problems.push(...closingProblems(text, (line) => meant.includes(line)));
+  }
   const count = words(text).length;
   if (spec.words !== undefined && count > spec.words) problems.push(`body: ${count} words, over ${spec.words}`);
   return problems.length ? { text: null, problems, warnings } : { text, problems: [], warnings };
@@ -146,7 +150,8 @@ export function fill(kind: string, values: Values, issue?: string, repoLinks: Pi
 // Lines that the project's own template holds are its text, not the writer's: they pass too.
 // A template's closing line left for the writer (`Closes #`) needs the issue filled in, or None for a task without one.
 // Given the issue's body, the text's Done when part needs one row per Done when item of the issue, each with its status.
-export const check = (text: string, template = '', issue?: string, repoLinks: Pick<RepositoryLinks, 'closingLine'> = links(providersOf().repository)) => {
+// A pull request's text (pull, or by its template's closing line) closes an issue only on a line that says nothing else.
+export const check = (text: string, template = '', issue?: string, repoLinks: Pick<RepositoryLinks, 'closingLine'> = links(providersOf().repository), pull = issue !== undefined) => {
   const fixed = new Set(template.split('\n').map((line) => line.trim()).filter(Boolean));
   const body = uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ''));
   const result = lint(body.split(/\n\s*\n/)
@@ -159,6 +164,7 @@ export const check = (text: string, template = '', issue?: string, repoLinks: Pi
   if (empty.test(template) && (empty.test(body) || !closed.test(body))) {
     result.problems.push(`closing line: write ${example} for the task's issue, or None when it has none`);
   }
+  if (pull || empty.test(template)) result.problems.push(...closingProblems(body, (line) => fixed.has(line.trim()) || CLOSING_LINE.test(line)));
   result.problems.push(...imageProblems(uncommented(text)));
   if (issue !== undefined) {
     const rows = doneItems(text);
@@ -169,6 +175,15 @@ export const check = (text: string, template = '', issue?: string, repoLinks: Pi
 
 // A body embeds no image from an outside host (packages/shared/src/images.mts): make it a link, or attach the image to the forge.
 const imageProblems = (text: string) => ownImages(text).found.map((embed) => `an image embed from an outside host: ${embed} (make it a link)`);
+
+// A closing word before an issue reference, on one line or over a line break: GitHub closes the issue on the merge, whatever the words
+// around it say ("does not fix"). CLOSING_LINE: a line of such references alone, which means to.
+const CLOSES = String.raw`(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)(?:[\w.-]+(?:\/[\w.-]+)+)?#\d+`;
+const CLOSING_LINE = new RegExp(String.raw`^\s*(?:(?:[-*+]|\d+[.)])\s+)?${CLOSES}(?:,\s+${CLOSES})*\s*$`, 'i');
+// The closing references of a pull request's text outside code and the lines that are meant to close an issue.
+const closingProblems = (text: string, meant: (line: string) => boolean) =>
+  [...prose(text.split('\n').map((line) => (meant(line) ? '' : line)).join('\n')).matchAll(new RegExp(String.raw`\b${CLOSES}`, 'gi'))]
+    .map(([found]) => `"${found.replace(/\s+/g, ' ')}" closes that issue on the merge, whatever the words around it say: put another word there`);
 
 // A pull request gives one done row per Done when item of its issue; of an issue that lists none, the rows its author chose.
 const doneCount = (rows: number, issue: string) => {
@@ -350,7 +365,7 @@ function pullRequest(values: Values, issue?: string, folder = '.', cli?: string)
   }
   const filled = fillTemplate(found.text, values);
   if (filled.text === null) return { text: null, problems: filled.problems, warnings: [], from: found.from };
-  const { problems, warnings } = check(filled.text, found.text, issue, repoLinks);
+  const { problems, warnings } = check(filled.text, found.text, issue, repoLinks, true);
   const risk = mergeRisk(filled.text);
   if ('problem' in risk) problems.push(`${risk.problem}; give the ${MERGE_RISK_FORM}`);
   return { text: problems.length ? null : filled.text, problems, warnings, from: found.from };

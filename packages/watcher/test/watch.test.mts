@@ -307,6 +307,18 @@ test('watch: a cl:needs-human pull request gets a review bot thread follow-up, u
   assert.equal(decide(owned, ctx({ ...c, texts: [question], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null } })).action, 'skip');
 });
 
+test('watch: at never, comments in the words posted before this version still count: no second extra follow-up, no second left-open comment', () => {
+  const old = 'CedarLoom took (needsHuman never):';
+  const count = (n: number, more = '') => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks${more}. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const counts = [1, 2, 3, 4, 5, 6].map((n) => count(n));
+  const seventh = count(7, `; ${old} one more follow-up instead of asking (the same checks failed after two follow-ups in a row)`);
+  const left = say('me', 'OWNER', `${old} leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row. It gets no \`cl:needs-human\`.${AGENT}`, '2026-12-01T18:00:00Z');
+  const again = decide(pr(red), ctx({ texts: [...counts, seventh, left], needsHuman: 'never' }));
+  assert.deepEqual([again.action, again.comment], ['wait', undefined]);
+  // A count comment kept from before and posted now still records its default.
+  assert.equal(moreOf(seventh.body), 'the same checks failed after two follow-ups in a row');
+});
+
 test('watch: needsHuman elevated takes the default for a capped worker\'s pull request; every asks the owner', () => {
   // A worker stopped at its usage cap: cl:needs-human at always, none at elevated and critical while no check is red.
   const pending = { checks: [run('checks', null)] };
@@ -322,13 +334,13 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   const six = [1, 2, 3, 4, 5, 6].map((n) => count(n));
   const never = { needsHuman: 'never' as const };
   const more = decide(pr(red), ctx({ texts: six, ...never }));
-  assert.deepEqual([more.action, more.n, more.of, more.reasons], ['follow-up', 7, 7, ['CI red: checks', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row)']]);
-  const seventh = say('me', 'OWNER', `CedarLoom follow-up 7 of 6 at ${'b'.repeat(40)}: CI red: checks; CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row). A worker is on it.${AGENT}`, '2026-12-01T17:00:00Z');
+  assert.deepEqual([more.action, more.n, more.of, more.reasons], ['follow-up', 7, 7, ['CI red: checks', 'CedarLoom decided without asking: one more follow-up (the same checks failed after two follow-ups in a row)']]);
+  const seventh = say('me', 'OWNER', `CedarLoom follow-up 7 of 6 at ${'b'.repeat(40)}: CI red: checks; CedarLoom decided without asking: one more follow-up (the same checks failed after two follow-ups in a row). A worker is on it.${AGENT}`, '2026-12-01T17:00:00Z');
   // Its count comment records the default with why (choices.jsonl); one without it records none.
   assert.deepEqual([moreOf(seventh.body), moreOf(six.at(-1)!.body)], ['the same checks failed after two follow-ups in a row', null]);
   const left = decide(pr(red), ctx({ texts: [...six, seventh], ...never }));
   assert.equal(left.action, 'wait');
-  assert.ok(left.comment!.startsWith(`CedarLoom took (needsHuman never): leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row.`), left.comment);
+  assert.ok(left.comment!.startsWith(`CedarLoom decided without asking: leaving it open at ${HEAD}: the same checks failed after two follow-ups in a row.`), left.comment);
   // Said once per head.
   const said = say('me', 'OWNER', `${left.comment}${AGENT}`, '2026-12-01T18:00:00Z');
   assert.deepEqual([decide(pr(red), ctx({ texts: [...six, seventh, said], ...never })).action, decide(pr(red), ctx({ texts: [...six, seventh, said], ...never })).comment], ['wait', undefined]);
@@ -337,8 +349,8 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   const at = { defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } };
   const conflict = (more = '') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main${more}. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
   const again = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict()], ...at, ...never }));
-  assert.deepEqual([again.action, again.conflict, again.reasons], ['follow-up', `main ${'b'.repeat(40)}`, [`a merge conflict with main on the green head ${HEAD}`, `CedarLoom took (needsHuman never): one more follow-up instead of asking (a conflict follow-up ran at main ${'b'.repeat(40)} and still a merge conflict with main)`]]);
-  assert.equal(decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict(), conflict('; CedarLoom took (needsHuman never): one more follow-up instead of asking (x)')], ...at, ...never })).action, 'wait');
+  assert.deepEqual([again.action, again.conflict, again.reasons], ['follow-up', `main ${'b'.repeat(40)}`, [`a merge conflict with main on the green head ${HEAD}`, `CedarLoom decided without asking: one more follow-up (a conflict follow-up ran at main ${'b'.repeat(40)} and still a merge conflict with main)`]]);
+  assert.equal(decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict(), conflict('; CedarLoom decided without asking: one more follow-up (x)')], ...at, ...never })).action, 'wait');
   // Review threads by a person stay open, unread by any worker, with no cl:needs-human.
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const person = { id: 'PRRT_2', comment: '42', bot: false, author: 'collab', path: 'src/a.ts', line: 1, outdated: false, url: 'https://github.com/o/r/pull/7#discussion_r2', body: 'why?', answeredBy: null };
@@ -346,9 +358,9 @@ test('watch: needsHuman never takes one more follow-up at a safety stop, then le
   assert.deepEqual([kept.action, kept.took?.kind], ['wait', 'outside threads']);
   // A default of another kind at that head gets its own comment, which records it, once: the left-open comment says another default.
   const outside = decide(blocked, ctx({ texts: [said], threads: () => [person], ...never }));
-  assert.ok(outside.comment?.startsWith(`CedarLoom took (needsHuman never): leaving it open instead of asking at ${HEAD} (outside threads): 1 review thread(s)`), outside.comment);
+  assert.ok(outside.comment?.startsWith(`CedarLoom decided without asking: leaving it open at ${HEAD} (outside threads): 1 review thread(s)`), outside.comment);
   const saidOutside = say('me', 'OWNER', `${outside.comment}${AGENT}`, '2026-12-01T19:00:00Z');
-  assert.deepEqual([decide(blocked, ctx({ texts: [said, saidOutside], threads: () => [person], ...never })).comment, decide(pr(red), ctx({ texts: [...six, seventh, saidOutside], ...never })).comment?.slice(0, 20)], [undefined, 'CedarLoom took (need']);
+  assert.deepEqual([decide(blocked, ctx({ texts: [said, saidOutside], threads: () => [person], ...never })).comment, decide(pr(red), ctx({ texts: [...six, seventh, saidOutside], ...never })).comment?.slice(0, 20)], [undefined, 'CedarLoom decided wi']);
   assert.equal(decide(blocked, ctx({ threads: () => [person], needsHuman: 'critical' })).action, 'needs-human');
   // A follow-up that carried a person's request and ran out of time (redo, its start head's date): the request goes to the next
   // follow-up, not to the merge, also when it was the first and its push moved the head past the request.
@@ -755,14 +767,17 @@ test('watch: conflict cap of 3: a fourth conflict worker is not started, and a m
   // At never one more past the cap, then left open.
   const never = { needsHuman: 'never' as const };
   assert.equal(decide(conflicting, ctx({ texts: three, ...at('d'), ...never })).action, 'follow-up');
-  const more = conflict('d', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
+  const more = conflict('d', 'CedarLoom decided without asking: one more follow-up (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
   assert.equal(decide(conflicting, ctx({ texts: [...three, more], ...at('e'), ...never })).action, 'wait');
+  // One in the words posted before this version marks it taken too.
+  const old = conflict('d', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
+  assert.equal(decide(conflicting, ctx({ texts: [...three, old], ...at('e'), ...never })).action, 'wait');
   // Taken with any count of workers: one more comment saying a worker is on it makes its reason name 4, not a second one more.
-  const more4 = conflict('d', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (4 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
+  const more4 = conflict('d', 'CedarLoom decided without asking: one more follow-up (4 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
   assert.equal(decide(conflicting, ctx({ texts: [...three, more4], ...at('f'), ...never })).action, 'wait');
   // Two workers, the second the one more at this head of the default branch, after a merge in code there: left open. A comment that
   // says a worker is on it, reaching the cap, cannot trade that spent one more for the cap's.
-  const atD = [conflict('a'), conflict('d', `The watcher merged the base in and pushed ${head('9')}: the merge applied cleanly.`), conflict('d', `CedarLoom took (needsHuman never): one more follow-up instead of asking (a conflict follow-up ran at main ${head('d')} and still a merge conflict with main). A worker is on it.`)];
+  const atD = [conflict('a'), conflict('d', `The watcher merged the base in and pushed ${head('9')}: the merge applied cleanly.`), conflict('d', `CedarLoom decided without asking: one more follow-up (a conflict follow-up ran at main ${head('d')} and still a merge conflict with main). A worker is on it.`)];
   assert.equal(decide(conflicting, ctx({ texts: atD, ...at('d'), ...never })).action, 'wait');
   assert.equal(decide(conflicting, ctx({ texts: [...atD, conflict('x')], ...at('d'), ...never })).action, 'wait');
 });

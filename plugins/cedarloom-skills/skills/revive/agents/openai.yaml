@@ -1,0 +1,5 @@
+interface:
+  display_name: "Revive"
+  short_description: "Check whether an old pull request is still needed, then update it or say why not"
+policy:
+  allow_implicit_invocation: false

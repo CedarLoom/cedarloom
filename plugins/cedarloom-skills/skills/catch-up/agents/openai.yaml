@@ -1,0 +1,5 @@
+interface:
+  display_name: "Catch up"
+  short_description: "What this chat is for, where it stands and whether it is still needed"
+policy:
+  allow_implicit_invocation: false

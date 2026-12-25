@@ -25,11 +25,15 @@ const LITERALS = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\
 // What Claude Code supplies to a plugin's mods besides Node's built-ins.
 const PROVIDED = /^(?:node:|claude-code(?:\/|$))/;
 // The packages the release bundles into the plugin ref (plugin-bundle.mjs): the root package.json's dependencies.
-const BUNDLED = new Set(Object.keys(parsed(readFileSync(resolve(root, 'package.json'), 'utf8'))?.dependencies ?? {}));
+const dependencies = (folder) => new Set(Object.keys(parsed(readFileSync(resolve(root, folder, 'package.json'), 'utf8'))?.dependencies ?? {}));
+const BUNDLED = dependencies('.');
+// The plugin of the skills has packages of its own, which its release bundles into its scripts.
+const SKILLS = 'plugins/cedarloom-skills/';
+const SKILLS_BUNDLED = dependencies(SKILLS);
 const packageOf = (spec) => spec.split('/', spec.startsWith('@') ? 2 : 1).join('/');
 // An extension runs without a package, as one from another repository does.
 const EXTENSION = /^extensions\//;
-const provided = (spec, path) => (EXTENSION.test(path) ? spec.startsWith('node:') : PROVIDED.test(spec) || BUNDLED.has(packageOf(spec)));
+const provided = (spec, path) => (EXTENSION.test(path) ? spec.startsWith('node:') : PROVIDED.test(spec) || BUNDLED.has(packageOf(spec)) || (path.startsWith(SKILLS) && SKILLS_BUNDLED.has(packageOf(spec))));
 // A path that climbs from the file's folder, in any file: a plugin is installed as its folder alone.
 const PARENT = /(?<![\w./-])(?:[\w.-]+\/)*\.\.\/[^\s'"`)\]]*/g;
 const ABOVE_ROOT = /CLAUDE_PLUGIN_ROOT\}?\/\.\.(?![\w.])/;

@@ -23,7 +23,7 @@ import { startFlowRun } from '../runs/start.mts';
 import type { IssueTrust } from '../issue-trust.mts';
 import { textToOwner, higher, runModels, taskRisk } from '../select/issue-reads.mts';
 import type { Candidates } from '../select/ready-issues.mts';
-import { type ListedIssue, overrideOf, type ReadyList, retried, unbatched } from '../select/ready-list.mts';
+import { type ListedIssue, overrideOf, pulledBy, type ReadyList, retried, unbatched } from '../select/ready-list.mts';
 import { readyHold } from '../start-points.mts';
 import { admitted, hostRoom, type queue, QUEUE_READ, scopeHeld } from '../starts.mts';
 
@@ -90,6 +90,8 @@ function readItem({ l: { home, names, ready }, issue }: ReadyStart, hold: HoldSt
   if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) { hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null); return null; }
   return item;
 }
+// The open pull request of the repository itself that closes issue n, but for one from branch, which the run continues.
+const pulled = (home: string, n: number, branch: string) => trackerOf(home).closing(home, n)?.closedBy.find((p) => p.state === 'OPEN' && !p.isCrossRepository && p.headRefName !== branch);
 type Fresh = { leadRisk: Risk; batched: { item: Item; risk: Risk }[] };
 // The issue's risk and its batch's other issues, as they are now.
 function readBatch(s: ReadyStart, item: Item): Fresh {
@@ -107,6 +109,7 @@ function readBatch(s: ReadyStart, item: Item): Fresh {
       if (trust.waits(it)) readAgain(s);
       const itRisk = ok ? taskRisk(home, it.labels.map((l) => l.name)) : 'critical';
       if (itRisk === 'critical') return [];
+      if (pulled(home, m, branchOf(branchStem(null, n), item.title, item.labels.map((l) => l.name)))) { note(poll, ref(m), `not batched with #${n}: an open pull request closes it`); return []; }
       // The owner's ready.before steps hold each issue of the batch, as they hold one that starts alone.
       const stop = readyHold(cfg.flow.points.ready.before, { repo, issue: m, title: it.title, labels: it.labels.map((l) => l.name), risk: itRisk, branch: branchOf(branchStem(null, m), it.title, it.labels.map((l) => l.name)) });
       if (stop) { note(poll, ref(m), `not batched with #${n}: ${stop}`); return []; }
@@ -174,6 +177,14 @@ function placeOf(s: ReadyStart, item: Item, freshRisk: Risk, hold: HoldStart): P
     return null;
   }
   const labels = item.labels.map((l) => l.name), branch = kept ?? branchOf(branchStem(inside ? null : home, n), item.title, labels);
+  // Read for a picked issue only; a queued one was held by the queue's own read.
+  const closer = issue.queued === undefined ? pulled(home, n, branch) : undefined;
+  if (closer) {
+    pulledBy.set(ref(n), closer.number);
+    if (group) unbatched.add(ref(n));
+    hold('not started: an open pull request closes it', null);
+    return null;
+  }
   // The ready.before steps, last before the run starts, so they run only for a start that would go ahead; a held one runs them again
   // at the next read.
   const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, ...(inside ? {} : { tracker: home }), issue: n, title: item.title, labels, risk: freshRisk, branch });
