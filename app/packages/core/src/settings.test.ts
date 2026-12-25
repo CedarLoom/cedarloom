@@ -93,6 +93,17 @@ describe('settings a scope may set', () => {
     expect(ntfy).toMatchObject({ value: undefined, hidden: true });
   });
 
+  it('never gives a command that prints a credential, only that the scope sets it, and gives the path of a file', () => {
+    const command = ['/usr/bin/printf', 'ghp_example'];
+    const workers = {
+      tokens: { github: { app: { client: 'Iv1.example', key: { command } } }, gitlab: { command } },
+      signingKey: { file: '/keys/signing' },
+    };
+    const { values, hidden: held } = withoutSecrets({ workers });
+    expect(values).toEqual({ workers: { tokens: {}, signingKey: { file: '/keys/signing' } } });
+    expect(held).toEqual(['workers.tokens.github', 'workers.tokens.gitlab']);
+  });
+
   it('lets every field it lists through', () => {
     for (const scope of ['user', 'local', 'project'] as const)
       for (const { path } of settingFields(read, scope)) expect(settingRefusal(read, { path, scope })).toBeNull();

@@ -36,8 +36,8 @@ export const RemoveRow = ({
 
 const fieldOf = ({ path, node }: Cell) => ({ path, node, resolved: undefined });
 
-// A row's inputs; where its shape has several kinds, the kind is picked first and decides them.
-const RowInputs = ({
+/** A row's inputs; where its shape has several kinds, the kind is picked first and decides them. */
+export const RowInputs = ({
   shape: { kinds },
   row,
   disabled,

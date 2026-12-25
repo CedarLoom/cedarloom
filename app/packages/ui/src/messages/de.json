@@ -4251,6 +4251,22 @@
         }
       ]
     ],
+    "ui.settings.token": [
+      [
+        "part",
+        "select",
+        {
+          "none": ["Quelle wählen"],
+          "file": ["Datei"],
+          "command": ["Befehl"],
+          "app": ["App"],
+          "path": ["Pfad der Datei"],
+          "client": ["Client-ID der App"],
+          "key": ["Privater Schlüssel der App"],
+          "other": ["Programm und Argumente, je eine Zeile"]
+        }
+      ]
+    ],
     "ui.settings.triggers-link": ["Auslöser auf der Seite „Auslöser“ bearbeiten"],
     "ui.settings.unavailable": [
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
