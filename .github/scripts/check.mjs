@@ -1,7 +1,7 @@
 // The repository's check, the one command before a push and the steps ci.yml runs: the `static` steps that need no
 // container, the TypeScript check, the plugin and CLI tests, and the app's gates.
 // It prints one line per step, the tail of a failed step's output (in CI each step's whole output), and exits 1 on a failure.
-// actionlint, REUSE and zizmor run in ci.yml only.
+// actionlint, REUSE and zizmor run in CI only: REUSE in ci.yml, the other two in the shared gates.yml it calls.
 // Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli|contract|app] [--shard <i>/<n>]
 //   --changed <base>  outside CI, the core group, the plugin and CLI test files among the change since the merge base with <base> (commits,
 //                     uncommitted and untracked files) and, for a change under app/, the app's gates but the packed tarball, with only its
@@ -191,7 +191,7 @@ if (isMain(import.meta.url)) {
   let failed = false;
   for (const [group, steps] of Object.entries({ ...local, ...GROUPS })) {
     if (values.only !== undefined && group !== values.only) continue;
-    if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in ci.yml');
+    if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in CI only');
     if (files && values.only === undefined && !reaches(group, files)) {
       for (const [name] of steps) console.log(`SKIP  ${name}: no change under ${AREAS[group].join(', ')}`);
       continue;
