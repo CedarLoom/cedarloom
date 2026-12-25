@@ -2584,7 +2584,7 @@
       ]
     ],
     "ui.guards.reset": ["Reset"],
-    "ui.guards.row": [["key"], " decides what the guard does here. This command sets it to ", ["answer"], ":"],
+    "ui.guards.row": [["key"], " decides what the guard does here. Change it in:"],
     "ui.guards.rules": ["Rules"],
     "ui.guards.said": ["Last change"],
     "ui.guards.saved": [

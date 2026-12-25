@@ -583,7 +583,7 @@
     "ownerPaths": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Paths added to a kind of the built-in owner-only list, which the watcher never merges a change to unless the row actions.<kind> passes it. A project config may add to the block list of a kind and nothing else: the allow lists, which take built-in entries out, are the owner's, set in the user or local config.",
+      "description": "Paths added to a kind of the built-in owner-only list, which the watcher never merges a change to unless the row autonomy.actions.<kind> passes it. A project config may add to the block list of a kind and nothing else: the allow lists, which take built-in entries out, are the owner's, set in the user or local config.",
       "properties": {
         "ciPaths": {
           "type": "object",
@@ -1678,7 +1678,7 @@
                       "atNever": {
                         "enum": ["hold", "merge"],
                         "default": "hold",
-                        "description": "At needsHuman never: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step."
+                        "description": "Where the merge row does not ask at critical risk: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step."
                       }
                     }
                   },

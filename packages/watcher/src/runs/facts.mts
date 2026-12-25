@@ -20,8 +20,9 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { doneItems, size } from '@cedarloom/shared/issue-text';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { type Answer, type Risk, RISKS, storedByRisk } from '@cedarloom/shared/ranks';
+import { stateFolder } from '@cedarloom/shared/state';
 import { sizeOfAll } from '../batch.mts';
-import { type Config, DIR, edited, HOUR, log, message, namesOf, readJson, repositoryOf, writeJson } from '../common.mts';
+import { type Config, edited, HOUR, log, message, namesOf, readJson, repositoryOf, writeJson } from '../common.mts';
 import { refOf } from '../queue.mts';
 
 export const ISSUE_BODY = 'issue-body';
@@ -273,19 +274,20 @@ export const rethrowGit = (e: unknown): void => { if (e instanceof GitFailed) th
 export const read = <T,>(what: string, f: () => T): T => { try { return f(); } catch (e) { throw new Unread(`${what} not read: ${message(e)}`); } };
 // run-ends.json: each flow run the watcher ended without success, run id to { outcome, at }, for 90 days: what the run's journal says of
 // such an end counts by it (trust.mts endHolds).
-const RUN_ENDS = join(DIR, 'run-ends.json');
+// It is found at each call: the bench runs flows in a state folder of their own.
+const runEnds = () => join(stateFolder(), 'watcher', 'run-ends.json');
 // Records in run-ends.json that the watcher ends run runId with outcome, one without success; a failed write is logged, and the end goes on.
 export function recordEnd(runId: string, outcome: string): void {
   try {
-    edited(RUN_ENDS, () => {
+    edited(runEnds(), () => {
       const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
-      const kept = Object.entries(readJson<Record<string, { outcome: string; at: string }>>(RUN_ENDS, {})).filter(([, end]) => end.at >= since);
-      writeJson(RUN_ENDS, { ...Object.fromEntries(kept), [runId]: { outcome, at: new Date().toISOString() } });
+      const kept = Object.entries(readJson<Record<string, { outcome: string; at: string }>>(runEnds(), {})).filter(([, end]) => end.at >= since);
+      writeJson(runEnds(), { ...Object.fromEntries(kept), [runId]: { outcome, at: new Date().toISOString() } });
     });
   } catch (e) { log(`flow run ${runId}: its end ${outcome} not recorded in run-ends.json: ${message(e)}`, 'error'); }
 }
 // The outcome recordEnd recorded of run runId, null for none.
-export const endedByWatcher = (runId: string): string | null => read('run-ends.json', () => readJson<Record<string, { outcome: string }>>(RUN_ENDS, {})[runId]?.outcome ?? null);
+export const endedByWatcher = (runId: string): string | null => read('run-ends.json', () => readJson<Record<string, { outcome: string }>>(runEnds(), {})[runId]?.outcome ?? null);
 // Whether the run ended in its review loop, before a gate came after it or once one sent it back there: failed, stopped or escalated. The loop opened the pull request before
 // its reviews were done, so nothing merges it but its owner.
 export function endedInLoop(state: RunState): boolean {

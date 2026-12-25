@@ -46,7 +46,7 @@ On a public repository a question issue is public.
 
 ### What autonomy leaves in the queue
 
-`autonomy.level` sets how much the watcher and its workers ask ([Autonomy](watcher/config.md#needs-human)); sessions you start ask by the list above at every level.
+`autonomy.level` sets how much the watcher and its workers ask ([Autonomy](watcher/config.md#autonomy)); sessions you start ask by the list above at every level.
 
 | Level | Queued from the watcher |
 |---|---|

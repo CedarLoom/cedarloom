@@ -11,6 +11,7 @@ import { harness } from '../src/harness.mts';
 import { runSuite } from '../src/run.mts';
 import { compared, ofRisk } from '../src/suite.mts';
 import { suiteOf, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
+import { DIR } from '@cedarloom/watcher/common';
 import { labelOf, reportByRisk, type Configuration, type Run } from '@cedarloom/watcher/bench-lines';
 import { CLAUDE, NO_TOKENS, BENCH, FAKE, machine, cedarloom, fakeCodex, judging, widget, widgetHome } from './bench-env.mts';
 
@@ -30,6 +31,8 @@ test('bench flow configuration: two configurations that differ in their flow eac
   mkdirSync(join(skills, 'skills', 'spec', 'references'), { recursive: true });
   writeFileSync(join(skills, 'skills', 'spec', 'references', 'risk-classes.md'), '# Risk classes\n\n## Classes\n\n- **Critical**: harm.\n');
   process.env['CEDARLOOM_SKILLS_DIR'] = skills;
+  // The folder of the machine's watcher, as the module read it before the bench gave a run its own.
+  mkdirSync(DIR, { recursive: true });
   const flows = { ...suite, configurations: [{ ...CLAUDE, flow: 'builtin/implement-review' }, { ...CLAUDE, effort: 'medium', flow: 'builtin/implement-review' }] };
   const { runs } = await runSuite(flows, { repo, k: 1, log: () => {} });
   assert.deepEqual(runs.map((r) => r.configuration.flow), ['builtin/implement-review', 'builtin/implement-review']);
@@ -38,6 +41,7 @@ test('bench flow configuration: two configurations that differ in their flow eac
   const run = runs[0]!;
   assert.deepEqual([run.error, run.solved, run.rounds, run.tokens.output_tokens], ['the flow run ended failed at build: its worker ended done without a result', false, 0, 50]);
   assert.equal(existsSync(join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'watcher', 'runs')), false);
+  assert.equal(existsSync(join(DIR, 'run-ends.json')), false);
 });
 
 // A fake claude for flow runs: the first session builds (commits done, writes the pull request fields), the second reviews with one
@@ -61,7 +65,7 @@ if (n === 1) {
 } else if (n !== 3) {
   const found = require('node:path').join(require('node:os').tmpdir(), 'findings-' + process.pid + '.json');
   writeFileSync(found, JSON.stringify(n === 2 ? [{ id: 'fake-1', severity: 'Important', file: 'done', line: 1, text: 'not done', taken: true }] : []));
-  execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'high', '--reviewer', 'fake', '--findings', found]);
+  execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'high', '--reviewer', 'fake', ...(process.env.FAKE_VOID ? ['--void'] : ['--findings', found])]);
 }
 writeFileSync('.cedarloom/result.json', JSON.stringify({ summary: 'session ' + n }));
 process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'bench-' + n, plugins: [{ name: 'cedarloom' }] }) + '\n');
@@ -88,6 +92,20 @@ test('bench: a flow run of builtin/implement-review builds, reviews, fixes and r
   // Four sessions, each with a memory folder of its own.
   assert.equal(readFileSync(process.env['FAKE_COUNT']!, 'utf8'), '4');
   assert.equal(new Set(readFileSync(process.env['FAKE_PLUGINS']!, 'utf8').trim().split('\n')).size, 4);
+});
+
+test('bench: a run whose review gave no result names the escalated step beside its passed checks', async (t) => {
+  const { repo, suite } = machine('');
+  writeFileSync(join(dirname(repo), 'bin', 'claude'), `#!${process.execPath}\n${FLOW_FAKE}`, { mode: 0o755 });
+  process.env['REVIEW_MTS'] = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/review.mts', import.meta.url));
+  process.env['FAKE_VOID'] = '1';
+  t.after(() => { delete process.env['FAKE_VOID']; });
+  const flows = { ...suite, configurations: [{ ...CLAUDE, flow: 'builtin/implement-review' }] };
+  const { runs } = await runSuite(flows, { repo, k: 1, log: () => {} });
+  const [run] = runs;
+  assert.deepEqual([run!.error, run!.solved, run!.steps!.map((s) => s.step)], [null, true, ['build', 'review']]);
+  assert.match(run!.escalated ?? '', /^review: /);
+  assert.match(matrix(flows, 'dev', runs), /1\/1 \S+ \d+s 1 escalated$/);
 });
 
 test('bench: a flow run of builtin/implement has its task\'s risk class in place of a ticket\'s label, so it triages no ticket and builds', async () => {

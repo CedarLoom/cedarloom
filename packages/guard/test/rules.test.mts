@@ -91,7 +91,7 @@ test('guard test: a listed dispatch depends on the agent, as not each hook names
   assert.deepEqual(asked('gh workflow run other.yml --ref feat'), ['refused', null, 'github-dispatch']);
 });
 
-test('guard test: the ready label depends on the issue only where actions.ready passes it for some class and its repository', () => {
+test('guard test: the ready label depends on the issue only where autonomy.actions.ready passes it for some class and its repository', () => {
   const add = 'gh issue edit 5 -R o/r --add-label cl:ready-for-agent', row = { low: 'allow', medium: 'allow', high: 'ask', critical: 'ask' };
   assert.deepEqual(sandbox({ autonomy: { actions: { ready: 'ask' } } }).asked(add), ['refused', null, 'github-ready']);
   const { asked } = sandbox({ autonomy: { actions: { ready: row } } });
