@@ -1,4 +1,4 @@
-import { ISSUE_REF_IN_TEXT } from '@cedarloom/core';
+import { ChoiceRisk, ISSUE_REF_IN_TEXT } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
 import type { Start } from './starts.tsx';
 import type { Task } from './task-measures.ts';
@@ -12,7 +12,6 @@ export type QueueColumn = (typeof QUEUE_COLUMNS)[number];
 export const QUEUE_STATES = ['started', 'waiting', 'blocked', 'needs-owner', 'held'] as const;
 type QueueState = (typeof QUEUE_STATES)[number];
 
-type QueueRisk = 'low' | 'medium' | 'high' | 'critical';
 type SortDirection = 'asc' | 'desc';
 
 /** Active sort column and direction, or null for the watcher's original start order. */
@@ -48,7 +47,7 @@ export interface QueueRow {
   title: string;
   source: string;
   priority: string;
-  risk: QueueRisk | null;
+  risk: ChoiceRisk | null;
   state: QueueState;
   held: string | null;
   since: string | null;
@@ -56,7 +55,6 @@ export interface QueueRow {
 }
 
 const PRIORITY_RANK: Record<string, number> = { high: 0, normal: 1, low: 2 };
-const RISK_RANK: Record<QueueRisk, number> = { critical: 0, high: 1, low: 2, medium: 2 };
 const STATE_RANK: Record<QueueState, number> = {
   started: 0,
   waiting: 1,
@@ -68,10 +66,9 @@ const STATE_RANK: Record<QueueState, number> = {
 const keyOf = (repo: string, number: number | null): string =>
   (number === null ? repo : `${repo}#${String(number)}`).toLowerCase();
 
-const parseRisk = (value: string | null | undefined): QueueRisk | null => {
-  if (value === 'medium' || value === 'high' || value === 'critical') return value;
-  return null;
-};
+const parseRisk = (value: string | null | undefined): ChoiceRisk | null => ChoiceRisk.safeParse(value).data ?? null;
+// The highest risk first.
+const riskRank = (risk: ChoiceRisk): number => -ChoiceRisk.options.indexOf(risk);
 
 const queueStateOf = (held: string | null): QueueState => {
   if (held === null) return 'started';
@@ -174,11 +171,7 @@ const compareColumn = (a: QueueRow, b: QueueRow, column: QueueColumn, sign: numb
   if (column === 'issue') return compareIssue(a, b, sign);
   if (column === 'priority') return ((PRIORITY_RANK[a.priority] ?? 3) - (PRIORITY_RANK[b.priority] ?? 3)) * sign;
   if (column === 'risk') {
-    return compareNullable(
-      a.risk === null ? null : RISK_RANK[a.risk],
-      b.risk === null ? null : RISK_RANK[b.risk],
-      sign,
-    );
+    return compareNullable(a.risk === null ? null : riskRank(a.risk), b.risk === null ? null : riskRank(b.risk), sign);
   }
   if (column === 'state') return (STATE_RANK[a.state] - STATE_RANK[b.state]) * sign;
   return compareNullable(a.ageMs, b.ageMs, sign);

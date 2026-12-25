@@ -19,7 +19,7 @@ import { stateFolder } from '@cedarloom/shared/state';
 import { isLockfile } from '@cedarloom/config/verdict';
 import { continued, endedInQueue, KINDS, median, total, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Review, type Span, type StepTokens, type Task, type TaskOrigin, type Tokens } from '@cedarloom/shared/task-record';
 import { countsOf, type Filter, FILTER_NAMES, pickedBy, type Picks, rounds } from '@cedarloom/shared/task-filters';
-import { RISKS } from '@cedarloom/shared/ranks';
+import { RISKS, storedRisks } from '@cedarloom/shared/ranks';
 import { NOT_PASSED } from './starts/failed-runs.mts';
 import { type Text } from './records/pull-request.mts';
 
@@ -303,7 +303,7 @@ export function rows<T>(file: string): Partial<T>[] {
   return text.split('\n').flatMap((line) => {
     let e: Partial<T> | null;
     try { e = JSON.parse(line) as Partial<T> | null; } catch { return []; }
-    return e && typeof e === 'object' ? [e] : [];
+    return e && typeof e === 'object' ? [storedRisks(e)] : [];
   });
 }
 
@@ -319,7 +319,11 @@ export function tasksFile() {
 // origins.json beside it: what the tracker says of each task's issue or pull request, by originKey.
 export const originsFile = () => join(dirname(tasksFile()), 'origins.json');
 export function readOrigins(): Record<string, TaskOrigin> {
-  try { return JSON.parse(readFileSync(originsFile(), 'utf8')) as Record<string, TaskOrigin>; } catch (e) {
+  try {
+    const origins = JSON.parse(readFileSync(originsFile(), 'utf8')) as Record<string, TaskOrigin>;
+    Object.values(origins).forEach(storedRisks);
+    return origins;
+  } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
     throw e;
   }

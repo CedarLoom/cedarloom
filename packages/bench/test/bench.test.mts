@@ -1082,7 +1082,7 @@ test('bench risk of a task: its tag, else its suite\'s risk, else unknown', () =
   const plain = suiteOf(doc, 'suite.json'), classed = suiteOf({ ...doc, risk: 'high' }, 'suite.json');
   assert.deepEqual(plain.tasks.map((t) => riskOf(t, plain)), ['critical', 'unknown']);
   assert.deepEqual(classed.tasks.map((t) => riskOf(t, classed)), ['critical', 'high']);
-  assert.throws(() => suiteOf({ ...doc, risk: 'high' }, 'suite.json'), /risk: must be one of low, medium, high, critical/);
+  assert.throws(() => suiteOf({ ...doc, risk: 'elevated' }, 'suite.json'), /risk: must be one of low, medium, high, critical/);
 });
 
 test('bench risk tag: add refuses an issue without a risk label', () => {

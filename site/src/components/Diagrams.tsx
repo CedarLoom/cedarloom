@@ -281,6 +281,7 @@ const kinds: [IconName, string][] = [
 ];
 
 const riskClasses: [string, string[]][] = [
+  ['low', ['build', 'one review', 'one fix round']],
   ['medium', ['build', 'one review', 'one fix round']],
   ['high', ['build', 'one review', 'one fix round']],
   ['critical', ['spec', 'completion check', 'review rounds', 'security']],

@@ -1,16 +1,17 @@
 // The gates of each risk class and the flow's defaults (docs/decisions/0010-flow-as-code.md).
 import { fold } from '@cedarloom/shared/fold';
-import { rankOf, RECHECKS, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { OLD_RISKS, rankOf, RECHECKS, type Risk, RISKS, storedRisk } from '@cedarloom/shared/ranks';
 import type { Points } from './flow-points.mts';
 import type { LayeredRule } from './flow-select.mts';
 import type { TriggerSpec } from './triggers.mts';
 
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 // The class risk labels (<prefix>:<class>, names folded, prefixes as labels.risk gives them) give an issue or pull request: the highest
-// one's, null without one.
+// one's, null without one. A label by an old class name gives the class a stored record of that name has (storedRisk).
 export function labelRisk(labels: readonly string[], prefixes: readonly string[]): Risk | null {
-  const names = new Set(labels.map(fold));
-  return RISKS.findLast((risk) => prefixes.some((prefix) => names.has(fold(prefix + ':' + risk)))) ?? null;
+  const named = (name: string) => labels.some((label) => prefixes.some((prefix) => fold(label) === fold(`${prefix}:${name}`)));
+  const given = [...RISKS, ...Object.keys(OLD_RISKS)].filter(named).map(storedRisk);
+  return RISKS.findLast((r) => given.includes(r)) ?? null;
 }
 // default: the flow template a run follows when no selection rule picks another (packages/flow/src/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (packages/config/src/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
@@ -20,7 +21,7 @@ export function labelRisk(labels: readonly string[], prefixes: readonly string[]
 // keeps its own run); issues: the most issues in a batch; softFiles: where a batch stops taking issues, by the files its issues name; hardFiles:
 // the most files a batch's diff may change before its run stops with no pull request. A label cl:batch:<name> (BATCH_LABEL) names a batch.
 export const BATCH_LABEL = 'cl:batch';
-export const BATCH_RISKS = ['medium', 'high'] as const;
+export const BATCH_RISKS = ['low', 'medium', 'high'] as const;
 export type Batch = { enabled: boolean; flow: Record<(typeof BATCH_RISKS)[number], string>; issues: number; softFiles: number; hardFiles: number };
 export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec>; batch: Batch };
 // The template flow.default names, and a batch's flow until a layer names one.
@@ -39,7 +40,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
   default: DEFAULT_TEMPLATE,
   select: [],
   triggers: {},
-  batch: { enabled: false, flow: { medium: DEFAULT_TEMPLATE, high: DEFAULT_TEMPLATE }, issues: 5, softFiles: 80, hardFiles: 100 },
+  batch: { enabled: false, flow: { low: DEFAULT_TEMPLATE, medium: DEFAULT_TEMPLATE, high: DEFAULT_TEMPLATE }, issues: 5, softFiles: 80, hardFiles: 100 },
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.medium) as (keyof Gate)[];
 

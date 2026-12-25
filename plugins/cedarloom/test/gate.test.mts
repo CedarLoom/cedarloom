@@ -65,7 +65,7 @@ test('gate risk floor: a change under a sensitive path makes the floor critical,
   rmSync(join(repo, 'ran'));
   // A deleted file under it does.
   rmSync(join(repo, 'deploy', 'prod.yml'));
-  for (const risk of ['medium', 'high']) {
+  for (const risk of ['low', 'medium', 'high']) {
     const { status, stdout } = gate(repo, ['--changed', 'main', '--', 'node', '-e', ''], risk);
     assert.equal(status, 1, stdout);
     assert.match(stdout, new RegExp(`risk ${risk} is below the floor critical: the branch changes sensitivePaths deploy/prod\\.yml`));

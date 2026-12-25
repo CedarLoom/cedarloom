@@ -20,7 +20,7 @@ test('triage answer: only the fixed form counts, bare or in one fence', () => {
     ['[]', /no entry for the ticket/],
     [answer({ ticket: '7' }), /no entry for the ticket/],
     [JSON.stringify([entry(7), entry(7, { risk: 'medium' })]), /several entries for the ticket/],
-    [answer({ risk: 'low' }), /risk is none of/],
+    [answer({ risk: 'elevated' }), /risk is none of/],
     [answer({ risk: 'Medium' }), /risk is none of/],
     [answer({ enough: 'yes' }), /enough is not/],
     [answer({ priority: 0 }), /priority is none of/],
@@ -39,7 +39,7 @@ test('triage answer: only the fixed form counts, bare or in one fence', () => {
 
 test('triage asks once more, for the tickets an answer left without a triage alone, then gives up on those', () => {
   const tickets = [{ id: 7, text: 'Fix the title.' }, { id: 8, text: 'Fix the footer.' }], prompts: string[] = [];
-  const answers = [JSON.stringify([entry(7), entry(8, { risk: 'low' })]), JSON.stringify([entry(8, { priority: 1 })])];
+  const answers = [JSON.stringify([entry(7), entry(8, { risk: 'elevated' })]), JSON.stringify([entry(8, { priority: 1 })])];
   assert.deepEqual([...triage(tickets, (prompt) => { prompts.push(prompt); return answers[prompts.length - 1]!; })], [[7, good], [8, { ...good, priority: 1 }]]);
   assert.deepEqual(prompts.map((p) => [/Fix the title/.test(p), /Fix the footer/.test(p)]), [[true, true], [false, true]]);
   let calls = 0;

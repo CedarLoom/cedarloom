@@ -92,9 +92,11 @@ const PromoteCandidate = z.object(PromoteFields);
 // The keys bench promote suggests changes of, and their values: models.build takes candidates, models.review reviewers, each a
 // candidate list.
 const PromoteKey = z.enum([
+  'models.build.low',
   'models.build.medium',
   'models.build.high',
   'models.build.critical',
+  'models.review.low',
   'models.review.medium',
   'models.review.high',
   'models.review.critical',

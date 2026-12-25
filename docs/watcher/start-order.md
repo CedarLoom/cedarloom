@@ -97,7 +97,7 @@ A queued issue of another tracker, a Jira project, a Linear team or another repo
 
 A `cl:risk:<class>` label (`low`, `medium`, `high` or `critical`, case ignored) on an issue or pull request sets its task's risk class, which picks the task's flow, models, review gates and the row each [action](config.md#levels-and-actions) reads: a check below critical reads its row at the higher of its own class and the task's. The label alone is the class, on every tracker: a `Risk:` line in the issue's text gives the reason and is never read as the class. With several labels the highest counts. An issue without one counts as high in the start order and the limits, and a ready one is [triaged](#triage-and-refine) before its flow is picked. The class is read as the task starts. The pull request then has the highest of its runs' classes, which sensitive changed files raise, and its own label, so a lower label there lowers nothing. A pull request with `cl:risk:critical` also merges as critical work: its merge grade is high, and review bots' findings are fixed as for critical work.
 
-Sessions run as your account too, so the [guard](../plugins/github.md) lets a session add a `cl:risk:` label and remove none: a session sets a first class or raises it, and only you lower it. `cedarloom setup` creates the three labels; [`labels.risk`](config.md#labels) renames the prefix.
+Sessions run as your account too, so the [guard](../plugins/github.md) lets a session add a `cl:risk:` label and remove none: a session sets a first class or raises it, and only you lower it. `cedarloom setup` creates the four labels; [`labels.risk`](config.md#labels) renames the prefix.
 
 ## Model override
 

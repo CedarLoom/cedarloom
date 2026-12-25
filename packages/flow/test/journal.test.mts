@@ -57,6 +57,19 @@ function makeEnv(t: TestContext) {
   return { root, state, env };
 }
 
+test('journal: a run recorded while there were three risk classes reads with the class that replaced each, and its events stay as written', (t) => {
+  const { env } = makeEnv(t);
+  appendEvent('run-old', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'medium' }, { env });
+  appendEvent('run-old', { event: 'run.escalated', fromRisk: 'medium', toRisk: 'high', reason: 'its diff', changedPaths: [] }, { env });
+  const file = journalPath('run-old', env);
+  const old = readFileSync(file, 'utf8').replaceAll('"medium"', '"routine"').replaceAll('"high"', '"elevated"');
+  writeFileSync(file, old);
+  const state = reduceRun('run-old', readJournal('run-old', { env }).events);
+  assert.deepEqual([state.risk, state.escalations.map((e) => [e.fromRisk, e.toRisk])], ['high', [['medium', 'high']]]);
+  appendEvent('run-old', { event: 'step.started', step: 'build', kind: 'skill' }, { env });
+  assert.ok(readFileSync(file, 'utf8').startsWith(old));
+});
+
 test('journal: appends schema-checked events with monotonic seq, rejects invalid payloads, traversal, symlinks and post-end appends', (t) => {
   const { root, env } = makeEnv(t);
   const runId = 'run-seq-1';

@@ -24,7 +24,7 @@ test('model-server routing: a medium job plans for the first free server, and ot
   // An OpenCode provider id that modelServers does not name is a hosted model.
   assert.deepEqual(plan(pools(), { servers: { lab: 'lab-ext/vllm' } }), { eligible: true, candidate: LAB_MODEL, server: 'lab', fallbackCandidates: [GPU_MODEL, HOSTED, SONNET] });
   assert.deepEqual(plan(pools(), { candidates: [HOSTED, SONNET] }), { eligible: false, fallbackCandidates: [HOSTED, SONNET], reason: 'medium level lists no model server\'s model' });
-  assert.deepEqual(plan(pools(), { busy: new Set(['gpu', 'lab']) }), { eligible: false, fallbackCandidates: [HOSTED, SONNET], reason: 'the lab model server is busy with another medium job' });
+  assert.deepEqual(plan(pools(), { busy: new Set(['gpu', 'lab']) }), { eligible: false, fallbackCandidates: [HOSTED, SONNET], reason: 'the lab model server is busy with another job' });
   // A job held this poll for a starting server sends the next one to the next server.
   const held = pools();
   held.gpu.waiting = 1;
@@ -61,14 +61,14 @@ test('model-server routing: each server stops on the first poll with no medium j
   assert.equal(restarted['old@old-ext/vllm']!.activeJob, 'job-4');
   const stops: string[] = [];
   const stop = (id: string, ok = true) => (): ReturnType<Parameters<typeof reapIdle>[0]['stop']> => { stops.push(id); return ok ? { ok: true } : { ok: false, reason: 'no answer' }; };
-  assert.deepEqual(reapIdle({ pool: p['lab']!, running: 1, stop: stop('lab') }), { action: 'kept', reason: 'a medium job runs on it' });
+  assert.deepEqual(reapIdle({ pool: p['lab']!, running: 1, stop: stop('lab') }), { action: 'kept', reason: 'a job runs on it' });
   assert.deepEqual(reapIdle({ pool: p['gpu']!, running: 0, stop: stop('gpu', false), now: NOW }), { action: 'stop-failed', reason: 'no answer' });
   assert.deepEqual(reapIdle({ pool: p['gpu']!, running: 0, stop: stop('gpu'), now: NOW + 4 * 60_000 }), { action: 'none' });
   assert.deepEqual(reapIdle({ pool: p['gpu']!, running: 0, stop: stop('gpu'), now: NOW + 5 * 60_000 }), { action: 'stopped' });
   syncPools(p, SERVERS, [{ job: 'job-1', ...LAB_MODEL, handled: true }], () => true, []);
   assert.equal(p['lab']!.activeJob, null);
   p['lab']!.waiting = 1;
-  assert.deepEqual(reapIdle({ pool: p['lab']!, running: 0, stop: stop('lab') }), { action: 'kept', reason: 'a medium job waits for it' });
+  assert.deepEqual(reapIdle({ pool: p['lab']!, running: 0, stop: stop('lab') }), { action: 'kept', reason: 'a job waits for it' });
   p['lab']!.waiting = 0;
   assert.deepEqual(reapIdle({ pool: p['lab']!, running: 0, stop: stop('lab') }), { action: 'stopped' });
   assert.deepEqual(reapIdle({ pool: p['gpu']!, running: 0, stop: stop('gpu') }), { action: 'none' });

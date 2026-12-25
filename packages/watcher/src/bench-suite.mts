@@ -109,6 +109,9 @@ export function suiteOf(doc: unknown, file: string): Suite {
     else tasks.push({ title: t['title'] as string, ...(t['heading'] === undefined ? {} : { heading: t['heading'] as string }), ...repoOfTask(t['repo'], t['title'] as string), prompt: t['prompt'] as string, ...(t['install'] === undefined ? {} : { install: t['install'] as string[] }), successCriteria: t['successCriteria'] as string[], startingRepoRefs: t['startingRepoRefs'] as string[], ...(t['mergeRef'] === undefined ? {} : { mergeRef: t['mergeRef'] as string }), ...(t['referencePaths'] === undefined ? {} : { referencePaths: t['referencePaths'] as string[] }), tags: (t['tags'] ?? []) as string[] });
   }
   if (doc['risk'] !== undefined && !RISKS.includes(doc['risk'] as Risk)) found.push(`risk: must be one of ${RISKS.join(', ')}`);
+  // A tag of no class would leave its task without one.
+  const unknown = tasks.flatMap((t) => t.tags.filter((tag) => tag.startsWith('risk:') && !RISKS.includes(tag.slice('risk:'.length) as Risk)).map((tag) => `${t.title}: ${tag}`));
+  if (unknown.length) found.push(`tags: a risk: tag must name one of ${RISKS.join(', ')}, not ${unknown.join(', ')}`);
   const cap = doc['tokenCap'] ?? TOKEN_CAP;
   if (!isCap(cap)) found.push('tokenCap: must be a whole number of tokens above 0');
   if (found.length) throw new Error(`${file}: ${found.join('; ')}`);

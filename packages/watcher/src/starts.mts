@@ -13,7 +13,7 @@ import { isExtensionProvider } from '@cedarloom/contracts/names';
 import { parseCapabilities, type Capabilities, type Status } from '@cedarloom/contracts/session';
 import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';
 import { budget, provider as registered } from '@cedarloom/providers/registry';
-import { RISKS, type Risk } from '@cedarloom/shared/ranks';
+import { belowHigh, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { claudeProjects, copilotSessions } from '@cedarloom/shared/state';
 import { heldBy, roomOf, routed, signedInOnly, unpaused, type Usage } from '@cedarloom/config/account-usage';
 import { busyServers, ensureServer, hostedCandidates, planServer, provisionServer, type AnyCandidate } from './model-servers.mts';
@@ -231,7 +231,7 @@ export function hostRoom(poll: Poll, role: Role) {
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null, room: null, role };
   const { cfg } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null, role };
-  // Pure eligibility check (no server started here): medium jobs prefer a model server while one is free; high and critical jobs
+  // Pure eligibility check (no server started here): low and medium jobs prefer a model server while one is free; high and critical jobs
   // never run on one. The model server starts right before startWorker, in resolveRoomBeforeStart().
   const servers = cfg.modelServers;
   const serverPlan = planServer({
@@ -321,11 +321,11 @@ function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) 
   poll.machine.room = { limit, limitedBy, reason, other, at: Date.now() };
   return decision;
 }
-// Called right before startWorker (after scope, label, trust, regenerate and fresh risk checks pass): a medium job planned for a model
-// server takes it where it answers, holds while it starts, and goes to the medium level's models on no server where it failed.
+// Called right before startWorker (after scope, label, trust, regenerate and fresh risk checks pass): a low or medium job planned for a model
+// server takes it where it answers, holds while it starts, and goes to its level's models on no server where it failed.
 export function resolveRoomBeforeStart(poll: Poll, room: ReturnType<typeof hostRoom>, role: Role): { fits: boolean; line: string; candidate: AnyCandidate | null; role: Role; usage?: Usage; modelServer?: string } {
   if (!('serverPlan' in room) || !room.serverPlan) return room;
-  if (role.risk !== 'medium' || role.noModelServer) {
+  if (role.risk === undefined || !belowHigh(role.risk) || role.noModelServer) {
     return admitted(poll, { ...role, noModelServer: true });
   }
   const { server } = room.serverPlan;
@@ -338,7 +338,7 @@ export function resolveRoomBeforeStart(poll: Poll, room: ReturnType<typeof hostR
   if (provisioned.ok) {
     return { fits: true, line: `${server} model server ready`, candidate: provisioned.candidate, modelServer: server, role };
   }
-  log(`${server}: model server unavailable, falling back to the next medium model: ${provisioned.reason}`, 'warn');
+  log(`${server}: model server unavailable, falling back to the next model of its level: ${provisioned.reason}`, 'warn');
   // The failed server cools down, so the next plan takes another free server, else a model on none.
   return resolveRoomBeforeStart(poll, admitted(poll, role), role);
 }

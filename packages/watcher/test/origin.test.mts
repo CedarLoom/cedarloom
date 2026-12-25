@@ -55,7 +55,7 @@ test('origin: the title, author, author group, risk and priority of each task, o
   record([1, 2, 3, 4, 5, 6, 7, 8].map((n) => queued('o/r', n)).concat(queued('o/r', null, 9), queued('o/r', null, 10)));
   const items = {
     1: item('Name the files', 'MEMBER', user('Ada'), ['cl:p3', 'cl:p1', 'cl:risk:high', 'cl:risk:medium'], '**Size:** M'),
-    2: item('Export hangs', 'CONTRIBUTOR', user('rita'), ['cl:risk:high']),
+    2: item('Export hangs', 'CONTRIBUTOR', user('rita'), ['cl:risk:severe']),
     // An app is a bot though trustedAuthors names it.
     3: item('Bump the runner', 'NONE', { __typename: 'Bot', login: 'helper' }),
     4: item('Left behind', 'NONE', null),

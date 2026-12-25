@@ -4,7 +4,7 @@ import type { Labels } from '@cedarloom/config/config';
 import { workflowSkillBrief } from '@cedarloom/flow/skill-resolve';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { QUESTION_SHAPE } from '@cedarloom/shared/question';
-import type { Risk } from '@cedarloom/shared/ranks';
+import { belowHigh, type Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { BRANCH_CHECK, CHECKS, CONTAINER, PUBLIC } from '../alerts.mts';
@@ -135,10 +135,10 @@ export const movedReviews = <J extends { repo: string; pr?: number; review?: tru
   jobs.filter((j) => j.review && !j.handled && !j.stopped && (j.takenAt === undefined || j.released !== undefined) && j.pr === pr.number && sameRepo(j.repo, repo) && j.head !== pr.headRefOid);
 
 // The class at which the review follow-up reviews a pull request of the watcher of class risk once green, null where none runs: merge
-// off (decide waits before its review gate) or gates that review nothing (medium, or flow.gates.<risk>.review 0). There the workers
+// off (decide waits before its review gate) or gates that review nothing (low and medium, or flow.gates.<risk>.review 0). There the workers
 // review their own work.
 export const reviewAfterOf = (risk: Risk, cfg: { merge: boolean; flow: { gates: Record<Risk, { review: number }> } }): Risk | null =>
-  (cfg.merge && risk !== 'medium' && cfg.flow.gates[risk].review > 0 ? risk : null);
+  (cfg.merge && !belowHigh(risk) && cfg.flow.gates[risk].review > 0 ? risk : null);
 
 // The review follow-up worker's brief: read-only, on head, it gives the pull request's verdicts for its risk class, by a full review or
 // a recheck of the files changed since a reviewed commit, and hands the findings it took to the watcher, which posts them for a fix

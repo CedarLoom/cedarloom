@@ -4,7 +4,7 @@ import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSy
 import { join } from 'node:path';
 import { readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { workerTools } from '@cedarloom/providers/session/registry';
-import { type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { type Risk, RISKS, storedRisks } from '@cedarloom/shared/ranks';
 import type { Place } from './places.mts';
 const { excludeIn, excluded: EXCLUDED, flowDraft: FLOW_DRAFT } = workerTools;
 
@@ -100,7 +100,9 @@ export function parseDraft(raw: unknown): FlowDraft {
 export function runDraft(state: RunState): FlowDraft | null {
   const art = state.artifacts.findLast((a) => a.kind === RUN_DRAFT);
   if (!art) return null;
-  return parseDraft(JSON.parse(readArtifact(state.runId, art.id).toString('utf8')));
+  const draft = JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as { ticket?: unknown } | null;
+  storedRisks(draft?.ticket);
+  return parseDraft(draft);
 }
 
 // Reads FLOW_DRAFT in tree in bounded chunks without following symlinks or blocking on a FIFO; absent returns { present: false }.

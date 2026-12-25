@@ -29,11 +29,15 @@ msgstr "{since, select, 24h {Last 24 hours} 7d {Last 7 days} 30d {Last 30 days} 
 
 #. js-lingui-explicit-id
 msgid "ui.choices.risk"
-msgstr "{risk, select, medium {Medium} high {High} critical {Critical} other {Every risk}}"
+msgstr "{risk, select, low {Low} medium {Medium} high {High} critical {Critical} other {Every risk}}"
+
+#. js-lingui-explicit-id
+msgid "ui.risk.means"
+msgstr "{risk, select, low {Nothing runs differently, undone in a minute. Example: docs, comments, a test.} medium {Behavior of one part changes, easy to undo. Example: a fix in one view.} high {Can break the build, the release or another part, or changes shared behavior or a dependency. Example: a shared module.} critical {Can harm people, security, data or money, or cannot be undone. Example: the guard, a migration.} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.level"
-msgstr "{level, select, high {needsHuman elevated} critical {needsHuman critical} never {needsHuman never} other {Every level}}"
+msgstr "{level, select, elevated {needsHuman elevated} critical {needsHuman critical} never {needsHuman never} other {Every level}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.none"
@@ -285,7 +289,7 @@ msgstr "{role, select, build {Sessions CedarLoom starts to build, such as worker
 
 #. js-lingui-explicit-id
 msgid "ui.agents.risk"
-msgstr "{risk, select, medium {Medium} high {High} critical {Critical} other {{risk}}}"
+msgstr "{risk, select, low {Low} medium {Medium} high {High} critical {Critical} other {{risk}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.agents.form"
@@ -1333,7 +1337,7 @@ msgstr "This suite has no held-out runs to compare yet."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.risk"
-msgstr "{risk, select, medium {Medium} high {High} critical {Critical} other {No risk class}}"
+msgstr "{risk, select, low {Low} medium {Medium} high {High} critical {Critical} other {No risk class}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.column"

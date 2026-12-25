@@ -13,6 +13,7 @@ import type { ListedIssue } from '@cedarloom/contracts/tracker';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { report } from '@cedarloom/shared/failure';
 import { help } from '@cedarloom/shared/help';
+import { belowHigh } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { type Config, DIR, edited, labelsOf, message, readJson, repoConfig, sameLabel, trackerOf, trackersOf, writeJson } from './common.mts';
 import { appBotOf } from './issue-trust.mts';
@@ -67,7 +68,7 @@ export async function triageOpen(repo: string, cfg: Pick<Config, 'trustedAuthors
         if ('problem' in one) { out.push({ ...base, problem: one.problem }); continue; }
         const said = { ...base, reason: one.reason, value: one.value, missing: one.missing };
         if (!one.enough) { out.push(said); continue; }
-        const capped = trusted ? one : { risk: one.risk === 'medium' ? 'high' as const : one.risk, priority: Math.max(one.priority, 2) };
+        const capped = trusted ? one : { risk: belowHigh(one.risk) ? 'high' as const : one.risk, priority: Math.max(one.priority, 2) };
         out.push({ ...said, labels: dryRun ? missingLabels(home, item.labels, capped) : setMissing(home, i.number, capped) });
       }
     }

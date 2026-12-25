@@ -28,7 +28,7 @@ test('config: --roles prints the gates line of flow.gates', () => {
   const r = spawnSync(process.execPath, [CONFIG, project, '--roles'], { env: { ...ENV, XDG_CONFIG_HOME: home, HOME: home }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const lines = r.stdout.split('\n');
-  assert.ok(lines.includes('CedarLoom gates: medium review 1, fixRounds 3, recheck never; high review 1, fixRounds 1, recheck blocking; critical review 1, fixRounds 2, recheck always, spec, securityReview.'), lines.join('\n'));
+  assert.ok(lines.includes('CedarLoom gates: low review 1, fixRounds 1, recheck blocking; medium review 1, fixRounds 3, recheck never; high review 1, fixRounds 1, recheck blocking; critical review 1, fixRounds 2, recheck always, spec, securityReview.'), lines.join('\n'));
 });
 const run = (input: object, { env = {} }: { env?: NodeJS.ProcessEnv } = {}) => {
   const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), env: { ...ENV, ...env }, encoding: 'utf8' });

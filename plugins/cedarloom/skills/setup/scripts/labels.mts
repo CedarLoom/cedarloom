@@ -2,6 +2,7 @@
 // The CedarLoom labels: lists the ones a repository lacks and creates the approved ones through its issue provider.
 // The names are the repository's by its user and local config (labels in packages/config/src/config.mts).
 // Usage: node labels.mts missing <owner/repo> < names.json (the repository's label names as a JSON list, or null for a tracker that keeps none)
+//        node labels.mts old <owner/repo> < names.json (its risk labels by a class's old name, each with the label that takes its place)
 //        node labels.mts create <owner/repo> <label>...
 // Exit 0 ok, 1 a label could not be created, 2 usage error.
 import { readFileSync, realpathSync } from 'node:fs';
@@ -11,6 +12,7 @@ import { EFFORTS } from '@cedarloom/hosts/claude';
 import { hosted, hostProgram, runner } from '@cedarloom/providers/registry';
 import { ISSUE_PROVIDERS, type Run } from '@cedarloom/contracts/tracker';
 import { help } from '@cedarloom/shared/help';
+import { OLD_RISKS, RISK_MEANS, RISKS } from '@cedarloom/shared/ranks';
 
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label
 // A third member names a label <prefix>:<it> of a prefix role.
@@ -27,9 +29,7 @@ const LABELS: [LabelRole, string, string?][] = [
   ['uncapped', 'Lifts the usage caps of this task when a writer adds it'],
   ['needsHuman', 'Waits for the owner'],
   ['refine', 'A run refines its text, then takes this label off; with the ready label, the build follows.'],
-  ['risk', 'The task is medium. Of two risk labels the higher counts.', 'medium'],
-  ['risk', 'The task is high. Of two risk labels the higher counts.', 'high'],
-  ['risk', 'The task is critical. Of two risk labels the higher counts.', 'critical'],
+  ...RISKS.map((risk): [LabelRole, string, string] => ['risk', RISK_MEANS[risk].means, risk]),
   ...GRADES.map((grade): [LabelRole, string, string] => ['model', `Runs the task's steps on the ${grade} grade, within its risk class's floor. A writer adds it.`, grade]),
   ...EFFORTS.map((effort): [LabelRole, string, string] => ['effort', `Runs the task's steps at ${effort} effort, within its risk class's floor. A writer adds it.`, effort]),
 ];
@@ -49,7 +49,16 @@ export function missing(repo: string, existing: string) {
   const listed = JSON.parse(existing) as string[] | null;
   if (listed === null || ISSUE_PROVIDERS[resolveConfig({ project: null, repo }).providers.issues]?.support.createLabel?.level === 'emulated') return [];
   const names = new Set(listed.map(key));
-  return labelSet(repo).filter((label) => !names.has(key(label.name)));
+  // A label an old one is to be renamed to is left out: a rename to a name that exists fails.
+  const renamed = new Set(old(repo, existing).map(([, now]) => key(now)));
+  return labelSet(repo).filter((label) => !names.has(key(label.name)) && !renamed.has(key(label.name)));
+}
+
+// The risk labels in `existing` by a name a class had before there were four, each with the label that takes its place.
+function old(repo: string, existing: string): [old: string, now: string][] {
+  const prefix = resolveConfig({ project: null, repo }).labels.risk;
+  const listed = JSON.parse(existing) as string[] | null;
+  return (listed ?? []).flatMap((name): [string, string][] => { const now = Object.entries(OLD_RISKS).find(([was]) => key(`${prefix}:${was}`) === key(name))?.[1]; return now === undefined ? [] : [[name, `${prefix}:${now}`]]; });
 }
 
 // Creates each named label of the set through the issue provider over `gh`, which runs one gh call and throws when it fails. Returns
@@ -78,6 +87,10 @@ function run(argv: string[]) {
     for (const { name, description } of missing(rest[0]!, readFileSync(0, 'utf8'))) console.log(`${name}\t${description}`);
     return 0;
   }
+  if (command === 'old' && rest.length === 1) {
+    for (const pair of old(rest[0]!, readFileSync(0, 'utf8'))) console.log(pair.join('\t'));
+    return 0;
+  }
   if (command === 'create' && rest.length > 1) {
     const providers = resolveConfig({ project: null, repo: rest[0]! }).providers;
     const program = hostProgram('issues', providers.issues);
@@ -86,7 +99,7 @@ function run(argv: string[]) {
     for (const line of failed) console.log(`not created: ${line}`);
     return failed.length ? 1 : 0;
   }
-  console.error('usage: node labels.mts missing <owner/repo> < names.json | create <owner/repo> <label>...');
+  console.error('usage: node labels.mts missing <owner/repo> < names.json | old <owner/repo> < names.json | create <owner/repo> <label>...');
   return 2;
 }
 

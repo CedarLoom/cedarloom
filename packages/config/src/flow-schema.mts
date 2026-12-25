@@ -1,7 +1,7 @@
 // The schema of a flow template and of a chain: the shape of each step, the step graph, and validateFlowTemplate, which adds the checks.
 import { TERMINAL_OUTCOMES, type TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { workerOf } from '@cedarloom/hosts/registry';
-import { RECHECKS, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { OLD_RISKS, RECHECKS, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { effectiveGateFor, FINDING_ROLES, verifyExtensionTemplate, verifyTightenOnly, verifyUnprefixed, verifyWriteDominance } from './flow-checks.mts';
 import { FLOW, FLOW_RANGES, type Gate, LOOP_ROUNDS } from './flow-gates.mts';
 import { assertAcyclic, canReach, canReachInclusive, isWorkspaceWriter, maxConcurrentWorkers, reachableIds, stepOutgoing, verifyLoop } from './flow-graph.mts';
@@ -132,6 +132,8 @@ function validateWhen(raw: unknown, at: string, role: StepRole | undefined, tran
     if (!Array.isArray(value) || value.length < 1 || value.length > MAX_WHEN_LABELS || !value.every((l): l is string => typeof l === 'string' && WHEN_LABEL.test(l) && l.trim() !== '')) {
       throw new FlowValidationError(`${at}.when.labels.${key}: must list 1 to ${MAX_WHEN_LABELS} labels of 1 to 100 characters`);
     }
+    // shortcut: a template does not know a repository's own labels.risk prefix; read it here if templates with one appear.
+    for (const [old, now] of Object.entries(OLD_RISKS)) if (value.some((l) => l.toLowerCase() === `cl:risk:${old}`)) throw new FlowValidationError(`${at}.when.labels.${key}: the risk label cl:risk:${old} is now cl:risk:${now}`);
     const unknown = value.find((l) => l.startsWith('@') && !(WHEN_ROLES as readonly string[]).includes(l.slice(1)));
     if (unknown !== undefined) throw new FlowValidationError(`${at}.when.labels.${key}: ${unknown} names no label role: one of ${WHEN_ROLES.map((r) => `@${r}`).join(', ')}`);
     return [...value];
@@ -612,6 +614,7 @@ export function parseFlowTemplateStructure(raw: unknown): FlowTemplate {
   let gates: Partial<Record<Risk, PartialGate>> | undefined;
   if (raw['gates'] !== undefined) {
     if (!isObject(raw['gates'])) throw new FlowValidationError('flow.gates: must be an object');
+    for (const [old, now] of Object.entries(OLD_RISKS)) if (raw['gates'][old] !== undefined) throw new FlowValidationError(`flow.gates.${old}: the risk class "${old}" is now "${now}"`);
     rejectUnknownKeys(raw['gates'], RISK_KEY_SET, 'flow.gates');
     gates = {};
     for (const r of RISKS) {

@@ -70,7 +70,7 @@ const openGates = (runs: readonly Run[]): OpenGate[] => {
 };
 
 // Whether a decision on a gate of `risk` asks first: a critical gate does, and one of no known risk.
-const asksFirst = (risk: Run['risk']): boolean => risk !== 'medium' && risk !== 'high';
+const asksFirst = (risk: Run['risk']): boolean => risk === null || risk === 'critical';
 
 /** The question a decision asks first: the pull request and the full head it approves or rejects. */
 const GateQuestion = ({ gate, decision }: { gate: OpenGate; decision: Decision }): ReactNode => (

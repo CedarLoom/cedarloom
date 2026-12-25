@@ -58,8 +58,8 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
     return c ? described(c) : `review agent ${fallback}`;
   };
   const verifier = agent === result.verifier.agent ? modelOf(result.verifier) : fallback;
-  const levels = RISKS.map((r) => onAgent(result.models.levels.build[r]));
-  const build = new Set(levels).size === 1 ? levels[0] : levels[0] === levels[1] ? `low, medium and high ${levels[0]}, critical ${levels[2]}` : `medium ${levels[0]}, high ${levels[1]}, critical ${levels[2]}`;
+  const byModel = Map.groupBy(RISKS, (r) => onAgent(result.models.levels.build[r]));
+  const build = [...byModel].map(([model, risks]) => (byModel.size === 1 ? model : `${new Intl.ListFormat('en-GB').format(risks)} ${model}`)).join(', ');
   return `CedarLoom model roles: build ${build} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ') || 'none'} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
@@ -118,8 +118,8 @@ export const gatesLine = ({ gates }: Flow) => `CedarLoom gates: ${RISKS.map((r) 
 const OWNER_STEPS = 'A critical-risk task, and a question on security, data, money, publishing, access or a gate, still goes in `question`.';
 const ASK_RULES: Record<NeedsHuman, string> = {
   always: 'a question goes in `question`.',
-  high: `a question about reading the issue's text (a done check's path or wording, the scope a done check settles) that has a reversible recommendation is not asked: build that reading and write it as \`default\` in the result file. ${OWNER_STEPS}`,
-  critical: `as high, and a reversible product choice with a recommendation is taken the same way, as \`default\`. ${OWNER_STEPS}`,
+  elevated: `a question about reading the issue's text (a done check's path or wording, the scope a done check settles) that has a reversible recommendation is not asked: build that reading and write it as \`default\` in the result file. ${OWNER_STEPS}`,
+  critical: `as elevated, and a reversible product choice with a recommendation is taken the same way, as \`default\`. ${OWNER_STEPS}`,
   never: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals while actions.removals asks, files the guard keeps from you) goes in `question`.',
 };
 
