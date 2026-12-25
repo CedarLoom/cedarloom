@@ -6,6 +6,7 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '@cedarloom/config/config';
+import { isLockfile } from '@cedarloom/config/verdict';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
@@ -26,7 +27,7 @@ function main(args: string[]): number {
     const found = new Map<string, number>();
     for (let i = 0; fields[i]; i++) {
       const [added = '', removed = '', ...path] = fields[i]!.split('\t'), file = path.join('\t') || fields[i += 2]!;
-      if (!left(file)) found.set(file, (Number(added) || 0) + (Number(removed) || 0));
+      if (!left(file) && !isLockfile(file)) found.set(file, (Number(added) || 0) + (Number(removed) || 0));
     }
     return found;
   };

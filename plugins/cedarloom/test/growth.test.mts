@@ -31,6 +31,7 @@ test('growth: a fix round stops only past both limits, without generated files, 
   // 150 is half of 300, the limit itself.
   write('b.txt', 150);
   write('pnpm-lock.yaml', 5000);
+  write('uv.lock', 5000);
   const second = commit();
   assert.deepEqual(growth(first), [0, 'the change had 300 changed lines before the round and has 450 now (+150)']);
   write('b.txt', 151);
