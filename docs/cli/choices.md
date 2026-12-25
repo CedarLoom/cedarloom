@@ -2,7 +2,7 @@
 
 ## `cedarloom choices [--since <time>] [--json]`
 
-The [defaults the watcher took](../monitor.md#choices) in place of asking you, at any `autonomy.level` but `none`, newest first: per default its time, task (`owner/repo#n`), risk class, the level that took it, the loosest level that still asks, the choice, the reason and the link of the comment that says it.
+The [defaults the watcher took](../monitor.md#choices) in place of asking you, where [`autonomy`](../watcher/config.md#autonomy) lets it, newest first: per default its time, task (`owner/repo#n`), risk class, the level that took it, the loosest level that still asks, the choice, the reason and the link of the comment that says it.
 
 - `--since` (`<number>` and `m`, `h` or `d`, or a date) keeps the defaults taken since then.
 - `--json` prints them as a JSON array.
