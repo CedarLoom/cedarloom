@@ -714,11 +714,10 @@ describe("a setting of a repository's own watch entry", () => {
     const at = `cedarloom config set --scope user watch.owners.acme.repos.${REPO}`;
     const writes = { [`${at}.maxWorkers 3`]: 'set\n', [`${at}.autonomy.level "low"`]: 'set\n' };
     const { send, ran } = await served({ ...recorded(), ...writes });
-    for (const change of [
-      { repo: REPO, setting: 'maxWorkers', value: 3 },
-      { repo: REPO, setting: 'autonomy.level', value: 'low' },
-    ])
-      expect(await send('POST', '/api/projects/setting', change)).toEqual([200, { saved: true }]);
+    const workers = { repo: REPO, setting: 'maxWorkers', value: 3 };
+    expect(await send('POST', '/api/projects/setting', workers)).toEqual([200, { saved: true }]);
+    const level = { repo: REPO, setting: 'autonomy.level', value: 'low' };
+    expect(await send('POST', '/api/projects/setting', level)).toEqual([200, { saved: true }]);
     expect(ran).toEqual(expect.arrayContaining(Object.keys(writes)));
   });
 });

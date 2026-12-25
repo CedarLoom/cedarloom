@@ -647,7 +647,7 @@ export const PROJECT: Record<string, unknown> = {
       workMode: byUser('workMode', 'build'),
       merge: { value: true, layer: 'user', key: ['merge'] },
       priority: { value: 'high', layer: 'project', key: ['priority'] },
-      needsHuman: byDefault('needsHuman', 'critical'),
+      'autonomy.level': byDefault('autonomy.level', 'high'),
       session: byUser('session', 'terminal'),
       maxWorkers: byUser('maxWorkers', 3),
       maxOpenPullRequests: byDefault('maxOpenPullRequests', 20),
