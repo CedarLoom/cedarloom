@@ -36,6 +36,160 @@
       "modelPattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
     }
   },
+  "x-host": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "maxWorkers": {
+        "title": "Most workers on this computer",
+        "anyOf": [
+          {
+            "const": "auto"
+          },
+          {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          }
+        ],
+        "default": "auto",
+        "description": "The most workers at once on this machine; auto: one per core. A number in the user config's maxWorkers wins over this one.",
+        "x-scopes": ["host"]
+      },
+      "memory": {
+        "title": "Memory limits",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reservePct": {
+            "title": "Memory kept free",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 90,
+            "default": 10,
+            "description": "The percent of the machine's memory kept free."
+          },
+          "compressorPct": {
+            "title": "Compression that stops starts",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "default": 25,
+            "description": "On macOS, the percent of total memory in the VM compressor at or above which no worker starts."
+          },
+          "hardCompressorPct": {
+            "title": "Compression that pauses follow-ups",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 95,
+            "default": 35,
+            "description": "On macOS, the percent of total memory in the VM compressor at or above which running follow-ups pause; at least memory.compressorPct."
+          },
+          "minFreeMiB": {
+            "title": "Free memory that stops starts",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65536,
+            "default": 64,
+            "description": "The free memory in MiB at or below which no worker starts."
+          },
+          "hardMinFreeMiB": {
+            "title": "Free memory that pauses follow-ups",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65536,
+            "default": 16,
+            "description": "The free memory in MiB at or below which running follow-ups pause; at most memory.minFreeMiB."
+          }
+        },
+        "description": "The memory kept free beside the workers.",
+        "x-scopes": ["host"]
+      },
+      "cpu": {
+        "title": "CPU limits",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "holdPct": {
+            "title": "CPU use that stops starts",
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 100,
+            "default": 85,
+            "description": "The percent of CPU use above which no worker starts, but one where none runs."
+          },
+          "hardPct": {
+            "title": "CPU use that pauses follow-ups",
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 100,
+            "default": 98,
+            "description": "The percent of CPU use above which running follow-ups pause and no worker starts; at least cpu.holdPct."
+          }
+        },
+        "description": "The CPU use above which starts hold and follow-ups pause.",
+        "x-scopes": ["host"]
+      },
+      "load": {
+        "title": "Load limits",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "holdPerCore": {
+            "title": "Load that stops starts",
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 20,
+            "default": 1,
+            "description": "The 1-minute load average per core at or above which no worker starts, but one where none runs; read only where the CPU use cannot be."
+          },
+          "hardPerCore": {
+            "title": "Load that pauses follow-ups",
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 20,
+            "default": 2,
+            "description": "The 1-minute load average per core at or above which running follow-ups pause and no worker starts; at least load.holdPerCore."
+          }
+        },
+        "description": "The load average that decides where the CPU use cannot be read.",
+        "x-scopes": ["host"]
+      },
+      "containers": {
+        "title": "Containers of waiting workers",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "idleMinutes": {
+            "title": "Minutes until containers stop",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10080,
+            "default": 60,
+            "description": "The minutes a job waits or is set aside after which the containers in its worktree stop."
+          }
+        },
+        "description": "When the containers of a worker that waits stop.",
+        "x-scopes": ["host"]
+      },
+      "usage": {
+        "title": "Account usage check",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Check account usage",
+            "enum": ["auto", false],
+            "default": "auto",
+            "description": "auto: the watcher reads each agent's account usage and holds starts near its usage lines. false: it does not."
+          }
+        },
+        "description": "The account usage check.",
+        "x-scopes": ["host"]
+      }
+    },
+    "description": "The limits of this machine, in host.json in the watcher's state folder."
+  },
   "$defs": {
     "project": {
       "type": "object",

@@ -9,6 +9,9 @@ const WATCH_KEYS = ['path', 'priority', 'needsHuman', 'actions', 'workMode', 'se
 // The config files config set writes, named as the loader names its layers.
 export const SCOPES = ['user', 'project', 'owner', 'local'] as const;
 export type ConfigScope = (typeof SCOPES)[number];
+// config set also writes this machine's limits, host.json in the watcher's state folder.
+export const SET_SCOPES = [...SCOPES, 'host'] as const;
+export type SetScope = (typeof SET_SCOPES)[number];
 
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
@@ -111,7 +114,7 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
   return doc;
 }
 
-export type SetKey = { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown; present?: true };
+export type SetKey = { name: 'config set'; scope: SetScope; key: string[]; value: unknown; present?: true };
 export type WatchEdit = { name: 'watch add' | 'watch remove'; target: string; path?: string };
 // present: the key must be set in the scope's file, else nothing is written.
 export type Edit = SetKey | WatchEdit | { name: 'mode'; target: string; mode: Mode } | { name: 'merge'; on: boolean; repo: string };

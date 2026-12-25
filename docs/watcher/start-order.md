@@ -17,7 +17,7 @@ Each start checks its room under the worker cap and the [limits per scope](#limi
 
 ## Worker cap
 
-Before each start, in the [start order](#start-order), the watcher runs the host capacity check of its `capacity.mts` with its state folder as the host folder: machine-wide memory (`free`, `available` and macOS `compressor`), swap, CPU use, disk and the usage room of each build candidate's agent, from that agent's own reader. `maxWorkers` replaces its "auto" ceiling. A `host.json` in the state folder sets `maxWorkers`, `memory`, `cpu`, `load`, `containers` and `usage.enabled` ([settings reference](https://cedarloom.github.io/cedarloom/settings#hostjson)).
+Before each start, in the [start order](#start-order), the watcher runs the host capacity check of its `capacity.mts` with its state folder as the host folder: machine-wide memory (`free`, `available` and macOS `compressor`), swap, CPU use, disk and the usage room of each build candidate's agent, from that agent's own reader. A `host.json` in the state folder sets `maxWorkers`, `memory`, `cpu`, `load`, `containers` and `usage.enabled` ([settings reference](https://cedarloom.github.io/cedarloom/settings#hostjson)); [`cedarloom config set --scope host`](../cli/config.md) writes it. A number in the user config's `maxWorkers` wins over the one of `host.json`, a higher one too; with `"auto"`, the default, the one of `host.json` holds, and with `"auto"` in both, one worker per core.
 
 ### Machine-wide thresholds
 

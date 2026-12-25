@@ -23,7 +23,7 @@ const SESSION_HOURS = 2;
 const APP_THRESHOLDS = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
 type AppThresholds = typeof APP_THRESHOLDS;
 const APP_KEYS = Object.keys(APP_THRESHOLDS) as (keyof AppThresholds)[];
-// The most workers maxWorkers may allow, here and in host.json (packages/watcher/src/capacity.mts), and the clamp of "auto".
+// The most workers maxWorkers may allow, here and in host.json (host.mts), and the clamp of "auto".
 export const MAX_WORKERS = 128;
 // The most open pull requests a maxOpenPullRequests may allow.
 const MAX_OPEN = 1000;
