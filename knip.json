@@ -49,6 +49,19 @@
         "@cedarloom/skills"
       ]
     },
+    "plugins/cedarloom-skills": {
+      "entry": [
+        "hooks/*.mts",
+        "skills/*/scripts/*.mts",
+        "test/*.test.mjs"
+      ],
+      "project": [
+        "**/*.{mts,mjs}"
+      ],
+      "ignoreDependencies": [
+        "cross-spawn"
+      ]
+    },
     "cli": {
       "entry": [
         "build.mts",

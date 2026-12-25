@@ -1,6 +1,7 @@
 // The GitHub repository provider (packages/contracts/src/tracker.mts), through gh. It owns the gh runner (program lookup, environment and time limits)
 // and the watcher's API budget, which the issue calls share: one rate gate and one count of the calls each poll makes. gh reads
 // GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
+import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { executable } from '@cedarloom/shared/git';
@@ -205,22 +206,24 @@ const status = (e: unknown) => String((e as { stderr?: unknown }).stderr ?? (e a
 const MB = 1024 * 1024;
 // The rules branch enforces on the authenticated identity, by its rulesets and classic branch protection, each read by a conditional
 // request. A ruleset the identity is exempt from adds no rule, as GitHub does not evaluate it for that identity. A ruleset it may
-// always bypass adds its rules, as a merge without a bypass (the watcher's) must meet them, and is named in bypassed. A ruleset
+// always bypass adds its rules, as a merge without a bypass (the watcher's) must meet them, is named in bypassed, and what only it
+// asks is named in bypassable. A ruleset
 // deleted while read, or one the identity may not read, adds its rules. Classic
 // protection needs Administration read: without it the read names the gap in unread and keeps the required checks the branch read shows. For a branch
 // GitHub does not have yet it shows none of a classic pattern that covers the name, which is the same gap.
-function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: string, branch: string): BranchRules {
+// without: the rulesets to leave out beside the exempt ones, which tells what holds past a bypass.
+function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: string, branch: string, without = new Set<number>()): BranchRules {
   const at = `repos/${repo}/branches/${encodeURIComponent(branch)}`;
   const r = noRules();
   const all = read<GhRule>(`repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '.[]');
-  const exempt = new Set<number>();
+  const exempt = new Set(without), always = new Set<number>();
   for (const id of new Set(all.flatMap((x) => x.ruleset_id ?? []))) {
     let set: { name: string; bypass: string | null } | undefined;
     try { [set] = read(`repos/${repo}/rulesets/${id}`, '{name, bypass: .current_user_can_bypass}'); } catch (e) {
       if (!/HTTP 40[34]/.test(status(e)) || RATE_LIMIT.test(status(e))) throw e;
     }
     if (set?.bypass === 'exempt') exempt.add(id);
-    if (set?.bypass === 'always') r.bypassed.push(set.name);
+    if (set?.bypass === 'always' && !without.has(id)) { r.bypassed.push(set.name); always.add(id); }
   }
   const methods = (list: string[]) => { r.mergeMethods = (r.mergeMethods ?? ['merge', 'squash', 'rebase']).filter((m) => list.includes(m)); };
   const reviews = (approvals = 0, codeOwners = false, lastPush = false, threads = false) => {
@@ -290,6 +293,10 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
   }
   r.requiredChecks = [...new Set(r.requiredChecks)];
   r.other = [...new Set(r.other)];
+  if (always.size) {
+    const held = githubBranchRules(read, repo, branch, always);
+    r.bypassable = (Object.keys(held) as (keyof BranchRules)[]).filter((k) => k !== 'bypassed' && k !== 'bypassable' && !isDeepStrictEqual(r[k], held[k]));
+  }
   return r;
 }
 

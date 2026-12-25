@@ -27,7 +27,7 @@ export function endOutOfTime(job: PullJob, s: Status) {
   const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`, or for none add the label \`${labelsOf(job.repo).uncapped}\`.`;
   // Looser than always, a capped worker's pull request with no red check takes the default: no needs-human, the usual rules. At never
   // every worker out of time does, also with a red check and after answering trusted text.
-  const level = levelAt(askOf(job.repo, 'cappedStop'), job.role?.risk ?? 'routine');
+  const level = levelAt(askOf(job.repo, 'cappedStop'), job.role?.risk ?? 'medium');
   const ask = level === 'never' || (job.capped !== undefined && !job.requested) ? level : 'always';
   const viewed = ask === 'always' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
   const read = viewed && repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid);
@@ -38,7 +38,7 @@ export function endOutOfTime(job: PullJob, s: Status) {
     dropLabel(job.repo, job.pr, 'pull request', labelsOf(job.repo).session);
     // At never, a stop elevated takes too counts as the usage cap's default.
     const pr = job.pr, kind = ask !== 'never' || (job.capped !== undefined && !job.requested && capDefault('elevated', view, labelsOf(job.repo).needsHuman)) ? 'usage cap' : 'out of time';
-    defaulted({ repo: job.repo, n: pr, kind, ask, reason: `its worker ran out of time (${limitOf(job)})`, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : comment(job.repo, pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. ${ask === 'never' ? `${TOOK} the usual rules instead of asking: it gets no \`${labelsOf(job.repo).needsHuman}\`, follow-ups go on within their caps, and it merges once green.` : `No check of its pull request is red, so by \`needsHuman\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green.`} To look first, add \`${labelsOf(job.repo).needsHuman}\`.${raise}`));
+    defaulted({ repo: job.repo, n: pr, kind, ask, reason: `its worker ran out of time (${limitOf(job)})`, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : comment(job.repo, pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. ${ask === 'never' ? `${TOOK} the usual rules: it gets no \`${labelsOf(job.repo).needsHuman}\`, follow-ups go on within their caps, and it merges once green.` : `No check of its pull request is red, so by \`needsHuman\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green.`} To look first, add \`${labelsOf(job.repo).needsHuman}\`.${raise}`));
     job.handled = true;
     ended(job, outcomeOf(job, s), s);
     log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}${ask === 'never' ? '' : ', no red check'}: no ${labelsOf(job.repo).needsHuman} by needsHuman ${ask}`);
@@ -71,7 +71,7 @@ export function endPull(p: JobsPoll, job: PullJob, s: Status) {
   }
   // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
   // its result. `stop` is the owner's: no comment on its pull request.
-  const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'routine'));
+  const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'medium'));
   // Its needsHuman read can take a while: a take meanwhile holds its label, comments and end.
   if (takeLanded(p, job)) return;
   // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;

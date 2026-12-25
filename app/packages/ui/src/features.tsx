@@ -26,9 +26,27 @@ import { Section } from './section.tsx';
 import { type Back, matches } from './setting-rows.ts';
 import { SettingSearch } from './setting-search.tsx';
 import { Ask, saveSetting, useSettingChange } from './settings-form.tsx';
+import { SavedLine, useLastChange } from './undo.tsx';
 
-// The last completed change: its findings, count (to refocus on repeat changes) and whether focus should move to its line.
-type Changed = { feature: string; findings: FeatureSwitched['findings']; count: number; focus: boolean };
+type Findings = FeatureSwitched['findings'];
+// What the scope holds of a switch, null for nothing, undefined where the page cannot tell.
+type Held = boolean | null | undefined;
+type HeldOf = (row: { key: string; on: boolean; source: ConfigScope | null }) => Held;
+// A change made: its findings, whether the focus moves to its line, whether Undo made it, and what the scope held before.
+type Made = { findings: Findings; focus: boolean; undone: boolean; before: Held };
+// The last change made and its count, to refocus on repeat changes.
+type Changed = Made & { count: number };
+
+// The last change made of the switch `key`, whether it is the page's last one, and `made`, which says one is.
+const useMade = (key: string) => {
+  const { isLast, mark } = useLastChange();
+  const [changed, setChanged] = useState<Changed | null>(null);
+  const made = (one: Made): void => {
+    mark(key);
+    setChanged((now) => ({ ...one, count: (now?.count ?? 0) + 1 }));
+  };
+  return { isLast, changed, made };
+};
 
 // Inline confirmation before turning off a feature marked as affecting security.
 const SecurityConfirm = ({
@@ -100,94 +118,124 @@ const RowInfo = ({ id, reasonId, name, row, description, refusal }: InfoProps): 
   </div>
 );
 
-// The error of a failed switch, or its status line once switched and no switch is asked or sent.
+// A switch and the last change made of it.
+interface SwitchChange {
+  client: Api;
+  feature: string;
+  part?: string;
+  settingKey: string;
+  effects: FeatureRow['effects'];
+  scope: ConfigScope;
+  changed: Changed | null;
+  isLast: boolean;
+}
+
+// Takes the last change of a switch back: writes what the scope held before, or removes the switch where it held none. Asks
+// first as that change by hand does; Undo shows only while the change is the page's last one.
+const useSwitchBack = (
+  { client, feature, part, settingKey, effects, scope, changed, isLast }: SwitchChange,
+  made: (change: Made) => void,
+) => {
+  const queries = useQueryClient();
+  const clone = use(CloneContext);
+  const run = useFeatureSwitch(client);
+  const before = changed?.undone === false ? changed.before : undefined;
+  const asks = before === null || (before === false && needsSecurityConfirm({ effects }, false));
+  const field = {
+    path: settingKey.split('.'),
+    effects: asks ? effects : [],
+    value: before ?? undefined,
+    hidden: false,
+  };
+  const change = useSettingChange(
+    field,
+    async (value) => {
+      const failed =
+        value === null
+          ? await saveSetting(client, queries, { path: field.path, scope, value, feature: true }, clone)
+          : null;
+      if (failed !== null) return failed;
+      const { findings } = value === null ? { findings: [] } : await run(feature, scope, value === true, part);
+      made({ findings, focus: true, undone: true, before: undefined });
+      return null;
+    },
+    () => undefined,
+  );
+  return {
+    ...change,
+    field,
+    scope,
+    undo: isLast && before !== undefined ? () => change.start(before) : null,
+  };
+};
+
+// The question before a switch is undone, else the error of a failed switch or its undoing and the line that says the last one made is, with Undo.
 const SwitchResult = ({
+  name,
   error,
   busy,
-  findings,
+  changed,
+  back,
   children,
 }: {
+  name: string;
   error: string | null;
   busy: boolean;
-  findings: FeatureSwitched['findings'] | undefined;
-  children: ReactNode;
-}): ReactNode => (
-  <>
-    {error !== null && (
-      <Box mt="xs">
-        <Failed message={error} focus />
-      </Box>
-    )}
-    {!busy && error === null && findings !== undefined && (
-      <Box mt="xs">
-        <WithFindings findings={findings}>{children}</WithFindings>
-      </Box>
-    )}
-  </>
-);
-
-// Inline confirmation, refusal alert, or post-change status line shown below a feature row.
-const RowFooter = ({
-  feature,
-  configKey,
-  on,
-  scope,
-  confirming,
-  sending,
-  error,
-  changed,
-  confirm,
-  cancel,
-}: {
-  feature: string;
-  configKey: string;
-  on: boolean;
-  scope: ConfigScope;
-  confirming: boolean;
-  sending: boolean;
-  error: string | null;
   changed: Changed | null;
-  confirm: () => void;
-  cancel: () => void;
-}): ReactNode => (
-  <>
-    {on && confirming && (
-      <SecurityConfirm
-        feature={feature}
-        configKey={configKey}
-        scope={scope}
-        sending={sending}
-        confirm={confirm}
-        cancel={cancel}
-      />
-    )}
-    <SwitchResult error={error} busy={confirming || sending} findings={changed?.findings}>
-      {/* Focus moves here when a confirmation box closed so focus is never lost. */}
-      <Text key={changed?.count} size="xs" c="dimmed" tabIndex={-1} ref={changed?.focus ? focused : undefined}>
-        {text('ui.feature.on', { feature, on: String(on) })}
-      </Text>
-    </SwitchResult>
-  </>
-);
+  back: ReturnType<typeof useSwitchBack>;
+  children: ReactNode;
+}): ReactNode => {
+  const { field, scope, asked, confirm, cancel, cancelled, saving, undo } = back;
+  const failed = error ?? saving.error;
+  if (asked !== null)
+    return (
+      <Box mt="xs">
+        <Ask field={field} scope={scope} value={asked.value} send={confirm} cancel={cancel} />
+      </Box>
+    );
+  if (busy || saving.sending) return null;
+  const alert = failed !== null && (
+    <Box mt="xs">
+      <Failed message={failed} focus />
+    </Box>
+  );
+  if (changed === null) return alert;
+  return (
+    <>
+      {alert}
+      <Box mt="xs">
+        <WithFindings findings={changed.findings}>
+          {/* The focus moves here where the button that had it is gone. */}
+          <SavedLine
+            key={changed.count}
+            name={name}
+            undo={undo}
+            focus={failed === null && (changed.focus || cancelled)}
+          >
+            {changed.undone ? text('ui.settings.undone', { key: name }) : children}
+          </SavedLine>
+        </WithFindings>
+      </Box>
+    </>
+  );
+};
 
 // Drives one feature row's toggle, security confirmation, and switch request.
-const useRowToggle = ({
-  client,
-  row,
-  scope,
-  onChanged,
-}: {
+interface ToggleProps {
   client: Api;
   row: FeatureRow;
   scope: ConfigScope;
-  onChanged: (data: Pick<FeatureSwitched, 'findings'>, focus: boolean) => void;
-}) => {
+  held: Held;
+  made: (change: Made) => void;
+}
+const useRowToggle = ({ client, row, scope, held, made }: ToggleProps) => {
   const [confirming, setConfirming] = useState(false);
   const switchRef = useRef<HTMLInputElement>(null);
   const refocus = useRef(false);
   const run = useFeatureSwitch(client);
   const switching = useRequest(async ({ on, confirmed }: { on: boolean; confirmed: boolean }) => {
-    onChanged(await run(row.feature, scope, on), confirmed);
+    const { findings } = await run(row.feature, scope, on);
+    made({ findings, focus: confirmed, undone: false, before: held });
   });
 
   // Focus the switch after React commits `disabled={false}` when cancelling confirmation.
@@ -221,6 +269,7 @@ const useRowToggle = ({
     confirming,
     sending: switching.sending,
     error: switching.error,
+    reset: switching.reset,
     switchRef,
     toggle,
     confirm: () => void send(false, true),
@@ -229,7 +278,6 @@ const useRowToggle = ({
 };
 
 type Part = FeatureRow['parts'][number];
-type PartChanged = { findings: FeatureSwitched['findings']; count: number };
 
 // One part of a feature, indented under it, with a Switch. No part affects security, so none asks first.
 type PartProps = {
@@ -238,16 +286,26 @@ type PartProps = {
   part: Part;
   states: FeatureStates;
   scope: ConfigScope;
+  heldOf: HeldOf;
 };
-const PartItem = ({ client, feature, part, states, scope }: PartProps): ReactNode => {
-  const [changed, setChanged] = useState<PartChanged | null>(null);
+const PartItem = ({ client, feature, part, states, scope, heldOf }: PartProps): ReactNode => {
+  const { isLast, changed, made } = useMade(part.key);
   const run = useFeatureSwitch(client);
   const refusal = partRefusal(states, { feature, part: part.key, scope, on: !part.on });
   const id = `setting-${part.key.replaceAll('.', '-')}`;
   const switching = useRequest(async () => {
     const { findings } = await run(feature, scope, !part.on, part.key);
-    setChanged((now) => ({ findings, count: (now?.count ?? 0) + 1 }));
+    made({ findings, focus: false, undone: false, before: heldOf(part) });
   });
+  const change = { client, feature, part: part.key, settingKey: part.key, effects: [], scope, changed, isLast };
+  const back = useSwitchBack(change, (undone) => {
+    switching.reset();
+    made(undone);
+  });
+  const toggle = (): void => {
+    back.reset();
+    void switching.send();
+  };
   return (
     <div className="feature-part" role="group" aria-labelledby={id}>
       <div className="feature-row-main">
@@ -262,38 +320,24 @@ const PartItem = ({ client, feature, part, states, scope }: PartProps): ReactNod
         <div className="feature-row-control">
           <Switch
             checked={part.on}
-            disabled={switching.sending || refusal !== null}
+            disabled={switching.sending || back.saving.sending || refusal !== null}
             aria-labelledby={id}
             aria-describedby={refusal === null ? undefined : `${id}-reason`}
-            onChange={() => void switching.send()}
+            onChange={toggle}
           />
         </div>
       </div>
       <Overridden settingKey={part.key} />
-      <SwitchResult error={switching.error} busy={switching.sending} findings={changed?.findings}>
-        <Text key={changed?.count} size="xs" c="dimmed">
-          {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
-        </Text>
+      <SwitchResult name={part.key} error={switching.error} busy={switching.sending} changed={changed} back={back}>
+        {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
       </SwitchResult>
     </div>
   );
 };
 
 // The parts of a feature, each under the feature's row.
-const Parts = ({
-  client,
-  row,
-  states,
-  scope,
-}: {
-  client: Api;
-  row: FeatureRow;
-  states: FeatureStates;
-  scope: ConfigScope;
-}): ReactNode =>
-  row.parts.map((part) => (
-    <PartItem key={part.key} client={client} feature={row.feature} part={part} states={states} scope={scope} />
-  ));
+const Parts = ({ row, ...rest }: Omit<PartProps, 'feature' | 'part'> & { row: FeatureRow }): ReactNode =>
+  row.parts.map((part) => <PartItem key={part.key} feature={row.feature} part={part} {...rest} />);
 
 // The link that removes the feature's switch from the scope, after a confirmation where it affects security or merging.
 const FeatureReset = ({
@@ -314,10 +358,10 @@ const FeatureReset = ({
 }): ReactNode => {
   const queries = useQueryClient();
   const clone = use(CloneContext);
-  const field = { path: settingKey.split('.'), effects };
-  const { saving, asked, cancelled, start, send, cancel } = useSettingChange(
+  const field = { path: settingKey.split('.'), effects, value: undefined, hidden: false };
+  const { saving, asked, cancelled, start, confirm, cancel } = useSettingChange(
     field,
-    (value) => saveSetting(client, queries, { path: field.path, scope, value }, clone),
+    (value) => saveSetting(client, queries, { path: field.path, scope, value, feature: true }, clone),
     made,
   );
   return (
@@ -331,7 +375,7 @@ const FeatureReset = ({
           onClick={() => start(null)}
         />
       ) : (
-        <Ask field={field} scope={scope} value={null} send={() => void send(null)} cancel={cancel} />
+        <Ask field={field} scope={scope} value={null} send={confirm} cancel={cancel} />
       )}
       {saving.error !== null && <Failed message={saving.error} focus />}
     </Stack>
@@ -342,16 +386,16 @@ const FeatureReset = ({
 const RowMain = ({
   id,
   row,
-  refusal,
-  busy,
+  refusal = null,
+  busy = false,
   switchRef,
   toggle,
 }: {
   id: string;
   row: FeatureRow;
-  refusal: ReturnType<typeof scopeRefusal>;
-  busy: boolean;
-} & Pick<ReturnType<typeof useRowToggle>, 'switchRef' | 'toggle'>): ReactNode => {
+  refusal?: ReturnType<typeof scopeRefusal>;
+  busy?: boolean;
+} & Partial<Pick<ReturnType<typeof useRowToggle>, 'switchRef' | 'toggle'>>): ReactNode => {
   const reasonId = `${id}-reason`;
   return (
     <div className="feature-row-main">
@@ -387,53 +431,91 @@ type ItemProps = {
   scope: ConfigScope;
   /** What applies without the scope's switch; null where it holds none. */
   back: Back | null;
-  changed: Changed | null;
-  onChanged: (data: Pick<FeatureSwitched, 'findings'>, focus: boolean) => void;
+  heldOf: HeldOf;
 };
-const FeatureItem = ({ client, row, states, scope, back, changed, onChanged }: ItemProps): ReactNode => {
-  const { switchRef, toggle, ...footer } = useRowToggle({ client, row, scope, onChanged });
-  const refusal = row.key === null ? null : scopeRefusal(states, row.feature, scope, !row.on);
-  const id = `setting-${row.feature}`;
-  const busy = footer.sending || footer.confirming;
+type SwitchedProps = Omit<ItemProps, 'row'> & { row: FeatureRow & { key: string } };
 
+// The row of a feature that switches itself: its switch, the link back and the outcome of the last change.
+const SwitchedFeature = ({ client, row, states, scope, back, heldOf }: SwitchedProps): ReactNode => {
+  const { feature, key, effects, on } = row;
+  const { isLast, changed, made } = useMade(key);
+  const held = heldOf(row);
+  const toggling = useRowToggle({ client, row, scope, held, made });
+  const { switchRef, toggle, confirming, sending, error, confirm, cancel } = toggling;
+  // A change by the link back or Undo also ends an older refusal of the switch.
+  const other = (one: Made): void => {
+    toggling.reset();
+    last.reset();
+    made(one);
+  };
+  const last = useSwitchBack({ client, feature, settingKey: key, effects, scope, changed, isLast }, (undone) => {
+    toggling.reset();
+    made(undone);
+  });
+  const busy = sending || confirming;
+  const start = (): void => {
+    last.reset();
+    toggle();
+  };
   return (
-    <div className="feature-row" role="group" aria-labelledby={id}>
-      <RowMain id={id} row={row} refusal={refusal} busy={busy} switchRef={switchRef} toggle={toggle} />
-      {row.key !== null && (
-        <RowFooter feature={row.feature} configKey={row.key} on={row.on} scope={scope} changed={changed} {...footer} />
-      )}
-      {row.key !== null && <Overridden settingKey={row.key} />}
-      {row.key !== null && back !== null && (
+    <>
+      <RowMain
+        id={`setting-${feature}`}
+        row={row}
+        refusal={scopeRefusal(states, feature, scope, !on)}
+        busy={busy || last.saving.sending || last.asked !== null}
+        switchRef={switchRef}
+        toggle={start}
+      />
+      {on && confirming && <SecurityConfirm {...{ feature, scope, sending, confirm, cancel }} configKey={key} />}
+      <SwitchResult name={feature} error={error} busy={busy} changed={changed} back={last}>
+        {text('ui.feature.on', { feature, on: String(on) })}
+      </SwitchResult>
+      <Overridden settingKey={key} />
+      {back !== null && (
         <FeatureReset
+          // Anew after each change, which ends its refusal.
+          key={changed?.count}
           client={client}
           row={row}
-          settingKey={row.key}
+          settingKey={key}
           scope={scope}
           back={back}
-          made={() => onChanged({ findings: [] }, true)}
+          made={() => other({ findings: [], focus: true, undone: false, before: held })}
         />
       )}
-      <Parts client={client} row={row} states={states} scope={scope} />
+    </>
+  );
+};
+
+const FeatureItem = ({ row, ...rest }: ItemProps): ReactNode => {
+  const id = `setting-${row.feature}`;
+  const { key } = row;
+  return (
+    <div className="feature-row" role="group" aria-labelledby={id}>
+      {key === null ? <RowMain id={id} row={row} /> : <SwitchedFeature row={{ ...row, key }} {...rest} />}
+      <Parts {...rest} row={row} />
     </div>
   );
 };
 
-/** The features by area with a switch each, which writes to `scope`; `backOf` gives what applies without the switch of one that `scope` sets, else null. */
+/** The features by area with a switch each, which writes to `scope`; `backOf` gives what applies without the switch of one that `scope` sets, else null, and `heldOf` what `scope` holds of a switch, null for nothing, undefined where the page cannot tell, which leaves out Undo. */
 export const FeatureGroups = ({
   client,
   states,
   scope,
   backOf,
+  heldOf,
   query = '',
 }: {
   client: Api;
   states: FeatureStates;
   scope: ConfigScope;
-  backOf?: (row: FeatureRow) => Back | null;
+  backOf: (row: FeatureRow) => Back | null;
+  heldOf: HeldOf;
   /** Only the features whose name, key or part holds it show. */
   query?: string;
 }): ReactNode => {
-  const [changed, setChanged] = useState<Changed | null>(null);
   const groups = featureGroups(states.features)
     .map(({ area, rows }) => ({
       area,
@@ -453,16 +535,19 @@ export const FeatureGroups = ({
             row={row}
             states={states}
             scope={scope}
-            back={backOf?.(row) ?? null}
-            changed={changed?.feature === row.feature ? changed : null}
-            onChanged={({ findings }, focus) =>
-              setChanged((now) => ({ feature: row.feature, findings, count: (now?.count ?? 0) + 1, focus }))
-            }
+            back={backOf(row)}
+            heldOf={heldOf}
           />
         ))}
       </Paper>
     </Section>
   ));
+};
+
+// What the user config holds of a switch, which the page cannot tell where another config decides it.
+const heldByUser: HeldOf = ({ on, source }) => {
+  if (source === null) return null;
+  return source === 'user' ? on : undefined;
 };
 
 /**
@@ -491,6 +576,7 @@ export const Features = ({
         backOf={({ feature, source }) =>
           source === 'user' ? { origin: 'default', value: states.features[feature]?.default } : null
         }
+        heldOf={heldByUser}
         query={query}
       />
     </Stack>

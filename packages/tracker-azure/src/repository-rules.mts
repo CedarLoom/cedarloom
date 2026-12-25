@@ -1,5 +1,6 @@
 // What decides a merge on Azure DevOps: the checks and policies of a pull request, its merge state and review decision, the branch rules,
 // and who may do what.
+import { isDeepStrictEqual } from 'node:util';
 import { checkStates } from '@cedarloom/config/merge';
 import { AZURE_FIRST, AZURE_SEGMENT, azureConfig } from '@cedarloom/contracts/origins';
 import { type Check, type CheckState, noRules, type OwnedRepository, type RepositoryProvider, type Ruleset } from '@cedarloom/contracts/tracker';
@@ -8,10 +9,11 @@ import { azureLinks, originFromCwd } from './links.mts';
 import { API_VERSION, type AzureApi, type AzureIdentity, type AzurePolicyConfig, type AzurePolicyEval, type AzurePr, type AzureRepo, type AzureStatus, enc, identityLogin, stripRef, targetOf, validateId, validateSha } from './repository-api.mts';
 
 const POLICY_EVAL_VERSION = '7.1-preview.1';
-// The Git Repositories security namespace and two of its permission bits.
+// The Git Repositories security namespace and three of its permission bits.
 const GIT_SECURITY_NAMESPACE = '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87';
 const ADMINISTER = 1;
 const CONTRIBUTE = 4;
+const BYPASS_ON_COMPLETE = 32768;
 // The repositories one permission call asks for: their tokens, 80 characters each, keep its URL under 2,048.
 const TOKENS_PER_CALL = 20;
 
@@ -382,6 +384,12 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
         const own = [...(allowed('allowNoFastForward') || allowed('allowRebaseMerge') ? ['merge' as const] : []), ...(allowed('allowSquash') ? ['squash' as const] : []), ...(allowed('allowRebase') ? ['rebase' as const] : [])];
         r.mergeMethods = (r.mergeMethods ?? own).filter((m) => own.includes(m));
         r.linearHistory ||= !allowed('allowNoFastForward') && !allowed('allowRebaseMerge');
+      }
+      // The permission bypasses every policy of the branch, so each rule read from one.
+      const none = noRules(), set = (Object.keys(r) as (keyof typeof r)[]).filter((k) => !isDeepStrictEqual(r[k], none[k]));
+      if (set.length && allowed(targetOf(repo).base, [gitToken(getProjectId(repo), getRepoMeta(repo).id)], BYPASS_ON_COMPLETE)[0]) {
+        r.bypassed = ['the branch policies'];
+        r.bypassable = set;
       }
       return r;
     },

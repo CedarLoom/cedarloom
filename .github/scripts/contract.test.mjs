@@ -10,7 +10,8 @@ import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { fakeHost, released, setup } from '../../cli/test/fixtures.mts';
+import { fakeHost, fakeHostRules, released, setup } from '../../cli/test/fixtures.mts';
+import { noRules } from '../../packages/contracts/src/tracker.mts';
 import { installSessionProvider } from '../../packages/shared/test/ext-provider.mts';
 
 const CONTRACT = new URL('../../cli/contract/', import.meta.url);
@@ -56,15 +57,15 @@ execFileSync('git', ['-C', watched, 'update-ref', 'refs/remotes/origin/main', 'H
 // as issue 90 and names main as acme/widget's default branch.
 const bin = join(home, 'bin');
 mkdirSync(bin);
-const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Check: `test -f done`\n\n**Size:** S\n\n**Risk:** routine (local)', labels: { nodes: [{ name: 'cl:risk:routine' }] }, closedByPullRequestsReferences: { nodes: [{ title: 'feat: a widget', merged: true, mergedAt: ago(18), baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: REPO }, changedFiles: 1, files: { nodes: [{ path: 'src/widget.mjs', changeType: 'ADDED' }] } }] } };
+const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Check: `test -f done`\n\n**Size:** S\n\n**Risk:** medium (local)', labels: { nodes: [{ name: 'cl:risk:medium' }] }, closedByPullRequestsReferences: { nodes: [{ title: 'feat: a widget', merged: true, mergedAt: ago(18), baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: REPO }, changedFiles: 1, files: { nodes: [{ path: 'src/widget.mjs', changeType: 'ADDED' }] } }] } };
 writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 if (process.argv[2] === 'issue' && process.argv[3] === 'create') { console.log('https://github.com/${REPO}/issues/90'); process.exit(0); }
 if (process.argv[2] === 'api' && process.argv[3] === 'repos/${REPO}') { console.log('{"admin":false,"defaultBranch":"main"}'); process.exit(0); }
 const query = process.argv.find((a) => a.startsWith('query='))?.slice(6) ?? '';
 const repository = { nameWithOwner: ${JSON.stringify(REPO)} };
 for (const [, n] of query.matchAll(/i(\\d+): issue/g)) repository['i' + n] = n === '1' ? ${JSON.stringify(issue)} : null;
-// The watcher's read of one issue, which model choices and model set take: issue 1, elevated.
-if (query.includes('issue(number: $n)')) repository.issue = { state: 'OPEN', title: 'feat: a widget', body: 'Risk: elevated', createdAt: ${JSON.stringify(ago(20))}, updatedAt: ${JSON.stringify(ago(20))}, labels: { nodes: [] }, assignees: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } };
+// The watcher's read of one issue, which model choices and model set take: issue 1, high.
+if (query.includes('issue(number: $n)')) repository.issue = { state: 'OPEN', title: 'feat: a widget', body: 'Risk: high', createdAt: ${JSON.stringify(ago(20))}, updatedAt: ${JSON.stringify(ago(20))}, labels: { nodes: [] }, assignees: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } };
 // Its default branch, which holds no cedarloom.json, for the repository's config.
 if (query.includes('defaultBranchRef { name')) Object.assign(repository, { defaultBranchRef: { name: 'main', target: null } }, Object.fromEntries([...query.matchAll(/(f\\d+): object/g)].map(([, f]) => [f, null])));
 console.log(JSON.stringify({ data: { repository } }));
@@ -88,7 +89,7 @@ writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
   // Closed in the queue: no worker built it, so it has no score.
   { event: 'queued', at: ago(9), repo: REPO, issue: 5, pr: null },
   { event: 'dequeued', at: ago(8), repo: REPO, issue: 5, pr: null, state: 'closed', closedBy: null },
-  claimed(1, ago(20)), { ...ended(1, 'b1', ago(20), ago(19), null), inventory: 'a'.repeat(12), flow: 'builtin/implement-review', step: 'build', risk: 'routine', causes: [{ kind: 'checks', names: ['test'] }], reviews: [{ reviewer: 'codex', raised: 2, taken: 1 }] }, merged(1, 10, ago(19), ago(18)),
+  claimed(1, ago(20)), { ...ended(1, 'b1', ago(20), ago(19), null), inventory: 'a'.repeat(12), flow: 'builtin/implement-review', step: 'build', risk: 'medium', causes: [{ kind: 'checks', names: ['test'] }], reviews: [{ reviewer: 'codex', raised: 2, taken: 1 }] }, merged(1, 10, ago(19), ago(18)),
   claimed(2, ago(12)), ended(2, 'b2', ago(12), ago(11), 'failed'),
   claimed(3, ago(2)),
   // An ended event of the first task records, without the fields added since.
@@ -108,7 +109,7 @@ writeFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), JSON.s
 const benchRun = '20261201080000000', trial = '20261201081000000-0a1b2c3d';
 const tried = { repo: REPO, suite: 'default', started: '2026-12-01T08:00:00.000Z', planned: 2, k: 2, cells: [], task: `${REPO}#2`, configuration: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }, plugin: { version: '1.0.0' }, agentVersion: '2.1.345', capped: false, timedOut: false, account: null, wallMs: 60_000, tokens: { input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 } };
 writeFileSync(join(home, 'state', 'cedarloom', 'bench.jsonl'), jsonl([
-  { ...tried, at: '2026-12-01T08:10:00.000Z', run: 1, solved: true, error: null, checks: [0], before: [false], trial, risk: 'routine', size: 'S', language: 'typescript', models: ['m'], findings: 1, defects: [{ severity: 'minor', text: 'a.ts:1: a slip' }], judge: { score: 0.8, reason: 'It fits.', by: 'codex/m' }, spend: [{ agent: 'claude', model: 'm', tokens: tried.tokens, usd: 0.25 }], waitMs: 20_000, questions: 0, repeats: 1, refused: 0, rounds: 1, scope: { files: 1, added: 3, removed: 1 }, settings: { 'features.rules': false } },
+  { ...tried, at: '2026-12-01T08:10:00.000Z', run: 1, solved: true, error: null, checks: [0], before: [false], trial, risk: 'medium', size: 'S', language: 'typescript', models: ['m'], findings: 1, defects: [{ severity: 'minor', text: 'a.ts:1: a slip' }], judge: { score: 0.8, reason: 'It fits.', by: 'codex/m' }, spend: [{ agent: 'claude', model: 'm', tokens: tried.tokens, usd: 0.25 }], waitMs: 20_000, questions: 0, repeats: 1, refused: 0, rounds: 1, scope: { files: 1, added: 3, removed: 1 }, settings: { 'features.rules': false } },
   { ...tried, at: '2026-12-01T08:20:00.000Z', run: 2, solved: false, error: 'usage limit', failure: 'halt', checks: [], findings: null },
 ]));
 mkdirSync(join(home, 'state', 'cedarloom', 'bench-trials', 'default', trial), { recursive: true });
@@ -117,13 +118,13 @@ for (const name of ['diff.patch', 'checks.txt', 'transcript.txt']) writeFileSync
 mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3'), { recursive: true });
 writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3', 'output.jsonl'), '{"type":"thread.started"}\n{"text":"token ghp_0123456789abcdefghijkl"}\n');
 writeFileSync(join(watcher, 'actions.jsonl'), jsonl([{ at: ago(4), actor: 'app', command: 'config set', target: 'user daysKept', repo: null, outcome: 'ok', reason: null, config: { scope: 'user', key: 'daysKept', before: 5, after: 7, redacted: false } }]));
-writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'routine' }]));
+writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'medium' }]));
 // The last triage of the clone's repository (packages/watcher/src/triage-open.mts): one ticket labelled.
-writeFileSync(join(watcher, 'triage.json'), JSON.stringify({ [REPO.toLowerCase()]: { repo: REPO, at: ago(1), run: null, tickets: [{ repo: REPO, number: 1, title: 'Add a widget', url: `https://github.com/${REPO}/issues/1`, updatedAt: ago(2), labels: ['cl:risk:routine'], reason: 'One new file.', value: null, missing: [], problem: null }] } }));
+writeFileSync(join(watcher, 'triage.json'), JSON.stringify({ [REPO.toLowerCase()]: { repo: REPO, at: ago(1), run: null, tickets: [{ repo: REPO, number: 1, title: 'Add a widget', url: `https://github.com/${REPO}/issues/1`, updatedAt: ago(2), labels: ['cl:risk:medium'], reason: 'One new file.', value: null, missing: [], problem: null }] } }));
 // Run b3's journal, as the watcher writes it (packages/flow/src/journal.mts): started, with its build step running, a review verdict and the build's recorded result.
 mkdirSync(join(watcher, 'runs', 'b3'), { recursive: true, mode: 0o700 });
 writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
-  { seq: 1, at: ago(2), event: 'run.started', repo: REPO, template: 'builtin/implement-review', risk: 'routine', issue: 3, pr: null, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3', sessionProvider: 'plain' },
+  { seq: 1, at: ago(2), event: 'run.started', repo: REPO, template: 'builtin/implement-review', risk: 'medium', issue: 3, pr: null, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3', sessionProvider: 'plain' },
   { seq: 2, at: ago(2), event: 'step.started', step: 'build', kind: 'skill' },
   { seq: 3, at: ago(1), event: 'verdict.recorded', step: 'review', reviewer: 'claude', verdict: 'pass', treeSha: 'c'.repeat(40), baseSha: 'a'.repeat(40), ruleHash: 'r1' },
   { seq: 4, at: ago(1), event: 'artifact.recorded', id: 'art-b3-result', name: 'result.json', kind: 'result', sha256: 'e'.repeat(64), bytes: 18, path: `artifacts/${'e'.repeat(64)}-result.json`, step: 'build' },
@@ -132,7 +133,7 @@ writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
 const head = 'd'.repeat(40);
 mkdirSync(join(watcher, 'runs', 'flow-30'), { recursive: true, mode: 0o700 });
 writeFileSync(join(watcher, 'runs', 'flow-30', 'journal.jsonl'), jsonl([
-  { seq: 1, at: ago(1), event: 'run.started', repo: REPO, template: 'builtin/implement-review', risk: 'routine', issue: 3, pr: 30, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`] },
+  { seq: 1, at: ago(1), event: 'run.started', repo: REPO, template: 'builtin/implement-review', risk: 'medium', issue: 3, pr: 30, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`] },
   { seq: 2, at: ago(1), event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head, summary: 'Waits for the owner.' },
 ]), { mode: 0o600 });
 writeFileSync(join(watcher, 'watcher.log'), [`${ago(3)} info ${REPO}#3: claimed`, `${ago(1)} warn ${REPO}#2: checks red`].join('\n') + '\n');
@@ -219,6 +220,8 @@ const DOCUMENTS = [
   ['resources-since', () => ['resources', '--json', '--since', '24h']],
   ['watch-list', () => ['watch', 'list', '--json']],
   ['project', () => ['project', REPO, '--json']],
+  // After doctor, which reads the host's rules itself.
+  ['project-branch-rules', () => { fakeHostRules(home, { [REPO]: { branch: 'main', pages: { rules: 'https://github.com/acme/widget/settings/rules' }, changed: null, rules: noRules(), learned: { approvals: 1 } } }); return ['project', REPO, '--branch-rules', '--json']; }],
   ['project-list', () => ['project', '--json']],
   ['logs', () => ['logs', '--json', '--since', '7d', '--level', 'info', '-n', '50']],
   ['choices', () => ['choices', '--json', '--since', '7d']],
@@ -233,6 +236,7 @@ const DOCUMENTS = [
   ['bench-show-try', () => ['bench', 'show', benchRun, '1', '--json']],
   ['bench-show-try', () => ['bench', 'show', benchRun, '2', '--json']],
   ['bench-export', () => ['bench', 'export', benchRun]],
+  ['bench-compare', () => ['bench', 'compare', benchRun, benchRun, '--json']],
   ['ext-add', () => ['ext', 'add', extension, '--json']],
   ['ext-list', () => ['ext', 'list', '--json']],
   ['run-list', () => ['run', 'list', '--json']],
@@ -285,7 +289,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
     // An unreadable journal still fits, with no run, gate or verdict in it to check.
     if (name === 'accounts-since') assert.deepEqual(JSON.parse(out.stdout).agents.find((h) => h.agent === 'claude').accounts.map((a) => a.id), ['1']);
-    if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['flow-30', 'routine', null, [`owner-${head}`]]]);
+    if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'medium', 'build', []], ['flow-30', 'medium', null, [`owner-${head}`]]]);
     // A valid and an invalid template both fit: the schema takes either entry.
     if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);
     if (name === 'run-log') assert.deepEqual(JSON.parse(out.stdout), { runId: 'b3', step: 'build', text: '{"text":"token [redacted]"}\n', next: 70 });

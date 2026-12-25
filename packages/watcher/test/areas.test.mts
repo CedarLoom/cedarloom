@@ -46,6 +46,7 @@ case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *git/trees/*) printf '%s\n' apps/web/page.ts apps/cli/main.ts packages/cli-x/index.ts package.json ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "issue list -R o/mono"*) cat '${join(root, 'issues.json')}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
@@ -54,7 +55,7 @@ case "$*" in
   *matching-refs*) echo '[]' ;;
   *"/issues/1/comments --paginate"* | *"/issues/2/comments --paginate"*) cat '${join(root, 'comments.json')}' 2>/dev/null || true ;;
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
-  "api repos/o/"*"/issues/"*) n=\${2##*/}; r=\${2#repos/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"OPEN\\",\\"labels\\":[{\\"name\\":\\"cl:ready-for-agent\\"},{\\"name\\":\\"cl:risk:elevated\\"}],\\"repo\\":\\"\${r%/issues/*}\\",\\"pullRequest\\":false,\\"author\\":\\"me\\",\\"association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"at\\":\\"2026-12-01T00:00:00Z\\",\\"url\\":\\"https://github.com/$r\\"}" ;;
+  "api repos/o/"*"/issues/"*) n=\${2##*/}; r=\${2#repos/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"OPEN\\",\\"labels\\":[{\\"name\\":\\"cl:ready-for-agent\\"},{\\"name\\":\\"cl:risk:high\\"}],\\"repo\\":\\"\${r%/issues/*}\\",\\"pullRequest\\":false,\\"author\\":\\"me\\",\\"association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"at\\":\\"2026-12-01T00:00:00Z\\",\\"url\\":\\"https://github.com/$r\\"}" ;;
   "pr list"*) echo '[]' ;;
   *) ;;
 esac

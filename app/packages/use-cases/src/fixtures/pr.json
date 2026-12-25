@@ -125,7 +125,7 @@
       "ownerWaits": [],
       "reason": null,
       "reviews": [],
-      "risk": "routine",
+      "risk": "medium",
       "sessionProvider": "plain",
       "start": "2026-12-09T08:31:00.000Z",
       "step": "build",

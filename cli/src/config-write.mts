@@ -71,15 +71,13 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
   const loader = loaderPath(scope === 'project' ? undefined : agentIn(edited, file));
   const check = mkdtempSync(join(tmpdir(), 'cedarloom-'));
   try {
-    const candidate = join(check, 'cedarloom', 'cedarloom.json');
-    mkdirSync(dirname(candidate));
+    const candidate = join(check, 'cedarloom.json');
     writeFileSync(candidate, next);
     const named = repo ? ['--repo', repo] : [];
     // Checked with the other layers of the folder here, as the hooks read them: a project config over the user config and the local
     // section, a user config under the project config.
-    const loaded = () => (scope === 'project'
-      ? run(process.execPath, [loader, '--repository', candidate, ...named, '--json'], { cwd: check })
-      : run(process.execPath, [loader, ...(scope === 'local' || scope === 'owner' ? ['--repository', join(process.cwd(), 'cedarloom.json')] : []), ...named, '--json'], { cwd: check, env: { ...process.env, XDG_CONFIG_HOME: check } }));
+    const files = scope === 'project' ? ['--repository', candidate] : ['--user', candidate, ...(scope === 'user' ? [] : ['--repository', join(process.cwd(), 'cedarloom.json')])];
+    const loaded = () => run(process.execPath, [loader, ...files, ...named, '--json'], { cwd: check });
     const out = loaded();
     if (out.status !== 0) {
       // A write that repairs a config already refused goes through: it takes a refusal away and adds none, or removes a key, which

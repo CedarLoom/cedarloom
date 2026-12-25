@@ -22,7 +22,7 @@ A further agent is added only when the first two hold, and counts as experimenta
 |---|---|---|
 | [Dev Containers](https://code.visualstudio.com/docs/devcontainers/devcontainer-cli) | tooling on host, configuration per repo | project commands run in the container, whose configuration `setup` writes |
 | [Ponytail](../README.md#recommended-add-on-ponytail) | recommended add-on, separate plugin | implementation simplicity |
-| [workflow](../plugins/cedarloom/skills/workflow/SKILL.md) | global, Claude + Codex | task kind (software change, docs pass, research) and risk class (routine, elevated, critical), one review and fix before the pull request, security review for critical changes |
+| [workflow](../plugins/cedarloom/skills/workflow/SKILL.md) | global, Claude + Codex | task kind (software change, docs pass, research) and risk class (low, medium, high, critical), one review and fix before the pull request, security review for critical changes |
 
 ## Contents
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Run } from '@cedarloom/watcher/bench-lines';
-import { compareLines, exportOf, readBenchFile } from '../src/export.mts';
+import { compareLines, comparisonOf, exportOf, type Given, readBenchFile } from '../src/export.mts';
 
 const ID = '20261202000000000', nobody = () => null;
 const tokens = { input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 };
@@ -13,7 +13,7 @@ const configuration: Run['configuration'] = { agent: 'claude', model: 'opus', ef
 const LINE: Run = {
   at: '2026-12-02T00:10:00.000Z', repo: 'acme/widget', suite: 'core', started: '2026-12-02T00:00:00.000Z', planned: 2, k: 1, cells: [{ task: 'Add a list', configuration }], task: 'Add a list', heading: 'feat: a list', configuration,
   plugin: { version: '1.4.0', commit: 'c'.repeat(40) }, agentVersion: '2.1.345', inventory: 'abcdefabcdef', texts: 'abcdefabcdef', content: 'b'.repeat(64), models: ['claude-opus-5-6'], reviewModels: ['gpt-6.2-sol'], run: 1, solved: true, capped: false, timedOut: false, error: null, checks: [0], account: 'abcdefabcdef',
-  tokens, wallMs: 60_000, findings: 1, risk: 'routine', trial: '20261202001000000-aaaaaaaa', scored: { checks: 'k', findings: 'k', judge: 'k' }, rounds: 1, steps: [{ step: 'build', agent: 'claude', model: 'opus', tokens }], settings: { 'rules.extra': 'Be brief.', 'flow.triggers.nightly.at': 'Mon 04:00' },
+  tokens, wallMs: 60_000, findings: 1, risk: 'medium', trial: '20261202001000000-aaaaaaaa', scored: { checks: 'k', findings: 'k', judge: 'k' }, rounds: 1, steps: [{ step: 'build', agent: 'claude', model: 'opus', tokens }], settings: { 'rules.extra': 'Be brief.', 'flow.triggers.nightly.at': 'Mon 04:00' },
   size: 'M', language: 'typescript', before: [false], defects: [{ severity: 'minor', text: 'a slip' }], judge: { score: 0.75, reason: 'It fits.', by: 'codex/gpt-6.2-sol' }, spend: [{ agent: 'claude', model: 'claude-opus-5-6', tokens, usd: 0.5 }], waitMs: 1000, questions: 0, repeats: 0, refused: 0, scope: { files: 1, added: 2, removed: 3 },
 };
 // What only another line holds: a pinned version, which takes no flow, and an error.
@@ -34,7 +34,7 @@ test('bench export: the file holds these fields of a run and no other', () => {
   assert.deepEqual(exportOf(recorded([LINE, failed]), ID, nobody, true), {
     // The sha256 of the JSON list of the two contents, sorted.
     schemaVersion: 1, tasksKey: '2ba3056e95d23c0c154eca683e330401c46e441d5074523e16349e29d7597a64', planned: 2,
-    tasks: [{ title: null, risk: 'routine', size: 'other', language: 'other' }, { title: 'Add a list', risk: 'routine', size: 'M', language: 'typescript' }],
+    tasks: [{ title: null, risk: 'medium', size: 'other', language: 'other' }, { title: 'Add a list', risk: 'medium', size: 'M', language: 'typescript' }],
     setups: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full', flow: 'builtin/implement-review', review: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }, pinned: false, tokenCap: 5000, settings: ['flow.triggers', 'rules.extra'], models: ['claude-opus-5-6'], reviewModels: ['gpt-6.2-sol'], cedarloom: '1.4.0', agentVersions: ['2.1.345'] }],
     tries: [
       { task: 2, setup: 1, state: 'solved', counted: true, score: { value: 0.75, by: 'judge' }, judge: { score: 0.75, model: 'gpt-6.2-sol' }, ms: 60_000, tokens: 1000, usd: 0.5 },
@@ -89,18 +89,26 @@ test('bench export: a model outside the shipped names reads other, as it may nam
   assert.deepEqual([setups[0]!.model, setups[0]!.models], ['other', ['claude-sonnet-5-6', 'other', 'zai-org/GLM-5.3']]);
 });
 
+const compared = (files: Given[]) => compareLines(comparisonOf(files));
+
 test('bench compare: files of the same tasks share a table, and those of other or unknown tasks are said not to compare', () => {
   const fileOf = (more: Partial<Run>[]) => exportOf(recorded(more.map((m) => ({ ...LINE, ...m }))), ID, nobody);
   const both = (wallMs: number): Partial<Run>[] => [{ wallMs, task: 't1', content: 'a'.repeat(64) }, { wallMs, task: 't2', content: 'b'.repeat(64) }];
   const a = fileOf(both(60_000)), b = fileOf(both(120_000).toReversed());
-  const same = compareLines([{ name: 'a.json', file: a }, { name: 'b\u001b[2J.json', file: b }]).join('\n');
+  const same = compared([{ name: 'a.json', file: a }, { name: 'b\u001b[2J.json', file: b }]).join('\n');
   assert.match(same, /^file 2: b\?\[2J\.json, 2 tasks, 1 setup, 2 of 2 planned tries$/m);
   assert.match(same, /The files hold the same tasks/);
   assert.match(same, /^ {2}time +1\.0m .* +2\.0m .* #1/m);
-  const other = compareLines([{ name: 'a', file: a }, { name: 'c', file: fileOf([{ content: 'c'.repeat(64) }]) }]).join('\n');
+  const other = compared([{ name: 'a', file: a }, { name: 'c', file: fileOf([{ content: 'c'.repeat(64) }]) }]).join('\n');
   assert.match(other, /The tasks differ, so the numbers of these files cannot be compared\./);
   assert.doesNotMatch(other, /BEST/);
-  assert.match(compareLines([{ name: 'a', file: a }, { name: 'd', file: { ...a, tasksKey: null } }]).join('\n'), /cannot be compared: a file does not say which tasks it holds/);
+  assert.match(compared([{ name: 'a', file: a }, { name: 'd', file: { ...a, tasksKey: null } }]).join('\n'), /cannot be compared: a file does not say which tasks it holds/);
+});
+
+test('bench compare: a file CedarLoom 0.65 wrote opens, its risk classes under their names of now', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'bench-compare-')), 'f.json');
+  writeFileSync(path, `{"schemaVersion":1,"tasksKey":"793773bd498ce5ce8e7936d9e04d089fabffab2b70ffaa91168174a7ba158b91","planned":3,"tasks":[{"title":"Fix list 1","risk":"routine","size":null,"language":null},{"title":null,"risk":"elevated","size":null,"language":null},{"title":null,"risk":"critical","size":null,"language":null}],"setups":[{"agent":"claude","model":"opus","effort":"high","variant":"full","flow":null,"review":null,"pinned":false,"tokenCap":null,"settings":[],"models":["claude-opus-5-6"],"reviewModels":[],"cedarloom":"1.4.0","agentVersions":["2.1.345"]}],"tries":[{"task":1,"setup":1,"state":"solved","counted":true,"score":{"value":0.7,"by":"judge"},"judge":{"score":0.7,"model":"other"},"ms":60000,"tokens":1000,"usd":0.2}]}`);
+  assert.deepEqual(readBenchFile(path).tasks.map((t) => t.risk), ['medium', 'high', 'critical']);
 });
 
 test('bench compare: a file that is too large, no JSON or not as the schema says is refused, its text escaped', () => {

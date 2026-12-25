@@ -21,7 +21,7 @@
         "required": ["title", "risk", "size", "language"],
         "properties": {
           "title": { "description": "Only with --with-titles, and only one without a slash, an @, a #, a dot or colon within a word or an IPv4 address.", "type": ["string", "null"], "pattern": "^[\\p{L}\\p{N} .,:;()'\"!?&+_-]+$", "maxLength": 120 },
-          "risk": { "enum": ["routine", "elevated", "critical", null] },
+          "risk": { "enum": ["low", "medium", "high", "critical", null] },
           "size": { "enum": ["S", "M", "L", "other", null] },
           "language": { "type": ["string", "null"], "pattern": "^[a-z]{1,20}$" }
         }

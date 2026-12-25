@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -23,12 +23,12 @@ const CONFIG = fileURLToPath(new URL('../../../packages/config/src/config.mts', 
 test('config: --roles prints the gates line of flow.gates', () => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-config-'));
   mkdirSync(join(home, 'cedarloom'));
-  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { routine: { fixRounds: 3, recheck: 'never' } } } }));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { medium: { fixRounds: 3, recheck: 'never' } } } }));
   const project = mkdtempSync(join(tmpdir(), 'working-rules-project-'));
   const r = spawnSync(process.execPath, [CONFIG, project, '--roles'], { env: { ...ENV, XDG_CONFIG_HOME: home, HOME: home }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const lines = r.stdout.split('\n');
-  assert.ok(lines.includes('CedarLoom gates: routine review 1, fixRounds 3, recheck never; elevated review 1, fixRounds 1, recheck blocking; critical review 1, fixRounds 2, recheck always, spec, securityReview.'), lines.join('\n'));
+  assert.ok(lines.includes('CedarLoom gates: low review 1, fixRounds 1, recheck blocking; medium review 1, fixRounds 3, recheck never; high review 1, fixRounds 1, recheck blocking; critical review 1, fixRounds 2, recheck always, spec, securityReview.'), lines.join('\n'));
 });
 const run = (input: object, { env = {} }: { env?: NodeJS.ProcessEnv } = {}) => {
   const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), env: { ...ENV, ...env }, encoding: 'utf8' });
@@ -90,8 +90,8 @@ test('working rules hook: a config that cannot be resolved still adds the rules 
 // A user config whose rules.extra names a file in its folder, with text when given, and other keys; or the config's raw text.
 const organization = (text: string | undefined, other: object = {}, raw?: string) => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-org-'));
-  mkdirSync(join(home, 'cedarloom'));
-  const file = join(home, 'org.md');
+  mkdirSync(join(home, 'cedarloom', 'rules'), { recursive: true });
+  const file = join(home, 'cedarloom', 'rules', 'org.md');
   if (text !== undefined) writeFileSync(file, text);
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), raw ?? JSON.stringify({ rules: { extra: file }, ...other }));
   return { file, env: { XDG_CONFIG_HOME: home } };
@@ -120,11 +120,37 @@ test('working rules hook: an organization rules file that is missing or too long
   }
 });
 
+test('working rules hook: a rules file outside the rules folder of the config folder is not added, and the warning names the folder', () => {
+  const { env } = organization('In the folder.\n');
+  const outside = join(env.XDG_CONFIG_HOME, 'org.md');
+  writeFileSync(outside, 'Outside rule.\n');
+  for (const extra of [outside, join(env.XDG_CONFIG_HOME, 'cedarloom', 'rules', '..', '..', 'org.md'), join(env.XDG_CONFIG_HOME, 'cedarloom', 'rules')]) {
+    writeFileSync(join(env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ rules: { extra } }));
+    const out = start(env);
+    assert.ok(out.systemMessage.includes(`rules.extra: must name a file in ${join(env.XDG_CONFIG_HOME, 'cedarloom', 'rules')}`), out.systemMessage);
+    assert.ok(!out.hookSpecificOutput.additionalContext.includes('Outside rule'), extra);
+  }
+});
+
+test('working rules hook: a rules file that is a link out of the rules folder is not added; a linked rules folder is read', () => {
+  const { file, env } = organization(undefined);
+  const elsewhere = join(env.XDG_CONFIG_HOME, 'texts');
+  mkdirSync(elsewhere);
+  writeFileSync(join(elsewhere, 'org.md'), 'Linked rule.\n');
+  symlinkSync(join(elsewhere, 'org.md'), file);
+  const out = start(env);
+  assert.ok(out.systemMessage.includes(`${file}: is a link to a file outside ${join(file, '..')}`), out.systemMessage);
+  assert.ok(!out.hookSpecificOutput.additionalContext.includes('Linked rule'));
+  rmSync(join(file, '..'), { recursive: true });
+  symlinkSync(elsewhere, join(file, '..'));
+  assert.ok(start(env).hookSpecificOutput.additionalContext.includes('\n# Organization rules\n\nLinked rule.\n'));
+});
+
 // A user config whose repos section for Acme/App (matched without case) names a local rules file with text when given, and a git repository whose origin is origin.
 const local = (text: string | undefined, origin: string) => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-local-'));
-  mkdirSync(join(home, 'cedarloom'));
-  const file = join(home, 'app-rules.md');
+  mkdirSync(join(home, 'cedarloom', 'rules'), { recursive: true });
+  const file = join(home, 'cedarloom', 'rules', 'app-rules.md');
   if (text !== undefined) writeFileSync(file, text);
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'Acme/App': { rules: { extra: file } } } }));
   const repo = mkdtempSync(join(tmpdir(), 'working-rules-repo-'));

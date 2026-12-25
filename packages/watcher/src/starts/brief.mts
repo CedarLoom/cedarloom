@@ -4,7 +4,7 @@ import type { Labels } from '@cedarloom/config/config';
 import { workflowSkillBrief } from '@cedarloom/flow/skill-resolve';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { QUESTION_SHAPE } from '@cedarloom/shared/question';
-import type { Risk } from '@cedarloom/shared/ranks';
+import { belowHigh, type Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { BRANCH_CHECK, CHECKS, CONTAINER, PUBLIC } from '../alerts.mts';
@@ -55,7 +55,7 @@ function conflictSection(conflicts: Conflict[], base: string): string[] {
 // (config.mts configFacts); merge: for a conflict, the base commit the session provider merges into the worktree (its start's --merge)
 // and the conflicts that merge leaves (mergeConflicts); context: the text of each followUp.redCi step that passed, by step;
 // sandboxed: the worker runs in a sandbox.
-// reviewAfter: the risk class at which the watcher's review follow-up reviews the pull request once green (an elevated or critical
+// reviewAfter: the risk class at which the watcher's review follow-up reviews the pull request once green (a high or critical
 // pull request of the watcher), which takes the place of the worker's own recheck unless trusted text or review threads other than its
 // findings came in, else null. noReviews: no flow of the pull request reviews, so the worker's own recheck falls away too.
 export function brief(d: { repo: string; pr: Pr; sandboxed?: boolean; signed?: boolean; said?: string; logs?: StepLog[]; facts: string; merge?: { commit: string; conflicts: Conflict[] }; labels: Labels; context?: { step: string; text: string }[]; reviewAfter: Risk | null; noReviews?: boolean } & FollowUp): string {
@@ -96,6 +96,7 @@ export function brief(d: { repo: string; pr: Pr; sandboxed?: boolean; signed?: b
     ...(hasLabel(pr, d.labels.needsHuman) && !resume ? [`- The pull request waits for the owner: keep the label \`${d.labels.needsHuman}\` and merge nothing.`] : []),
     '- Run git (commit, rebase, push) on the host; in a container, run only the project\'s checks.',
     `- ${CONTAINER}`,
+    '- Stop only processes you started, by id, never by name (`pkill`, `killall`); remove only containers and temporary folders you made, by exact path. Tell subagents.',
     ...(broken.length ? ['- Branch rules: the host refuses the merge for what is under Broken branch rules. Mend each.'] : []),
     `- Before your first commit and before each push, run \`${check}\` on the host. It prints the branch rules in force and what breaks them: fix each \`(worker)\` line before you push. ${rewrite ? 'A line that ends in `(already pushed)` is what the rewrite step below mends' : 'A line that ends in `(already pushed)` holds no push and is not yours to fix'}; \`not checked\` lines, or an exit code 2, hold none either.`,
     ...(d.signed && !resign ? [`- The rules of \`${pr.baseRefName}\` require signed commits: commit and merge with \`-S\`. Before each push, each commit of \`git rev-list --first-parent origin/${branch}..HEAD\` must have a header line starting with \`gpgsig\` in \`git cat-file commit <commit>\`; otherwise push nothing, give the cause as \`reason\` in the result file and end.`] : []),
@@ -134,10 +135,10 @@ export const movedReviews = <J extends { repo: string; pr?: number; review?: tru
   jobs.filter((j) => j.review && !j.handled && !j.stopped && (j.takenAt === undefined || j.released !== undefined) && j.pr === pr.number && sameRepo(j.repo, repo) && j.head !== pr.headRefOid);
 
 // The class at which the review follow-up reviews a pull request of the watcher of class risk once green, null where none runs: merge
-// off (decide waits before its review gate) or gates that review nothing (routine, or flow.gates.<risk>.review 0). There the workers
+// off (decide waits before its review gate) or gates that review nothing (low and medium, or flow.gates.<risk>.review 0). There the workers
 // review their own work.
 export const reviewAfterOf = (risk: Risk, cfg: { merge: boolean; flow: { gates: Record<Risk, { review: number }> } }): Risk | null =>
-  (cfg.merge && risk !== 'routine' && cfg.flow.gates[risk].review > 0 ? risk : null);
+  (cfg.merge && !belowHigh(risk) && cfg.flow.gates[risk].review > 0 ? risk : null);
 
 // The review follow-up worker's brief: read-only, on head, it gives the pull request's verdicts for its risk class, by a full review or
 // a recheck of the files changed since a reviewed commit, and hands the findings it took to the watcher, which posts them for a fix

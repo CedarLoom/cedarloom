@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import { dashboards, inBothSchemes, machine, recordedRead, target, viewWith, type Answers } from './fixtures.ts';
+import { agentsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -78,6 +79,7 @@ const answers: Answers = {
   'GET /api/triggers': () => [200, { repo: 'acme/app', triggers: TRIGGERS }],
   'GET /api/triggers/events': () => [200, recordedRead('triggers-events.json')],
   'GET /api/flows': () => [200, recordedRead('flow-list.json')],
+  'GET /api/agents': () => [200, agentsRead],
   'GET /api/settings': () => [
     200,
     {

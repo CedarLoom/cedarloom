@@ -122,10 +122,11 @@ function pullOf(r: RepoPoll, pr: Pr): PullPoll {
 function pushedByOther(poll: Poll, at: string, j: Job, pr: Pr): boolean {
   if (pr.headRefOid === j.head || !j.worktree) return false;
   const read = `${at} follow-up ${j.job} worktree`;
+  const failed = (e: unknown) => { note(poll, read, `not read, the follow-up stays paused: ${message(e)}`, 'warn'); return false; };
   try { hookFreeGit(j.worktree)('merge-base', '--is-ancestor', pr.headRefOid, 'HEAD'); return false; } catch (e) {
-    if (![1, 128].includes((e as { status?: number }).status ?? 0)) { note(poll, read, `not read, the follow-up stays paused: ${message(e)}`, 'warn'); return false; }
+    if (![1, 128].includes((e as { status?: number }).status ?? 0)) return failed(e);
   }
-  try { return !hookFreeGit(j.worktree)('log', '--walk-reflogs', '--format=%H', 'HEAD').split('\n').includes(pr.headRefOid); } catch { return true; }
+  try { return !hookFreeGit(j.worktree)('log', '--walk-reflogs', '--format=%H', 'HEAD').split('\n').includes(pr.headRefOid); } catch (e) { return failed(e); }
 }
 // Stops each review follow-up of a head the pull request no longer has, and each paused follow-up whose branch somebody else works on.
 export function stopMoved({ r: { repo, poll, leadAt }, pr, at }: PullPoll) {
@@ -182,6 +183,10 @@ function pullHold(p: PullPoll): PullHold {
   const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
   // At never, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
   const redo = levelFor(cfg.answers, 'cappedStop') === 'never' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
+  // The newest follow-up that got trusted text ended and pushed nothing: the head its worktree held at a clean end, else the pull
+  // request's, is the one it started on.
+  const asked = poll.jobs.findLast((j) => isJobOf(repo, pr, j) && j.requested === true && j.handled === true && !j.quick && !j.moved);
+  const unpushed = asked?.head === undefined || asked.head !== (asked.left?.[0] ?? pr.headRefOid) ? undefined : asked.left ? 'done' : 'cut';
   let threads: Thread[] | undefined;
   const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
   const approvedHead = hasLabel(pr, names.needsHuman) && approved(pr.headRefOid);
@@ -189,9 +194,9 @@ function pullHold(p: PullPoll): PullHold {
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval, and the unresolved review threads of an approved head, change nothing GitHub shows on the pull request, so both are
   // part of the state a cached skip holds for. A head without an approval reads no threads for it.
-  const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, levelFor(cfg.answers, 'questions')]);
+  const state = JSON.stringify([capRaised, redo, unpushed, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, levelFor(cfg.answers, 'questions')]);
   const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
-  return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, openThreads, state, skipped };
+  return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, unpushed, openThreads, state, skipped };
 }
 // Acts on the decision: the line it logs, or null where the start order logs it (startAll).
 function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>): string | null {

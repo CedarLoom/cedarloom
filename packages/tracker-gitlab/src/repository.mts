@@ -16,7 +16,7 @@ import { httpError, uploadImages } from '@cedarloom/providers/tracker/http';
 export const noteEditors = (note: { created_at: string; updated_at?: string }): Editor[] => (note.updated_at === note.created_at ? [] : [UNKNOWN_EDITOR]);
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
-type Project = { path_with_namespace: string; default_branch: string | null; visibility?: string; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean; merge_method?: string };
+type Project = { path_with_namespace: string; default_branch: string | null; visibility?: string; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean; merge_method?: string; approvals_before_merge?: number | null };
 // The statuses of a merge train car that still waits or merges (https://docs.gitlab.com/api/merge_trains/).
 const CAR_ACTIVE = ['idle', 'fresh', 'stale', 'merging'];
 // A project's push rule (Premium, https://docs.gitlab.com/api/project_push_rules/), the parts branchRules reads.
@@ -341,8 +341,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       ...protectedBranches(repo).map((b): Ruleset => ({ target: 'branch', active: true, bypassed: false, include: [`refs/heads/${b.name}`], exclude: [], rules: rulesOf(b) })),
       ...all<{ name: string; create_access_levels: { access_level: number | null }[] }>(`${at(repo)}/protected_tags`).map((t): Ruleset => ({ target: 'tag', active: true, bypassed: false, include: [`refs/tags/${t.name}`], exclude: [], rules: ['update', 'deletion', ...(t.create_access_levels.every((l) => l.access_level === 0) ? ['creation'] : [])] })),
     ],
-    // The protected branches that cover branch, the project's merge settings, its approval rules (a tier without them answers 403 or
-    // 404: none) and its push rule (Premium). Approvals are required by rule, not by the files changed, so no
+    // The protected branches that cover branch, the project's merge settings, its approval rules and its push rule (both Premium). Approvals are required by rule, not by the files changed, so no
     // reviewer is required by file pattern, but for the CODEOWNERS groups of a branch that requires code owner approval; a required pipeline is one, not a named check, and shows in the merge state.
     branchRules: (repo, branch) => {
       const r = noRules();
@@ -363,7 +362,11 @@ export const gitlab = (run: Run): RepositoryProvider => {
       r.upToDate = p.merge_method === 'ff' || p.merge_method === 'rebase_merge';
       if (p.merge_trains_enabled === true) r.queue = { kind: 'train', method: null, groupSize: null, timeoutMinutes: null };
       r.resolvedThreads = p.only_allow_merge_if_all_discussions_are_resolved === true;
-      r.approvals = Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((a) => a.approvals_required));
+      // A tier without approval rules refuses them too: the project carries approvals_before_merge only where its tier has them
+      // (https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/lib/ee/api/entities/project.rb), so only there is a 403 named unread.
+      const approvals = unless([404], [], () => unless([403], undefined, () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)));
+      if (approvals === undefined && 'approvals_before_merge' in p) r.unread.push('approval rules');
+      r.approvals = Math.max(0, ...(approvals ?? []).map((a) => a.approvals_required));
       // A push rule needs the Maintainer role to read: a 403 is named unread, a 404 (a tier without push rules) reads as none.
       const push = unless([404], null, () => unless([403], undefined, () => get<PushRule | null>(`${at(repo)}/push_rule`)));
       if (push === undefined) r.unread.push('push rule');

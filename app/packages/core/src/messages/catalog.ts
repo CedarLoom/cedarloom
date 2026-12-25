@@ -14,7 +14,6 @@ export const MESSAGE_IDS = [
   'attention.check-warned',
   'attention.choices-critical',
   'attention.choices-made',
-  'attention.clear',
   'attention.health',
   'attention.job-capped',
   'attention.job-set-aside',
@@ -24,14 +23,11 @@ export const MESSAGE_IDS = [
   'attention.round-long',
   'attention.task-gave-up',
   'attention.usage-near',
-  'attention.verdict',
   'attention.watcher-restarted',
   'attention.watcher-stopped',
   'bench.no-suggestion',
+  'bench.not-running',
   'bench.running',
-  'bench.state-unreadable',
-  'bench.truncated',
-  'bench.unreadable',
   'cli.bad-value',
   'cli.flag-conflict',
   'cli.internal',
@@ -109,7 +105,6 @@ export interface MessagePlaceholders {
   'attention.check-warned': 'check' | 'detail';
   'attention.choices-critical': 'count';
   'attention.choices-made': 'count';
-  'attention.clear': never;
   'attention.health': 'check' | 'threshold' | 'value';
   'attention.job-capped': 'at' | 'job';
   'attention.job-set-aside': 'job' | 'task';
@@ -119,14 +114,11 @@ export interface MessagePlaceholders {
   'attention.round-long': 'limit' | 'minutes';
   'attention.task-gave-up': 'outcome' | 'task';
   'attention.usage-near': 'account' | 'agent' | 'line' | 'over' | 'pct' | 'shows' | 'window';
-  'attention.verdict': 'complete' | 'problems' | 'waiting';
   'attention.watcher-restarted': 'cause' | 'count';
   'attention.watcher-stopped': never;
   'bench.no-suggestion': 'risk' | 'suite';
+  'bench.not-running': never;
   'bench.running': 'started' | 'suite';
-  'bench.state-unreadable': 'path';
-  'bench.truncated': 'line' | 'path';
-  'bench.unreadable': 'line' | 'path';
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';
   'cli.internal': 'url';

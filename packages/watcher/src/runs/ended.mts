@@ -3,43 +3,46 @@ import { levelAt } from '@cedarloom/config/config';
 import { CHAIN_GO_ON } from '@cedarloom/config/flow';
 import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
-import { MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
+import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
+import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { type Handled, issueText } from '../alerts.mts';
 import { addLabel, ALERTS, askOf, comment, dropLabel, edited, labelsOf, log, message, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { defaulted, headOf, ownerAnswer, ownerIssue, retryOnce, toOwner } from '../ends.mts';
-import { fenced, TOOK } from '../merge/comments.mts';
+import { currentWords, fenced, TOOK } from '../merge/comments.mts';
 import { filedPlan } from '../runs.mts';
-import { labelRunOf, takenIn } from '../select/issue-reads.mts';
+import { labelRunOf } from '../select/issue-reads.mts';
 import { redRunEnded } from '../select/red.mts';
 import { keptAt } from './end.mts';
-import { alertsOf, CANCELLED, endedInLoop, issueHome, redOf, runDrafts } from './facts.mts';
-import { unreadyOf } from './scripts.mts';
+import { alertsOf, CANCELLED, DRAFTS, endedInLoop, isFlowRun, issueHome, issuesOf, redOf, runDrafts } from './facts.mts';
+import { staleOf, unreadyOf } from './scripts.mts';
 import { rewrittenNote } from './ticket.mts';
 import { triageNote } from './triage.mts';
+import { pushForRetry } from './push.mts';
 
 // The issue of a flow run, once the run ends (flow-runner.mts): it loses cl:session and the label that
 // started the run, the refine or shape label for a run that label started (labelRunOf, whatever its template) and else the ready label, and goes to the
 // owner unless the run ended done, merged or with proposals only. The comment names the run, whose journal says why: a reason can hold
-// this machine's paths. A done builtin/maintain run first files its drafts as its plan issue.
+// this machine's paths. A done builtin/maintain run, and one that ends with proposals only, first files its drafts as its plan issue.
 // again: a later poll's settlement of an end whose tracker call failed (settleFlowRuns). It takes no retry, as the first try settled that,
 // and posts no second owner comment where the first try posted it before its label failed.
 export function flowEnded(state: RunState, again = false) {
   const { repo, issue } = state;
   if (repo === null) return;
-  // A done builtin/maintain run's drafts go to the owner as its plan issue, as a scheduled maintain run's do; filed again, an item its
-  // open plan holds is skipped.
-  if (state.template === 'builtin/maintain' && state.outcome === 'done') {
+  // Its drafts go to the owner as its plan issue, that of a flow other than builtin/maintain titled by the flow's id; filed again, an
+  // item its open plan holds is skipped.
+  const maintain = state.template === 'builtin/maintain';
+  if (maintain ? state.outcome === 'done' : state.outcome === 'proposals-only' && state.artifacts.some((a) => a.kind === DRAFTS)) {
     // Drafts that cannot be read are read no better on a later poll: the end settles without a plan. A filing that fails on the
     // tracker leaves the end unsettled, so a later poll files again.
     let drafts: unknown[] | null = null;
     try { drafts = runDrafts(state); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so no plan filed: ${message(e)}`, 'warn'); }
-    if (drafts !== null) try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, drafts)}`); } catch (e) {
+    if (drafts !== null) try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, maintain ? 'maintain' : state.template ?? 'flow', state.runId, drafts)}`); } catch (e) {
       log(`${repo} flow run ${state.runId}: its plan not filed, tried again next poll: ${message(e)}`, 'warn');
       if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
       return;
     }
-  }
+  } else if (state.outcome === 'proposals-only') log(`${repo} flow run ${state.runId}: it left no drafts list, so no plan is filed`);
   // A link of a chain that goes on keeps its issue's claim for the next flow's run, which the poll starts (followChains).
   // A chain's run recorded before its end (flowEnding) whose chain does not go on settles here like any other: its entry goes first, and a
   // failed settlement below records it again, so settleFlowRuns does not settle it a second time.
@@ -81,30 +84,37 @@ export function flowEnded(state: RunState, again = false) {
     // A run that failed outside its work, by the worker of its newest failed step (step.ended failure), after which only steps of
     // parallel branches or fanOut targets ended, its siblings, with no other step failed on its work, and without a pull request gets
     // the one retry (retryOnce): its issue gets its ready label back, unless queued, and the retry continues the
-    // branch where the run pushed it. A run that went on past that step failed for another reason. The retry's labels are its own. A
+    // branch with what the run committed (pushForRetry). A run that went on past that step failed for another reason. The retry's labels are its own. A
     // retry that fails part-way leaves the issue to its owner below, as the end settles again without a retry.
     const ended = state.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!));
     const failed = ended.filter((x) => x.transition === 'fail'), last = failed.at(-1);
     const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
     const failure = state.outcome === 'failed' && state.pr === null && label === ready && state.batch === null && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
-    const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'routine') : 'always';
+    const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'medium') : 'always';
     let retried = false;
+    // What the watcher pushes for no run, as a change of the checks, stays on the kept branch alone.
+    const push = () => { try { pushForRetry(state); } catch (e) { log(`${home}#${issue}: flow run ${state.runId}: its commits not pushed, so its retry starts without them: ${message(e)}`, 'warn'); } };
     if (failure && ask !== 'always' && !again) {
-      try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.risk ? { risk: state.risk } : {}), ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login()); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
+      try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.risk ? { risk: state.risk } : {}), ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login(), push); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
     }
     if (retried) {
       log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by needsHuman ${ask}`);
       return;
     }
     // Each issue of a batch run settles as the run's own: a failed run gives every one of them to the owner. Where its ready check refused
-    // some, only those go to the owner: the others get back the ready label their claim took, and start again alone or in another batch.
-    const unready = unreadyOf(state);
-    for (const n of [issue, ...(state.batch?.issues ?? [])]) {
-      const problems = unready?.get(n);
-      if (unready && !problems) addLabel(home, n, 'issue', ready);
+    // some, or its stale check found the work of some done elsewhere, only those settle so: the others get back the ready label their claim
+    // took, and start again alone or in another batch. A branch on origin holds the work of all, and a next run would go on from it: then
+    // every issue goes to the owner.
+    const unready = unreadyOf(state), stale = staleOf(state), held = again ? takenSince(state) : null;
+    const left = unready ?? (stale !== null && headOf({ repo, branch: state.branch ?? '' }) === null ? stale : null);
+    for (const n of issuesOf(state)) {
+      // Another run took it since the first try: its labels are that one's.
+      if (held?.has(n)) continue;
+      const problems = unready?.get(n), stays = left !== null && !left.has(n);
+      if (stays) addLabel(home, n, 'issue', ready);
       dropLabel(home, n, 'issue', labelsOf(home).session);
-      if (unready && !problems) {
-        log(`${home}#${n}: flow run ${state.runId} ended as another issue of its batch is not ready, so it can start again without it`);
+      if (stays) {
+        log(`${home}#${n}: flow run ${state.runId} ended as another issue of its batch is ${unready ? 'not ready' : 'done elsewhere'}, so it can start again without it`);
         continue;
       }
       if (state.tracker === null) dropLabel(home, n, 'issue', label);
@@ -143,8 +153,8 @@ function leavePullRequest(state: RunState) {
   // Closing or merging it ends its loop too.
   if (endedInLoop(state) && repositoryOf(repo).pullRequest(repo, pr).state !== 'OPEN') return;
   if (askOf(repo, 'questions') !== 'never') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
-  const heading = `${TOOK} leaving it open instead of asking: flow run ${state.runId}`;
-  if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${heading} ended`))) return;
+  const heading = `${TOOK} leaving it open: flow run ${state.runId}`;
+  if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && currentWords(p.body ?? '').startsWith(`${heading} ended`))) return;
   const why = `flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
   defaulted({ repo, n: pr, kind: 'left open', ask: 'never', reason: why, ...(state.risk ? { risk: state.risk } : {}) }, () => comment(repo, pr, `${heading} ended ${state.outcome}, and \`cedarloom run show ${state.runId}\` says why. It gets no \`${labelsOf(repo).needsHuman}\`, and nothing merges or follows up this head; a head you push goes on by the usual rules. To take it yourself, add \`${labelsOf(repo).needsHuman}\`.`));
 }
@@ -242,9 +252,11 @@ function redEnded(state: RunState, red: { oid: string }, again: boolean) {
   redRunEnded(state, red);
   if (again) unsettled(state.runId, true);
 }
+// The issues of state's home that another flow run holds, or took since state ended; a trigger's run settles no label (triggerRunEnded).
+const takenSince = (state: RunState) => new Set(listRuns({ only: isFlowRun }).runs.filter((r) => r.runId !== state.runId && r.trigger === null && sameRepo(issueHome(r), issueHome(state)) && (r.status === 'open' || Date.parse(r.startedAt ?? '') >= Date.parse(state.endedAt ?? ''))).flatMap(issuesOf));
 // Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
-// meanwhile. One whose run's journal is gone is dropped, and so is one whose issue another flow run holds now, whose labels are that
-// one's. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding).
+// meanwhile. One whose run's journal is gone is dropped, and so is one whose issues other flow runs all took since, whose labels
+// are theirs. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet (flowEnding).
 export function settleFlowRuns() {
   for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
     const { events } = readJournal(runId);
@@ -252,7 +264,7 @@ export function settleFlowRuns() {
     if (state !== null && state.status !== 'ended') continue;
     // A chain's run whose next flow is still to start is followChains' to settle.
     if (state !== null && chainGoesOn(state)) continue;
-    if (state !== null && (state.issue === null || !takenIn(issueHome(state)).has(state.issue))) flowEnded(state, true);
+    if (state !== null && (state.issue === null || state.trigger !== null || !issuesOf(state).every((n) => takenSince(state).has(n)))) flowEnded(state, true);
     else unsettled(runId, true);
   } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }
 }

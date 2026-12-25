@@ -59,7 +59,7 @@ cat > ../ticket.md <<'END'
 - `node index.mjs --longest-first` lists Mill Path first, then Heron Loop, then Ridge Walk. Check: `node index.mjs --longest-first | head -1 | grep "Mill Path"`
 - A test sorts a list with a function named `longestFirst`. Check: `grep -q longestFirst trails.test.mjs && npm test`
 
-**Risk:** routine (output of one command, easy to undo)
+**Risk:** medium (output of one command, easy to undo)
 
 **Size:** S
 
@@ -74,7 +74,7 @@ What each part does:
 | Goal | What is true when the work is done. Name the exact command, page or text. |
 | Why | The reason. It helps the agent choose where you left something open. Optional. |
 | Done when | One to six points, each with a command after `Check:`. The command fails today and passes when the point is done. |
-| Risk | How bad a mistake could be: `routine`, `elevated` or `critical`, with the reason. |
+| Risk | How bad a mistake could be: `low`, `medium`, `high` or `critical`, with the reason. |
 | Size | `S`, `M` or `L`, for small, medium or large. If the work needs more than one pull request, write two tickets. |
 | Not in scope | What the agent should leave alone. Optional. |
 

@@ -54,6 +54,7 @@ const answers = {
   // model --json, and model set or clear --json: the recorded overrides, whatever the edit.
   'model --json': () => recorded('model.json'),
   'bench list --json': () => recorded('bench-list.json'),
+  'bench runs --json': () => recorded('bench-runs.json'),
   'ext list --json': () => recorded('ext-list.json'),
   'flow list --json': () => recorded('flow-list.json'),
   'flow catalog --json': () => recorded('flow-catalog.json'),
@@ -126,7 +127,7 @@ const benchRun = () => {
   const runs = tasks.length * configurations.length * k;
   return JSON.stringify({ suite: args[2], tasks, configurations, k, runs, estimate: { tokens: runs * 1000, unestimated: [] } });
 };
-// bench promote <suite> --json: one decided class whose pick changes models.build.routine, one undecided class.
+// bench promote <suite> --json: one decided class whose pick changes models.build.medium, one undecided class.
 const benchPromote = () => {
   const row = (configuration, solved, rate, verdict, tokens, k = null) => ({
     configuration, tasks: 10, runs: 30, solved, rate, low: rate - 0.12, high: Math.min(1, rate + 0.1),
@@ -139,21 +140,26 @@ const benchPromote = () => {
     margin: 0.05,
     classes: [
       {
-        risk: 'routine',
+        risk: 'medium',
         configurations: [row('claude:opus:high', 27, 0.9, 'best', 52000), row('claude:sonnet:medium', 26, 0.87, 'as good', 21000)],
         pick: 'claude:sonnet:medium', decided: true, undecided: null, k: null, held: [],
-        changes: [{ scope: 'user', key: 'models.build.routine', current: [opus], value: [sonnet] }],
+        changes: [{ scope: 'user', key: 'models.build.medium', current: [opus], value: [sonnet] }],
       },
       {
-        risk: 'elevated',
+        risk: 'high',
         configurations: [row('claude:opus:high', 24, 0.8, 'best', 61000), row('claude:sonnet:medium', 21, 0.7, 'undecided', 25000, 8)],
         pick: 'claude:opus:high', decided: false, undecided: 'cheaper', k: 8, changes: [], held: [],
       },
     ],
   });
 };
-// bench run <suite> ... without --dry-run: a started run, which prints its table when it ends.
+// bench run <suite> ... or --again <run> without --dry-run, or bench rescore --run <run>: a started one, which prints its table when it ends.
 const benchStarted = () => '';
+// bench show <run> --json: the recorded run of that id; with a try's number the recorded try, whatever its number.
+const benchShow = () => {
+  if (args.length === 5) return recorded('bench-show-try.json');
+  return recorded(args[2] === JSON.parse(recorded('bench-show.json')).run.run ? 'bench-show.json' : 'bench-show-earlier.json');
+};
 // score --mine and --wrong: kept. score <task>..., and with --dry-run --json the recorded estimate for that task; score --unscored --dry-run --json the
 // recorded estimates of the unscored tasks.
 const scoreTask = () => {
@@ -278,7 +284,10 @@ const answer =
   (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
   (args[0] === 'bench' && args[1] === 'run' && args.includes('--dry-run') && args.at(-1) === '--json' ? benchRun : undefined) ??
   (args[0] === 'bench' && args[1] === 'promote' && args.at(-1) === '--json' ? benchPromote : undefined) ??
-  (args[0] === 'bench' && args[1] === 'run' && !args.includes('--dry-run') ? benchStarted : undefined) ??
+  (args[0] === 'bench' && args[1] === 'show' && args.at(-1) === '--json' ? benchShow : undefined) ??
+  (args[0] === 'bench' && args[1] === 'export' && args.at(-1) === '--dry-run' ? () => recorded('bench-export.json') : undefined) ??
+  (args[0] === 'bench' && args[1] === 'compare' && args.at(-1) === '--json' ? () => recorded('bench-compare.json') : undefined) ??
+  (args[0] === 'bench' && (args[1] === 'rescore' || (args[1] === 'run' && !args.includes('--dry-run'))) ? benchStarted : undefined) ??
   (args[0] === 'run' && args[1] === 'show' && args.length === 4 && args[3] === '--json' ? runShow : undefined) ??
   // triage <owner/repo> --last --json: the recorded triage, whatever the repository.
   (args[0] === 'triage' && args[2] === '--last' && args[3] === '--json' && args.length === 4 ? () => recorded('triage-last.json') : undefined) ??

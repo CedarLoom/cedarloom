@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BenchRun } from './bench.ts';
+import { BenchConfiguration } from './bench.ts';
 import { JsonObject } from './canonical-json.ts';
 import { ChoiceRisk } from './choices.ts';
 import { RepoName } from './watcher-control.ts';
@@ -7,10 +7,14 @@ import { RepoName } from './watcher-control.ts';
 const Count = z.int().nonnegative();
 const Amount = z.number().nonnegative();
 
+/** The id of a bench run, the digits of its start, and the number of a try in it, as `cedarloom bench show` takes them. */
+export const BenchRunId = z.string().regex(/^\d{17}$/);
+export const BenchTryNumber = z.string().regex(/^[1-9]\d{0,5}$/);
+
 // A bench run: its id, the digits of its start, its state (stopped says why, where that is known), and its totals. usd is null
 // where one of its tries has no price.
 const BenchRunSummary = z.object({
-  run: z.string().regex(/^\d{17}$/),
+  run: BenchRunId,
   suite: z.string(),
   repo: RepoName.nullable(),
   started: z.iso.datetime(),
@@ -18,7 +22,8 @@ const BenchRunSummary = z.object({
   ended: z.iso.datetime().nullable(),
   state: z.enum(['running', 'done', 'stopped']),
   stopped: z.string().nullable(),
-  setups: z.array(z.string()),
+  // Each configuration by the name the report gives it, also a planned one without a try.
+  setups: z.array(z.object({ setup: z.string(), configuration: BenchConfiguration })),
   tasks: Count,
   planned: Count.nullable(),
   tries: Count,
@@ -28,10 +33,19 @@ const BenchRunSummary = z.object({
   tokens: Count.nullable(),
   usd: Amount.nullable(),
 });
+export type BenchRunSummary = z.infer<typeof BenchRunSummary>;
 
 /** `cedarloom bench runs --json`: every recorded bench run, the newest first. */
 export const BenchRunList = z.object({ runs: z.array(BenchRunSummary) });
 export type BenchRunList = z.infer<typeof BenchRunList>;
+
+// What a task is, null where no try of it recorded that.
+const About = {
+  heading: z.string().nullable(),
+  risk: ChoiceRisk.nullable(),
+  size: z.string().nullable(),
+  language: z.string().nullable(),
+};
 
 // One try with each of its measures, null for one that was not read. score is the owner's where they gave one, 0 by its checks
 // for one that solved nothing, else the judge's; null reads "not scored", and a usd of null "no price".
@@ -41,10 +55,7 @@ const BenchTry = z.object({
   trial: z.string().nullable(),
   at: z.iso.datetime(),
   task: z.string(),
-  heading: z.string().nullable(),
-  risk: ChoiceRisk.nullable(),
-  size: z.string().nullable(),
-  language: z.string().nullable(),
+  ...About,
   setup: z.string(),
   repetition: z.int().positive(),
   state: z.enum(['solved', 'unsolved', 'capped', 'timed out', 'crashed', 'limit', 'failed']),
@@ -77,9 +88,10 @@ const BenchTry = z.object({
 
 // A measure over the tries of each setup: its value with the likely range (null with fewer than 2 tasks), the best setup, whether it
 // is clearly the best, and what a clear answer would take at least.
+const Group = z.enum(['quality', 'reliability', 'stability', 'time', 'cost', 'independence', 'scope']);
 const BenchMeasure = z.object({
   key: z.string(),
-  group: z.enum(['quality', 'reliability', 'stability', 'time', 'cost', 'independence', 'scope']),
+  group: Group,
   unit: z.enum(['share', 'score', 'count', 'ms', 'tokens', 'usd']),
   better: z.enum(['high', 'low']),
   best: z.string().nullable(),
@@ -95,30 +107,66 @@ const BenchMeasure = z.object({
   ),
 });
 
+// What the numbers of a run advise: take setup, keep it as the one used today, too close to call (then setup is the one used today,
+// where it ran), or nothing to compare. reason, measure, value and other say why, for the first two.
+const BenchAdvice = z.object({
+  kind: z.enum(['use', 'keep', 'close', 'alone', 'unsolved']),
+  setup: z.string().nullable(),
+  reason: z.enum(['quality', 'cost']).nullable(),
+  measure: z.string().nullable(),
+  value: Amount.nullable(),
+  other: z.object({ setup: z.string(), value: Amount }).nullable(),
+});
+
+// The measures over the tries of each setup, of all tasks or of one class of them.
+const BenchPart = z.object({
+  by: z.enum(['all', 'risk', 'size', 'language']),
+  name: z.string(),
+  setups: z.array(z.object({ setup: z.string(), tasks: Count, tries: Count, solved: Count, uncounted: Count })),
+  // The measure that stands for each group.
+  groups: z.array(z.object({ group: Group, key: z.string() })),
+  measures: z.array(BenchMeasure),
+});
+export type BenchPart = z.infer<typeof BenchPart>;
+
 /**
- * `cedarloom bench show <run> --json`: a bench run with its setups, their measures over all its tasks and per risk class, size and
+ * `cedarloom bench show <run> --json`: a bench run with its advice, its setups, its tasks with a cell per setup, their measures over all its tasks and per risk class, size and
  * language, how often the judge's scores are the owner's, and its tries.
  */
 export const BenchShow = z.object({
   run: BenchRunSummary,
+  advice: BenchAdvice,
   setups: z.array(
     z.object({
       setup: z.string(),
-      configuration: BenchRun.shape.configuration,
+      configuration: BenchConfiguration,
+      // Whether the owner's config starts such tasks on it now.
+      today: z.boolean(),
       models: z.array(z.string()),
       reviewModels: z.array(z.string()),
       cedarloom: z.string().nullable(),
       agentVersions: z.array(z.string()),
     }),
   ),
-  parts: z.array(
+  tasks: z.array(
     z.object({
-      by: z.enum(['all', 'risk', 'size', 'language']),
-      name: z.string(),
-      setups: z.array(z.object({ setup: z.string(), tasks: Count, tries: Count, solved: Count, uncounted: Count })),
-      measures: z.array(BenchMeasure),
+      task: z.string(),
+      ...About,
+      cells: z.array(
+        z.object({
+          setup: z.string(),
+          planned: Count,
+          // The numbers of its recorded tries, of which counted count and solved are solved.
+          tries: z.array(z.int().positive()),
+          counted: Count,
+          solved: Count,
+          // The mean score of the tries that count, null while one has none.
+          score: z.number().min(0).max(1).nullable(),
+        }),
+      ),
     }),
   ),
+  parts: z.array(BenchPart),
   // share and reliable are null until enough tries hold both scores.
   judge: z.object({
     tries: Count,
@@ -134,7 +182,7 @@ export type BenchShow = z.infer<typeof BenchShow>;
 export const BenchShowTry = z.object({
   run: BenchRunSummary,
   try: BenchTry.extend({
-    configuration: BenchRun.shape.configuration,
+    configuration: BenchConfiguration,
     // The settings its user config had in place of the owner's.
     settings: JsonObject.nullable(),
     models: z.array(z.string()),
@@ -150,7 +198,12 @@ export const BenchShowTry = z.object({
         z.object({
           agent: z.string(),
           model: z.string(),
-          tokens: BenchRun.shape.tokens,
+          tokens: z.object({
+            input_tokens: Count,
+            output_tokens: Count,
+            cache_creation_input_tokens: Count,
+            cache_read_input_tokens: Count,
+          }),
           usd: Amount.nullable(),
         }),
       )
@@ -161,6 +214,39 @@ export const BenchShowTry = z.object({
     output: z.string().nullable(),
     changes: z.string().nullable(),
     log: z.string().nullable(),
+    // Those too long to hold whole: output and log then hold their end, changes their start.
+    cut: z.array(z.enum(['output', 'changes', 'log'])),
   }),
 });
 export type BenchShowTry = z.infer<typeof BenchShowTry>;
+
+/**
+ * The file `cedarloom bench export` writes, made to be shared. The command builds and checks it by its own schema; the app shows and
+ * passes it on whole, so it names no field but the version.
+ */
+export const BenchExport = z.looseObject({ schemaVersion: z.int().positive() });
+export type BenchExport = z.infer<typeof BenchExport>;
+
+/** Whether an export holds the tasks' titles. */
+export const BenchExportQuery = z.strictObject({ titles: z.enum(['with', 'without']) });
+
+/** What to compare: own runs by their id, then exported files. */
+export const BenchCompare = z.strictObject({
+  runs: z.array(BenchRunId).max(20),
+  files: z.array(BenchExport).max(20),
+});
+export type BenchCompare = z.infer<typeof BenchCompare>;
+
+/**
+ * `cedarloom bench compare --json`: exports side by side, each setup by its key in parts with the number of its file, from 1. Only where
+ * tasks is same can the numbers be compared, and parts holds one part over all files; else one per file, in order.
+ */
+export const BenchComparison = z.object({
+  tasks: z.enum(['same', 'different', 'unknown']),
+  // The models that judged a try.
+  judges: z.array(z.string()),
+  files: z.array(z.object({ name: z.string(), tasks: Count, setups: Count, tries: Count, planned: Count.nullable() })),
+  setups: z.array(z.object({ setup: z.string(), file: z.int().positive(), name: z.string() })),
+  parts: z.array(BenchPart),
+});
+export type BenchComparison = z.infer<typeof BenchComparison>;

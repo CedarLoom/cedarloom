@@ -8,8 +8,9 @@ import { MAX_SUMMARY } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { heldRows } from '@cedarloom/shared/issue-text';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { byAgent } from '@cedarloom/shared/thread';
 import { comment, message, note, repositoryOf } from '../common.mts';
-import { defaulted } from '../ends.mts';
+import { defaulted, texts } from '../ends.mts';
 import { type On, ownerTakes, type PullAct } from '../poll/pull-poll.mts';
 import { kaizenIssues } from '../proposals.mts';
 import { runsOf } from '../records/flow-runs.mts';
@@ -183,8 +184,10 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
 type Judged = { hold: ReturnType<typeof mergeHold>; body: string; graded: ReturnType<typeof mergeGrade> | null; why: string; approvedHigh: boolean; accepted: string | null; holds: Hold[] };
 // Merges it, and says on it what the merge went past.
 function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, body, graded, why, approvedHigh, accepted, holds }: Judged): string {
-  const { r, pr, at, releaseFor, release, takenNow } = a;
+  const { r, pr, at, releaseFor, release, takenNow, all } = a;
   const { repo, poll, cfg, base } = r;
+  // The merge.before steps take time: a comment or review that came since the poll read them may ask for changes.
+  if (cfg.flow.points.merge.before.length && texts(repo, pr.number).some((t) => !byAgent(t.body) && !all.some((x) => x.url === t.url && x.body === t.body))) return 'not merged: a new text came while its merge.before steps ran, judged on the next poll';
   const enqueued = (poll.enqueued ??= new Map());
   const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
   // Set first: a merge can land and the read after it fail. An enqueue moves no base, so the next pull request enqueues too.
@@ -207,12 +210,12 @@ function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, body, grade
     // row, any other by the merge row.
     if (taken !== null) {
       line += `; ${cfg.needsHuman === 'never' ? 'needsHuman never' : 'actions'} took the merge past ${taken}`;
-      mergedAtNever({ repo, n: pr.number, kind: taken === hold.taken && hold.took.every((a) => a === 'sensitivePaths') ? 'sensitive merge' : taken === hold.taken && hold.took.every(isOwnerKind) ? 'owner-path merge' : taken === hold.taken && hold.took.every((a) => a === 'dependencies') ? 'dependency merge' : 'merge', ask: 'never', reason: taken, ...(taken === hold.taken && hold.took.some(isOwnerKind) ? { action: hold.took.find((a) => cfg.answers[a].critical === 'notify') ?? hold.took.find(isOwnerKind) ?? hold.took[0] } : {}) }, `${TOOK} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} needsHuman never comment`, `not posted: ${message(e)}`, 'warn'), cfg.answers);
+      mergedAtNever({ repo, n: pr.number, kind: taken === hold.taken && hold.took.every((a) => a === 'sensitivePaths') ? 'sensitive merge' : taken === hold.taken && hold.took.every(isOwnerKind) ? 'owner-path merge' : taken === hold.taken && hold.took.every((a) => a === 'dependencies') ? 'dependency merge' : 'merge', ask: 'never', reason: taken, ...(taken === hold.taken && hold.took.some(isOwnerKind) ? { action: hold.took.find((a) => cfg.answers[a].critical === 'notify') ?? hold.took.find(isOwnerKind) ?? hold.took[0] } : {}) }, `${TOOK} the merge: ${taken}. Review it yourself.`, (e) => note(poll, `${at} needsHuman never comment`, `not posted: ${message(e)}`, 'warn'), cfg.answers);
     }
     // A release pull request merges by the release row alone, which notify lists among the choices.
     if (release?.passes) {
       line += '; actions.release took the merge of a release pull request';
-      mergedAtNever({ repo, n: pr.number, kind: 'release merge', ask: 'never', reason: 'a release pull request' }, `${TOOK} the merge of this release pull request instead of asking (actions.release). Review the release yourself.`, (e) => note(poll, `${at} release merge comment`, `not posted: ${message(e)}`, 'warn'));
+      mergedAtNever({ repo, n: pr.number, kind: 'release merge', ask: 'never', reason: 'a release pull request' }, `${TOOK} the merge of this release pull request (actions.release). Review the release yourself.`, (e) => note(poll, `${at} release merge comment`, `not posted: ${message(e)}`, 'warn'));
     }
   }
   return line;

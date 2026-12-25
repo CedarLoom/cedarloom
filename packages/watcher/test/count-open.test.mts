@@ -10,7 +10,7 @@ const HEAD = 'a'.repeat(40);
 const pull = (number: number, headRefName: string, labels: string[] = []) => ({ number, headRefName, isCrossRepository: false, labels: labels.map((name) => ({ name })) }) as Pr;
 // A flow run of o/r on branch whose build step ended, so no job of jobs.json holds it, and which opened pull request pr.
 const built = (runId: string, branch: string, pr: number) => {
-  appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/implement', risk: 'routine', issue: null, pr: null, branch, taskKeys: [] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/implement', risk: 'medium', issue: null, pr: null, branch, taskKeys: [] });
   appendEvent(runId, { event: 'pr.pushed', pr, headSha: HEAD });
 };
 
@@ -31,6 +31,18 @@ test('limits: a flow run\'s open pull request counts once toward maxOpenPullRequ
   assert.deepEqual(held(1, 9), [[5, 6], 'host maxOpenPullRequests 1 (1 open, 0 starting)']);
   assert.deepEqual(held(9, 1), [[5, 6], 'maxNeedsOwner 1 (1 wait for the owner)']);
   assert.deepEqual(held(2, 2), [[5, 6], null]);
+});
+
+test('limits: no limit of its own holds the 6 starts of a repository without a number, whatever its priority, its number caps it, and a burst stops at the host\'s maxOpenPullRequests', () => {
+  const started = (entry: object, maxOpenPullRequests: number) => {
+    const poll = { cfg: { maxOpenPullRequests, maxNeedsOwner: 9, watch: { owners: { o: {} }, repos: { 'o/n': entry } } }, jobs: [], running: new Set<string>(), scoped: new Map(), committed: new Map(), appBot: null } as unknown as Poll;
+    for (let n = 1; n <= 6 && scopeHeld(poll, 'o/n', true) === null; n++) poll.running.add(`o/n@issue-${n}`);
+    return [poll.running.size, scopeHeld(poll, 'o/n', true)];
+  };
+  assert.deepEqual(started({ priority: 'normal' }, 20), [6, null]);
+  assert.deepEqual(started({ priority: 'low', maxWorkers: 'auto' }, 20), [6, null]);
+  assert.deepEqual(started({ priority: 'high', maxWorkers: 2 }, 20), [2, 'repo o/n maxWorkers 2 (2 running)']);
+  assert.deepEqual(started({ priority: 'normal' }, 4), [4, 'host maxOpenPullRequests 4 (0 open, 4 starting)']);
 });
 
 test('open pull requests: a list of 200 is cut where the count says there are more, or no count came', () => {

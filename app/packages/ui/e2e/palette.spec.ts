@@ -25,7 +25,7 @@ test('the command palette suggests turning on the feature of its view, asks firs
   await viewWith(
     page,
     {
-      'GET /api/bench': () => [200, { runs: [], state: null, findings: [] }],
+      'GET /api/bench/runs': () => [200, { runs: [] }],
       'GET /api/features': () => [200, featuresOf(false, 'default')],
       'POST /api/features/switch': () => [200, { ...featuresOf(true, 'user'), findings: [] }],
       'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'build' }], findings: [] }],

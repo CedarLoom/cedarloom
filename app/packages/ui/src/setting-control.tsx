@@ -12,7 +12,7 @@ import {
   Textarea,
   TextInput,
 } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import { type ChangeEvent, type FocusEvent, type KeyboardEvent, type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import {
   type DraftKind,
@@ -61,7 +61,7 @@ const BooleanControl = ({
     label={<Code fz="inherit">{field.path.join('.')}</Code>}
     description={field.node.description}
     disabled={disabled}
-    checked={value ?? field.node.default === true}
+    checked={value ?? (field.resolved ?? field.node.default) === true}
     onChange={(event) => edit(event.currentTarget.checked)}
   />
 );
@@ -189,47 +189,65 @@ const ListControl = ({
   );
 };
 
+/** How a text field ends an entry: `leave` as the field is left or, with `entered`, on Enter; `drop` on Escape. */
+export interface Ending {
+  leave: (field: Element, entered: boolean) => void;
+  drop: () => void;
+}
+
+const endingProps = (ending: Ending | undefined) =>
+  ending && {
+    // The field of a window left for another keeps the focus, and is not left.
+    onBlur: (event: FocusEvent) => {
+      if (document.activeElement !== event.currentTarget) ending.leave(event.currentTarget, false);
+    },
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+      if (event.key === 'Enter') ending.leave(event.currentTarget, true);
+      if (event.key === 'Escape') ending.drop();
+    },
+  };
+
 // Text input with optional datalist suggestions for string settings.
 const StringControl = ({
   field,
   value,
   disabled,
   edit,
+  ending,
 }: {
   field: SettingField;
   value: string;
   disabled: boolean;
   edit: (next: string) => void;
+  ending: Ending | undefined;
 }): ReactNode => {
   const keyName = field.path.join('.');
+  const shared = {
+    label: <Code fz="inherit">{keyName}</Code>,
+    description: field.node.description,
+    disabled,
+    value,
+    ...endingProps(ending),
+    onChange: (event: ChangeEvent<HTMLInputElement>) => edit(event.currentTarget.value),
+  };
   // A secret shows masked, offers no suggestions and no saved password, goes to no spell checker, and the managers that read a skip mark (1Password, LastPass, Bitwarden) skip it; a browser may still offer to save it.
   if (field.node.writeOnly === true)
     return (
       <PasswordInput
-        label={<Code fz="inherit">{keyName}</Code>}
-        description={field.node.description}
-        disabled={disabled}
+        {...shared}
         autoComplete="new-password"
         spellCheck={false}
         data-1p-ignore
         data-lpignore="true"
         data-bwignore
-        value={value}
-        onChange={(event) => edit(event.currentTarget.value)}
       />
     );
   const suggestions = stringSuggestions(field.node);
   const listId = `setting-list-${keyName.replaceAll('.', '-')}`;
   return (
     <>
-      <TextInput
-        label={<Code fz="inherit">{keyName}</Code>}
-        description={field.node.description}
-        disabled={disabled}
-        list={suggestions.length > 0 ? listId : undefined}
-        value={value}
-        onChange={(event) => edit(event.currentTarget.value)}
-      />
+      <TextInput {...shared} list={suggestions.length > 0 ? listId : undefined} />
       {suggestions.length > 0 && (
         <datalist id={listId}>
           {suggestions.map((item) => (
@@ -345,11 +363,13 @@ interface ScalarControlProps {
   value: string;
   disabled: boolean;
   edit: (next: string) => void;
+  ending: Ending | undefined;
 }
 
 // Scalar and fallback JSON controls: enum select, numeric input, text input, or JSON textarea.
-const ScalarControl = ({ kind, field, value, disabled, edit }: ScalarControlProps): ReactNode => {
-  if (kind === 'string') return <StringControl field={field} value={value} disabled={disabled} edit={edit} />;
+const ScalarControl = ({ kind, field, value, disabled, edit, ending }: ScalarControlProps): ReactNode => {
+  if (kind === 'string')
+    return <StringControl field={field} value={value} disabled={disabled} edit={edit} ending={ending} />;
   const shared = {
     label: <Code fz="inherit">{field.path.join('.')}</Code>,
     description: field.node.description,
@@ -379,6 +399,7 @@ const ScalarControl = ({ kind, field, value, disabled, edit }: ScalarControlProp
   return (
     <TextInput
       {...shared}
+      {...endingProps(ending)}
       type="number"
       inputMode={kind === 'integer' ? 'numeric' : 'decimal'}
       step={kind === 'integer' ? 1 : 'any'}
@@ -395,10 +416,12 @@ interface SettingControlProps {
   draft: FieldDraft;
   disabled: boolean;
   onChange: (next: FieldDraft) => void;
+  /** Where a text or number saves as its field is left. */
+  ending?: Ending | undefined;
 }
 
 /** Dispatches a `SettingField` to the typed control matching its schema kind. */
-export const SettingControl = ({ field, draft, disabled, onChange }: SettingControlProps): ReactNode => {
+export const SettingControl = ({ field, draft, disabled, onChange, ending }: SettingControlProps): ReactNode => {
   if (draft.kind === 'boolean')
     return (
       <BooleanControl
@@ -434,6 +457,7 @@ export const SettingControl = ({ field, draft, disabled, onChange }: SettingCont
       value={draft.text ?? ''}
       disabled={disabled}
       edit={(next) => onChange({ kind: draft.kind, text: next })}
+      ending={ending}
     />
   );
 };

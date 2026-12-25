@@ -11,11 +11,15 @@ import { ChecksBadge, MergeBadges, NeedsYou } from './pull-badges.tsx';
 import { PullLink } from './pull-link.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { RowAction } from './row-action.tsx';
+import { ShowAll } from './show-all.tsx';
 import { pullFix } from './row-actions.ts';
 import { itemOf, jobStatusText, workText } from './starts.tsx';
 import { When } from './when.tsx';
 
 type Pull = components['schemas']['PullList']['pullRequests'][number];
+
+// How many pull requests show before Show all.
+const FIRST = 10;
 
 const Workers = ({ workers }: Pick<Pull, 'workers'>): ReactNode =>
   workers.map(({ job, kind, status, model }) => (
@@ -69,11 +73,15 @@ export const Pulls = ({ client }: { client: Api }): ReactNode => (
       <WithFindings findings={findings}>
         <Scoped refs={pullRequests.map(({ repo }) => repo)}>
           {(keep) => (
-            <Listing
-              columns={['what', 'note', 'checks', 'merge', 'workers', 'opened', 'action']}
-              empty={text('ui.pulls.empty')}
-              rows={pullRequests.filter(({ repo }) => keep(repo)).map((pull) => rowOf(pull, client))}
-            />
+            <ShowAll items={pullRequests.filter(({ repo }) => keep(repo))} count={FIRST}>
+              {(first) => (
+                <Listing
+                  columns={['what', 'note', 'checks', 'merge', 'workers', 'opened', 'action']}
+                  empty={text('ui.pulls.empty')}
+                  rows={first.map((pull) => rowOf(pull, client))}
+                />
+              )}
+            </ShowAll>
           )}
         </Scoped>
       </WithFindings>

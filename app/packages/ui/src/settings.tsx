@@ -13,6 +13,7 @@ import { Answers, type Asked, dataOf, FailedAnswer, useAnswer } from './load.tsx
 import type { components } from './openapi.d.ts';
 import { OverridesContext } from './overridden.tsx';
 import { SettingsForm } from './settings-form.tsx';
+import { OneUndo } from './undo.tsx';
 import type { SettingsSearch } from './view-search.ts';
 
 interface ConfigTabProps {
@@ -101,7 +102,7 @@ export const Settings = ({
   };
   return (
     <Stack gap="xl">
-      {panels[tab ?? 'all']}
+      <OneUndo>{panels[tab ?? 'all']}</OneUndo>
       <ExtensionSlotSection client={client} slot="settings.section" contexts={[{}]} />
     </Stack>
   );

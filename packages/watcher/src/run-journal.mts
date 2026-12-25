@@ -50,9 +50,9 @@ const VERDICTS_MS = 30_000;
 const MAX_POINT_FILES = 50;
 const POINT_FILE = /^(?:review\.(?:before|findings)\.\d{1,2}|pr\.before)\.\d{1,2}\.json$/;
 
-// The risk level the job started at (Role.risk); a role without one is critical where it says so, else routine, until a later wave
+// The risk level the job started at (Role.risk); a role without one is critical where it says so, else medium, until a later wave
 // records the worker's own class.
-const riskOf = (job: Pick<Job, 'role'>): Risk => job.role?.risk ?? (job.role?.critical ? 'critical' : 'routine');
+const riskOf = (job: Pick<Job, 'role'>): Risk => job.role?.risk ?? (job.role?.critical ? 'critical' : 'medium');
 const who = (job: Pick<Job, 'agent' | 'model' | 'effort'>) => ({ ...(job.agent === undefined ? {} : { agent: job.agent }), ...(job.model === undefined ? {} : { model: job.model }), ...(job.effort === undefined ? {} : { effort: job.effort }) });
 
 // takes: the take runs the poll read, which fence the step's start (JournalOptions.fence).

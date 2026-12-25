@@ -58,14 +58,14 @@ function pruneClosedClaims(jobs: Job[]) {
     releaseClaim(run.runId, { holder: 'watcher', generation: run.claim.generation, reason: 'closed' });
   }
 }
-// The poll at wall and mono (its monotonic clock) against the last one (memory.clock). The time before wall that the watcher did not
-// watch, for over a minute: since the last poll, the wall clock running on past the monotonic one, as in a sleep; at the first poll,
-// since the last poll of the watcher before this start (memory.polled). Workers were suspended too: each job of jobs not yet handled
+// The poll at wall. The time before it that the watcher did not watch, for over a minute: since the last poll (memory.clock), what the
+// computer slept while the watcher waited (memory.slept); at the first poll, the time since the last poll of the watcher before this
+// start (memory.polled). Workers were suspended too: each job of jobs not yet handled
 // gets that time as an unwatched wait, so it counts as no active time, toward no stall either. True when one did.
-export function unwatched(memory: Pick<Memory, 'clock' | 'polled'>, jobs: Job[], wall: number, mono: number): boolean {
-  const { clock } = memory;
-  const gap = clock ? wall - clock.wall - (mono - clock.mono) : memory.polled === undefined ? 0 : wall - memory.polled;
-  memory.clock = { wall, mono };
+export function unwatched(memory: Pick<Memory, 'clock' | 'slept' | 'polled'>, jobs: Job[], wall: number): boolean {
+  const gap = memory.clock !== undefined ? memory.slept ?? 0 : memory.polled === undefined ? 0 : wall - memory.polled;
+  memory.clock = wall;
+  memory.slept = 0;
   if (gap <= 60_000) return false;
   for (const job of jobs) if (!job.handled) (job.waited ??= []).push({ cause: 'unwatched', from: new Date(wall - gap).toISOString(), to: new Date(wall).toISOString() });
   return true;
@@ -101,7 +101,7 @@ function readServers({ cfg, memory, jobs, running, ends }: JobsPoll, listedRepos
   memory.serverPools ??= noPools();
   const pools = memory.serverPools;
   syncPools(pools, cfg.modelServers, jobs, (j) => running.has(live(j as Job)), serversUp());
-  // When a model server's job finishes cleanly leaving the server up, clear issuesRead so waiting routine issues are picked on this poll.
+  // When a model server's job finishes cleanly leaving the server up, clear issuesRead so waiting low and medium issues are picked on this poll.
   if ([...ends.entries()].some(([j, s]) => j.handled && s.status === 'done' && pools[serverIdOf(j) ?? '']?.up)) {
     for (const [repo] of listedRepos) memory.issuesRead.delete(repo.toLowerCase());
     memory.issuesRead.delete(QUEUE_READ);
@@ -211,8 +211,8 @@ export function cycle(memory: Memory) {
   const ends = new Map<Job, Status>();
   const wall = Date.now();
   // The last poll's time: a job it saw running ended since then.
-  const before = Math.min(memory.clock?.wall ?? wall, wall);
-  if (unwatched(memory, jobs, wall, performance.now())) writeJobs(jobs);
+  const before = Math.min(memory.clock ?? wall, wall);
+  if (unwatched(memory, jobs, wall)) writeJobs(jobs);
   for (const agent of expireRefusals(memory.refused, wall)) log(`${agent}: refused a worker an hour ago, gets starts again`);
   const appBot = resolveAppBot(memory);
   const unhandled = jobs.filter((j) => !j.handled);

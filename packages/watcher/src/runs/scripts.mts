@@ -16,7 +16,7 @@ import { log, message } from '../common.mts';
 import { refOf } from '../queue.mts';
 import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from '../write-access.mts';
 import { DATA_LINE, dataBlock, runDraft } from './draft.mts';
-import { batchIssuesOf, bodyOf, type FlowHooks, flowWorktree, ISSUE_BODY, issueHome, issuesOf, run, runSandbox, runStart, treeOf, Unread } from './facts.mts';
+import { batchIssuesOf, bodyOf, CANCELLED, type FlowHooks, flowWorktree, ISSUE_BODY, issueHome, issuesOf, run, runSandbox, runStart, treeOf, Unread } from './facts.mts';
 import { type Place, placeName } from './places.mts';
 
 // The longest a script step runs.
@@ -41,6 +41,14 @@ export function unreadyOf(state: RunState): Map<number, string[]> | null {
   if (state.outcome !== 'not-ready' || state.batch === null || runDraft(state) !== null) return null;
   const found = new Map([{ number: state.issue ?? 0, body: bodyOf(state) }, ...batchIssuesOf(state)].map((i) => [i.number, ready(i.body)] as const).filter(([, problems]) => problems.length > 0));
   return found.size ? found : null;
+}
+
+// The tickets of a batch run whose work the stale check that ended it found done or taken elsewhere (staleCheck); null for any other run, for
+// one the owner stopped and for one that opened its pull request.
+export function staleOf(state: RunState): Set<number> | null {
+  const art = state.artifacts.findLast((a) => a.kind === STALE);
+  if (!art || state.outcome !== 'stopped' || state.reason === CANCELLED || state.pr !== null || art.step !== state.steps.at(-1)?.step) return null;
+  return new Set(JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as number[]);
 }
 
 // A ticket n of the run as an argument, then the run's branch, as its worktree's HEAD is detached.
@@ -133,10 +141,9 @@ export async function runScript(runId: string, state: RunState, step: Extract<Le
       if (status === 0) printed = outputs.join('\n');
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } else {
-    ({ status, said, printed } = await execStaticScript(desc, step, contextArgs(state, desc.context), tree, own));
+    ({ status, said, printed } = await (step.script === 'stale-check' ? staleCheck(runId, state, step.id, tree) : execStaticScript(desc, step, contextArgs(state, desc.context), tree, own)));
   }
   if (keep && printed !== null) recordOutput(runId, state, step.id, place, printed);
-  if (step.script === 'stale-check' && status === 0) recordBaseCommits(runId, state, step.id, printed ?? '');
   try { verifyWriteAccess(tree, 'read-only', before); } catch (e) {
     if (e instanceof FlowAccessError) return { outcome: 'fail', output: e.message };
     throw e;
@@ -145,33 +152,51 @@ export async function runScript(runId: string, state: RunState, step: Extract<Le
   return { outcome: outcome ?? 'fail', output: said };
 }
 
-// Why the work of the run's ticket, or of one of a batch run's, is done or taken elsewhere (stale.mts), read in tree, the run's worktree, as step is about to push it to
-// its pull request; null where it is not, and for a run without a ticket or one that started on a closed one. The default branch's
-// commits it prints are recorded (recordBaseCommits). A ticket that does not exist throws, any other failed check throws Unread.
-export async function staleWork(runId: string, state: RunState, step: string, tree: string): Promise<string | null> {
-  if (state.issue === null || runStart(state).closed) return null;
-  const script = 'stale-check', desc = resolveStaticScript(script);
+// The stale check (stale.mts) of the run's ticket, for a batch run of each of its tickets, in tree, the worktree of the step that runs it: exit 1
+// with a reason per ticket whose work is done or taken elsewhere, which a batch run records (staleOf), else what the first ticket not read
+// gave, else exit 0 with the default branch's commits it printed, which are recorded (recordBaseCommits).
+const STALE = 'stale-tickets';
+async function staleCheck(runId: string, state: RunState, step: string, tree: string): ReturnType<typeof execStaticScript> {
+  const script = 'stale-check', desc = resolveStaticScript(script), stale = new Map<number, string>();
   let commits = '';
   for (const n of issuesOf(state)) {
-    const { status, said, printed } = await execStaticScript(desc, { script }, issueArgs(state, n), tree, runSandbox(state) !== 'none');
-    if (status === 1) return said;
-    if (status === 3) throw new Error(said);
-    if (status !== 0) throw new Unread(`its ticket not checked for stale work: ${said}`);
-    commits = printed ?? '';
+    const read = await execStaticScript(desc, { script }, issueArgs(state, n), tree, runSandbox(state) !== 'none');
+    if (read.status === 1) stale.set(n, read.said);
+    else if (read.status !== 0) return read;
+    else commits = read.printed ?? '';
   }
-  recordBaseCommits(runId, state, step, commits);
-  return null;
+  if (stale.size === 0) {
+    recordBaseCommits(runId, state, step, commits);
+    return { status: 0, said: '', printed: commits };
+  }
+  if (state.batch !== null) recordText(runId, state, step, STALE, 'json', JSON.stringify([...stale.keys()]));
+  const said = [...stale.values()].join('; ');
+  return { status: 1, said, printed: said };
+}
+// Why the work of a ticket of the run is done or taken elsewhere (staleCheck), read in tree, the run's worktree, as step is about to push it to
+// its pull request; null where it is not, and for a run without a ticket or one that started on a closed one. A ticket that does not
+// exist throws, any other failed check throws Unread.
+export async function staleWork(runId: string, state: RunState, step: string, tree: string): Promise<string | null> {
+  if (state.issue === null || runStart(state).closed) return null;
+  const { status, said } = await staleCheck(runId, state, step, tree);
+  if (status === 3) throw new Error(said);
+  if (status !== 0 && status !== 1) throw new Unread(`its ticket not checked for stale work: ${said}`);
+  return status === 1 ? said : null;
+}
+// Records text as an artifact of step, of kind.
+function recordText(runId: string, state: RunState, step: string, kind: string, ext: string, text: string) {
+  const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-text-')), file = join(tmp, `text.${ext}`);
+  try {
+    writeFileSync(file, text);
+    recordArtifact(runId, { sourcePath: file, name: `${kind}.${state.lastSeq}.${ext}`, kind, step });
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 // The default branch's commits on the files the run changed, as the last stale check that found any printed them (stale.mts), which
 // `cedarloom run show` prints and the brief of the next agent step names (briefs.mts).
 const BASE_COMMITS = 'base-commits';
 function recordBaseCommits(runId: string, state: RunState, step: string, printed: string) {
   if (printed === '' || printed === baseCommitsOf(state)?.text) return;
-  const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-base-'));
-  try {
-    writeFileSync(join(tmp, 'commits.txt'), printed);
-    recordArtifact(runId, { sourcePath: join(tmp, 'commits.txt'), name: `${BASE_COMMITS}.${state.lastSeq}.txt`, kind: BASE_COMMITS, step });
-  } finally { rmSync(tmp, { recursive: true, force: true }); }
+  recordText(runId, state, step, BASE_COMMITS, 'txt', printed);
 }
 export function baseCommitsOf(state: RunState): { text: string; at: string } | null {
   const art = state.artifacts.findLast((a) => a.kind === BASE_COMMITS);
@@ -261,7 +286,7 @@ const SAFE_VALUES: Record<string, RegExp> = {
   issue: /^[1-9][0-9]{0,9}$/,
   branch: REF,
   base: REF,
-  risk: /^(?:routine|elevated|critical)$/,
+  risk: /^(?:low|medium|high|critical)$/,
   run: /^flow-[0-9]+-[0-9a-f]{8}$/,
   outcome: /^[a-z]+$/,
   output: /^\/[^\0]*\.txt$/,

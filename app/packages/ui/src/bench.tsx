@@ -1,391 +1,49 @@
-import type { BenchState } from '@cedarloom/core';
-import { Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
-import { useNavigate, useSearch } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { Stack } from '@mantine/core';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import {
-  AXES,
-  type Axis,
-  type BenchRun,
-  type Interval,
-  pointsOf,
-  cleanOf,
-  progressOf,
-  recommendationsOf,
-  suitesOf,
-  summaryOf,
-  tieShifts,
-  type Total,
-  totalsOf,
-  type Unseparated,
-} from './bench-measures.ts';
-import { Matrix } from './bench-matrix.tsx';
-import { BenchPromotePanel, EVERY_MS } from './bench-promote.tsx';
+import { BenchComparePanel } from './bench-compare.tsx';
+import { EVERY_MS } from './bench-format.ts';
+import { BenchPromotePanel } from './bench-promote.tsx';
 import { BenchRunPanel } from './bench-run.tsx';
-import { agentColor } from './chart-color.ts';
-import { ChartFrame, type Ticks } from './chart-frame.tsx';
-import { ticks } from './chart-ticks.ts';
-import { Choice } from './choice.tsx';
-import { CopyLine } from './copy-line.tsx';
+import { RunsList } from './bench-runs.tsx';
 import { FeatureGate } from './feature-notice.tsx';
-import { WithFindings } from './findings.tsx';
-import { Empty, Listing } from './listing.tsx';
-import { dataOf, Shown, useAnswer } from './load.tsx';
-import { text } from './message.ts';
-import type { ScopeSearch } from './repo-filter.ts';
+import { dataOf, Pending, Shown, useAnswer } from './load.tsx';
 import { Scoped } from './repo-scope.tsx';
-import type { BenchSearch } from './view-search.ts';
-import { Section } from './section.tsx';
-import { durationText, percentText, tokensText } from './task-format.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
-// A value on an axis: the pass rates as shares, tokens compact, wall time in minutes or hours.
-const axisText = (axis: Axis, value: number | null): string => {
-  if (axis === 'tokensPerSolved') return tokensText(value);
-  if (axis === 'wallMs') return durationText(value);
-  return percentText(value);
-};
-
-const CARDS = ['pass', 'tokens', 'cost'] as const;
-
-// The bounds of a 95% interval as shares, or none.
-const intervalText = (interval: Interval | null): string =>
-  interval === null
-    ? text('ui.tasks.none')
-    : text('ui.bench.interval', { low: percentText(interval.low), high: percentText(interval.high) });
-
-const valueText = (card: (typeof CARDS)[number], total: Total): string =>
-  text('ui.bench.value', {
-    card,
-    rate: percentText(total.solveRate),
-    interval: intervalText(total.interval),
-    tokens: tokensText(card === 'tokens' ? total.tokensPerSolved : total.tokensPerRun),
-  });
-
-// Why the solve rate card names no configuration: the interval of the paired difference of the top two does not lie above 0.
-const unseparatedText = ({ first, second, lead, difference }: Unseparated): string =>
-  text('ui.bench.unseparated', {
-    part: difference === null ? 'few' : 'holds',
-    first: first.label,
-    second: second.label,
-    difference: percentText(lead),
-    interval: intervalText(difference),
-  });
-
-// The three configurations to pick, each with the value it leads on; the solve rate card says when the top two are not separable.
-const Picks = ({ totals }: { totals: readonly Total[] }): ReactNode => {
-  const { unseparated, ...picks } = recommendationsOf(totals);
-  return (
-    <Section title={text('ui.bench.section', { section: 'picks' })}>
-      <SimpleGrid cols={{ base: 1, sm: 3 }}>
-        {CARDS.map((card) => {
-          const total = picks[card];
-          return (
-            <Paper key={card} withBorder radius="md" p="md">
-              <Text size="sm" c="dimmed">
-                {text('ui.bench.card', { card })}
-              </Text>
-              <Text size="lg" fw={600} style={{ overflowWrap: 'anywhere' }}>
-                {total?.label ??
-                  (card === 'pass' && unseparated !== null
-                    ? text('ui.bench.unseparated', { part: 'title' })
-                    : text('ui.tasks.none'))}
-              </Text>
-              {total !== null && <Text size="sm">{valueText(card, total)}</Text>}
-              {card === 'pass' && unseparated !== null && (
-                <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
-                  {unseparatedText(unseparated)}
-                </Text>
-              )}
-            </Paper>
-          );
-        })}
-      </SimpleGrid>
-    </Section>
-  );
-};
-
-// An axis from 0: a rate reaches 1, tokens the largest value, wall time the largest in whole minutes, or hours from one.
-const ticksFor = (axis: Axis, values: readonly number[]): Ticks => {
-  const named = (value: number): string => axisText(axis, value);
-  const top = Math.max(0, ...values);
-  if (axis === 'passAtK' || axis === 'passHatK') return { ticks: ticks(1), text: named };
-  if (axis === 'wallMs') {
-    // durationText shows an hour or more in hours.
-    const unit = top >= 3_600_000 ? 3_600_000 : 60_000;
-    return { ticks: ticks(top / unit, unit === 60_000).map((count) => count * unit), text: named };
-  }
-  return { ticks: ticks(top), text: named };
-};
-
-/** A configuration's mark: its agent's color, and its shape (0 the circle, then POLYGONS) among its agent's configurations. */
-type Look = { color: string; shape: number };
-
-// The corners of the shapes after the circle, as offsets from the center at radius r: square, diamond, triangle.
-const POLYGONS = [
-  (r: number) => [-r, -r, r, -r, r, r, -r, r],
-  (r: number) => [0, -r * 1.3, r * 1.3, 0, 0, r * 1.3, -r * 1.3, 0],
-  (r: number) => [0, -r * 1.2, r * 1.2, r, -r * 1.2, r],
-];
-
-const Mark = ({
-  x,
-  y,
-  r,
-  look,
-  children,
-}: {
-  x: number;
-  y: number;
-  r: number;
-  look: Look;
-  children?: ReactNode;
-}): ReactNode => {
-  const polygon = POLYGONS[look.shape - 1];
-  const paint = { fill: look.color, stroke: 'var(--cl-page)', strokeWidth: 1.5 };
-  return polygon === undefined ? (
-    <circle cx={x} cy={y} r={r} {...paint}>
-      {children}
-    </circle>
-  ) : (
-    <polygon
-      points={polygon(r)
-        .map((offset, index) => offset + (index % 2 === 0 ? x : y))
-        .join(' ')}
-      {...paint}
-    >
-      {children}
-    </polygon>
-  );
-};
-
-type Looked = Total & { look: Look };
-
-// Each configuration with its look: its agent's color, and the shapes in turn among the configurations of one agent.
-const looksOf = (totals: readonly Total[]): Looked[] => {
-  const seen = new Map<string, number>();
-  return totals.map((total) => {
-    const { agent } = total.configuration;
-    const shape = seen.get(agent) ?? 0;
-    seen.set(agent, shape + 1);
-    return { ...total, look: { color: agentColor(agent), shape: shape % (POLYGONS.length + 1) } };
-  });
-};
-
-type Point = Looked & { x: number; y: number };
-
-// The pixels between tied points: a mark's width and a gap.
-const TIED = 13;
-
-// A configuration's mark at the size of a legend swatch.
-const swatchOf = ({ look }: Looked): ReactNode => (
-  <svg width={14} height={14} aria-hidden style={{ flex: 'none' }}>
-    <Mark x={7} y={7} r={5} look={look} />
-  </svg>
-);
-
-// The points on the axes x and y, marked as the legend names them; each point's tooltip names its values.
-const Plot = ({
-  points,
-  looked,
-  x,
-  y,
-}: {
-  points: Point[];
-  looked: readonly Looked[];
-  x: Axis;
-  y: Axis;
-}): ReactNode => {
-  const [xName, yName] = [text('ui.bench.axis', { axis: x }), text('ui.bench.axis', { axis: y })];
-  const shifted = tieShifts(points);
-  return (
-    <ChartFrame
-      label={text('ui.bench.chart', { x: xName, y: yName })}
-      legend={looked.map((total) => ({ name: total.label, color: total.look.color, swatch: swatchOf(total) }))}
-      legendLabel={text('ui.bench.legend')}
-      x={ticksFor(
-        x,
-        points.map(({ x: at }) => at),
-      )}
-      y={ticksFor(
-        y,
-        points.map(({ y: at }) => at),
-      )}
-      tips={shifted.map((point) => {
-        const { color } = point.look;
-        const swatch = swatchOf(point);
-        return {
-          title: point.label,
-          x: point.x,
-          y: point.y,
-          dx: point.shift * TIED,
-          values: [
-            { name: xName, color, swatch, value: axisText(x, point.x) },
-            { name: yName, color, swatch, value: axisText(y, point.y) },
-          ],
-        };
-      })}
-      marks={({ xOf, yOf }) =>
-        shifted.map((point) => (
-          <Mark key={point.key} x={xOf(point.x) + point.shift * TIED} y={yOf(point.y)} r={6} look={point.look} />
-        ))
-      }
-    />
-  );
-};
-
-// A change of the suite or the chart's axes, kept in the address.
-const useChoose = (): ((change: BenchSearch) => void) => {
-  const navigate = useNavigate();
-  return (change) =>
-    void navigate({
-      to: '/bench',
-      search: (prev: ScopeSearch & BenchSearch) => ({ ...prev, ...change }),
-      replace: true,
-    });
-};
-
-// One point per configuration on the axes chosen above the chart, and the legend of their marks.
-const Chart = ({ totals }: { totals: readonly Total[] }): ReactNode => {
-  const { x = 'tokensPerSolved', y = 'passAtK' } = useSearch({ from: '/bench' });
-  const choose = useChoose();
-  const looked = looksOf(totals);
-  return (
-    <Section title={text('ui.bench.section', { section: 'chart' })}>
-      <Group align="flex-end">
-        {(['x', 'y'] as const).map((filter) => (
-          <Choice
-            key={filter}
-            name={text('ui.bench.filter', { filter })}
-            value={filter === 'x' ? x : y}
-            values={AXES}
-            label={(axis) => text('ui.bench.axis', { axis })}
-            choose={(axis) => choose({ [filter]: axis })}
-          />
-        ))}
-      </Group>
-      <Plot points={pointsOf(looked, x, y)} looked={looked} x={x} y={y} />
-    </Section>
-  );
-};
-
-// Each configuration by its label and its totals.
-const Totals = ({ totals }: { totals: readonly Total[] }): ReactNode => (
-  <Section title={text('ui.bench.section', { section: 'totals' })}>
-    <Listing
-      columns={[
-        'configuration',
-        'solve_rate',
-        'interval',
-        'pass_at_k',
-        'pass_hat_k',
-        'per_solved',
-        'per_run',
-        'wall',
-        'runs',
-      ]}
-      numbers={['solve_rate', 'pass_at_k', 'pass_hat_k', 'per_solved', 'per_run', 'wall', 'runs']}
-      rows={totals.map(({ key, label, ...total }) => [
-        key,
-        label,
-        percentText(total.solveRate),
-        intervalText(total.interval),
-        percentText(total.passAtK),
-        percentText(total.passHatK),
-        tokensText(total.tokensPerSolved),
-        tokensText(total.tokensPerRun),
-        durationText(total.wallMs),
-        String(total.k),
-      ])}
-    />
-  </Section>
-);
-
-// One suite's runs: what they cost, the picks, the chart, the matrix and the totals.
-const Suite = ({ runs, state }: { runs: readonly BenchRun[]; state: BenchState | null }): ReactNode => {
-  const progress = progressOf(runs, state);
-  const clean = cleanOf(runs);
-  const contaminated = runs.length - clean.length;
-  const totals = totalsOf(clean, progress);
-  const { tokens, runs: done } = summaryOf(runs);
-  return (
-    <Stack gap="xl">
-      <Text>{text('ui.bench.summary', { tokens: tokensText(tokens), runs: done })}</Text>
-      {contaminated > 0 && <Text>{text('ui.bench.contaminated', { runs: contaminated })}</Text>}
-      <Picks totals={totals} />
-      <Chart totals={totals} />
-      <Matrix runs={clean} totals={totals} progress={progress} />
-      <Totals totals={totals} />
-    </Stack>
-  );
-};
-
-// The suites of the runs, the latest run's shown first, and again when the filter leaves the chosen one no run.
-const Suites = ({
-  runs,
-  latest,
-  state,
-}: {
-  runs: readonly BenchRun[];
-  latest: string;
-  state: BenchState | null;
-}): ReactNode => {
-  const { suite: chosen = latest } = useSearch({ from: '/bench' });
-  const choose = useChoose();
-  const suite = suitesOf(runs).includes(chosen) ? chosen : latest;
-  return (
-    <Stack>
-      <Group align="flex-end">
-        <Choice
-          name={text('ui.bench.filter', { filter: 'suite' })}
-          value={suite}
-          values={suitesOf(runs)}
-          label={(name) => name}
-          choose={(name) => choose({ suite: name })}
-        />
-      </Group>
-      <Suite key={suite} runs={runs.filter((run) => run.suite === suite)} state={state} />
-    </Stack>
-  );
-};
-
-// The Run panel, then the runs of one read, which the panel reads the latest suite run's state from.
+// The runs, then what compares runs and files, what starts one and what compares a suite's held-out runs. Those three wait for the first
+// answer, so the list pushes nothing down when it arrives, and then stay, so Try again keeps what was picked.
 const BenchPage = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
-  const read = useAnswer(['bench'], () => client.GET('/api/bench'), EVERY_MS);
-  const state = dataOf(read.answered)?.state ?? null;
+  const read = useAnswer(['bench', 'runs'], () => client.GET('/api/bench/runs'), EVERY_MS);
+  const [ready, setReady] = useState(false);
+  if (read.answered !== null && !ready) setReady(true);
+  if (!ready) return <Pending reads={undefined} />;
+  const runs = dataOf(read.answered)?.runs ?? [];
+  const latest = runs[0] ?? null;
   const clones = (dataOf(watched.answered)?.repos ?? []).filter(({ clone }) => clone !== null).map(({ repo }) => repo);
   return (
     <Stack gap="xl">
-      <BenchRunPanel client={client} clones={clones} state={state} />
-      <BenchPromotePanel client={client} clones={clones} />
       <Shown {...read}>
-        {({ runs, findings }) =>
+        {() =>
           runs.length === 0 ? (
-            <WithFindings findings={findings}>
-              <Empty below={<CopyLine line="cedarloom bench run" />}>{text('ui.bench.empty')}</Empty>
-            </WithFindings>
+            <RunsList runs={runs} />
           ) : (
             <Scoped refs={runs.map(({ repo }) => repo)}>
-              {(keep) => {
-                const kept = runs.filter(({ repo }) => keep(repo));
-                const latest = kept.at(-1);
-                return (
-                  <WithFindings findings={findings}>
-                    {latest !== undefined && <Suites runs={kept} latest={latest.suite} state={state} />}
-                  </WithFindings>
-                );
-              }}
+              {(keep) => <RunsList runs={runs.filter(({ repo }) => keep(repo))} />}
             </Scoped>
           )
         }
       </Shown>
+      <BenchComparePanel client={client} runs={runs} />
+      <BenchRunPanel client={client} clones={clones} latest={latest} />
+      <BenchPromotePanel client={client} clones={clones} />
     </Stack>
   );
 };
 
 /**
- * The Run panel that starts a bench run, and the runs `cedarloom bench run` recorded in bench.jsonl, one suite at a time,
- * under the filter by each run's repository, read again while the page shows; only a notice while the feature is off.
+ * The bench runs of `cedarloom bench runs --json` under the filter by each run's repository, read again while the page shows, then the
+ * panel that starts one; only a notice while the feature is off.
  */
 export const Bench = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
   <FeatureGate client={client} feature="bench">

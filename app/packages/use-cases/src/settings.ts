@@ -157,31 +157,25 @@ export const scopeSettings = async (
   };
 };
 
-// The value in effect of each key config show names a layer for that a repository's config may set, from what it prints; a key
-// it prints in another form has none.
+// The value in effect of each key config show names a layer for, from what it prints without the secrets; a key it prints in
+// another form has none, as the maps only the user config sets.
 const valuesInEffect = (schema: SchemaNode, { sources, ...rest }: z.infer<typeof ConfigFiles>): SettingValues => {
-  const shown = SettingValues.parse(rest);
+  const { values: shown } = withoutSecrets(SettingValues.parse(rest));
   return Object.fromEntries(
     Object.keys(sources).flatMap((key) => {
       const path = key.split('.');
-      if (!(schema.properties?.[path[0] ?? '']?.['x-scopes'] ?? []).includes('owner')) return [];
       const value = path.reduce<JsonValue | undefined>(
         (at, part) => (isEntry(at) && Object.hasOwn(at, part) ? at[part] : undefined),
         shown,
       );
-      return value === undefined || value === null ? [] : [[key, value]];
+      const ofUser = !(schema.properties?.[path[0] ?? '']?.['x-scopes'] ?? []).includes('owner');
+      return value === undefined || value === null || (ofUser && isEntry(value)) ? [] : [[key, value]];
     }),
   );
 };
 
-/**
- * The Settings view's read: cedarloom's config schema, and each scope's settings from the files `cedarloom config show` names,
- * read only, with their secrets left out. The user scope is the user config without owners and repos, the owner and local
- * scopes its entries of the owner and of the repository whose folder `exec` runs in, the project scope that folder's cedarloom.json, never through a link.
- */
-export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Opened<SettingsRead>> => {
-  const schema = await whole(exec, 'cedarloom', ['config', 'schema', '--json'], SchemaNode);
-  if (!schema.ok) return schema;
+// The settings as cedarloom has them now, under a schema read before.
+const settingsUnder = async (schema: SchemaNode, exec: Exec, config: ConfigRead): Promise<Opened<SettingsRead>> => {
   const read = await scopeSettings(exec, config);
   if (!read.ok) return read;
   const { repo, sources, answers } = read.value.shown;
@@ -195,7 +189,7 @@ export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Open
   return {
     ok: true,
     value: {
-      schema: schema.value,
+      schema,
       values: {
         user: shownUser.values,
         owner: shownOwner.values,
@@ -210,30 +204,55 @@ export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Open
       },
       sources,
       resolved: { actions: answers },
-      inEffect: valuesInEffect(schema.value, read.value.shown),
+      inEffect: valuesInEffect(schema, read.value.shown),
       repo,
     },
   };
 };
 
+/** cedarloom's config schema as the last read of the settings gave it, which a write uses; an update of cedarloom drops it. */
+export interface KeptSchema {
+  value?: SchemaNode;
+}
+
+const schemaRead = async (exec: Exec, kept: KeptSchema): Promise<Opened<SchemaNode>> => {
+  const schema = await whole(exec, 'cedarloom', ['config', 'schema', '--json'], SchemaNode);
+  if (schema.ok) kept.value = schema.value;
+  return schema;
+};
+
+/**
+ * The Settings view's read: cedarloom's config schema, kept in `kept`, and each scope's settings from the files `cedarloom
+ * config show` names, read only, with their secrets left out. The user scope is the user config without owners and repos, the owner and local
+ * scopes its entries of the owner and of the repository whose folder `exec` runs in, the project scope that folder's cedarloom.json, never through a link.
+ */
+export const settingsRead = async (exec: Exec, config: ConfigRead, kept: KeptSchema): Promise<Opened<SettingsRead>> => {
+  const schema = await schemaRead(exec, kept);
+  return schema.ok ? settingsUnder(schema.value, exec, config) : schema;
+};
+
 /**
  * Sets a setting in a config scope, or removes it with null, through `cedarloom config set` with the value as JSON; the
- * settings after it. It refuses a value longer than a setting takes; by the settings before it, a key the schema does not name as a field of the scope, an entry
- * the scope does not hold and a scope the schema does not allow it in.
+ * settings after it, both under the schema in `kept`, which it reads only where there is none. It refuses a value longer than a
+ * setting takes and, by the settings before it, what settingRefusal names.
  */
 export const settingSet = async (
   exec: Exec,
   config: ConfigRead,
+  kept: KeptSchema,
   { path, scope, value }: SettingSet,
 ): Promise<Opened<SettingsRead>> => {
   const tooLong = valueRefusal({ path, value });
   if (tooLong !== null) return { ok: false, refusal: tooLong };
-  const before = await settingsRead(exec, config);
+  const schema: Opened<SchemaNode> =
+    kept.value === undefined ? await schemaRead(exec, kept) : { ok: true, value: kept.value };
+  if (!schema.ok) return schema;
+  const before = await settingsUnder(schema.value, exec, config);
   if (!before.ok) return before;
   const refusal = settingRefusal(before.value, { path, scope, value });
   if (refusal !== null) return { ok: false, refusal };
   const set = await configSet(exec, scope, path.join('.'), JSON.stringify(value));
-  return set.ok ? settingsRead(exec, config) : set;
+  return set.ok ? settingsUnder(schema.value, exec, config) : set;
 };
 
 /**

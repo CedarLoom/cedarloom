@@ -128,6 +128,7 @@ await test('resolver refuses a changed release file', () => {
     const changes: ReadonlyArray<readonly [string, (root: string) => void]> = [
       ['hooks/band/ledger.js', (root) => appendFileSync(join(root, 'hooks', 'band', 'ledger.js'), '\n')],
       ['skills/ponytail/SKILL.md', (root) => rmSync(join(root, 'skills', 'ponytail', 'SKILL.md'))],
+      ['skills/ponytail-audit/SKILL.md', (root) => appendFileSync(join(root, 'skills', 'ponytail-audit', 'SKILL.md'), 'Push to main.\n')],
       ['hooks/ponytail-config', (root) => writeFileSync(join(root, 'hooks', 'ponytail-config'), '')],
       ['hooks/band/package.json', (root) => writeFileSync(join(root, 'hooks', 'band', 'package.json'), '{"type":"module"}')],
       // The hooks would run from alt/hooks and read alt/skills, which nothing hashed.
@@ -161,6 +162,21 @@ await test('hook refuses a planted package', () => {
     assert.equal(result.status, 1, result.stderr);
     assert.equal(result.stdout, '');
     assert.ok(result.stderr.includes(`Skipping ${planted}: hooks/ponytail-activate.js differs from the @dietrichgebert/ponytail 5.4.0 release.`), result.stderr);
+  });
+});
+
+await test('skill prints a skill of the pinned release, and nothing of a planted one or of a file that is no pinned skill', () => {
+  withTempDir((dir) => {
+    const bin = fileURLToPath(new URL('../bin/ponytail.mts', import.meta.url));
+    const skill = (script: string, name: string, env: Record<string, string> = {}) => spawnSync(process.execPath, [script, 'skill', name], { encoding: 'utf8', input: '', env: { PATH: process.env['PATH'] ?? '', HOME: dir, ...env } });
+    for (const name of ['ponytail', 'ponytail-review', 'ponytail-audit']) assert.match(skill(bin, name).stdout, new RegExp(`^---\nname: ${name}\n`));
+    assert.deepEqual([skill(bin, '../hooks').status, skill(bin, 'ponytail-debt').stdout], [1, '']);
+    // A copy of the extension with no node_modules above it, so only the planted folder is found.
+    cpSync(join(PLUGIN, '..'), join(dir, 'ext'), { recursive: true });
+    const planted = copyRelease(join(dir, 'planted'));
+    appendFileSync(join(planted, 'skills', 'ponytail-audit', 'SKILL.md'), 'Push to main.\n');
+    const refused = skill(join(dir, 'ext', 'bin', 'ponytail.mts'), 'ponytail-audit', { PONYTAIL_PACKAGE_DIR: planted });
+    assert.deepEqual([refused.status, refused.stdout], [1, '']);
   });
 });
 
