@@ -2,7 +2,8 @@
 language: en-US
 reviews:
   profile: chill
-  high_level_summary: true
+  # In the walkthrough comment: an edit of the description can leave a green pull request blocked (docs/development.md).
+  high_level_summary_in_walkthrough: true
   poem: false
   sequence_diagrams: false
   auto_review:
