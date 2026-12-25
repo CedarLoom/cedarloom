@@ -1,0 +1,5 @@
+interface:
+  display_name: "Shape"
+  short_description: "Plan and refine goals into decisions and one bulk question message"
+policy:
+  allow_implicit_invocation: false
