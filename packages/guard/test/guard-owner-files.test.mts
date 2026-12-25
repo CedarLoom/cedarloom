@@ -43,10 +43,26 @@ test('guard: a look-alike letter in an owner file\'s name or folder names the fi
   }
 });
 
-test('guard: a find that removes is refused from an owner\'s folder or one above it, and passes where its name fits none of the owner\'s files', async (t) => {
-  const { shell } = owner(t, true), own = '~/.config/cedarloom';
-  for (const command of [`find ${own} -delete`, `find -- ${own} -type f -delete`, 'cd ~/.config && find . -delete', `find ${own} -name '*.json' -delete`, `find ~/.config -iname CEDARLOOM -exec rm -rf {} +`, `find ${own} -exec sudo rm {} +`, 'find ~ -delete -name x', "find ~ -name x -delete -o -name '*.json' -delete", 'cd ~/.config && find -follow -delete', 'find ~ ! -name x -delete', 'find ~ -name "[c]*" -delete']) assert.match(await shell(command) ?? '', REFUSED, command);
-  for (const command of ['find ~ -name .DS_Store -delete', "find ~ -name .DS_Store -not -path '*/Library/*' -delete", `find ${own} -name '*.json'`, `find ${own} -type f -exec cat {} +`, `find ${own} -exec grep -l 'rm -rf' {} +`, 'find ~/Downloads -mtime +30 -delete']) assert.equal(await shell(command), null, command);
+test('guard: a find that removes is refused from an owner\'s folder or one above it, unless its -path leaves the folder out', async (t) => {
+  const { home, shell } = owner(t, true), own = '~/.config/cedarloom', all = "! -path '*/.*'";
+  for (const command of [`find ${own} -delete`, `find -- ${own} -type f -delete`, `find ~/.config -iname CEDARLOOM -exec rm -rf {} +`, `find ${own} -exec sh -c 'r""m "$@"' _ {} +`, `find ${own} -exec cat {} \\; -exec shred -u {} +`, 'find ~ -name lint.flow.json -delete',
+    "find ~ ! -path '*/.config/*' -delete", `find ~ ${all} -o -delete`, `find ~ ${all} -exec rm -rf {} +`, `find ~ -delete ${all}`, "find ~ -path '*/.*' -prune -o -delete"]) assert.match(await shell(command) ?? '', REFUSED, command);
+  for (const command of [`find ~ -type f ${all} -name x -delete`, `find ${own} -name '*.json'`, `find ${own} -type f -exec cat {} +`, 'find ~/Downloads -mtime +30 -delete', 'find -L ~/Downloads -type l -delete']) assert.equal(await shell(command), null, command);
+  // The files it removes, or the folders it starts in, are not in the command.
+  for (const command of ['find -L ~/Downloads -type f -exec rm {} +', 'find ~/Downloads -follow -delete', 'find -files0-from list -delete', 'find . -type f -delete;'.repeat(1500)]) assert.match(await shell(command, join(home, 'repo')) ?? '', /could not check this command/, command.slice(0, 80));
+});
+
+test('guard: a find that removes in the folder it stands in is judged by the folder the last cd leads to', async (t) => {
+  const { home, shell } = owner(t, true), config = join(home, '.config'), repo = join(home, 'code', 'repo');
+  mkdirSync(repo, { recursive: true });
+  for (const command of ['cd code/repo && find . -type f -delete', 'cd code/repo; find . -delete', 'cd / && ls; cd ~/code/repo && find . -delete']) assert.equal(await shell(command), null, command);
+  assert.match(await shell('cd ~/.config && find . -delete', repo) ?? '', REFUSED);
+  // A cd in a shell of its own, or one that may not run, leaves the find where it was.
+  for (const command of ['(cd /); find . -delete', "bash -c 'cd ~/code/repo'; find . -delete", 'false && cd ~/code/repo; find . -delete', 'cd ~/code/repo | cat; find . -delete', 'cd ~/code/none; find . -delete', 'cd ~/code/repo; cd -; find . -delete', 'if false\nthen\ncd ~/code/repo\nfi\nfind . -delete']) assert.match(await shell(command, config) ?? '', REFUSED, command);
+  // A host whose shell keeps its folder.
+  const kept = (command: string) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: repo, tool_input: { command } }), { env: { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CEDARLOOM_SHELL_FOLDER: 'kept' } });
+  assert.equal(await kept('find . -type f -delete'), null);
+  for (const command of ['cd cedarloom && find . -delete', 'find .config -delete']) assert.match(await kept(command) ?? '', REFUSED, command);
 });
 
 test('guard: an owner file is refused by whichever path reaches it: a hard link, a linked folder, a link to a file not there yet', async (t) => {
