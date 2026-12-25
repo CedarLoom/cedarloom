@@ -267,6 +267,8 @@ test("the owner's score of a task is kept in two taps from its row, then its rea
   // From the top: scrolled to the row, a heading of the list lies half under the bar that stays on top.
   await panel.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
   await accessibleInBoth(page);
+  // The form hides while its row is out of view.
+  await row(/acme\/site#7/).scrollIntoViewIfNeeded();
   await form.getByRole('button', { name: 'Save reasons and note' }).click();
   await expect(form.getByRole('status')).toHaveText('Saved');
   const task = { task: 'acme/site#7', verdict: 'bad' };
