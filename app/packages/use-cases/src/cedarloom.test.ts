@@ -202,7 +202,7 @@ const ruleConfig = async () => ({
 });
 // What the write of `value` at `path` ran and answered, over a user config that holds an entry of git-tag-push alone.
 const ruleWrite = async (path: string[], value: JsonValue) => {
-  const reads = ['cedarloom config schema --json', 'cedarloom config show --json'];
+  const reads = ['cedarloom config schema --json', 'cedarloom config show --json --local'];
   const ran: string[] = [];
   const exec: Exec = async (command, args) => {
     const line = [command, ...args].join(' ');
