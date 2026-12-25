@@ -1,5 +1,5 @@
 // The action log (docs/monitor.md#action-log): the guard records each shell call that reaches outside the machine or is hard to undo,
-// with the action setting that covers it or unclassified, in actions-<UTC day>.jsonl in the watcher's folder. The watcher deletes the
+// with the action setting that covers it or unclassified, and each other call it refuses, in actions-<UTC day>.jsonl in the watcher's folder. The watcher deletes the
 // files past watch.logDays, counts them for the overview and notes each new unclassified kind to the owner once.
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -152,6 +152,9 @@ function table(name: string, args: string[]): [string, string[]] | null {
 // The action a rule of the guard stands for, where one covers it: the row that passes it, else what it keeps for the owner.
 const covers = (id: RuleId) => RULES[id].action ?? (id.endsWith('-merge') ? 'merge' : id.endsWith('-owner-label') ? 'ownerLabels' : id === 'cedarloom-owner-settings' || id === 'guard-settings' ? 'configEdits' : undefined);
 
+/** The action of a refusal none of its calls has an entry for: no kind an owner could classify, so never unclassified. */
+export const refusalAction = (id: RuleId) => covers(id) ?? 'other';
+
 // The action of one shell call (its words, program first), or null for a read or a local step. rule: the guard judge's rule
 // of the call judged as without actions.removals, which names merges, releases, runs, removals, owner labels and settings on every tracker;
 // any other rule is unclassified.
@@ -172,6 +175,12 @@ const shapeOf = (command: string, kind: string) => {
   const words = command.split(' ').slice(1).map((w) => (w.startsWith('-') ? option(w) : w === subs[0] ? subs.shift()! : '…'));
   return [program, ...words].join(' ').replace(/…( …)+/g, '…');
 };
+/** The shape of a call the table does not know: its program, the subcommand words of a known CLI and its option names. */
+export function callShape(words: string[]): string {
+  const name = program(words[0] ?? '');
+  // A word with a space in it is a text, whose later parts may look like options.
+  return shapeOf(words.map((w) => w.split(/\s/, 1)[0]).join(' '), [/^[\w.-]+$/.test(name) ? name : '…', ...(VALUES[name] ? lead(name, words.slice(1)).slice(0, 2) : [])].join(' '));
+}
 // The kinds whose calls carry a secret as a value: the log keeps their shape alone.
 const SECRET_KINDS = /^(gh (secret|variable) set|glab variable (set|update)|(tea|fj|gt) (secrets?|variables?) (set|add|create)|az keyvault secret set|(docker|podman) login)$/;
 
@@ -192,14 +201,18 @@ export function logActions(entries: ActionEntry[], env: NodeJS.ProcessEnv = proc
 }
 
 type Line = { at: string; action: string; kind: string; command: string };
-// The days with an action file in the watcher's folder, newest first, each with its lines; a line that does not parse is skipped.
-function days(env: NodeJS.ProcessEnv, from = '') {
-  const dir = watcherDir(env);
+// The days from from on with an action file in the watcher's folder, newest first.
+function logged(env: NodeJS.ProcessEnv, from: string) {
   let names: string[] = [];
-  try { names = readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  return names.flatMap((n) => { const day = FILE.exec(n)?.[1]; return day && day >= from ? [day] : []; }).sort().toReversed().map((day) => ({
+  try { names = readdirSync(watcherDir(env)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  return names.flatMap((n) => { const day = FILE.exec(n)?.[1]; return day && day >= from ? [day] : []; }).sort().toReversed();
+}
+const linesOf = (env: NodeJS.ProcessEnv, day: string) => readFileSync(join(watcherDir(env), `actions-${day}.jsonl`), 'utf8').split('\n');
+// Each of those days with its lines; a line that does not parse is skipped.
+function days(env: NodeJS.ProcessEnv, from = '') {
+  return logged(env, from).map((day) => ({
     day,
-    lines: readFileSync(join(dir, `actions-${day}.jsonl`), 'utf8').split('\n').flatMap((l): Line[] => { try { const v = JSON.parse(l); return typeof v?.action === 'string' && typeof v.kind === 'string' && typeof v.command === 'string' ? [v] : []; } catch { return []; } }),
+    lines: linesOf(env, day).flatMap((l): Line[] => { try { const v = JSON.parse(l); return typeof v?.action === 'string' && typeof v.kind === 'string' && typeof v.command === 'string' ? [v] : []; } catch { return []; } }),
   }));
 }
 
@@ -207,6 +220,42 @@ function days(env: NodeJS.ProcessEnv, from = '') {
 export const actionCounts = (from: string, env: NodeJS.ProcessEnv = process.env) => ({
   days: days(env, from.slice(0, 10)).map(({ day, lines }) => ({ day, counts: lines.reduce<Record<string, number>>((c, l) => { c[l.action] = (c[l.action] ?? 0) + 1; return c; }, {}) })),
 });
+
+/** One refused call: when, and the commands the log holds of it, or the files it would have written. */
+type Refusal = { at: string; commands: string[] };
+/** How often a rule refused a call since a time, and the newest three. */
+export type RuleRefusals = { count: number; examples: Refusal[] };
+/**
+ * What each rule refused in the last seven days, for guard list. problem: why that is not known, as a log that is missing or damaged gives no
+ * number; of is then null for every rule.
+ */
+export function refusals(env: NodeJS.ProcessEnv = process.env): { since: string; problem: string | null; of: (id: RuleId) => RuleRefusals | null } {
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const unknown = (problem: string) => ({ since, problem, of: () => null });
+  const found = new Map<string, Refusal[]>();
+  let files: string[];
+  try { files = logged(env, since.slice(0, 10)); } catch (e) { return unknown(`the action log cannot be read (${(e as NodeJS.ErrnoException).code})`); }
+  if (!files.length) return unknown('the action log holds no file of the last seven days');
+  for (const day of files) {
+    const name = `actions-${day}.jsonl`;
+    let lines: string[];
+    try { lines = linesOf(env, day); } catch (e) { return unknown(`${name} cannot be read (${(e as NodeJS.ErrnoException).code})`); }
+    for (const [i, text] of [...lines.entries()].toReversed()) {
+      if (!text) continue;
+      let line: Partial<Record<'at' | 'refused' | 'rule' | 'command', unknown>> | null;
+      try { line = JSON.parse(text); } catch { return unknown(`line ${i + 1} of ${name} is damaged`); }
+      if (typeof line?.at !== 'string' || typeof line.refused !== 'boolean' || typeof line.command !== 'string') return unknown(`line ${i + 1} of ${name} is damaged`);
+      if (!line.refused || line.at < since) continue;
+      if (typeof line.rule !== 'string') return unknown(`line ${i + 1} of ${name} names no rule for its refusal`);
+      const of = found.get(line.rule) ?? found.set(line.rule, []).get(line.rule)!;
+      // A refused command leaves a line per call, all of one time.
+      // shortcut: two refusals by one rule in the same millisecond count as one; give the lines an id of their call if that ever matters.
+      if (of.at(-1)?.at === line.at) of.at(-1)!.commands.unshift(line.command);
+      else of.push({ at: line.at, commands: [line.command] });
+    }
+  }
+  return { since, problem: null, of: (id) => { const all = found.get(id) ?? []; return { count: all.length, examples: all.slice(0, 3) }; } };
+}
 
 // The owner notices of the unclassified kinds first seen since the last call: each names its kind, how often it was seen and up to
 // three command shapes (shapeOf), which hold no value. action-kinds.json keeps every kind noticed, for good (notices.json drops its ids after 90 days), and the day
