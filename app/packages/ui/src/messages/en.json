@@ -4202,6 +4202,7 @@
       ]
     ],
     "ui.queue.unreached": ["Queued, not reached by the last poll"],
+    "ui.read-only": ["This window only reads. To change something, start cedarloom-app in a terminal of your own."],
     "ui.reading": [
       [
         "reads",

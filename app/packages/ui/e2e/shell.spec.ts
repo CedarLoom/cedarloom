@@ -21,6 +21,7 @@ import {
   usageAccount,
   usageAgent,
   polled,
+  postsOf,
   unmoved,
 } from './fixtures.ts';
 
@@ -527,7 +528,7 @@ test('full chip: every view says that CedarLoom decides on its own, linking to t
   await expect(badge).toHaveCount(0);
 });
 
-test('a lost connection keeps the last list, says since when in the line under the title and stops no agent', async ({
+test('a lost connection keeps the last list, says since when in the line under the title and sends no change', async ({
   page,
 }) => {
   await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/board?tab=queue');
@@ -544,6 +545,15 @@ test('a lost connection keeps the last list, says since when in the line under t
   });
   await expect(link).toBeVisible();
   await expect(status).toContainText('Nothing can be sent');
+  const again = note.getByRole('button', { name: 'Connect again' });
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await again.evaluate((button) => button.scrollWidth - button.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // The app answers again, but the page still shows the old list: a move on it is not sent.
+  const sent = postsOf(page);
+  await page.getByRole('button', { name: 'To top: acme/app#14' }).click();
+  await expect(page.getByRole('tabpanel').getByText('The CedarLoom app does not answer.')).toBeVisible();
+  expect(sent).toEqual([]);
   await fitsEverywhere(page);
 });
 

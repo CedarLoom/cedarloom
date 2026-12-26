@@ -1,5 +1,5 @@
 import './frame.css';
-import { Button, CloseButton, Modal, Portal, Switch, Text, Title } from '@mantine/core';
+import { Button, CloseButton, Kbd, Modal, Portal, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, use, useEffect, useEffectEvent, useId, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -27,7 +27,8 @@ export const InUndo = ({ children }: { children: ReactNode }): ReactNode => {
   return undo === null ? children : createPortal(children, undo);
 };
 
-const unansweredLeft = (queries: QueryClient): boolean =>
+/** Whether a read a view shows got no answer after it had one: the app's server is lost. */
+export const unansweredLeft = (queries: QueryClient): boolean =>
   queries
     .getQueryCache()
     .findAll({ type: 'active' })
@@ -78,7 +79,9 @@ export const PageNote = ({ since, ref }: { since: number | null; ref: (node: HTM
     <div className="page-note" ref={ref}>
       {since !== null && (
         <div className="page-offline" role="alert">
-          <Text size="sm">{text('ui.offline', { since: clockText(new Date(since).toISOString(), Date.now()) })}</Text>
+          <Text size="sm" fw={600}>
+            {text('ui.offline', { since: clockText(new Date(since).toISOString(), Date.now()) })}
+          </Text>
           <Button size="compact-sm" variant="default" onClick={() => void queries.refetchQueries({ type: 'active' })}>
             {text('ui.offline.again')}
           </Button>
@@ -175,6 +178,7 @@ export const StatusLine = ({ lost, undoRef }: { lost: boolean; undoRef: (node: H
         className="keys-open"
         size="compact-sm"
         variant="default"
+        rightSection={<Kbd aria-hidden>?</Kbd>}
         aria-keyshortcuts={on ? '?' : undefined}
         aria-haspopup="dialog"
         onClick={() => setKeys(true)}

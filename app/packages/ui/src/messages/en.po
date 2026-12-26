@@ -5492,6 +5492,10 @@ msgid "ui.offline.again"
 msgstr "Connect again"
 
 #. js-lingui-explicit-id
+msgid "ui.read-only"
+msgstr "This window only reads. To change something, start cedarloom-app in a terminal of your own."
+
+#. js-lingui-explicit-id
 msgid "ui.stale"
 msgstr "You see the answer of {time}."
 

@@ -1017,6 +1017,7 @@ export const MESSAGE_IDS = [
   'ui.queue.order',
   'ui.queue.state',
   'ui.queue.unreached',
+  'ui.read-only',
   'ui.reading',
   'ui.refresh',
   'ui.refresh.every',
@@ -2404,6 +2405,7 @@ export interface MessagePlaceholders {
   'ui.queue.order': never;
   'ui.queue.state': 'state';
   'ui.queue.unreached': never;
+  'ui.read-only': never;
   'ui.reading': 'reads';
   'ui.refresh': never;
   'ui.refresh.every': 'every';

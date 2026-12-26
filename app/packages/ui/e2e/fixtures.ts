@@ -441,6 +441,8 @@ const elsewhereFrom = (was: string, at: string): boolean => {
 // Nothing on the page moves while `act` runs, after a click too: no control stands elsewhere afterwards, also one drawn
 // anew, and Chromium records no layout shift. `asked` selects what `act` asks to move, as the rows it filters.
 export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''): Promise<void> => {
+  // The page answers a resize just before in its next frame, which is not of `act`.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const before = new Map(await places(page, asked));
   const stayed = async (): Promise<void> => {
     const elsewhere = (await places(page, asked)).flatMap(([key, at]) => {
@@ -454,8 +456,6 @@ export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''):
     await stayed();
     return;
   }
-  // A resize just before shifts in the next frame, which is not of `act`.
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const recording = await page.evaluateHandle(() => {
     const entries: PerformanceEntry[] = [];
     const observer = new PerformanceObserver((list) => entries.push(...list.getEntries()));

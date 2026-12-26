@@ -393,7 +393,7 @@ export const Failed = ({
   again?: () => void;
   action?: ReactNode;
 }): ReactNode => (
-  <Alert color="red" role="alert" tabIndex={-1} ref={focus ? focused : undefined}>
+  <Alert className="failed" color="red" role="alert" tabIndex={-1} ref={focus ? focused : undefined}>
     {again === undefined && action === undefined ? (
       message
     ) : (

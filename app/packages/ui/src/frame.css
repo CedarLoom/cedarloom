@@ -3,7 +3,8 @@
   --status-line: 2.5rem;
 }
 
-/* Its height holds a message of one line with its button, and two on a phone, so none pushes the page. */
+/* Its height holds a message of one line with its button, and three on a phone, so none pushes the page. Only a longer one,
+   as of a failed command, grows it. */
 .page-note {
   display: flex;
   flex-wrap: wrap;
@@ -21,6 +22,22 @@
   padding: 0 var(--cl-space-sm);
 }
 
+/* A failed read stands as red words beside its button: a box around them takes more than the line's height. */
+.page-note .failed {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.page-note .failed .mantine-Alert-message {
+  color: var(--cl-danger-text);
+  font-weight: 600;
+}
+
+.page-note :is(.mantine-Alert-message, .mantine-Text-root) {
+  line-height: 1.25rem;
+}
+
 .page-note .mantine-Button-root {
   height: 1.625rem;
 }
@@ -33,9 +50,16 @@
   gap: var(--cl-space-2xs) var(--cl-space-sm);
 }
 
+.page-note .failed .mantine-Stack-root {
+  flex-wrap: nowrap;
+}
+
 .page-offline {
-  color: var(--cl-ink);
-  font-weight: 600;
+  color: var(--cl-danger-text);
+}
+
+.page-note button {
+  flex: none;
 }
 
 /* Without a connection its message stands alone; of the ages of several reads the first shows. */
@@ -52,7 +76,8 @@
   align-items: center;
   gap: var(--cl-space-sm);
   min-height: var(--status-line);
-  /* The top pixel evens out the border: a button centered on a half pixel rounds either way between two screenshots. */
+  /* The top pixel evens out the border, and the words have an even line height: what is centered on a half pixel rounds
+     either way between two screenshots. */
   padding: 1px clamp(1rem, 4vw, 3rem) 0;
   border-top: 1px solid var(--cl-line);
   background: var(--cl-page);
@@ -63,6 +88,7 @@
   flex: none;
   width: 16rem;
   margin-left: auto;
+  line-height: 1.25rem;
 }
 
 .undo-slot:empty,
@@ -127,8 +153,15 @@
   margin: 0;
 }
 
-html[data-keys="off"] [aria-keyshortcuts="t"] kbd {
+html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
   visibility: hidden;
+}
+
+/* Beside the menu the time of what stays takes a second line. */
+@media (max-width: 68.6875em) {
+  .page-note {
+    min-height: 2.875rem;
+  }
 }
 
 @media (max-width: 85.3125em) {
@@ -148,17 +181,21 @@ html[data-keys="off"] [aria-keyshortcuts="t"] kbd {
     padding: 1px var(--cl-space-xs) 0;
   }
 
+  .status-line kbd {
+    display: none;
+  }
+
   .status-line .sent {
     flex: 0 1 7rem;
     min-width: 0;
     font-size: var(--cl-type-caption-font-size);
-    line-height: 1.25;
+    line-height: 1rem;
   }
 }
 
 @media (max-width: 56.25em), (pointer: coarse) {
   .page-note {
-    min-height: 3.75rem;
+    min-height: 4rem;
   }
 
   .page-offline {
@@ -176,5 +213,11 @@ html[data-keys="off"] [aria-keyshortcuts="t"] kbd {
 @media (max-width: 56.25em), (pointer: coarse) {
   :root {
     --status-line: 3rem;
+  }
+}
+
+@media (max-width: 22.5em) {
+  .page-note {
+    min-height: 5rem;
   }
 }

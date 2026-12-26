@@ -23,10 +23,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type Api, api, staleCsrf } from './api.ts';
+import { type Api, api, nothingWhile, staleCsrf } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
-import { FrameSlots, InNote, LostContext, PageNote, StatusLine, useLostSince } from './frame.tsx';
+import { FrameSlots, InNote, LostContext, PageNote, StatusLine, unansweredLeft, useLostSince } from './frame.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { CommandPalette } from './command-palette.tsx';
 import { usePaletteActions } from './palette-actions.tsx';
@@ -189,9 +189,12 @@ const useSession = (session: Session) => {
   const client = useMemo(() => {
     if (csrf === undefined) return null;
     const made = api({ 'x-cedarloom-csrf': csrf });
-    made.use(staleCsrf(renew));
+    made.use(
+      staleCsrf(renew),
+      nothingWhile(() => unansweredLeft(queries)),
+    );
     return made;
-  }, [csrf, renew]);
+  }, [csrf, renew, queries]);
   const router = useRouter();
   useEffect(() => (client === null ? undefined : reportMetrics(client, router)), [client, router]);
   const watched = useWatchedRepos(client);
@@ -208,6 +211,13 @@ const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): Reac
             {client !== null && (
               <InNote>
                 <CliCompatBanner client={client} />
+              </InNote>
+            )}
+            {readOnly && (
+              <InNote>
+                <Text size="sm" c="dimmed">
+                  {text('ui.read-only')}
+                </Text>
               </InNote>
             )}
             <PageTabs>
