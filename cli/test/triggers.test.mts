@@ -51,7 +51,7 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
     [['triggers', 'preview', '-', '--json'], { name: 'triggers', sub: 'preview', nameArg: '-', json: true }],
     [['triggers', 'remove', 'nightly', '--scope', 'project', '--json'], { name: 'triggers remove', trigger: 'nightly', scope: 'project', json: true }],
     [['triggers', 'remove', 'nightly'], { name: 'triggers remove', trigger: 'nightly', scope: 'user', json: false }],
-    [['triggers', '--help'], { name: 'help' }],
+    [['triggers', '--help'], { name: 'triggers help' }],
   ], [['triggers'], ['triggers', 'list', 'x'], ['triggers', 'list', '--scope', 'user'], ['triggers', 'enable'], ['triggers', 'enable', 'x', '--scope', 'bogus'], ['triggers', 'run'], ['triggers', 'run', 'x', '--scope', 'user'], ['triggers', 'test'], ['triggers', 'unknown'], ['triggers', 'events', 'x'], ['triggers', 'events', '--scope', 'user'], ['triggers', 'preview'], ['triggers', 'preview', 'a', 'b'], ['triggers', 'preview', 'a', '--scope', 'user'], ['triggers', 'remove'], ['triggers', 'remove', '__proto__'], ['triggers', 'remove', 'x', '--scope', 'bogus']]);
 
   const { cli, json } = makeEnv({

@@ -93,7 +93,6 @@ export default command({
                                    delete a flow trigger's entry from the chosen config layer (user by default), keeping a backup
   triggers test <name> [--json]    dry-run a flow trigger against current state with no side effects
   triggers run <name> [--json]     fire a flow trigger now, checking supportedEvents, readyHold and locks` },
-  helps: true,
   parse: triggersArgs,
   run(c) {
     if (c.name === 'triggers toggle') return toggle(c);

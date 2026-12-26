@@ -69,7 +69,7 @@ A later version can add a code, which raises no contract version, so a reader tr
 
 ## Commands
 
-`cedarloom --help` lists every command. [docs/cli/](https://github.com/CedarLoom/cedarloom/tree/main/docs/cli) describes each in a page of its own, named for the command: `docs/cli/<command>.md`.
+`cedarloom --help` lists every command, and `cedarloom <command> --help` prints one command's lines. [docs/cli/](https://github.com/CedarLoom/cedarloom/tree/main/docs/cli) describes each in a page of its own, named for the command: `docs/cli/<command>.md`.
 
 `cedarloom task <owner/repo#n>` shows one task in full and `cedarloom pr [<owner/repo#n>]` one pull request, or your open ones ([task](https://github.com/CedarLoom/cedarloom/blob/main/docs/cli/task.md), [pr](https://github.com/CedarLoom/cedarloom/blob/main/docs/cli/pr.md)).
 

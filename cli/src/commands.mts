@@ -7,13 +7,17 @@ import { agentLine, VERSION } from './plugin.mts';
 const FOLDER = new URL('./commands/', import.meta.url);
 const load = (file: string) => loadFrom<CommandModule<unknown>>(FOLDER, file);
 
-// The usage text: each command's lines in their order.
-export async function usageText(): Promise<string> {
-  const helps = (await Promise.all([...filesIn(FOLDER).values()].map(load))).flatMap((m) => m.help ?? []).sort((a, b) => a.order - b.order);
-  return ['usage: cedarloom <command>', '', ...helps.map((h) => h.text), '  --help | --version'].join('\n');
+// Each command's lines of the usage text, in their order.
+const helpTexts = async () => (await Promise.all([...filesIn(FOLDER).values()].map(load))).flatMap((m) => m.help ?? []).sort((a, b) => a.order - b.order).map((h) => h.text);
+export const usageText = async () => ['usage: cedarloom <command>', '', ...await helpTexts(), '  --help | --version'].join('\n');
+// The lines that name the command first, such as those of stop | status for stop, and where all the others are; that alone for no command.
+export async function helpOf(first: string): Promise<string> {
+  const own = filesIn(FOLDER).has(first) ? (await helpTexts()).filter((text) => new RegExp(`^ {2}(?:[a-z-]+ \\| )*${first}(?![\\w-])`, 'm').test(text)) : [];
+  return [...(own.length ? ['usage: cedarloom <command>', '', ...own, ''] : []), 'cedarloom --help lists every command'].join('\n');
 }
 
 const HELP = command({ parse: () => ({ name: 'help' }), async run() { console.log(`${await usageText()}\n\n${agentLine()}`); } });
+const helpFor = (first: string) => command({ parse: () => ({ name: `${first} help` }), async run() { console.log(await helpOf(first)); } });
 const VERSION_ONLY = command({ parse: () => ({ name: 'version' }), run() { console.log(VERSION); } });
 // The command an argument list names, with its arguments checked; throws Usage.
 export async function parse(argv: string[]): Promise<{ module: CommandModule<unknown>; command: unknown }> {
@@ -23,6 +27,5 @@ export async function parse(argv: string[]): Promise<{ module: CommandModule<unk
   if (['--version', '-v'].includes(first)) return found(VERSION_ONLY);
   const file = filesIn(FOLDER).get(first);
   if (!file) throw new Usage(first ? `unknown command: ${first}` : 'no command');
-  const module = await load(file);
-  return found(module.helps && args.length === 1 && ['--help', '-h'].includes(args[0] ?? '') ? HELP : module);
+  return found(args.length === 1 && ['--help', '-h'].includes(args[0] ?? '') ? helpFor(first) : await load(file));
 }
