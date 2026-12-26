@@ -165,7 +165,7 @@ const GROUPS = {
   plugin: [['Plugin tests', [node('.github/scripts/agent-files.mjs'), tests(TEST_DIRS.plugin)]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
   cli: [['CLI tests', [node('.github/scripts/agent-files.mjs'), tests(TEST_DIRS.cli)]]],
-  // The CLI's JSON contract (cli/README.md#json-contract): each document on a test state fits its schema, and contract.json moves only
+  // The CLI's JSON contract (cli/README.md#json-contract): each document on a test state fits the app's readers and its published schema, and contract.json moves only
   // as the release derives it.
   contract: [['CLI contract', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node(...testEnv, '--test-reporter=spec', '.github/scripts/contract.test.mjs'), node('--test', '.github/scripts/contract-bump.test.mjs'), node('.github/scripts/contract-bump.mjs', values.changed ?? 'origin/main')]]],
   // The app's gates (app/scripts/check.sh): messages, OpenAPI document, typecheck, lint, format, tests with coverage, the packed

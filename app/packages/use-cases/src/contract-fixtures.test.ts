@@ -2,13 +2,14 @@ import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
+import { contractReaders, inputSchema } from '../scripts/contract-readers.ts';
 
-// The CLI's JSON contract in this repository, as the contract job of ci.yml validates the command's own output.
-const contract = new URL('../../../../cli/contract/', import.meta.url);
+// The schema of the file bench export writes, which no reader of a document takes.
+const benchExport = new URL('../../../../packages/bench/src/export.schema.json', import.meta.url);
 const fixture = (name: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8'));
 
-// Each recorded --json document with the schema of the command that printed it.
+// Each recorded --json document with the name of the document the command prints (cli/README.md#json-contract).
 const documents: [string, string, () => unknown][] = [
   ...[
     'bench-compare',
@@ -83,11 +84,17 @@ const documents: [string, string, () => unknown][] = [
 ];
 
 describe('recorded cedarloom documents', () => {
-  it.each(documents)('%s fits the contract schema %s', (_name, schema, read) => {
-    // One validator per case: two cases share a schema, whose $id one Ajv holds once.
+  it.each(documents)('%s fits the readers of %s', (_name, document, read) => {
     const ajv = new Ajv2020({ allErrors: true });
     addFormats.default(ajv);
-    const fits = ajv.compile(JSON.parse(readFileSync(new URL(`${schema}.schema.json`, contract), 'utf8')));
-    expect(fits(read()), ajv.errorsText(fits.errors)).toBe(true);
+    const schemas =
+      document === 'bench-export'
+        ? [JSON.parse(readFileSync(benchExport, 'utf8'))]
+        : (contractReaders.get(document) ?? []).map(inputSchema);
+    expect(schemas).not.toEqual([]);
+    for (const schema of schemas) {
+      const fits = ajv.compile(schema);
+      expect(fits(read()), ajv.errorsText(fits.errors)).toBe(true);
+    }
   });
 });

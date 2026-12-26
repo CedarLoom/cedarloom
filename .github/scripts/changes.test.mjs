@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide } from './changes.mjs';
+import { AREAS, decide } from './changes.mjs';
 
 const none = { plugin: false, app: false, cli: false, srt: false, devcontainer: false, site: false };
 const all = { plugin: true, app: true, cli: true, srt: true, devcontainer: true, site: true };
@@ -25,6 +25,13 @@ test('changes: a pull request runs the jobs its files reach', () => {
   assert.deepEqual(decide('pull_request', ['ci/srt/pnpm-lock.yaml']), { ...none, srt: true });
   assert.deepEqual(decide('pull_request', ['.github/workflows/ci.yml']), all);
   assert.deepEqual(decide('pull_request', ['.github/actions/setup/action.yml']), all);
+});
+
+test('changes: a change to a reader of a --json document alone reaches the contract test', () => {
+  const reached = (file) => AREAS.contract.some((prefix) => file.startsWith(prefix));
+  // measures.ts holds readers, which contract/measures.ts lists.
+  for (const file of ['app/packages/core/src/measures.ts', 'app/packages/core/src/contract/guard-list.ts', 'app/packages/use-cases/src/watcher-control.ts']) assert.equal(reached(file), true, file);
+  assert.equal(reached('app/packages/ui/src/main.tsx'), false);
 });
 
 test('changes: the merge queue always runs cli and the other jobs its files reach, the weekly run every job', () => {

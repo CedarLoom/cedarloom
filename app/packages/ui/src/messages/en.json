@@ -1369,7 +1369,6 @@
           "disk": ["Free disk space"],
           "claude_code": ["Version of Claude Code"],
           "config": ["Your settings"],
-          "skipped_candidates": ["Models that are left out"],
           "usage_lines": ["Usage limits"],
           "otel": ["Telemetry"],
           "agents": ["Agents in use"],

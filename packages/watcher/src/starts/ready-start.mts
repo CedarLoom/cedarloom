@@ -50,18 +50,17 @@ function turnOf(s: ReadyStart, hold: HoldStart): Turn | null {
   const retry = retried(l, issue);
   const levelBuild = cfg.models.levels?.build[risk] ?? build;
   const own = risky || retry ? levelBuild : buildFor(levelBuild, sized);
-  const none = !own.candidates.length && !overrideOf(l, issue);
-  if (none || (own !== levelBuild && !own.candidates.some((c) => (belowHigh(risk) && serverOf(c, poll.cfg.modelServers) !== null) || (serverOf(c, poll.cfg.modelServers) === null && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))))) {
+  if (own !== levelBuild && !own.candidates.some((c) => (belowHigh(risk) && serverOf(c, poll.cfg.modelServers) !== null) || (serverOf(c, poll.cfg.modelServers) === null && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent)))) {
     readAgain(s);
     if (group) unbatched.add(ref(n));
-    hold(none ? `not picked: models.build names no candidate for ${risk} work` : `not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has no refusal that holds`);
+    hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has no refusal that holds`);
     return null;
   }
   // Critical work and a retry that find the first candidate taken by an earlier start of this poll wait alone, as held ones do:
   // they hold neither a kaizen run (hostWaits, which admitted() adds) nor a scheduled run (readyWaits).
   const first = risky || retry;
   const issueRole: Role = { build: own, risk, session: sessionOf(cfg.watch, repo, cfg.session), ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
-  const now = (first || !own.candidates.length ? hostRoom : admitted)(poll, issueRole);
+  const now = (first ? hostRoom : admitted)(poll, issueRole);
   // An issue with an override label or a stored override waits on its override's room, checked once its labels are read (runModels);
   // an unreadable overrides.json counts as one, and its read holds the start there.
   const overridden = overrideOf(l, issue);
@@ -70,7 +69,7 @@ function turnOf(s: ReadyStart, hold: HoldStart): Turn | null {
     // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
     if (!limit?.startsWith('area ')) {
       readAgain(s);
-      if (now.fits || (!first && own.candidates.length)) waiting(!now.fits);
+      if (now.fits || !first) waiting(!now.fits);
     }
     hold(`not picked: it waits for room under ${limit ?? 'the worker cap'}`);
     return null;
@@ -140,12 +139,6 @@ function freshModels(s: ReadyStart, { risk, retry, overridden, now }: Turn, item
   if (models === null) {
     readAgain(s);
     hold('not started: its model override (overrides.json or its labels) was not read, tried again next poll');
-    return null;
-  }
-  // An override that names no build model leaves an emptied build list empty: the issue waits alone, as above.
-  if (!models.build && !freshOwn.candidates.length) {
-    readAgain(s);
-    hold(`not picked: models.build names no candidate for ${freshRisk} work`);
     return null;
   }
   const effectiveRole: Role = { build: models.build ? { candidates: models.build.candidates } : freshOwn, risk: freshRisk, session: sessionOf(cfg.watch, repo, cfg.session), ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}), ...(models.build ? { override: true as const } : {}) };

@@ -8,7 +8,7 @@ Node.js 26, pnpm and uv. Run these in `app/`.
 
 - `pnpm run <name>`: one gate, such as `typecheck`, `lint`, `test`, `jscpd` or `licenses`. `format` writes. Keep `run`: `pnpm licenses` is built in.
 - `pnpm run api`: after a change to server routes or schemas. Commit the two files it writes.
-- `pnpm run contract`: after a change to a reader of a `cedarloom --json` document. Commit the schemas it writes in `cli/contract` ([JSON contract](../cli/README.md#json-contract)).
+- `pnpm run contract`: after a change to a reader of a promised `cedarloom --json` document. Commit the schemas it writes in `cli/contract` ([JSON contract](../cli/README.md#json-contract)).
 
 Read the area guide before changing its area:
 

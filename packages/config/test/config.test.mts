@@ -1164,55 +1164,11 @@ void test('config: notify.ntfy and notify.heartbeat are https URLs and container
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: a colab/ candidate no extension serves is skipped in every model list, the next one takes its place, and one notice names each', () => {
-  const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8'), SONNET = candidate('claude', 'sonnet', 'medium'), OPUS = candidate('claude', 'opus', 'high');
-  const user = {
-    models: { judge: [COLAB, SONNET], build: { medium: [COLAB, SONNET], critical: [OPUS] }, review: [[COLAB, OPUS]], fableFallback: COLAB },
-    flow: { triggers: { maintain: { enabled: true, models: [COLAB, SONNET] } } },
-    repos: { 'owner/repo': { models: { light: [COLAB, SONNET] } }, 'owner/other': { models: { judge: [COLAB, SONNET] } } },
-  };
-  const read = (doc: object) => { const at = setup({ user: doc }); return { result: resolveConfig({ ...at, repo: 'owner/repo' }), file: join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json') }; };
-  const { result: { models, flow, errors, skipped }, file } = read(user);
-  assert.deepEqual([models.judge.candidates, models.levels.build.medium.candidates, models.light.candidates, flow.triggers['maintain']?.models], [[SONNET], [SONNET], [SONNET], [SONNET]]);
-  assert.deepEqual([reviewerAt(models.review).candidates.map((c) => c.model), models.fableFallback, flow.triggers['maintain']?.enabled, errors], [['opus'], 'wait', true, []]);
-  const [notice = ''] = skipped;
-  assert.equal(skipped.length, 1);
-  assert.ok(notice.startsWith(`${file}: models.judge[0], models.build.medium[0], models.review[0][0], models.fableFallback, flow.triggers.maintain.models[0], `), notice);
-  for (const key of ['repos["owner/repo"].models.light[0]', 'repos["owner/other"].models.judge[0]']) assert.ok(notice.includes(key), key);
-  // An extension's model server under the id keeps them, and so does an extension's batch provider, whose model has four parts.
-  const served = read({ ...user, modelServers: { colab: 'colab-ext/vllm' } }).result;
-  assert.deepEqual([served.models.levels.build.medium.candidates, served.skipped], [[COLAB, SONNET], []]);
-  const batch = candidate('opencode', 'colab/run/Qwen/Qwen3.8-27B-FP8');
-  assert.deepEqual(read({ models: { judge: [batch] } }).result.models.judge.candidates, [batch]);
-});
-
-void test('config: a model list of skipped candidates alone is an error of its own work, on no default model, and the rest of the config holds', () => {
-  const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8');
-  const at = setup({ user: { maxNeedsOwner: 3, models: { judge: [COLAB], build: { medium: [COLAB] } }, flow: { triggers: { maintain: { enabled: true, models: [COLAB] } } } } });
-  const file = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
-  const { models, flow, errors, maxNeedsOwner } = resolveConfig({ ...at, repo: 'owner/repo' });
-  assert.deepEqual([models.judge.candidates, models.levels.build.medium.candidates, flow.triggers['maintain']?.enabled], [[], [], false]);
-  assert.deepEqual([models.levels.build.high.candidates.length > 0, maxNeedsOwner], [true, 3]);
-  assert.deepEqual(errors.map((e) => e.slice(0, e.indexOf(': every candidate is skipped'))), [`${file}: models.build.medium`, `${file}: models.judge`, `${file}: flow.triggers.maintain.models`]);
-});
-
-void test('config: a reviewer of skipped candidates alone leaves the reviewers, and a trigger\'s error names the section that set its models', () => {
-  const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8');
-  const at = setup({ user: { models: { review: [[COLAB], [candidate('claude', 'opus', 'high')]] }, repos: { 'owner/repo': { flow: { triggers: { maintain: { models: [COLAB] } } } } } }, project: { flow: { triggers: { maintain: { enabled: false } } } } });
-  const file = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
-  const { models, errors } = resolveConfig({ ...at, repo: 'owner/repo' });
-  for (const list of [models.review, ...Object.values(models.levels.review)]) assert.deepEqual(list.map((_, i) => reviewerAt(list, i).candidates.map((c) => c.model)), [['opus']]);
-  assert.deepEqual(errors.map((e) => e.slice(0, e.indexOf(': every candidate is skipped'))), [`${file}: models.review`, `${file}: repos["owner/repo"].flow.triggers.maintain.models`]);
-});
-
-void test('config: a project config is not left as the only reviewer, and its deeply nested unknown key loads as an ignored one', () => {
-  const COLAB = candidate('opencode', 'colab/Qwen/Qwen3.8-27B-FP8');
-  const at = setup({ user: { models: { review: { medium: [[COLAB]] } } } });
+void test('config: a project config\'s deeply nested unknown key loads as an ignored one', () => {
+  const at = setup({});
   // As text: JSON.stringify runs out of stack on this depth on Node.js 22.
   writeFileSync(join(at.project, 'cedarloom.json'), `{ "models": { "review": [[{ "agent": "claude", "model": "haiku", "effort": "medium" }]], "x": ${'['.repeat(5000)}${']'.repeat(5000)} } }`);
-  const { models, ignored } = resolveConfig({ ...at, repo: 'owner/repo' });
-  assert.deepEqual([models.levels.review.medium, models.levels.review.critical.length > 0], [[], true]);
-  assert.deepEqual(ignored, ['models.x']);
+  assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).ignored, ['models.x']);
 });
 
 void test('config: modelServers maps an OpenCode provider id to an extension\'s model server, in the user config only', () => {

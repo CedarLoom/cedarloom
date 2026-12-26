@@ -527,22 +527,3 @@ if (args[0] === 'start') {
     drop(runId);
   } finally { writeFileSync(config, before); }
 });
-
-test('a build list with a skipped candidate starts its worker on the next one, and a list of skipped ones alone starts none', async () => {
-  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  const skipped = { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };
-  // The models of the build workers a run starts on medium.
-  const built = async (medium: object[]) => {
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { medium } } }));
-    const runId = startFlowRun(start('handed'));
-    await advanceFlowRun(runId);
-    poll();
-    const models = jobs().filter((j) => j.flow?.run === runId).map((j) => j.model);
-    drop(runId);
-    return models;
-  };
-  try {
-    assert.deepEqual(await built([skipped, { agent: 'claude', model: 'sonnet', effort: 'medium' }]), ['sonnet']);
-    assert.deepEqual(await built([skipped]), []);
-  } finally { writeFileSync(config, before); }
-});

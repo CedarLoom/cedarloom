@@ -10,13 +10,12 @@ import { BRANCH_RULE_SOURCES, type BranchRuleSettings, resolveBranchRules } from
 import { FLOW_SOURCES, type FlowSettings, resolveFlow } from './settings-flow.mts';
 import { FEATURE_SOURCES, type GuardSettings, LABEL_SOURCES, resolveGuard } from './settings-guard.mts';
 import { DECISION_SOURCES, type MergeSettings, resolveMerge, REVIEW_BOT_SOURCES } from './settings-merge.mts';
-import { type ModelSettings, resolveModels, skippedIn } from './settings-models.mts';
+import { type ModelSettings, resolveModels } from './settings-models.mts';
 import { BENCH_SOURCES, MONITOR_SOURCES, type MonitorSettings, resolveMonitor } from './settings-monitor.mts';
 import { PROVIDER_SOURCES, type ProviderSettings, resolveProviderSettings } from './settings-providers.mts';
 import { resolveRoles, type RoleSettings } from './settings-roles.mts';
 import { resolveSession, type SessionSettings } from './settings-session.mts';
 import { resolveWatch, type WatchSettings } from './settings-watch.mts';
-import { served, skippedNotice } from './skipped-candidates.mts';
 import { isObject, type Layer, type Layers, Refused, setsField, valueAt } from './values.mts';
 
 export type Resolved = {
@@ -25,13 +24,9 @@ export type Resolved = {
   // repo names one.
   sources: Record<string, Layer>;
   ignored: string[];
-  // The errors that leave one value out and keep the rest of its file, each named by its file and path: a features.improve, a flat
-  // models.build below the critical class's model, which critical work keeps, and a model list whose every candidate is skipped, whose
-  // own work holds.
+  // The errors that leave one value out and keep the rest of its file, each named by its file and path: a features.improve, and a flat
+  // models.build below the critical class's model, which critical work keeps.
   errors: string[];
-  // The notice for the model candidates of the user config, its owners and repos sections included, that the loader skips
-  // (skipped-candidates.mts); empty where it skips none.
-  skipped: string[];
 } & RoleSettings & GuardSettings & MonitorSettings & MergeSettings & BranchRuleSettings & FlowSettings & ProviderSettings & AlertSettings & AccountSettings & WatchSettings & SessionSettings & ModelSettings & ActionSettings;
 
 // The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
@@ -42,7 +37,7 @@ const SOURCE_KEYS = [
   ...USER_ONLY, 'priority', ...MONITOR_SOURCES,
 ];
 
-// { files, ignored, errors, skipped, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
+// { files, ignored, errors, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, sessionHours, app, resumeOnReply, priority, autonomy, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
@@ -57,7 +52,7 @@ const SOURCE_KEYS = [
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. autonomy.level: the user config's, its watch entry's over it where
-// repo names one, made stricter by the project config's (settings-actions.mts resolveActions). ignored: the project config's keys this version does not know, each by its path (projectErrors). errors and skipped: see Resolved.
+// repo names one, made stricter by the project config's (settings-actions.mts resolveActions). ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
 export function resolveConfig(lookup: Lookup = {}): Resolved {
   return resolveFull(lookup).result;
 }
@@ -75,20 +70,15 @@ export function resolveProviders(lookup: Lookup = {}): Resolved['providers'] {
 // The resolved config, and the top-level session, which a watch entry without its own takes.
 export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSession: string } {
   const { project = '.', repo, env = process.env, lock = lockFile() } = lookup;
-  const read = layers({ ...lookup, project, env });
-  const userFound = read.find(({ layer }) => layer === 'user');
-  const user = userFound?.settings ?? {};
-  const models = resolveModels(user);
-  const skipped = skippedNotice(userFound?.path ?? '', skippedIn(user, models.modelServers));
-  // The project config names Claude candidates only, so it has none to skip, and its unknown keys, any text, are not walked.
-  const found = read.map((layer) => (layer.layer === 'project' ? layer : { ...layer, models: served(layer.models, layer.at, models.modelServers) }));
+  const found = layers({ ...lookup, project, env });
+  const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
   const files: Resolved['files'] = {};
   for (const { layer, path, at } of found) files[layer] = layer === 'owner' || layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
   const repoFile = found.find(({ layer }) => layer === 'project');
   const all: Layers = { found, user, owners: found.filter(({ layer }) => layer !== 'project'), repoFile, repo, env };
-  const roles = resolveRoles(all, files);
+  const roles = resolveRoles(all);
   const guard = resolveGuard(all, lock === undefined ? undefined : lockedSettings(lock).settings);
-  const flow = resolveFlow(all, guard.labels, models.modelServers);
+  const flow = resolveFlow(all, guard.labels);
   const watch = resolveWatch(all);
   const session = resolveSession(all, watch.settings.watch);
   const actions = resolveActions(all, watch.settings.watch);
@@ -111,8 +101,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
       files,
       sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...session.sources, ...flow.sources, ...Object.entries(guard.guard.rules).flatMap(([id, rule]) => Object.entries(rule.layers).flatMap(([key, layer]): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}.${key}`, layer]]))), ...guard.guard.own.flatMap(({ id, layer }): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}`, layer]]))]),
       ignored: repoFile?.ignored ?? [],
-      errors: [...roles.errors, ...found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : [])), ...roles.emptied, ...flow.emptied],
-      skipped,
+      errors: [...roles.errors, ...found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : []))],
       ...roles.settings,
       ...guard,
       ...resolveMonitor(all),
@@ -124,7 +113,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
       ...resolveAccounts(all),
       ...watch.settings,
       ...session.settings,
-      ...models,
+      ...resolveModels(user),
       ...actions.settings,
     },
   };

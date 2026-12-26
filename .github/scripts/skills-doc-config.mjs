@@ -180,8 +180,6 @@ export function configFiles() {
   return [
     [`${CONFIG}/src/validators.mts`, `the forms in ${CONFIG}/src/`, validatorsModule],
     [SCHEMA, `the parts in ${CONFIG}/schema/`, () => schema],
-    ['site/static/schema/cedarloom.json', `the parts in ${CONFIG}/schema/`, () => schema],
-    ['site/static/schema/flow-template.json', TEMPLATE_SCHEMA, () => read(TEMPLATE_SCHEMA)],
     ['app/packages/use-cases/src/fixtures/config-schema.json', 'cedarloom config schema --json', () => `${pretty(JSON.parse(execFileSync(process.execPath, [`${root}/${CONFIG}/src/config.mts`, '--schema'], { encoding: 'utf8', maxBuffer: 1 << 25 })))}\n`],
   ];
 }

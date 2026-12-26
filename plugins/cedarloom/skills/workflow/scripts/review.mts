@@ -232,12 +232,7 @@ function linkedSpecs(git: string, folder: string, at: string, names: string[]) {
   return links;
 }
 
-// The reviewers of risk, or a refusal where the loader skipped them all: before and run both stop there, so no change passes unreviewed.
-function reviewersOf(config: ReturnType<typeof resolveConfig>, risk: Risk): Reviewer[] {
-  const reviewers = config.models.levels?.review?.[risk] ?? config.models.review;
-  if (!reviewers.length) throw new Refused(`models.review names no reviewer of ${risk} work: no review ran`);
-  return reviewers;
-}
+const reviewersOf = (config: ReturnType<typeof resolveConfig>, risk: Risk): Reviewer[] => config.models.levels?.review?.[risk] ?? config.models.review;
 
 // The before command: checks the gates as run does, runs the review.before steps and prints the brief every reviewer gets: brief with
 // the text of each step that passed under `## Context from review.before`, in a new folder below the temp folder, or brief itself

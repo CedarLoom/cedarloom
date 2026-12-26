@@ -138,7 +138,7 @@ jobs:
       # The install test builds again, with the packages the install step installed.
       - name: Install each plugin and the bundle into an empty config
         run: node --test .github/scripts/plugin-install.test.mjs
-      # The CLI's JSON contract (cli/README.md#json-contract): each --json document on a test state against its schema in cli/contract/,
+      # The CLI's JSON contract (cli/README.md#json-contract): each --json document on a test state against the app's readers and its schema in cli/contract/,
       # and contract.json unchanged but in the release pull request, which derives it from the last release tag. The base is HEAD^1,
       # the base branch's head in a pull request's merge commit; a merge group's is the base branch's head it was built on, so the
       # whole group counts.

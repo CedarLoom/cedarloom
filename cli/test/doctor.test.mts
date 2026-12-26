@@ -227,18 +227,6 @@ test('cli: doctor guard: the failure is read in the folder an absolute CEDARLOOM
   assert.equal(status('own'), 'pass');
 });
 
-test('cli: doctor advises once on the model candidates the config loader skips, and on none without one', () => {
-  const checks = (config: string) => {
-    const { home, cli } = setup(config);
-    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((x: { id: string }) => x.id === 'skipped-candidates');
-  };
-  assert.deepEqual(checks('{}'), []);
-  const open = { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };
-  const [found, ...more] = checks(JSON.stringify({ models: { judge: [open], light: [open] } }));
-  assert.deepEqual([found?.status, more], ['advice', []]);
-  assert.match(found?.text ?? '', /models\.judge\[0\], models\.light\[0\]: skipped/);
-});
-
 test('cli: doctor marks workers.antigravityToken experimental when set and omits the check when unset', () => {
   const check = (config: string) => {
     const { home, cli } = setup(config);

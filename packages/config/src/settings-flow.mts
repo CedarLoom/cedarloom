@@ -4,8 +4,7 @@ import { RECHECKS, RISKS } from '@cedarloom/shared/ranks';
 import { AT_NEVER, type Batch, BATCH_RISKS, BUILTIN_TEMPLATES, type Conflict, FLOW, type Flow, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, type MergeStep, POINT_NAMES, POINT_STEP_KINDS, type PointLayer, type PointName, POINTS, type Points, type PointStep, PROGRAM, type RunStep, TEMPLATE_ID } from './flow.mts';
 import { type LayeredRule, mergeSelectRules, SELECT_SCHEMA, type SelectLayer } from './flow-select.mts';
 import type { Labels } from './settings-guard.mts';
-import { candidateErrors, HOLDS } from './settings-roles.mts';
-import { served } from './skipped-candidates.mts';
+import { candidateErrors } from './settings-roles.mts';
 import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, ON_TRIGGERS, type TriggerLayer, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerSpec } from './triggers.mts';
 import { bool, COMMAND, type Effect, entries, fields, inCode, isObject, isStrings, isWhole, lastOf, type Layer, type Layers, named, ownerOnly, pattern, Refused, ruled, type Schema, type Sources, strings, unknownKeys, valueAt, valuesIn, whole } from './values.mts';
 
@@ -131,8 +130,7 @@ function pointsOf(found: { layer: Layer; settings: Record<string, unknown> }[]):
   return { ready: { before: steps('ready', 'before') }, gate: { before }, followUp: { conflict: conflict ? { steps: conflict.steps.map(({ container }) => ({ container })), gate: { container: conflict.gate.container }, layer: 'project' } : null, redCi: steps('followUp', 'redCi') }, merge: { before: merge }, review: { before: steps('review', 'before'), findings: steps('review', 'findings') }, pr: { before: steps('pr', 'before') } };
 }
 
-// emptied: the triggers whose every model candidate is skipped (skipped-candidates.mts), each by its file and key.
-export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels, modelServers: Record<string, string>): { settings: FlowSettings; sources: Sources; emptied: string[] } {
+export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels): { settings: FlowSettings; sources: Sources } {
   // The project config only tightens the flow: each of its values is held against the value of the layers before it.
   const loosened: string[] = [];
   const flowValue = <T,>(keys: string[], fallback: T, why: (value: T, before: T) => string | null): T => {
@@ -190,7 +188,6 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
   }
   if (refusedTriggers.length) throw new Refused(refusedTriggers.join('\n'), 'user');
   for (const name of DEFAULT_TRIGGERS) if (!ON_TRIGGERS.includes(name) && !defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
-  const emptied: string[] = [];
   for (const [name, spec] of Object.entries(mergedTriggers)) {
     const errs = triggerShapeErrors(spec, `flow.triggers.${name}`);
     if (errs.length) throw new Refused(errs.map((e) => `${triggerPath.get(name) ?? 'cedarloom.json'}: ${e}`).join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
@@ -198,12 +195,6 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
     const badModels = spec.models === undefined ? [] : candidateErrors(spec.models, `flow.triggers.${name}.models`, false, undefined, false);
     const from = owners.filter(({ settings }) => valueAt(settings, ['flow', 'triggers', name, 'models']) !== undefined).at(-1);
     if (badModels.length) throw new Refused(badModels.map((e) => `${from?.path ?? 'cedarloom.json'}: ${e}`).join('\n'), 'user');
-    // A trigger whose every candidate is skipped stays off: without models, its runs would build on the default ones.
-    if (spec.models) {
-      const left = served(spec.models, `flow.triggers.${name}.models`, modelServers);
-      mergedTriggers[name] = { ...spec, models: left, enabled: spec.enabled && left.length > 0 };
-      if (!left.length && from) emptied.push(`${from.path}: ${from.at.slice(0, -'models'.length)}flow.triggers.${name}.models: ${HOLDS}`);
-    }
   }
   const onlyLower = (value: number, before: number) => (value > before ? `is looser than ${before} from the layers before it; a project config may only lower it` : null);
   const flow: Flow = {
@@ -219,7 +210,7 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
     batch: batchOf(),
   };
   if (loosened.length && repoFile) throw new Refused(loosened.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
-  return { settings: { flow, gate: { minutes: lastOf(found, ['gate', 'minutes'], GATE_MINUTES) } }, sources: [...triggerSources, ...fieldSources], emptied };
+  return { settings: { flow, gate: { minutes: lastOf(found, ['gate', 'minutes'], GATE_MINUTES) } }, sources: [...triggerSources, ...fieldSources] };
 }
 
 export const flowForms = (d: FlowSettings): Record<string, Schema> => ({

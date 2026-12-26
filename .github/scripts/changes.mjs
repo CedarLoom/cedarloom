@@ -65,6 +65,10 @@ function appImports() {
 // The files of cli/ the packages, the plugin and their tests import.
 const cliImports = () => reach([...sourceGraph().keys()].filter((f) => /^(?:packages|plugins)\//.test(f))).filter((f) => f.startsWith('cli/'));
 
+// The app's readers of the --json documents, which contract.test.mjs checks each document against, with the files of app/ they import.
+const READERS = ['app/packages/use-cases/scripts/contract-readers.ts', 'app/packages/core/src/contract/', 'app/packages/use-cases/src/contract/'];
+const readerFiles = () => [...READERS, ...reach([...sourceGraph().keys()].filter((f) => READERS.some((p) => f.startsWith(p)))).filter((f) => f.startsWith('app/'))];
+
 // The area of each test group of check.mjs, as path prefixes; its core group always runs.
 export const AREAS = {
   // hosts.test.mts reads this repository's own config, export.test.mts docs/cli/export.md, and that one, session-orca.test.mts and
@@ -72,7 +76,7 @@ export const AREAS = {
   get plugin() { return ['plugins/', 'packages/', 'extensions/', ...cliImports(), 'cli/contract/', 'docs/cli/export.md', 'cedarloom.json', ...TEST_ENV]; },
   // doctor.test.mts builds the plugin.
   cli: ['cli/', 'plugins/', 'packages/', 'extensions/', '.github/scripts/build.mjs', ...TEST_ENV],
-  contract: ['cli/', 'plugins/', 'packages/', 'extensions/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
+  get contract() { return ['cli/', 'plugins/', 'packages/', 'extensions/', ...readerFiles(), '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)]; },
   get app() { return ['app/', ...appImports(), 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'ci/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs']; },
 };
 
