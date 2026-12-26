@@ -1,10 +1,8 @@
 // Splits a shell line into its simple commands as each shell reads it: quotes, substitutions, redirections and here-documents.
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { PROVIDERS } from '@cedarloom/contracts/session';
 import { CLI_FILES, CLI_PACKAGE, FILLED, OVER, program, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { reads } from './reads.mts';
-import { ASSIGNMENT, filled, RUN_FILL, unwrap, wraps } from './unwrap.mts';
+import { ASSIGNMENT, filled, RUN_FILL, unwrap } from './unwrap.mts';
 
 export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 // Programs, builtins and loop words that run no file or text they are given as shell commands: a here-document body fed to one is data,
@@ -33,14 +31,9 @@ function installed(path: string, before: string[][]) {
 }
 // An assignment that chooses which program a name runs, how a shell splits a word or what a program loads or runs beside its work.
 const STEERS = /^(?:(?:f|cd|module_)?path|IFS|ENV|HOME|ZDOTDIR|PS4|PROMPT_COMMAND|XDG_\w*|BASH_\w*|LD_\w*|DYLD_\w*|GIT_\w*|NODE_\w*|PYTHON\w*|PERL\w*|AWK\w*|LESS\w*|\w*(?:SHELL|PAGER|EDITOR|VISUAL|BROWSER|OPTS|OPTIONS))\+?=/i;
-// Those of them that steer node or python alone, which run their own code without them too.
-const OWN_CODE = /^(?:XDG_|NODE_|PYTHON)\w*\+?=/;
+// Those of them that steer node or python alone, which run their own code without them too: with a value that runs no command itself.
+const OWN_CODE = /^(?:XDG_|NODE_|PYTHON)\w*\+?=(?:[^$`<>()]|\$\w|\$\{\w+\})*$/;
 const steered = (words: string[], head: string) => words.some((w) => STEERS.test(w) && !(OWN_CODE.test(w) && /^(?:node|python3?)$/.test(head)));
-// Builtins that run a text or change what a name runs.
-const BUILTINS = new Set(['alias', 'autoload', 'bind', 'compgen', 'complete', 'coproc', 'declare', 'emulate', 'enable', 'eval', 'fc', 'hash', 'jobs', 'let', 'mapfile', 'readarray', 'sched', 'source', 'trap', 'typeset', 'zle', 'zmodload', 'zpty']);
-// Whether a function may take a name: where its definition does not run, the name must run nothing else.
-const free = (name: string) => /^[A-Za-z_]\w*$/.test(name) && !SAFE.has(program(name)) && !SHELLS.has(program(name)) && !BUILTINS.has(name) && !wraps(name)
-  && !(process.env['PATH'] ?? '').split(':').some((folder) => existsSync(join(folder, name)));
 // How a shell reads a redirection: what may stand before its < or > (descriptor digits, {name}, the & of &>), whether & before >
 // starts one, and whether zsh's ! or | after > or >& belongs to the operator.
 type Reading = { prefix: RegExp; amp: boolean; zsh: boolean };
@@ -182,8 +175,6 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
   // this reading does. Either keeps every body read as commands.
   let code = !skip;
   let keep = false;
-  // The functions the line defines: their commands are read where they stand.
-  const functions = new Set<string>();
   const docs: Doc[] = [];
   let pending: Doc[] = [];
   const found: Sub[] = [];
@@ -261,7 +252,7 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
       const run = unwrap(words);
       const lead = typeof run === 'string' ? words : words.slice(0, words.length - run.filter((w) => w !== RUN_FILL).length);
       const head = typeof run === 'string' ? '' : run[0] ?? '';
-      if (lead.some((w, k) => w.startsWith('-') && !(head && w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || steered(words, head) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || functions.has(head) || (!head && lead.length))) {
+      if (lead.some((w, k) => w.startsWith('-') && !(head && w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || steered(words, head) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) {
         code = true;
         if (skip && typeof run !== 'string' && !SAFE.has(program(head))) beside ||= [head, ...(SHELLS.has(program(head)) ? run.slice(1, 2) : [])].map((w) => shown(w).split('/').pop()).join(' ');
       }
@@ -427,12 +418,7 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
       word = c;
     } else if (c !== undefined && ';&|()\n'.includes(c)) {
       // A ( after a word defines a function, which may redefine a program; one that starts a command opens a subshell.
-      const name = words.length ? words[0]! : word;
-      if (c === '(' && !code && words.length + (word ? 1 : 0) === 1 && /^\([ \t]*\)/.test(line.slice(i, i + 9)) && free(name)) {
-        functions.add(name);
-        words = [];
-        word = '';
-      } else if (c === '(' && (words.length || word)) code = true;
+      if (c === '(' && (words.length || word)) code = true;
       cut();
       if (c === '\n' && skip) i = bodies(i + 1) - 1;
     } else if (c === ' ' || c === '\t') {
