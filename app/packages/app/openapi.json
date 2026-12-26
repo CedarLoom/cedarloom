@@ -7689,6 +7689,18 @@
         "required": ["issue", "hold"],
         "additionalProperties": false
       },
+      "JobStopInput": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "job": { "type": "string", "pattern": "^[\\x21-\\x2C\\x2E-\\x7E][\\x20-\\x7E]{0,499}$" }
+        },
+        "required": ["task", "job"],
+        "additionalProperties": false
+      },
       "ModelOverridesInput": {
         "type": "object",
         "properties": {
@@ -10737,8 +10749,8 @@
       },
       "SessionCsrfInput": {
         "type": "object",
-        "properties": { "csrf": { "type": "string" } },
-        "required": ["csrf"],
+        "properties": { "csrf": { "type": "string" }, "readOnly": { "type": "boolean" } },
+        "required": ["csrf", "readOnly"],
         "additionalProperties": false
       },
       "SessionProofInput": {
@@ -18908,6 +18920,18 @@
         "required": ["issue", "hold"],
         "additionalProperties": false
       },
+      "JobStop": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "job": { "type": "string", "pattern": "^[\\x21-\\x2C\\x2E-\\x7E][\\x20-\\x7E]{0,499}$" }
+        },
+        "required": ["task", "job"],
+        "additionalProperties": false
+      },
       "ModelOverrides": {
         "type": "object",
         "properties": {
@@ -22072,8 +22096,8 @@
       },
       "SessionCsrf": {
         "type": "object",
-        "properties": { "csrf": { "type": "string" } },
-        "required": ["csrf"],
+        "properties": { "csrf": { "type": "string" }, "readOnly": { "type": "boolean" } },
+        "required": ["csrf", "readOnly"],
         "additionalProperties": false
       },
       "SessionProof": {
@@ -23450,6 +23474,28 @@
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HoldChangeInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/watcher/stop": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobStopInput" } } }
         },
         "responses": {
           "200": {

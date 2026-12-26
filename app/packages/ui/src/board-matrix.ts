@@ -22,6 +22,12 @@ type OpenRun = Pick<Journal['runs'][number], 'step' | 'risk'> & {
   parentRunId: string | null;
 };
 
+/** A job whose agent runs now: the task `cedarloom cancel` names it by, and its id. */
+export interface RunningJob {
+  task: string;
+  job: string;
+}
+
 /**
  * One task in a Board matrix cell, enriched for the side panel and the task's page: token cap, blockers and the open
  * issues it blocks (a count, and linked where read), rank, size, labels, risk class, Goal line and Done when items, its
@@ -32,6 +38,8 @@ export interface MatrixTask extends FactoryTask {
   capTask: string | null;
   jobLabel: string | null;
   capped: boolean;
+  /** Its job while an agent runs it; null for one that waits, is paused or was taken. */
+  running: RunningJob | null;
   blockers: { ref: string; url: string }[];
   unblocks: number | null;
   blocking: { ref: string; url: string }[];
@@ -100,6 +108,7 @@ interface JobMeta {
   tokens: Usage | null;
   capTask: string | null;
   jobLabel: string;
+  running: RunningJob | null;
 }
 
 interface PullMeta {
@@ -116,10 +125,12 @@ const indexJobs = (overview: Watched): Map<string, JobMeta> => {
     const first = job.numbers[0];
     if (first === undefined) continue;
     const jobLabel = `${job.repo}${job.numbers.map((number) => ` #${String(number)}`).join('')}`;
+    const task = `${job.repo}#${String(first)}`;
     map.set(refKey(job.repo, first), {
       tokens: job.metrics.tokens ?? null,
-      capTask: `${job.repo}#${String(first)}`,
+      capTask: task,
       jobLabel,
+      running: job.status === 'running' ? { task, job: job.job } : null,
     });
   }
   return map;
@@ -188,14 +199,14 @@ const nextStartOf = (
   return null;
 };
 
-const EMPTY_CAP = { tokens: null, capTask: null, jobLabel: null, capped: false };
+const EMPTY_CAP = { tokens: null, capTask: null, jobLabel: null, capped: false, running: null };
 
 const capDetails = (
   task: FactoryTask,
   key: string,
   jobs: Map<string, JobMeta>,
   pulls: Map<string, PullMeta>,
-): Pick<MatrixTask, 'tokens' | 'capTask' | 'jobLabel' | 'capped'> => {
+): Pick<MatrixTask, 'tokens' | 'capTask' | 'jobLabel' | 'capped' | 'running'> => {
   const pull = task.state === 'review' || task.state === 'needs' ? pulls.get(key) : undefined;
   const job = task.state === 'working' || task.state === 'needs' ? jobs.get(key) : undefined;
   if (pull === undefined && job === undefined) return EMPTY_CAP;

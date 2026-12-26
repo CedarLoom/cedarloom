@@ -1333,11 +1333,30 @@
       "? Its jobs then spend tokens without a limit until it merges or closes."
     ],
     "ui.cap.lift-confirm": [["confirm", "select", { "true": ["Lift the cap"], "other": ["Keep the cap"] }]],
+    "ui.cap.limit-low": [
+      [
+        "used",
+        "select",
+        {
+          "null": ["Enter a limit. The steps start at ", ["lowest"], "."],
+          "other": [["used"], " used. The limit must be higher than that. The steps start at ", ["lowest"], "."]
+        }
+      ]
+    ],
+    "ui.cap.limit-means": [
+      ["used", "select", { "null": [], "other": [["used"], " used. "] }],
+      "At a limit of ",
+      ["limit"],
+      " it stops after ",
+      ["more"],
+      " more."
+    ],
     "ui.cap.open": [["action", "select", { "approve": ["Approve more usage"], "other": ["Change cap"] }]],
     "ui.cap.open-task": [
       ["action", "select", { "approve": ["Approve more usage for ", ["task"]], "other": ["Change cap of ", ["task"]] }]
     ],
-    "ui.cap.tokens": ["Tokens cap"],
+    "ui.cap.step": [["step", "select", { "less": ["Token limit: less"], "other": ["Token limit: more"] }]],
+    "ui.cap.tokens": ["Token limit, in millions"],
     "ui.chart.week": ["Week of ", ["week"]],
     "ui.check.many": [["name"], " in ", ["count"], " projects"],
     "ui.check.name": [
@@ -4674,6 +4693,13 @@
     "ui.steps.script": [
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
     ],
+    "ui.stop.action": [["done", "select", { "true": ["Stopped"], "other": ["Stop"] }]],
+    "ui.stop.action-task": [
+      ["done", "select", { "true": ["Stopped: the agent of ", ["task"]], "other": ["Stop the agent of ", ["task"]] }]
+    ],
+    "ui.stop.ask": ["Stop this agent?"],
+    "ui.stop.confirm": ["Stop it"],
+    "ui.stop.lost": ["The step it is in on ", ["task"], " is lost and cannot be brought back. The other agents go on."],
     "ui.task.live.after": ["After flow run ", ["run"]],
     "ui.task.live.assignees": ["Assigned to ", ["assignees"]],
     "ui.task.live.blockers": ["Blocked by"],

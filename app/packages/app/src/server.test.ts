@@ -73,7 +73,7 @@ describe('session exchange', () => {
     const reply = await exchange(app, 'secret-0');
     expect(reply.statusCode).toBe(200);
     expect(reply.headers['set-cookie']).toBe('cedarloom_session_0=secret-1; HttpOnly; SameSite=Strict; Path=/');
-    expect(reply.json()).toEqual({ csrf: 'secret-2' });
+    expect(reply.json()).toEqual({ csrf: 'secret-2', readOnly: false });
   });
 
   it('refuses a second exchange with 401 session.token', async () => {
@@ -207,7 +207,7 @@ describe('request guard, CSRF and headers', () => {
     const { app } = await server();
     await exchange(app, 'secret-0');
     const reply = await app.inject({ method: 'GET', url: '/api/session', headers: withCookie });
-    expect([reply.statusCode, reply.json()]).toEqual([200, { csrf: 'secret-2' }]);
+    expect([reply.statusCode, reply.json()]).toEqual([200, { csrf: 'secret-2', readOnly: false }]);
   });
 
   it.each(['POST', 'DELETE'] as const)('refuses %s without the CSRF header with 403 session.csrf', async (method) => {

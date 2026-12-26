@@ -1,10 +1,11 @@
 import { RunShow, TaskRecords } from '@cedarloom/core';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
   accessible,
   viewLink,
+  type Answers,
   type Reply,
   viewWith,
   machine,
@@ -18,6 +19,8 @@ import {
   boxOf,
   tilesOf,
   recordedRead,
+  postsOf,
+  fits,
   unmoved,
 } from './fixtures.ts';
 
@@ -385,3 +388,189 @@ test('a link to the tasks per day scrolls there once the tasks answer after the 
   tasksHeld.resolve();
   await expect(panel.locator('#overview-tasks')).toBeInViewport();
 });
+
+// An agent at work on acme/app#12 with 1.5M of its 2.5M tokens used, on its task's page.
+const RUNNING = { ...queuedTask, issue: 12 };
+const RUNNING_PATH = `/tasks/${encodeURIComponent(`acme/app 12 null ${RUNNING.start}`)}`;
+const withJob = (status: string) => ({
+  ...overview,
+  inProgress: overview.inProgress.map((job) => ({
+    ...job,
+    status,
+    metrics: { tokens: { used: 1_500_000, cap: 2_500_000 } },
+  })),
+});
+const runningView = async (page: Page, answers: Answers = {}, path = RUNNING_PATH) => {
+  await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/tasks': () => [200, { tasks: [RUNNING] }],
+      'GET /api/overview': () => [200, withJob('running')],
+      ...answers,
+    },
+    path,
+  );
+  return page.getByRole('main');
+};
+const STOP = 'Stop the agent of acme/app#12';
+const refusedStop: Reply = [
+  502,
+  {
+    code: 'command.failed',
+    params: {
+      command: 'cedarloom cancel acme/app#12 --job coordinator-acme-app-12',
+      exitCode: 1,
+      message: 'acme/app#12: worker coordinator-acme-app-12 not stopped: provider refuses stop',
+    },
+  },
+];
+
+test('stopping an agent asks once by keyboard, shows a refusal as an error and never as stopped, then stops that job alone', async ({
+  page,
+}) => {
+  const replies: Reply[] = [refusedStop, [200, { output: 'acme/app#12: job coordinator-acme-app-12 cancelled\n' }]];
+  const panel = await runningView(page, { 'POST /api/watcher/stop': () => replies.shift() ?? [500, {}] });
+  const sent = postsOf(page);
+  const stop = panel.getByRole('button', { name: STOP });
+  const dialog = page.getByRole('dialog', { name: 'Stop this agent?' });
+  await expect(stop).toBeVisible();
+  await stop.focus();
+  await unmoved(page, async () => {
+    await page.keyboard.press('Enter');
+    await expect(dialog).toContainText('The step it is in on acme/app#12 is lost and cannot be brought back.');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(stop).toBeFocused();
+    expect(sent).toEqual([]);
+    await page.keyboard.press('Enter');
+    await dialog.getByRole('button', { name: 'Stop it' }).press('Enter');
+    await expect(dialog.getByRole('alert')).toContainText('not stopped: provider refuses stop');
+    await expect(dialog.getByRole('alert')).toBeFocused();
+    await expect(page.getByText('Stopped', { exact: true })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Stop it' }).press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Stopped: the agent of acme/app#12' })).toBeFocused();
+  });
+  const body = { task: 'acme/app#12', job: 'coordinator-acme-app-12' };
+  expect(sent).toEqual([
+    ['/api/watcher/stop', body],
+    ['/api/watcher/stop', body],
+  ]);
+});
+
+test('the board stops an agent from its side panel, which takes the focus once the agent is gone', async ({ page }) => {
+  let running = true;
+  const panel = await runningView(
+    page,
+    {
+      'GET /api/overview': () => [200, running ? withJob('running') : { ...overview, inProgress: [] }],
+      'POST /api/watcher/stop': () => {
+        running = false;
+        return [200, { output: 'acme/app#12: job coordinator-acme-app-12 cancelled\n' }];
+      },
+    },
+    '/board',
+  );
+  await panel.getByRole('button', { name: /acme\/app, Working: 2/ }).click();
+  await panel.getByRole('button', { name: STOP }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Stop it' }).click();
+  await expect(panel.getByRole('button', { name: /the agent of acme\/app#12/ })).toHaveCount(0);
+  await expect(panel.getByRole('complementary')).toBeFocused();
+});
+
+const noStop: [string, Answers][] = [
+  ['a task without a running agent', { 'GET /api/overview': () => [200, withJob('paused')] }],
+  ['an app that only reads', { 'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }] }],
+];
+for (const [name, answers] of noStop) {
+  test(`${name} has no Stop`, async ({ page }) => {
+    const panel = await runningView(page, answers);
+    await expect(panel.getByRole('button', { name: 'Change cap of acme/app#12' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: STOP })).toHaveCount(0);
+  });
+}
+
+test('the token limit offers no number at or under what is used and says after how many more tokens it stops', async ({
+  page,
+}) => {
+  const panel = await runningView(page, { 'POST /api/watcher/cap': () => [200, { output: 'cap set' }] });
+  const sent = postsOf(page);
+  await panel.getByRole('button', { name: 'Change cap of acme/app#12' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change cap of acme/app#12' });
+  const limit = dialog.getByLabel('Token limit, in millions');
+  const less = dialog.getByRole('button', { name: 'Token limit: less' });
+  const set = dialog.getByRole('button', { name: 'Set', exact: true });
+  await expect(limit).toBeFocused();
+  await expect(dialog).toContainText('1.5M used. At a limit of 2.5M it stops after 1M more.');
+  await unmoved(page, async () => {
+    await less.press('Enter');
+    await expect(limit).toHaveValue('2');
+    await expect(dialog).toContainText('At a limit of 2M it stops after 500K more.');
+    await expect(less).toHaveAttribute('aria-disabled', 'true');
+    await less.press('Enter');
+    await expect(limit).toHaveValue('2');
+    await limit.fill('1.5');
+    await expect(dialog).toContainText('1.5M used. The limit must be higher than that. The steps start at 2M.');
+    await expect(set).toBeDisabled();
+    await limit.press('Enter');
+    await limit.fill('1.6');
+  });
+  await limit.press('Enter');
+  await expect(dialog.getByText('cap set')).toBeVisible();
+  expect(sent).toEqual([['/api/watcher/cap', { task: 'acme/app#12', value: 1_600_000 }]]);
+});
+
+for (const [locale, open] of [
+  ['en-US', { stop: STOP, limit: 'Change cap of acme/app#12' }],
+  ['de-DE', { stop: 'Beenden: den Agenten von acme/app#12', limit: 'Limit ändern von acme/app#12' }],
+] as const) {
+  test.describe(`a running task in ${locale}`, () => {
+    test.use({ locale });
+    for (const width of [320, 390, 768, 1280, 1440]) {
+      test(`the page, the question before a stop and the token limit fit ${String(width)} px and pass axe`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const panel = await runningView(page, { 'POST /api/watcher/stop': () => refusedStop });
+        await expect(panel.getByRole('button', { name: open.stop })).toBeVisible();
+        await fits(page);
+        await accessibleInBoth(page);
+        const dialog = page.getByRole('dialog');
+        for (const name of [open.stop, open.limit]) {
+          // oxlint-disable-next-line no-await-in-loop -- one page shows the dialogs in turn
+          await panel.getByRole('button', { name }).click();
+          if (name === open.stop) {
+            // oxlint-disable-next-line no-await-in-loop -- as above
+            await dialog.getByRole('button', { name: /^(Stop it|Beenden)$/ }).click();
+            // oxlint-disable-next-line no-await-in-loop -- as above
+            await expect(dialog.getByRole('alert')).toBeVisible();
+          }
+          // What of the dialog is cut or lies past its edge, and each target under 24 px, or 40 px on a narrow page.
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          const wrong = await dialog.evaluate(
+            (box, least) => {
+              const edge = box.getBoundingClientRect().right;
+              return [box, ...box.querySelectorAll('*')].flatMap((one) => {
+                const { right, height } = one.getBoundingClientRect();
+                const cut = right > edge + 1 || (one.matches('button, input') && one.scrollWidth > one.clientWidth);
+                return cut || (one.matches('button, input') && height < least) ? [one.outerHTML.slice(0, 120)] : [];
+              });
+            },
+            width <= 900 ? 40 : 24,
+          );
+          expect(wrong).toEqual([]);
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          await accessibleInBoth(page);
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          await page.keyboard.press('Escape');
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          await expect(dialog).toHaveCount(0);
+        }
+      });
+    }
+  });
+}

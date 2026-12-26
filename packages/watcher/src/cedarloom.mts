@@ -49,7 +49,7 @@ const COMMANDS: Record<string, Command> = {
   take: { takes: one, run: async ([entry = '']) => (await import('./commands/take.mts')).takeCommand(entry) },
   handback: { takes: any, run: async (rest) => (await import('./commands/take.mts')).handbackCommand(rest) },
   gate: { takes: any, run: async (rest) => (await import('./commands/gate.mts')).gateCommand(rest) },
-  cancel: { takes: one, run: async ([entry = '']) => (await import('./commands/cancel.mts')).cancelCommand(entry) },
+  cancel: { takes: (rest) => one(rest) || (rest.length === 3 && rest[1] === '--job'), run: async ([entry = '', , job]) => (await import('./commands/cancel.mts')).cancelCommand(entry, job) },
   clean: { takes: (rest) => none(rest) || (one(rest) && rest[0] === '--dry-run'), run: async (rest) => { const { cleanNow, cleanPlan } = await import('./commands/clean.mts'); return one(rest) ? { rows: cleanPlan() } : cleanNow(); } },
 };
 

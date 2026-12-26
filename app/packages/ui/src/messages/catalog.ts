@@ -268,8 +268,11 @@ export const MESSAGE_IDS = [
   'ui.cap.choice',
   'ui.cap.lift-ask',
   'ui.cap.lift-confirm',
+  'ui.cap.limit-low',
+  'ui.cap.limit-means',
   'ui.cap.open',
   'ui.cap.open-task',
+  'ui.cap.step',
   'ui.cap.tokens',
   'ui.chart.week',
   'ui.check.many',
@@ -1123,6 +1126,11 @@ export const MESSAGE_IDS = [
   'ui.steps.option',
   'ui.steps.options',
   'ui.steps.script',
+  'ui.stop.action',
+  'ui.stop.action-task',
+  'ui.stop.ask',
+  'ui.stop.confirm',
+  'ui.stop.lost',
   'ui.task.live.after',
   'ui.task.live.assignees',
   'ui.task.live.blockers',
@@ -1624,8 +1632,11 @@ export interface MessagePlaceholders {
   'ui.cap.choice': 'choice';
   'ui.cap.lift-ask': 'task';
   'ui.cap.lift-confirm': 'confirm';
+  'ui.cap.limit-low': 'lowest' | 'used';
+  'ui.cap.limit-means': 'limit' | 'more' | 'used';
   'ui.cap.open': 'action';
   'ui.cap.open-task': 'action' | 'task';
+  'ui.cap.step': 'step';
   'ui.cap.tokens': never;
   'ui.chart.week': 'week';
   'ui.check.many': 'count' | 'name';
@@ -2479,6 +2490,11 @@ export interface MessagePlaceholders {
   'ui.steps.option': 'label' | 'letter' | 'recommended';
   'ui.steps.options': 'target';
   'ui.steps.script': never;
+  'ui.stop.action': 'done';
+  'ui.stop.action-task': 'done' | 'task';
+  'ui.stop.ask': never;
+  'ui.stop.confirm': never;
+  'ui.stop.lost': 'task';
   'ui.task.live.after': 'run';
   'ui.task.live.assignees': 'assignees';
   'ui.task.live.blockers': never;

@@ -67,7 +67,7 @@ const answerOf = (all: Answers, method: string, address: URL): Answers[string] =
 // query. An unlisted request fails as one the server never answered.
 export const viewWith = async (page: Page, answers: Answers, path = '/history'): Promise<void> => {
   const all: Answers = {
-    'GET /api/session': () => [200, { csrf: 'csrf' }],
+    'GET /api/session': () => [200, { csrf: 'csrf', readOnly: false }],
     'GET /api/history': () => [200, { entries: [] }],
     'GET /api/logs': () => [200, { lines: [], cut: false }],
     'GET /api/choices': () => [200, { choices: [] }],

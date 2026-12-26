@@ -49,6 +49,7 @@ export {
 export {
   capTask,
   holdIssue,
+  stopJob,
   modelChoices,
   modelOverrides,
   setModel,

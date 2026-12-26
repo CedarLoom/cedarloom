@@ -1,0 +1,17 @@
+/* The question before an agent is stopped and the token limit: from 40 px up to a width of 900 px, also where the page's own rules end. */
+@media (max-width: 56.25em) {
+  .agent-stop,
+  .agent-dialog .mantine-Button-root,
+  .agent-dialog .mantine-Input-input,
+  .agent-dialog .mantine-Modal-close,
+  .agent-dialog .mantine-ActionIcon-root {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+  }
+}
+
+@media (max-width: 48em), (pointer: coarse) {
+  .agent-dialog .mantine-Input-input {
+    font-size: 1rem;
+  }
+}
