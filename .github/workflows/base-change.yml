@@ -12,9 +12,9 @@ permissions: {}
 jobs:
   ci:
     if: ${{ github.event.changes.base }}
-    # The group of the pull request's runs of ci.yml: a run on the old base ends.
+    # The group of the pull request's runs of ci.yml, a draft's or a ready one's: a run on the old base ends.
     concurrency:
-      group: ${{ github.event.changes.base && format('CI-pull_request-{0}', github.head_ref) || github.run_id }}
+      group: ${{ github.event.changes.base && format('CI-pull_request-{0}-{1}', github.head_ref, github.event.pull_request.draft && 'draft' || 'ready') || github.run_id }}
       cancel-in-progress: true
     # What the jobs of ci.yml take, each its own part.
     permissions:

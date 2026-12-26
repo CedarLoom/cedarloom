@@ -2741,6 +2741,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/watcher/stop': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['JobStopInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/cli/compat': {
     parameters: {
       query?: never;
@@ -11367,6 +11424,10 @@ export interface components {
       issue: string;
       hold: boolean;
     };
+    JobStopInput: {
+      task: string;
+      job: string;
+    };
     ModelOverridesInput: {
       grades: {
         [key: string]: {
@@ -12924,6 +12985,7 @@ export interface components {
     };
     SessionCsrfInput: {
       csrf: string;
+      readOnly: boolean;
     };
     SessionProofInput: {
       proof: string | null;
@@ -16814,6 +16876,10 @@ export interface components {
       issue: string;
       hold: boolean;
     };
+    JobStop: {
+      task: string;
+      job: string;
+    };
     ModelOverrides: {
       grades: {
         [key: string]: {
@@ -18371,6 +18437,7 @@ export interface components {
     };
     SessionCsrf: {
       csrf: string;
+      readOnly: boolean;
     };
     SessionProof: {
       proof: string | null;

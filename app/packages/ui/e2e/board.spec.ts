@@ -187,29 +187,30 @@ test("the work board shows each running job's tokens against its cap, and a job 
   await expect(meter).toHaveAttribute('aria-valuetext', 'Tokens 1.2M of 2M');
   const job = detail.getByRole('listitem').filter({ has: page.getByRole('meter') });
   await job.getByRole('button', { name: 'Change cap of acme/app#12' }).click();
-  await job.getByLabel('Tokens cap').fill('3000000');
-  await job.getByRole('button', { name: 'Set', exact: true }).click();
-  await expect(job.getByText(said.trim())).toBeVisible();
-  await job.getByRole('button', { name: 'Lift', exact: true }).click();
-  const question = job.getByRole('group', { name: /^Lift the cap of acme\/app#12\?/ });
+  const limits = page.getByRole('dialog');
+  await limits.getByLabel('Token limit, in millions').fill('3');
+  await limits.getByRole('button', { name: 'Set', exact: true }).click();
+  await expect(limits.getByText(said.trim())).toBeVisible();
+  await limits.getByRole('button', { name: 'Lift', exact: true }).click();
+  const question = limits.getByRole('group', { name: /^Lift the cap of acme\/app#12\?/ });
   await expect(question.getByText(/^Lift the cap of acme\/app#12\?/)).toBeFocused();
-  // Return to the top so the sticky top bar does not straddle an upper matrix row during the axe target-size check.
-  await page.evaluate(() => window.scrollTo(0, 0));
   await accessibleInBoth(page);
   await question.getByRole('button', { name: 'Keep the cap' }).click();
   await expect(question).toHaveCount(0);
-  await expect(job.getByRole('button', { name: 'Lift', exact: true })).toBeFocused();
-  await job.getByRole('button', { name: 'Lift', exact: true }).click();
+  await expect(limits.getByRole('button', { name: 'Lift', exact: true })).toBeFocused();
+  await limits.getByRole('button', { name: 'Lift', exact: true }).click();
   await question.getByRole('button', { name: 'Lift the cap' }).click();
-  await expect(job.getByRole('alert')).toHaveText(
+  await expect(limits.getByRole('alert')).toHaveText(
     'cedarloom cap acme/app#12 unlimited stopped with exit code 1: acme/app#12: no running job',
   );
-  await expect(job.getByRole('alert')).toBeFocused();
+  await expect(limits.getByRole('alert')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(limits).toHaveCount(0);
   await table.getByRole('button', { name: /acme\/app, Needs you: 1/ }).click();
   const pull = detail.getByRole('listitem').filter({ hasText: 'Approve more usage' });
   await pull.getByRole('button', { name: 'Approve more usage for acme/app#20' }).click();
-  await pull.getByRole('button', { name: 'Double' }).click();
-  await expect(pull.getByText('acme/app#20: usage cap of tokens 4000000')).toBeVisible();
+  await limits.getByRole('button', { name: 'Double' }).click();
+  await expect(limits.getByText('acme/app#20: usage cap of tokens 4000000')).toBeVisible();
   expect(sent).toEqual([
     { task: 'acme/app#12', value: 3_000_000 },
     { task: 'acme/app#12', value: 'unlimited' },

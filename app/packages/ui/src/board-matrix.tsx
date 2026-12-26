@@ -23,6 +23,7 @@ import { text } from './message.ts';
 import { OwnerHeader, useClosedOwners } from './owner-list.tsx';
 import { ShowAll } from './show-all.tsx';
 import { silenceText, unknownOutput } from './silence-text.ts';
+import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
 import { tokensText } from './task-format.ts';
 import { FilterSegments, TaskSquare } from './task-square.tsx';
 import type { Usage } from './work-board.ts';
@@ -290,7 +291,7 @@ export const TaskAction = ({ task }: { task: MatrixTask }): ReactNode => {
   );
 };
 
-const PanelActions = ({ task, client }: { task: MatrixTask; client: Api }): ReactNode => {
+const PanelActions = ({ task, client, stop }: { task: MatrixTask; client: Api; stop: AgentStop }): ReactNode => {
   const detailsLabel = text('ui.board.matrix.details');
   return (
     <Group gap="xs">
@@ -309,6 +310,7 @@ const PanelActions = ({ task, client }: { task: MatrixTask; client: Api }): Reac
           {detailsLabel}
         </Button>
       )}
+      <StopAgent job={task.running} stop={stop} />
     </Group>
   );
 };
@@ -335,7 +337,7 @@ const ReadyBadges = ({ task }: { task: MatrixTask }): ReactNode => {
   );
 };
 
-const PanelItem = ({ task, client }: { task: MatrixTask; client: Api }): ReactNode => {
+const PanelItem = ({ task, client, stop }: { task: MatrixTask; client: Api; stop: AgentStop }): ReactNode => {
   const meta = metaOf(task);
   const ref = task.number === null ? task.shortRepo : `#${String(task.number)}`;
   return (
@@ -363,15 +365,8 @@ const PanelItem = ({ task, client }: { task: MatrixTask; client: Api }): ReactNo
       )}
       <ReadyBadges task={task} />
       {task.tokens !== null && <Tokens job={task.jobLabel ?? task.ref} tokens={task.tokens} />}
-      {task.capTask !== null && (
-        <CapChange
-          client={client}
-          task={task.capTask}
-          approve={task.capped}
-          double={task.capped || task.tokens?.cap != null}
-        />
-      )}
-      <PanelActions task={task} client={client} />
+      <CapChange client={client} task={task} />
+      <PanelActions task={task} client={client} stop={stop} />
     </li>
   );
 };
@@ -385,11 +380,13 @@ const MatrixPanel = ({
   state: TaskState;
   client: Api;
 }): ReactNode => {
+  const stop = useAgentStop(client);
   const items = row === null ? [] : row.cells[state];
   const stateLabel = text('ui.board.matrix.state', { state });
   const heading = row === null ? stateLabel : `${row.shortRepo} · ${stateLabel}`;
   return (
-    <aside className="matrix-panel" aria-labelledby="board-panel-heading">
+    <aside className="matrix-panel" aria-labelledby="board-panel-heading" tabIndex={-1} ref={stop.home}>
+      {stop.dialog}
       <Group justify="space-between" align="baseline" gap="xs" wrap="nowrap">
         <Title order={2} size="h5" id="board-panel-heading">
           {heading}
@@ -403,7 +400,7 @@ const MatrixPanel = ({
           {(shown) => (
             <ul className="matrix-panel-list">
               {shown.map((task) => (
-                <PanelItem key={task.key} task={task} client={client} />
+                <PanelItem key={task.key} task={task} client={client} stop={stop} />
               ))}
             </ul>
           )}
