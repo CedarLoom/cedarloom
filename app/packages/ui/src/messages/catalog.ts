@@ -241,7 +241,6 @@ export const MESSAGE_IDS = [
   'ui.board.next-label',
   'ui.board.size',
   'ui.board.slots',
-  'ui.board.steps',
   'ui.board.tokens',
   'ui.board.tokens-meter',
   'ui.board.unblocks',
@@ -650,6 +649,7 @@ export const MESSAGE_IDS = [
   'ui.full.detail',
   'ui.gates.act',
   'ui.gates.ask',
+  'ui.gates.confirm',
   'ui.gates.confirm-title',
   'ui.gates.decided',
   'ui.gates.title',
@@ -759,13 +759,23 @@ export const MESSAGE_IDS = [
   'ui.home.tile',
   'ui.home.trend',
   'ui.inbox.all',
+  'ui.inbox.answer',
+  'ui.inbox.ask',
+  'ui.inbox.asks',
+  'ui.inbox.checks',
+  'ui.inbox.close',
+  'ui.inbox.fact',
   'ui.inbox.group',
   'ui.inbox.groups',
   'ui.inbox.keys',
+  'ui.inbox.newer-commit',
   'ui.inbox.none',
   'ui.inbox.owner',
   'ui.inbox.proposals',
   'ui.inbox.proposals-failed',
+  'ui.inbox.pull',
+  'ui.inbox.review',
+  'ui.inbox.said',
   'ui.inventory.empty',
   'ui.inventory.hooks',
   'ui.inventory.lead',
@@ -1118,6 +1128,7 @@ export const MESSAGE_IDS = [
   'ui.sidebar.link',
   'ui.skip',
   'ui.start.started',
+  'ui.steps.answer',
   'ui.steps.empty',
   'ui.steps.machine',
   'ui.steps.option',
@@ -1331,6 +1342,7 @@ export const MESSAGE_IDS = [
   'ui.usage.no-repo',
   'ui.usage.no-windows',
   'ui.usage.none',
+  'ui.usage.not-started',
   'ui.usage.read',
   'ui.usage.resets',
   'ui.usage.section',
@@ -1597,7 +1609,6 @@ export interface MessagePlaceholders {
   'ui.board.next-label': never;
   'ui.board.size': 'size';
   'ui.board.slots': 'max' | 'workers';
-  'ui.board.steps': 'count';
   'ui.board.tokens': 'cap' | 'used';
   'ui.board.tokens-meter': 'job';
   'ui.board.unblocks': 'count';
@@ -2005,8 +2016,9 @@ export interface MessagePlaceholders {
   'ui.full': never;
   'ui.full.detail': never;
   'ui.gates.act': 'decision';
-  'ui.gates.ask': 'decision' | 'task';
-  'ui.gates.confirm-title': 'decision';
+  'ui.gates.ask': 'task';
+  'ui.gates.confirm': never;
+  'ui.gates.confirm-title': never;
   'ui.gates.decided': 'decision';
   'ui.gates.title': never;
   'ui.guards.action': 'action';
@@ -2115,13 +2127,23 @@ export interface MessagePlaceholders {
   'ui.home.tile': 'tile';
   'ui.home.trend': 'counts' | 'days';
   'ui.inbox.all': never;
+  'ui.inbox.answer': 'answer';
+  'ui.inbox.ask': 'kind';
+  'ui.inbox.asks': never;
+  'ui.inbox.checks': 'passed' | 'total';
+  'ui.inbox.close': never;
+  'ui.inbox.fact': 'fact';
   'ui.inbox.group': 'group';
   'ui.inbox.groups': never;
   'ui.inbox.keys': never;
+  'ui.inbox.newer-commit': 'head';
   'ui.inbox.none': 'picked';
   'ui.inbox.owner': 'owner';
   'ui.inbox.proposals': 'count';
   'ui.inbox.proposals-failed': never;
+  'ui.inbox.pull': never;
+  'ui.inbox.review': 'findings' | 'rounds';
+  'ui.inbox.said': 'title';
   'ui.inventory.empty': 'part';
   'ui.inventory.hooks': 'state';
   'ui.inventory.lead': never;
@@ -2474,6 +2496,7 @@ export interface MessagePlaceholders {
   'ui.sidebar.link': 'link';
   'ui.skip': never;
   'ui.start.started': never;
+  'ui.steps.answer': never;
   'ui.steps.empty': never;
   'ui.steps.machine': never;
   'ui.steps.option': 'label' | 'letter' | 'recommended';
@@ -2687,6 +2710,7 @@ export interface MessagePlaceholders {
   'ui.usage.no-repo': never;
   'ui.usage.no-windows': 'why';
   'ui.usage.none': never;
+  'ui.usage.not-started': never;
   'ui.usage.read': 'when';
   'ui.usage.resets': 'when';
   'ui.usage.section': 'section';

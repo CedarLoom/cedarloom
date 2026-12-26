@@ -103,7 +103,8 @@ export const pullFix = (pull: Pull): RowFix => {
 const stringOf = (params: Finding['params'], key: string): string =>
   typeof params[key] === 'string' ? params[key] : '';
 
-const stepName = ({ kind, target }: OwnerSteps['steps'][number]): string =>
+/** An owner step as an attention item names it: its kind, then its target where it has one. */
+export const stepName = ({ kind, target }: OwnerSteps['steps'][number]): string =>
   target === '' ? kind : `${kind} ${target}`;
 
 const ownerStepAttentionFix = (stepText: string, steps: OwnerSteps | null): RowFix => {

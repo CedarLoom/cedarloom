@@ -1,0 +1,23 @@
+{
+  "source": "https://docs.gitea.com/api/1.23/#tag/repository/operation/repoListTagProtection",
+  "status": 200,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": [
+    {
+      "id": 1,
+      "name_pattern": "/^v[0-9]/",
+      "whitelist_usernames": [
+        "owner1"
+      ],
+      "whitelist_teams": []
+    },
+    {
+      "id": 2,
+      "name_pattern": "nightly-*",
+      "whitelist_usernames": [],
+      "whitelist_teams": []
+    }
+  ]
+}

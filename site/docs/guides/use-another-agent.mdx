@@ -88,7 +88,9 @@ The watcher can also start its workers on another agent. For this you need the `
 npm install --global @cedarloom/cli
 ```
 
-The command uses the CedarLoom plugin of Claude Code. If you installed CedarLoom only in another agent, name that agent first: `codex`, `antigravity` or `copilot`. OpenCode alone is not enough here.
+The command uses the CedarLoom plugin of Claude Code. If Claude Code does not have the plugin and one of Codex, Antigravity and Copilot CLI has it, the command uses that one by itself. OpenCode alone is not enough here.
+
+Name the agent only if several of them have the plugin and Claude Code does not, or if you want the command to use another one: `claude`, `codex`, `antigravity` or `copilot`.
 
 ```sh
 cedarloom config set pluginAgent codex

@@ -17,16 +17,18 @@ function start(script: string, args: string[], stdout: 'pipe' | 'inherit') {
   return { child, ended };
 }
 
-// Runs script and hands on its output; its exit status is this command's. With --json, a script that fails without a document of its
-// own, or hands over a code, ends this command with the error document. signals: those that stop this command stop the script too.
+// Runs script and hands on its output; its exit status is this command's. Only a terminal is handed to the script itself, since a pipe
+// can close. With --json, a script that fails without a document of its own, or hands over a code, ends this command with the error
+// document. signals: those that stop this command stop the script too.
 export async function forward(script: string, args: string[], signals: NodeJS.Signals[] = []): Promise<void> {
-  const { child, ended } = start(script, args, args.includes('--json') ? 'pipe' : 'inherit');
-  let printed = false;
+  const { child, ended } = start(script, args, args.includes('--json') || !process.stdout.isTTY ? 'pipe' : 'inherit');
+  let printed = false, unread = false;
   child.stdout?.on('data', () => { printed = true; }).pipe(process.stdout, { end: false });
-  // A reader that closes early, such as head, needs no more of the output.
-  process.stdout.on('error', (e: NodeJS.ErrnoException) => { if (e.code !== 'EPIPE') throw e; child.kill(); });
+  // A closed pipe, the one error cedarloom.mts lets pass: nobody reads what the script still prints, so it ends.
+  process.stdout.on('error', () => { unread = true; child.kill(); });
   for (const signal of signals) process.on(signal, () => { child.kill(signal); });
   const { status, error, message } = await ended;
+  if (unread) return;
   if (status !== 0 && (error || message || !printed)) throw new Ended(status, error, message);
   process.exitCode = status;
 }

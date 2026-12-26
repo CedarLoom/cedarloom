@@ -52,6 +52,7 @@ export const useLogLines = (client: Api, since: Window, level: LogLevel): Renewe
 export const LogRows = ({ rows }: { rows: readonly Folded[] }): ReactNode => (
   <Listing
     columns={['time', 'level', 'repo', 'line', 'repeats']}
+    cards
     numbers={['repeats']}
     rows={rows.map(({ key, line: { time, level, ref, text: line }, count }) => [
       key,

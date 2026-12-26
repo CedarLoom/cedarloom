@@ -371,8 +371,23 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.deepEqual([calls.at(-1)!.method, calls.at(-1)!.body], ['PATCH', { isDraft: true }]);
     assert.equal(call('pullRequestDraftedAt', repo, 22), null);
 
-    assert.ok('why' in call('ruleOffer', repo, 'pull', { branch: 'main', tag: null }));
-    assert.throws(() => call('applyRuleChange', repo, { method: 'POST', path: 'x', body: {} }), /sets no branch policy/);
+    // A branch without a policy of the type gets one of its own; the repository's pipelines are the choice of a build to require.
+    const repositoryId = 'repo-guid-1111-2222-3333-444444444444', path = 'https://dev.azure.com/acme/web/_apis/policy/configurations';
+    const policy = (type: object, settings: object) => ({ method: 'POST' as const, path, body: { isEnabled: true, isBlocking: true, type, settings: { ...settings, scope: [{ repositoryId, refName: 'refs/heads/dev', matchKind: 'Exact' }] } } });
+    const dev = { branch: 'dev', tag: null }, sent = () => calls.slice(asked).filter((c) => c.method !== 'GET'), asked = calls.length;
+    const pull = policy({ id: 'c6a1889d-b943-4856-b76f-9e46bb6b0df2', displayName: 'Comment requirements' }, {});
+    assert.deepEqual(call('ruleOffer', repo, 'pull', dev), { change: pull });
+    assert.deepEqual(call('ruleOffer', repo, 'reviewers', dev), { change: policy({ id: 'fa4e907d-c16b-4a4c-9dfa-4906e5d171dd', displayName: 'Minimum number of reviewers' }, { minimumApproverCount: 1, creatorVoteCounts: false }) });
+    assert.deepEqual(call('ruleOffer', repo, 'checks', dev), { pick: [{ check: 'CI', change: policy({ id: '0609b952-1397-4640-95ec-e00a01b2c241', displayName: 'Build' }, { buildDefinitionId: 7, displayName: 'CI', queueOnSourceUpdateOnly: true, manualQueueOnly: false, validDuration: 720 }) }] });
+    // A policy of the type that covers the branch is not doubled.
+    assert.ok('why' in call('ruleOffer', repo, 'reviewers', { branch: 'main', tag: null }));
+    // An offer sends nothing; a change is sent as it was shown, and none for another repository or path.
+    assert.deepEqual(sent(), []);
+    const other = { ...pull, body: { ...pull.body, settings: { scope: [{ repositoryId: 'other', refName: 'refs/heads/dev', matchKind: 'Exact' }] } } };
+    for (const refused of [other, { ...pull, path: `${path}/10` }, { ...pull, method: 'PUT' as const }, { ...pull, body: {} }]) assert.throws(() => on.applyRuleChange(repo, refused), /refused/);
+    assert.deepEqual(sent(), []);
+    call('applyRuleChange', repo, pull);
+    assert.deepEqual([calls.at(-1)!.method, calls.at(-1)!.url, calls.at(-1)!.body], ['POST', `${path}?api-version=7.1`, pull.body]);
     assert.equal(call('identity', repo, true), null);
 
     // Assert every single RepositoryProvider operation was exercised.

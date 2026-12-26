@@ -17,10 +17,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 121 | 104 | 93 | 90 | 89 |
-| emulated | 4 | 9 | 4 | 5 | 8 |
+| native | 121 | 104 | 93 | 90 | 90 |
+| emulated | 4 | 9 | 5 | 6 | 9 |
 | host lacks | 0 | 4 | 17 | 22 | 18 |
-| not built | 0 | 5 | 8 | 5 | 7 |
+| not built | 0 | 5 | 7 | 4 | 5 |
 | n/a | 0 | 3 | 3 | 3 | 3 |
 
 ### Repository operations
@@ -33,7 +33,7 @@ Each cell says how the provider supports the row:
 | `alertTool` | native | host lacks | host lacks | host lacks | host lacks |
 | `alertUpdates` | native | host lacks | host lacks | host lacks | host lacks |
 | `alerts` | native | native | host lacks | host lacks | native |
-| `applyRuleChange` | native | native | native | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
+| `applyRuleChange` | native | native | native | native | native |
 | `approvePullRequest` | native | n/a | n/a | n/a | n/a |
 | `blobText` | native | native | native | native | native |
 | `branchHead` | native | native | native | native | native |
@@ -100,7 +100,7 @@ Each cell says how the provider supports the row:
 | `reviewPullRequest` | native | emulated | emulated | emulated | emulated |
 | `reviewersAt` | native | native | native | native | native |
 | `reviews` | native | native | native | native | native |
-| `ruleOffer` | emulated | emulated | emulated | emulated | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
+| `ruleOffer` | emulated | emulated | emulated | emulated | emulated |
 | `rulesets` | native | native | native | native | native |
 | `runHeadRepository` | native | native | native | native | native |
 | `runJobs` | native | native | native | host lacks | native |
@@ -125,7 +125,6 @@ Each cell says how the provider supports the row:
 - `alertUpdates` on GitLab, Azure DevOps: host lacks, its alerts, as read, name no patched version, so no fix run waits for a tool that opens one.
 - `alertUpdates` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
 - `alerts` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
-- `applyRuleChange` on Azure DevOps: not built, no change is offered, so none is sent, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - `approvePullRequest` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the watcher approves on GitHub alone, where a GitHub App opens the pull request.
 - `commitVerifications` on Azure DevOps: host lacks, no commit signature verification; each commit reads unverified (unverified).
 - `dequeuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
@@ -151,8 +150,8 @@ Each cell says how the provider supports the row:
 - `reviewPullRequest` on GitLab, Gitea, Forgejo, Azure DevOps: emulated, one comment holds the review's text and its line comments.
 - `ruleOffer` on GitHub: emulated, an environment's branches, the organization's issue deletion and a ruleset's bypass list are left to the owner.
 - `ruleOffer` on GitLab ([docs](https://docs.gitlab.com/api/protected_branches/)): emulated, protection of an unprotected default branch and of the release tags, no force push, and Pipelines must succeed.
-- `ruleOffer` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, the rules of the default branch alone.
-- `ruleOffer` on Azure DevOps: not built, branch policies, of which build validation needs a pipeline the owner picks, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
+- `ruleOffer` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, the rules of the default branch alone; who may push a protected tag is left to the owner.
+- `ruleOffer` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/policy/configurations/create?view=azure-devops-rest-7.1)): emulated, a new branch policy each for comment resolution, one reviewer and the build of a pipeline the owner picks; the branch permissions are left to the owner.
 - `runJobs` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that lists a run's jobs; 16 lists them without steps, so a failed one is one failed step, and 17 gives each failed job's steps.
 - `setPullRequestDraft` on GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/drafts/)): emulated, the title prefix `Draft:`.
 - `setPullRequestDraft` on Gitea, Forgejo: emulated, the title prefix `WIP:`; a server whose own prefixes lack it refuses.
@@ -217,7 +216,7 @@ Each cell says how the provider supports the row:
 | Merge queue or merge train | native | native | host lacks | host lacks | host lacks |
 | No branch deletion | native | native | native | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 | No force push | native | native | native | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
-| A rule source the acting identity is exempt from drops out; one it may bypass is named | emulated | host lacks | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | emulated |
+| A rule source the acting identity is exempt from drops out; one it may bypass is named | emulated | host lacks | emulated | emulated | emulated |
 
 - Signed commits on Azure DevOps: host lacks, no commit signature verification (unverified).
 - Linear history on GitLab: emulated, the project's fast-forward merge method.
@@ -251,7 +250,7 @@ Each cell says how the provider supports the row:
 - No force push on Azure DevOps: not built, branch security permissions, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - A rule source the acting identity is exempt from drops out; one it may bypass is named on GitHub: emulated, a ruleset's bypass list; classic branch protection's admin exemption is not named.
 - A rule source the acting identity is exempt from drops out; one it may bypass is named on GitLab: host lacks, protected branches name who may push and merge; no rule has a bypass list.
-- A rule source the acting identity is exempt from drops out; one it may bypass is named on Gitea, Forgejo: not built, the push and merge allowlists, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
+- A rule source the acting identity is exempt from drops out; one it may bypass is named on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, the push allowlist of a branch protection and an administrator's merge past it; an allowlist of teams counts where the login may read their members.
 - A rule source the acting identity is exempt from drops out; one it may bypass is named on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/security/permissions/has-permissions?view=azure-devops-rest-7.1)): emulated, the permission to bypass policies when completing pull requests, which covers every policy.
 
 ## Issue providers

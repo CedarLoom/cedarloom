@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { noRules, type RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { hosted } from '@cedarloom/providers/registry';
-import { keptBranchRules, learnBranchRules, learnedBranchRules, refreshedBranchRules } from '../src/branch-rules.mts';
+import { keptBranchRules, learnBranchRules, learnedBranchRules, learnedPushRules, learnPushRules, refreshedBranchRules } from '../src/branch-rules.mts';
+import { withPushes } from '../src/branch-check.mts';
+import { refusedPush } from '../src/push-refusal.mts';
 import { refusedRules } from '../src/merge/rule-check.mts';
 
 const H = 3_600_000;
@@ -154,6 +156,44 @@ test('branch rules learned: each rule a host names in its refusal is read from t
   assert.deepEqual(refusedRules('gh: Repository rule violations found  Waiting on code owner review from acme/core. (HTTP 405)'), { codeOwners: true });
   assert.deepEqual(refusedRules('GraphQL: A conversation must be resolved before this pull request can be merged. (mergePullRequest)'), { resolvedThreads: true });
   for (const other of ['GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)', 'GraphQL: 4 of 4 required status checks are expected. (mergePullRequest)', 'gh: Bad Gateway (HTTP 502)']) assert.deepEqual(refusedRules(other), {}, other);
+});
+
+test('branch rules of a refused push: they join, outlast reads of the base for a week, and never count as a refused merge', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'branch-rules-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'branch-rules.json'), host = fake({ cloneUrl: () => 'https://git.example.com/o/r.git', branchRules: () => noRules() });
+  const learn = (refused: Parameters<typeof learnPushRules>[4], now = at) => learnPushRules(host, 'me', 'o/r', 'main', refused, now, file);
+  const learned = (now: number) => learnedPushRules(host, 'me', 'o/r', 'main', now, file);
+  assert.equal(learn({ signedCommits: true }), false);
+  keptBranchRules(host, 'me', 'o/r', 'main', at, file);
+  assert.deepEqual([learn({ signedCommits: true }), learn({ noForcePush: true }, at + H)], [true, true]);
+  keptBranchRules(host, 'me', 'o/r', 'main', at + 48 * H, file);
+  keptBranchRules(host, 'me', 'o/r', 'release', at + 96 * H, file);
+  assert.deepEqual(learned(at + 160 * H), { signedCommits: true, noForcePush: true });
+  assert.deepEqual(learnedBranchRules(host, 'me', 'o/r', 'main', file), {});
+  assert.deepEqual(learned(at + 170 * H), {});
+  const rules = withPushes({ ...noRules(), noDeletion: true }, { signedCommits: true, noForcePush: true });
+  assert.deepEqual([rules.signedCommits, rules.noForcePush, rules.noDeletion, rules.linearHistory], [true, true, true, false]);
+});
+
+test('branch rules of a refused push: each host\'s words name the rule, and a push the host took names none', () => {
+  const push = (lines: string[], end = ' ! [remote rejected] feat/x -> feat/x (push declined due to repository rule violations)') => refusedPush([...lines.map((l) => `remote: ${l}        `), 'To https://git.example.com/o/r.git', end, "error: failed to push some refs to 'https://git.example.com/o/r.git'", ''].join('\n'));
+  const limits = { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, regex = (pattern: string, negate = false) => [{ operator: 'regex', pattern, negate }];
+  const github = ['error: GH013: Repository rule violations found for refs/heads/feat/x.', '', '- Commits must have verified signatures.', '  Found 1 violation:', '- This branch must not contain merge commits.'];
+  assert.deepEqual(push(github), { signedCommits: true, linearHistory: true });
+  assert.deepEqual(push(['- Cannot force-push to this branch']), { noForcePush: true });
+  assert.deepEqual(push(['error: File big.bin is 123.00 MB; this exceeds GitHub\'s file size limit of 100.00 MB']), { pathLimits: { ...limits, maxFileSize: 104857600 } });
+  assert.deepEqual(push(['GitLab: Commit message does not follow the pattern \'^(feat|it\'s): \'']), { commitPattern: regex("^(feat|it's): ") });
+  assert.deepEqual(push(['GitLab: Commit message contains the forbidden pattern \'WIP\'']), { commitPattern: regex('WIP', true) });
+  assert.deepEqual(push(['GitLab: Branch name \'feat/x\' does not follow the pattern \'^fix/\'']), { branchPattern: regex('^fix/') });
+  assert.deepEqual(push(['GitLab: Commit must be signed']), { signedCommits: true });
+  assert.deepEqual(push(['Forgejo: branch feat/x is protected from changing file ci/run.yml']), { pathLimits: { ...limits, paths: ['ci/run.yml'] } });
+  assert.deepEqual(push(['Gitea: branch feat/x is protected from unverified commit 1234']), { signedCommits: true });
+  assert.deepEqual(push(['- Changes must be made through a pull request.']), {});
+  // The host took this push, and names what the login bypassed.
+  assert.deepEqual(push(['Bypassed rule violations for refs/heads/feat/x:', '- Commits must have verified signatures.'], '   1111111..2222222  feat/x -> feat/x'), {});
+  // Words of the pushing side are not the host's.
+  assert.deepEqual(refusedPush('- Commits must have verified signatures.\n ! [remote rejected] a -> a (hook declined)'), {});
 });
 
 test('branch rules kept: the next read gets the answers the last one kept', (t) => {

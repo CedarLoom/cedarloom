@@ -40,6 +40,8 @@ export {
   type StepWhen,
   whenOf,
   nextStep,
+  type Actor,
+  actorOf,
 } from './flow-steps.mts';
 export {
   POINT_STEP_KINDS,

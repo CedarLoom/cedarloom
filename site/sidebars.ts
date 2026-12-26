@@ -10,7 +10,7 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Concepts',
-      items: ['site/docs/concepts', 'site/docs/principles', 'site/docs/alongside', 'site/docs/recommended-setup', 'site/docs/skills', 'site/docs/lifecycle', 'site/docs/settings'],
+      items: ['site/docs/concepts', 'site/docs/who-acts', 'site/docs/principles', 'site/docs/alongside', 'site/docs/recommended-setup', 'site/docs/skills', 'site/docs/lifecycle', 'site/docs/settings'],
     },
     {
       type: 'category',

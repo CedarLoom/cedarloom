@@ -27,6 +27,10 @@
   display: none;
 }
 
+.problem-actions .attention-marks {
+  flex-wrap: wrap;
+}
+
 /* An item's marks: each slot keeps its width in every state, so marking moves nothing. */
 .attention-marks {
   display: inline-flex;

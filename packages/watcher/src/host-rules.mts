@@ -22,10 +22,11 @@ import { message, namesOf, repositoryOf } from './common.mts';
 import { signingGap } from './signing.mts';
 
 type BranchRule = 'pull' | 'checks' | 'force' | 'deletion' | 'reviewers';
-// The rules compared, by their names at each host, branch and tag apart; unread: what the provider's reads cannot show.
+// The rules compared, by their names at each host, branch and tag apart; unread: what the provider's reads cannot show; byHand: what of
+// it setup names with the reason it sets none.
 type Choice = 'signedCommits' | 'resolvedThreads' | 'queue' | 'approvals' | 'codeOwners';
-type Names = { branch: Partial<Record<BranchRule, string>>; tag?: Record<string, string>; settings?: Partial<Record<RepositorySetting, string>>; optional: Partial<Record<Choice, string>>; unread: string[] };
-const GITEA: Names = { branch: { pull: 'Disable push', checks: 'Enable status check', force: 'no force push', deletion: 'a branch protection rule' }, optional: { signedCommits: 'Require signed commits' }, unread: ['the protected tags', 'the merge allowlist and whether administrators follow the rules'] };
+type Names = { branch: Partial<Record<BranchRule, string>>; tag?: Record<string, string>; settings?: Partial<Record<RepositorySetting, string>>; optional: Partial<Record<Choice, string>>; unread: string[]; byHand?: { names: string[]; why: string } };
+const GITEA: Names = { branch: { pull: 'Disable push', checks: 'Enable status check', force: 'no force push', deletion: 'a branch protection rule' }, tag: { update: 'a protected tag' }, optional: { signedCommits: 'Require signed commits' }, unread: [] };
 const HOSTS: Record<string, Names> = {
   github: {
     branch: { pull: 'Require a pull request before merging (in a ruleset)', checks: 'Require status checks to pass', force: 'Block force pushes', deletion: 'Restrict deletions' },
@@ -41,7 +42,7 @@ const HOSTS: Record<string, Names> = {
   gitlab: { branch: { pull: 'Allowed to push and merge: No one', force: 'Allowed to force push: off', deletion: 'a protected branch' }, tag: { update: 'a protected tag' }, settings: { mergeNeedsPipeline: 'Pipelines must succeed' }, optional: { approvals: 'Approvals required (Premium)', codeOwners: 'Require approval from code owners (Premium)', signedCommits: 'Reject unsigned commits (Premium)', resolvedThreads: 'All threads must be resolved', queue: 'Enable merge trains (Premium)' }, unread: [] },
   gitea: GITEA,
   forgejo: { ...GITEA, unread: [...GITEA.unread, 'the repositories the token is limited to'] },
-  azure: { branch: { pull: 'a required branch policy', checks: 'Build validation', reviewers: 'Require a minimum number of reviewers' }, optional: { resolvedThreads: 'Check for comment resolution' }, unread: ['the permissions Force push, Create tag, Bypass policies and Edit policies', 'whether authors may approve their own changes'] },
+  azure: { branch: { pull: 'a required branch policy', checks: 'Build validation', reviewers: 'Require a minimum number of reviewers' }, optional: { resolvedThreads: 'Check for comment resolution' }, unread: ['the permissions Force push, Create tag, Bypass policies and Edit policies', 'whether authors may approve their own changes'], byHand: { names: ['the permissions Force push, Create tag, Bypass policies and Edit policies'], why: 'each is held by users and groups, a Deny wins over every Allow, and the wrong one locks people out, so set them on the Security page of the branch or repository' } },
 };
 
 // Whether a branch requires a check before a merge, by its rules, or on GitLab by a setting of the repository; null where the login may not read that setting.
@@ -72,7 +73,8 @@ export function compared(host: string, facts: { repo: string; branch: string; ru
     reviewers: rules.approvals > 0,
   };
   const listed = Object.entries(names.branch) as [BranchRule, string][];
-  const onTag = names.tag && tag !== null ? rulesCovering(rulesets, branch, 'tag', `refs/tags/${tag}`) : undefined;
+  const tagsUnread = rulesets.some((r) => r.target === 'tag' && r.unread);
+  const onTag = names.tag && tag !== null && !tagsUnread ? rulesCovering(rulesets, branch, 'tag', `refs/tags/${tag}`) : undefined;
   const lacking = listed.flatMap(([rule, name]) => (has[rule] ? [] : [{ rule, name: `${branch}: ${name}` }]));
   // The one source of a branch's protection a login may see nothing of.
   const hidden = rules.unread.includes('classic branch protection');
@@ -82,6 +84,8 @@ export function compared(host: string, facts: { repo: string; branch: string; ru
   const off = set.flatMap(([setting, name]) => (settings[setting] === false ? [{ rule: setting, name: `the settings: ${name}` }] : []));
   const onList = (['branch', 'tag'] as const).map((target) => (target === 'tag' && tag === null ? [] : bypassers(rulesets, branch, target, target === 'tag' ? `refs/tags/${tag}` : `refs/heads/${branch}`)));
   const [ofBranch, ofTag] = onList;
+  // A protection's own gaps count where it covers the branch.
+  const over = rulesets.filter((r) => r.target === 'tag' || rulesCovering([{ ...r, bypassed: false }], branch, 'branch', `refs/heads/${branch}`).size > 0);
   const refs = host === 'github' ? refWarnings({ repo, defaultBranch: branch, rulesets, stable, tag: tag ?? undefined }) : {};
   const moved = refs.tag === undefined || !onTag ? [] : ([['update', 'tagUpdate', 'Restrict updates'], ['deletion', 'tagDeletion', 'Restrict deletions']] as const).flatMap(([type, rule, name]) => (onTag.has(type) ? [] : [{ rule, name: `the release tag ${tag}: ${name}` }]));
   return {
@@ -90,11 +94,12 @@ export function compared(host: string, facts: { repo: string; branch: string; ru
     missing: [
       ...(hidden ? [] : named(lacking)),
       ...(ofBranch?.length ? [`${branch}: an empty bypass list (now ${ofBranch.join(', ')})`] : []),
+      ...(over.some((r) => r.barred) ? [`${branch}: this login on the merge allowlist`] : []),
       ...named(tagRules),
       ...(ofTag?.length ? [`the release tag ${tag}: no person on the bypass list (now ${ofTag.join(', ')})`] : []),
       ...named(off),
     ],
-    unread: [...rules.unread, ...names.unread, ...(unshown.length ? [`the settings administrators alone see (${unshown.join(', ')})`] : []), ...(onList.includes(null) ? ['the bypass lists of the rulesets'] : [])],
+    unread: [...rules.unread, ...names.unread, ...new Set(over.flatMap((r) => r.unread ?? [])), ...(unshown.length ? [`the settings administrators alone see (${unshown.join(', ')})`] : []), ...(onList.includes(null) ? ['the bypass lists of the rulesets'] : [])],
     uncertain: hidden ? named(lacking) : [],
     bypassed: rules.bypassed,
     unbound: host === 'github' ? rules.requiredChecks.filter((check) => !rules.bound.some((b) => b.check === check)) : [],
@@ -104,7 +109,7 @@ export function compared(host: string, facts: { repo: string; branch: string; ru
     refs,
     noPlan: set.flatMap(([setting, name]) => (settings[setting] === 'plan' ? [name] : [])),
     // What a source this login may not read could hold is not offered, as it may be there.
-    lacks: [...(hidden ? [] : lacking.flatMap(({ rule, name }) => (rule === 'reviewers' ? [] : [{ rule, name }]))), ...moved, ...tagRules, ...off],
+    lacks: [...(hidden ? [] : lacking), ...moved, ...tagRules, ...off],
   };
 }
 
@@ -141,19 +146,22 @@ export function identityGaps(who: Identity | null, signed: boolean, gap = signin
     unread: who.push === null ? ['whether the token has Contents write'] : [],
   };
 }
-export type Offer = { names: string[]; check?: string } & RuleOffer;
-// The offers for lacks: a request that sets several rules is one offer, and a check to require is one for each that recent pull requests
-// ended with and an app reported, the last with the choice of the owner.
+export type Offer = { names: string[]; check?: string } & Exclude<RuleOffer, { pick: unknown }>;
+// The offers for lacks: a request that sets several rules is one offer, and a check to require is one for each the host lists itself, else
+// for each that recent pull requests ended with, the last with the choice of the owner.
 export function offersOf(provider: Pick<RepositoryProvider, 'ruleOffer' | 'recentPullRequestChecks'>, repo: string, lacks: Compared['lacks'], target: RuleTarget): Offer[] {
   const offers: Offer[] = [];
   for (const { rule, name } of lacks) {
+    let own: RuleOffer | undefined;
+    if (rule === 'checks') try { own = provider.ruleOffer(repo, rule, target); } catch (e) { own = { why: `its request could not be made: ${message(e)}` }; }
+    if (own && 'pick' in own) { offers.push(...own.pick.map((p) => ({ names: [name], ...p }))); continue; }
     const checks = rule === 'checks' ? [...new Map(provider.recentPullRequestChecks(repo).filter((c) => c.name && c.conclusion === 'SUCCESS').map((c) => [`${c.name} ${c.appId ?? ''}`, { name: c.name, app: c.appId ?? null }])).values()] : [];
     for (const check of checks.length ? checks : [undefined]) {
       let offer: RuleOffer;
       try { offer = provider.ruleOffer(repo, rule, { ...target, ...(check ? { check } : {}) }); } catch (e) { offer = { why: `its request could not be made: ${message(e)}` }; }
       const same = offers.find((o) => 'change' in o && 'change' in offer && isDeepStrictEqual(o.change, offer.change));
       if (same) same.names.push(name);
-      else offers.push({ names: [name], ...(check ? { check: check.name } : {}), ...offer });
+      else if (!('pick' in offer)) offers.push({ names: [name], ...(check ? { check: check.name } : {}), ...offer });
     }
   }
   return offers;
@@ -170,9 +178,10 @@ function read(repo: string, parts: ReturnType<typeof partsOf>, withOffers: boole
   const gaps = identityGaps(rules.signedCommits ? provider.identity(repo, true) : parts.identity(), rules.signedCommits);
   const creation = lacks.some(({ rule }) => rule === 'tagCreation') ? provider.ruleOffer(repo, 'tagCreation', target) : undefined;
   // Only an administrator sets a rule.
-  const offers = !withOffers ? {} : { offers: provider.repository(repo).admin ? offersOf(provider, repo, lacks, target) : lacks.map(({ name }): Offer => ({ names: [name], why: 'this login is no administrator of the repository' })) };
-  const asked = rules.approvals > 0 && rules.staleApprovals;
-  const approval = !withOffers || host !== 'github' || asked ? {} : { approval: { names: [`${branch}: one approval, which a push drops`], ...(provider.repository(repo).admin ? provider.ruleOffer(repo, 'approval', target) : { why: 'this login is no administrator of the repository' }) } satisfies Offer };
+  const byHand = HOSTS[host]?.byHand;
+  const offers = !withOffers ? {} : { offers: [...(provider.repository(repo).admin ? offersOf(provider, repo, lacks, target) : lacks.map(({ name }): Offer => ({ names: [name], why: 'this login is no administrator of the repository' }))), ...(byHand ? [byHand] : [])] };
+  const asked = rules.approvals > 0 && rules.staleApprovals, one = `${branch}: one approval, which a push drops`;
+  const approval = !withOffers || host !== 'github' || asked ? {} : { approval: provider.repository(repo).admin ? offersOf(provider, repo, [{ rule: 'approval', name: one }], target)[0] : { names: [one], why: 'this login is no administrator of the repository' } satisfies Offer };
   return { ...found, ...approval, unread: [...found.unread, ...gaps.unread], identity: gaps.missing, ...(creation && 'why' in creation ? { creation: creation.why } : {}), ...offers, pages: { rules: provider.webUrl(repo, { kind: 'rules' }), settings: provider.webUrl(repo, { kind: 'settings' }) }, changed, rules, learned };
 }
 function print(repos: string[], withOffers: boolean) {

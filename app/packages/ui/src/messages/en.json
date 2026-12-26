@@ -161,7 +161,7 @@
           "merge": ["Ready to merge"],
           "pull_needs_owner": ["Pull requests needing you"],
           "owner_issue": ["Issues needing you"],
-          "owner_step": ["Owner steps"],
+          "owner_step": ["Other steps"],
           "check_warned": ["Check warnings"],
           "health": ["Health warnings"],
           "job_capped": ["Jobs at usage cap"],
@@ -1261,7 +1261,6 @@
         }
       ]
     ],
-    "ui.board.steps": [["count", "plural", { "one": ["#", " owner step"], "other": ["#", " owner steps"] }]],
     "ui.board.tokens": [
       ["cap", "select", { "null": ["Tokens ", ["used"], ", no cap"], "other": ["Tokens ", ["used"], " of ", ["cap"]] }]
     ],
@@ -2527,19 +2526,9 @@
       "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
     ],
     "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
-    "ui.gates.ask": [
-      [
-        "decision",
-        "select",
-        {
-          "approve": ["The watcher may then merge ", ["task"], " while this commit is its head:"],
-          "other": ["The watcher then leaves ", ["task"], " unmerged at this head:"]
-        }
-      ]
-    ],
-    "ui.gates.confirm-title": [
-      ["decision", "select", { "approve": ["Approve this owner gate?"], "other": ["Reject this owner gate?"] }]
-    ],
+    "ui.gates.ask": ["The watcher then merges ", ["task"], " at this commit. It cannot be undone."],
+    "ui.gates.confirm": ["Yes, merge it"],
+    "ui.gates.confirm-title": ["Approve this critical change?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
     "ui.gates.title": ["Owner gates"],
     "ui.guards.action": [
@@ -2970,11 +2959,54 @@
     ],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
     "ui.inbox.all": ["Everything"],
+    "ui.inbox.answer": [
+      [
+        "answer",
+        "select",
+        {
+          "approve": ["Approved"],
+          "merged": ["Merged"],
+          "reject": ["Rejected"],
+          "answer": ["Answered"],
+          "sending": ["Sending"],
+          "failed": ["Not taken"],
+          "gone": ["No longer waits"],
+          "since": ["Asked"],
+          "other": ["Waits for you"]
+        }
+      ]
+    ],
+    "ui.inbox.ask": [
+      [
+        "kind",
+        "select",
+        {
+          "critical": ["Critical approval"],
+          "unrated": ["Approval, risk unknown"],
+          "question": ["Question"],
+          "approval": ["Approval"],
+          "other": ["Your step"]
+        }
+      ]
+    ],
+    "ui.inbox.asks": ["What waits for your answer"],
+    "ui.inbox.checks": [["passed"], " of ", ["total"], " passed"],
+    "ui.inbox.close": ["Close"],
+    "ui.inbox.fact": [
+      [
+        "fact",
+        "select",
+        { "risk": ["Risk"], "commit": ["Commit"], "checks": ["Checks"], "review": ["Review"], "other": ["Cost so far"] }
+      ]
+    ],
     "ui.inbox.group": [
       [
         "group",
         "select",
         {
+          "questions": ["Questions"],
+          "approvals": ["Approvals"],
+          "steps": ["Your steps"],
           "problems": ["Problems"],
           "logs": ["Log warnings and errors"],
           "dismissed": ["Dismissed"],
@@ -2984,6 +3016,11 @@
     ],
     "ui.inbox.groups": ["Groups"],
     "ui.inbox.keys": ["Press j and k to move between rows and Enter to open one."],
+    "ui.inbox.newer-commit": [
+      "The pull request is now at ",
+      ["head"],
+      ", a newer commit than this approval, so its checks are left out."
+    ],
     "ui.inbox.none": [
       [
         "picked",
@@ -3000,6 +3037,13 @@
       ["count", "plural", { "one": ["#", " proposal waiting"], "other": ["#", " proposals waiting"] }]
     ],
     "ui.inbox.proposals-failed": ["Proposals could not be read"],
+    "ui.inbox.pull": ["Its checks and history"],
+    "ui.inbox.review": [
+      ["rounds", "plural", { "one": ["#", " round"], "other": ["#", " rounds"] }],
+      ", the last with ",
+      ["findings"]
+    ],
+    "ui.inbox.said": ["Sent: ", ["title"]],
     "ui.inventory.empty": [
       [
         "part",
@@ -4663,6 +4707,7 @@
     ],
     "ui.skip": ["Skip to the main content"],
     "ui.start.started": ["Started"],
+    "ui.steps.answer": ["Answer in the Inbox"],
     "ui.steps.empty": ["No open steps."],
     "ui.steps.machine": ["This machine"],
     "ui.steps.option": [
@@ -5427,6 +5472,7 @@
       ]
     ],
     "ui.usage.none": ["No agent of your user config has an account to read."],
+    "ui.usage.not-started": ["not started"],
     "ui.usage.read": ["Read ", ["when"]],
     "ui.usage.resets": [["when", "select", { "null": ["No use in this window"], "other": ["Resets ", ["when"]] }]],
     "ui.usage.section": [
@@ -5486,7 +5532,6 @@
           "accounts": ["Accounts"],
           "history": ["History"],
           "projects": ["Projects"],
-          "steps": ["Owner steps"],
           "board": ["Board"],
           "pulls": ["Pull requests"],
           "inbox": ["Inbox"],

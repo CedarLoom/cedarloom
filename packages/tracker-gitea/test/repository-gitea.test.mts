@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
+import { coversTag } from '../src/repository-rules.mts';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
 const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, staleApprovals: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
@@ -40,6 +41,7 @@ const makeProvider = (overrides: Record<string, Route> = {}, flavor = 'gitea') =
     'GET /orgs/acme': 'repo-org',
     'GET /orgs/acme/repos': 'repo-org-repos',
     'GET /repos/acme/app/branch_protections': 'repo-branch-protections',
+    'GET /repos/acme/app/tag_protections': 'repo-tag-protections',
     'GET /repos/acme/app/releases/latest': { status: 200, headers: {}, body: JSON.stringify({ id: 3, tag_name: 'v1.2.0', name: 'v1.2.0', draft: false, prerelease: false }) },
     'GET /repos/acme/app/branches/main': 'repo-branch',
     [`GET /repos/acme/app/git/commits/${SHA}`]: 'repo-commit',
@@ -186,9 +188,11 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['rulesets', ['acme/app'], [
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/main'], exclude: [], rules: ['pull_request', 'required_status_checks', 'required_signatures', 'non_fast_forward', 'deletion'] },
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/release/*'], exclude: [], rules: ['non_fast_forward', 'deletion'] },
+      { target: 'tag', active: true, bypassed: false, include: ['refs/tags//^v[0-9]/', 'refs/tags/v1.2.0'], exclude: [], rules: ['update', 'deletion'] },
+      { target: 'tag', active: true, bypassed: false, include: ['refs/tags/nightly-*'], exclude: [], rules: ['update', 'deletion', 'creation'] },
     ]],
     ['branchRules', ['acme/app', 'release/v1'], { ...NO_RULES, noDeletion: true, noForcePush: true }],
-    ['branchRules', ['acme/app', 'main'], { ...NO_RULES, signedCommits: true, approvals: 1, requiredChecks: ['ci'], upToDate: true, noDeletion: true, noForcePush: true }],
+    ['branchRules', ['acme/app', 'main'], { ...NO_RULES, signedCommits: true, approvals: 1, requiredChecks: ['ci'], upToDate: true, noDeletion: true, noForcePush: true, bypassed: ['the merge rules of main, as an administrator'], bypassable: ['requiredChecks', 'upToDate', 'approvals'] }],
     ['latestRelease', ['acme/app'], 'v1.2.0'],
     ['branchTip', ['acme/app', 'main'], BASE_SHA],
     ['branchHead', ['acme/app', 'main'], BASE_SHA],
@@ -530,4 +534,35 @@ test('gitea and forgejo: a skipped commit status is a completed, skipped check',
     const [check] = makeProvider({ [`GET /repos/acme/app/commits/${SHA}/statuses`]: statuses }, flavor).on.commitChecks('acme/app', SHA);
     assert.deepEqual([check?.state, check?.conclusion], ['completed', 'SKIPPED'], flavor);
   }
+});
+
+test('gitea rules: a protected tag counts by its glob or regex, and one this cannot run, or a refused read, is unread', () => {
+  for (const [pattern, tag, covered] of [['v*', 'v1.2.0', true], ['*', 'release/v1', true], ['v?', 'v10', false], ['{v,w}[0-9]*', 'w1.0', true], ['v1.2', 'v1x2', false], ['v[!0-9]*', 'v1', false], ['/^v\\d+\\./', 'v1.2.0', true], ['/^w/', 'v1.2.0', false], ['/(/', 'v1', null]] as const) assert.equal(coversTag(pattern, tag), covered, pattern);
+  const tags = (reply: Route) => makeProvider({ 'GET /repos/acme/app/branch_protections': { status: 200, headers: {}, body: '[]' }, 'GET /repos/acme/app/tag_protections': reply }).on.rulesets('acme/app');
+  const unread = { target: 'tag', active: false, bypassed: false, include: [], exclude: [], rules: [], unread: ['the protected tags'] };
+  for (const status of [403, 404]) assert.deepEqual(tags({ status, headers: {}, body: '{}' }), [unread]);
+  assert.deepEqual(tags({ status: 200, headers: {}, body: JSON.stringify([{ name_pattern: '/(/' }]) }), [unread]);
+  assert.throws(() => tags({ status: 500, headers: {}, body: '{}' }));
+});
+
+test('gitea rules: the merge allowlist bars who is not on it, by name or team, and the push allowlist and an administrator pass the rules', () => {
+  const read = (over: object, routes: Record<string, Route> = {}) => {
+    const { on } = makeProvider({ 'GET /repos/acme/app/tag_protections': { status: 200, headers: {}, body: '[]' }, 'GET /repos/acme/app/branch_protections': { status: 200, headers: {}, body: JSON.stringify([{ rule_name: 'main', enable_push: false, required_approvals: 1, block_admin_merge_override: true, ...over }]) }, ...routes });
+    const [{ barred, unread } = {}] = on.rulesets('acme/app'), { bypassed, bypassable } = on.branchRules('acme/app', 'main');
+    return { barred, unread, bypassed, bypassable };
+  };
+  const met = { barred: undefined, unread: undefined, bypassed: [], bypassable: [] };
+  const merges = (users: string[], teams: string[] = []) => ({ enable_merge_whitelist: true, merge_whitelist_usernames: users, merge_whitelist_teams: teams });
+  const team = (login: string): Record<string, Route> => ({ 'GET /orgs/acme/teams': { status: 200, headers: {}, body: '[{"id":7,"name":"Core"}]' }, 'GET /teams/7/members': { status: 200, headers: {}, body: JSON.stringify([{ id: 1, login }]) } });
+  assert.deepEqual(read({}), met);
+  assert.deepEqual(read(merges(['Gitea-Bot'])), met);
+  assert.deepEqual(read(merges(['alice'])), { ...met, barred: true });
+  assert.deepEqual(read(merges([], ['core']), team('gitea-bot')), met);
+  assert.deepEqual(read(merges([], ['core']), team('alice')), { ...met, barred: true });
+  assert.deepEqual(read(merges([], ['core']), { 'GET /orgs/acme/teams': { status: 403, headers: {}, body: '{}' } }), { ...met, unread: ['whether the merge allowlist of main holds this login'] });
+  assert.deepEqual(read({ enable_push: true, enable_push_whitelist: true, push_whitelist_usernames: ['gitea-bot'] }), { ...met, bypassed: ['the push allowlist of main'], bypassable: ['approvals'] });
+  const admin = (yes: boolean): Record<string, Route> => ({ 'GET /repos/acme/app': { status: 200, headers: {}, body: JSON.stringify({ full_name: 'acme/app', permissions: { admin: yes } }) } });
+  assert.deepEqual(read({ block_admin_merge_override: false }, admin(true)), { ...met, bypassed: ['the merge rules of main, as an administrator'], bypassable: ['approvals'] });
+  assert.deepEqual(read({ block_admin_merge_override: false }, admin(false)), met);
+  assert.deepEqual(read({ block_admin_merge_override: undefined, apply_to_admins: true }, admin(true)), met);
 });

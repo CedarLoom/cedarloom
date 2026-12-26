@@ -20,6 +20,10 @@
     ],
     "cli/src/{commands,doctor}/*.mts": [
       "exports"
+    ],
+    "site/scripts/flow-facts.mts": [
+      "exports",
+      "types"
     ]
   },
   "ignoreBinaries": [
@@ -36,7 +40,8 @@
         ".github/scripts/*.mjs",
         "plugins/cedarloom/**/scripts/*.mts",
         "plugins/cedarloom/hooks/*.mts",
-        "plugins/cedarloom/hooks/*/*.mts"
+        "plugins/cedarloom/hooks/*/*.mts",
+        "site/scripts/flow-facts.mts"
       ],
       "project": [
         "plugins/**/*.mts",

@@ -54,6 +54,7 @@ export const githubRuleChanges = (run: Run): Pick<RepositoryProvider, 'ruleOffer
   const security = (repo: string, feature: string) => set(repo, { security_and_analysis: { [feature]: { status: 'enabled' } } });
   const on = (repo: string, path: string): RuleOffer => ({ change: { method: 'PUT', path: `repos/${repo}/${path}`, body: {} } });
   const offers: Record<HostRule, (repo: string, target: RuleTarget) => RuleOffer> = {
+    reviewers: () => ({ why: 'how many people must approve is yours to say' }),
     pull: (repo) => onBranch(repo, 'pull request needed', PULL),
     approval: (repo) => onBranch(repo, 'your approval needed', APPROVAL),
     checks: (repo, { check }) => (check ? onBranch(repo, `required check ${check.name}`, { type: 'required_status_checks', parameters: { strict_required_status_checks_policy: false, required_status_checks: [{ context: check.name, ...(check.app === null ? {} : { integration_id: check.app }) }] } }) : { why: 'no recent pull request shows a check to require' }),

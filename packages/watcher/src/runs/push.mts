@@ -14,6 +14,7 @@ import { redactShapes } from '@cedarloom/shared/redact';
 import { agentPost } from '@cedarloom/shared/thread';
 import { type Job, loader, log, message, repositoryOf, uncut } from '../common.mts';
 import { ownerOnly, unsafe } from '../merge-checks.mts';
+import { learnPush } from '../push-refusal.mts';
 import { isOwnAuthor } from '../records/pull-request.mts';
 import { changesOf } from './changes.mts';
 import { ensureDecisionRecord } from './decisions.mts';
@@ -99,13 +100,17 @@ export function openedByApp(repo: string, login: string | null | undefined): boo
 // Pushes head, in tree, to the run's branch, with a lease on the head the run last pushed there, else on the head it continued or none.
 function pushBranch(state: RunState, tree: string, head: string) {
   pushable(tree, state, head);
-  const repo = state.repo ?? '', branch = state.branch ?? '', { continued } = runStart(state);
+  const repo = state.repo ?? '', branch = state.branch ?? '', { continued, baseBranch } = runStart(state);
   const at = read(`branch ${branch}`, () => repositoryOf(repo).branchHead(repo, branch));
   if (at === head) return;
   const leased = lastPush(state.runId)?.headSha ?? continued;
   if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
   uncut();
-  try { runGit(state, tree)('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`); }
+  try { runGit(state, tree)('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) {
+    // The run's next worker is told of a rule the refusal names; a host that cannot be read for it changes nothing of the failure.
+    try { if (baseBranch !== null) learnPush(repo, branch, baseBranch, String((e as { stderr?: unknown }).stderr ?? '')); } catch { /* not learned */ }
+    throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`);
+  }
 }
 // Puts what a failed run without a pull request committed on its branch, which its retry continues; nothing where it committed nothing.
 export function pushForRetry(state: RunState) {
