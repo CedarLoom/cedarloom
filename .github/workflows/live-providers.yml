@@ -4,7 +4,6 @@ name: Live providers
 # itself (.github/scripts/live-hosts.mjs, docs/providers/index.md#live-contract-suite). The job summary lists what passed and what failed.
 # Not a job of ci.yml's weekly run: a run by hand of ci.yml would run all its jobs and report the required check `check`.
 on:
-  pull_request: # temporary: shows the workflow on this pull request once
   workflow_dispatch:
   # Monday 06:07, after ci.yml's weekly run.
   schedule:
