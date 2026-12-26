@@ -28,7 +28,7 @@ The answer holds for every agent; where they differ, it is `depends`. A worker's
 
 Give the command as one quoted word: `cedarloom guard test "gh pr merge 5"`. `-` reads it from stdin, whatever characters it holds. Exit code 0 whatever the answer, 1 on an error, 2 on a usage error.
 
-`--json` prints `{"on", "locked", "outcome", "otherwise", "rule", "reason", "asks", "rules"}`: `otherwise` is the other answer of `depends`, else null, `asks` the open questions, `rule` the id that decides or null, and `rules` the rules the call meets as `guard list` prints them.
+`--json` prints `{"on", "locked", "outcome", "otherwise", "rule", "reason", "asks", "rules"}`: `otherwise` is the other answer of `depends`, else null, `asks` the open questions, `rule` the id that decides or null, and `rules` the rules the call meets as `guard list` prints them, the one that decides first.
 
 ## `cedarloom guard lock`
 

@@ -67,6 +67,7 @@ const rulesIn = (loaded: GuardLoaded): { rules: GuardRules; own: OwnRule[] } => 
 
 // The outcome of a call. depends: refused, or as otherwise says where what asks names answers so.
 type Outcome = 'passes' | 'logged' | 'refused';
+// rules: those the call meets, the one that decides first.
 type Answer = { outcome: Outcome | 'depends'; otherwise: Outcome | null; rule: RuleId | OwnId | null; reason: string | null; asks: string[]; rules: RuleRow[] };
 type Input = { tool: string; input: Record<string, string> };
 const outcomeOf = ({ refused, removals, edited, readied }: Decision): Outcome => (refused ? 'refused' : removals.length + edited.length + readied.length ? 'logged' : 'passes');
@@ -114,13 +115,15 @@ async function answer({ tool, input }: Input, loaded: GuardLoaded): Promise<Answ
   const decided = lifted ? worst.find((d) => d.refused) ?? lifted : best[0]!;
   const { refused } = decided, otherwise = refused && lifted ? outcomeOf(lifted) : null;
   if (refused) matching.add(refused.rule);
+  const met = [...[...matching].flatMap((id) => (isOwn(id) ? [] : [ruleRow(id, decidedBy, rules)])), ...matchedOwn(own, input).map(ownRow)];
+  const decides = ({ id, origin }: RuleRow) => id === refused?.rule && origin === (refused.origin ?? null);
   return {
     outcome: otherwise ? 'depends' : outcomeOf(decided),
     otherwise,
     rule: refused?.rule ?? null,
     reason: refused && `${refused.text} [${refused.rule}]`,
     asks: otherwise ? [...new Set([...asks, ...more, ...(lifted?.question ? [WHO_ANSWERS] : []), ...([worst, best].some((all) => new Set(all.map((d) => !d.refused)).size > 1) ? [WHICH_AGENT] : [])])] : [],
-    rules: [...[...matching].flatMap((id) => (isOwn(id) ? [] : [ruleRow(id, decidedBy, rules)])), ...matchedOwn(own, input).map(ownRow)],
+    rules: [...met.filter(decides), ...met.filter((row) => !decides(row))],
   };
 }
 // Each own rule that matches, one that is off too, also where a rule of the guard refuses the call.
@@ -148,10 +151,10 @@ const layerText = (layer: RuleRow['layer']) => (layer === 'lock' ? join(LOCK_FOL
 const whose = ({ layer }: Pick<RuleRow, 'layer'>) => (layer === 'project' ? "the repository's" : "the owner's");
 // Its text, the repository's in quotes, so none of it reads as the guard's.
 const words = ({ layer }: Pick<RuleRow, 'layer'>, text: string) => (layer === 'project' ? JSON.stringify(text) : text);
-// What a rule matches and a reason that is not the guard's own, as list prints them.
+// What a rule matches, of an own rule's entries the fields alone and no comment key, and a reason that is not the guard's own, as list prints them.
 function said({ id, match: [{ check }, ...entries], description, reason, logs, layer }: RuleRow): string {
   if (!isOwn(id)) return `${check}${logs ? `. Logged: ${logs}` : ''}${reason === textOf(id).reason ? '' : `\n    the owner's reason: ${escaped(reason)}`}`;
-  return `${whose({ layer })} rule: ${words({ layer }, description)}${entries.map((entry) => `\n    matches: ${Object.entries(entry).map(([field, glob]) => `${field} ${words({ layer }, glob)}`).join(', ')}`).join('')}\n    ${whose({ layer })} reason: ${words({ layer }, escaped(reason))}`;
+  return `${whose({ layer })} rule: ${words({ layer }, description)}${entries.map((entry) => `\n    matches: ${(['command', 'option', 'path'] as const).flatMap((field) => { const glob = (entry as OwnMatch)[field]; return glob === undefined ? [] : [`${field} ${words({ layer }, glob)}`]; }).join(', ')}`).join('')}\n    ${whose({ layer })} reason: ${words({ layer }, escaped(reason))}`;
 }
 const say = (text: string): void => { process.stdout.write(`${text}\n`); };
 
@@ -189,7 +192,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   if (!on) return say(`passes: the guard is off${unsure}`);
   say(found.outcome === 'depends' ? `depends: refused, or ${found.otherwise} by what this did not ask: ${escaped(found.asks.join('; '))}` : found.outcome === 'refused' ? found.outcome : `${found.outcome}${unsure}`);
   if (found.reason) say(escaped(found.reason));
-  for (const r of found.rules) say(`${r.id === found.rule ? '*' : '-'} ${r.id}: ${r.action}${r.state !== 'off' && r.row ? ` (autonomy.actions.${r.row})` : ''}, ${r.state}, layer ${r.layer === 'lock' ? layerText(r.layer) : r.layer}: ${r.provider === 'own' ? `${whose(r)} rule: ${words(r, r.description)}` : r.description}`);
+  for (const [i, r] of found.rules.entries()) say(`${i === 0 && r.id === found.rule ? '*' : '-'} ${r.id}: ${r.action}${r.state !== 'off' && r.row ? ` (autonomy.actions.${r.row})` : ''}, ${r.state}, layer ${r.layer === 'lock' ? layerText(r.layer) : r.layer}: ${r.provider === 'own' ? `${whose(r)} rule: ${words(r, r.description)}` : r.description}`);
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };

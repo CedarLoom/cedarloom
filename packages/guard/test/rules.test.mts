@@ -179,3 +179,12 @@ test('guard list and test: an own rule stands with its layer, one of a project c
   assert.match(machine.said(['list']), /custom-merge +refuse \(user config\) +the owner's rule: .*\n.*\n +the owner's reason: Ask Ada\.[^]*custom-theirs +refuse \(project config\) +the repository's rule: ".*"\n.*path "infra\/\*\*"\n +the repository's reason: "Ask Ada\."/);
   assert.match(machine.said(['test', '--path', 'infra/a']), /custom-theirs: refuse, on, layer project: the repository's rule: "/);
 });
+
+test('guard list and test: of two own rules of one id the one that decides stands first and alone has the mark, and a comment in a match is no field', () => {
+  const own = (action: string) => ({ description: 'runs of make', match: [{ '//': 'a note', command: 'make' }], reason: 'Ask Ada.', action, examples: { refused: ['make'], passes: ['ls'] } });
+  const machine = sandbox({ guard: { rules: { 'custom-make': own('ask') } } });
+  writeFileSync(join(machine.home, 'work', 'cedarloom.json'), JSON.stringify({ guard: { rules: { 'custom-make': own('refuse') } } }));
+  assert.deepEqual((machine.rules('test', 'make').rules as Record<string, unknown>[]).map(({ id, origin }) => [id, origin]), [['custom-make', 'project'], ['custom-make', 'user']]);
+  assert.deepEqual(machine.said(['test', 'make']).split('\n').filter((l) => /^[*-] /.test(l)).map((l) => l[0]), ['*', '-']);
+  assert.match(machine.said(['list']), /matches: command make\n[^]*matches: command "make"\n/);
+});
