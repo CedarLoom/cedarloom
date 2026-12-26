@@ -104,10 +104,10 @@ const JOBS = {
   // The plugin tests on macOS: the job itself with its setup, and MAC_TESTS.
   macos: () => ['.github/workflows/ci.yml', SETUP, ...MAC_TESTS],
   // What the site in site/ renders: its own sources, the pages it publishes from the repository, the skill front matter of the
-  // Skills page (skills-doc.mjs reads plugins/), the config schema of the Settings page, the agents' names, the extension contract
+  // Skills page (skills-doc.mjs reads plugins/), the config schema of the Settings page, the steps, gates and levels of the flow picker (packages/config, packages/flow, packages/shared), the agents' names, the extension contract
   // and schemas of the extension reference (extension-docs.mjs), and the app screenshots the pages bundle.
   site: () => [
-    'site/', 'README.md', 'SECURITY.md', 'docs/', 'cli/README.md', 'app/docs/screenshots/', 'plugins/', 'packages/config/src/cedarloom.schema.json', 'packages/config/src/host.mts', 'packages/shared/src/front-matter.mts', 'packages/hosts/src/', 'packages/contracts/src/', 'packages/extensions/src/', 'cli/contract/', 'app/packages/app/openapi.json', '.claude-plugin/', 'LICENSE', 'LICENSES/', 'REUSE.toml',
+    'site/', 'README.md', 'SECURITY.md', 'docs/', 'cli/README.md', 'app/docs/screenshots/', 'plugins/', 'packages/config/src/', 'packages/flow/src/', 'packages/shared/src/', 'packages/hosts/src/', 'packages/contracts/src/', 'packages/extensions/src/', 'cli/contract/', 'app/packages/app/openapi.json', '.claude-plugin/', 'LICENSE', 'LICENSES/', 'REUSE.toml',
     '.github/scripts/skills-doc.mjs', '.github/scripts/extension-docs.mjs', '.github/scripts/main.mjs', '.github/workflows/pages.yml', ...INSTALL, ...SELF,
   ],
 };

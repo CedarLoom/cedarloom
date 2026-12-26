@@ -6,6 +6,7 @@
 
 - [Get started](https://cedarloom.github.io/cedarloom/reference): install the `cedarloom` plugin and its requirements
 - [Concepts](https://cedarloom.github.io/cedarloom/concepts): risk classes, the two flows, roles and terms
+- [Who acts in a flow](https://cedarloom.github.io/cedarloom/who-acts): each step of a shipped flow, who acts in it and what it waits for, by risk and autonomy level
 - [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle): how a worker carries an issue to a merged pull request
 - [Principles](https://cedarloom.github.io/cedarloom/principles): lean changes, evidence, owner-only decisions, and which controls code enforces
 - [Settings](https://cedarloom.github.io/cedarloom/settings): every key of `cedarloom.json`
