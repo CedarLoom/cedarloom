@@ -52,7 +52,8 @@
   align-items: center;
   gap: var(--cl-space-sm);
   min-height: var(--status-line);
-  padding: 0 clamp(1rem, 4vw, 3rem);
+  /* The top pixel evens out the border: a button centered on a half pixel rounds either way between two screenshots. */
+  padding: 1px clamp(1rem, 4vw, 3rem) 0;
   border-top: 1px solid var(--cl-line);
   background: var(--cl-page);
 }
@@ -144,7 +145,7 @@ html[data-keys="off"] [aria-keyshortcuts="t"] kbd {
 
   .status-line {
     gap: var(--cl-space-xs);
-    padding: 0 var(--cl-space-xs);
+    padding: 1px var(--cl-space-xs) 0;
   }
 
   .status-line .sent {
