@@ -8,7 +8,7 @@ import { filled } from './unwrap.mts';
 // How many words name the command of a host CLI's call (gh pr merge); api, rest and invoke end it, and an option's value is no part.
 const COMMAND_WORDS: Record<string, number> = { gh: 2, glab: 2, gt: 2, fj: 2, tea: 2, az: 3, acli: 3, git: 1 };
 const OPTION_VALUES: Record<string, Set<string>> = { gh: new Set(['-R', '--repo']), glab: new Set(['-R', '--repo']), gt: new Set(['-R', '--repo', '--host', '--remote', '--cwd']), tea: new Set(['-r', '--repo', '-l', '--login', '-R', '--remote']), git: GIT_VALUES };
-// The command words of the calls that only read, whatever options they get.
+// The command words of the calls that only read, whatever options they get; gh run download too, which replaces no file.
 const READS = new Set(['view', 'list', 'ls', 'status', 'diff', 'checks', 'show', 'search', 'watch']);
 // shell-unread for a call the shell builds in a form no judge reads, else null:
 // - a program an unquoted expansion fills in, which may hold a whole command line;
@@ -42,7 +42,7 @@ export function shellCategory(words: string[]) {
     if (['api', 'rest', 'invoke'].includes(w)) break;
   }
   if (command.some(filled)) return 'shell-unread';
-  if (name === 'git' || command.some((w) => READS.has(w))) return null;
+  if (name === 'git' || command.some((w) => READS.has(w)) || (name === 'gh' && args[0] === 'run' && args[1] === 'download')) return null;
   const rest = args.slice(k);
   return rest.some((w) => w.includes(SPLIT)) && !(name === 'gh' && command[0] === 'api' && (readsOnly(rest, GH_WRITES) || namedWrite(rest))) ? 'shell-unread' : null;
 }
