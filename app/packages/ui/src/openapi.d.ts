@@ -8338,6 +8338,7 @@ export interface components {
       inProgress: {
         kind: string;
         repo: string;
+        run?: string;
         numbers: number[];
         titles: string[];
         sessionProvider: string;
@@ -13746,6 +13747,7 @@ export interface components {
       inProgress: {
         kind: string;
         repo: string;
+        run?: string;
         numbers: number[];
         titles: string[];
         sessionProvider: string;

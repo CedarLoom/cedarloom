@@ -11,7 +11,7 @@ export type FlowRun = components['schemas']['RunList']['runs'][number] & { stuck
 export const TASK_MARKS = ['stuck', 'again', 'running'] as const;
 export type TaskMark = (typeof TASK_MARKS)[number];
 
-/** The runs of the journal, each marked stuck where the agents at work on its issue or pull request are. */
+/** The runs of the journal, each marked stuck where the agents at work on its steps, its issue or its pull request are. */
 export const withStuck = (
   runs: readonly FlowRun[],
   {
@@ -24,7 +24,9 @@ export const withStuck = (
     // An outside tracker's issue is no number of the repository.
     const numbers = new Set([run.tracker === null ? run.issue : null, run.pr]);
     const jobs = (overview?.inProgress ?? []).filter(
-      (job) => job.repo.toLowerCase() === run.repo?.toLowerCase() && job.numbers.some((number) => numbers.has(number)),
+      (job) =>
+        job.run === run.runId ||
+        (job.repo.toLowerCase() === run.repo?.toLowerCase() && job.numbers.some((number) => numbers.has(number))),
     );
     return { ...run, stuck: overview !== null && isStuck(longestSilence(overview, jobs, now), stuckMinutes) };
   });

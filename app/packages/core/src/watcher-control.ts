@@ -231,6 +231,8 @@ export const WatcherOverview = z.object({
     z.object({
       kind: z.string(),
       repo: z.string(),
+      // The flow run whose step it runs; absent for a job of none.
+      run: z.string().optional(),
       numbers: z.array(z.int()),
       titles: z.array(z.string()),
       sessionProvider: z.string(),

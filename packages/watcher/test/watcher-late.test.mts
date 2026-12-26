@@ -254,11 +254,11 @@ test('watcher: time cap stop: a worker past its active minutes stops as capped w
   assert.equal(script('cap', 'o/r#7', 'x2').json.metrics.minutes.cap, 180);
 });
 
-test('watcher: last output: a running Claude Code worker of the plain provider has the time of its last transcript write, not of its empty output file; one from before its start is none', (t) => {
+test('watcher: last output: a running Claude Code worker of the plain provider has the time of its last transcript write, not of its empty output file; one from before its launch or of another worktree is none', (t) => {
   // The transcripts are looked for beside the home folder's too, which must exist.
   mkdirSync(join(root, 'home'));
   t.after(() => rmSync(join(root, 'home'), { recursive: true }));
-  const written = (minutes: number) => {
+  const written = (minutes: number, folderOf = (cwd: string) => cwd) => {
     const id = randomUUID();
     const folder = join(root, 'state', 'cedarloom', 'session', 'plain', id), cwd = join(root, 'w', id);
     mkdirSync(folder, { recursive: true });
@@ -269,14 +269,16 @@ test('watcher: last output: a running Claude Code worker of the plain provider h
     const file = join(transcripts, 's.jsonl'), at = new Date(minutesAgo(minutes));
     // Whole seconds: utimesSync takes seconds as a floating number, which can lose a millisecond.
     at.setMilliseconds(0);
-    writeFileSync(file, '');
+    writeFileSync(file, `${JSON.stringify({ type: 'user', cwd: folderOf(cwd) })}\n`);
     utimesSync(file, at, at);
-    poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: minutesAgo(50), agent: 'claude' }]);
+    poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', launched: minutesAgo(50), started: minutesAgo(30), agent: 'claude' }]);
     return [script('list').json[0].status, script('list').json[0].lastOutput, at.toISOString()];
   };
   const [status, last, at] = written(40);
   assert.deepEqual([status, last], ['running', at]);
   assert.deepEqual(written(55).slice(0, 2), ['running', null]);
+  // Another worktree whose path gives the same transcript folder.
+  assert.deepEqual(written(40, (cwd) => cwd.replaceAll('-', '_')).slice(0, 2), ['running', null]);
 });
 
 // The folder of an ended srt job of the plain provider: its sweep fails where the job's home folder is missing, and has nothing to end without srt.json.

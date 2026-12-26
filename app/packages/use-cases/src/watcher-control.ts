@@ -47,6 +47,7 @@ export const ListedJobs = z.array(
     job: z.string(),
     sessionProvider: z.string(),
     repo: z.string(),
+    run: WatcherOverview.shape.inProgress.element.shape.run,
     started: z.string(),
     status: z.string(),
     issue: z.int().optional(),
@@ -66,6 +67,7 @@ const kindOf = ({ followUp }: ListedJob): string => (followUp ? 'follow-up' : 'w
 const overviewRow = (job: ListedJob): InProgress => ({
   kind: kindOf(job),
   repo: job.repo,
+  ...(job.run !== undefined && { run: job.run }),
   numbers: [job.issue, job.pr].flatMap((n) => (n !== undefined && n > 0 ? [n] : [])),
   titles: [],
   sessionProvider: job.sessionProvider,

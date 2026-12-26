@@ -12,7 +12,7 @@ import { applied, capOf, overrides } from '../caps.mts';
 import { isTaken, COMMIT, homeOf, type Job, labelsOf, live, log, message, missingJob, ownerLift, pending, syncCancelled, writeJobs } from '../common.mts';
 import { labelTimes, limitEnd, setAside, stalled, texts, wait } from '../ends.mts';
 import { linkOf } from '../records/takes.mts';
-import { ciWaited, ended, endWaits, GONE, provider, runStart, spent, timesOf } from '../starts.mts';
+import { ciWaited, ended, endWaits, GONE, provider, spent, timesOf } from '../starts.mts';
 import { counted, countJob } from '../starts/follow-up.mts';
 import { stepClosed } from '../runs/taken-steps.mts';
 import { labelComment } from '../watch.mts';
@@ -93,14 +93,14 @@ function readStatus({ dropped }: JobsPoll, job: Job): { s: Status | undefined; u
   }
   return { s, unread };
 }
-// Records the worktree, temporary folder, session and last output its status names. An output from before its run's start is an earlier
+// Records the worktree, temporary folder, session and last output its status names. An output from before its run's launch is an earlier
 // run's in the same worktree.
 function noteStatus(job: Job, s: Status | undefined) {
   if (s?.worktree) job.worktree = s.worktree;
   if (typeof s?.temp === 'string' && isAbsolute(s.temp)) job.temp = s.temp;
   if (s) {
     const at = Date.parse(s.lastOutput ?? '');
-    if (at >= runStart(job)) job.lastOutput = new Date(at).toISOString();
+    if (at >= Date.parse(job.launched ?? '')) job.lastOutput = new Date(at).toISOString();
     else delete job.lastOutput;
   }
   const link = linkOf(s?.session);

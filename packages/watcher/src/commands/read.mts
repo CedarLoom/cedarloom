@@ -103,7 +103,7 @@ export function metricsOn(): Metric[] {
 const statusOf = (j: Job, jobs: Job[], takes: ReturnType<typeof readActiveTakes>) =>
   takenOf(takes, j, jobs) !== null || isTaken(j) ? 'taken' : j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running';
 
-// The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its agent, model and effort, its metrics (metricsOf), its active
+// The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with the flow run whose step it runs (run, absent for none), its agent, model and effort, its metrics (metricsOf), its active
 // time and waits until now (timesOf), its last progress (null: none read), its agent's last output (null: its provider named none) and its worktree as its provider last reported it, at its start or in a status (null: none yet).
 export function list() {
   const { jobs } = readJobs();
@@ -113,7 +113,7 @@ export function list() {
   const on = metricsOn();
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
-    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }),
+    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.flow ? { run: j.flow.run } : {}),
     ...(j.conflict ? { conflict: true } : {}), ...(j.review ? { review: true } : {}), ...(j.agent ? { agent: j.agent } : {}), ...(j.model ? { model: j.model } : {}), ...(j.effort ? { effort: j.effort } : {}),
     status: statusOf(j, jobs, takes),
     metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, lastOutput: j.lastOutput ?? null, worktree: j.worktree ?? null, session: j.session ?? null,

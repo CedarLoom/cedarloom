@@ -259,6 +259,20 @@ it('flows runs: a task is stuck on a question or while its agent is silent, come
       }),
     );
   expect([at('2026-12-24T08:59:00.000Z'), at('2026-12-24T09:00:00.000Z')]).toEqual([['running'], ['stuck']]);
+  // Runs of no issue and no pull request: only the one the silent worker works for is stuck.
+  const bare = { repo: 'acme/app', issue: null, pr: null };
+  const unnumbered = withStuck(
+    [
+      { ...ran('build'), ...bare },
+      { ...ran('fix'), ...bare },
+    ],
+    {
+      overview: { health, inProgress: [{ ...job, numbers: [], run: ran('build').runId }] },
+      stuckMinutes: 30,
+      now: Date.parse('2026-12-24T09:00:00.000Z'),
+    },
+  );
+  expect(unnumbered.map(({ stuck }) => stuck)).toEqual([true, false]);
 });
 
 it('flows runs: a run in a branch counts at its parallel step', () => {
