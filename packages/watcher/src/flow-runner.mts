@@ -447,8 +447,9 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       // A session provider that takes no worktree of its caller's for the step's agent starts its worker on the run's hand-off branch
       // (handOff), in the run's own worktree or a parallel branch's alone; a worker continued keeps its asked one's.
       let hands: boolean, canRead: boolean;
+      const session = sessionOf(poll.cfg.watch, repo, poll.cfg.session);
       try {
-        const caps = capabilitiesOf(sessionOf(poll.cfg.watch, repo, poll.cfg.session), room.candidate.agent);
+        const caps = capabilitiesOf(session, room.candidate.agent);
         hands = asked ? asked.flow?.handOff !== undefined : !caps.worktree;
         canRead = caps.read === true;
         // Asked before the step's start is recorded and its hand-off branch pushed, as startWorker asks again.
@@ -473,7 +474,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       try {
         // First: it puts a branch's side worktree at the run's head, which reviewHow reads.
         recordStart(p);
-        how = reviewHow(p, cfg, room.candidate);
+        how = reviewHow(p, cfg, room.candidate, asked?.sessionProvider ?? session);
         asks = topLevel(p) && cfg.resumeOnReply && state.tracker === null;
         // The step's own outputs folder, made anew: only the outputs its text names are copied in (valueOf).
         rmSync(outputs, { recursive: true, force: true });
@@ -532,7 +533,7 @@ export function localSteps(runId: string, cfg: Resolved, hooks: FlowHooks): { st
     excludeIn(p.tree, EXCLUDED);
     clearRun(p.tree);
     recordStart(p);
-    const how = reviewHow(p, cfg, candidates[0]!), brief = briefOf(p, null, '', false, null, null, true, how);
+    const how = reviewHow(p, cfg, candidates[0]!, 'plain'), brief = briefOf(p, null, '', false, null, null, true, how);
     writeBrief(p.tree, brief);
     const job = { job: `${runId}-${p.step.id}-${p.occurrence}`, flow: { run: runId, step: p.step.id, occurrence: p.occurrence, ...placeFields(p.place), ...(how.command === null ? {} : { reviewCommand: { against: how.command.against } }) } } as Job & { flow: NonNullable<Job['flow']> };
     return { step: p.step.id, role: isAgentStep(p.step) || p.step.kind === 'merge' ? (p.step.role ?? null) : null, tree: p.tree, brief, candidates, end: (s) => flowStepEnded(job, s, hooks) };

@@ -112,23 +112,27 @@ export function covers(tree: string, ref: string, base: string): boolean {
 // shortcut: an untracked file is looked for in the worktree's top folders alone, as an agent reads a nested one only once it works there.
 function replaced(tree: string, base: string, folders: string[]): boolean {
   const git = hookFreeGit(tree), at = (path: string) => lstatSync(join(tree, path), { throwIfNoEntry: false }), link = (path: string) => at(path)?.isSymbolicLink() === true;
-  // A link or a file in a folder's place is no folder to read.
-  return folders.some((f) => link(dirname(f)) || at(f)?.isDirectory() === false || (existsSync(join(tree, f)) && readdirSync(join(tree, f)).some((entry) => link(join(f, entry))))
+  const notFolder = (path: string) => at(path)?.isDirectory() === false;
+  // A link or a file in the place of a folder or its parent is no folder to read; the parent first, as lstat throws below a file.
+  return folders.some((f) => notFolder(dirname(f)) || notFolder(f) || (existsSync(join(tree, f)) && readdirSync(join(tree, f)).some((entry) => link(join(f, entry))))
     || git('diff', '--name-only', base, 'HEAD', '--', `:(glob,icase)**/${f}/**`) !== ''
     || (existsSync(join(tree, f)) && (git('ls-tree', base, '--', f) === '' || git('ls-files', '--others', '--', f) !== '')));
 }
 // How a review or security review step on candidate c reviews. command: the agent's own review command as the brief words it, and the ref
 // it compares with (against), or null where the step's skill makes the review: the step or flow.reviewCommand says so, the agent has none,
-// the worker's sandbox would hold another one inside it, or the worktree could narrow or replace the command. others: the step's worker, by
+// the worker's sandbox would hold another one inside it, or the worktree could narrow or replace the command. session: the session provider
+// of the step's worker. others: the step's worker, by
 // agent and model, where the config names more reviewers than it, which it then runs too; else null.
 export type ReviewHow = { command: { how: string; against: string | null } | null; others: string | null };
-export function reviewHow({ state, step, tree }: AgentStep, cfg: Resolved, { agent, model, effort }: Candidate): ReviewHow {
+export function reviewHow({ state, step, tree }: AgentStep, cfg: Resolved, { agent, model, effort }: Candidate, session: string): ReviewHow {
   if (step.kind !== 'skill' || (step.role !== 'review' && step.role !== 'securityReview')) return { command: null, others: null };
   const { base } = runStart(state), host = HOSTS[agent], own = host.reviewCommands[step.role], reviewers = cfg.models.levels.review[runPlan(state).risk];
   const others = step.role === 'review' && (reviewers.length > 1 || reviewers.some((r) => 'command' in r)) ? `${agent} ${model}` : null;
   if (own === null || base === null || !(step.reviewCommand ?? (cfg.flow.reviewCommand && OWN_REVIEWS.includes(step.skill))) || (host.ownSandbox && runSandbox(state) !== 'none')) return { command: null, others };
   if ((own.against !== undefined && !covers(tree, own.against, base)) || replaced(tree, base, host.reviewCommands.replacedIn)) return { command: null, others };
-  return { command: { how: own.how({ base, model, effort, answer: REVIEW_ANSWER }), against: own.against ?? null }, others };
+  // The plain and terminal providers alone start a worker that runs hooks without stored trust; a command it starts gets no more than it.
+  const bypassHookTrust = session === 'plain' || session === 'terminal';
+  return { command: { how: own.how({ base, model, effort, answer: REVIEW_ANSWER, bypassHookTrust }), against: own.against ?? null }, others };
 }
 
 // How a review step's brief says it reviews: the review command, and the config's other reviewers, whose findings go where verdict says.
