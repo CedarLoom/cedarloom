@@ -5,10 +5,16 @@
 // configured provider, registry.mts holds the hosts.
 import type { Question } from '@cedarloom/shared/question';
 import type { Agent } from '@cedarloom/hosts/registry';
+import type { RepositoryProvider } from './tracker.mts';
 
-// A secret of the user config, named by a file or a command and never held, and the GitHub App whose key one names.
+// A secret of the user config, named by a file or a command and never held, and the GitHub App whose key one names; approve: the watcher
+// opens a flow run's pull request as the App and approves it under the owner's login once it may merge it.
 export type Secret = { file: string } | { command: string[] };
-export type GithubApp = { client: string; key: Secret };
+export type GithubApp = { client: string; key: Secret; approve?: boolean };
+
+// A GitHub App's bot login and rights, and for each repository asked about the rights of its installation there and whether that covers every repository of
+// the account; null where the App is not installed on it.
+export type AppRights = { login: string; permissions: Record<string, string>; repos: Record<string, { permissions: Record<string, string>; all: boolean } | null> };
 
 // The built-in providers by name; run.mts finds each one's script.
 export const PROVIDERS = ['plain', 'terminal', 'orca'];
@@ -81,7 +87,9 @@ export type WorkerTools = {
   screenshots: string;
   flowDraft: string;
   excluded: string[];
-  // The GitHub App of the user config's workers.tokens.github, or null for none or a token, and its <slug>[bot] login.
+  // The GitHub App of the user config's workers.tokens.github, or null for none or a token, its <slug>[bot] login, and what opens a pull
+  // request of repo as the App.
   configuredApp: () => GithubApp | null;
   appBotLogin: (app: GithubApp) => string;
+  asApp: (app: GithubApp, repo: string) => Pick<RepositoryProvider, 'createPullRequest'>;
 };

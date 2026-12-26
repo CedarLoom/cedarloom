@@ -207,22 +207,22 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     if (gate) ownerGate(gate, repo, pr.number, pr.headRefOid, summary);
     ownerTakes(a, line, step, waitsAt);
     recorded('merge', risk, `a merge at ${risk} risk`);
-  } else return landMerge(a, way, { hold, body, graded, why, risk, approvedHigh, approvedMerge, accepted: accepted ? unmet : null, holds });
+  } else return landMerge(a, way, { hold, body, graded, why, risk, approvedHigh, approvedMerge, accepted: accepted ? unmet : null, holds, approves: d.approves === true });
   return line;
 }
-type Judged = { hold: ReturnType<typeof mergeHold>; body: string; graded: Graded | null; why: string; risk: Risk; approvedHigh: boolean; approvedMerge: boolean; accepted: string | null; holds: Hold[] };
+type Judged = { hold: ReturnType<typeof mergeHold>; body: string; graded: Graded | null; why: string; risk: Risk; approvedHigh: boolean; approvedMerge: boolean; accepted: string | null; holds: Hold[]; approves: boolean };
 // Merges it, and says on it what the merge went past.
-function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, body, graded, why, risk, approvedHigh, approvedMerge, accepted, holds }: Judged): string {
+function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, body, graded, why, risk, approvedHigh, approvedMerge, accepted, holds, approves }: Judged): string {
   const { r, pr, at, releaseFor, release, takenNow, all } = a;
   const { repo, poll, cfg, base } = r;
   // The merge.before steps take time: a comment or review that came since the poll read them may ask for changes.
   if (cfg.flow.points.merge.before.length && texts(repo, pr.number).some((t) => !byAgent(t.body) && !all.some((x) => x.url === t.url && x.body === t.body))) return 'not merged: a new text came while its merge.before steps ran, judged on the next poll';
   const enqueued = (poll.enqueued ??= new Map());
   const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
-  // Set first: a merge can land and the read after it fail. An enqueue moves no base, so the next pull request enqueues too.
+  // Set first: a merge can land and the read after it fail. An enqueue or an approval moves no base, so the next pull request enqueues too.
   r.merged = true;
-  let line = merge(repo, pr.number, pr.headRefOid, { body, labels: pr.labels }, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked, (text) => r.learn(base, refusedRules(text)));
-  if (line === 'skip: taken' || line.startsWith('queued ')) r.merged = false;
+  let line = merge(repo, pr.number, pr.headRefOid, { body, labels: pr.labels }, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked, (text) => r.learn(base, refusedRules(text)), approves);
+  if (line === 'skip: taken' || line.startsWith('queued ') || line.startsWith('approved ')) r.merged = false;
   // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
   const entered = line.startsWith('queued ') || line.startsWith('pending ');
   if (line.startsWith('queued ')) enqueued.set(at, pr.headRefOid);

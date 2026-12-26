@@ -34,7 +34,7 @@ export const validators: Record<string, Validator | undefined> = {
   "usage": { form: '0572ed5154c0599e97681d1658997f8bd7aa21ee1b6e416e7008531f70f2a102', check: validate164 },
   "pluginAgent": { form: 'bee2cf06cc74454f96f01939eb419167fcb5295b1740f83761a984a3978c7071', check: validate174 },
   "workerPermissionMode": { form: '2173dcbfdc1015e51c425acf9e9d5072874a28ad295ed9c02cec8c16d7a06fd8', check: validate175 },
-  "workers": { form: '32bcde6df55eb1d7c67998a921cf764092397abae91442fd9ed84d0aede8cf78', check: validate176 },
+  "workers": { form: 'd1b4bb6d7729b907f354247ad587516fe65d18186e14e8380f2dd4ee487bc540', check: validate176 },
   "session": { form: '1ebf1555b2944c4cc4a585c1b3c82cf19488458f73b5dabc01c7ef64cb4aee6e', check: validate191 },
   "sandbox": { form: '9f4b391a05f6d099ffd6fc9b5f41f052115263e13be5ef0f4e46c8686d08df12', check: validate193 },
   "sandboxDomains": { form: 'b73a933165952216e79c96f78f7e2a11bb79d8b0bb2098fd2df4b84514eb55c4', check: validate194 },
@@ -3249,7 +3249,7 @@ vErrors = joined(vErrors, [err5]);
 errors++;
 }
 for(const key3 of Object.keys(data2)){
-if(!((key3 === "client") || (key3 === "key"))){
+if(!(((key3 === "client") || (key3 === "key")) || (key3 === "approve"))){
 const err6 = {instancePath:instancePath+"/tokens/github/app",params:{additionalProperty: key3}};
 vErrors = joined(vErrors, [err6]);
 errors++;
@@ -3276,25 +3276,32 @@ vErrors = joined(vErrors, validate177.errors);
 errors = vErrors.length;
 }
 }
-}
-else {
-const err9 = {instancePath:instancePath+"/tokens/github/app",params:{}};
+if(data2.approve !== undefined && func0.call(data2, "approve")){
+if(typeof data2.approve !== "boolean"){
+const err9 = {instancePath:instancePath+"/tokens/github/app/approve",params:{}};
 vErrors = joined(vErrors, [err9]);
 errors++;
 }
 }
 }
 else {
-const err10 = {instancePath:instancePath+"/tokens/github",params:{}};
+const err10 = {instancePath:instancePath+"/tokens/github/app",params:{}};
 vErrors = joined(vErrors, [err10]);
+errors++;
+}
+}
+}
+else {
+const err11 = {instancePath:instancePath+"/tokens/github",params:{}};
+vErrors = joined(vErrors, [err11]);
 errors++;
 }
 var _valid0 = _errs8 === errors;
 valid2 = valid2 || _valid0;
 }
 if(!valid2){
-const err11 = {instancePath:instancePath+"/tokens/github",params:{}};
-vErrors = joined(vErrors, [err11]);
+const err12 = {instancePath:instancePath+"/tokens/github",params:{}};
+vErrors = joined(vErrors, [err12]);
 errors++;
 }
 else {
@@ -3347,8 +3354,8 @@ errors = vErrors.length;
 }
 }
 else {
-const err12 = {instancePath:instancePath+"/tokens",params:{}};
-vErrors = joined(vErrors, [err12]);
+const err13 = {instancePath:instancePath+"/tokens",params:{}};
+vErrors = joined(vErrors, [err13]);
 errors++;
 }
 }
@@ -3378,8 +3385,8 @@ errors = vErrors.length;
 }
 }
 else {
-const err13 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err13]);
+const err14 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err14]);
 errors++;
 }
 validate176.errors = vErrors;
