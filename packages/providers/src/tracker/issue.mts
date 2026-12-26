@@ -12,6 +12,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync }
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { printableJson } from '@cedarloom/shared/child';
 import { claimComment, claimOf, OWNER, releaseComment } from '@cedarloom/shared/claim';
 import { hookSettings, originRepo, ownerOnlyLabel, readyClass, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '@cedarloom/config/config';
 import { report } from '@cedarloom/shared/failure';
@@ -60,12 +61,10 @@ const firstLine = (error: unknown) => {
   const e = error as { stderr?: unknown; message?: unknown };
   return String(e.stderr || e.message || error).trim().split('\n')[0] ?? '';
 };
-// Escapes DEL, C1 controls and bidirectional marks in JSON output so remote issue text cannot rewrite a terminal.
-const printable = (value: unknown) =>
-  JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
-const safeLine = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, ' ');
-const safeText = (text: string) =>
-  text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+// Remote issue text on its way to the terminal, as JSON.
+const printable = (value: unknown) => printableJson(value, 2);
+const safeLine = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ');
+const safeText = (text: string) => text.replace(/\r\n?|[\p{Zl}\p{Zp}]/gu, '\n').replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, '');
 
 function formatRef(repo: string, number: number, keyForm = false): string {
   return keyForm ? `${repo}-${number}` : `${repo}#${number}`;

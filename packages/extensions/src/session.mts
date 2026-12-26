@@ -7,11 +7,12 @@
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { printableJson } from '@cedarloom/shared/child';
 import { help } from '@cedarloom/shared/help';
 import { stateFolder } from '@cedarloom/shared/state';
 import { parseCapabilities } from '@cedarloom/contracts/session';
 import { parseExtensionProvider } from '@cedarloom/contracts/names';
-import { escapeLines, runExtensionProvider, safeJson } from './run.mts';
+import { escapeLines, runExtensionProvider } from './run.mts';
 
 const USAGE = 'usage: node session.mts <extension id>/<provider> <subcommand> [arguments]';
 
@@ -27,7 +28,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2, 3))) {
   try {
     const res = await runExtensionProvider(join(stateFolder(process.env), 'extensions'), ref.id, ref.provider, 'session', args);
     if (res.status === 3) process.stderr.write(`${res.stderr}\n`);
-    else process.stdout.write(`${safeJson(res.status === 0 && args[0] === 'capabilities' ? parseCapabilities(res.output) : res.output)}\n`);
+    else process.stdout.write(`${printableJson(res.status === 0 && args[0] === 'capabilities' ? parseCapabilities(res.output) : res.output)}\n`);
     process.exitCode = res.status;
   } catch (e) {
     process.stderr.write(`${escapeLines(e instanceof Error ? e.message : String(e))}\n`);
