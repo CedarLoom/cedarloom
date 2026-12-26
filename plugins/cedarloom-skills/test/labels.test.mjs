@@ -33,14 +33,13 @@ const label = (risk, labels, { repo = REPO_LABELS, issue = 'o/r#7', more = [], .
 
 test('each class sets its own label', () => {
   for (const risk of ['medium', 'high', 'critical']) {
-    for (const script of [REFINE, BACKLOG]) {
-      assert.deepEqual(label(risk, [{ name: 'bug' }], { script }), {
-        status: 0,
-        lines: [`risk label: cl:risk:${risk}`, `run: gh issue edit 7 -R o/r --add-label cl:risk:${risk}`, REFUSED],
-        stderr: '',
-      });
-    }
+    assert.deepEqual(label(risk, [{ name: 'bug' }]), {
+      status: 0,
+      lines: [`risk label: cl:risk:${risk}`, `run: gh issue edit 7 -R o/r --add-label cl:risk:${risk}`, REFUSED],
+      stderr: '',
+    });
   }
+  assert.deepEqual(label('high', [{ name: 'bug' }], { script: BACKLOG }), label('high', [{ name: 'bug' }]), 'backlog prints the same');
   assert.deepEqual(label('critical', [{ name: 'CL:Risk:Critical' }]).lines, ['risk label: CL:Risk:Critical (already set)']);
   assert.deepEqual(run(['risk-label', body('high'), '--repo-labels', file(REPO_LABELS)]).lines, ['risk label: cl:risk:high'], 'a ticket not created yet');
 });

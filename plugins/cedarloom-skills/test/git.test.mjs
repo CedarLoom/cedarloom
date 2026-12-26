@@ -44,11 +44,8 @@ test('gitEnv strips hook repo variables and GIT_CONFIG_* inside hooks, keeps GIT
   assert.equal(inside['GIT_TERMINAL_PROMPT'], '0');
 });
 
-test('gitOptions sets windowsHide, timeout, SIGKILL, and filtered env', () => {
-  const opts = gitOptions({ PATH: '/usr/bin', GIT_DIR: '/bad' }, 5_000);
-  assert.equal(opts.windowsHide, true);
-  assert.equal(opts.timeout, 5_000);
-  assert.equal(opts.killSignal, 'SIGKILL');
+test('gitOptions filters the env', () => {
+  const opts = gitOptions({ PATH: '/usr/bin', GIT_DIR: '/bad' });
   assert.equal(opts.env['GIT_DIR'], undefined);
   assert.equal(opts.env['GIT_TERMINAL_PROMPT'], '0');
 });

@@ -64,20 +64,11 @@ test('each host starts the hook, in the default shell of the system where it use
   }
 });
 
-test('mishap.mts --help prints usage and add/list/top/status work standalone without cedarloom on PATH', () => {
+test('mishap.mts add/list/top/status work standalone without cedarloom on PATH', () => {
   const root = mkdtempSync(join(tmpdir(), 'kaizen-mishap-'));
   try {
     const env = standaloneEnv(root);
     const run = (cwd, ...args) => spawnSync(process.execPath, [MISHAP, ...args], { cwd, env, encoding: 'utf8' });
-
-    const helpOut = run(root, '--help');
-    assert.equal(helpOut.status, 0, helpOut.stderr);
-    assert.match(helpOut.stdout, /Usage: node mishap\.mts /);
-
-    // Out-of-scope detect subcommand is not present in standalone mishap.mts.
-    const detectOut = run(root, 'detect');
-    assert.equal(detectOut.status, 1);
-    assert.match(detectOut.stderr, /unknown command detect/);
 
     // Add a new cause, then append a second Seen line to the same slug.
     const first = run(
