@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
 import { ownerOnly } from '@cedarloom/watcher/merge-checks';
 import { mergeRun, WATCHER_CODE } from '../src/commands/merge.mts';
-import { parses, setup } from './fixtures.mts';
+import { CLI, fakeHost, type HostData, hostAnswer, openPr, parses, setup } from './fixtures.mts';
 
 test('merge: its arguments, and the wrong ones refused', async () => {
   await parses([
@@ -64,4 +65,28 @@ test('cli: merge refuses without a terminal before any read of GitHub', () => {
   const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('merge');
   assert.equal(out.status, 1, out.stderr);
   assert.ok(!existsSync(join(home, 'gh')));
+});
+
+test('cli: merge turns auto-merge off again where the host turned it on in place of the merge, and tries once more where that fails', () => {
+  const { home, env } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const open = { 'o/r': [openPr('o/r', 1, 'CLEAN', { labels: [], autoMerge: true })] };
+  const host = fakeHost<HostData>(home, hostAnswer, { open, heads: { 1: 'o/r' } });
+  // The answer comes from a pipe that counts as a terminal.
+  const terminal = join(home, 'terminal.mjs');
+  writeFileSync(terminal, 'process.stdin.isTTY = true; process.stdout.isTTY = true;\n');
+  const merge = () => {
+    const before = host.calls().length;
+    const out = spawnSync(process.execPath, ['--import', terminal, CLI, 'merge'], { env: { ...env, PATH: '/usr/bin:/bin' }, input: 'all\n', encoding: 'utf8' });
+    assert.equal(out.status, 1, out.stderr);
+    const calls = host.calls().slice(before).filter(([, operation]) => ['mergePullRequest', 'disableAutoMerge'].includes(operation)).map(([, operation, , args]) => [operation, ...args]);
+    return { calls, said: out.stdout };
+  };
+  const merged = ['mergePullRequest', 'o/r', 1, 'abc1'], off = ['disableAutoMerge', 'o/r', 1];
+  const first = merge();
+  assert.deepEqual(first.calls, [merged, off]);
+  assert.match(first.said, /turned off again; not merged: o\/r#1/);
+  host.host({ open, heads: { 1: 'o/r' }, autoMergeStays: true });
+  const second = merge();
+  assert.deepEqual(second.calls, [merged, off, off]);
+  assert.match(second.said, /auto-merge may be on: check https:\/\/github\.com\/o\/r\/pull\/1/);
 });

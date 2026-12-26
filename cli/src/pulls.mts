@@ -1,7 +1,7 @@
 // The owner's open pull requests: read from the watcher's last poll or the host, and what each waits for.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { checkStates, ownChecks } from '@cedarloom/config/merge';
+import { checkStates, mergeable as merges, ownChecks, withoutBots } from '@cedarloom/config/merge';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { Usage } from './arguments.mts';
@@ -65,7 +65,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
   const freshWithSteps = freshRepos.map(([repo, bucket]): [string, PolledBucket, Pr[]] => [repo, bucket, bucket.prs.filter((pr) => step(repo, pr))]).filter(([, , list]) => list.length);
   for (const [repo, bucket] of freshWithSteps) {
     // The poll's paths hold already: its sensitivePaths row counts as asking.
-    repoConfigs.set(repo, Promise.resolve({ ...userCfg, merge: bucket.merge!, sensitivePaths: bucket.sensitivePaths!, ownerPaths: Object.fromEntries(Object.entries(bucket.ownerPaths!).map(([kind, { allow, block }]) => [kind, { allow, block }])), answers: { ...userCfg.answers, sensitivePaths: { critical: 'ask' }, ...Object.fromEntries(Object.entries(bucket.ownerPaths!).map(([kind, { asks }]) => [kind, { critical: asks ? 'ask' : 'allow' }])) } }));
+    repoConfigs.set(repo, Promise.resolve({ ...userCfg, merge: bucket.merge!, reviewBots: { logins: bucket.reviewBots ?? [] }, sensitivePaths: bucket.sensitivePaths!, ownerPaths: Object.fromEntries(Object.entries(bucket.ownerPaths!).map(([kind, { allow, block }]) => [kind, { allow, block }])), answers: { ...userCfg.answers, sensitivePaths: { critical: 'ask' }, ...Object.fromEntries(Object.entries(bucket.ownerPaths!).map(([kind, { asks }]) => [kind, { critical: asks ? 'ask' : 'allow' }])) } }));
   }
   const mergeOff = async (repo: string) => { try { return !(await repoConfig(repo)).merge; } catch { return true; } };
   for (const [repo, bucket, list] of freshWithSteps) {
@@ -166,20 +166,21 @@ export function prOf(target: string): Promise<[string, number, Pr]> {
   if (!read) prReads.set(target, read = readPr(target));
   return read;
 }
+// Every check of pr's head, each with who wrote it, as the watcher reads them.
+const headChecks = (repo: string, pr: Pick<Pr, 'headRefOid'>) => host<PrCheck[]>('repository', 'commitChecks', repo, repo, pr.headRefOid);
 async function readPr(target: string): Promise<[string, number, Pr]> {
   const m = /^(.+)#(\d+)$/.exec(target);
   if (!m?.[1] || !REPO_NAME.test(m[1])) throw new Usage(`not a pull request as owner/repo#number: ${target}`);
   const repo = m[1], n = Number(m[2]);
   let pr = prs.get(target);
   if (!pr) {
-    const [read, checks, paths] = await Promise.all([
-      host<Omit<Pr, 'checks' | 'files' | 'changedFiles'>>('repository', 'pullRequest', repo, repo, n),
-      host<PrCheck[]>('repository', 'pullRequestChecks', repo, String(n), repo),
+    const [[read, checks], paths] = await Promise.all([
+      host<Omit<Pr, 'checks' | 'files' | 'changedFiles'>>('repository', 'pullRequest', repo, repo, n).then(async (p) => [p, await headChecks(repo, p)] as const),
       host<string[]>('repository', 'pullRequestFiles', repo, repo, n),
     ]);
     pr = { ...read, checks, files: paths.map((path) => ({ path })), changedFiles: paths.length };
   // The listing gives the first 100 checks only.
-  } else if (pr.checks.length >= 100 && !polledOnly) pr = { ...pr, checks: await host<PrCheck[]>('repository', 'pullRequestChecks', repo, String(n), repo) };
+  } else if (pr.checks.length >= 100 && !polledOnly) pr = { ...pr, checks: await headChecks(repo, pr) };
   if (!pr.isCrossRepository) pr = { ...pr, checks: await readOwnChecks(repo, pr.checks) };
   return [repo, n, pr];
 }
@@ -189,15 +190,37 @@ export function allGreen(checks: PrCheck[]) {
   const states = checkStates(checks);
   return states.length > 0 && states.every((c) => c.state === 'green');
 }
-// As the watcher merges: open, no draft, no session label on it, every check green (a head with none passes) and the host's merge state CLEAN.
-export const mergeable = (pr: Pr, l: Labels) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, l.session) && pr.mergeStateStatus === 'CLEAN' && (!pr.checks.length || allGreen(pr.checks));
+// Whether the checks and the merge state let the watcher merge pr, by its own rule (withoutBots and merges): the names of the review
+// bots' checks not green, which it does not wait for, or null where it waits.
+const passed = new Map<Pr, Promise<string[] | null>>();
+export function passes(repo: string, pr: Pr): Promise<string[] | null> {
+  let read = passed.get(pr);
+  if (!read) passed.set(pr, read = readPasses(repo, pr));
+  return read;
+}
+async function readPasses(repo: string, pr: Pr): Promise<string[] | null> {
+  const green = !pr.checks.length || allGreen(pr.checks);
+  // Without a check outside a workflow no bot wrote one, so no config is read.
+  if (green || !['CLEAN', 'UNSTABLE'].includes(pr.mergeStateStatus) || pr.checks.every((c) => c.workflow)) return green && pr.mergeStateStatus === 'CLEAN' ? [] : null;
+  const { reviewBots } = await repoConfig(repo);
+  let unnamed = false;
+  let own = withoutBots(pr.checks, () => reviewBots.logins, () => { unnamed = true; return pr.checks; });
+  if (unnamed && !polledOnly) {
+    // A failed read leaves every check counted.
+    const authored = await headChecks(repo, pr).catch((e: Error) => { warn(`${repo}#${pr.number}: who wrote its checks not read: ${e.message}`); return pr.checks; });
+    own = withoutBots(pr.checks, () => reviewBots.logins, () => authored);
+  }
+  return merges(pr.mergeStateStatus, own.bots) && (!own.checks.length || allGreen(own.checks)) ? own.bots : null;
+}
+// As the watcher merges: open, no draft, no session label on it, and passes.
+export const mergeable = async (repo: string, pr: Pr, l: Labels) => (pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, l.session) ? passes(repo, pr) : null);
 // Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's packages/watcher/src/watch.mts).
 export const ownersMerge = (pr: Pr, l: Labels) => (labelled(pr, l.needsHuman) ? `labelled ${l.needsHuman}` : pr.isCrossRepository ? 'from a fork' : RELEASE_BRANCH.test(pr.headRefName) ? 'a release pull request' : null);
 
 // repo's config as the watcher reads it: the user config with the cedarloom.json of the default branch, when there is one. Read once
 // per run; openPrs reads those of its repositories together.
 const repoConfigs = new Map<string, Promise<Resolved>>();
-function repoConfig(repo: string): Promise<Resolved> {
+export function repoConfig(repo: string): Promise<Resolved> {
   let cfg = repoConfigs.get(repo);
   if (!cfg) repoConfigs.set(repo, cfg = cedarloomFile(repo).then((file) => repoConfigOf(repo, file)));
   return cfg;

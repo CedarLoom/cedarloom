@@ -32,7 +32,7 @@ test('cli: pr <ref> --json joins the pull request with its task, the running wor
   assert.deepEqual(doc, {
     repo: 'o/r', number: 9, title: 'Nine', url: 'https://github.com/o/r/pull/9', author: 'me', createdAt: '2026-01-01T00:00:00Z',
     status: 'open', needsOwner: 'cl:needs-human: a conflict', capped: false, cap: null, mergeState: 'dirty', unmet: 'a merge conflict',
-    head: 'abc', checks: 'success',
+    head: 'abc9', checks: 'success',
     runs: [{ name: 'ci', workflow: 'w', state: 'completed', conclusion: 'SUCCESS', url: 'https://github.com/o/r/actions/runs/9/job/1', startedAt: '2026-01-01T00:00:00Z', completedAt: '' }],
     botRuns: [], review: null, watcher: null, followUps: 2,
     task: { issue: 5, tracker: null, title: null, outcome: null, score: null, cost_usd: 4 },
