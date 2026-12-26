@@ -78,7 +78,7 @@ Plan mode, called the plan agent in OpenCode, is where an agent shows you a plan
 | OpenCode | Away mode refuses questions, but not the plan agent. After each update of the plugin folder, run its `install.mjs` again. |
 | Copilot CLI | Experimental: built from GitHub's documentation and not tried in a live session. Away mode refuses questions, but not plan mode. |
 
-None of the four has Claude Code's built-in review commands. A reviewer there reads the change by itself. The full comparison: [Agents](/reference/plugins#agents).
+A reviewer reads the change by itself, as in Claude Code by default. With the setting [`flow.reviewCommand`](/reference/review-loop#review-command) on, Codex and Copilot CLI use their own review commands. The full comparison: [Agents](/reference/plugins#agents).
 
 ## Step 5: Let the watcher use the agent
 
@@ -94,7 +94,7 @@ The command uses the CedarLoom plugin of Claude Code. If you installed CedarLoom
 cedarloom config set pluginAgent codex
 ```
 
-Then name the agents you want to use, on this computer. The names are `claude`, `codex`, `antigravity`, `opencode` and `copilot`:
+Then name the agents you want to use, on this computer. The names are `claude`, `codex`, `antigravity`, `opencode` and `copilot`, and `claude` has to be in the list:
 
 ```sh
 cedarloom config set agents '["claude","codex"]'
