@@ -375,6 +375,8 @@ if (args[0] === 'start') {
     let state = stateOf(runId);
     for (let i = 0; i < 4 && state.status === 'open'; i++) state = await advanceFlowRun(runId, { ended: flowEnded });
     assert.deepEqual([state.verdicts.map((v) => [v.step, v.reviewer, v.verdict]), state.pr, state.outcome], [[['review', 'a', 'pass'], ['review', 'b', 'pass']], 7, 'escalated']);
+    // A repository without a template gets the pr kind, whose fields take lists.
+    assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^\| It did not build\. \| It builds\. \|$/m);
     assert.equal(git(origin, 'rev-parse', `refs/heads/${state.branch}`), built);
     return state;
   };

@@ -20,12 +20,12 @@ function machineConfig(machine: object = {}) {
   return config;
 }
 // The adapter's answer to a hook input, or null where it prints none.
-function raw(args: string[], input: string, config = machineConfig()) {
-  const run = spawnSync(process.execPath, [ADAPTER, ...args], { cwd: tmpdir(), input, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CEDARLOOM_STATE_DIR: join(config, 'state') } });
+function raw(args: string[], input: string, config = machineConfig(), node: string[] = []) {
+  const run = spawnSync(process.execPath, [...node, ADAPTER, ...args], { cwd: tmpdir(), input, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CEDARLOOM_STATE_DIR: join(config, 'state') } });
   assert.equal(run.status, 0, run.stderr);
   return run.stdout ? JSON.parse(run.stdout) as Record<string, string> : null;
 }
-const answer = (args: string[], input: object, config?: string) => raw(args, JSON.stringify({ sessionId: 's1', timestamp: 1, cwd: mkdtempSync(join(tmpdir(), 'copilot-project-')), ...input }), config);
+const answer = (args: string[], input: object, config?: string, node?: string[]) => raw(args, JSON.stringify({ sessionId: 's1', timestamp: 1, cwd: mkdtempSync(join(tmpdir(), 'copilot-project-')), ...input }), config, node);
 const call = (toolName: string, toolArgs: unknown, config?: string) => answer(GUARD, { toolName, toolArgs }, config);
 
 test('copilot adapter: a guard refusal is a deny with its reason, and a call it passes gets no answer, since allow would skip the approval prompt', () => {
@@ -75,15 +75,16 @@ test('copilot adapter: a call that does not show what the guard judges, and a to
 // Copilot lets a call through when its hook ends without an answer or runs into its time limit.
 test('copilot adapter: a tool hook that crashes, or that waits for a child process that does not end, is refused', () => {
   const folder = mkdtempSync(join(tmpdir(), 'copilot-crash-'));
-  const refusal = (name: string, code: string) => {
+  const refusal = (name: string, code: string, node?: string[]) => {
     const hook = join(folder, `${name}.mjs`);
     writeFileSync(hook, `process.stdin.resume();\n${code}`);
-    return answer(['preToolUse', relative(fileURLToPath(new URL('..', import.meta.url)), hook)], { toolName: 'bash', toolArgs: { command: 'echo hi' } });
+    return answer(['preToolUse', relative(fileURLToPath(new URL('..', import.meta.url)), hook)], { toolName: 'bash', toolArgs: { command: 'echo hi' } }, undefined, node);
   };
   const crashes = { throws: "throw new Error('x');", exits: 'process.exit(1);', 'fills its memory': 'const all = []; for (;;) all.push(new Array(1e6).fill(all.length));', 'is no code': 'const;', 'answers no JSON': "console.log('x');" };
   for (const [name, code] of Object.entries(crashes)) assert.equal(refusal(name, code)?.['permissionDecision'], 'deny', name);
-  // The child holds the adapter's output open, so the test ends after it.
-  const hung = refusal('hangs', "(await import('node:child_process')).spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 26_000)'], { stdio: 'inherit' });");
+  // Shortens the limit's timers alone, so the run reaches them at once. The child holds the adapter's output open, so the test ends after it.
+  const short = 'const real = setTimeout, signal = AbortSignal.timeout; globalThis.setTimeout = (fn, ms, ...rest) => real(fn, ms === 25_000 ? 1_000 : ms, ...rest); AbortSignal.timeout = (ms) => signal.call(AbortSignal, ms === 25_000 ? 1_000 : ms);';
+  const hung = refusal('hangs', "(await import('node:child_process')).spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 3_000)'], { stdio: 'inherit' });", ['--import', `data:text/javascript,${encodeURIComponent(short)}`]);
   assert.equal(hung?.['permissionDecision'], 'deny');
   assert.match(hung['permissionDecisionReason'] ?? '', /did not end within 25 seconds/);
 });
