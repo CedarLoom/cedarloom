@@ -125,8 +125,6 @@ codex plugin add cedarloom@cedarloom
 codex plugin add cedarloom-skills@cedarloom
 ```
 
-With CedarLoom in Codex and not in Claude Code, the [`cedarloom` command](cli/README.md) needs `cedarloom config set pluginAgent codex` once.
-
 In Codex you type `$cedarloom:<name>` for `cedarloom` skills (such as `$cedarloom:setup`) and `$cedarloom-skills:<name>` for `@cedarloom/skills` skills (such as `$cedarloom-skills:refine`); Codex 0.174 requires the prefix for plugin skills (not `/cedarloom-skills:` or bare `/<name>`).
 
 ### Antigravity
