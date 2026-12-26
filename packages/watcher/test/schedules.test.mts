@@ -27,7 +27,7 @@ test('schedules: the backlog change read leaves out the watcher\'s own backlog a
   assert.equal(issueChange(Array.from({ length: 10 }, () => plan('cl-bot')), 'cl-bot', LABELS), true);
 });
 
-test('schedules: maintain files one plan of its findings, adds a later run\'s new ones to it, and files no report issue', () => {
+test('schedules: maintain files one plan of its findings, adds a later run\'s new ones to it, files no report issue, and backlog files a plan of its own', () => {
   // A fake gh holding the issues of acme/app by number.
   const issues: Record<string, { state: string; title: string; body: string | undefined; labels: string[] }> = {};
   let next = 100;
@@ -45,7 +45,7 @@ test('schedules: maintain files one plan of its findings, adds a later run\'s ne
     throw new Error(`unexpected gh ${args.join(' ')}`);
   };
   const draft = (key: string) => ({ key, title: `Fix ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `src/${key}.ts:1`, removal: false, body: `Fix ${key}.` });
-  const run = (drafts: unknown[], date: string, kind = 'maintain') => fileRunPlan({ repo: 'acme/app', kind, run: 'run-1', drafts, gh, now: new Date(`${date}T04:00:00Z`) });
+  const run = (drafts: unknown[], date: string, flow = 'builtin/maintain') => fileRunPlan({ repo: 'acme/app', flow, run: 'run-1', drafts, gh, now: new Date(`${date}T04:00:00Z`) });
   // A draft without its fields, or one that mentions a login, is dropped; the others make one plan.
   const first = run([draft('a'), draft('b'), { key: 'c' }, { ...draft('m'), body: 'Ask @alice.' }], '2026-12-14');
   assert.equal(first.plan, 'https://github.com/acme/app/issues/101');
@@ -65,4 +65,8 @@ test('schedules: maintain files one plan of its findings, adds a later run\'s ne
   assert.equal(issues[102]!.title, 'Plan: acme/audit 2026-12-21');
   assert.match(issues[102]!.body!, /^- \[ \] 1\. \*\*Fix e\*\* \(removal\)$/m);
   assert.doesNotMatch(JSON.stringify([issues, third]), /SECRET/);
+  // A backlog run's proposals make a plan with its own label, though the open maintain plan holds the key.
+  const fourth = run([draft('a')], '2026-12-24', 'builtin/backlog');
+  assert.deepEqual(fourth.added, [{ n: 1, title: 'Fix a' }]);
+  assert.deepEqual([issues[103]!.title, issues[103]!.labels], ['Plan: backlog 2026-12-24', ['cl:from-backlog', 'cl:needs-human']]);
 });

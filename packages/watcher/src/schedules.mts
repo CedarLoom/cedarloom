@@ -37,10 +37,10 @@ const securityItem = (count: number, run: string): Item => ({
   evidence: `\`cedarloom run show ${run} --json\` on the watcher's machine names the run's \`drafts\` artifact, which holds them.`,
   body: `Read the security findings of flow run ${run} on the watcher's machine, and fix them without naming them in public: \`cedarloom run show ${run} --json\` gives the id of the run's \`drafts\` artifact, and \`cedarloom run artifact ${run} <id>\` prints it.`,
 });
-// Files the first MAX_DRAFTS drafts of flow run run's result as one plan issue of kind labelled fromMaintain in repo, or adds them to
-// the kind's open plan (filePlan). A draft with security, the number of findings it holds (true for one), is filed as that number alone
+// Files the first MAX_DRAFTS drafts of the result of run, a run of the flow template flow, as one plan issue in repo, or adds them to its
+// kind's open plan (filePlan): a builtin/backlog run's is labelled fromBacklog, a builtin/maintain run's and another flow's, whose id is its kind, fromMaintain. A draft with security, the number of findings it holds (true for one), is filed as that number alone
 // (securityItem). A draft that fails checkItem, names a local path or mentions a login (publicProblem) is not filed: dropped gives why.
-export function fileRunPlan({ repo, kind, run, drafts, gh, now }: { repo: string; kind: string; run: string; drafts: unknown[]; gh: Runner; now: Date }) {
+export function fileRunPlan({ repo, flow, run, drafts, gh, now }: { repo: string; flow: string; run: string; drafts: unknown[]; gh: Runner; now: Date }) {
   const list: Item[] = [], dropped: string[] = [];
   let security = 0;
   for (const [i, draft] of drafts.entries()) {
@@ -55,5 +55,6 @@ export function fileRunPlan({ repo, kind, run, drafts, gh, now }: { repo: string
     } catch (e) { dropped.push((e as Error).message); }
   }
   if (security) list.push(securityItem(security, run));
-  return { ...filePlan({ repo, kind, source: 'fromMaintain', list, gh, now, apply: true }), dropped };
+  const kind = flow === 'builtin/maintain' ? 'maintain' : flow === 'builtin/backlog' ? 'backlog' : flow;
+  return { ...filePlan({ repo, kind, source: flow === 'builtin/backlog' ? 'fromBacklog' : 'fromMaintain', list, gh, now, apply: true }), dropped };
 }

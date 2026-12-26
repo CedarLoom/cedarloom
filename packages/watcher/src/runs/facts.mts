@@ -29,7 +29,7 @@ export const ISSUE_BODY = 'issue-body';
 // A step's drafts, its result's drafts list, which the end of a run files as a plan or as the weekly analysis's issues (ended.mts flowEnded).
 export const DRAFTS = 'drafts';
 // The flows whose done run files its drafts; one of any other flow files them where it ends with proposals only.
-export const DRAFT_FLOWS: readonly (string | null)[] = ['builtin/maintain', ANALYZE_FLOW];
+export const DRAFT_FLOWS: readonly (string | null)[] = ['builtin/maintain', 'builtin/backlog', ANALYZE_FLOW];
 // The other issues of a batch run, each with its title and body as the start read them.
 export const BATCH_ISSUES = 'batch-issues';
 // The kind of the record of a head the run's merged gate judged to stand by its verdicts (restand), named after that head.
