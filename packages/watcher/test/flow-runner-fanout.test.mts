@@ -4,9 +4,13 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync,
 import { join } from 'node:path';
 import test from 'node:test';
 import { gitProgram } from '@cedarloom/shared/git';
+import { parseVerdict, type Verdict } from '@cedarloom/config/verdict';
+import type { RunState } from '@cedarloom/flow/journal';
 import type { Job } from '../src/common.mts';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
-import { root, gh, calls, status, advanceFlowRun, flowWorktree, openFlowRuns, RERUN_ASKED, startFlowRun, stopFlowRun, resolveConfig, cycle, ruleHashOf, VERDICTS, flowEnded, watcher, n, clone, start, stateOf, drop, memory, poll, starts, jobs, startedIn, queuedTracker } from './flow-runner-env.mts';
+import { root, gh, calls, status, advanceFlowRun, flowWorktree, openFlowRuns, RERUN_ASKED, startFlowRun, stopFlowRun, resolveConfig, cycle, ruleHashOf, VERDICTS, flowEnded, inTree, watcher, n, clone, end, start, template, stateOf, drop, memory, poll, starts, jobs, startedIn, queuedTracker } from './flow-runner-env.mts';
+
+const { acceptedVerdicts } = await import('../src/runs/changes.mts');
 
 
 test('flow runner parallel: each branch runs at once, a read-only one in a side worktree at the run\'s head, and the side worktrees go with the run', async () => {
@@ -17,8 +21,8 @@ test('flow runner parallel: each branch runs at once, a read-only one in a side 
   assert.deepEqual([state.outcome, existsSync(`${flowWorktree(scripts)}.w`)], ['done', false]);
   // A side worktree's folder that holds files but no repository is refused, as git there would find another one, and the run fails.
   const taken = startFlowRun(start('two'));
-  mkdirSync(join(`${flowWorktree(taken)}.w`, 'branch-both.one'), { recursive: true });
-  writeFileSync(join(`${flowWorktree(taken)}.w`, 'branch-both.one', 'x'), 'x');
+  mkdirSync(join(`${flowWorktree(taken)}.w`, 'branch-both.two'), { recursive: true });
+  writeFileSync(join(`${flowWorktree(taken)}.w`, 'branch-both.two', 'x'), 'x');
   state = await advanceFlowRun(taken);
   assert.equal(state.outcome, 'failed');
   assert.match(state.reason!, /holds files but no repository/);
@@ -32,10 +36,67 @@ test('flow runner parallel: each branch runs at once, a read-only one in a side 
   assert.equal(trees['look-step'], join(`${tree}.w`, 'branch-both.look'));
   const head = (dir: string) => execFileSync(gitProgram()!, ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
   assert.equal(head(trees['look-step']), head(tree));
+  // One stopped at its usage limit waits while the branch beside it fills the cap, and never for the slot it holds itself.
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const continued = () => readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('continue ')).length;
+  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().map((j) => (j.flow!.run === runId && j.flow!.step === 'look-step' ? { ...j, limited: true } : j))));
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), maxWorkers: 1 }));
+  try { poll(); } finally { writeFileSync(config, before); }
+  assert.equal(continued(), 0);
+  poll();
+  assert.equal(continued(), 1);
   for (const j of jobs().filter((x) => x.flow!.run === runId)) status(j.job, { status: 'done', result: { summary: 'done', reason: null } });
   poll();
   state = await advanceFlowRun(runId);
   assert.deepEqual([state.outcome, existsSync(`${tree}.w`), existsSync(tree)], ['escalated', false, false]);
+});
+
+test('flow runner parallel: two reviews side by side send one fix the findings of both, by reviewer', async () => {
+  const review = (id: string, role: string) => ({ id, entry: `${id}-step`, steps: [
+    { id: `${id}-step`, kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role, transitions: { approved: `${id}-passed`, findings: `${id}-found`, fail: `${id}-failed` } },
+    end(`${id}-passed`, 'done'), end(`${id}-found`, 'findings'), end(`${id}-failed`, 'failed'),
+  ] });
+  template('reviews', 'reviews', [
+    { id: 'reviews', kind: 'parallel', writeAccess: 'read-only', branches: [review('code', 'review'), review('security', 'securityReview')], transitions: { ok: 'left', findings: 'fix', fail: 'failed' } },
+    { id: 'fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'left', fail: 'failed' } },
+    end('left', 'escalated'), end('failed', 'failed'),
+  ]);
+  const runId = startFlowRun(start('reviews', { risk: 'critical' })), tree = flowWorktree(runId);
+  // The change the two review.
+  writeFileSync(join(tree, 'src', 'a.js'), 'y\n');
+  inTree(tree, 'commit', '-q', '-am', 'fix: change it');
+  await advanceFlowRun(runId);
+  poll();
+  const trees = startedIn(runId);
+  assert.deepEqual(trees, { 'code-step': tree, 'security-step': join(`${tree}.w`, 'branch-reviews.security') });
+  const git = (...args: string[]) => inTree(tree, ...args).trim();
+  const at = { headSha: git('rev-parse', 'HEAD'), treeSha: git('rev-parse', 'HEAD^{tree}'), baseSha: git('merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('critical', resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.critical) };
+  appendFileSync(git('rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'), `/${VERDICTS}\n`);
+  for (const [step, dir] of Object.entries(trees)) {
+    mkdirSync(join(dir, '.cedarloom'), { recursive: true });
+    writeFileSync(join(dir, VERDICTS), `${JSON.stringify({ at: new Date().toISOString(), reviewer: `by-${step}`, round: 0, verdict: 'fail', ...at, findings: { blocking: 0, important: 1, minor: 0 }, raised: { blocking: 0, important: 1, minor: 0 }, items: [{ key: 'a'.repeat(16), id: `${step}-1`, severity: 'Important', file: 'src/a.js', line: 1, text: 'It is wrong.', taken: true }] })}\n`);
+    // A later line on another head, which the run does not take.
+    const none = { blocking: 0, important: 0, minor: 0 };
+    appendFileSync(join(dir, VERDICTS), `${JSON.stringify({ at: new Date().toISOString(), reviewer: `by-${step}`, round: 0, verdict: 'pass', ...at, headSha: at.baseSha, findings: none, raised: none, items: [] })}\n`);
+    status(jobs().find((j) => j.flow?.run === runId && j.flow.step === step)!.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
+  }
+  poll();
+  const state = await advanceFlowRun(runId);
+  assert.deepEqual(state.steps.map((s) => [s.step, s.transition ?? s.status]), [['code-step', 'findings'], ['security-step', 'findings'], ['fix', 'running']]);
+  poll();
+  assert.equal(startedIn(runId)['fix'], tree);
+  // The last line of each reviewer, which the fix reads, is the one the run took.
+  const lines = readFileSync(join(tree, VERDICTS), 'utf8').trim().split('\n').map((line) => parseVerdict(line) as Verdict);
+  assert.deepEqual([...new Map(lines.map((v) => [v.reviewer, [v.verdict, v.headSha, v.items?.[0]?.id]]))], [['by-code-step', ['fail', at.headSha, 'code-step-1']], ['by-security-step', ['fail', at.headSha, 'security-step-1']]]);
+  stopFlowRun(runId);
+});
+
+test('flow runner parallel: a fix reads the verdicts of its own branch and of a parallel step before it, none of a branch beside it, also where two steps share an id', () => {
+  const none = { blocking: 0, important: 0, minor: 0 }, sha = 'a'.repeat(40);
+  const verdict = (reviewer: string, branchPath?: string[]) => ({ step: 'review', reviewer, verdict: 'fail' as const, treeSha: sha, baseSha: sha, headSha: sha, ruleHash: 'r', recordedAt: '2026-12-01T00:00:00Z', findings: none, ...(branchPath ? { branchPath } : {}) });
+  const state = { verdicts: [verdict('top'), verdict('earlier', ['reviews:code']), verdict('own', ['work:one', 'inner:x']), verdict('beside', ['work:two'])] } as RunState;
+  assert.deepEqual(acceptedVerdicts(state, { branchPath: ['work:one'] }).map((v) => v.reviewer), ['top', 'earlier', 'own']);
+  assert.deepEqual(acceptedVerdicts(state, { branchPath: [] }).map((v) => v.reviewer), ['top', 'earlier', 'own', 'beside']);
 });
 
 test('flow runner fanOut: each target runs on its own model in a worktree of its own, under the worker cap, and the target worktrees go when the run ends or stops', async () => {
@@ -153,7 +214,7 @@ test('flow runner merge: a merge gets the targets that ended well in its worktre
   };
   const own = await fanned('fan-combine', sandboxed());
   assert.equal(git(own.tree, 'rev-parse', 'refs/worktree/cedarloom/combine/1/t1'), own.heads[1]);
-  stopFlowRun(own.runId);
+  drop(own.runId);
   const borrowed = await fanned('fan-combine', sandboxed(), (tree: string) => {
     const pack = join(`${tree}.w`, 'fan.1.t1', '.git', 'objects', 'pack');
     rmSync(pack, { recursive: true });
@@ -431,6 +492,25 @@ if (args[0] === 'start') {
     stopFlowRun(cancelled);
     assert.deepEqual([kept(c.clone, cancelled), git(cancelledOrigin, 'branch', '--list', 'cedarloom/hand-off/*'), existsSync(flowWorktree(cancelled))], [git(pushed.worktree!, 'rev-parse', 'HEAD'), '', false]);
     drop(cancelled);
+    // A writing branch and the one beside it push to one branch, so they take turns and the commit of the first stays.
+    const b = start('pair', { body }), pairOrigin = join(root, `origin-${n}`);
+    writeFileSync(join(root, 'hand-origin'), pairOrigin);
+    const pair = startFlowRun(b), of = () => jobs().filter((j) => j.flow?.run === pair);
+    await advanceFlowRun(pair);
+    poll();
+    poll();
+    assert.deepEqual(of().map((j) => j.flow!.step), ['make-step']);
+    const [make] = of();
+    git(make!.worktree!, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');
+    git(make!.worktree!, 'push', '-q', 'origin', `HEAD:refs/heads/${make!.flow!.handOff!.branch}`);
+    const made = git(make!.worktree!, 'rev-parse', 'HEAD');
+    status(make!.job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    await advanceFlowRun(pair);
+    poll();
+    assert.deepEqual([git(flowWorktree(pair), 'rev-parse', 'HEAD'), of().find((j) => j.flow!.step === 'look-step')?.flow!.handOff!.head], [made, made]);
+    stopFlowRun(pair);
+    drop(pair);
   } finally { writeFileSync(config, before); }
   // Build candidates all of a model server's: the build step takes the server, which answers, in the run's worktree.
   const gpu = installSessionProvider(`console.log(JSON.stringify(process.argv[2] === 'status' ? { state: 'up', model: 'Qwen/Qwen3.8-27B-FP8' } : { stopped: true }));`, { id: 'gpu-ext', provider: 'vllm', capability: 'model' });

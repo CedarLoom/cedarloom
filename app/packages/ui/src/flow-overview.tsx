@@ -50,12 +50,22 @@ const OverviewCard = ({ step, place, selectedId, ways, tasks, onOpen }: CardProp
   </div>
 );
 
-// A branch of a parallel step: its name, then its steps.
-const OverviewBranch = ({ branch, place, selectedId, onOpen }: CardProps & { branch: BoxBranch }): ReactNode => {
+// Whether the one step of `branch` tells it from the other branches, so that its name would say nothing more.
+const namesItself = (branch: BoxBranch, branches: readonly BoxBranch[]): boolean =>
+  branch.steps.length === 1 && !branches.some((b) => b !== branch && b.steps.some((s) => s.id === branch.steps[0]?.id));
+
+// A branch of a parallel step: its name where its steps do not give it, then its steps.
+const OverviewBranch = ({
+  branch,
+  named,
+  place,
+  selectedId,
+  onOpen,
+}: CardProps & { branch: BoxBranch; named: boolean }): ReactNode => {
   const ways = waysOf(branch.steps);
   return (
     <>
-      <span className="flows-branch-name">{stepName(branch.id)}</span>
+      {named && <span className="flows-branch-name">{stepName(branch.id)}</span>}
       {branch.steps.map((step) => (
         <OverviewCard
           key={step.id}
@@ -74,11 +84,15 @@ const OverviewBranch = ({ branch, place, selectedId, onOpen }: CardProps & { bra
 // A parallel step: a box around the steps that run at the same time, folded while it has many branches.
 const OverviewBox = (p: CardProps & { open: boolean; onToggle: () => void }): ReactNode => {
   const { step, open } = p;
+  const branches = boxBranches(step);
   return (
     <div className="flows-overview-box" role="group" aria-label={stepName(step.id)}>
       <OverviewCard {...p} />
       <FoldButton step={step} open={open} onToggle={p.onToggle} />
-      {open && boxBranches(step).map((branch) => <OverviewBranch key={branch.id} {...p} branch={branch} />)}
+      {open &&
+        branches.map((branch) => (
+          <OverviewBranch key={branch.id} {...p} branch={branch} named={!namesItself(branch, branches)} />
+        ))}
     </div>
   );
 };

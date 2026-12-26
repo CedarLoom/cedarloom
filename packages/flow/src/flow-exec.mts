@@ -8,6 +8,7 @@ import { isAbsolute, join, parse, sep } from 'node:path';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import {
   BRANCH_SUCCESS_OUTCOMES,
+  canReachInclusive,
   effectiveGateFor,
   FLOW,
   FlowAccessError,
@@ -20,6 +21,7 @@ import {
   templateAt,
   validateFlowTemplate,
   type AgentFlowStep,
+  type BranchOutcome,
   type FanOutFlowStep,
   type FanOutTarget,
   type FlowBranch,
@@ -37,58 +39,13 @@ import {
 import { diskFold } from '@cedarloom/shared/fold';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { FlowPlan } from './flow-plan.mts';
+import { WorkerLimiter } from './worker-limiter.mts';
 
 const TRANSITION_SET = new Set<string>(TRANSITION_OUTCOMES);
 const FANOUT_TARGET_SUCCESS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved', 'findings']);
 const MERGE_PICK_SUCCESS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved', 'findings']);
 const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'recheck', 'securityReview']);
 const MAX_SYMLINK_HOPS = 40;
-
-// Bounded concurrency pool counting every parallel branch and fan-out target against worker limits.
-export class WorkerLimiter {
-  readonly limit: number;
-  private active = 0;
-  private peak = 0;
-  private readonly waiters: Array<() => void> = [];
-
-  constructor(limit: number) {
-    if (!Number.isSafeInteger(limit) || limit < 1) {
-      throw new FlowValidationError('maxWorkers must be a positive integer');
-    }
-    this.limit = limit;
-  }
-
-  get inFlight(): number {
-    return this.active;
-  }
-
-  get peakActive(): number {
-    return this.peak;
-  }
-
-  async acquire(): Promise<() => void> {
-    if (this.active < this.limit && this.waiters.length === 0) {
-      this.active++;
-    } else {
-      await new Promise<void>((resolveWait) => {
-        this.waiters.push(resolveWait);
-      });
-    }
-    if (this.active > this.peak) this.peak = this.active;
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      const next = this.waiters.shift();
-      if (next) {
-        // Transfer the active slot directly to the next FIFO waiter so no newcomer can slip past the limit.
-        next();
-      } else {
-        this.active--;
-      }
-    };
-  }
-}
 
 type StepOutcome = {
   outcome: TransitionOutcome;
@@ -158,9 +115,9 @@ export type MergeRunContext = {
 
 type BranchRunResult = {
   branchId: string;
-  status: 'ok' | 'fail';
+  status: 'ok' | 'findings' | 'fail';
   terminalStepId: string | null;
-  terminalOutcome: TerminalOutcome | null;
+  terminalOutcome: BranchOutcome | null;
   stepsExecuted: string[];
   error?: string | undefined;
 };
@@ -168,7 +125,7 @@ type BranchRunResult = {
 type FlowStepTrace = {
   stepId: string;
   kind: FlowStep['kind'];
-  outcome?: TransitionOutcome | TerminalOutcome | undefined;
+  outcome?: TransitionOutcome | BranchOutcome | undefined;
   output?: unknown;
   branches?: BranchRunResult[] | undefined;
   fanOutResults?: FanOutTargetResult[] | undefined;
@@ -455,11 +412,14 @@ async function answer<T extends StepOutcome>(walk: Walk, at: WaitingStep, replay
 
 type GraphRunOutput = {
   terminalStepId: string;
-  terminalOutcome: TerminalOutcome;
+  terminalOutcome: BranchOutcome;
   stepsExecuted: string[];
   trace: FlowStepTrace[];
   outputs: Map<string, unknown>;
 };
+
+// How a run ends: only a branch's end step may have the outcome findings (flow-schema.mts).
+const runOutcome = ({ terminalOutcome }: GraphRunOutput) => terminalOutcome as TerminalOutcome;
 
 // Runs a graph to its end step; null when a step of it, or of a branch or target it started, waits.
 async function runGraph(
@@ -530,8 +490,7 @@ async function runGraph(
         releaseIfHeld();
         const branches = await runParallelBranches(cur, branchPath, walk);
         if (branches === null) return null;
-        const allOk = branches.every((b) => b.status === 'ok');
-        outcome = allOk ? 'ok' : 'fail';
+        outcome = branches.some((b) => b.status === 'fail') ? 'fail' : branches.some((b) => b.status === 'findings') ? 'findings' : 'ok';
         outputs.set(cur.id, branches);
         trace.push({ stepId: cur.id, kind: 'parallel', outcome, branches });
         await reacquireIfNeeded();
@@ -610,10 +569,9 @@ async function runParallelBranches(step: ParallelFlowStep, branchPath: readonly 
     step.branches.map(async (branch: FlowBranch): Promise<BranchRunResult | null> => {
       const out = await runGraph(branch, branch.id, [...branchPath, `${step.id}:${branch.id}`], true, walk);
       if (out === null) return null;
-      const ok = BRANCH_SUCCESS_OUTCOMES.has(out.terminalOutcome);
       return {
         branchId: branch.id,
-        status: ok ? 'ok' : 'fail',
+        status: BRANCH_SUCCESS_OUTCOMES.has(out.terminalOutcome) ? 'ok' : out.terminalOutcome === 'findings' ? 'findings' : 'fail',
         terminalStepId: out.terminalStepId,
         terminalOutcome: out.terminalOutcome,
         stepsExecuted: out.stepsExecuted,
@@ -771,7 +729,7 @@ export async function executeFlow(rawTemplate: unknown, opts: ExecuteFlowOptions
   try {
     // Not resumable: a handler that waits throws, so the walk ends.
     const out = (await runGraph(template, null, [], false, walk))!;
-    return { templateId: template.id, terminalStepId: out.terminalStepId, terminalOutcome: out.terminalOutcome, stepsExecuted: out.stepsExecuted, trace: out.trace, outputs: out.outputs, limiter };
+    return { templateId: template.id, terminalStepId: out.terminalStepId, terminalOutcome: runOutcome(out), stepsExecuted: out.stepsExecuted, trace: out.trace, outputs: out.outputs, limiter };
   } finally {
     await cleanup(resources, opts.cleanupWorkspace);
   }
@@ -780,7 +738,8 @@ export async function executeFlow(rawTemplate: unknown, opts: ExecuteFlowOptions
 // Advances a run of a compiled plan (packages/flow/src/flow-plan.mts compileFlow) as far as it can, from entry, or the plan's entry, replaying the
 // completed steps of earlier calls. A step that waits stops its branch, the other branches and targets run as far as they can, and the
 // call returns the steps that wait; the next call runs their handlers again. A completed step that does not fit the walk, as of
-// another plan, throws. The fix rounds count every fix step reached, replayed or run, as in one call.
+// another plan, throws. After a rise of the run's class, one the new plan leaves out is passed over, and one behind a step the
+// new plan adds is replayed once that step ended. The fix rounds count every fix step reached, replayed or run, as in one call.
 export async function advanceFlow(plan: FlowPlan, opts: AdvanceFlowOptions): Promise<AdvanceResult> {
   const limiter = limiterOf(opts);
   const replay = new Map<string, CompletedStep[]>();
@@ -791,10 +750,17 @@ export async function advanceFlow(plan: FlowPlan, opts: AdvanceFlowOptions): Pro
   const resources = freshResources(plan.gate.fixRounds);
   const walk: Walk = { opts, limiter, resources, resumable: true, replay, reached: new Map(), waiting: [], onComplete: opts.onComplete };
   const out = await runGraph({ entry: opts.entry ?? plan.entry, steps: plan.steps }, null, [], false, walk);
+  // An ended step the walk did not reach fits where a step that a rise of the class added comes before it, which waits, or ended the run
+  // short of its success.
+  const byId = new Map(plan.steps.map((s) => [s.id, s])), outer = (at: WaitingStep) => at.branchPath[0]?.split(':')[0] ?? at.step;
+  // A place as placedSteps names it: its branch path, each `<parallel>:<branch>`, then its step.
+  const fits = (step: CompletedStep) => plan.leftOut.includes([...(step.branchPath ?? []), step.step].join('/').replaceAll(':', '/')) || (out === null
+    ? walk.waiting.some((w) => canReachInclusive(byId, outer(w), (s) => s.id === outer(step)))
+    : byId.has(outer(step)) && !BRANCH_SUCCESS_OUTCOMES.has(out.terminalOutcome));
   for (const [key, steps] of replay) {
-    if (steps.length > (walk.reached.get(key) ?? 0)) throw new FlowValidationError(`advanceFlow: a completed step the run of ${plan.template} does not reach: ${key}`);
+    if (steps.length > (walk.reached.get(key) ?? 0) && !fits(steps[0]!)) throw new FlowValidationError(`advanceFlow: a completed step the run of ${plan.template} does not reach: ${key}`);
   }
   if (out === null) return { status: 'waiting', waitingSteps: walk.waiting };
   await cleanup(resources, opts.cleanupWorkspace);
-  return { status: 'done', templateId: plan.template, terminalStepId: out.terminalStepId, terminalOutcome: out.terminalOutcome, stepsExecuted: out.stepsExecuted, trace: out.trace, outputs: out.outputs, limiter };
+  return { status: 'done', templateId: plan.template, terminalStepId: out.terminalStepId, terminalOutcome: runOutcome(out), stepsExecuted: out.stepsExecuted, trace: out.trace, outputs: out.outputs, limiter };
 }

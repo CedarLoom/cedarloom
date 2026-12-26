@@ -303,6 +303,22 @@
         { "$ref": "#/$defs/mergeStep" }
       ]
     },
+    "findingsEnd": {
+      "description": "An end step a branch alone may have: the parallel step goes on by its findings transition, unless another branch failed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "outcome"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "end" },
+        "writeAccess": { "const": "read-only" },
+        "role": {
+          "type": "string",
+          "enum": ["triage", "judge", "analyze"]
+        },
+        "outcome": { "const": "findings" }
+      }
+    },
     "flowBranch": {
       "type": "object",
       "additionalProperties": false,
@@ -314,7 +330,7 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 128,
-          "items": { "$ref": "#/$defs/flowStep" }
+          "items": { "oneOf": [{ "$ref": "#/$defs/flowStep" }, { "$ref": "#/$defs/findingsEnd" }] }
         }
       }
     },
@@ -346,7 +362,16 @@
           "maxItems": 16,
           "items": { "$ref": "#/$defs/flowBranch" }
         },
-        "transitions": { "$ref": "#/$defs/aggregateTransitions" }
+        "transitions": {
+          "type": "object",
+          "required": ["ok"],
+          "additionalProperties": false,
+          "properties": {
+            "ok": { "$ref": "#/$defs/stepId" },
+            "findings": { "$ref": "#/$defs/stepId" },
+            "fail": { "$ref": "#/$defs/stepId" }
+          }
+        }
       }
     },
     "fanOutTarget": {

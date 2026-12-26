@@ -306,13 +306,24 @@ export function hostRoom(poll: Poll, role: Role) {
   if (fault !== null) return { limit: 0, fits: false, limitedBy: 'fault' as const, line: fault, candidate: null, room: null, role };
   return { ...decision, room: decision.candidate ? roomOf(measured.usage, decision.candidate) : null, role, usage: measured.usage };
 }
-// The running workers on each agent. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull
-// request counts under its own agent. A job that waits after its usage limit runs on no agent.
-export function workersByAgent({ jobs, running }: Pick<Poll, 'jobs' | 'running'>): Partial<Record<Agent, number>> {
-  const held = new Map<string, Agent>();
-  for (const j of jobs) if (!j.handled && !j.limited && j.agent && running.has(live(j))) held.set(live(j), j.agent);
+// The running workers. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull request counts in its
+// place, while the steps a flow run runs at the same time, in parallel branches or on targets, count each. A job that waits after its
+// usage limit runs on no agent: it counts only where limited is set.
+export function runningWorkers({ jobs, running }: Pick<Poll, 'jobs' | 'running'>, limited = false): Job[] {
+  const held = new Map<string, Job>();
+  for (const j of jobs) if (!j.handled && (limited || !j.limited) && !j.waitedOut && j.agent && running.has(live(j))) held.set(JSON.stringify([live(j), j.flow?.step, j.flow?.branchPath, j.flow?.target]), j);
+  return [...held.values()];
+}
+// The worker slots taken: each slot of running, and each worker of a flow run past the first, which share the run's; one that waits
+// after its usage limit keeps its own until it is set aside.
+export function slotsTaken(poll: Pick<Poll, 'jobs' | 'running'>): number {
+  const workers = runningWorkers(poll, true).filter((j) => j.flow);
+  return poll.running.size + workers.length - new Set(workers.map(live)).size;
+}
+// The running workers on each agent.
+export function workersByAgent(poll: Pick<Poll, 'jobs' | 'running'>): Partial<Record<Agent, number>> {
   const byAgent: Partial<Record<Agent, number>> = {};
-  for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
+  for (const { agent } of runningWorkers(poll)) if (agent) byAgent[agent] = (byAgent[agent] ?? 0) + 1;
   return byAgent;
 }
 // The workers at work. A slot alone is none: a flow run between its steps, a worker waiting for its owner, a taken task. Nor is a
@@ -324,13 +335,13 @@ export function atWork({ jobs, running, waiting, claimed }: Pick<Poll, 'jobs' | 
 }
 // The host's room for the first of order that fits (capacity): its worker cap, memory, load, disk and each candidate's usage.
 function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) {
-  const { cfg, running } = poll;
+  const { cfg } = poll;
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
   const byAgent = workersByAgent(poll);
   // A reserve counts while its job may still run: not handled and not waiting after its usage limit.
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
-  const decision = capacity({ folder: DIR, working: running.size, active: atWork(poll), byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
+  const decision = capacity({ folder: DIR, working: slotsTaken(poll), active: atWork(poll), byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
   const { limit, limitedBy, reason, other } = decision;
   poll.machine.room = { limit, limitedBy, reason, other, at: Date.now() };
   return decision;
@@ -390,12 +401,10 @@ export const sandboxArgs = (provider: string, sandbox: string) => {
   if (why) throw new Error(`sandbox ${why}, and this job runs on ${escaped(provider)}`);
   return ['--sandbox', sandbox];
 };
-// Live running workers per account id for agent: keeps the newest live job per live(j), matching byAgent in hostRoom.
+// Live running workers per account id for agent, counted as byAgent in hostRoom.
 function runningByAccount(poll: Poll, agent: Agent): Record<string, number> {
-  const held = new Map<string, Job>();
-  for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && poll.running.has(live(j))) held.set(live(j), j);
   const counts: Record<string, number> = {};
-  for (const j of held.values()) if (j.agent === agent && j.account) counts[j.account] = (counts[j.account] ?? 0) + 1;
+  for (const j of runningWorkers(poll)) if (j.agent === agent && j.account) counts[j.account] = (counts[j.account] ?? 0) + 1;
   return counts;
 }
 // Picks the account for a start or continue through the agent's accounts provider when the session provider supports --account and
