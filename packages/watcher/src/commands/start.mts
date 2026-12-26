@@ -3,18 +3,27 @@ import { spawn } from 'node:child_process';
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { escaped } from '@cedarloom/shared/child';
+import { notice } from '@cedarloom/contracts/notify';
 import { startTime } from '@cedarloom/shared/lock';
-import { type LogLevel, stamp } from '@cedarloom/shared/log';
-import { CLONES, DIR, isUp, lead, loader, log, logAt, readJson, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
-import { alive, clearStopIntent, hasLiveStopIntent, SUPERVISOR, type TargetProc, writeStopIntent } from '../records/watcher-process.mts';
+import { type LogLevel } from '@cedarloom/shared/log';
+import { CLONES, DIR, isUp, lead, loader, log, logAt, message, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
+import { alive, clearStopIntent, hasLiveStopIntent, readOwn, SUPERVISOR, type TargetProc, writeStopIntent } from '../records/watcher-process.mts';
 import { load, manager } from '../service.mts';
-import { supervise, took } from '../supervisor.mts';
+import { lasting, supervise, took } from '../supervisor.mts';
 
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 // The watcher's script, which the supervisor and the service run.
 const SELF = fileURLToPath(new URL('../cedarloom.mts', import.meta.url));
+const NODE = lasting(process.execPath);
+
+// A notice to the owner from the supervisor, whose watcher does not stay up to send one.
+async function tell(line: string) {
+  try {
+    const [{ notify }, { extensionNotify }, { userFile }] = await Promise.all([import('@cedarloom/providers/notify/registry'), import('@cedarloom/extensions/notify'), import('@cedarloom/config/files')]);
+    await notify(notice('watcher ends', `CedarLoom: ${line}.`), userFile(process.env), log, extensionNotify);
+  } catch (e) { log(`the owner not told that the watcher keeps ending: ${message(e)}`, 'error'); }
+}
 
 // The supervisor at level, which it passes to the watcher. Its own end and each end of the watcher make an error line, so every level
 // but off logs them.
@@ -40,14 +49,15 @@ export async function superviseWatcher(level: LogLevel) {
     stop();
   });
   // A watcher whose supervisor was killed runs on, and the service's manager started this one: two watchers would poll at once.
-  const before = readJson<Watcher | null>(WATCHER, null);
+  const before = readOwn<Watcher>(WATCHER);
   const left = isUp(before) ? before : null;
   // The supervisor names itself in watcher.json, with a watcher left running; the last poll of the watcher before stays, so the new
   // one counts the time since as unwatched.
   const record = () => {
-    const w = readJson<Watcher | null>(WATCHER, null);
+    const w = readOwn<Watcher>(WATCHER);
     const kept = left && isUp(left) ? { pid: left.pid, started: left.started, ...(left.level === undefined ? {} : { level: left.level }) } : {};
-    writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), level, version: VERSION, ...kept, supervisor: { ...selfProc, at } });
+    // A full disk keeps no watcher from starting: its cleanup is what frees some.
+    try { writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), level, version: VERSION, ...kept, supervisor: { ...selfProc, at } }); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
   };
   record();
   try {
@@ -63,10 +73,9 @@ export async function superviseWatcher(level: LogLevel) {
       // Its end wrote watcher.json.
       record();
     }
-    const s = supervise(process.execPath, [SELF, 'run', level], (line) => log(line, 'error'), undefined, () => `, ${alive()}`);
+    const s = supervise(NODE, [SELF, 'run', level], (line) => log(line, 'error'), undefined, () => `, ${alive()}`, (line) => void tell(line));
     stop = s.stop;
-    const gaveUp = await s.done;
-    if (gaveUp) try { writeJson(WATCHER, { ...readJson<Watcher>(WATCHER, {}), ended: stamp('error', escaped(gaveUp)) }); } catch { /* the log holds it */ }
+    await s.done;
   } finally {
     if (!left || !isUp(left)) clearStopIntent([selfProc]);
   }
@@ -87,7 +96,7 @@ export function start(debug: boolean) {
   for (const dir of [DIR, CLONES]) mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(join(DIR, '..'), 0o700);
   chmodSync(CLONES, 0o700);
-  const w = readJson<Watcher | null>(WATCHER, null);
+  const w = readOwn<Watcher>(WATCHER);
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
   const running = lead(w);
   if (running && w?.version === VERSION) throw new Error(`a watcher runs already (process ${running.pid})`);
@@ -97,7 +106,7 @@ export function start(debug: boolean) {
   // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession). The service file
   // names this node and plugin folder; cedarloom update restarts through start, which writes it again.
   const service = manager();
-  if (service.kind) return { ...load(service.kind, [process.execPath, SELF, 'supervise', level], DIR, log), log, ...warning };
+  if (service.kind) return { ...load(service.kind, [NODE, SELF, 'supervise', level], DIR, log), log, ...warning };
   const out = openSync(log, 'a');
   // Without the Orca session tag of the agent session that starts it: Orca signals every process that carries it when it closes that
   // session, which would end the supervisor, the watcher and its workers with it.
@@ -110,7 +119,7 @@ export function start(debug: boolean) {
   child.unref();
   // The supervisor names itself in watcher.json: once it has, a second start refuses.
   const pause = new Int32Array(new SharedArrayBuffer(4));
-  const named = () => readJson<Watcher | null>(WATCHER, null)?.supervisor?.pid === child.pid;
+  const named = () => readOwn<Watcher>(WATCHER)?.supervisor?.pid === child.pid;
   for (const end = Date.now() + START_WAIT; !named() && Date.now() < end;) Atomics.wait(pause, 0, 0, 100);
   if (!named()) throw new Error(`the watcher did not start: its supervisor ${child.pid} wrote no watcher.json within ${START_WAIT / 1000} s; see ${log}`);
   return { pid: child.pid, log, note: service.note, ...warning };

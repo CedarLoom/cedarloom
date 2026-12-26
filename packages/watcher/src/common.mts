@@ -741,8 +741,8 @@ export function watchedClones(): { repo: string; clone: string }[] {
   });
 }
 // The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; ended: the log line of its end, or the
-// watcher runs, as ISO (at); level: the log level start gave them; version: the plugin version they run; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; beat: its newest sign of life (loop.mts); ended: the log line of its end, or
-// the supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow); machine: the
+// watcher runs, as ISO (at); level: the log level start gave them; version: the plugin version they run; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; beat: its newest sign of life (loop.mts); ended: the log line of its
+// end; scopes: each scope's use against its limits after its last poll (scopesNow); machine: the
 // machine-wide memory, compressor, load and disk readings after its last poll.
 export type Proc = { pid: number; started: string; at?: string };
 export type Watcher = Partial<Proc> & { level?: LogLevel; version?: string; polled?: string; began?: string; beat?: string; ended?: string; failed?: string; supervisor?: Proc; scopes?: Scope[]; machine?: Machine | null };

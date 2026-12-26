@@ -56,6 +56,8 @@ async function status({ json, refresh, local }: { json: boolean; refresh: boolea
   }
   try { if (refresh || (!storedLine(watched) && !local)) await liveCounts(true, watched); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
+  // The supervisor runs, the watcher under it does not.
+  if (s['running'] === true && s['supervisor'] && s['started'] === null) console.log('the watcher under it ended and is started again soon; its log says why: cedarloom logs --level error');
   if (endedByUpdate(s)) console.log('an update ended the watcher and did not start it again: cedarloom start');
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${String(s['ended'] ?? 'not logged')}`);
