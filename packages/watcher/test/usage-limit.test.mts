@@ -77,7 +77,7 @@ test('usage limit: Claude Code\'s 5-hour, model and dated messages are limits wi
   assert.deepEqual(limit(`You've hit your 5-hour limit · resets 1:20pm (${zone})`), { resetsAt: new Date(2026, 11, 3, 13, 20).getTime() });
   for (const model of MODELS) assert.deepEqual(limit(`You've hit your ${model} limit · resets 2pm`), { resetsAt: two }, model);
   assert.deepEqual(limit('You\'ve hit your weekly limit · resets Dec 11 at 9am'), { resetsAt: new Date(2026, 11, 11, 9, 0).getTime() });
-  assert.deepEqual(limit('You\'ve hit your weekly limit · resets Jan 4 at 9am', new Date(2026, 11, 29, 13, 0).getTime()), { resetsAt: new Date(2027, 0, 4, 9, 0).getTime() });
+  for (const date of ['Jan 4', 'Jan 4, 2027']) assert.deepEqual(limit(`You've hit your weekly limit · resets ${date} at 9am`, new Date(2026, 11, 29, 13, 0).getTime()), { resetsAt: new Date(2027, 0, 4, 9, 0).getTime() }, date);
   for (const kind of ['spend', 'spending', 'monthly spend', 'credit', 'billing', 'rate', 'token', 'context', 'turn']) assert.equal(limit(`You've hit your ${kind} limit · resets 2pm`), null, kind);
 });
 
