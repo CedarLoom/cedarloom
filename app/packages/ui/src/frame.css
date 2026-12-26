@@ -6,8 +6,10 @@
 /* Its height holds a message of one line with its button, and two on a phone, so none pushes the page. */
 .page-note {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  gap: 0 var(--cl-space-sm);
   min-height: 1.625rem;
 }
 
@@ -16,7 +18,11 @@
 }
 
 .page-note .mantine-Alert-root {
-  padding: var(--cl-space-2xs) var(--cl-space-sm);
+  padding: 0 var(--cl-space-sm);
+}
+
+.page-note .mantine-Button-root {
+  height: 1.625rem;
 }
 
 .page-note .mantine-Stack-root,

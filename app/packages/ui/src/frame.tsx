@@ -1,6 +1,6 @@
 import './frame.css';
 import { Button, CloseButton, Modal, Portal, Switch, Text, Title } from '@mantine/core';
-import { useIsMutating, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, use, useEffect, useEffectEvent, useId, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { detectOs } from './github-page.ts';
@@ -27,6 +27,12 @@ export const InUndo = ({ children }: { children: ReactNode }): ReactNode => {
   return undo === null ? children : createPortal(children, undo);
 };
 
+const unansweredLeft = (queries: QueryClient): boolean =>
+  queries
+    .getQueryCache()
+    .findAll({ type: 'active' })
+    .some(({ state }) => state.status === 'error' && state.error instanceof TypeError && state.data !== undefined);
+
 // How often a lost connection is tried again.
 const RETRY_MS = 5000;
 
@@ -42,7 +48,8 @@ export const useLostSince = (): number | null => {
       queries.getQueryCache().subscribe((event) => {
         if (event.type !== 'updated') return;
         const { action, query } = event;
-        if (action.type === 'success' && action.manual !== true) setSince(null);
+        // Until every read a view shows is answered again, so no failure shows alone on the way back.
+        if (action.type === 'success' && action.manual !== true && !unansweredLeft(queries)) setSince(null);
         // A TypeError is what fetch throws where no answer came.
         else if (action.type === 'error' && action.error instanceof TypeError && query.state.data !== undefined)
           setSince((before) => before ?? Date.now());

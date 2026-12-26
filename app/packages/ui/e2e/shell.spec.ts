@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, type Route, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -547,17 +547,21 @@ test('a lost connection keeps the last list, says since when in the line under t
   await fitsEverywhere(page);
 });
 
+const cut = (route: Route) => route.abort();
+
 test('the line under the title goes once the app answers again, and nothing moves', async ({ page }) => {
   await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/board?tab=queue');
   await expect(page.getByRole('link', { name: '#14' })).toBeVisible();
-  await page.route('**/api/**', (route) => route.abort());
+  await page.route('**/api/**', cut);
   await polled(page);
   const note = page.getByRole('main').getByRole('alert');
   await expect(note).toBeVisible();
   await accessibleInBoth(page);
-  await page.unroute('**/api/**');
-  await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/board?tab=queue');
-  await expect(note).toHaveCount(0);
+  await page.unroute('**/api/**', cut);
+  await unmoved(page, async () => {
+    await note.getByRole('button', { name: 'Connect again' }).press('Enter');
+    await expect(note).toHaveCount(0);
+  });
 });
 
 test('? lists the keys, and Settings switches the keys of one character off', async ({ page }) => {
