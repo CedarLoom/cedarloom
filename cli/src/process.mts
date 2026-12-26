@@ -6,11 +6,12 @@ import { delimiter, isAbsolute, join, win32 } from 'node:path';
 import { killGroup } from '@cedarloom/shared/process-group';
 
 type StartOptions = SpawnOptions & { input?: string | undefined };
+type Ran = { status: number; signal?: NodeJS.Signals | null; stdout: string; stderr: string };
 
 // A program that cannot start (not on PATH, say) fails as one that exits 127.
-const ran = (file: string, out: SpawnSyncReturns<string | Buffer>) => {
+const ran = (file: string, out: SpawnSyncReturns<string | Buffer>): Ran => {
   if (out.error) return { status: 127, stdout: '', stderr: `${file} did not run: ${out.error.message}` };
-  return { status: out.status ?? 1, stdout: String(out.stdout ?? ''), stderr: String(out.stderr ?? '').trim() };
+  return { status: out.status ?? 1, signal: out.signal, stdout: String(out.stdout ?? ''), stderr: String(out.stderr ?? '').trim() };
 };
 
 // What cmd.exe still reads inside quotes: a quote, %VAR% expansion, a line break, and a backslash before the closing quote, which
@@ -57,7 +58,7 @@ const unlimited = <T extends { timeout?: number | undefined; killSignal?: unknow
   return rest;
 };
 
-const unsafe = (file: string, refused: string) => ({ status: 127, stdout: '', stderr: `${file} did not run: ${refused}` });
+const unsafe = (file: string, refused: string): Ran => ({ status: 127, stdout: '', stderr: `${file} did not run: ${refused}` });
 
 // A program run without a shell, so an argument, such as a path read from the plugin's install folder, is never read as a command
 // line: a command line runs through runLine or startedLine alone.
