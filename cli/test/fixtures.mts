@@ -121,7 +121,7 @@ export const ranCheck = (repo: string, run: number, conclusion = 'SUCCESS', star
 
 // An open pull request of repo labelled cl:needs-human, its check run n green, as the repository provider lists it; paths: its changed files.
 export const openPr = (repo: string, n: number, mergeStateStatus: string, more: object = {}) => ({
-  number: n, url: `https://github.com/${repo}/pull/${n}`, title: `p${n}`, headRefName: `b${n}`, headRefOid: 'abc', baseRefName: 'main', isDraft: false, isCrossRepository: false,
+  number: n, url: `https://github.com/${repo}/pull/${n}`, title: `p${n}`, headRefName: `b${n}`, headRefOid: `abc${n}`, baseRefName: 'main', isDraft: false, isCrossRepository: false,
   labels: [{ name: 'cl:needs-human' }], mergeable: 'MERGEABLE', mergeStateStatus, checks: [ranCheck(repo, n)], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
   reviewDecision: '', author: { login: 'me' }, paths: [] as string[], ...more,
 });
@@ -130,7 +130,7 @@ type ByRepo<T> = Record<string, T>;
 export type HostData = {
   open?: ByRepo<ReturnType<typeof openPr>[]>; state?: ByRepo<string>; heads?: Record<number, string>; files?: ByRepo<string>; closing?: ByRepo<object[]>; blocking?: ByRepo<object[]>;
   issues?: ByRepo<Record<string, object[]>>; items?: ByRepo<object>; merged?: ByRepo<object[]>; comments?: ByRepo<object[]>; branch?: ByRepo<string>;
-  owned?: ByRepo<object[]>; permission?: ByRepo<string>; created?: string; questions?: ByRepo<object>; loggedOut?: boolean; unread?: string[]; offline?: boolean;
+  owned?: ByRepo<object[]>; permission?: ByRepo<string>; created?: string; autoMergeStays?: boolean; questions?: ByRepo<object>; loggedOut?: boolean; unread?: string[]; offline?: boolean;
 };
 
 // Has the host-rules.mts of fakeHost's plugin answer with answers, by repository; one without an answer gets none.
@@ -147,7 +147,7 @@ export function fakeHostRules(home: string, answers: Record<string, object>) {
 // the merged pull requests by
 // repository (merged), the comments by owner/repo#n (comments) and the checks state of a default branch's head by repository (branch).
 // The repositories of an owner (owned), the login's permission by repository (permission, else WRITE), and the link of a filed issue
-// (created). loggedOut fails the login, unread each call on its repositories, offline every call.
+// (created). autoMergeStays fails the turning off of auto-merge, loggedOut the login, unread each call on its repositories, offline every call.
 export function hostAnswer(_capability: string, operation: string, repo: string, args: unknown[], data: HostData) {
   if (data.offline || data.unread?.includes(repo)) return new Error('gh: GraphQL: Something went wrong');
   const open = (r: string) => data.open?.[r] ?? [];
@@ -159,7 +159,7 @@ export function hostAnswer(_capability: string, operation: string, repo: string,
     case 'openPullRequests': return (args[0] as { repo: string }[]).map((ask) => ({ count: open(ask.repo).length, prs: open(ask.repo), head: null }));
     case 'defaultBranch': return { name: 'main', head: data.branch?.[repo] ? { oid: 'head', state: data.branch[repo], history: [] } : null, files: (args[1] as string[]).map((path) => data.files?.[`${repo}/${path}`] ?? null) };
     case 'pullRequest': return pr(args[1]) ? { body: '', autoMerge: false, closedAt: null, mergedAt: null, mergeCommit: null, ...pr(args[1]), state: data.state?.[`${repo}#${String(args[1])}`] ?? 'OPEN' } : new Error('gh: not found');
-    case 'pullRequestChecks': return pr(args[0])?.checks ?? new Error('gh: not found');
+    case 'commitChecks': return open(repo).find((p) => p.headRefOid === args[1])?.checks ?? new Error('gh: not found');
     case 'pullRequestFiles': return pr(args[1])?.paths ?? new Error('gh: not found');
     case 'runHeadRepository': return data.heads?.[Number(args[1])] ?? new Error('gh: not found');
     case 'list': return data.issues?.[repo]?.[(args[1] as { label: string }).label] ?? [];
@@ -168,7 +168,8 @@ export function hostAnswer(_capability: string, operation: string, repo: string,
     case 'read': case 'view': return at(args[1]) ?? new Error('gh: not found');
     case 'ownerRepositories': return data.owned?.[String(args[0])] ?? [];
     case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
-    case 'addLabel': case 'removeLabel': return null;
+    case 'addLabel': case 'removeLabel': case 'mergePullRequest': return null;
+    case 'disableAutoMerge': return data.autoMergeStays ? new Error('gh: HTTP 502') : null;
     case 'create': return data.created;
     case 'questionRead': return data.questions?.[`${repo}#${String(args[1])}`] ?? new Error('gh: not found');
     default: return undefined;

@@ -114,6 +114,34 @@ test('cli: todo lists owner issues: each open needs-human or decision issue of a
   assert.equal(run('todo', '--check', 'owner-issue', 'o/a#2').stdout.trim(), 'done: no longer open');
 });
 
+test('cli: todo takes a pull request as mergeable where only a review bot\'s own check is not green, as the watcher merges it', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const status = (name: string, by: string, conclusion: string | null = 'FAILURE') => ({ name, workflow: null, state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-01-01T00:00:00Z', completedAt: '', url: '', by });
+  const bot = status('CodeRabbit', 'app/coderabbitai', null), ci = ranCheck('o/r', 1), red = ranCheck('o/r', 1, 'FAILURE');
+  const open = [
+    openPr('o/r', 9, 'UNSTABLE', { checks: [ci, bot] }),
+    openPr('o/r', 8, 'UNSTABLE', { checks: [ci, status('CodeRabbit', 'app/coderabbitai')] }),
+    openPr('o/r', 7, 'CLEAN', { checks: [ci, bot] }),
+    openPr('o/r', 6, 'UNSTABLE', { checks: [red, bot] }),
+    openPr('o/r', 5, 'UNSTABLE', { checks: [ci, bot, status('deploy', 'app/vercel')] }),
+    openPr('o/r', 4, 'UNSTABLE', { checks: [ci, status('CodeRabbit', 'someone')] }),
+    openPr('o/r', 3, 'UNSTABLE', { checks: [ci] }),
+    openPr('o/r', 2, 'DIRTY', { checks: [ci, bot] }),
+  ];
+  fakeHost<HostData>(home, hostAnswer, { open: { 'o/r': open }, heads: { 1: 'o/r' } });
+  // The poll's list names no author of a check.
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({
+    repos: { 'o/r': { polled: new Date().toISOString(), merge: true, sensitivePaths: [], ownerPaths: OWNED, reviewBots: ['coderabbitai[bot]'] } },
+    pulls: Object.fromEntries(open.map((pr) => [`o/r#${pr.number}`, { ...pr, files: [], changedFiles: 0, checks: pr.checks.map((c) => ({ ...c, by: null })) }])),
+  }));
+  for (const args of [[], ['--refresh']]) {
+    const steps = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json', ...args).stdout).steps.filter((s: { target: string }) => s.target);
+    assert.deepEqual(steps.map((s: { kind: string; target: string }) => `${s.kind} ${s.target}`), ['merge o/r#9', 'merge o/r#8', 'merge o/r#7', 'needs-human o/r#6', 'needs-human o/r#5', 'needs-human o/r#4', 'needs-human o/r#3', 'needs-human o/r#2'], args.join(' '));
+  }
+});
+
 test('cli: todo names the branch rules a blocked needs-human pull request breaks, as the check script finds them', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED'), openPr('o/r', 2, 'BLOCKED')] }, heads: { 1: 'o/r', 2: 'o/r' } });

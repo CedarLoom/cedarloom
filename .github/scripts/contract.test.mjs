@@ -169,7 +169,7 @@ const { host } = fakeHost(home, (capability, operation, repo, args, data) => {
   if (!data.online) return undefined;
   const pr = { number: 10, url: `https://github.com/${repo}/pull/10`, state: 'OPEN', title: 'feat: a widget', author: { login: 'me' }, headRefName: 'feat/1-widget', headRefOid: 'abc', baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'CLEAN', reviewDecision: '', createdAt: '2026-01-01T00:00:00Z', closedAt: null, mergedAt: null };
   if (operation === 'openPullRequests') return args[0].map(() => ({ count: 1, prs: [{ ...pr, checks: [] }], head: null }));
-  return { login: 'me', pullRequest: pr, pullRequestChecks: [{ name: 'ci', workflow: null, state: 'completed', conclusion: 'SUCCESS', runId: null, startedAt: '', completedAt: '', url: '' }], pullRequestFiles: [], comments: [] }[operation];
+  return { login: 'me', pullRequest: pr, commitChecks: [{ name: 'ci', workflow: null, state: 'completed', conclusion: 'SUCCESS', runId: null, startedAt: '', completedAt: '', url: '' }], pullRequestFiles: [], comments: [] }[operation];
 });
 
 // Each schema with the command line whose document it describes, and its exit status: 1 where a GitHub read fails offline and the

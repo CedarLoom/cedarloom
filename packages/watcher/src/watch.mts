@@ -2,7 +2,7 @@
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { answerAt, type Answers, type Labels, type Taking } from '@cedarloom/config/config';
 import { FLOW } from '@cedarloom/config/flow';
-import { checkKey, checkStates, FAILED } from '@cedarloom/config/merge';
+import { checkKey, checkStates, FAILED, mergeable, withoutBots } from '@cedarloom/config/merge';
 import { inMode } from '@cedarloom/config/triggers';
 import type { Standing } from '@cedarloom/config/verdict';
 import { REPO_NAME } from '@cedarloom/contracts/names';
@@ -21,6 +21,7 @@ import { authorOf, type Decision, hasLabel, isOwnAuthor, type NeedsOwner, type P
 
 export { labelsAddedBy, RELEASE_PROVIDERS, releaseCause, releaseOf, releasePasses, releaseThing } from './merge/release.mts';
 export type { Pr, Text } from './records/pull-request.mts';
+export { mergeable, withoutBots } from '@cedarloom/config/merge';
 export { brief, movedReviews, reviewAfterOf, reviewBrief } from './starts/brief.mts';
 export { conflictedFiles, countLine, defaultComment, moreOf, namedHead, questionComment, startedLine } from './merge/comments.mts';
 export { changedOwners, codeOwners, reviewers, rulesetTeams, wantsReview } from './merge/code-owners.mts';
@@ -318,20 +319,6 @@ export function decide(pr: Pr, c: Context): Decision {
   // A release pull request that autonomy.actions.release passes only merges, once green, and its lost jobs run again: no follow-up, review or comment of its own.
   return c.release?.passes && !['merge', 'rerun', 'skip'].includes(d.action) && !('runner' in d) ? { action: 'skip', reason: `a ${c.release.provider.name} pull request: merges only once green (${'reason' in d ? d.reason : d.action})` } : d;
 }
-// checks without those a review bot of bots wrote (by, else the authored read, made only where a read does not say), and their names:
-// none holds a pull request, pending, failed or missing, as a bot's findings come as texts and threads, which follow-ups fix. Only a check
-// outside a workflow that is not green is asked about, and bots is read only for one.
-export function withoutBots(checks: Check[], bots: () => string[], authored: () => Check[]): { checks: Check[]; bots: string[] } {
-  const open = new Set(checkStates(checks.filter((x) => !x.workflow)).filter((x) => x.state !== 'green').map((x) => x.name));
-  const logins = open.size ? bots().map(authorLogin) : [];
-  if (!logins.length) return { checks, bots: [] };
-  const asked = (from: Check[]) => from.filter((x) => !x.workflow && open.has(x.name));
-  const from = asked(checks).some((x) => x.by === null) ? authored() : checks;
-  const names = new Set(asked(from).filter((x) => logins.includes(authorLogin(x.by))).map((x) => x.name));
-  return { checks: checks.filter((x) => x.workflow || !names.has(x.name)), bots: [...names].sort() };
-}
-// GitHub's merge state lets a merge through: CLEAN, or UNSTABLE where only review bots' checks (bots) are not green.
-export const mergeable = (state: string, bots: string[]) => state === 'CLEAN' || (state === 'UNSTABLE' && bots.length > 0);
 // What decide and changesAsked read of a pull request (decide).
 // rules: how it stands to a part of its base's branch rules (rule-check.mts ruleCheck); headSeen: when the watcher first saw its head;
 // lastEnd: when the last of its head's checks and workflow runs ended (runs/checks-gate.mts lastEnd).
