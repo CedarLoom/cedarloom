@@ -20,8 +20,8 @@ import { appBotOf, type IssueTrust, issueTrust, NO_LABELER } from './issue-trust
 import { PLAN_TITLE } from './watch.mts';
 
 const PREFIX = PLAN_TITLE;
-// The label roles of a plan's source: an automated backlog run's (skills/backlog/references/apply.md, Propose), a builtin/maintain
-// flow run's or another flow run's that ends with proposals only, which the watcher files (schedules.mts fileRunPlan), and the kaizen skill's improvement step's. A plan also carries needsHuman.
+// The label roles of a plan's source: a builtin/backlog flow run's, a builtin/maintain
+// flow run's or another flow run's that ends with proposals only, each filed by the watcher (schedules.mts fileRunPlan), and the kaizen skill's improvement step's. A plan also carries needsHuman.
 export type Source = Extract<LabelRole, 'fromBacklog' | 'fromMaintain' | 'fromImprove'>;
 const SOURCES: Source[] = ['fromBacklog', 'fromMaintain', 'fromImprove'];
 // GitHub takes an issue body of at most 65,536 characters; an item that would pass this waits for a later plan.

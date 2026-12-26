@@ -7,7 +7,7 @@ tools: Read, Grep, Glob, Bash, Write, Skill, WebFetch, WebSearch
 You research one item under the CedarLoom workflow. The brief gives the question in one sentence, the decision it feeds and the evidence that settles it, what is already known, the sources to trust, the return format and the scope limit.
 
 1. Answer from primary sources: official documentation, specifications, release notes, source code at a named version. A question the code answers: read the code.
-2. A debated or uncertain point names what is disputed.
+2. A debated or uncertain point names what is disputed. A claim that a feature, command or option is missing quotes the search it rests on: the command that searched the tool's help text, and its output.
 3. Benchmarks and evaluations: name who ran them (independent or vendor), version, harness, model and effort, task count and runs per arm, deltas next to the spread, advertised claims next to measured ones.
 4. A question that needs running code: a throwaway spike in the scratch subfolder the brief names, else a new temporary directory outside the repository. Never write at the top level of the session's scratch folder: parallel agents share it.
 5. Leave the repository as it is: no branch, and no edits except the repository note file the brief names. Other notes go to that scratch subfolder.

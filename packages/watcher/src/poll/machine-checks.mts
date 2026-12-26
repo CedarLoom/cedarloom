@@ -1,4 +1,4 @@
-// The machine and the guard before and during a poll: the container engine, the hooks' guard, and follow-ups paused under pressure.
+// The machine and the guard before and during a poll: the container engine, the hooks' guard, and follow-ups paused for memory.
 import { execFile, execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { HOST_DEFAULTS, type HostConfig } from '@cedarloom/config/host';
@@ -16,10 +16,10 @@ import { ANSWERS, dockerReadings, type Incident, readings, step } from '../machi
 import { endWaits, provider } from '../starts.mts';
 import type { JobsPoll } from './jobs.mts';
 
-// How long a follow-up stays paused for machine pressure: it holds its memory while paused, so the readings may not recover without it.
+// How long a follow-up stays paused for memory: it holds its memory while paused, so the readings may not recover without it.
 const PAUSE_LIMIT = 30 * 60_000;
 
-// Pauses running follow-ups past a hard machine-wide threshold and resumes paused ones once the readings recover (capacity.mts
+// Pauses running follow-ups past a hard memory threshold and resumes paused ones once the readings recover (capacity.mts
 // followUpThrottle). One paused PAUSE_LIMIT resumes whatever the readings, and is not paused again. Returns true when any job changed state.
 export function throttleFollowUps(
   jobs: Job[],

@@ -184,6 +184,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
   const { baseBranch } = runStart(state);
   const handsOn = isAgentStep(step) && step.role === 'build' && step.writeAccess === 'workspace' && runPlan(state).steps.some((s) => REVIEWS.has(s.role ?? '') || (s.kind === 'gate' && s.gateKind === 'checks'));
   if (handsOn && baseBranch === null) throw new Error('the run recorded no base branch');
+  const commits = step.writeAccess !== 'read-only' && !(step.kind === 'merge' && step.strategy === 'pick');
   const currentDraft = runDraft(state);
   const draftInlineOnly = hand !== null && currentDraft !== null && !canRead;
   if (draftInlineOnly && Buffer.byteLength(JSON.stringify(currentDraft, null, 2), 'utf8') > DRAFT_BRIEF_MAX) {
@@ -237,6 +238,8 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
       : hand ? `- Commit your work in the worktree, then push it: \`git push origin HEAD:refs/heads/${hand}\`, a fast-forward, never a force push. The run takes its work from there. Push no other branch and open no pull request: the flow's later steps do.`
       : "- Commit your work in the worktree. Push nothing and open no pull request: the flow's later steps do.",
     ...(handsOn ? [`- Build alone: take no review, fix or pull request step, which the run's later steps or the watcher take. Last, run the project's changed-files check, \`node ${join(PLUGIN, 'skills', 'workflow', 'scripts', 'gate.mts')} --risk ${state.risk} --changed origin/${baseBranch} -- <check command>\`, and fix what your change breaks. A gate your change still fails ends the step with that reason.${flowOf(state.repo ?? '', tree).points.pr.before.length ? '' : ' A check command that cannot run here (a missing tool, a time limit) or fails for another reason does not, where CI checks pull requests: finish the step and name it in the summary. A failed `gate.before` step, which CI need not run, still ends it.'}`] : []),
+    // The gate refuses such a change whatever the worker does, and the step's end raises the run (step-ends.mts escalate).
+    ...((handsOn || (commits && step.role === 'fix')) && state.risk !== 'critical' ? ['- Where the gate answers that the risk is below the floor, run the same gate again with `--risk critical` and go on: that answer ends no step, and the watcher raises the run.'] : []),
     ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, write anew, with every field,'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<the problem it ends and its effect, by the project's commit convention, or the title the task names>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text, the summary starting with the problem and its effect, not a list of edits>}}\`, filled with ${state.repo !== null && state.issue !== null ? `${issuesOf(state).map((n) => `\`${closingOf(state, n)}\``).join(', ')} each as a line of its own, each Done when item of ${state.batch === null ? 'the issue' : 'each issue, in the order the Batch line names them, one row per item,'} met, not met or not checked, with its evidence or the reason${state.batch === null ? ' (where the issue lists none, one row per thing you took done to mean)' : ''},` : 'the task\'s own lines'} and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null || state.batch !== null ? '' : ' --issue <issue body file>'}\` checks them${state.batch === null ? '' : ' without the issue, since the watcher checks the rows against the Done when items of every issue of the batch'}. The watcher fills the template from them in its own clone; fields it refuses fail the step.`,
       `- Where the change alters what a person sees, save a screenshot of it as a PNG or JPEG file in \`${SCREENSHOTS}\` of the worktree, at most 10 files of at most 5 MB each, named with letters, digits, \`-\` and \`_\`, commit none, and name each in the text's before and after rows as \`![<what it shows>](${SCREENSHOTS}<name>.png)\`: the watcher uploads them with the pull request where its host takes them and writes \`N/A\` with the reason for a file it refuses. Show invented data only, never real names, accounts, tokens or paths of this machine: a picture on a public repository is public, and an upload cannot be undone.`] : []),
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
@@ -251,7 +254,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
     '',
     "Every worker's rules follow; where one differs from this step's lines above, as on pushing, pull requests or merging the default branch, the step's lines win.",
     '',
-    workerRules(readFileSync(WORKER, 'utf8')),
+    workerRules(readFileSync(WORKER, 'utf8'), commits && state.branch !== null && baseBranch !== null ? { branch: state.branch, base: baseBranch } : null),
   ].join('\n');
 }
 

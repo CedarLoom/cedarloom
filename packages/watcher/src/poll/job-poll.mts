@@ -110,7 +110,7 @@ function noteStatus(job: Job, s: Status | undefined) {
 // Whether the job is a paused follow-up that stays so.
 function staysPaused(p: JobsPoll, job: Job, s: Status | undefined, unread: unknown, now: number): boolean {
   const { running, waiting, merging } = p;
-  // A follow-up paused past a hard machine threshold stays in its slot without spending active time or stalling until readings recover.
+  // A follow-up paused past a hard memory threshold stays in its slot without spending active time or stalling until readings recover.
   if (job.paused && !job.stopped) {
     if (s === undefined) throw unread;
     if (s.status === 'running' || s.status === 'needs-you') {

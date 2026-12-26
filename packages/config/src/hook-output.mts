@@ -90,16 +90,21 @@ export function capabilitiesOf(result: Pick<Resolved, 'features' | 'providers'>)
   };
 }
 
-// The session's agent sources the file variable names (Claude Code's CLAUDE_ENV_FILE) before each shell command; returns a warning message
-// on failure so the hook stays non-blocking.
+// What each shell command of a session starts with. zsh stops a command whose file pattern matches nothing; as in bash, the pattern goes
+// to the program instead.
+const SESSION_ENV = ['export CEDARLOOM_ACTIVE=1', 'if [ -n "${ZSH_VERSION:-}" ]; then setopt no_nomatch; fi'];
+// The session's agent sources the file variable names (Claude Code's CLAUDE_ENV_FILE) before each shell command: adds the lines of
+// SESSION_ENV the file lacks, since a session's hook runs again when it resumes or compacts. Returns a warning message on failure so the
+// hook stays non-blocking.
 export function writeSessionEnv(variable: string, env: Env): string | undefined {
   const file = env[variable];
   if (!file) return undefined;
   let fd: number | undefined;
   try {
-    fd = openSync(file, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o600);
+    fd = openSync(file, constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o600);
     if (!fstatSync(fd).isFile()) return `CedarLoom config: could not write ${variable}: ${shown(file)} is not a regular file`;
-    writeFileSync(fd, 'export CEDARLOOM_ACTIVE=1\n', 'utf8');
+    const held = readFileSync(fd, 'utf8').split('\n');
+    writeFileSync(fd, SESSION_ENV.filter((line) => !held.includes(line)).map((line) => `${line}\n`).join(''), 'utf8');
     return undefined;
   } catch (error) {
     return `CedarLoom config: could not write ${variable}: ${(error as Error).message}`;
