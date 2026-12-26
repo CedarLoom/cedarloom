@@ -8,6 +8,7 @@ import {
   viewWith,
   compared,
   machine,
+  queue,
   usage,
   dashboards,
   resources,
@@ -407,7 +408,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 375, height: 740 });
-  await viewWith(page, machine, '/settings?tab=config');
+  await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/settings?tab=config');
   await expect(page.getByRole('group', { name: 'features.monitor' })).toBeVisible();
   // One band: the views and the filter wait in the drawer.
   await expect(page.getByRole('navigation', { name: 'Views' })).toHaveCount(0);
