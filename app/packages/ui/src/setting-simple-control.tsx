@@ -44,7 +44,7 @@ export const FieldHeading = ({
       <Text fw={500} size="sm" ref={ref} tabIndex={ref === undefined ? undefined : -1}>
         <Code fz="inherit">{keyName}</Code>
         {required && (
-          <Text span inherit c="red" aria-hidden>
+          <Text span inherit c="var(--cl-danger-text)" aria-hidden>
             {' *'}
           </Text>
         )}

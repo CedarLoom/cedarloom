@@ -343,7 +343,7 @@ const ExitRow = ({
           onRemove={() => update(rows.filter((_, j) => j !== at))}
         />
       </Group>
-      <Text id={id} size="xs" c="red" className="flows-reserved" role="alert">
+      <Text id={id} size="xs" c="var(--cl-danger-text)" className="flows-reserved" role="alert">
         {problem === null ? '' : text(problem)}
       </Text>
     </Stack>

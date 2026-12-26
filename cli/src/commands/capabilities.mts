@@ -9,7 +9,6 @@ import { run } from '../process.mts';
 
 export default command({
   help: { order: 260, text: `  capabilities --json              verify an installed CedarLoom plugin and print its version, JSON contract version, active features, providers, active skills and GitHub host as JSON, with zero network or model calls` },
-  helps: true,
   parse(args) {
     if (args.length !== 1 || args[0] !== '--json') throw new Usage('capabilities --json');
     return { name: 'capabilities' };

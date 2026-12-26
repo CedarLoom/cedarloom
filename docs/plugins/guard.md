@@ -112,6 +112,8 @@ Claude Code asks you in its permission prompt, and the whole call runs once you 
 - in a session whose `CLAUDE_CODE_ENTRYPOINT` shows a headless run or an Agent SDK, in a worker, and while you are [away](questions.md);
 - while a config file is refused.
 
+The guard writes its records before you answer and does not see the answer. So where the call you are asked about also removes an issue, edits a text or adds the ready label, its line in `watcher.log` or in `cedarloom choices` says `waits for your answer`, and stays so after a yes or a no.
+
 Where a refusal comes from such a rule, its text says why nobody was asked. `cedarloom issue new`, `issue edit`, `issue split`, `answer` and `proposals file`, which check their labels and texts themselves, ask nobody and refuse.
 
 What Claude Code lets answer its prompt for you answers this question too: a `PermissionRequest` hook, a mod that approves calls, or a program that runs Claude Code and answers its prompts.
@@ -224,7 +226,7 @@ Without a lock, `features.guard: false` in the user config switches the guard of
 | `/etc/claude-code/managed-settings.d/50-cedarloom.json` | The hook of Claude Code ([managed settings](https://code.claude.com/docs/en/managed-settings)) |
 | `/etc/codex/requirements.toml` | The hook of Codex ([hooks](https://learn.chatgpt.com/docs/hooks)), beside the administrator's other requirements |
 
-- **Settings.** The guard is off only where the user config and `guard.json` both say so. What a rule does, [`guard.json`](#locked-settings) alone says. The levels and `actions` of the config count as before.
+- **Settings.** The guard is off only where the user config and `guard.json` both say so. What a rule does, [`guard.json`](#locked-settings) alone says. The levels and `autonomy.actions` of the config count as before.
 - **Hooks.** The lock adds a hook and leaves every other one on. The plugin's own guard hook goes on beside it and writes the logs; where the user config switches that one off, the locked guard writes them.
 - **Node.js.** The lock needs a Node.js only an administrator can write, such as one of the system's packages in `/usr/bin`. Where there is none, the command prints how to install one into `/etc/cedarloom`.
 - **Environment.** Node.js starts with an empty environment and loads code from the locked copy alone. The session's variables reach the guard as data, so it knows which host `gh` asks. It asks the `gh` and `git` on the session's `PATH`, so what it looks up, such as a label with your consent, is as safe as the folders there. An agent may not set `PATH` in the `env` of Claude Code's settings (`guard-path`). The home folder comes from the system's user database. `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `CEDARLOOM_STATE_DIR` count only as `guard.sh` sets them; the command prints them in where they are set.

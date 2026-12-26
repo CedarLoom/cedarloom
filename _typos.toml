@@ -1,7 +1,8 @@
-# The German UI catalogs, the release-please changelog and recorded third-party API fixtures are not English prose.
+# The German UI catalogs, the design reference with its German texts, the release-please changelog and recorded third-party API fixtures are not English prose.
 [files]
 extend-exclude = [
   "CHANGELOG.md",
+  "app/docs/design/app-design.html",
   "app/packages/*/src/messages/de.*",
   "packages/*/test/fixtures/**",
   "plugins/cedarloom/test/fixtures/**",

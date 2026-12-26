@@ -245,10 +245,13 @@ const cloneState = async (exec: Exec): Promise<ProjectStates['projects'][number]
 
 /**
  * What GitHub tells of each watched repository, from `cedarloom project --json`, and the clone state of each repository
- * `clones` has the commands of; a warning when the command did not read them all.
+ * `clones` has the commands of, which may still be listed as the command runs; a warning when the command did not read them all.
  */
-export const projectStates = async (exec: Exec, clones: ReadonlyMap<string, Exec>): Promise<Opened<ProjectStates>> => {
-  const read = await partial(exec, ['project', '--json'], ProjectList);
+export const projectStates = async (
+  exec: Exec,
+  listing: ReadonlyMap<string, Exec> | Promise<ReadonlyMap<string, Exec>>,
+): Promise<Opened<ProjectStates>> => {
+  const [read, clones] = await Promise.all([partial(exec, ['project', '--json'], ProjectList), listing]);
   if (!read.ok) return read;
   const projects = await Promise.all(
     read.value.projects.map(async (project) => {

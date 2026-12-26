@@ -104,7 +104,7 @@ test('the Tasks view sorts and filters the tasks and shows weekly trends', async
   await panel.getByLabel('Sort').selectOption({ label: 'Lowest score first' });
   await expect(listed.getByRole('button').first()).toHaveText('acme/app#15');
   await expect(listed.getByRole('row', { name: /acme\/app#15/ })).toContainText('ended failed without a pull request');
-  await panel.getByLabel('Status').selectOption({ label: 'Running (1)' });
+  await panel.getByLabel('Status').selectOption({ label: 'Working (1)' });
   await expect(listed.getByRole('button')).toHaveText(['acme/app#18']);
   await panel.getByLabel('Status').selectOption({ label: 'All statuses' });
   await panel.getByLabel('Model').selectOption('gpt-6');
@@ -356,7 +356,7 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   await viewLink(page, 'Board').click();
   const boardTable = panel.getByRole('table', { name: 'Tasks by project and state' });
   const detail = panel.getByRole('complementary');
-  await boardTable.getByRole('button', { name: /acme\/site, Done, 24 h: 12/ }).click();
+  await boardTable.getByRole('button', { name: /acme\/site, Merged, 24 h: 12/ }).click();
   await expect(detail.locator('li')).toHaveCount(10);
   await detail.getByRole('button', { name: 'Show all (12)' }).click();
   await expect(detail.locator('li')).toHaveCount(12);

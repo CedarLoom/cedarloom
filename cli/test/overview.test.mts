@@ -167,3 +167,19 @@ test('cli: overview waits: --json sums the waits by cause of the tasks that ende
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual(JSON.parse(out.stdout).waits, { queue: 2, owner: 0, ci: 1, limit: 0.5 });
 });
+
+test('cli: overview takes the poll\'s list that names no author of a check unless the author could change a row', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  // A commit status as gh pr list gives it: without who wrote it.
+  const status = (conclusion: string) => ({ name: 'CodeRabbit', workflow: null, state: 'completed', conclusion, runId: null, startedAt: '', completedAt: '', url: '', by: null });
+  const listed = (title: string, conclusion: string) => openPr('o/r', 1, 'BLOCKED', { title, checks: [ranCheck('o/r', 1), status(conclusion)] });
+  const poll = (conclusion: string) => writeFileSync(join(state, 'pulls.json'), JSON.stringify({ repos: { 'o/r': { polled: new Date().toISOString(), merge: false, sensitivePaths: [], ownerPaths: {}, reviewBots: ['coderabbitai[bot]'] } }, pulls: { 'o/r#1': listed('From the poll', conclusion) } }));
+  fakeHost(home, hostAnswer, { open: { 'o/r': [listed('From the host', 'SUCCESS')] } });
+  const titles = () => JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('overview', '--json').stdout).pullRequests.map((p: { title: unknown }) => p.title);
+  poll('SUCCESS');
+  assert.deepEqual(titles(), ['From the poll']);
+  poll('FAILURE');
+  assert.deepEqual(titles(), ['From the host']);
+});

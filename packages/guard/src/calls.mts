@@ -313,8 +313,10 @@ function guardLine(line: string, depth: number, skip: boolean, scripts = false):
 }
 
 // Whether the command read may run a file it writes where the line around a here-document does not show it: a substitution gives the file to a
-// shell, whose input may be the file too, or runs it by its path, or it stands in a bin folder and runs by its name alone.
+// shell, whose input may be the file too, or runs it by its path, or it stands in a bin folder and runs by its name alone, or open may run it.
 const BIN = /(?:^|[/=]|^-\w*C)\.?bin\/*$/, IN_BIN = /(?:^|[/=])\.?bin\/[^/]+$/;
+// A path open shows in the browser: no option, URL, pattern or substitution, and no unquoted word the shell may split.
+const PAGE = /^(?!-)(?:[^:#?*[\]{}`$()\0\u0001]|\$\w|\$\{\w+\})+\.html$/i;
 function runsWritten(): boolean {
   const names = (words: string[]) => words.map(program).filter((file) => !/^(?:\d*|-.*|null)$/.test(file));
   const files = new Set(names([...written, ...raw.flatMap((words) => words.slice(words.findIndex((w) => program(w) === 'tee') + 1 || words.length))]));
@@ -326,6 +328,10 @@ function runsWritten(): boolean {
   // In a bin folder a file without a folder is one of its programs, and so is any other word of a call that names the folder itself.
   const moved = calls.some(([head = '', ...args]) => /^(?:cd|pushd)$/.test(head) && args.some((w) => BIN.test(w)));
   if (runs(written.filter((to) => IN_BIN.test(to) || (moved && !to.includes('/'))))) return true;
+  // open follows a link, so a page may be another file where the command makes one.
+  const links = calls.some(([head = '', ...args]) => program(head) === 'ln' || (program(head) === 'cp' && args.some((w) => /^-\w*s|^--s/.test(w))));
+  const opened = raw.flatMap((words) => { const run = unwrap(words); return typeof run !== 'string' && program(run[0] ?? '') === 'open' ? [run.slice(1)] : []; });
+  if (opened.some((args) => links || !args.length || args.some((w) => !PAGE.test(w) || !files.has(program(w))))) return true;
   return calls.some((words) => {
     const [head = '', ...args] = words, name = program(head), into = moved || args.some((w) => BIN.test(w));
     if (name === 'tar' && into && args.some((w, k) => (k ? /^-\w*x|^--(?:extract|get)$/ : /^-?\w*x|^--(?:extract|get)$/).test(w))) return true;

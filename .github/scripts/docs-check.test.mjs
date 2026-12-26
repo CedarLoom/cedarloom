@@ -68,6 +68,12 @@ test('a page heading for a command the usage text lacks fails with its line', ()
   assert.match(r.out, /docs\/cli\/stop\.md:5: .*cedarloom gone/);
 });
 
+test('a heading option the usage text of its command lacks fails with its line', () => {
+  const r = check({ 'docs/cli/stop.md': '# cedarloom stop\n\n## `cedarloom stop` and `cedarloom stop --all`\n' });
+  assert.equal(r.status, 1);
+  assert.match(r.out, /docs\/cli\/stop\.md:3: `cedarloom stop --all`/);
+});
+
 test('a docs page no other page links fails with its file and line', () => {
   const r = check({ 'docs/lost.md': '# Lost\n' });
   assert.equal(r.status, 1);
