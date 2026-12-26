@@ -21,6 +21,7 @@ type Context = {
   location: { directory: string };
   skill: { transform(fn: (editor: { add(skill: Skill): void; update(id: string, fn: (skill: { autoinvoke: boolean }) => void): void }) => void): Promise<void> };
   tool: { hook(name: 'execute.before', fn: (event: { tool: string; input: unknown; sessionID?: string }) => Promise<void>): Promise<void> };
+  mcp: { list(): Promise<unknown> };
   session: { hook(name: 'context', fn: (event: { sessionID: string; system: { type: 'text'; text: string }[] }) => Promise<void>): Promise<void> };
 };
 
@@ -74,6 +75,20 @@ async function awayState(folder: string): Promise<string> {
   return JSON.stringify([String(machineEnd(now, process.env)), machineText('by', process.env), new Date(now).toDateString(), configs]);
 }
 
+// The entry of plugin.json for the MCP tools (packages/hosts/src/opencode.mts), and the name the guard reads such a tool by. OpenCode names it
+// <server>_<tool>, with a _ for each sign but letters, digits, _ and -, as it does no tool of its own; the longest server name that fits is the tool's.
+// Where the list of servers cannot be read, any name with a _ in it counts as one.
+const MCP = '<server>_<tool>';
+async function mcpName(tool: string, list: () => Promise<unknown>): Promise<string | null> {
+  if (!tool.includes('_')) return null;
+  let servers: string[];
+  try {
+    servers = (await list() as { name: string }[]).map(({ name }) => name.replace(/[^\w-]/g, '_'));
+  } catch { return `mcp__${tool}`; }
+  const server = servers.filter((name) => tool.startsWith(`${name}_`)).sort((a, b) => b.length - a.length)[0];
+  return server === undefined ? null : `mcp__${server}__${tool.slice(server.length + 1)}`;
+}
+
 export default {
   id: 'cedarloom',
   async setup(ctx: Context) {
@@ -124,11 +139,12 @@ export default {
       if (context) event.system.push({ type: 'text', text: context });
     });
     await ctx.tool.hook('execute.before', async (event) => {
-      for (const { args, block } of plugin.hooks.PreToolUse[event.tool] ?? []) {
+      const own = plugin.hooks.PreToolUse[event.tool], mcp = own ? null : await mcpName(event.tool, () => ctx.mcp.list());
+      for (const { args, block } of own ?? (mcp === null ? [] : plugin.hooks.PreToolUse[MCP] ?? [])) {
         let out: Output;
         try {
           // No event field tells an unattended run apart, so the question switch reads every session as one a person answers in.
-          out = await runScript(args, { hook_event_name: 'PreToolUse', session_id: event.sessionID, cwd: folder, tool_name: event.tool, tool_input: event.input, permission_mode: 'default' }, folder);
+          out = await runScript(args, { hook_event_name: 'PreToolUse', session_id: event.sessionID, cwd: folder, tool_name: mcp ?? event.tool, tool_input: event.input, permission_mode: 'default' }, folder);
         } catch (error) {
           const message = `cedarloom: the OpenCode hook ${args[0]} failed (${(error as Error).message})`;
           if (block) throw new Error(`${message}, so the call is refused.`);

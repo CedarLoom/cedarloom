@@ -38,6 +38,8 @@ export const antigravity = {
     tools: {
       'hooks/guard/guard.mts Bash|Monitor|PowerShell': 'run_command',
       'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': ['write_file', 'edit_file'],
+      // One tool for every server, or with eager loading one per MCP tool (https://antigravity.google/docs/hooks).
+      'hooks/guard/guard.mts mcp__.*': ['call_mcp_tool', 'mcp_.*'],
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': 'ask_question',
     },
     folder: false,

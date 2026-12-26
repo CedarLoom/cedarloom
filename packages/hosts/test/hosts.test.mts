@@ -20,10 +20,11 @@ test('each host names what it runs each Claude Code hook on, or why it lacks it,
   }
 });
 
-test('the guard runs on each host\'s shell and file tools, and away on Codex\'s prompt submit', () => {
-  const guard = (matcher: 'Bash|Monitor|PowerShell' | 'Write|Edit|MultiEdit|NotebookEdit') => AGENTS.map((agent) => HOSTS[agent].hooks.tools[`hooks/guard/guard.mts ${matcher}`]);
+test('the guard runs on each host\'s shell, file and MCP tools, and away on Codex\'s prompt submit', () => {
+  const guard = (matcher: 'Bash|Monitor|PowerShell' | 'Write|Edit|MultiEdit|NotebookEdit' | 'mcp__.*') => AGENTS.map((agent) => HOSTS[agent].hooks.tools[`hooks/guard/guard.mts ${matcher}`]);
   assert.deepEqual(guard('Bash|Monitor|PowerShell'), [true, 'Bash', 'run_command', 'shell', ['bash', 'powershell']]);
   assert.deepEqual(guard('Write|Edit|MultiEdit|NotebookEdit'), [true, 'apply_patch', ['write_file', 'edit_file'], ['write', 'edit', 'patch'], ['create', 'edit', 'str_replace_editor', 'apply_patch']]);
+  assert.deepEqual(guard('mcp__.*'), [true, 'mcp__.*', ['call_mcp_tool', 'mcp_.*'], '<server>_<tool>', '.+-.+']);
   assert.equal(HOSTS.codex.hooks.events.UserPromptSubmit, true);
 });
 

@@ -2,7 +2,7 @@
 // of the last 7 days fails, as each refused a call the session then could not make, until the guard of that agent's install runs again.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type GuardRules, type OwnRule, ruleHolds, type RuleId } from '@cedarloom/config/guard-rules';
+import { type GuardRules, type OwnRule, RULE_ACTIONS, ruleHolds, type RuleId, shippedAnswer } from '@cedarloom/config/guard-rules';
 import { guardProblem } from '@cedarloom/hosts/agent/guard-probe';
 import { lockedRules } from '@cedarloom/config/guard-lock';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
@@ -56,7 +56,7 @@ export async function settingChecks(probe: boolean): Promise<Check[]> {
 }
 const nameOf = (agent: string) => PLUGIN_AGENTS[agent as PluginAgent].name;
 function looseLines(rules: GuardRules): Check[] {
-  const loose = (Object.keys(rules) as RuleId[]).map((id) => ({ id, ...ruleHolds(rules, id) })).filter(({ answer }) => answer !== 'refuse');
+  const loose = (Object.keys(rules) as RuleId[]).map((id) => ({ id, ...ruleHolds(rules, id) })).filter(({ id, answer }) => answer === 'off' || RULE_ACTIONS.indexOf(answer) > RULE_ACTIONS.indexOf(shippedAnswer(id)));
   const unread = loose.find(({ id, answer }) => id === 'shell-unread' && answer !== 'ask');
   return [
     ...(loose.length ? [{ id: 'guard-rules', status: 'advice' as const, text: printable(`guard: ${loose.length} built-in rule${loose.length === 1 ? '' : 's'} off or set to allow or ask: ${loose.map(({ id, answer, layer }) => `${id} (${answer}, ${layer === 'lock' ? join(LOCK_FOLDER, 'guard.json') : `${layer} config`})`).join(', ')}`) }] : []),
