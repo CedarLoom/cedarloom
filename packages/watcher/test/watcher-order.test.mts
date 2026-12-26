@@ -397,3 +397,44 @@ test('watcher: an issue with an emptied build list and an override that names no
     assert.deepEqual(lines.filter((l) => l.includes('a start waits')), []);
   } finally { for (const f of [join(root, 'prs-lo.json'), join(dir, 'overrides.json')]) rmSync(f); }
 });
+
+test('watcher new steps: the runs a round begins get their first workers once advanced, no more than the room allows, and no held step is taken twice', async () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi'), priority: 'high' }, 'o/lo': { workMode: 'off' } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'issues-hi.json'), `[${[2, 3, 4].map((n) => issue(n, ['cl:risk:high'], `2026-11-0${n}T00:00:00Z`)).join(',')}]`);
+  rmSync(join(dir, 'runs'), { recursive: true, force: true });
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const jobs = () => (JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) as Job[]).map((j) => [j.repo, j.issue]);
+  const log = console.log;
+  console.log = () => {};
+  logAt('info');
+  try {
+    const round = cycle(memory());
+    assert.deepEqual(jobs(), []);
+    for (const r of listRuns().runs) await advanceFlowRun(r.runId);
+    round.startNewSteps();
+    assert.deepEqual(jobs().sort((a, b) => Number(a[1]) - Number(b[1])), [['o/hi', 2], ['o/hi', 3]]);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'order.json'), 'utf8')).map((r: { class: string }) => r.class).filter((c: string) => c === 'flow'), ['flow', 'flow']);
+    round.startNewSteps();
+    assert.equal(jobs().length, 2);
+  } finally { console.log = log; rmSync(join(root, 'issues-hi.json')); }
+});
+
+test('watcher ready read: a repository whose pull request left the open list has its ready issues read in that round, another not before they are due', () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 4, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'build', path: join(root, 'lo') } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
+  const mem = memory();
+  const readNow = () => {
+    writeFileSync(join(dir, 'ready.json'), '{}');
+    run([], false, mem);
+    return Object.keys(JSON.parse(readFileSync(join(dir, 'ready.json'), 'utf8')));
+  };
+  try {
+    assert.deepEqual(readNow().sort(), ['o/hi', 'o/lo']);
+    assert.deepEqual(readNow(), []);
+    rmSync(join(root, 'prs-lo.json'));
+    assert.deepEqual(readNow(), ['o/lo']);
+    assert.deepEqual(readNow(), []);
+  } finally { rmSync(join(root, 'prs-lo.json'), { force: true }); }
+});

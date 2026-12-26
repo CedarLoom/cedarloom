@@ -192,6 +192,25 @@ function reapServers({ jobs, running, serverPools: pools }: Poll) {
     if (reaped.action === 'stopped' && key !== id) delete pools[key];
   }
 }
+function queueSteps(poll: Poll, repos: Listed) {
+  try { queueFlowSteps(poll, repos, { ...flowHooks, untrusted: (run) => unsandboxed(poll.jobs, run.startedAt ?? '') }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
+}
+// Starts the workers of the steps that became ready after the poll's starts, as its flow runs advanced: by the same order and checks,
+// from what the poll read of the repositories. What a command may have changed since is read again. Gives the scopes and workers after them.
+function startNewSteps(poll: Poll, listedRepos: Listed, repos: Listed) {
+  poll.jobs = readJobs().jobs;
+  poll.takes = readActiveTakes();
+  poll.caps = readCaps();
+  poll.starts = [];
+  // A run the poll started counts by its slot and then its worker, no longer as its one claim.
+  poll.claimed = false;
+  try {
+    holdRunSlots(poll, listedRepos);
+    queueSteps(poll, repos);
+    startAll(poll);
+  } catch (e) { note(poll, 'flow runs', `new steps not started, tried again next poll: ${message(e)}`, 'error'); }
+  return { scopes: scopesNow(poll), workers: workersByAgent(poll) };
+}
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader();
@@ -251,6 +270,7 @@ export function cycle(memory: Memory) {
   memory.unobjected ??= new Map();
   memory.undrafted ??= new Map();
   memory.stopped ??= new Map();
+  memory.openBefore ??= new Map();
   const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
   readRuns(poll, listedRepos);
   // The repositories whose poll failed, which the change probe keeps reading, and those of them the last poll logged no such error for.
@@ -262,7 +282,7 @@ export function cycle(memory: Memory) {
   try { dropUnpolledReady(repos.map(([repo]) => repo)); } catch (e) { note(poll, 'ready', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   if (queueDue) try { endUnpolled(repos.map(([repo]) => repo), unread, poll); } catch (e) { note(poll, 'queued tasks', message(e), 'warn'); }
   memory.beat?.();
-  try { queueFlowSteps(poll, repos, { ...flowHooks, untrusted: (run) => unsandboxed(poll.jobs, run.startedAt ?? '') }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
+  queueSteps(poll, repos);
   continueLimited(poll);
   startAll(poll);
   if (poll.lastReady) memory.lastReady = poll.lastReady;
@@ -281,5 +301,5 @@ export function cycle(memory: Memory) {
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
-  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), scopes: scopesNow(poll), machine: host.machine, workers: workersByAgent(poll) };
+  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), scopes: scopesNow(poll), machine: host.machine, workers: workersByAgent(poll), startNewSteps: () => startNewSteps(poll, listedRepos, repos) };
 }

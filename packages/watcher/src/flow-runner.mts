@@ -160,7 +160,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       },
       // Each target in a side worktree of its own, made at the run worktree's head as the target starts and kept until the run ends.
       createWorkspace: (step, _target, index, _branch, occurrence) => targetTree(runId, step.id, occurrence, index),
-      // A target waits for its worker, which the next poll starts in its worktree (queueFlowSteps). Its worktree is made before its start
+      // A target waits for its worker, which queueFlowSteps starts in its worktree (queueFlowSteps). Its worktree is made before its start
       // is recorded, so never while its worker may run; one that cannot be made fails the target.
       runFanOutTarget: (ctx) => {
         const place: Place = { branchPath: [...ctx.branchPath], target: ctx.index }, now = reduceRun(runId, readJournal(runId).events);
@@ -168,7 +168,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         started(runId, ctx.step, place);
         return STEP_PENDING;
       },
-      // A merge waits for its worker in the worktree of its place, which the next poll starts (queueFlowSteps), once the workers of its
+      // A merge waits for its worker in the worktree of its place, which queueFlowSteps starts, once the workers of its
       // fanOut's targets are cleaned up, so no process of theirs still runs, and the heads of its targets that ended well are fetched
       // there (mergeTargets). One whose targets' workers are not cleaned up in LINGER_MS, or whose targets cannot be fetched, fails.
       runMerge: (ctx) => {
@@ -216,7 +216,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
           if (!posted) return STEP_PENDING;
         }
         start(step, place);
-        // An agent step waits for its worker, which the next poll starts (queueFlowSteps) and whose end records the step's (flowStepEnded).
+        // An agent step waits for its worker, which queueFlowSteps starts and whose end records the step's (flowStepEnded).
         if (isAgentStep(step)) return STEP_PENDING;
         // An untrusted run with a gate a person decides fails at its first gate, before that gate pushes, or behind one whose answer does
         // not count, and the journal's word that a gate the forge decides passed runs nothing (trust.mts). A merged gate asks for no earlier one: it waits for the forge's own merge.
@@ -343,7 +343,7 @@ function retireFlowJobs(poll: Poll) {
 // Queues the start of a worker for each step that runs in an open flow run without one (agentStepsOf), in the flow work class: on the
 // step's candidates (candidatesOf) under the run's risk class, in the worktree of its place (startWorker's --worktree), with the clone of
 // the run's repository that repos names, once the jobs of ended steps in that worktree are cleaned up (retireFlowJobs); steps in other
-// worktrees start beside each other, each under the worker cap. Its StartState is recorded first. A step
+// worktrees start beside each other, each under the worker cap. A step an earlier call of this poll found is left to the next poll. Its StartState is recorded first. A step
 // whose worker ended without its end recorded fails, or its run stops where `cedarloom cancel` ended the worker; so does a step whose
 // worker cannot start: its brief or candidates cannot be made, or its start fails other than by an agent's refusal (exit 3, which tries
 // the next candidate), a continue whose old processes may still run (exit 4), a take or a
@@ -354,6 +354,9 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     if (state.questions[DECISION_CHANGE_QUESTION]?.status === 'open') continue;
     try {
       for (const p of agentStepsOf(state)) {
+        const found = JSON.stringify([state.runId, p.step.id, p.occurrence, p.place]), taken = (poll.readySteps ??= new Set());
+        if (taken.has(found)) continue;
+        taken.add(found);
         // The newest: a worker that continues an asked one comes after it.
         const linked = poll.jobs.findLast((j) => samePlace(j, p));
         // A start behind a gate the forge decides, which a worker outside a sandbox could have written, waits for the forge's word.
