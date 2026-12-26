@@ -192,7 +192,7 @@ const AutoSwitch = ({
         </>
       )}
       {refused !== null && (
-        <Text size="sm" c="red" role="alert">
+        <Text size="sm" c="var(--cl-danger-text)" role="alert">
           {refused}
         </Text>
       )}

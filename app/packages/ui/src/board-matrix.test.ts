@@ -314,9 +314,9 @@ it('board matrix: renders a row per repository, all five state columns, legend t
   expect(html).toContain('Project');
   expect(html).toContain('Ready');
   expect(html).toContain('Working');
-  expect(html).toContain('Review');
-  expect(html).toContain('Waiting on you');
-  expect(html).toContain('Done, 24 h');
+  expect(html).toContain('In review');
+  expect(html).toContain('Needs you');
+  expect(html).toContain('Merged, 24 h');
   expect(html).toContain('data-highlight="true"');
   expect(html).toContain('Needs you 1');
   expect(html).toContain('Stuck');
@@ -344,16 +344,16 @@ it('board matrix squares: renders each cell count and one shaped square per task
   expect(html).toContain('class="task-square" data-state="shipped" data-size="sm"');
   // Empty cells show an en-dash alongside their accessible zero count.
   expect(html).toContain('data-empty="true">–<');
-  expect(html).toContain('acme/app, Waiting on you: 0');
+  expect(html).toContain('acme/app, Needs you: 0');
 });
 
 it('board matrix panel: selects a cell and lists each task with its details link, state action and cap controls', async () => {
   const data = boardMatrix(overview, { queue, tasks: taskRecords, now: NOW });
-  // Default selection prefers the first cell with Waiting on you tasks.
+  // Default selection prefers the first cell with Needs you tasks.
   expect(defaultMatrixSelection(data.rows)).toEqual({ repo: 'acme/cedarloom', state: 'needs' });
   expect(defaultMatrixSelection([])).toBeNull();
 
-  // Selecting the Waiting on you cell lists the capped PR with Decide, Details and Approve more usage.
+  // Selecting the Needs you cell lists the capped PR with Decide, Details and Approve more usage.
   const needsHtml = await renderView(
     '/board',
     () =>
@@ -361,7 +361,7 @@ it('board matrix panel: selects a cell and lists each task with its details link
     [],
     NOW,
   );
-  expect(needsHtml).toContain('cedarloom · Waiting on you');
+  expect(needsHtml).toContain('cedarloom · Needs you');
   expect(needsHtml).toContain('#18');
   expect(needsHtml).toContain('Approve the schema migration');
   expect(needsHtml).toContain('Decide');

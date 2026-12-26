@@ -152,7 +152,7 @@ const Actions = ({ client, gate }: { client: Api; gate: OpenGate }): ReactNode =
         ))}
       </Group>
       {deciding.error !== null && (
-        <Text size="xs" c="red" role="alert">
+        <Text size="xs" c="var(--cl-danger-text)" role="alert">
           {deciding.error}
         </Text>
       )}

@@ -377,7 +377,7 @@ const StatusLine = ({
 }): ReactNode => {
   if (refused !== null) {
     return (
-      <Text size="sm" c="red" lineClamp={1}>
+      <Text size="sm" c="var(--cl-danger-text)" lineClamp={1}>
         {refused}
       </Text>
     );

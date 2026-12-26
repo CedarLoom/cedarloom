@@ -12,6 +12,7 @@ import {
   dashboards,
   resources,
   accessibleInBoth,
+  fitsEverywhere,
   inBothSchemes,
   stubOpen,
   boxOf,
@@ -470,6 +471,7 @@ test('the pages group into Work, Automate, Improve and System, the main content 
   await page.reload();
   await expect(page.getByRole('radio', { name: '% left' })).toBeChecked();
   await accessible(page);
+  await fitsEverywhere(page);
 });
 
 test('each address of a view that is a tab opens it on its page, and a pick keeps the focus on the tabs', async ({
