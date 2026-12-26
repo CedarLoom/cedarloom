@@ -92,8 +92,8 @@ const workOf = (agents: number): Work => {
   };
 };
 
-// The first running item is STUCK; the others started within the last ten hours.
-const startOf = (index: number): string => minutesBefore(index === 0 ? 14 * 60 : 10 + ((index * 37) % 600));
+// The items started within the last ten hours, and the first, STUCK, put nothing out for 47 minutes.
+const startOf = (index: number): string => minutesBefore(index === 0 ? 224 : 10 + ((index * 37) % 600));
 
 // One pull request in ten waits for the owner; of the others, a third is red and the rest waits for its checks.
 const questionOf = ({ index, title }: Item): string | null =>
@@ -115,6 +115,7 @@ const jobOf = ({ index, repo, number, title }: Item) =>
     numbers: [number],
     titles: [title],
     started: startOf(index),
+    lastOutput: minutesBefore(index === 0 ? 47 : 2),
     job: `build-${repo.replace('/', '-')}-${number}`,
     metrics: { tokens: { used: index === 0 ? 1_960_000 : 100_000 + ((index * 170_000) % 1_700_000), cap: 2_000_000 } },
   });

@@ -13,9 +13,9 @@ import type { FakeState } from './fake-orca.mts';
 const SCRIPT = fileURLToPath(new URL('../src/orca.mts', import.meta.url));
 const FAKE = fileURLToPath(new URL('./fake-orca.mts', import.meta.url));
 const PANE = 'ce762b9f:ee50f848';
-// The published schema of a session provider: what each subcommand may print.
+// The published schema of a session provider: what each subcommand may print; lastOutput is of the built-in providers alone.
 const { $defs: PUBLISHED } = JSON.parse(readFileSync(new URL('../../../cli/contract/providers/session.schema.json', import.meta.url), 'utf8')) as { $defs: Record<string, object> };
-const fits = (subcommand: string, out: object) => assert.deepEqual(validateSchema(PUBLISHED[`${subcommand}.output`], out), [], subcommand);
+const fits = (subcommand: string, { lastOutput: _at, ...out }: Partial<Status>) => assert.deepEqual(validateSchema(PUBLISHED[`${subcommand}.output`], out), [], subcommand);
 
 type Out = Partial<Status> & { job: string; worktree: string; nudged?: boolean };
 
@@ -103,8 +103,11 @@ test('orca provider: status maps Orca agent states and the result file', () => {
   const exited = terminals.map(({ agentIdentity: _agent, ...t }) => t);
 
   orca({ agents: [agent('working')] });
-  assert.equal(status().status, 'running');
-  orca({ agents: [agent('blocked')] });
+  assert.deepEqual([status().status, status().lastOutput], ['running', null]);
+  // Without a transcript, the terminal's last output.
+  orca({ terminals: terminals.map((t) => ({ ...t, lastOutputAt: Date.parse('2026-12-11T14:00:00.000Z') })) });
+  assert.equal(status().lastOutput, '2026-12-11T14:00:00.000Z');
+  orca({ agents: [agent('blocked')], terminals });
   assert.equal(status().status, 'needs-you');
   orca({ agents: [agent('waiting')] });
   assert.equal(status().status, 'needs-you');

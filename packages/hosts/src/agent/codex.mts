@@ -349,6 +349,7 @@ export const codex = {
     return typeof m?.['text'] === 'string' ? m['text'] : null;
   },
   flags,
+  streams: true,
   args: (w, how, text) => [...(how === 'print' ? ['exec', '--json'] : []), ...flags(w), prompt(text)],
   prompt,
   // The last of its error, turn.failed and turn.completed events; only this error record counts, never the model's own text.

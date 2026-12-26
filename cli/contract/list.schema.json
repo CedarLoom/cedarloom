@@ -72,6 +72,12 @@
             ]
           }
         }
+      },
+      "lastOutput": {
+        "type": [
+          "string",
+          "null"
+        ]
       }
     },
     "required": [
@@ -80,7 +86,8 @@
       "repo",
       "started",
       "status",
-      "metrics"
+      "metrics",
+      "lastOutput"
     ]
   }
 }

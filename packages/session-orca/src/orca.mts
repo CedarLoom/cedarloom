@@ -10,7 +10,7 @@ import { agent } from '@cedarloom/hosts/agent/contract';
 import { HOSTS, workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
 import { MAX_RESET_MS } from '@cedarloom/hosts/agent/usage';
 import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from '@cedarloom/providers/session/pinned-env';
-import { capabilitiesAgent, checkReads, continuedBrief, forgetWorktree, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, workerEnv, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
+import { capabilitiesAgent, checkReads, continuedBrief, forgetWorktree, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, transcriptTime, workerEnv, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
 import { BRIEF, clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, SCREENSHOTS, writeBrief, type Result } from '@cedarloom/providers/session/worker-files';
 import { createdSince, jobContainers, removeContainers } from '@cedarloom/providers/session/containers';
 import { JOB_ID } from '@cedarloom/providers/session/process';
@@ -94,6 +94,7 @@ const SAFE_ARG = /^[A-Za-z0-9._:-]+$/;
 // Reads the bottom non-empty lines of the worker's rendered terminal screen through Orca and matches the agent provider's shared
 // usage-limit patterns. Uses the terminal's last output timestamp when valid so relative waits and clock times do not drift on later polls.
 const MAX_EPOCH = 8.64e15 - MAX_RESET_MS;
+const outputAt = ({ lastOutputAt: at }: Terminal): number | null => (typeof at === 'number' && Number.isFinite(at) && at > 0 && at <= MAX_EPOCH ? at : null);
 const TERMINAL_TAIL_LINES = 20;
 function terminalLimit(job: Job, terminal: Terminal): Limit | null {
   if (!job.agent) return null;
@@ -113,7 +114,7 @@ function terminalLimit(job: Job, terminal: Terminal): Limit | null {
   const start = nonEmpty[Math.max(0, nonEmpty.length - TERMINAL_TAIL_LINES)];
   const end = nonEmpty.at(-1);
   const output = start === undefined || end === undefined ? '' : strings.slice(start, end + 1).join('\n');
-  const at = typeof terminal.lastOutputAt === 'number' && Number.isFinite(terminal.lastOutputAt) && terminal.lastOutputAt > 0 && terminal.lastOutputAt <= MAX_EPOCH ? terminal.lastOutputAt : Date.now();
+  const at = outputAt(terminal) ?? Date.now();
   const limit = reader(output, at);
   return limit ? { agent: job.agent, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } : null;
 }
@@ -140,11 +141,16 @@ function jobStatus(job: Job): Status {
   const sid = matching.findLast((a) => typeof a.orcaSessionId === 'string' && a.orcaSessionId)?.orcaSessionId;
   const session: SessionLink | null = sid && terminal?.handle ? { id: sid, open: `orca terminal switch --terminal ${SAFE_ARG.test(terminal.handle) ? terminal.handle : quoted(terminal.handle)}` } : null;
   const out = (status: Status['status'], result: Result | null, reason?: string) => ({ job: job.job, status, worktree: job.worktree, branch: job.branch, result, session, ...(reason === undefined ? {} : { reason }) });
+  // The transcripts first: a terminal also counts what a waiting agent repaints, such as its spinner, as output.
+  const running = (): Status => {
+    const at = terminal ? outputAt(terminal) : null;
+    return { ...out('running', null), lastOutput: (job.agent ? transcriptTime(job.agent, job.worktree) : null) ?? (at === null ? null : new Date(at).toISOString()) };
+  };
   if (states.some((s) => s === 'blocked' || s === 'waiting')) return out('needs-you', null, 'Orca shows an approval or a question in the worker');
   // A state Orca adds later counts as running, so cleanup never removes a worker it cannot read.
-  if (states.some((s) => s !== 'done')) return out('running', null);
+  if (states.some((s) => s !== 'done')) return running();
   const alive = Boolean(terminal?.agentIdentity);
-  if (!states.length && alive) return out('running', null);
+  if (!states.length && alive) return running();
   let result: Result | null;
   try {
     result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));

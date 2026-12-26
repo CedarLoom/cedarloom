@@ -22,15 +22,13 @@ import type { components } from './openapi.d.ts';
 import { OwnerHeader, useClosedOwners } from './owner-list.tsx';
 import type { Task } from './task-measures.ts';
 import { StatusBadge } from './badge.tsx';
+import { silenceText } from './silence-text.ts';
 import { FilterSegments, TaskSquare } from './task-square.tsx';
 import { useNow } from './when.tsx';
 
 type Watched = components['schemas']['WatcherOverview'];
 
-const stateLabel = (task: Pick<FactoryTask, 'state' | 'stuck'>): string => {
-  const base = text('ui.factory.state', { state: task.state });
-  return task.stuck ? `${base} · ${text('ui.factory.stuck')}` : base;
-};
+const stateLabel = (task: FactoryTask): string => silenceText(task) ?? text('ui.factory.state', { state: task.state });
 
 const metaLine = (task: FactoryTask): string => {
   const parts: string[] = [];
@@ -39,6 +37,7 @@ const metaLine = (task: FactoryTask): string => {
   if (age !== null) {
     parts.push(task.state === 'queued' ? text('ui.factory.queued-for', { age }) : text('ui.factory.for', { age }));
   }
+  if (task.silence === 'unknown') parts.push(text('ui.factory.output-unknown'));
   return parts.join(' · ');
 };
 
@@ -294,6 +293,7 @@ interface FactoryMapProps {
   overview: Watched;
   tasks: readonly Task[] | null;
   journal: components['schemas']['RunList'] | null;
+  stuckMinutes: number | null;
   initialActive?: FactoryTask | null;
 }
 
@@ -309,14 +309,20 @@ const useOpenTask = () => {
  * Factory map of every task on Home: one square per task with its two-letter monospace repository code, state
  * filters, legend, repository key, totals and hover/focus task card.
  */
-export const FactoryMap = ({ overview, tasks, journal, initialActive = null }: FactoryMapProps): ReactNode => {
+export const FactoryMap = ({
+  overview,
+  tasks,
+  journal,
+  stuckMinutes,
+  initialActive = null,
+}: FactoryMapProps): ReactNode => {
   const now = useNow();
   const open = useOpenTask();
   const [filter, setFilter] = useState<FactoryFilter>('all');
   const [pin, setPin] = useState<string | null>(null);
   // The card reads the hovered task from the current tasks, so a run that moves it moves the card's state too.
   const [hoverKey, setHoverKey] = useState<string | null>(initialActive?.key ?? null);
-  const all = factoryTasks(overview, { tasks, journal, now });
+  const all = factoryTasks(overview, { tasks, journal, stuckMinutes, now });
   const hover = all.find(({ key }) => key === hoverKey) ?? null;
   // Clear the key when its task leaves, so the card does not reopen if the task returns.
   if (hoverKey !== null && hover === null) setHoverKey(null);

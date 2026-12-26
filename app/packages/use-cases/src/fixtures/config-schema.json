@@ -23023,6 +23023,14 @@
           "maximum": 9007199254740991,
           "default": 5,
           "description": "The points below its usage line within which Home marks an account amber."
+        },
+        "stuckMinutes": {
+          "title": "Minutes until a task is stuck",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "default": 30,
+          "description": "The minutes without output from its agent after which the app calls a running task stuck."
         }
       },
       "description": "The thresholds of the app's Home.",

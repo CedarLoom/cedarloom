@@ -308,6 +308,12 @@
                     ]
                   }
                 }
+              },
+              "lastOutput": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -319,7 +325,8 @@
               "started",
               "status",
               "job",
-              "metrics"
+              "metrics",
+              "lastOutput"
             ]
           }
         },

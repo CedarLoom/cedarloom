@@ -45,6 +45,7 @@ const overview: Schemas['WatcherOverview'] = {
       status: 'running',
       job: 'w1',
       metrics: {},
+      lastOutput: hoursAgo(0.5),
     },
     {
       kind: 'worker',
@@ -56,6 +57,7 @@ const overview: Schemas['WatcherOverview'] = {
       status: 'running',
       job: 'w2',
       metrics: {},
+      lastOutput: hoursAgo(0.49),
     },
   ],
   pullRequests: [
@@ -180,7 +182,7 @@ it('home factory map: places each task, with its repository code, filters, repos
     ['acme/app', 'ap'],
     ['acme/field-notes', 'fn'],
   ]);
-  const tasks = factoryTasks(overview, { tasks: taskRecords, now: NOW });
+  const tasks = factoryTasks(overview, { tasks: taskRecords, stuckMinutes: 30, now: NOW });
   expect(tasks.map(({ ref, code, state, stuck }) => [ref, code, state, stuck])).toEqual([
     ['acme/field-notes#40', 'fn', 'queued', false],
     ['acme/cedarloom#10', 'cl', 'working', true],
@@ -207,11 +209,31 @@ it('home factory map: places each task, with its repository code, filters, repos
 
   const html = await renderView(
     '/',
-    () => createElement(FactoryMap, { overview, tasks: taskRecords, journal: null }),
+    () => createElement(FactoryMap, { overview, tasks: taskRecords, journal: null, stuckMinutes: 30 }),
     [],
     NOW,
   );
   expect(html).toContain('field-notes');
+});
+
+it('home factory map stuck: by the last output alone, by the longest silence of the jobs on one task, and unknown without a time or a running watcher', () => {
+  const [first, second] = overview.inProgress;
+  if (first === undefined || second === undefined) throw new Error('two jobs');
+  const of = (change: Partial<Schemas['WatcherOverview']>) => {
+    const task = factoryTasks({ ...overview, ...change }, { stuckMinutes: 30, now: NOW }).find(
+      ({ ref }) => ref === 'acme/cedarloom#10',
+    );
+    return [task?.state, task?.stuck, task?.silence];
+  };
+  // 14 hours of work with an output a minute ago.
+  const fresh = { ...first, lastOutput: hoursAgo(1 / 60) };
+  expect(of({ inProgress: [fresh] })).toEqual(['working', false, 60_000]);
+  const beside = { ...first, job: 'w3', started: hoursAgo(1), lastOutput: hoursAgo(0.75) };
+  expect(of({ inProgress: [fresh, beside] })).toEqual(['working', true, 2_700_000]);
+  expect(of({ inProgress: [{ ...first, lastOutput: null }] })).toEqual(['working', false, 'unknown']);
+  expect(of({ health: { ...overview.health, running: false } })).toEqual(['working', false, 'unknown']);
+  // A task a person took runs no agent.
+  expect(of({ inProgress: [{ ...first, status: 'taken' }] })).toEqual(['working', false, null]);
 });
 
 const run = (repo: string, numbers: { issue?: number; pr?: number }, step: string | null) => ({
@@ -236,7 +258,7 @@ it('run state cell: an open run with an agent at work places its task in working
     ],
     findings: [],
   };
-  const tasks = factoryTasks(overview, { tasks: taskRecords, journal, now: NOW });
+  const tasks = factoryTasks(overview, { tasks: taskRecords, journal, stuckMinutes: 30, now: NOW });
   expect(tasks.map(({ ref, state, stuck }) => [ref, state, stuck])).toEqual([
     ['acme/cedarloom#10', 'working', true],
     ['acme/app#22', 'working', false],
@@ -248,8 +270,9 @@ it('run state cell: an open run with an agent at work places its task in working
 });
 
 const stateOf = (journal: Schemas['RunList'] | undefined): string | undefined =>
-  factoryTasks(overview, { journal: journal ?? null, now: NOW }).find(({ ref }) => ref === 'acme/field-notes#31')
-    ?.state;
+  factoryTasks(overview, { journal: journal ?? null, stuckMinutes: 30, now: NOW }).find(
+    ({ ref }) => ref === 'acme/field-notes#31',
+  )?.state;
 
 const stateAt = (step: string | null) => stateOf({ runs: [run('acme/field-notes', { pr: 31 }, step)], findings: [] });
 
@@ -275,26 +298,34 @@ it('run state: a running gate leaves the square in review, and a worker beside o
 it('home factory map card: shows the task of the active square, agent and links', async () => {
   expect(ageText(45 * 60_000)).toBe('45m');
   expect(ageText(14 * 3_600_000)).toBe('14h 0m');
-  const tasks = factoryTasks(overview, { tasks: taskRecords, now: NOW });
+  const tasks = factoryTasks(overview, { tasks: taskRecords, stuckMinutes: 30, now: NOW });
   const stuck = tasks.find(({ ref }) => ref === 'acme/cedarloom#10') ?? null;
   expect(stuck?.taskId).toBe(`acme/cedarloom 10 null ${hoursAgo(14)}`);
   const html = await renderView(
     '/',
-    () => createElement(FactoryMap, { overview, tasks: taskRecords, journal: null, initialActive: stuck }),
+    () =>
+      createElement(FactoryMap, {
+        overview,
+        tasks: taskRecords,
+        journal: null,
+        stuckMinutes: 30,
+        initialActive: stuck,
+      }),
     [],
     NOW,
   );
   expect(html).toContain('acme/cedarloom#10');
   expect(html).toContain('Build the map');
   expect(html).toContain('claude-code');
+  expect(html).toContain('Stuck, silent 30 min');
   expect(html).toContain('/tasks/acme%2Fcedarloom%2010%20null%20');
   expect(html).toContain('href="https://github.com/acme/cedarloom/issues/10"');
 });
 
-it('home factory map shapes: marks each state with its own shape attribute and rings stuck work over 12 hours', async () => {
+it('home factory map shapes: marks each state with its own shape attribute and marks stuck work', async () => {
   const html = await renderView(
     '/',
-    () => createElement(FactoryMap, { overview, tasks: taskRecords, journal: null }),
+    () => createElement(FactoryMap, { overview, tasks: taskRecords, journal: null, stuckMinutes: 30 }),
     [],
     NOW,
   );

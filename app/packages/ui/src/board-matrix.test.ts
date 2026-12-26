@@ -49,6 +49,7 @@ const overview: Schemas['WatcherOverview'] = {
       status: 'running',
       job: 'w-stuck',
       metrics: { tokens: { used: 1_250_000, cap: 2_000_000 } },
+      lastOutput: hoursAgo(47 / 60),
     },
     {
       kind: 'worker',
@@ -60,6 +61,7 @@ const overview: Schemas['WatcherOverview'] = {
       status: 'running',
       job: 'w-active',
       metrics: { tokens: { used: 400_000, cap: null } },
+      lastOutput: null,
     },
   ],
   pullRequests: [
@@ -226,10 +228,12 @@ const renderBoard = (
 
 it('board matrix: the next start of an outside tracker names its own reference and has no GitHub page', () => {
   const outside = { ...queue, starts: queue.starts.map((start) => ({ ...start, issue: 'PROJ-5' })) };
-  const { next } = boardMatrix(overview, { queue: outside, tasks: taskRecords, now: NOW });
+  const { next } = boardMatrix(overview, { queue: outside, tasks: taskRecords, stuckMinutes: 30, now: NOW });
   expect([next?.issue, next?.url]).toEqual(['PROJ-5', null]);
   const tracked = { ...queue, starts: queue.starts.map((start) => ({ ...start, issue: 'grp/proj#5' })) };
-  expect(boardMatrix(overview, { queue: tracked, tasks: taskRecords, now: NOW }).next?.url).toBeNull();
+  expect(
+    boardMatrix(overview, { queue: tracked, tasks: taskRecords, stuckMinutes: 30, now: NOW }).next?.url,
+  ).toBeNull();
 });
 
 // A review run of acme/app#20 and an outside tracker's run.
@@ -277,6 +281,7 @@ it("board matrix task: a ready task carries its rank, size and place among the h
     queue: { ...queue, starts: [step, ...queue.starts] },
     tasks: taskRecords,
     journal,
+    stuckMinutes: 30,
     now: NOW,
   });
   const ready = matrixTaskOf(data, 'ACME/cedarloom', 30);
@@ -297,7 +302,7 @@ it("board matrix task: a ready task carries its rank, size and place among the h
 });
 
 it('board matrix: renders a row per repository, all five state columns, legend totals, filters and a totals row', async () => {
-  const data = boardMatrix(overview, { queue, tasks: taskRecords, now: NOW });
+  const data = boardMatrix(overview, { queue, tasks: taskRecords, stuckMinutes: 30, now: NOW });
   expect(data.rows.map(({ repo, code, total }) => [repo, code, total])).toEqual([
     ['acme/app', 'ap', 4],
     ['acme/cedarloom', 'cl', 3],
@@ -326,7 +331,7 @@ it('board matrix: renders a row per repository, all five state columns, legend t
 });
 
 it('board matrix squares: renders each cell count and one shape per task, with stuck work marked', async () => {
-  const data = boardMatrix(overview, { queue, tasks: taskRecords, now: NOW });
+  const data = boardMatrix(overview, { queue, tasks: taskRecords, stuckMinutes: 30, now: NOW });
   const workingStuck = data.rows.find(({ repo }) => repo === 'acme/cedarloom')?.cells.working[0];
   const needsTask = data.rows.find(({ repo }) => repo === 'acme/cedarloom')?.cells.needs[0];
   expect(workingStuck?.stuck).toBe(true);
@@ -348,7 +353,7 @@ it('board matrix squares: renders each cell count and one shape per task, with s
 });
 
 it('board matrix panel: selects a cell and lists each task with its details link, state action and cap controls', async () => {
-  const data = boardMatrix(overview, { queue, tasks: taskRecords, now: NOW });
+  const data = boardMatrix(overview, { queue, tasks: taskRecords, stuckMinutes: 30, now: NOW });
   // Default selection prefers the first cell with Needs you tasks.
   expect(defaultMatrixSelection(data.rows)).toEqual({ repo: 'acme/cedarloom', state: 'needs' });
   expect(defaultMatrixSelection([])).toBeNull();
@@ -383,7 +388,7 @@ it('board matrix panel: selects a cell and lists each task with its details link
   );
   expect(workingHtml).toContain('cedarloom · Working');
   expect(workingHtml).toContain('Watch');
-  expect(workingHtml).toContain('claude-code · 14h 0m · stuck');
+  expect(workingHtml).toContain('claude-code · 14h 0m · Stuck, silent 47 min');
   expect(workingHtml).toContain('/tasks/acme%2Fcedarloom%2010%20null%202026-11-19T04%3A00%3A00.000Z');
   expect(workingHtml).toContain('Tokens 1.3M of 2M');
 
@@ -465,7 +470,12 @@ const duplicatedOverview: Schemas['WatcherOverview'] = {
 };
 
 it('board matrix one cell: places every task in exactly one cell even across mixed-case duplicates in overview and queue', () => {
-  const data = boardMatrix(duplicatedOverview, { queue: duplicatedQueue, tasks: taskRecords, now: NOW });
+  const data = boardMatrix(duplicatedOverview, {
+    queue: duplicatedQueue,
+    tasks: taskRecords,
+    stuckMinutes: 30,
+    now: NOW,
+  });
   const seen = new Map<string, string[]>();
   for (const row of data.rows) {
     for (const state of TASK_STATES) {
@@ -489,7 +499,7 @@ it('board rows first: the task records give the merged pull requests, without a 
     outcome: 'merged',
     end: hoursAgo(3),
   };
-  const first = partialMatrix({ ...overview, merged: [] }, { queue, tasks: [merged], now: NOW });
+  const first = partialMatrix({ ...overview, merged: [] }, { queue, tasks: [merged], stuckMinutes: 30, now: NOW });
   expect(matrixTaskOf(first, 'acme/cedarloom', 41)?.state).toBe('shipped');
   expect(first.totals.shipped).toBeNull();
   const more = [50, 51, 52, 53, 54, 55].map((number) => ({
@@ -499,13 +509,13 @@ it('board rows first: the task records give the merged pull requests, without a 
     url: 'https://github.com/acme/cedarloom/pulls',
     mergedAt: hoursAgo(1),
   }));
-  const all = boardMatrix({ ...overview, merged: more }, { queue, tasks: [merged], now: NOW });
+  const all = boardMatrix({ ...overview, merged: more }, { queue, tasks: [merged], stuckMinutes: 30, now: NOW });
   expect(first.rows.map(({ repo }) => repo)).toEqual(['acme/app', 'acme/cedarloom']);
   expect(all.rows.map(({ repo }) => repo)).toEqual(['acme/app', 'acme/cedarloom']);
 });
 
 it('board matrix hold: a queued task carries the logins it is assigned to and whether its start is held', () => {
-  const data = boardMatrix(overview, { queue, tasks: taskRecords, now: NOW });
+  const data = boardMatrix(overview, { queue, tasks: taskRecords, stuckMinutes: 30, now: NOW });
   const held = matrixTaskOf(data, 'acme/cedarloom', 30);
   expect([held?.assignees, held?.hold]).toEqual([['ada', 'bo'], true]);
   const other = matrixTaskOf(data, 'acme/app', 25);

@@ -164,7 +164,7 @@ async function overview(since: number, localOnly: boolean) {
   const actions = counted instanceof Error ? null : counted;
   if (counted instanceof Error) warn(`action log not read: ${counted.message}`);
 
-  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo, n)?.title ?? ''), sessionProvider: j.sessionProvider, branch: j.branch, worktree: j.worktree, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress }));
+  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo, n)?.title ?? ''), sessionProvider: j.sessionProvider, branch: j.branch, worktree: j.worktree, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress, lastOutput: j.lastOutput }));
   // Once it was read, a hold on an issue or pull request that is no longer open, or on a default branch no longer red, is over; one
   // not read (deleted or transferred too) keeps its hold.
   const heads = new Map(reds.map((repo, k) => [repo.toLowerCase(), value(headRead[k])]));

@@ -266,9 +266,10 @@
         "properties": {
           "stalePollMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
           "failedTaskHours": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-          "usageNearPoints": { "type": "number", "minimum": 0 }
+          "usageNearPoints": { "type": "number", "minimum": 0 },
+          "stuckMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
         },
-        "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints"],
+        "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints", "stuckMinutes"],
         "additionalProperties": false
       },
       "InventoryInput": {
@@ -1396,7 +1397,8 @@
                       "required": ["used", "cap"]
                     }
                   }
-                }
+                },
+                "lastOutput": { "type": ["string", "null"] }
               },
               "required": [
                 "kind",
@@ -1407,7 +1409,8 @@
                 "started",
                 "status",
                 "job",
-                "metrics"
+                "metrics",
+                "lastOutput"
               ]
             }
           },
@@ -11191,9 +11194,10 @@
         "properties": {
           "stalePollMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
           "failedTaskHours": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-          "usageNearPoints": { "type": "number", "minimum": 0 }
+          "usageNearPoints": { "type": "number", "minimum": 0 },
+          "stuckMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
         },
-        "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints"],
+        "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints", "stuckMinutes"],
         "additionalProperties": false
       },
       "Inventory": {
@@ -12354,7 +12358,8 @@
                     }
                   },
                   "additionalProperties": false
-                }
+                },
+                "lastOutput": { "type": ["string", "null"] }
               },
               "required": [
                 "kind",
@@ -12365,7 +12370,8 @@
                 "started",
                 "status",
                 "job",
-                "metrics"
+                "metrics",
+                "lastOutput"
               ],
               "additionalProperties": false
             }

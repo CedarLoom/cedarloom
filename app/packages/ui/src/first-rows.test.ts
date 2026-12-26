@@ -96,6 +96,7 @@ const VIEWS: Record<string, () => ReactNode> = {
         status: 'running',
         job: `job-${String(number)}`,
         metrics: {},
+        lastOutput: null,
       })),
     }),
   'the pull requests of Home': () => createElement(PullRequests, { client, pulls: TWELVE.map(pull) }),

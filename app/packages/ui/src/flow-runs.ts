@@ -1,14 +1,34 @@
 import { type FlowStep, transitionsOf } from './flow-step.ts';
 import type { components } from './openapi.d.ts';
+import { isStuck, longestSilence } from './silence.ts';
 
-export type FlowRun = components['schemas']['RunList']['runs'][number];
+type Watched = components['schemas']['WatcherOverview'];
+
+/** An open run; stuck where its agent put nothing out for `app.stuckMinutes` (`withStuck`). */
+export type FlowRun = components['schemas']['RunList']['runs'][number] & { stuck?: boolean };
 
 /** How a running task stands at its step, the one that needs someone first. */
 export const TASK_MARKS = ['stuck', 'again', 'running'] as const;
 export type TaskMark = (typeof TASK_MARKS)[number];
 
-// A step that has run this long counts as stuck.
-const STUCK_MS = 12 * 3_600_000;
+/** The runs of the journal, each marked stuck where the agents at work on its issue or pull request are. */
+export const withStuck = (
+  runs: readonly FlowRun[],
+  {
+    overview,
+    stuckMinutes,
+    now,
+  }: { overview: Pick<Watched, 'health' | 'inProgress'> | null; stuckMinutes: number | null; now: number },
+): FlowRun[] =>
+  runs.map((run) => {
+    // An outside tracker's issue is no number of the repository.
+    const numbers = [run.tracker === null ? run.issue : null, run.pr];
+    const jobs = (overview?.inProgress ?? []).filter(
+      (job) =>
+        job.repo.toLowerCase() === run.repo?.toLowerCase() && job.numbers.some((number) => numbers.includes(number)),
+    );
+    return { ...run, stuck: overview !== null && isStuck(longestSilence(overview, jobs, now), stuckMinutes) };
+  });
 
 /** Whether the run has not ended. */
 export const isRunning = (run: FlowRun): boolean => run.status === undefined || run.status === 'open';
@@ -50,11 +70,10 @@ export const openGateCount = (runs: readonly FlowRun[], templateId: string): num
 const ownerGates = (run: FlowRun): number =>
   Object.values(run.gates).filter((gate) => gate.kind === 'owner' && gate.status === 'open').length;
 
-const markOf = (run: FlowRun, now: number): TaskMark => {
-  if (run.waiting?.kind === 'question' || ownerGates(run) > 0) return 'stuck';
+const markOf = (run: FlowRun): TaskMark => {
+  if (run.waiting?.kind === 'question' || ownerGates(run) > 0 || run.stuck === true) return 'stuck';
   const last = run.steps?.at(-1);
   if (run.steps === undefined || last === undefined) return 'running';
-  if (last.endedAt === null && now - Date.parse(last.startedAt) > STUCK_MS) return 'stuck';
   return run.steps.filter((step) => step.step === last.step).length > 1 ? 'again' : 'running';
 };
 
@@ -65,14 +84,13 @@ export interface MarkedTask {
 }
 
 /** The tasks of `runs`: stuck ones first, then those on another try. */
-export const tasksOf = (runs: readonly FlowRun[], now: number): MarkedTask[] =>
+export const tasksOf = (runs: readonly FlowRun[]): MarkedTask[] =>
   runs
-    .map((run) => ({ run, mark: markOf(run, now) }))
+    .map((run) => ({ run, mark: markOf(run) }))
     .toSorted((a, b) => TASK_MARKS.indexOf(a.mark) - TASK_MARKS.indexOf(b.mark));
 
 /** The marks of `runs`, in the order of `tasksOf`. */
-export const marksOf = (runs: readonly FlowRun[], now: number): TaskMark[] =>
-  tasksOf(runs, now).map(({ mark }) => mark);
+export const marksOf = (runs: readonly FlowRun[]): TaskMark[] => tasksOf(runs).map(({ mark }) => mark);
 
 const targetsOf = (byId: ReadonlyMap<string, FlowStep>, id: string): [string, string][] => {
   const step = byId.get(id);

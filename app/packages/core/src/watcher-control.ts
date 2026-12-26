@@ -238,6 +238,8 @@ export const WatcherOverview = z.object({
       status: z.string(),
       job: z.string(),
       metrics: z.object({ tokens: CappedUse.optional() }),
+      // When its agent last put anything out, as of the watcher's last poll; null where the session provider named no time.
+      lastOutput: z.string().nullable(),
     }),
   ),
   pullRequests: z.array(

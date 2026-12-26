@@ -84,6 +84,7 @@ it('extracts repository, number and start time for capped jobs and places unnumb
           status: 'capped',
           job: 'job-2',
           metrics: {},
+          lastOutput: null,
         },
       ],
     },

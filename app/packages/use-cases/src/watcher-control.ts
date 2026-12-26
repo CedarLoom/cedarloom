@@ -53,6 +53,7 @@ export const ListedJobs = z.array(
     pr: z.int().optional(),
     followUp: z.literal(true).optional(),
     metrics: WatcherOverview.shape.inProgress.element.shape.metrics,
+    lastOutput: WatcherOverview.shape.inProgress.element.shape.lastOutput,
   }),
 );
 
@@ -72,6 +73,7 @@ const overviewRow = (job: ListedJob): InProgress => ({
   status: job.status,
   job: job.job,
   metrics: job.metrics,
+  lastOutput: job.lastOutput,
 });
 
 /**

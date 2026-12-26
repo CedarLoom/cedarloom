@@ -404,6 +404,7 @@ export const MESSAGE_IDS = [
   'ui.factory.legend-item',
   'ui.factory.live',
   'ui.factory.open-details',
+  'ui.factory.output-unknown',
   'ui.factory.queued-for',
   'ui.factory.repos',
   'ui.factory.scope-all',
@@ -1760,6 +1761,7 @@ export interface MessagePlaceholders {
   'ui.factory.legend-item': 'item';
   'ui.factory.live': never;
   'ui.factory.open-details': never;
+  'ui.factory.output-unknown': never;
   'ui.factory.queued-for': 'age';
   'ui.factory.repos': never;
   'ui.factory.scope-all': never;
@@ -1767,7 +1769,7 @@ export interface MessagePlaceholders {
   'ui.factory.show': never;
   'ui.factory.stat': 'stat';
   'ui.factory.state': 'state';
-  'ui.factory.stuck': never;
+  'ui.factory.stuck': 'minutes';
   'ui.factory.summary': 'count' | 'repos';
   'ui.factory.title': never;
   'ui.feature.cancel': never;

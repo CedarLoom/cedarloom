@@ -10,6 +10,7 @@ import { memory } from './poll-memory.mts';
 import { fileURLToPath } from 'node:url';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
+import { startTime } from '@cedarloom/shared/lock';
 import { capsOf, stallOf } from '@cedarloom/shared/metrics';
 import type { Event } from '@cedarloom/shared/task-record';
 
@@ -251,6 +252,29 @@ test('watcher: time cap stop: a worker past its active minutes stops as capped w
   const git = (...a: string[]) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' }).stdout.trim();
   assert.deepEqual([git('rev-parse', 'HEAD'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'committed\nuncommitted\n']);
   assert.equal(script('cap', 'o/r#7', 'x2').json.metrics.minutes.cap, 180);
+});
+
+test('watcher: last output: a running Claude Code worker of the plain provider has the time of its last transcript write, not of its empty output file; one from before its start is none', (t) => {
+  // The transcripts are looked for beside the home folder's too, which must exist.
+  mkdirSync(join(root, 'home'));
+  t.after(() => rmSync(join(root, 'home'), { recursive: true }));
+  const written = (minutes: number) => {
+    const id = randomUUID();
+    const folder = join(root, 'state', 'cedarloom', 'session', 'plain', id), cwd = join(root, 'w', id);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'job.json'), JSON.stringify({ job: id, pid: process.pid, started: startTime(process.pid), repo: root, worktree: cwd, gitDir: root, branch: 'feat/7-x', agent: 'claude', sandbox: 'none' }));
+    writeFileSync(join(folder, 'output.jsonl'), '');
+    const transcripts = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+    mkdirSync(transcripts, { recursive: true });
+    const file = join(transcripts, 's.jsonl'), at = new Date(minutesAgo(minutes));
+    writeFileSync(file, '');
+    utimesSync(file, at, at);
+    poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: minutesAgo(50), agent: 'claude' }]);
+    return [script('list').json[0].status, script('list').json[0].lastOutput, at.toISOString()];
+  };
+  const [status, last, at] = written(40);
+  assert.deepEqual([status, last], ['running', at]);
+  assert.deepEqual(written(55).slice(0, 2), ['running', null]);
 });
 
 // The folder of an ended srt job of the plain provider: its sweep fails where the job's home folder is missing, and has nothing to end without srt.json.
