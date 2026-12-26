@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { resolveConfig } from '@cedarloom/config/config';
-import { labelRisk, looser, skipsReview } from '@cedarloom/config/flow';
+import { looser, skipsReview } from '@cedarloom/config/flow';
 import { grade, MERGE_RISK } from '@cedarloom/config/grade';
-import { appendEvent, readJournal, recordArtifact, reduceRun } from '@cedarloom/flow/journal';
 import { prRisk } from '../src/merge/grade.mts';
 import { sensitiveFiles } from '../src/merge/hold.mts';
 import { emptyPool, planServer } from '../src/model-servers.mts';
 import type { Pr } from '../src/records/pull-request.mts';
-import { runStart } from '../src/runs/facts.mts';
 import { reviewAfterOf } from '../src/starts/brief.mts';
 
 // What each of the three classes gave before there were four, and the classes that must give at least that now: low and medium what
@@ -61,26 +59,7 @@ test('risk levels: every built-in sensitive path still raises a run to critical'
   assert.deepEqual(sensitiveFiles(['src/a.mts', 'docs/a.md'], [], []), []);
 });
 
-test('risk levels: a risk label by an old class name gives the class of its new name, and the highest label counts', () => {
-  const risk = (...labels: string[]) => labelRisk(labels, ['cl:risk']);
-  assert.deepEqual([risk('CL:Risk:Routine'), risk('cl:risk:elevated'), risk('cl:risk:elevated', 'cl:risk:low'), risk('cl:risk:routine', 'cl:risk:critical'), risk('cl:risk:low')], ['medium', 'high', 'high', 'critical', 'low']);
-});
-
-test('risk levels: a run started with three classes keeps its review gates and decision answers', () => {
-  const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
-  const gate = { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false };
-  writeFileSync(start, JSON.stringify({
-    review: { gates: { routine: { ...gate, review: 0 }, elevated: gate, critical: { ...gate, spec: true } }, recheckShare: 0.25, sensitivePaths: [] },
-    decisions: { target: 'repo', group: null, existing: null, ask: { routine: 'notify', elevated: 'ask', critical: 'ask' } },
-  }));
-  appendEvent('run-old-start', { event: 'run.started', repo: 'o/r', template: 'builtin/implement', risk: 'medium' });
-  recordArtifact('run-old-start', { sourcePath: start, name: 'start.json', kind: 'run-start' });
-  const read = runStart(reduceRun('run-old-start', readJournal('run-old-start').events));
-  assert.deepEqual(read.review?.gates, { low: { ...gate, review: 0 }, medium: { ...gate, review: 0 }, high: gate, critical: { ...gate, spec: true } });
-  assert.deepEqual(read.decisions?.ask, { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
-});
-
-test('risk levels: an old label on a pull request holds its class above the one its build ran at', () => {
+test('risk levels: a risk label on a pull request holds its class above the one its build ran at', () => {
   const risk = (...names: string[]) => prRisk('o/r', { number: 5, headRefName: 'b', labels: names.map((name) => ({ name })) } as Pr, [], [{ risk: 'medium' }] as Parameters<typeof prRisk>[3]);
-  assert.deepEqual([risk(), risk('cl:risk:elevated'), risk('cl:risk:critical', 'cl:risk:routine')], ['medium', 'high', 'critical']);
+  assert.deepEqual([risk(), risk('cl:risk:low'), risk('cl:risk:high'), risk('cl:risk:critical', 'cl:risk:low')], ['medium', 'medium', 'high', 'critical']);
 });

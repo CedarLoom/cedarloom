@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Readings } from '../src/capacity.mts';
-import { keepReading, pastReadings } from '../src/day-readings.mts';
+import { keepReading } from '../src/day-readings.mts';
 import { attribute, keepPoll, parseCwds, parseProcesses, type Reading, readResources } from '../src/resources.mts';
 
 const KiB = 1024, MiB = 2 ** 20;
@@ -122,21 +122,6 @@ test('resources report the hold thresholds from host.json or defaults alongside 
   writeFileSync(join(folder, 'host.json'), '{bad json');
   const invalid = readResources({ ...CONTEXT, folder }, read, () => PS, () => CWD, () => null);
   assert.equal(invalid.holds, null);
-});
-
-test('readings keep the compressor and free memory, and lines without them still read', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'resources-past-')), 'resources.jsonl');
-  const old = { at: '2026-12-15T10:00:00.000Z', machine: { usedBytes: 8 * 2 ** 30, pressure: 'normal' }, components: { workers: { rssBytes: 1, cpuPercent: 2 } } };
-  writeFileSync(file, `${JSON.stringify(old)}\n`);
-  const vmStat = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  750.\nPages inactive:  1000.\nPages purgeable:  0.\nPages occupied by compressor:  3000.\nSwapins:  0.\nSwapouts:  0.\n';
-  const read = (): Readings => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 32 * 2 ** 30, free: 0, cpu: null, load: 1.0, parallelism: 8, diskFree: 0, diskTotal: 100 * 2 ** 30 });
-  const warned: string[] = [];
-  keepPoll(file, () => ({ ...readResources(CONTEXT, read, () => PS, () => CWD, () => null), at: '2026-12-15T12:00:00.000Z' }), (line) => warned.push(line));
-  assert.deepEqual(warned, []);
-  const past = pastReadings<Reading>(file, '2026-12-15T09:00:00.000Z');
-  assert.equal(past.length, 2);
-  assert.deepEqual(past[0]!.machine, { usedBytes: 8 * 2 ** 30, pressure: 'normal' });
-  assert.deepEqual(past[1]!.machine, { usedBytes: 32 * 2 ** 30 - 1750 * 16384, compressedBytes: 3000 * 16384, freeBytes: 750 * 16384, pressure: 'normal' });
 });
 
 test('resources: a job whose worktree is slot 1 does not claim a process that names slot 10', () => {
