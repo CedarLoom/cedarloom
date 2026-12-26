@@ -5,11 +5,13 @@ import {
   accessibleInBoth,
   type Answers,
   boxOf,
+  fitsPhone,
   inBothSchemes,
   machine,
   recordedRead,
   type Reply,
   target,
+  unmoved,
   viewWith,
 } from './fixtures.ts';
 import { settingsRead } from './view-fixtures.ts';
@@ -240,6 +242,92 @@ test('Guards: a refused switch says why in place and leaves the rule on', async 
   await expect(open.getByRole('region', { name: 'Last change' })).toContainText('the loader refuses the result');
   await expect(control).toBeChecked();
   expect(await places(page)).toEqual(before);
+});
+
+// The Guards tab over a user config that refuses the first write of a rule for its example, and takes the next; the bodies of the writes.
+const withNewRule = async (page: Page): Promise<Sent[]> => {
+  const list = GuardList.parse(recordedRead('guard-list.json'));
+  const sent: Sent[] = [];
+  let rules: Record<string, unknown> = {};
+  const added = {
+    ...list.rules[0],
+    id: 'custom-live',
+    provider: 'own',
+    kind: 'pattern',
+    description: 'a change of the live servers',
+    match: [{ check: 'A command that names terraform destroy' }, { command: 'terraform destroy' }],
+    layer: 'user',
+    state: 'on',
+  };
+  const settings = (): Reply => {
+    const user = { ...settingsRead.values.user, guard: { rules } };
+    return [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  };
+  const reason =
+    'not written: the loader refuses the result:\n/config/cedarloom.json: guard.rules.custom-live.examples.refused[0]: the rule does not match the command "terraform apply", which it should refuse';
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'GET /api/guard': () => [200, { ...list, rules: 'custom-live' in rules ? [added, ...list.rules] : list.rules }],
+      'GET /api/settings': settings,
+      'POST /api/settings': (request) => {
+        const body: Sent = request.postDataJSON();
+        sent.push(body);
+        if (sent.length === 1)
+          return [409, { code: 'config.refused', params: { key: 'guard.rules.custom-live', reason } }];
+        rules = { 'custom-live': body.value };
+        return settings();
+      },
+    },
+    '/settings?tab=guards',
+  );
+  return sent;
+};
+
+test('Guards: a rule is added in the form, a refusal shows at its field, and nothing moves', async ({ page }) => {
+  const sent = await withNewRule(page);
+  await page.getByRole('link', { name: 'Add a rule' }).click();
+  const open = page.getByRole('region', { name: 'Open rule' });
+  const example = (list: string) => open.getByRole('group', { name: list }).getByRole('textbox', { name: 'Example 1' });
+  const caught = example('It must catch');
+  const save = open.getByRole('button', { name: 'Save' });
+  const said = open.getByRole('region', { name: 'Last change' });
+  await open.getByLabel('Name', { exact: true }).fill('live');
+  await open.getByLabel('What it stops').fill('a change of the live servers');
+  await open.getByRole('textbox', { name: 'Command', exact: true }).fill('terraform destroy');
+  await open.getByLabel('What a session is told, in your words').fill('Ask me first.');
+  await example('It must let pass').fill('terraform plan');
+  await caught.fill('terraform apply');
+  await unmoved(page, async () => {
+    await save.click();
+    await expect(said).toHaveText('Nothing is saved: the fields marked in red say why.');
+    await expect(caught).toHaveAccessibleDescription('The rule does not catch this');
+  });
+  await inBothSchemes(page, 'guards-form');
+  await fitsPhone(page);
+
+  await caught.fill('terraform destroy');
+  await save.click();
+  await expect(said).toHaveText('Added: the rule holds from now on.');
+  await expect(page).toHaveURL(
+    ({ searchParams }) => searchParams.get('rule') === 'custom-live' && searchParams.get('layer') === 'user',
+  );
+  await expect(
+    page.getByRole('region', { name: 'Rules', exact: true }).getByRole('row', { name: /custom-live/ }),
+  ).toBeVisible();
+  await expect(open.getByRole('switch', { name: 'Rule is on' })).toBeChecked();
+  expect(sent[1]).toEqual({
+    path: ['guard', 'rules', 'custom-live'],
+    scope: 'user',
+    value: {
+      description: 'a change of the live servers',
+      match: [{ command: 'terraform destroy' }],
+      action: 'refuse',
+      reason: 'Ask me first.',
+      examples: { refused: ['terraform destroy'], passes: ['terraform plan'] },
+    },
+  });
 });
 
 test('Guards: a locked rule, and every rule under a lock of the guard, has no switch and says why', async ({

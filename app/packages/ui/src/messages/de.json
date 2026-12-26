@@ -2671,24 +2671,84 @@
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
     ],
+    "ui.guards.add": ["Regel hinzufügen"],
+    "ui.guards.delete": ["Löschen"],
+    "ui.guards.do": ["Was der Guard tut"],
+    "ui.guards.do.how": [
+      [
+        "action",
+        "select",
+        {
+          "refuse": ["Der Befehl läuft nicht, und die Sitzung erfährt die Begründung."],
+          "ask": ["Claude Code fragt Sie zuerst. Wo niemand antworten kann, wird abgelehnt."],
+          "other": ["Der Befehl läuft, und das Aktionsprotokoll vermerkt ihn."]
+        }
+      ]
+    ],
     "ui.guards.fixed": [
       [
         "by",
         "select",
         {
           "lock": [
-            "Auf diesem Rechner entscheidet die Sperre eines Administrators, welche Regeln aus sind, daher können Sie sie hier nicht schalten."
+            "Auf diesem Rechner entscheidet die Sperre eines Administrators, was diese Regel tut, daher können Sie sie hier nicht ändern."
           ],
           "config": [
-            "Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten."
+            "Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln ändern."
           ],
-          "own": ["Das ist eine eigene Regel von Ihnen. Sie ändern sie in der Benutzerkonfiguration."],
+          "section": [
+            "Diese Regel kommt aus dem Teil Ihrer Konfiguration für eine Organisation oder ein Projekt. Sie ändern sie in der Benutzerkonfiguration."
+          ],
           "repository": [
             "Diese Regel kommt aus der cedarloom.json dieses Repositorys, in den Worten des Repositorys. Sie wird dort geändert."
           ],
           "other": ["Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten."]
         }
       ]
+    ],
+    "ui.guards.form": ["Ihre Regel"],
+    "ui.guards.form.add-example": ["Beispiel hinzufügen"],
+    "ui.guards.form.add-row": ["Zeile hinzufügen"],
+    "ui.guards.form.description": ["Was sie aufhält"],
+    "ui.guards.form.description.example": ["eine Änderung an den Live-Servern"],
+    "ui.guards.form.error": [
+      [
+        "error",
+        "select",
+        {
+          "name": ["1 bis 57 Kleinbuchstaben, Ziffern, Bindestriche"],
+          "taken": ["Eine Ihrer Regeln heißt schon so"],
+          "row": ["Füllen Sie mindestens ein Feld der Zeile aus"],
+          "command": ["Nur Programm und erste Wörter, keine Option"],
+          "option": ["Eine Option, zum Beispiel --force"],
+          "path": ["Kein Ordner . oder .. und kein / am Ende"],
+          "reason": ["Eine Zeile mit 1 bis 500 Zeichen"],
+          "example": ["1 bis 1.000 Zeichen"],
+          "missed": ["Die Regel erfasst das nicht"],
+          "caught": ["Die Regel erfasst das auch"],
+          "other": ["Eine Zeile mit 1 bis 200 Zeichen"]
+        }
+      ]
+    ],
+    "ui.guards.form.example": ["Beispiel ", ["n"]],
+    "ui.guards.form.examples": [
+      ["list", "select", { "refused": ["Das muss sie erfassen"], "other": ["Das muss sie durchlassen"] }]
+    ],
+    "ui.guards.form.field": [
+      ["field", "select", { "command": ["Befehl"], "option": ["Option"], "other": ["Dateien"] }]
+    ],
+    "ui.guards.form.kind": [["kind", "select", { "command": ["Befehl"], "other": ["Datei"] }]],
+    "ui.guards.form.kind-of": ["Art des Beispiels"],
+    "ui.guards.form.match": ["Wonach sie sucht"],
+    "ui.guards.form.match.how": [
+      "Eine Zeile passt, wenn alles zutrifft, was sie nennt, und eine passende Zeile genügt. Ein Stern steht für beliebigen Text."
+    ],
+    "ui.guards.form.name": ["Name"],
+    "ui.guards.form.remove-example": ["Beispiel ", ["n"], " entfernen"],
+    "ui.guards.form.remove-row": ["Zeile ", ["n"], " entfernen"],
+    "ui.guards.form.row": ["Zeile ", ["n"]],
+    "ui.guards.form.tries": [
+      "Beim Speichern werden erst die Beispiele geprüft. Geht eines schief, wird nichts gespeichert."
     ],
     "ui.guards.general": ["Allgemein"],
     "ui.guards.kept": [
@@ -2743,16 +2803,9 @@
     ],
     "ui.guards.logs": ["Im Log des Watchers vermerkt: ", ["logs"]],
     "ui.guards.none": ["Keine Regel passt zur Suche und zu den Filtern."],
-    "ui.guards.off": ["Regel ausschalten"],
-    "ui.guards.off.ask": [
-      "Ist diese Regel aus, lehnt der Guard Folgendes nicht mehr ab: ",
-      ["description"],
-      ". Jede Sitzung kann das dann ohne Sie tun, außer eine andere Regel lehnt es ab."
-    ],
-    "ui.guards.off.passes": ["Diese Regel lehnt dann zum Beispiel nicht mehr ab"],
     "ui.guards.off.unread": ["Der Guard übersieht dann Befehle, die er nicht lesen kann"],
     "ui.guards.off.unread.why": [
-      "Ein Teil eines solchen Befehls ist für den Guard verborgen. Ist diese Regel aus, geht er durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen."
+      "Ein Teil eines solchen Befehls ist für den Guard verborgen. Er geht dann durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen."
     ],
     "ui.guards.on": [["on", "select", { "true": ["Der Guard ist an."], "other": ["Der Guard ist aus."] }]],
     "ui.guards.open": ["Geöffnete Regel"],
@@ -2773,6 +2826,8 @@
     ],
     "ui.guards.pick": ["Wählen Sie eine Regel in der Liste, um sie hier zu sehen."],
     "ui.guards.providers": ["Anbieter"],
+    "ui.guards.reason": ["Was eine Sitzung erfährt, in Ihren Worten"],
+    "ui.guards.reason.example": ["Das mache ich selbst: Sagen Sie mir, was bereit ist."],
     "ui.guards.refusals": [
       [
         "count",
@@ -2785,17 +2840,28 @@
       ]
     ],
     "ui.guards.reset": ["Zurücksetzen"],
-    "ui.guards.row": [["key"], " entscheidet, was der Guard hier tut. Zu ändern unter:"],
+    "ui.guards.reset.how": [
+      "Zurücksetzen nimmt Ihre Änderungen an dieser Regel wieder heraus, auch eine eigene Aktion und Begründung."
+    ],
+    "ui.guards.row": ["Was der Guard hier tut, entscheidet eine eigene Einstellung. Ändern Sie sie in:"],
+    "ui.guards.row.passes": [
+      "Die unten genannte Einstellung lässt diese Aufrufe durch, daher hält diese Regel nichts auf."
+    ],
     "ui.guards.rules": ["Regeln"],
     "ui.guards.said": ["Letzte Änderung"],
     "ui.guards.saved": [
       [
-        "on",
+        "change",
         "select",
         {
-          "true": ["Gespeichert: in Ihrer Konfiguration an."],
-          "false": ["Gespeichert: in Ihrer Konfiguration aus."],
-          "other": ["Zurückgesetzt: Ihre Konfiguration setzt diese Regel nicht mehr."]
+          "on": ["Gespeichert: in Ihrer Konfiguration an."],
+          "off": ["Gespeichert: in Ihrer Konfiguration aus."],
+          "reset": ["Zurückgesetzt: Ihre Konfiguration setzt diese Regel nicht mehr."],
+          "action": ["Gespeichert: was der Guard tut."],
+          "reason": ["Gespeichert: die Begründung."],
+          "added": ["Hinzugefügt: Die Regel gilt ab jetzt."],
+          "deleted": ["Gelöscht: Ihre Konfiguration hat diese Regel nicht mehr."],
+          "other": ["Gespeichert: Die Regel gilt ab jetzt in dieser Form."]
         }
       ]
     ],
@@ -2810,6 +2876,47 @@
         { "on": ["An"], "off": ["Aus"], "changed": ["Geändert"], "locked": ["Gesperrt"], "other": [["state"]] }
       ]
     ],
+    "ui.guards.sure": [
+      [
+        "kind",
+        "select",
+        {
+          "off": ["Regel ausschalten"],
+          "allow": ["Diese Aufrufe durchlassen"],
+          "delete": ["Regel löschen"],
+          "other": ["Fragen statt ablehnen"]
+        }
+      ]
+    ],
+    "ui.guards.sure.ask": [
+      [
+        "kind",
+        "select",
+        {
+          "off": [
+            "Ist diese Regel aus, hält der Guard Folgendes nicht mehr auf: ",
+            ["description"],
+            ". Jede Sitzung kann das dann ohne Sie tun, außer eine andere Regel hält es auf."
+          ],
+          "allow": [
+            "Der Guard lässt dann Folgendes durch und vermerkt es nur im Aktionsprotokoll: ",
+            ["description"],
+            ". Jede Sitzung kann das ohne Sie tun, außer eine andere Regel hält es auf."
+          ],
+          "delete": [
+            "Das nimmt die Regel endgültig aus Ihrer Konfiguration. Der Guard hält dann Folgendes nicht mehr auf, außer eine andere Regel tut es: ",
+            ["description"],
+            "."
+          ],
+          "other": [
+            "Claude Code fragt Sie dann bei Folgendem und führt es aus, sobald Sie Ja sagen: ",
+            ["description"],
+            ". Wo niemand antworten kann, lehnt der Guard es weiter ab."
+          ]
+        }
+      ]
+    ],
+    "ui.guards.sure.sample": ["Was die Regel jetzt erfasst, zum Beispiel"],
     "ui.guards.switch": ["Regel ist an"],
     "ui.guards.test": ["Einen Befehl oder Pfad testen"],
     "ui.guards.test.empty": ["Tippen Sie, um die Antwort des Guards zu sehen. Nichts davon wird ausgeführt."],
@@ -2839,10 +2946,13 @@
     "ui.guards.test.result": ["Testergebnis"],
     "ui.guards.uncounted": ["Wie oft eine Regel etwas abgelehnt hat, ist nicht bekannt: ", ["problem"], "."],
     "ui.guards.unknown": ["Der Guard hat keine Regel ", ["id"], "."],
+    "ui.guards.unsaved": ["Nichts ist gespeichert: Die rot markierten Felder sagen, warum."],
     "ui.guards.when": ["Die Beispiele gelten, wenn: ", ["when"]],
+    "ui.guards.words": ["In den Worten des Repositorys:"],
     "ui.guards.write": ["In ", ["path"], " schreiben: ", ["content"]],
+    "ui.guards.write.any": ["In ", ["path"], " schreiben"],
     "ui.guards.yours": [
-      "Aus- und eingeschaltet wird eine Regel in Ihren eigenen Regeln, für alle Projekte zugleich. Ein Projekt oder eine Organisation kann sie nur strenger machen."
+      "Geändert wird eine Regel in Ihren eigenen Regeln, für alle Projekte zugleich. Ein Projekt oder eine Organisation kann sie nur strenger machen."
     ],
     "ui.guards.yours.open": ["Dort öffnen"],
     "ui.health.cap": [

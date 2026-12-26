@@ -2539,16 +2539,32 @@
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
     ],
+    "ui.guards.add": ["Add a rule"],
+    "ui.guards.delete": ["Delete"],
+    "ui.guards.do": ["What the guard does"],
+    "ui.guards.do.how": [
+      [
+        "action",
+        "select",
+        {
+          "refuse": ["The command does not run, and the session is told the reason."],
+          "ask": ["Claude Code asks you first. Where nobody can answer, it is refused."],
+          "other": ["The command runs, and the action log notes it."]
+        }
+      ]
+    ],
     "ui.guards.fixed": [
       [
         "by",
         "select",
         {
           "lock": [
-            "An administrator's lock decides on this machine which rules are off, so you cannot switch them here."
+            "An administrator's lock decides on this machine what this rule does, so you cannot change it here."
           ],
-          "config": ["A config file has an error, so every rule is on. Fix it first, then you can switch rules here."],
-          "own": ["This is a rule of your own. You change it in the user config."],
+          "config": ["A config file has an error, so every rule is on. Fix it first, then you can change rules here."],
+          "section": [
+            "This rule comes from the part of your config for one organization or one project. You change it in the user config."
+          ],
           "repository": [
             "This rule comes from this repository's cedarloom.json, in the repository's words. It is changed there."
           ],
@@ -2556,6 +2572,44 @@
         }
       ]
     ],
+    "ui.guards.form": ["Your rule"],
+    "ui.guards.form.add-example": ["Add an example"],
+    "ui.guards.form.add-row": ["Add a row"],
+    "ui.guards.form.description": ["What it stops"],
+    "ui.guards.form.description.example": ["a change of the live servers"],
+    "ui.guards.form.error": [
+      [
+        "error",
+        "select",
+        {
+          "name": ["1 to 57 lowercase letters, digits or hyphens"],
+          "taken": ["You already have a rule of this name"],
+          "row": ["Fill in at least one field of this row"],
+          "command": ["Program and first words only, no option"],
+          "option": ["One option, such as --force"],
+          "path": ["No . or .. folder, and no / at the end"],
+          "reason": ["One line of 1 to 500 characters"],
+          "example": ["1 to 1,000 characters"],
+          "missed": ["The rule does not catch this"],
+          "caught": ["The rule catches this too"],
+          "other": ["One line of 1 to 200 characters"]
+        }
+      ]
+    ],
+    "ui.guards.form.example": ["Example ", ["n"]],
+    "ui.guards.form.examples": [["list", "select", { "refused": ["It must catch"], "other": ["It must let pass"] }]],
+    "ui.guards.form.field": [["field", "select", { "command": ["Command"], "option": ["Option"], "other": ["Files"] }]],
+    "ui.guards.form.kind": [["kind", "select", { "command": ["Command"], "other": ["File"] }]],
+    "ui.guards.form.kind-of": ["Kind of example"],
+    "ui.guards.form.match": ["What to look for"],
+    "ui.guards.form.match.how": [
+      "A row fits what has everything the row names, and one row that fits is enough. A star stands for any text."
+    ],
+    "ui.guards.form.name": ["Name"],
+    "ui.guards.form.remove-example": ["Remove example ", ["n"]],
+    "ui.guards.form.remove-row": ["Remove row ", ["n"]],
+    "ui.guards.form.row": ["Row ", ["n"]],
+    "ui.guards.form.tries": ["Saving tries the examples first. If one goes wrong, nothing is saved."],
     "ui.guards.general": ["General"],
     "ui.guards.kept": [
       [
@@ -2607,16 +2661,9 @@
     "ui.guards.lock-how": ["An administrator can lock the guard on this machine. This command prints the steps:"],
     "ui.guards.logs": ["Noted in the watcher's log: ", ["logs"]],
     "ui.guards.none": ["No rule matches the search and the filters."],
-    "ui.guards.off": ["Switch the rule off"],
-    "ui.guards.off.ask": [
-      "With this rule off, the guard no longer refuses ",
-      ["description"],
-      ". Every session can then do this without you, unless another rule refuses it."
-    ],
-    "ui.guards.off.passes": ["This rule then no longer refuses, for example"],
     "ui.guards.off.unread": ["The guard then misses commands it cannot read"],
     "ui.guards.off.unread.why": [
-      "Part of such a command is hidden from the guard. With this rule off it passes, whatever that part does, even what other rules refuse."
+      "Part of such a command is hidden from the guard. It then passes, whatever that part does, even what other rules refuse."
     ],
     "ui.guards.on": [["on", "select", { "true": ["The guard is on."], "other": ["The guard is off."] }]],
     "ui.guards.open": ["Open rule"],
@@ -2637,6 +2684,8 @@
     ],
     "ui.guards.pick": ["Pick a rule in the list to see it here."],
     "ui.guards.providers": ["Provider"],
+    "ui.guards.reason": ["What a session is told, in your words"],
+    "ui.guards.reason.example": ["I do this myself: tell me what is ready."],
     "ui.guards.refusals": [
       [
         "count",
@@ -2649,17 +2698,24 @@
       ]
     ],
     "ui.guards.reset": ["Reset"],
-    "ui.guards.row": [["key"], " decides what the guard does here. Change it in:"],
+    "ui.guards.reset.how": ["Reset takes your changes of this rule out again, an action and a reason of your own too."],
+    "ui.guards.row": ["A setting of its own decides what the guard does here. Change it in:"],
+    "ui.guards.row.passes": ["The setting named below lets these calls pass, so this rule stops nothing."],
     "ui.guards.rules": ["Rules"],
     "ui.guards.said": ["Last change"],
     "ui.guards.saved": [
       [
-        "on",
+        "change",
         "select",
         {
-          "true": ["Saved: on in your config."],
-          "false": ["Saved: off in your config."],
-          "other": ["Reset: your config no longer sets this rule."]
+          "on": ["Saved: on in your config."],
+          "off": ["Saved: off in your config."],
+          "reset": ["Reset: your config no longer sets this rule."],
+          "action": ["Saved: what the guard does."],
+          "reason": ["Saved: the reason."],
+          "added": ["Added: the rule holds from now on."],
+          "deleted": ["Deleted: your config no longer holds this rule."],
+          "other": ["Saved: the rule holds in this form from now on."]
         }
       ]
     ],
@@ -2674,6 +2730,47 @@
         { "on": ["On"], "off": ["Off"], "changed": ["Changed"], "locked": ["Locked"], "other": [["state"]] }
       ]
     ],
+    "ui.guards.sure": [
+      [
+        "kind",
+        "select",
+        {
+          "off": ["Switch the rule off"],
+          "allow": ["Let these calls pass"],
+          "delete": ["Delete the rule"],
+          "other": ["Ask instead of refusing"]
+        }
+      ]
+    ],
+    "ui.guards.sure.ask": [
+      [
+        "kind",
+        "select",
+        {
+          "off": [
+            "With this rule off, the guard no longer stops ",
+            ["description"],
+            ". Every session can then do this without you, unless another rule stops it."
+          ],
+          "allow": [
+            "The guard then lets through ",
+            ["description"],
+            ", and only notes it in the action log. Every session can do this without you, unless another rule stops it."
+          ],
+          "delete": [
+            "This takes the rule out of your config for good. The guard then no longer stops ",
+            ["description"],
+            ", unless another rule does."
+          ],
+          "other": [
+            "Claude Code then asks you about ",
+            ["description"],
+            ", and runs it once you say yes. Where nobody can answer, the guard still refuses it."
+          ]
+        }
+      ]
+    ],
+    "ui.guards.sure.sample": ["What the rule catches now, for example"],
     "ui.guards.switch": ["Rule is on"],
     "ui.guards.test": ["Test a command or a path"],
     "ui.guards.test.empty": ["Type to see what the guard answers. Nothing of it runs."],
@@ -2703,10 +2800,13 @@
     "ui.guards.test.result": ["Test result"],
     "ui.guards.uncounted": ["How often a rule refused something is not known: ", ["problem"], "."],
     "ui.guards.unknown": ["The guard has no rule ", ["id"], "."],
+    "ui.guards.unsaved": ["Nothing is saved: the fields marked in red say why."],
     "ui.guards.when": ["The examples hold when: ", ["when"]],
+    "ui.guards.words": ["In the words of the repository:"],
     "ui.guards.write": ["Write to ", ["path"], ": ", ["content"]],
+    "ui.guards.write.any": ["Write to ", ["path"]],
     "ui.guards.yours": [
-      "You switch a rule off or on in your own rules, for all projects at once. A project or an organization can only make it stricter."
+      "You change a rule in your own rules, for all projects at once. A project or an organization can only make it stricter."
     ],
     "ui.guards.yours.open": ["Open it there"],
     "ui.health.cap": [

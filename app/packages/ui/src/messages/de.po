@@ -4933,7 +4933,7 @@ msgstr "Regel ist an"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.yours"
-msgstr "Aus- und eingeschaltet wird eine Regel in Ihren eigenen Regeln, für alle Projekte zugleich. Ein Projekt oder eine Organisation kann sie nur strenger machen."
+msgstr "Geändert wird eine Regel in Ihren eigenen Regeln, für alle Projekte zugleich. Ein Projekt oder eine Organisation kann sie nur strenger machen."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.yours.open"
@@ -4944,24 +4944,12 @@ msgid "ui.guards.reset"
 msgstr "Zurücksetzen"
 
 #. js-lingui-explicit-id
-msgid "ui.guards.off"
-msgstr "Regel ausschalten"
-
-#. js-lingui-explicit-id
-msgid "ui.guards.off.ask"
-msgstr "Ist diese Regel aus, lehnt der Guard Folgendes nicht mehr ab: {description}. Jede Sitzung kann das dann ohne Sie tun, außer eine andere Regel lehnt es ab."
-
-#. js-lingui-explicit-id
-msgid "ui.guards.off.passes"
-msgstr "Diese Regel lehnt dann zum Beispiel nicht mehr ab"
-
-#. js-lingui-explicit-id
 msgid "ui.guards.off.unread"
 msgstr "Der Guard übersieht dann Befehle, die er nicht lesen kann"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.off.unread.why"
-msgstr "Ein Teil eines solchen Befehls ist für den Guard verborgen. Ist diese Regel aus, geht er durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen."
+msgstr "Ein Teil eines solchen Befehls ist für den Guard verborgen. Er geht dann durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.said"
@@ -4973,7 +4961,7 @@ msgstr "Wird gespeichert"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.saved"
-msgstr "{on, select, true {Gespeichert: in Ihrer Konfiguration an.} false {Gespeichert: in Ihrer Konfiguration aus.} other {Zurückgesetzt: Ihre Konfiguration setzt diese Regel nicht mehr.}}"
+msgstr "{change, select, on {Gespeichert: in Ihrer Konfiguration an.} off {Gespeichert: in Ihrer Konfiguration aus.} reset {Zurückgesetzt: Ihre Konfiguration setzt diese Regel nicht mehr.} action {Gespeichert: was der Guard tut.} reason {Gespeichert: die Begründung.} added {Hinzugefügt: Die Regel gilt ab jetzt.} deleted {Gelöscht: Ihre Konfiguration hat diese Regel nicht mehr.} other {Gespeichert: Die Regel gilt ab jetzt in dieser Form.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.kept"
@@ -5033,11 +5021,139 @@ msgstr "Im Log des Watchers vermerkt: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "{by, select, lock {Auf diesem Rechner entscheidet die Sperre eines Administrators, welche Regeln aus sind, daher können Sie sie hier nicht schalten.} config {Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln schalten.} own {Das ist eine eigene Regel von Ihnen. Sie ändern sie in der Benutzerkonfiguration.} repository {Diese Regel kommt aus der cedarloom.json dieses Repositorys, in den Worten des Repositorys. Sie wird dort geändert.} other {Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten.}}"
+msgstr "{by, select, lock {Auf diesem Rechner entscheidet die Sperre eines Administrators, was diese Regel tut, daher können Sie sie hier nicht ändern.} config {Eine Konfigurationsdatei hat einen Fehler, daher ist jede Regel an. Beheben Sie ihn zuerst, dann können Sie hier Regeln ändern.} section {Diese Regel kommt aus dem Teil Ihrer Konfiguration für eine Organisation oder ein Projekt. Sie ändern sie in der Benutzerkonfiguration.} repository {Diese Regel kommt aus der cedarloom.json dieses Repositorys, in den Worten des Repositorys. Sie wird dort geändert.} other {Diese Regel schützt den Guard selbst, daher kann nichts sie ausschalten.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"
-msgstr "{key} entscheidet, was der Guard hier tut. Zu ändern unter:"
+msgstr "Was der Guard hier tut, entscheidet eine eigene Einstellung. Ändern Sie sie in:"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.add"
+msgstr "Regel hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.delete"
+msgstr "Löschen"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.reset.how"
+msgstr "Zurücksetzen nimmt Ihre Änderungen an dieser Regel wieder heraus, auch eine eigene Aktion und Begründung."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.sure"
+msgstr "{kind, select, off {Regel ausschalten} allow {Diese Aufrufe durchlassen} delete {Regel löschen} other {Fragen statt ablehnen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.sure.ask"
+msgstr "{kind, select, off {Ist diese Regel aus, hält der Guard Folgendes nicht mehr auf: {description}. Jede Sitzung kann das dann ohne Sie tun, außer eine andere Regel hält es auf.} allow {Der Guard lässt dann Folgendes durch und vermerkt es nur im Aktionsprotokoll: {description}. Jede Sitzung kann das ohne Sie tun, außer eine andere Regel hält es auf.} delete {Das nimmt die Regel endgültig aus Ihrer Konfiguration. Der Guard hält dann Folgendes nicht mehr auf, außer eine andere Regel tut es: {description}.} other {Claude Code fragt Sie dann bei Folgendem und führt es aus, sobald Sie Ja sagen: {description}. Wo niemand antworten kann, lehnt der Guard es weiter ab.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.sure.sample"
+msgstr "Was die Regel jetzt erfasst, zum Beispiel"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.unsaved"
+msgstr "Nichts ist gespeichert: Die rot markierten Felder sagen, warum."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.do"
+msgstr "Was der Guard tut"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.do.how"
+msgstr "{action, select, refuse {Der Befehl läuft nicht, und die Sitzung erfährt die Begründung.} ask {Claude Code fragt Sie zuerst. Wo niemand antworten kann, wird abgelehnt.} other {Der Befehl läuft, und das Aktionsprotokoll vermerkt ihn.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.reason"
+msgstr "Was eine Sitzung erfährt, in Ihren Worten"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.reason.example"
+msgstr "Das mache ich selbst: Sagen Sie mir, was bereit ist."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.words"
+msgstr "In den Worten des Repositorys:"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.write.any"
+msgstr "In {path} schreiben"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.row.passes"
+msgstr "Die unten genannte Einstellung lässt diese Aufrufe durch, daher hält diese Regel nichts auf."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form"
+msgstr "Ihre Regel"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.name"
+msgstr "Name"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.description"
+msgstr "Was sie aufhält"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.description.example"
+msgstr "eine Änderung an den Live-Servern"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.match"
+msgstr "Wonach sie sucht"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.match.how"
+msgstr "Eine Zeile passt, wenn alles zutrifft, was sie nennt, und eine passende Zeile genügt. Ein Stern steht für beliebigen Text."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.field"
+msgstr "{field, select, command {Befehl} option {Option} other {Dateien}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.row"
+msgstr "Zeile {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.add-row"
+msgstr "Zeile hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.examples"
+msgstr "{list, select, refused {Das muss sie erfassen} other {Das muss sie durchlassen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.example"
+msgstr "Beispiel {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.kind-of"
+msgstr "Art des Beispiels"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.kind"
+msgstr "{kind, select, command {Befehl} other {Datei}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.add-example"
+msgstr "Beispiel hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.remove-row"
+msgstr "Zeile {n} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.remove-example"
+msgstr "Beispiel {n} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.tries"
+msgstr "Beim Speichern werden erst die Beispiele geprüft. Geht eines schief, wird nichts gespeichert."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.error"
+msgstr "{error, select, name {1 bis 57 Kleinbuchstaben, Ziffern, Bindestriche} taken {Eine Ihrer Regeln heißt schon so} row {Füllen Sie mindestens ein Feld der Zeile aus} command {Nur Programm und erste Wörter, keine Option} option {Eine Option, zum Beispiel --force} path {Kein Ordner . oder .. und kein / am Ende} reason {Eine Zeile mit 1 bis 500 Zeichen} example {1 bis 1.000 Zeichen} missed {Die Regel erfasst das nicht} caught {Die Regel erfasst das auch} other {Eine Zeile mit 1 bis 200 Zeichen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.rule-texts"

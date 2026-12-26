@@ -648,7 +648,29 @@ export const MESSAGE_IDS = [
   'ui.gates.decided',
   'ui.gates.title',
   'ui.guards.action',
+  'ui.guards.add',
+  'ui.guards.delete',
+  'ui.guards.do',
+  'ui.guards.do.how',
   'ui.guards.fixed',
+  'ui.guards.form',
+  'ui.guards.form.add-example',
+  'ui.guards.form.add-row',
+  'ui.guards.form.description',
+  'ui.guards.form.description.example',
+  'ui.guards.form.error',
+  'ui.guards.form.example',
+  'ui.guards.form.examples',
+  'ui.guards.form.field',
+  'ui.guards.form.kind',
+  'ui.guards.form.kind-of',
+  'ui.guards.form.match',
+  'ui.guards.form.match.how',
+  'ui.guards.form.name',
+  'ui.guards.form.remove-example',
+  'ui.guards.form.remove-row',
+  'ui.guards.form.row',
+  'ui.guards.form.tries',
   'ui.guards.general',
   'ui.guards.kept',
   'ui.guards.layer',
@@ -657,9 +679,6 @@ export const MESSAGE_IDS = [
   'ui.guards.lock-how',
   'ui.guards.logs',
   'ui.guards.none',
-  'ui.guards.off',
-  'ui.guards.off.ask',
-  'ui.guards.off.passes',
   'ui.guards.off.unread',
   'ui.guards.off.unread.why',
   'ui.guards.on',
@@ -668,15 +687,22 @@ export const MESSAGE_IDS = [
   'ui.guards.part',
   'ui.guards.pick',
   'ui.guards.providers',
+  'ui.guards.reason',
+  'ui.guards.reason.example',
   'ui.guards.refusals',
   'ui.guards.reset',
+  'ui.guards.reset.how',
   'ui.guards.row',
+  'ui.guards.row.passes',
   'ui.guards.rules',
   'ui.guards.said',
   'ui.guards.saved',
   'ui.guards.saving',
   'ui.guards.shown',
   'ui.guards.state',
+  'ui.guards.sure',
+  'ui.guards.sure.ask',
+  'ui.guards.sure.sample',
   'ui.guards.switch',
   'ui.guards.test',
   'ui.guards.test.empty',
@@ -687,8 +713,11 @@ export const MESSAGE_IDS = [
   'ui.guards.test.result',
   'ui.guards.uncounted',
   'ui.guards.unknown',
+  'ui.guards.unsaved',
   'ui.guards.when',
+  'ui.guards.words',
   'ui.guards.write',
+  'ui.guards.write.any',
   'ui.guards.yours',
   'ui.guards.yours.open',
   'ui.health.cap',
@@ -1969,7 +1998,29 @@ export interface MessagePlaceholders {
   'ui.gates.decided': 'decision';
   'ui.gates.title': never;
   'ui.guards.action': 'action';
+  'ui.guards.add': never;
+  'ui.guards.delete': never;
+  'ui.guards.do': never;
+  'ui.guards.do.how': 'action';
   'ui.guards.fixed': 'by';
+  'ui.guards.form': never;
+  'ui.guards.form.add-example': never;
+  'ui.guards.form.add-row': never;
+  'ui.guards.form.description': never;
+  'ui.guards.form.description.example': never;
+  'ui.guards.form.error': 'error';
+  'ui.guards.form.example': 'n';
+  'ui.guards.form.examples': 'list';
+  'ui.guards.form.field': 'field';
+  'ui.guards.form.kind': 'kind';
+  'ui.guards.form.kind-of': never;
+  'ui.guards.form.match': never;
+  'ui.guards.form.match.how': never;
+  'ui.guards.form.name': never;
+  'ui.guards.form.remove-example': 'n';
+  'ui.guards.form.remove-row': 'n';
+  'ui.guards.form.row': 'n';
+  'ui.guards.form.tries': never;
   'ui.guards.general': never;
   'ui.guards.kept': 'scope';
   'ui.guards.layer': 'layer';
@@ -1978,9 +2029,6 @@ export interface MessagePlaceholders {
   'ui.guards.lock-how': never;
   'ui.guards.logs': 'logs';
   'ui.guards.none': never;
-  'ui.guards.off': never;
-  'ui.guards.off.ask': 'description';
-  'ui.guards.off.passes': never;
   'ui.guards.off.unread': never;
   'ui.guards.off.unread.why': never;
   'ui.guards.on': 'on';
@@ -1989,15 +2037,22 @@ export interface MessagePlaceholders {
   'ui.guards.part': 'part';
   'ui.guards.pick': never;
   'ui.guards.providers': never;
+  'ui.guards.reason': never;
+  'ui.guards.reason.example': never;
   'ui.guards.refusals': 'count';
   'ui.guards.reset': never;
-  'ui.guards.row': 'key';
+  'ui.guards.reset.how': never;
+  'ui.guards.row': never;
+  'ui.guards.row.passes': never;
   'ui.guards.rules': never;
   'ui.guards.said': never;
-  'ui.guards.saved': 'on';
+  'ui.guards.saved': 'change';
   'ui.guards.saving': never;
   'ui.guards.shown': 'all' | 'shown';
   'ui.guards.state': 'state';
+  'ui.guards.sure': 'kind';
+  'ui.guards.sure.ask': 'description' | 'kind';
+  'ui.guards.sure.sample': never;
   'ui.guards.switch': never;
   'ui.guards.test': never;
   'ui.guards.test.empty': never;
@@ -2008,8 +2063,11 @@ export interface MessagePlaceholders {
   'ui.guards.test.result': never;
   'ui.guards.uncounted': 'problem';
   'ui.guards.unknown': 'id';
+  'ui.guards.unsaved': never;
   'ui.guards.when': 'when';
+  'ui.guards.words': never;
   'ui.guards.write': 'content' | 'path';
+  'ui.guards.write.any': 'path';
   'ui.guards.yours': never;
   'ui.guards.yours.open': never;
   'ui.health.cap': 'cap' | 'used';

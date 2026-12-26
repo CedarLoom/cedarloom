@@ -4933,7 +4933,7 @@ msgstr "Rule is on"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.yours"
-msgstr "You switch a rule off or on in your own rules, for all projects at once. A project or an organization can only make it stricter."
+msgstr "You change a rule in your own rules, for all projects at once. A project or an organization can only make it stricter."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.yours.open"
@@ -4944,24 +4944,12 @@ msgid "ui.guards.reset"
 msgstr "Reset"
 
 #. js-lingui-explicit-id
-msgid "ui.guards.off"
-msgstr "Switch the rule off"
-
-#. js-lingui-explicit-id
-msgid "ui.guards.off.ask"
-msgstr "With this rule off, the guard no longer refuses {description}. Every session can then do this without you, unless another rule refuses it."
-
-#. js-lingui-explicit-id
-msgid "ui.guards.off.passes"
-msgstr "This rule then no longer refuses, for example"
-
-#. js-lingui-explicit-id
 msgid "ui.guards.off.unread"
 msgstr "The guard then misses commands it cannot read"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.off.unread.why"
-msgstr "Part of such a command is hidden from the guard. With this rule off it passes, whatever that part does, even what other rules refuse."
+msgstr "Part of such a command is hidden from the guard. It then passes, whatever that part does, even what other rules refuse."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.said"
@@ -4973,7 +4961,7 @@ msgstr "Saving"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.saved"
-msgstr "{on, select, true {Saved: on in your config.} false {Saved: off in your config.} other {Reset: your config no longer sets this rule.}}"
+msgstr "{change, select, on {Saved: on in your config.} off {Saved: off in your config.} reset {Reset: your config no longer sets this rule.} action {Saved: what the guard does.} reason {Saved: the reason.} added {Added: the rule holds from now on.} deleted {Deleted: your config no longer holds this rule.} other {Saved: the rule holds in this form from now on.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.kept"
@@ -5033,11 +5021,139 @@ msgstr "Noted in the watcher's log: {logs}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.fixed"
-msgstr "{by, select, lock {An administrator's lock decides on this machine which rules are off, so you cannot switch them here.} config {A config file has an error, so every rule is on. Fix it first, then you can switch rules here.} own {This is a rule of your own. You change it in the user config.} repository {This rule comes from this repository's cedarloom.json, in the repository's words. It is changed there.} other {This rule protects the guard itself, so nothing can switch it off.}}"
+msgstr "{by, select, lock {An administrator's lock decides on this machine what this rule does, so you cannot change it here.} config {A config file has an error, so every rule is on. Fix it first, then you can change rules here.} section {This rule comes from the part of your config for one organization or one project. You change it in the user config.} repository {This rule comes from this repository's cedarloom.json, in the repository's words. It is changed there.} other {This rule protects the guard itself, so nothing can switch it off.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.row"
-msgstr "{key} decides what the guard does here. Change it in:"
+msgstr "A setting of its own decides what the guard does here. Change it in:"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.add"
+msgstr "Add a rule"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.delete"
+msgstr "Delete"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.reset.how"
+msgstr "Reset takes your changes of this rule out again, an action and a reason of your own too."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.sure"
+msgstr "{kind, select, off {Switch the rule off} allow {Let these calls pass} delete {Delete the rule} other {Ask instead of refusing}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.sure.ask"
+msgstr "{kind, select, off {With this rule off, the guard no longer stops {description}. Every session can then do this without you, unless another rule stops it.} allow {The guard then lets through {description}, and only notes it in the action log. Every session can do this without you, unless another rule stops it.} delete {This takes the rule out of your config for good. The guard then no longer stops {description}, unless another rule does.} other {Claude Code then asks you about {description}, and runs it once you say yes. Where nobody can answer, the guard still refuses it.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.sure.sample"
+msgstr "What the rule catches now, for example"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.unsaved"
+msgstr "Nothing is saved: the fields marked in red say why."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.do"
+msgstr "What the guard does"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.do.how"
+msgstr "{action, select, refuse {The command does not run, and the session is told the reason.} ask {Claude Code asks you first. Where nobody can answer, it is refused.} other {The command runs, and the action log notes it.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.reason"
+msgstr "What a session is told, in your words"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.reason.example"
+msgstr "I do this myself: tell me what is ready."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.words"
+msgstr "In the words of the repository:"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.write.any"
+msgstr "Write to {path}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.row.passes"
+msgstr "The setting named below lets these calls pass, so this rule stops nothing."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form"
+msgstr "Your rule"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.name"
+msgstr "Name"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.description"
+msgstr "What it stops"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.description.example"
+msgstr "a change of the live servers"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.match"
+msgstr "What to look for"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.match.how"
+msgstr "A row fits what has everything the row names, and one row that fits is enough. A star stands for any text."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.field"
+msgstr "{field, select, command {Command} option {Option} other {Files}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.row"
+msgstr "Row {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.add-row"
+msgstr "Add a row"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.examples"
+msgstr "{list, select, refused {It must catch} other {It must let pass}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.example"
+msgstr "Example {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.kind-of"
+msgstr "Kind of example"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.kind"
+msgstr "{kind, select, command {Command} other {File}}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.add-example"
+msgstr "Add an example"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.remove-row"
+msgstr "Remove row {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.remove-example"
+msgstr "Remove example {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.tries"
+msgstr "Saving tries the examples first. If one goes wrong, nothing is saved."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.form.error"
+msgstr "{error, select, name {1 to 57 lowercase letters, digits or hyphens} taken {You already have a rule of this name} row {Fill in at least one field of this row} command {Program and first words only, no option} option {One option, such as --force} path {No . or .. folder, and no / at the end} reason {One line of 1 to 500 characters} example {1 to 1,000 characters} missed {The rule does not catch this} caught {The rule catches this too} other {One line of 1 to 200 characters}}"
 
 #. js-lingui-explicit-id
 msgid "ui.rule-texts"

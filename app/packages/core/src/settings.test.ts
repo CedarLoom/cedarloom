@@ -218,6 +218,22 @@ describe('a write into a map', () => {
 });
 
 describe('setting change', () => {
+  it('replaces an own rule of the guard as a whole, and no other entry the scope holds', () => {
+    const rule = {
+      description: 'a',
+      match: [{ command: 'x' }],
+      reason: 'b',
+      examples: { refused: ['x'], passes: ['y'] },
+    };
+    const held = {
+      ...read,
+      values: { ...read.values, user: { ...shownUser, guard: { rules: { 'custom-a': rule } } } },
+    };
+    const change = { path: ['guard', 'rules', 'custom-a'], scope: 'user' as const, value: { ...rule, reason: 'c' } };
+    expect(settingRefusal(held, change)).toBeNull();
+    expect(writes(['watch', 'repos', 'acme/app'], { path: '/work/other' })).toEqual(unknown('watch.repos.acme/app'));
+  });
+
   it('takes a path of at most 12 segments', () => {
     expect(
       set(

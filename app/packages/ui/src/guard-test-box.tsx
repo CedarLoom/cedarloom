@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { useConfigClone } from './config-clone.ts';
 import { type Feedback, FeedbackLine } from './feedback-line.tsx';
-import { RuleLink } from './guard-rule.tsx';
+import { keyOf, RuleLink, RuleWords } from './guard-rule.tsx';
 import { answeredOf, dataOf, failureOf, received } from './load.tsx';
 import { text } from './message.ts';
 import type { GuardsSearch } from './view-search.ts';
@@ -47,13 +47,14 @@ const feedbackOf = (typed: GuardTest, failed: string | null, answer: GuardAnswer
 
 // The rule that decides with its reason, what the answer hangs on, and the other rules the call meets.
 const Result = ({ answer, search }: { answer: GuardAnswer; search: GuardsSearch }): ReactNode => {
-  const others = answer.rules.filter(({ id }) => id !== answer.rule);
+  const decides = answer.rules.find(({ id }) => id === answer.rule) ?? (answer.rule !== null && { id: answer.rule });
+  const others = answer.rules.filter((rule) => rule !== decides);
   return (
     <Stack gap="xs">
-      {answer.rule !== null && (
+      {decides && (
         <div>
-          <RuleLink id={answer.rule} search={search} />
-          <Text size="sm">{answer.reason}</Text>
+          <RuleLink rule={decides} search={search} />
+          <RuleWords rule={decides}>{answer.reason}</RuleWords>
         </div>
       )}
       {answer.asks.length > 0 && (
@@ -66,8 +67,8 @@ const Result = ({ answer, search }: { answer: GuardAnswer; search: GuardsSearch 
       {others.length > 0 && (
         <Group gap="xs">
           <Text size="sm">{text('ui.guards.test.others')}</Text>
-          {others.map(({ id }) => (
-            <RuleLink key={id} id={id} search={search} />
+          {others.map((rule) => (
+            <RuleLink key={keyOf(rule)} rule={rule} search={search} />
           ))}
         </Group>
       )}
