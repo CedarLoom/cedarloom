@@ -95,14 +95,20 @@ function redJobs(log: string): Found[] {
   return out;
 }
 
+const measured = (value: Check['value']) => {
+  const n = /(?:^|: )(-?\d+(?:\.\d+)?)$/.exec(String(value))?.[1];
+  return n === undefined ? '' : ` at ${n}`;
+};
+
 // A cause per warned or failed health check that names no repository, as health.mts finds them: its Seen line is the same all day, so a run again that day
-// records nothing more (--once), and one a day while the check stays warned or failed.
+// records nothing more (--once), and one a day while the check stays warned or failed. Its text holds the number the check measured, without
+// the task or line the value names before it.
 function unhealthy(checks: Check[], at: string): Found[] {
   // A check named after a repository stays out: a cause's slug is public text in a report that hashes only the repositories.
   return checks.filter((c) => (c.status === 'warn' || c.status === 'fail') && !c.id.includes(':')).map((c) => found(at, {
     slug: healthSlug(c.id),
     kind: 'failure',
-    text: `The health check ${c.id} of the ${c.area} area was ${c.status} against ${c.threshold ?? 'its threshold'}. \`${c.command}\` looks further.`,
+    text: `The health check ${c.id} of the ${c.area} area was ${c.status}${measured(c.value)} against ${c.threshold ?? 'its threshold'}. \`${c.command}\` looks further.`,
   }, 'cedarloom health', 'a health check found a problem'));
 }
 

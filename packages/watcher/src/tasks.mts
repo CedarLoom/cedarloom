@@ -143,25 +143,35 @@ export function reverts(merged: { closed: Closed & { mergeCommit: string }; subj
   const oldest = commits.toSorted((a, b) => a.at.localeCompare(b.at));
   return merged.flatMap(({ closed, subject }) => {
     const by = oldest.find((c) => c.oid !== closed.mergeCommit && Date.parse(c.at) >= Date.parse(closed.at) && (`${c.subject}\n${c.body}`.includes(`This reverts commit ${closed.mergeCommit}`) || (subject !== '' && c.subject.replace(/ \(#\d+\)$/, '') === `Revert "${subject}"`)));
-    return by ? [{ event: 'reverted' as const, at: iso(by.at), repo: closed.repo, issue: closed.issue, pr: closed.pr, merge: closed.mergeCommit, commit: by.oid }] : [];
+    return by ? [{ event: 'reverted' as const, at: iso(by.at), repo: closed.repo, issue: closed.issue, pr: closed.pr, merge: closed.mergeCommit, commit: by.oid, title: by.subject }] : [];
   });
 }
 
-// The days after a merge within which a later change to its lines counts as its fix.
+// The days after a merge within which a later fix of its lines counts.
 export const FIX_DAYS = 14;
+// A conventional commit's title: a type, an optional scope and mark, and a colon.
+const TYPED = /^[a-z]+(?:\([^()]*\))?!?: /;
+// Whether a commit's title says it fixes or reverts something, as the project writes titles: where most of recent, the default branch's
+// latest titles, are conventional, by its type, a revert button's `Revert "..."` too; else by its words.
+export function fixTitle(recent: string[]): (title: string) => boolean {
+  const typed = recent.filter((t) => TYPED.test(t)).length * 2 > recent.length;
+  const says = typed ? /^(?:fix|revert)(?:\([^()]*\))?!?: |^Revert "/ : /\b(?:fix(?:es|ed)?|hotfix|bugfix|revert(?:s|ed)?)\b/i;
+  return (title) => says.test(title);
+}
 // The fixed-after events of merged (merged tasks' closed events with their merge commits) that commits (the default branch's first-parent
-// commits, newest first as git log lists them, each with its time and the files it changed against its first parent) fix: the first commit
-// listed after the merge, within FIX_DAYS of it, that changes or removes a line the merge commit wrote, a lockfile aside. replaced: the
+// commits, newest first as git log lists them, each with its time, title and the files it changed against its first parent) fix: the first
+// commit listed after the merge, within FIX_DAYS of it, whose title says so (fixes) and that changes or removes a line the merge commit
+// wrote, a lockfile aside. replaced: the
 // commits that wrote the lines a commit changed or removed in a file, asked only where both changed it. The log's order, not the
 // committer clock, says what came after: a merge queue commits before GitHub's merge time. A merge commit missing from commits: none.
-export function fixesAfter(merged: (Closed & { mergeCommit: string })[], commits: { oid: string; at: string; files: string[] }[], replaced: (oid: string, file: string) => ReadonlySet<string>): Extract<Event, { event: 'fixed-after' }>[] {
+export function fixesAfter(merged: (Closed & { mergeCommit: string })[], commits: { oid: string; at: string; title: string; files: string[] }[], replaced: (oid: string, file: string) => ReadonlySet<string>, fixes: (title: string) => boolean): Extract<Event, { event: 'fixed-after' }>[] {
   return merged.flatMap((closed) => {
     const index = commits.findIndex((c) => c.oid === closed.mergeCommit);
     if (index < 0) return [];
     const files = new Set(commits[index]!.files.filter((f) => !isLockfile(f)));
     const at = Date.parse(closed.at);
-    const by = commits.slice(0, index).findLast((c) => Date.parse(c.at) - at <= FIX_DAYS * DAY && c.files.some((f) => files.has(f) && replaced(c.oid, f).has(closed.mergeCommit)));
-    return by ? [{ event: 'fixed-after' as const, at: iso(by.at), repo: closed.repo, issue: closed.issue, pr: closed.pr, merge: closed.mergeCommit, commit: by.oid }] : [];
+    const by = commits.slice(0, index).findLast((c) => Date.parse(c.at) - at <= FIX_DAYS * DAY && fixes(c.title) && c.files.some((f) => files.has(f) && replaced(c.oid, f).has(closed.mergeCommit)));
+    return by ? [{ event: 'fixed-after' as const, at: iso(by.at), repo: closed.repo, issue: closed.issue, pr: closed.pr, merge: closed.mergeCommit, commit: by.oid, title: by.title }] : [];
   });
 }
 

@@ -293,6 +293,23 @@ console.log(process.argv[2] === 'api' ? 'owner' : '[]');
   assert.throws(() => s.rows(), /ENOENT/);
 });
 
+test('kaizen read gives a merged change that was reverted or fixed later, once each, with the title of that commit', () => {
+  const s = setup({});
+  writeFileSync(join(s.bin, 'gh'), "#!/bin/sh\necho owner\n", { mode: 0o755 });
+  const dir = join(s.home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  const after = (event: string, issue: number, commit: string, title: string) => ({ event, at: '2026-11-05T12:00:00.000Z', repo: 'acme/widget', issue, pr: 10 + issue, merge: `m${issue}`, commit, title });
+  writeFileSync(join(dir, 'tasks.jsonl'), [
+    after('reverted', 1, 'r1', 'Revert "feat: a"'),
+    // The same commit changes the merge's lines, so it is recorded as its fix too.
+    after('fixed-after', 1, 'r1', 'Revert "feat: a"'),
+    after('fixed-after', 2, 'f2', 'fix: b crashes'),
+  ].map((e) => JSON.stringify(e)).join('\n'));
+  const out = s.run('read', '--since', '2026-11-01T00:00:00.000Z', '--until', '2026-11-08T00:00:00.000Z');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).failures.map((f: Record<string, unknown>) => [f['run'], f['source'], f['title']]), [['acme/widget#1', 'reverted', 'Revert "feat: a"'], ['acme/widget#2', 'fixed', 'fix: b crashes']]);
+});
+
 test('kaizen read leaves out a closed pull request whose repository is gone, and fails on a sign-in or rate limit error', () => {
   const s = setup({});
   const review = { author: 'owner', association: 'OWNER', body: `1. **Blocking: wrong claim.**\n\n${AGENT_LINE}`, at: '2026-11-05T10:00:00Z', url: 'u1', editors: [] };

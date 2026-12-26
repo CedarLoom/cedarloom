@@ -22,10 +22,12 @@ export const sandboxNote = (c: Resources['components'][number]) => [c.vmBytes ? 
 
 // The scopes of the watcher's status, the host's with the room its last start check found.
 export type Limits = (Scope & { room?: Room | null })[];
-// How many more agents fit on the host and what limits them; null without a recent start check.
+// How many more agents fit on the host, and what limits them once none does; null without a recent start check.
 export function roomLine(limits: Limits): string | null {
   const host = limits.find((l) => l.name === 'host');
   if (!host?.room) return null;
   const { limit, limitedBy, reason } = host.room;
-  return `${host.workers} working, room for ${Math.max(0, limit - host.workers)} more. Limit: ${limitedBy === 'busy' ? 'processor busy, one worker may run' : limitedBy === 'fault' ? printable(reason) : limitedBy}`;
+  const more = Math.max(0, limit - host.workers);
+  const fits = `${host.workers} working, room for ${more} more`;
+  return more > 0 ? fits : `${fits}. Limit: ${limitedBy === 'busy' ? 'processor busy, one worker may run' : limitedBy === 'fault' ? printable(reason) : limitedBy}`;
 }

@@ -14,7 +14,7 @@ import type { EndedStep, ScorePart } from '../src/tasks.mts';
 import type { Calls, Event, Outcome, Reason, Tokens } from '@cedarloom/shared/task-record';
 import { reasonOf } from '../src/starts.mts';
 import { quick } from '../../shared/test/quick.mts';
-import { closing, fixesAfter, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../src/tasks.mts';
+import { closing, fixesAfter, fixTitle, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../src/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/tasks.mts', import.meta.url));
 const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
@@ -443,9 +443,9 @@ test('tasks: bot threads of a task: those of each merged pull request of a reope
   assert.deepEqual(task!.bots, [{ bot: 'a[bot]', addressed: false }, { bot: 'c[bot]', addressed: true }]);
 });
 
-test('tasks: fixed after merge: the first commit the log lists after the merge within 14 days that changes a line of the merge, a lockfile aside, fixes it; the fold reads it', () => {
+test('tasks: fixed after merge: the first fix or revert the log lists after the merge within 14 days that changes a line of the merge, a lockfile aside, fixes it; the fold reads it', () => {
   const closed = (pr: number, mergeCommit: string) => closedEvent(pr, mergeCommit, '2026-11-01T12:00:00.000Z');
-  const commit = (oid: string, at: string, files: string[]) => ({ oid, at, files });
+  const commit = (oid: string, at: string, files: string[], title = 'fix: it') => ({ oid, at, title, files });
   // The log, newest first.
   const found = fixesAfter([closed(11, 'aaa'), closed(12, 'bbb'), closed(13, 'ccc'), closed(14, 'ddd')], [
     // Day 15 after its merge: none.
@@ -455,6 +455,8 @@ test('tasks: fixed after merge: the first commit the log lists after the merge w
     commit('f1', '2026-11-01T11:30:00Z', ['docs/x.md', 'src/a.ts']),
     // A lockfile alone: none.
     commit('lock', '2026-11-02T00:00:00Z', ['web/package-lock.json', 'pnpm-lock.yaml']),
+    // A new feature on the merge's lines: none.
+    commit('feature', '2026-11-01T14:00:00Z', ['src/a.ts'], 'feat: more, and fix the docs'),
     // The same file, but other lines of it: none.
     commit('beside', '2026-11-01T13:00:00Z', ['src/a.ts']),
     commit('ccc', '2026-11-01T12:00:00Z', ['src/c.ts', 'web/package-lock.json']),
@@ -462,12 +464,18 @@ test('tasks: fixed after merge: the first commit the log lists after the merge w
     commit('aaa', '2026-11-01T12:00:00Z', ['src/a.ts', 'pnpm-lock.yaml']),
     // Listed before the merge, though its clock is later: none.
     commit('early', '2026-11-03T00:00:00Z', ['src/c.ts']),
-  ], (oid) => new Set(oid === 'beside' ? ['old'] : ['aaa', 'bbb', 'ccc']));
+  ], (oid) => new Set(oid === 'beside' ? ['old'] : ['aaa', 'bbb', 'ccc']), fixTitle(['feat: a', 'fix: b', 'chore: c']));
   // ddd's merge commit is not among the commits, so it has no files to match.
   assert.deepEqual(found.map((e) => [e.event, e.pr, e.merge, e.commit, e.at]), [['fixed-after', 11, 'aaa', 'f1', '2026-11-01T11:30:00.000Z']]);
   const merged = { ...closed(11, 'aaa'), pushed: '2026-11-01T10:00:00.000Z', opened: '2026-11-01T10:00:00.000Z', ci: [], reviews: [], questions: 0, owner: [] };
   const tasks = fold([{ event: 'claimed', at: '2026-11-01T09:00:00.000Z', repo: 'acme/widget', issue: 1, pr: null }, merged, ...found]);
   assert.deepEqual(tasks.map((k) => k.fixedAfter), ['2026-11-01T11:30:00.000Z']);
+});
+
+test('tasks: a fix is known by its type where the project writes conventional titles, else by its words', () => {
+  const titles = ['fix: a', 'fix(ui)!: b', 'revert: c', 'Revert "feat: d"', 'feat: fix e', 'docs: f', 'Fix the parser', 'Reverted the menu', 'Add a prefix'];
+  assert.deepEqual(titles.filter(fixTitle(['feat: a', 'chore(x): b', 'Merge branch main'])), ['fix: a', 'fix(ui)!: b', 'revert: c', 'Revert "feat: d"']);
+  assert.deepEqual(titles.filter(fixTitle(['Add a', 'Change b', 'feat: c'])), ['fix: a', 'fix(ui)!: b', 'revert: c', 'Revert "feat: d"', 'feat: fix e', 'Fix the parser', 'Reverted the menu']);
 });
 
 test('tasks: task score parts: tasks --json includes each score component with points summing to score and reasons for deductions', () => {

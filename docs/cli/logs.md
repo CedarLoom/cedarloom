@@ -6,6 +6,10 @@ Prints the last lines of the watcher's log (`-n`, 50 by default) and, with `-f`,
 
 - Without a log yet it says so.
 
+## `cedarloom logs [--since <time>] [--level <level>] [-n <lines>]`
+
+Prints the last of the matching lines (`-n`, 50 by default), each as its time, level and text. `--since` and `--level` keep lines as with `--json` below. `-f` does not take them.
+
 ## `cedarloom logs --json [--since <time>] [--level <level>] [-n <lines>]`
 
 `logs --json` prints the last lines of the watcher's log (`-n`, 50 by default) as one JSON document, read by the plugin's watcher script: `file`, `bytes` (the log's size), `level` (the [log level](../watcher/index.md#log) of the watcher's last start, `null` before one) and `lines`.
