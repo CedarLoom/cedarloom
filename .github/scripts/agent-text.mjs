@@ -55,8 +55,8 @@ function startText(agent) {
 }
 
 // Each hit as "<agent> loads <file>: <name> of <other agent>".
-export function hits(texts = (agent) => [...OWN[agent].flatMap(read), ...startText(agent)]) {
-  return Object.keys(NAMES).flatMap((agent) => texts(agent).flatMap(([file, text]) => Object.entries(NAMES).filter(([other]) => other !== agent)
+function hits() {
+  return Object.keys(NAMES).flatMap((agent) => [...OWN[agent].flatMap(read), ...startText(agent)].flatMap(([file, text]) => Object.entries(NAMES).filter(([other]) => other !== agent)
     .flatMap(([other, names]) => names.flatMap((name) => [...text.matchAll(new RegExp(name, 'g'))].map((m) => `${agent} loads ${file}: ${m[0]} of ${other}`)))));
 }
 

@@ -16,8 +16,10 @@ name: Release
 # generated ref: once main has changed a workflow file after the release commit, GitHub refuses them without the Workflows
 # permission, which GITHUB_TOKEN cannot hold.
 on:
+  # Each release merge changes the manifest, and no other push has a release to make.
   push:
     branches: [main]
+    paths: [.release-please-manifest.json]
   schedule:
     - cron: '7 6 * * *' # daily 06:07, the release pull request
       timezone: Europe/Berlin
@@ -66,8 +68,8 @@ jobs:
           skip-github-release: true
       # The CLI's JSON contract version follows from its schemas (cli/README.md#json-contract): the open release pull request's
       # contract.json takes the version main's schemas, which its merge ships, take from the last release tag. It goes through the
-      # contents API, so the commit is signed, onto release-please's own branch only. release-please rewrites that branch when the
-      # release notes change, which puts the old version back, so each run writes it again.
+      # contents API, so the commit is signed, onto release-please's own branch only. release-please rewrites that branch on each
+      # run, which puts the old version back, so each run writes it again.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -145,8 +147,8 @@ jobs:
           ref: ${{ steps.rel.outputs.revision }}
           persist-credentials: false
       # A full rerun of a push finds the pending label already replaced by the tagged one: the version is then the manifest's at this
-      # commit, and only where the tag v<version> is this commit. A later push to main, whose manifest names a tag on an earlier commit,
-      # has none, and neither has the daily or a manual run on the release commit while no release pull request is merged.
+      # commit, and only where the tag v<version> is this commit. The daily or a manual run on the release commit has none while no release pull
+      # request is merged.
       - id: v
         name: Version to release
         env:

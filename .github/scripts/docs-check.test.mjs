@@ -34,52 +34,27 @@ function check(changes = {}) {
   }
 }
 
-test('a clean tree passes', () => assert.equal(check().status, 0));
+test('a clean tree passes: a path with a line, fragment or closing punctuation, one from its skill root, and a page a GitHub link names', () => {
+  const r = check({
+    'docs/guide.md': '# Guide\n\n`cli/src/commands.mts:3` `docs/cli/start.md#cedarloom-start` `cli/src/commands.mts:3-9.`\n\nSee [s](../plugins/p/skills/s/SKILL.md).\n',
+    'README.md': 'See https://github.com/CedarLoom/cedarloom/blob/main/docs/guide.md.\n',
+    'plugins/p/skills/s/SKILL.md': '# S\n', 'plugins/p/skills/s/scripts/run.mts': '', 'plugins/p/skills/s/references/r.md': 'Run `scripts/run.mts`.\n',
+  });
+  assert.equal(r.status, 0, r.out);
+});
 
-test('a backticked repository path that names no tracked file fails with its file and line', () => {
-  const r = check({ 'docs/guide.md': '# Guide\n\nRun `cli/src/old.mts`.\n', '.github/check.mjs': '', 'docs/ci.md': 'See [the guide](guide.md) and `.github/old.mjs`.\n' });
+test('each stale path, command, option and unlinked page fails with its file and line', () => {
+  const r = check({
+    'cli/src/commands.mts': USAGE.replace('start | stop', 'start | stop | status'),
+    'docs/guide.md': '# Guide\n\n`cli/src/old.mts:3-9`\n`cli/old.md#x`\n\nSee [s](../plugins/p/skills/s/SKILL.md).\n',
+    '.github/check.mjs': '', 'docs/ci.md': 'See [the guide](guide.md) and `.github/old.mjs`.\n',
+    'plugins/p/skills/s/SKILL.md': '# S\n', 'plugins/p/skills/s/scripts/run.mts': '', 'plugins/p/skills/s/references/r.md': 'Run `scripts/gone.mts`.\n',
+    'docs/cli/stop.md': '# cedarloom stop\n\n## `cedarloom stop` and `cedarloom stop --all`\n\n## `cedarloom gone`\n',
+    'docs/lost.md': '# Lost\n',
+  });
   assert.equal(r.status, 1);
-  assert.match(r.out, /docs\/guide\.md:3: .*cli\/src\/old\.mts/);
-  assert.match(r.out, /docs\/ci\.md:1: .*\.github\/old\.mjs/);
-});
-
-test('a path is read without its line, fragment or closing punctuation', () => {
-  assert.equal(check({ 'docs/guide.md': '# Guide\n\n`cli/src/commands.mts:3` `docs/cli/start.md#cedarloom-start` `cli/src/commands.mts:3-9.`\n' }).status, 0);
-  const r = check({ 'docs/guide.md': '# Guide\n\n`cli/src/old.mts:3-9`\n`cli/old.md#x`\n' });
-  assert.match(r.out, /docs\/guide\.md:3: `cli\/src\/old\.mts` /);
-  assert.match(r.out, /docs\/guide\.md:4: `cli\/old\.md` /);
-});
-
-test('a skill file names its paths from the skill root', () => {
-  const skill = { 'plugins/p/skills/s/SKILL.md': '# S\n', 'plugins/p/skills/s/scripts/run.mts': '', 'docs/guide.md': '# Guide\n\nSee [s](../plugins/p/skills/s/SKILL.md).\n' };
-  assert.equal(check({ ...skill, 'plugins/p/skills/s/references/r.md': 'Run `scripts/run.mts`.\n' }).status, 0);
-  assert.match(check({ ...skill, 'plugins/p/skills/s/references/r.md': 'Run `scripts/gone.mts`.\n' }).out, /references\/r\.md:1: .*scripts\/gone\.mts/);
-});
-
-test('a usage command without a heading in its page fails, naming the page', () => {
-  const r = check({ 'cli/src/commands.mts': USAGE.replace('start | stop', 'start | stop | status') });
-  assert.equal(r.status, 1);
-  assert.match(r.out, /docs\/cli\/status\.md:1: .*cedarloom status/);
-});
-
-test('a page heading for a command the usage text lacks fails with its line', () => {
-  const r = check({ 'docs/cli/stop.md': '# cedarloom stop\n\n## `cedarloom stop`\n\n## `cedarloom gone`\n' });
-  assert.equal(r.status, 1);
-  assert.match(r.out, /docs\/cli\/stop\.md:5: .*cedarloom gone/);
-});
-
-test('a heading option the usage text of its command lacks fails with its line', () => {
-  const r = check({ 'docs/cli/stop.md': '# cedarloom stop\n\n## `cedarloom stop` and `cedarloom stop --all`\n' });
-  assert.equal(r.status, 1);
-  assert.match(r.out, /docs\/cli\/stop\.md:3: `cedarloom stop --all`/);
-});
-
-test('a docs page no other page links fails with its file and line', () => {
-  const r = check({ 'docs/lost.md': '# Lost\n' });
-  assert.equal(r.status, 1);
-  assert.match(r.out, /docs\/lost\.md:1:/);
-});
-
-test('a GitHub link counts as a link to the page', () => {
-  assert.equal(check({ 'README.md': 'See https://github.com/CedarLoom/cedarloom/blob/main/docs/guide.md.\n' }).status, 0);
+  for (const finding of [
+    /docs\/guide\.md:3: `cli\/src\/old\.mts` /, /docs\/guide\.md:4: `cli\/old\.md` /, /docs\/ci\.md:1: .*\.github\/old\.mjs/, /references\/r\.md:1: .*scripts\/gone\.mts/,
+    /docs\/cli\/status\.md:1: .*cedarloom status/, /docs\/cli\/stop\.md:5: .*cedarloom gone/, /docs\/cli\/stop\.md:3: `cedarloom stop --all`/, /docs\/lost\.md:1:/,
+  ]) assert.match(r.out, finding);
 });

@@ -16,7 +16,7 @@ const OPEN_ROWS = 12;
 const MAX_ROWS = 80;
 
 /** The Markdown of the pictures among files, as GitHub lists a pull request's; empty without one. link gives a picture's URL. */
-export function table(files, link) {
+function table(files, link) {
   const rows = files.flatMap(({ filename, status, previous_filename: old }) => {
     const name = PICTURE.exec(filename)?.[1].replace(/-chromium-linux$/, '').replace(/-(light|dark)$/, ', $1');
     if (!name) return [];
