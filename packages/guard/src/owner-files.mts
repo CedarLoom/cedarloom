@@ -371,9 +371,10 @@ export function writeTargets(toolName: unknown, input: Record<string, unknown>):
   return typeof patch === 'string' ? [...paths, ...patchFiles(patch).map((p) => p.file)] : paths;
 }
 // The rule of a file-write tool's target that is an owner's file, or null, by its path from the session's folder. OpenCode names this machine's files
-// also as local:/path and local:~/path (its machines flag); a path in another environment is a name in the session's folder here.
-export const writesOwnerFile = (targets: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys) => ruleOf(env, ({ files, folders }) => {
+// also as local:/path and local:~/path (its machines flag); a path in another environment is a name in the session's folder here. tree: the tool may
+// move or remove a folder whole, so one above an owner's file counts too.
+export const writesOwnerFile = (targets: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys, tree = false) => ruleOf(env, ({ files, folders }) => {
   const owner = identity(files, folders, keys);
-  return targets.some((t) => owner.is(toolPath(t, cwd, env)));
+  return targets.map((t) => toolPath(t, cwd, env)).some((path) => owner.is(path) || (tree && owner.holds(path)));
 });
 export const toolPath = (target: string, cwd: string, env: NodeJS.ProcessEnv) => from(resolve(cwd), target.replace(/^local:(?=[/~])/, '').replace(/^~(?=\/|$)/, home(env)));

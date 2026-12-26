@@ -12514,12 +12514,24 @@ export interface components {
                 path: string;
                 text: string;
               }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
+              }
           )[];
           passes: (
             | string
             | {
                 path: string;
                 text: string;
+              }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
               }
           )[];
           when: string | null;
@@ -12581,12 +12593,24 @@ export interface components {
                 path: string;
                 text: string;
               }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
+              }
           )[];
           passes: (
             | string
             | {
                 path: string;
                 text: string;
+              }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
               }
           )[];
           when: string | null;
@@ -17930,12 +17954,24 @@ export interface components {
                 path: string;
                 text: string;
               }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
+              }
           )[];
           passes: (
             | string
             | {
                 path: string;
                 text: string;
+              }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
               }
           )[];
           when: string | null;
@@ -17997,12 +18033,24 @@ export interface components {
                 path: string;
                 text: string;
               }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
+              }
           )[];
           passes: (
             | string
             | {
                 path: string;
                 text: string;
+              }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
               }
           )[];
           when: string | null;

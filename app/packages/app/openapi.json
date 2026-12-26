@@ -10040,6 +10040,18 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"]
                           }
                         ]
                       }
@@ -10053,6 +10065,18 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"]
                           }
                         ]
                       }
@@ -10172,6 +10196,18 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"]
                           }
                         ]
                       }
@@ -10185,6 +10221,18 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"]
                           }
                         ]
                       }
@@ -21339,6 +21387,19 @@
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"],
                             "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"],
+                            "additionalProperties": false
                           }
                         ]
                       }
@@ -21352,6 +21413,19 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"],
                             "additionalProperties": false
                           }
                         ]
@@ -21479,6 +21553,19 @@
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"],
                             "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"],
+                            "additionalProperties": false
                           }
                         ]
                       }
@@ -21492,6 +21579,19 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"],
                             "additionalProperties": false
                           }
                         ]

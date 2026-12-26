@@ -169,14 +169,14 @@ function setsPath(before: string, after: string): boolean {
 
 /** The rule of a file tool's call that writes the installed plugin or zsh's start file, or that turns the hooks or the plugin off or sets a
  * PATH in a host settings file; in a worker CedarLoom started (CEDARLOOM_WORKER), also of one that changes the env block of a Claude Code
- * settings file, which would reach its own hooks. Null for any other. */
-export function switchedByFile(toolName: unknown, input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv, keys: Keys): RuleId | null {
+ * settings file, which would reach its own hooks. tree: the call may move or remove a folder whole, so one above these counts too. Null for any other. */
+export function switchedByFile(toolName: unknown, input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv, keys: Keys, tree = false): RuleId | null {
   const [user, plugin, zsh] = [settings(env, keys), installed(env, keys), startFile(env, keys)];
   // The user's Claude Code settings also before they are made: a custom config folder's path alone does not name them.
   const claudeUser = identity(HOSTS.claude.switches.settings(env), [], keys);
   const ruleOf = (path: string): RuleId | null => {
-    if (plugin.is(path) && held('guard-switch')) return 'guard-switch';
-    if (zsh.is(path) && held('guard-shell')) return 'guard-shell';
+    if ((plugin.is(path) || (tree && (plugin.holds(path) || user.holds(path)))) && held('guard-switch')) return 'guard-switch';
+    if ((zsh.is(path) || (tree && zsh.holds(path))) && held('guard-shell')) return 'guard-shell';
     if (!user.is(path) && !claudeUser.is(path) && !projectSettings(path)) return null;
     const changed = change(input, path, cwd, env);
     if ((changed === null || turnsOff(...changed)) && held('guard-switch')) return 'guard-switch';
