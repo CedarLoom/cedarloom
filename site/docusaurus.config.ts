@@ -110,7 +110,7 @@ export default async (): Promise<Config> => ({
           ['packages/config/src/cedarloom.schema.json', 'cedarloom.json'],
           ['packages/config/src/flow-template.schema.json', 'flow-template.json'],
           ['cli/contract', 'cli'],
-        ]) cpSync(resolve(root, from), resolve(outDir, 'schema', to), {recursive: true});
+        ] as const) cpSync(resolve(root, from), resolve(outDir, 'schema', to), {recursive: true});
       },
     }),
   ],
