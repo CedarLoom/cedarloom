@@ -1,6 +1,6 @@
 // cedarloom update: moves the plugin of every installed host and this command to npm's version.
 import { spawn, type SpawnSyncOptions } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
@@ -19,6 +19,25 @@ import { endAfterPoll, start } from './start.mts';
 // Best-effort read of the latest release version (releasedTag), null when it is not read or its tag names no version.
 async function latestReleaseVersion(): Promise<string | null> {
   try { return /^v?(\d+\.\d+\.\d+)$/.exec(await releasedTag(15_000))?.[1] ?? null; } catch { return null; }
+}
+
+// One line of the update in watcher.log, at the level of the watcher's own start and end lines: what the terminal showed is gone where
+// nobody reads it. A log that cannot be written stops no update.
+function trace(text: string) {
+  try {
+    const own = join(stateFolder(), 'watcher.json');
+    if (existsSync(own) && JSON.parse(readFileSync(own, 'utf8')).level === 'off') return;
+    appendFileSync(join(stateFolder(), 'watcher.log'), `${new Date().toISOString()} error update: ${text.split('\n').map((l) => printable(l).trim()).filter(Boolean).join('; ')}\n`);
+  } catch { /* the terminal has it */ }
+}
+// Records this run in watcher.log: its begin, each warning and error it prints, whichever module prints it, and its exit status. A run
+// that was killed has no exit line.
+function traced() {
+  mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
+  trace(`cedarloom ${VERSION} begins${process.env[RESTART] === undefined ? '' : ' the restart of the watcher'}`);
+  const print = console.error;
+  console.error = (...said: unknown[]) => { print(...said); trace(said.join(' ')); };
+  process.on('exit', (code) => trace(`cedarloom ${VERSION} exits with status ${code}`));
 }
 
 // Where an update is, and the command that gets the user further should it stop there.
@@ -171,6 +190,11 @@ async function updateSteps(step: Step) {
   if (installOf(active) === undefined) return;
   Object.assign(step, { at: 'reading the watcher', next: 'cedarloom doctor' });
   running ??= isRunning();
+  if (!running) {
+    const idle = 'the watcher is not running, and an update starts none: cedarloom start';
+    console.log(idle);
+    trace(idle);
+  }
   // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from
   // starting. Its refusal, which names each key, comes last.
   Object.assign(step, { at: 'reading the user config', next: 'cedarloom config show' });
@@ -269,5 +293,5 @@ function handOff(npm: string, version: string, step: Step) {
 export default command({
   help: { order: 240, text: `  update                           update the plugin in the plugin agent (pluginAgent) and this command, and restart a running watcher; its workers keep running` },
   parse(args) { exactly(args, 0, 'update'); return { name: 'update' }; },
-  run() { allowMismatch(); return update(); },
+  run() { allowMismatch(); traced(); return update(); },
 });
