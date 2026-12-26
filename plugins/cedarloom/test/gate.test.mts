@@ -224,3 +224,42 @@ test('gate stop own run: a SIGTERM to gate.mts ends its gate command and removes
   for (let i = 0; i < 100 && alive; i++) { try { process.kill(pid, 0); await new Promise((r) => setTimeout(r, 50)); } catch { alive = false; } }
   assert.equal(alive, false);
 });
+
+test('gate carried branch: a branch holding the head of another branch of origin is warned, one that shares only merged commits or sits on its base is not', () => {
+  const repo = testFolder('gate-repo-');
+  const git = initRepo(repo);
+  const commit = (name: string) => {
+    writeFileSync(join(repo, name), 'x\n');
+    git('add', name);
+    git('commit', '-qm', name);
+  };
+  const publish = (branch: string) => git('update-ref', `refs/remotes/origin/${branch}`, 'HEAD');
+  const run = (base = 'main') => gate(repo, ['--changed', `origin/${base}`, '--', 'node', '-e', '']);
+  commit('base');
+  // A branch that was merged into main by a merge commit, its ref still there.
+  git('checkout', '-qb', 'merged');
+  commit('merged');
+  publish('merged');
+  git('checkout', '-q', 'main');
+  git('merge', '-q', '--no-ff', '-m', 'merge', 'merged');
+  publish('main');
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  git('checkout', '-qb', 'lower', 'HEAD^1');
+  commit('lower');
+  publish('lower');
+  // Its own pushed head and a merge of main are no other branch's commits.
+  git('checkout', '-qb', 'own', 'main~1');
+  commit('own');
+  publish('own');
+  git('merge', '-q', '--no-ff', '-m', 'main', 'main');
+  assert.doesNotMatch(run().stdout, /Warning/);
+  git('checkout', '-qb', 'upper', 'lower');
+  commit('upper');
+  const { status, stdout } = run();
+  assert.equal(status, 0, stdout);
+  assert.match(stdout, /^Warning: .* origin\/lower, .*git rebase --onto origin\/main origin\/lower$/m);
+  // A stack's part: its base is the branch below, or its worktree is detached.
+  assert.doesNotMatch(run('lower').stdout, /Warning/);
+  git('checkout', '-q', '--detach');
+  assert.doesNotMatch(run().stdout, /Warning/);
+});

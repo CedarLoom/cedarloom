@@ -2,7 +2,9 @@
 //        node gate.mts --stop
 // Run at the repository's checkout root. First the risk floor: a file changed since the merge base with <base>, committed, staged or in
 // the working tree, deleted and untracked ones too, at or under a path of the config's sensitivePaths makes the floor critical, and a
-// --risk below it exits 1, naming those files, before any command runs. Then prints `Screenshots: required` with the changed UI files
+// --risk below it exits 1, naming those files, before any command runs. Then warns, with the exit code left as it is, where the commits
+// between origin/<base> and HEAD, those of origin/HEAD left out, hold the head of another branch of origin than the checked-out one
+// (local refs only; none on a detached HEAD, as in the watcher's worktrees). Then prints `Screenshots: required` with the changed UI files
 // (UI), else `Screenshots: not required`. Then runs each flow.points.gate.before step of the user, local and project config, in that
 // order, on the files changed since the merge base with <base> (HEAD without --changed), uncommitted and untracked ones too, deleted
 // ones not, that its files pathspecs match, appended as arguments, and names the files it rewrote, to be committed; a step no changed
@@ -94,6 +96,26 @@ function gitOut(git: string, args: string[]): string {
   } catch (e) {
     throw new Refused(`git ${args.join(' ')} failed: ${shown(String((e as { stderr?: unknown }).stderr || (e as Error).message).trim())}`);
   }
+}
+
+// The warning for a branch that carries the commits of another branch of origin: once that one lands squashed, they conflict. Reads
+// local refs only. Undefined where there is none, where origin has no branch named as base, and on a detached HEAD, which names no
+// branch of its own to leave out (the watcher's worktrees, a stack's parts among them).
+function carried(git: string, base: string): string | undefined {
+  const origin = 'refs/remotes/origin/';
+  const own = gitOut(git, ['branch', '--show-current']).trim();
+  const refs = gitOut(git, ['for-each-ref', '--format=%(objectname) %(refname)', origin]).split('\n').filter(Boolean).map((line) => line.split(' ') as [string, string]);
+  const into = `${origin}${base.replace(/^(?:refs\/remotes\/)?origin\//, '')}`;
+  if (!own || !refs.some(([, ref]) => ref === into)) return undefined;
+  const landed = [into, `${origin}HEAD`].filter((name) => refs.some(([, ref]) => ref === name));
+  // Newest first, so the first branch found is the one whose commits include the others'.
+  const commits = gitOut(git, ['--no-replace-objects', 'rev-list', '--topo-order', 'HEAD', '--not', ...landed, '--']).split('\n');
+  const at = new Map(commits.map((commit, i) => [commit, i]));
+  const others = refs.filter(([commit, ref]) => at.has(commit) && ref !== `${origin}${own}` && ref !== `${origin}HEAD`)
+    .sort(([a], [b]) => at.get(a)! - at.get(b)!).map(([, ref]) => shown(ref.slice('refs/remotes/'.length)));
+  if (!others.length) return undefined;
+  const to = shown(into.slice('refs/remotes/'.length));
+  return `Warning: this branch holds the commits of ${others.join(', ')}, which conflict with ${to} once squashed there. Unless the chain is deliberate, take them out before the first push: git rebase --onto ${to} ${others[0]}`;
 }
 
 // Runs the gate command in cwd with its output to the new file log, printed first. A failed gate prints its failing lines (those naming
@@ -231,6 +253,8 @@ async function main(): Promise<number> {
       return 1;
     }
   }
+  const warning = carried(git, base);
+  if (warning) console.log(warning);
   const ui = touched.filter((f) => UI.test(f));
   console.log(ui.length ? `Screenshots: required: ${ui.map(shown).join(', ')}` : 'Screenshots: not required');
   // shortcut: all of a command's files go in one call; split them once a change passes the system's argument length limit.

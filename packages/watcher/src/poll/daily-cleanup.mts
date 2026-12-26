@@ -18,6 +18,7 @@ import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finishe
 import { record } from '../disk-use.mts';
 import { cleaned, type Cleaned, cloneDir, cloneOf, COMMIT, cwds, DIR, exec, HOUR, loader, log, message, MISHAP, missingJob, readJobs, removals, repoConfig, repositoryOf, SALVAGE, VERSION, writeJobs } from '../common.mts';
 import { missing } from '../dequeue.mts';
+import { serves } from '../service.mts';
 import { provider } from '../starts.mts';
 import { retireUnused, takenBy, unusedFolders, unusedHeld } from '../unused-folders.mts';
 const { jobContainers, removeContainers, removeFolderImages } = workerTools;
@@ -61,6 +62,8 @@ function claudeSweep(root: string) {
 // scripts (monitor.scripts) is on, the mishap detectors run last. due: low disk, the run a low disk asked for, which can come each hour, so it
 // reads one page of merged pull requests a repository, and leaves out the detectors and the disk use; asked, the run of cedarloom clean,
 // which alone moves the unused folders of the state folder to the salvage. What a run keeps for the same reason as the last gets no line.
+// Only the watcher of the installed service (serves) cleans outside its state folder; any other leaves out the session scratch folders, the
+// shared images and volumes, the images of workspace folders elsewhere, and the agent worktrees and branches of clones elsewhere.
 // between: called between two of its steps, with what writes jobs.json as it is then; it ends the watcher where a stop is pending.
 export async function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean, containerEngine: string | null, due: 'daily' | 'low disk' | 'asked', between: (save?: () => void) => void = () => {}) {
   const before = freeAt(DIR), lowDisk = due === 'low disk';
@@ -68,6 +71,10 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
   // The worktrees of jobs, and by its id where each job lies, for the disk use.
   const worktrees: string[] = [], places = new Map<string, string[]>();
   log(`cleanup started${lowDisk ? ': low disk' : ''}`);
+  const installed = serves(DIR);
+  if (!installed) stays('outside the state folder', 'not the installed service', `cleanup: not the watcher of the installed service, so only what belongs to ${join(DIR, '..')} is cleaned; left out: session scratch folders, shared images and volumes, images of workspace folders elsewhere, agent worktrees and branches of clones elsewhere`);
+  // Whether this watcher may clean at path; without the installed service, not at one that is gone.
+  const mayClean = (path: string) => { try { return installed || inside(realpathSync(path), realpathSync(join(DIR, '..'))); } catch { return false; } };
   // The folders that hold workspaces, for the images of one that is gone.
   const workspaces = new Set(orcaRepositories());
   const open = openPaths('dependency folders');
@@ -125,13 +132,14 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
       const git = hookFreeGit(clone);
       // A worktree of CedarLoom's own, in its state folder or beside the clone, whose folder is gone holds nothing; git marks it prunable.
       // Any other may only be out of reach, as on a disk that is not mounted, and git must know it once it is back.
-      const own = [realpathSync(join(DIR, '..')), `${git('rev-parse', '--show-toplevel').trim()}.worktrees`];
+      const own = [realpathSync(join(DIR, '..')), ...(installed ? [`${git('rev-parse', '--show-toplevel').trim()}.worktrees`] : [])];
       const worktrees = git('worktree', 'list', '--porcelain', '-z').split('\0\0').map((record) => record.split('\0'));
       for (const [line = ''] of worktrees) if (line.startsWith('worktree ')) workspaces.add(dirname(line.slice('worktree '.length)));
       const prunable = worktrees.filter((lines) => lines.some((l) => l.startsWith('prunable'))).map((lines) => lines[0]!.slice('worktree '.length));
       for (const gone of prunable.filter((path) => own.some((folder) => inside(path, folder)))) {
         try { git('worktree', 'remove', '--force', gone); log(`${at}: forgot worktree ${gone}, whose folder is gone`); } catch (e) { stays(gone, message(e), `${at}: worktree ${gone} not forgotten: ${message(e)}`, 'warn'); }
       }
+      if (!mayClean(clone)) continue;
       // shortcut: the newest 5000 merged pull requests (100 while the disk is low); a branch merged before them stays, so raise the limit if such branches pile up.
       const mergedOf = mergedLookup(() => repositoryOf(repo).pullRequests(repo, { state: 'merged', limit: lowDisk ? 100 : 5000 })
         .filter((pr) => !pr.isCrossRepository && COMMIT.test(pr.headRefOid)));
@@ -198,10 +206,10 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
     const plain = join(DIR, '..', 'session', 'plain');
     const covered = new Set([...repos.values()].map(([repo, path]) => cloneDir(repo, path)).filter((dir) => existsSync(dir)).map((dir) => imageRepository(dir)));
     const jobs = jobsAt(roots);
-    const lines = removals(removeContainers(staleContainers(jobContainers(roots, undefined, (folder) => { const held = jobs.jobsOf(folder); return held.length === 1 ? held[0]?.id : undefined; }), Date.now(), plain, jobs, (id) => workerHost('plain').alive(id) === true), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
+    const lines = removals(removeContainers(staleContainers(jobContainers(roots, undefined, (folder) => { const held = jobs.jobsOf(folder); return held.length === 1 ? held[0]?.id : undefined; }), Date.now(), plain, jobs, (id) => workerHost('plain').alive(id) === true), installed ? { watched: covered, engines: containerEngine === null ? [] : [containerEngine] } : undefined, installed ? undefined : new Set()));
     if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);
   } catch (e) { log(`cleanup: worker containers: ${message(e)}`, 'warn'); }
-  const { images, kept } = removeFolderImages([...workspaces].filter((folder) => !mayUnmount(folder)), ['podman', 'docker'], Date.now());
+  const { images, kept } = removeFolderImages([...workspaces].filter((folder) => !mayUnmount(folder) && mayClean(folder)), ['podman', 'docker'], Date.now());
   if (images.length) log(`cleanup: ${images.length} images of workspace folders that are gone, removed: ${images.join(', ')}`);
   for (const line of kept) log(`cleanup: ${line}`, 'warn');
   // On macOS a removed image frees space in the Podman machine's disk alone, until the machine gives its free blocks back.
@@ -221,7 +229,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
       if (names.length) stays(`${engine} containers`, names.join(', '), `cleanup: ${names.length} stopped ${engine} containers, not removed: ${names.join(', ')}`);
     } catch (e) { log(`cleanup: ${engine} containers not read: ${message(e)}`, 'warn'); }
   }
-  if (process.getuid) for (const { name, scratch } of Object.values(HOSTS)) if (scratch) try {
+  if (installed && process.getuid) for (const { name, scratch } of Object.values(HOSTS)) if (scratch) try {
     between();
     const root = scratch.root(process.env), { folder } = scratch;
     const sweep = folder === null ? claudeSweep(root) : (open: string[]) => sweepConversations(root, folder, open, Date.now(), cwds);
