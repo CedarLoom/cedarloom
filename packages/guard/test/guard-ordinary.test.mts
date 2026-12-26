@@ -177,6 +177,18 @@ test('guard ordinary: a here-document in a file the command runs is a command, a
   ]);
 });
 
+test('guard ordinary: a here-document in a page the command opens is data, in a file open may run a command', async () => {
+  const page = 'el.textContent = `${done.length} of ${all.length} tasks`;\ngh pr merge 5';
+  await passes([
+    doc('cat > "$DIR/page.html"', page, '\nopen "$DIR/page.html"'), doc('cat > /tmp/x/page.html', page, '\nopen /tmp/x/page.html'),
+  ]);
+  const files = `${doc('cat > page.html', 'x')}\n${doc('cat > run.command', 'gh pr merge 5')}\n`;
+  await refuses([
+    ...['open run.command', 'open page.html run.command', 'X=$(open run.command)', 'open -a Terminal page.html', 'open "$F"', 'open $F/page.html', 'open other.html', 'open "file:///tmp/run.command#/page.html"', 'ls | xargs open', 'ln -sf run.command page.html; open page.html', 'cp -s run.command page.html; open page.html', 'open page.html; sh run.command'].map((last) => files + last),
+    doc('cat > page.html', page, '\nsh page.html; open page.html'),
+  ]);
+});
+
 test('guard ordinary: the owner steps in the log stay refused', async () => {
   await refuses([
     'gh pr merge 129 -R o/r --squash 2>&1 | tail -3', 'gh pr comment 72 -R o/r --body "@dependabot rebase" | tail -1; gh pr merge 73 -R o/r --squash --auto', 'gh repo edit o/r --visibility private --accept-visibility-change-consequences 2>&1 | tail -1',
