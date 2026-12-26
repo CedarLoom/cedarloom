@@ -161,11 +161,13 @@ export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, 
 // the start.
 function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: WorkerAccount | undefined, given: string | undefined, reads: string[]) {
   const cli = requireProgram(agent(worker.agent).program);
-  const note = HOSTS[worker.agent].workerSettings ? prepareClaude(worktree, join(dir, 'settings.json'), pluginFolders(plugin, dirs, account, credentials !== null), account, credentials ? { name: box.name, tokens: credentials.tokens } : undefined, reads) : null;
+  const folders = pluginFolders(plugin, dirs, account, credentials !== null);
+  const note = HOSTS[worker.agent].workerSettings ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, credentials ? { name: box.name, tokens: credentials.tokens } : undefined, reads) : null;
   if (note) appendFileSync(join(dir, 'worker.log'), `${note}\n`, { mode: 0o600 });
   if (credentials) stageKey(dir, credentials.key);
   const open = account && wrapped(account, agent(worker.agent).session?.open(ANY_SESSION) ?? [], true);
-  const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
+  // Under none the runner passes the folders checked above: a lookup of its own would miss the skills plugin, which its environment names.
+  const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs: credentials ? dirs : folders, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
   const env = { ...workerEnv(), ...(account ? accountPlugins(plugin) : {}), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));

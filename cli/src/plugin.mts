@@ -62,6 +62,15 @@ export function useListedInstall() {
   if (process.env[NAMED]) delete process.env['CEDARLOOM_SKILLS_DIR'];
   delete process.env[NAMED];
 }
+// stop, the kill switch, takes the install the list names, in a worker too, so it does not depend on the folder NAMED names: that one
+// serves only where the list names none or a broken one.
+export function preferListedInstall() {
+  const named = process.env[NAMED];
+  delete process.env[NAMED];
+  if (!named) return;
+  const listed = pluginInstall();
+  if (!listed || missingFile(listed.folder) !== undefined) process.env[NAMED] = named;
+}
 // The install at folder: undefined for a folder that is no CedarLoom plugin, never the listed one in its place.
 function namedInstall(folder: string): Install | undefined {
   const release = isAbsolute(folder) ? readJson(join(folder, 'release.json')) : undefined;
@@ -220,9 +229,10 @@ function unnamedAgent(): PluginAgent {
   }
   return unnamed;
 }
-// The agent whose install this command runs: the user config's pluginAgent, read here since the loader is the plugin's own, else
-// unnamedAgent. Any other value is refused, as the loader refuses it.
+// The agent whose install this command runs: Claude Code where NAMED names its plugin's folder, else the user config's pluginAgent, read
+// here since the loader is the plugin's own, else unnamedAgent. Any other value is refused, as the loader refuses it.
 export function pluginAgent(): PluginAgent {
+  if (process.env[NAMED]) return 'claude';
   const file = userFile();
   const doc = readConfig(file);
   return doc === undefined ? unnamedAgent() : agentIn(doc, file);

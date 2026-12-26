@@ -286,6 +286,7 @@ esac
     assert.equal(runCall[1], 'UNSET');
     assert.ok(runCall[2]?.includes('--settings '), runCall[2]);
     assert.ok(runCall[2]?.includes(`--plugin-dir ${PLUGIN_ROOT}`), runCall[2]);
+    assert.match(runCall[2] ?? '', /--plugin-dir \S+\/cedarloom-skills\/?( |$)/);
   }
   assert.ok(calls[3]?.[2]?.includes('--resume 11111111-1111-4111-8111-111111111111'));
 
@@ -304,7 +305,7 @@ esac
   assert.equal(st.status, 'done');
   assert.equal(st.session.open, `cd '${cont.worktree}' && '${pool}' 'run' '4' '--later' '--' '--resume' '22222222-2222-4222-8222-222222222222'`);
   const afterCont = readFileSync(poolLog, 'utf8').trim().split('\n').slice(4).map((l) => l.split('\t'));
-  assert.ok(afterCont.some((c) => c[0] === '4' && c[2]?.includes(`--plugin-dir ${PLUGIN_ROOT}`)));
+  assert.ok(afterCont.some((c) => c[0] === '4' && c[2]?.includes('--output-format') && c[2].includes(`--plugin-dir ${PLUGIN_ROOT}`) && /--plugin-dir \S+\/cedarloom-skills\/?( |$)/.test(c[2])), JSON.stringify(afterCont));
   execFileSync(process.execPath, [PLAIN, 'stop', cont.job], { env, encoding: 'utf8' });
 
   // The plugin folders of an account's worker must load too.

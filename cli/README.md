@@ -10,7 +10,7 @@ npm install --global @cedarloom/cli
 
 It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the plugin `cedarloom@cedarloom` installed in the plugin agent (`pluginAgent` in your user config): `claude` (Claude Code, the default), `codex`, `antigravity` or `copilot`. The command reads that key from the user config file itself; without the file or the key it takes `claude`, or, where Claude Code lacks the plugin and exactly one of the others has it, that one. Any other value is refused. It finds the install by agent:
 
-- `claude`: the user-scope install (scope "user") in Claude Code's `installed_plugins.json`, in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins`. In a watcher's worker on another account it is the plugin the worker was started with (`CEDARLOOM_PLUGIN_DIR`), except for `update`, `doctor`, `setup`, `start` and `restart`.
+- `claude`: the user-scope install (scope "user") in Claude Code's `installed_plugins.json`, in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins`. In a watcher's worker on another account it is the plugin the worker was started with (`CEDARLOOM_PLUGIN_DIR`), whatever `pluginAgent` names, except for `update`, `doctor`, `setup`, `start` and `restart`, and for `stop` while the installed plugin is whole.
 - `codex`: the version folder Codex loads from its plugin cache, `${CODEX_HOME:-~/.codex}/plugins/cache/cedarloom/cedarloom/<version>`: `local`, else the highest version.
 - `antigravity`: the plugin's `path` in `agy plugin list --json`.
 - `copilot`: `${COPILOT_HOME:-~/.copilot}/installed-plugins/cedarloom/cedarloom`.

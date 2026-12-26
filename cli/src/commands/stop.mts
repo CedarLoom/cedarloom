@@ -1,7 +1,7 @@
 // cedarloom stop: stops the watcher and its workers. Its usage line is status's.
 import { exactly } from '../arguments.mts';
 import { command } from '../command.mts';
-import { allowMismatch, watcher } from '../plugin.mts';
+import { allowMismatch, preferListedInstall, watcher } from '../plugin.mts';
 
 function stop() {
   const s = watcher<{ watcher: string; service?: string; workers: { stopped?: boolean }[]; notStopped: { job: string; repo: string; pr?: number; message: string }[]; kept: { job: string; repo: string; pr?: number }[]; kaizen?: string }>('stop');
@@ -14,5 +14,5 @@ function stop() {
 
 export default command({
   parse(args) { exactly(args, 0, 'stop'); return { name: 'stop' }; },
-  run() { allowMismatch(); stop(); },
+  run() { allowMismatch(); preferListedInstall(); stop(); },
 });

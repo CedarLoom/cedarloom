@@ -16,7 +16,7 @@ import { jobContainers, stopContainers } from './containers.mts';
 import { renewal, scrubbed, tokensOf, type App } from './credentials.mts';
 import { telemetryArgs, telemetryVars } from './otel.mts';
 import { repinEnv } from './pinned-env.mts';
-import { inBox, pluginFolders } from './settings.mts';
+import { inBox } from './settings.mts';
 import { GRACE } from './status.mts';
 import { NUDGE, withoutClaudeConfigDir, wrapped, type WorkerAccount } from './worker.mts';
 import { BRIEF, PROMPT, RESULT } from './worker-files.mts';
@@ -110,11 +110,11 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
     try { box.end?.(job.dir); } catch (e) { console.error(scrubbed(`${new Date().toISOString()} ${(e as Error).message}`, hidden)); }
     return r;
   };
-  // Under sandbox none, pass each extension agent plugin folder (and CedarLoom itself when running on an account)
+  // Under sandbox none, pass each plugin folder the start checked (launch)
   // via --plugin-dir after --settings; under srt, srt.wrap already prepends them.
   const extra = [
     '--settings', join(dirname(output), 'settings.json'),
-    ...(workerSettings && box.name === 'none' ? pluginFolders(job.plugin, job.plugins, account, false).flatMap((d) => ['--plugin-dir', d]) : []),
+    ...(workerSettings && box.name === 'none' ? job.plugins.flatMap((d) => ['--plugin-dir', d]) : []),
   ];
   const before = box.name === 'none' ? telemetryArgs(worker.agent) : [];
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.

@@ -139,9 +139,11 @@ test('terminal provider: start launches the script through the prefix, claude ge
 test('terminal provider: worker environment: a Claude Code worker\'s settings pin what its terminal window sets, not what the caller has', () => withFakeClaude(async ({ root, repo, state, provider }) => {
   writeFileSync(join(root, 'brief.md'), 'the brief');
   delete provider.env['GH_HOST'];
-  const { job } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/usr/bin/env","GH_HOST=window.example","/bin/sh"]').out;
+  const { job } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/usr/bin/env","GH_HOST=window.example","CEDARLOOM_PLUGIN_DIR=/other/worker","/bin/sh"]').out;
   for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
-  assert.equal(JSON.parse(readFileSync(join(state, 'cedarloom', 'session', 'terminal', job, 'settings.json'), 'utf8')).env.GH_HOST, 'window.example');
+  const pinned = JSON.parse(readFileSync(join(state, 'cedarloom', 'session', 'terminal', job, 'settings.json'), 'utf8')).env;
+  // The plugin folder of the worker whose window it opened from would pick the plugin its cedarloom command runs.
+  assert.deepEqual([pinned.GH_HOST, pinned.CEDARLOOM_PLUGIN_DIR], ['window.example', '']);
 
   // A variable the window alone holds, over which a project file sets a value: the start says why the worker never began.
   mkdirSync(join(repo, '.claude'), { recursive: true });
