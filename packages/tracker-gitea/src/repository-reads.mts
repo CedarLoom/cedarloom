@@ -46,7 +46,7 @@ const decodeBase64 = (content: string | undefined): string =>
 const listedDiff = (diff: string, listed: { filename: string; previous_filename?: string }[] | null | undefined): ComparedFile[] | null => {
   const files = diffFiles(diff);
   if (!files || !listed) return files;
-  const names = (paths: (string | null | undefined)[]) => JSON.stringify([...new Set(paths.filter(Boolean))].sort());
+  const names = (paths: (string | null | undefined)[]) => JSON.stringify([...new Set(paths.filter(Boolean))].sort((a, b) => a!.localeCompare(b!)));
   return names(files.flatMap((f) => [f.path, f.previousPath])) === names(listed.flatMap((f) => [f.filename, f.previous_filename])) ? files : null;
 };
 // A diff the host does not give is no list of files.
