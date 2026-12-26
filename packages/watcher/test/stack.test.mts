@@ -41,9 +41,9 @@ void test('a pull request that is red, pending, a draft, a fork, held for the ow
 });
 
 void test('a repository stacks where its setting is on and its provider has stacks of its own', () => {
-  assert.equal(stacksOn({ stacks: true, providers: { repository: 'github' } }), true);
+  for (const repository of ['github', 'gitlab']) assert.equal(stacksOn({ stacks: true, providers: { repository } }), true, repository);
   assert.equal(stacksOn({ stacks: false, providers: { repository: 'github' } }), false);
-  for (const repository of ['gitlab', 'gitea', 'forgejo', 'azure']) assert.equal(stacksOn({ stacks: true, providers: { repository } }), false, repository);
+  for (const repository of ['gitea', 'forgejo', 'azure']) assert.equal(stacksOn({ stacks: true, providers: { repository } }), false, repository);
 });
 
 void test('below follows each base to the pull request whose head it is, and gives null for a cut or looping chain', () => {
@@ -166,8 +166,8 @@ void test('a part whose lower part squash-merged is restacked onto the default b
   git(clone, 'checkout', '--quiet', '-b', 'upper');
   const own = commit('upper.txt', 'u\n', 'upper 1');
   git(clone, 'push', '--quiet', 'origin', 'lower', 'upper');
-  // The pull request ref of a merged part stays on the remote though its branch goes.
-  git(origin, 'update-ref', 'refs/pull/1/head', lowerHead);
+  // The merged part's last head stays on the remote though its branch goes, under the ref the host names (here GitLab's).
+  git(origin, 'update-ref', 'refs/merge-requests/1/head', lowerHead);
   const args = (state: string) => ({ branch: 'upper', head: own, def: 'main', lower: { number: 1, state, head: lowerHead }, seen: [] as string[], sign: () => false });
   assert.equal(restackTo(clone, args('OPEN'), () => {}), null);
   // Merged by a merge commit: the lower commits are on main and in the part already.

@@ -123,8 +123,8 @@ type Restack = { branch: string; head: string; def: string; lower: { number: num
 // lower part closed unmerged throws.
 export function restackDue(clone: string, { branch, head, def, lower, seen }: Restack, git: Git = hookFreeGit(clone)): ReturnType<typeof restackOnto> {
   if (!BRANCH.test(def) || !BRANCH.test(branch) || ![head, lower.head, ...seen].every((c) => COMMIT.test(c))) throw new Error('a branch has no plain name, or a commit no full id');
-  // The pull request refs stay after a part's branch is deleted, so the merged part's last head can be fetched.
-  git('fetch', '--quiet', 'origin', `+refs/heads/${def}:refs/remotes/origin/${def}`, `+refs/heads/${branch}:refs/remotes/origin/${branch}`, `refs/pull/${lower.number}/head`);
+  // By its commit: the host keeps a merged part's last head after its branch is deleted, under a ref each provider names its own way.
+  git('fetch', '--quiet', 'origin', `+refs/heads/${def}:refs/remotes/origin/${def}`, `+refs/heads/${branch}:refs/remotes/origin/${branch}`, lower.head);
   const tip = git('rev-parse', '--verify', `refs/remotes/origin/${def}^{commit}`).trim();
   if (git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim() !== head) throw new Error(`branch ${branch} is not at ${head}`);
   return restackOnto(git, head, lower, tip, seen);
