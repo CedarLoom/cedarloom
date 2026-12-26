@@ -138,3 +138,10 @@ test('cli: watch list clone names the folder the watcher works in for each repos
   // It makes no clone.
   assert.equal(existsSync(own), false);
 });
+
+test('cli: watch add names the work mode the project starts in and the command that lets it build', () => {
+  const { cli } = setup('{}');
+  const out = cli.env({ PATH: '/usr/bin:/bin' })('watch', 'add', 'o/r', '/srv/r');
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^o\/r starts in work mode fix: .*\nto let it build: cedarloom mode o\/r build$/m);
+});

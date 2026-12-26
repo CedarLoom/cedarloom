@@ -1,0 +1,43 @@
+---
+slug: /experimental
+title: Experimental
+description: The agents, trackers and services of CedarLoom that are not part of the 1.0 promise.
+---
+
+# Experimental
+
+What stands on this page is **not part of the 1.0 promise** ([What 1.0 keeps](/what-1-0-keeps)): it can change or go in any release. Most of it follows the vendor's documentation and has not been tried against a live account or in a live session.
+
+## Agents
+
+| Experimental | Details |
+|---|---|
+| GitHub Copilot CLI: the plugin and its workers | [GitHub Copilot CLI](../../docs/plugins/copilot.md) |
+| OpenCode workers of the watcher | [Session providers](../../docs/providers/session.md) |
+| Antigravity workers in a `podman` or `docker` sandbox | [Sandbox](../../docs/providers/sandbox.md#the-container-sandboxes) |
+
+## Git hosts and issue trackers
+
+GitHub is the supported host and tracker.
+
+| Experimental | Used for | Details |
+|---|---|---|
+| GitLab | merge requests and issues | [GitLab](../../docs/providers/index.md#gitlab) |
+| Gitea and Forgejo | pull requests and issues | [Gitea and Forgejo](../../docs/providers/index.md#gitea-and-forgejo) |
+| Azure DevOps | pull requests and work items | [Azure DevOps](../../docs/providers/index.md#azure-devops) |
+| Jira | issues | [Jira](../../docs/providers/index.md#jira) |
+| Linear | issues | [Linear](../../docs/providers/index.md#linear) |
+
+The [provider matrix](../../docs/providers/matrix.md) lists what each one can do.
+
+## Model services
+
+The model providers that serve open-weight models are experimental: OpenRouter, DeepSeek, Moonshot AI, Z.ai, MiniMax, Alibaba, Mistral, any OpenAI-compatible endpoint and the model servers of extensions ([Model providers](../../docs/providers/models.md)).
+
+## Features
+
+| Experimental | Details |
+|---|---|
+| Review against specs | [The review loop](../../docs/review-loop.md#review-against-specs-experimental) |
+| Outside trackers that build in a repository | [Outside trackers](../../docs/watcher/start-order.md#outside-trackers-experimental) |
+| The review bot and round gate measures | [Task records](../../docs/monitor.md#task-records) |

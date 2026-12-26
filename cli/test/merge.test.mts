@@ -90,3 +90,13 @@ test('cli: merge turns auto-merge off again where the host turned it on in place
   assert.deepEqual(second.calls, [merged, off, off]);
   assert.match(second.said, /auto-merge may be on: check https:\/\/github\.com\/o\/r\/pull\/1/);
 });
+
+test('cli: merge on says so where every merge there still waits for the owner, and nothing where the watcher may merge', () => {
+  for (const [level, waits] of [['none', true], ['full', false]] as const) {
+    const { home, cli } = setup(JSON.stringify({ autonomy: { level } }));
+    fakeHost<HostData>(home, hostAnswer, {});
+    const out = cli.env({ PATH: '/usr/bin:/bin' })('merge', 'on', 'o/r');
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout.includes('merge is on for o/r, but every merge there waits for you.'), waits, out.stdout);
+  }
+});

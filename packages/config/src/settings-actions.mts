@@ -120,7 +120,12 @@ export function oldAutonomyErrors(doc: Record<string, unknown>): string[] {
 function levelErrors(value: unknown, list: readonly string[], path: string, project: boolean): string[] {
   const now = typeof value === 'string' && Object.hasOwn(OLD_LEVELS, value) ? OLD_LEVELS[value] : undefined;
   if (project && (now ?? value) === 'full') return [`${path}: ${now ? `${JSON.stringify(value)} is now "full", which` : '"full"'} is set only in the user config`];
-  return oneOf(value, list, path).map((error) => (now ? `${error}; ${JSON.stringify(value)} is now "${now}"` : error));
+  return oneOf(value, list, path).map((error) => (now ? `${error}; ${JSON.stringify(value)} is now "${now}"${setCommand(path, now, project)}` : error));
+}
+// The command that sets now at path, an error's key path, as config set takes it; none for a path with a name a shell would read.
+function setCommand(path: string, now: string, project: boolean): string {
+  const key = path.replace(/\["([^"]*)"\]/g, '.$1');
+  return /^[\w./-]+$/.test(key) ? `: cedarloom config set ${project ? '--scope project ' : ''}${key} ${now}` : '';
 }
 // The errors of an autonomy setting at path, in the user config, a watch entry of it (own: its own levels' names) or a project config, which
 // sets no full, names no own level, holds none and adds to block lists alone; ignored takes the project config's unknown keys.

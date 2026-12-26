@@ -176,6 +176,34 @@ cedarloom stop
 
 You should see `watcher: stopped; workers stopped: 0`. The number is higher if a worker was still running, because `stop` ends those too. `cedarloom start` starts the watcher again.
 
+## Stop, undo, cost
+
+**Stop.**
+
+| Command | What it does |
+|---|---|
+| `cedarloom stop` | stops the watcher and every worker it started |
+| `cedarloom cancel you/trail-notes#2` | ends the work on one ticket; its open pull request then waits for you and does not merge |
+| `cedarloom hold you/trail-notes#2` | keeps the watcher from starting anything for an open issue |
+| `cedarloom mode you/trail-notes watch` | the watcher shows the repository, and starts and merges nothing there |
+| `cedarloom merge off you/trail-notes` | the watcher merges nothing there |
+
+**Undo.** A worker's change stays on its own branch until it is merged: close the pull request, and your default branch has not changed. After a merge, use **Revert** on the merged pull request on GitHub, which opens a pull request that takes the change back.
+
+**Cost.** The limits, with the default settings:
+
+- No new worker starts on an account that has used 90% of its 5-hour window or 95% of its weekly window ([`usage.lines`](../../../docs/watcher/config.md#keys)). An API key account pays per use and has no windows.
+- A build stops after 90 minutes of [active time](../../../docs/watcher/start-order.md#active-time). Once 10 builds have ended, their times set this limit, never above 120 minutes. A [usage cap](../../../docs/watcher/start-order.md#stall-and-usage-cap) on tokens also starts then.
+
+Where the tokens of a task are shown:
+
+```sh
+cedarloom tasks
+cedarloom task you/trail-notes#2
+```
+
+`tasks` lists each task with its tokens, and `task` shows one with the cost of each of its jobs. `cedarloom usage` shows how full your windows are.
+
 ## If it does not work
 
 - **Nothing happens to the issue.** `cedarloom watch list` shows whether the repository may build: if it does not say `build`, run `cedarloom mode you/trail-notes build`. Else run `cedarloom queue`. It lists what starts next and, under each entry, why it waits. If `cedarloom status` says `watcher: not running`, read `cedarloom logs`, then start it again.

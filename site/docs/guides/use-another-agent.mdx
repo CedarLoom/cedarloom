@@ -18,14 +18,17 @@ You need:
 
 ## Step 1: Install CedarLoom in the agent
 
-Each agent has its own install commands. Run those of your agent in a terminal:
+Each agent has its own install commands. Run those of your agent in a terminal. There are two plugins, `cedarloom` and `cedarloom-skills`; with OpenCode, the first one brings both. `stable` is the generated branch that moves to each release. Then start the agent again.
 
-- [Codex](/reference#codex)
-- [Antigravity](/reference#antigravity)
-- [OpenCode](/reference#opencode)
-- [GitHub Copilot CLI](/reference#github-copilot-cli)
+### Codex
 
-There are two plugins to install, `cedarloom` and `cedarloom-skills`. With OpenCode, the first one brings both. Then start the agent again.
+Codex installs its own build of the plugin from the same marketplace:
+
+```sh
+codex plugin marketplace add CedarLoom/cedarloom@stable
+codex plugin add cedarloom@cedarloom
+codex plugin add cedarloom-skills@cedarloom
+```
 
 **Codex needs two more steps.** First, type `/hooks` in Codex and trust the hooks of CedarLoom. Hooks are small checks that run beside the agent, and the guard is one of them. Until you trust them, Codex works without the guard.
 
@@ -39,6 +42,43 @@ cp cedarloom-stable/plugins/codex/codex/agents/*.toml ~/.codex/agents/
 
 You can delete the folder `cedarloom-stable` afterwards. Repeat both steps after each update of the plugin.
 
+### Antigravity
+
+Google Antigravity (`agy`) installs each plugin's folder from the `stable` branch, and the same command again updates the installed copy:
+
+```sh
+agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/antigravity
+agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom-skills
+```
+
+### OpenCode
+
+OpenCode 2 loads the plugin folder of a clone of the `stable` branch. Clone it and install the review agents into OpenCode's agents folder:
+
+```sh
+git clone --branch stable https://github.com/CedarLoom/cedarloom.git <folder>/cedarloom
+node <folder>/cedarloom/plugins/opencode/opencode/install.mjs
+```
+
+Then add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`:
+
+```json
+{ "plugins": ["<folder>/cedarloom/plugins/opencode"] }
+```
+
+After each `git pull` there, run `install.mjs` again to refresh the agents.
+
+### GitHub Copilot CLI
+
+Support is [experimental](/experimental). You need Copilot CLI 1.0.119 ([changelog](https://github.com/github/copilot-cli/blob/main/changelog.md#10119---2026-12-02)) or later ([GitHub Copilot CLI](../../../docs/plugins/copilot.md)).
+
+```sh
+cd ~
+copilot plugin marketplace add CedarLoom/cedarloom#stable
+copilot plugin install cedarloom@cedarloom
+copilot plugin install cedarloom-skills@cedarloom
+```
+
 ## Step 2: Learn how to call a skill
 
 A skill is a command of CedarLoom, such as `workflow`. Each agent spells it in its own way:
@@ -50,6 +90,8 @@ A skill is a command of CedarLoom, such as `workflow`. Each agent spells it in i
 | Antigravity | `/workflow` | `/away 2h`, `/away off` |
 | OpenCode | `@cedarloom-workflow` | `@cedarloom-away 2h`, `@cedarloom-away off` |
 | Copilot CLI | `/workflow` | `/away 2h`, `/away off` |
+
+Skills of `cedarloom-skills` take that plugin's name in Codex (`$cedarloom-skills:refine`, and Codex 0.174 requires the prefix) and in OpenCode (`@cedarloom-skills-spec`). Antigravity takes the bare `/<name>`. Where Copilot CLI has a command of the same name, such as `/research`, type `/cedarloom-skills/<name>`.
 
 ## Step 3: Make a change
 

@@ -42,6 +42,20 @@ async function refuseUnknown(repo: string) {
   if (!named.some((name) => same(name, repo))) await refuseUndiscovered(resolved(), repo, '');
 }
 
+// What watch add says once written: the work mode target starts in, and how to let the watcher build there.
+function startMode(target: string) {
+  const doc = userDoc();
+  const watch = { owners: {}, repos: {}, ...(isObject(doc['watch']) ? doc['watch'] : {}) } as Parameters<typeof modeOf>[0];
+  const owner = !target.includes('/');
+  const mode = owner ? Object.entries(watch.owners).find(([name]) => same(name, target))?.[1].workMode ?? 'fix' : modeOf(watch, target);
+  const does = {
+    off: 'the watcher does not watch it', watch: 'the watcher only shows it, and starts and merges nothing',
+    fix: 'the watcher works on open pull requests, a red default branch and security alerts, and builds no issue', build: 'the watcher also builds its ready issues',
+  }[mode];
+  console.log(`${owner ? `repositories of ${target} without a mode of their own start` : `${target} starts`} in work mode ${mode}: ${does}`);
+  if (mode !== 'build') console.log(`to let it build: cedarloom mode ${target} build`);
+}
+
 type Watch = WatchEdit | { name: 'watch list'; json: boolean };
 export default command({
   help: { order: 210, text: `  watch add <owner>                watch every repository of a user or organization on the host
@@ -70,6 +84,7 @@ export default command({
     if (c.name === 'watch list') return watchList(c.json);
     if (c.name === 'watch remove' && c.target.includes('/')) await refuseUnknown(c.target);
     write(c);
+    if (c.name === 'watch add') startMode(c.target);
   },
   action: (c) => (c.name === 'watch list' ? undefined : { command: c.name, target: c.target }),
 });
