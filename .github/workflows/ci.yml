@@ -3,8 +3,11 @@ name: CI
 # `check` is the one required check, a gate over the parallel jobs it needs. The gates and CodeQL are the shared workflows of
 # LandinHaus/workflows. A pull request runs the jobs its change reaches (the job `changes`). A draft runs only the static checks and the
 # tests its change reaches, on Linux: no CodeQL, live srt, end-to-end or macOS job, and its run never reports `check`. Marking it ready
-# starts the full run, and turning it back into a draft replaces that run, so its macOS jobs free their Macs. The merge queue tests what reaches main in full, so a push to main runs
-# CodeQL, which keeps the default branch's code scanning current, and browser-cache. The app's jobs never run inside the plugin's jobs.
+# starts the full run, and turning it back into a draft replaces that run. The merge queue tests what reaches main on Linux, Node.js 26 and
+# Chromium, so a push to main runs CodeQL, which keeps the default branch's code scanning current, and browser-cache. What depends on
+# another system, browser or Node.js version runs on the release pull request (its branch starts with release-please--), also when it is
+# light, whatever it changes: plugin-tests on Node.js 22, plugin-tests-macos, app-platforms, app-e2e-firefox and cli-windows. The app's
+# jobs never run inside the plugin's jobs.
 # base-change.yml runs it again when a pull request's base branch changes. It does not listen to `edited`, as a change of title or text
 # would start a run that skips every job, which leaves a green pull request blocked until the next push.
 on:
@@ -31,8 +34,8 @@ concurrency:
 
 jobs:
   # Light for a release pull request that changes only versions and changelogs (LandinHaus/workflows release-pr.yml): the
-  # test, pack and app jobs skip, and the core checks, the plugin manifests and the Windows jobs still run. Skipped on every
-  # other pull request and event, which run everything.
+  # Linux test, pack and app jobs skip, which the merge queue runs, and the core checks, the plugin manifests and the jobs that run nowhere
+  # else before a release still run. Skipped on every other pull request and event, which run everything.
   release-pr:
     if: github.event_name != 'push'
     permissions: { contents: read }
@@ -171,17 +174,17 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
         run: node .github/scripts/pr-pictures.mjs check "$NUMBER"
 
-  # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app. A pull request runs Node.js 26
-  # alone; the release pull request and the weekly run add 22.18.0, as the merge queue does in plugin-tests-queue, so a break on it holds
-  # the merge. A draft runs them only where its change reaches them (`plugin` of changes.mjs).
+  # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app. A pull request runs Node.js 26,
+  # the release pull request 22.18.0, also when it is light, since the merge queue runs 26 alone (plugin-tests-queue), and the weekly run
+  # both. A draft runs them only where its change reaches them (`plugin` of changes.mjs).
   plugin-tests:
-    needs: [release-pr, changes]
-    if: ${{ !cancelled() && github.event_name != 'push' && github.event_name != 'merge_group' && needs.release-pr.outputs.light != 'true' && (!github.event.pull_request.draft || needs.changes.outputs.plugin == 'true') }}
+    needs: changes
+    if: ${{ !cancelled() && github.event_name != 'push' && github.event_name != 'merge_group' && (!github.event.pull_request.draft || needs.changes.outputs.plugin == 'true') }}
     strategy:
       fail-fast: false
       matrix:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
-        node: ${{ fromJSON(github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') && '["26.15.1"]' || '["26.15.1", "22.18.0"]') }}
+        node: ${{ fromJSON(github.event_name == 'schedule' && '["26.15.1", "22.18.0"]' || startsWith(github.head_ref, 'release-please--') && '["22.18.0"]' || '["26.15.1"]') }}
         # check.mjs splits the test files over the shards by the time they take (shardFiles); every shard is a runner job: the free plan runs 20 at once, so more shards queue under load and the p90 of a run rises.
         shard: [1, 2, 3]
     runs-on: ubuntu-latest
@@ -199,14 +202,13 @@ jobs:
       - name: Plugin tests
         run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
 
-  # The plugin tests of the merge queue, which always runs them on both Node.js versions: its slowest jobs, so they wait for no other job
-  # and take their machines first.
+  # The plugin tests of the merge queue, which always runs them: its slowest jobs, so they wait for no other job and take their machines
+  # first.
   plugin-tests-queue:
     if: github.event_name == 'merge_group'
     strategy:
       fail-fast: false
       matrix:
-        node: ["26.15.1", "22.18.0"]
         shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -217,8 +219,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
-        with:
-          node-version: ${{ matrix.node }}
       - name: Plugin tests
         run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
 
@@ -266,19 +266,15 @@ jobs:
       - name: Tests
         run: node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/windows-programs.test.mts
 
-  # The plugin tests on macOS, which the README supports: all of them, in the three shards of plugin-tests, on the release pull request
-  # (its branch starts with release-please--), also when it is light: a macOS break holds the release. A pull request that changes this
-  # file, the setup action or a test that needs a Mac (`macos` of changes.mjs) runs those tests alone (MAC_TESTS there) in one job, since
-  # GitHub gives the organization few Macs at once; never in the merge queue, where a job it finds no Mac for drops the entry, nor on a
-  # draft. Node.js 26 alone. A pull request with a red `static` takes no Mac; the release pull request's jobs run whatever `static`
-  # says. GitHub cancels a job that waited 15 minutes for a Mac: macos-rerun.yml runs it again.
+  # The plugin tests on macOS, which the README supports: all of them, in the three shards of plugin-tests, on the release pull request, also
+  # when it is light: a macOS break holds the release. Node.js 26 alone. GitHub cancels a job that waited 15 minutes for a Mac:
+  # macos-rerun.yml runs it again.
   plugin-tests-macos:
-    needs: [changes, static]
-    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.changes.result == 'success' && (startsWith(github.head_ref, 'release-please--') || (needs.changes.outputs.macos == 'true' && needs.static.result == 'success')) }}
+    if: startsWith(github.head_ref, 'release-please--') && !github.event.pull_request.draft
     strategy:
       fail-fast: false
       matrix:
-        tests: ${{ fromJSON(startsWith(github.head_ref, 'release-please--') && '["1/3", "2/3", "3/3"]' || '["mac-only"]') }}
+        shard: [1, 2, 3]
     runs-on: macos-latest
     timeout-minutes: 20
     permissions:
@@ -288,22 +284,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
-      - if: ${{ matrix.tests != 'mac-only' }}
-        name: Plugin tests
-        env:
-          SHARD: ${{ matrix.tests }}
-        run: node .github/scripts/check.mjs --only plugin --shard "$SHARD"
-      # The host files git does not hold, which the sandbox tests read (docs/development.md#host-files).
-      - if: ${{ matrix.tests == 'mac-only' }}
-        name: Tests that need a Mac
-        run: |
-          node .github/scripts/agent-files.mjs
-          node --import ./.github/scripts/plugin-test-env.mjs --test packages/providers/test/sandbox.test.mts packages/watcher/test/watcher-merge.test.mts
+      - name: Plugin tests
+        run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
 
   # The live srt tests on Linux, which no other job runs: srt pinned by `ci/srt/pnpm-lock.yaml`, which Dependabot moves, at
   # SRT_VERSION of srt.mts, which follows by hand in the same pull request; bubblewrap, socat and ripgrep from apt, Claude Code as
-  # `static` pins it, and the runner's gh. On a ready pull request whose change reaches the tests' imports (changes.mjs), and always in
-  # the merge queue.
+  # `static` pins it, and the runner's gh. On a ready pull request and in the merge queue where the change reaches what the tests import or
+  # start (changes.mjs), and in the weekly run.
   srt-linux:
     needs: [release-pr, changes]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.srt == 'true' }}
@@ -343,10 +330,9 @@ jobs:
           CEDARLOOM_SRT_LIVE: '1'
         run: node --import ./.github/scripts/plugin-test-env.mjs --test packages/providers/test/sandbox.test.mts packages/providers/test/proxy.test.mts
 
-  # The jobs a change reaches (changes.mjs): plugin, app, cli, srt, devcontainer, macos and site. The base is HEAD^1, the base branch's head in a pull
+  # The jobs a change reaches (changes.mjs): plugin, app, cli, srt, devcontainer and site. The base is HEAD^1, the base branch's head in a pull
   # request's merge commit; a merge group's is the base branch's head it was built on, so the whole group counts (the clone holds its
-  # history). The merge queue runs cli and srt whatever the change and never macos, and the weekly run every job but macos on unchanged
-  # code.
+  # history). The merge queue runs cli whatever the change, and the weekly run every job on unchanged code.
   changes:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
@@ -359,7 +345,6 @@ jobs:
       cli: ${{ steps.diff.outputs.cli }}
       srt: ${{ steps.diff.outputs.srt }}
       devcontainer: ${{ steps.diff.outputs.devcontainer }}
-      macos: ${{ steps.diff.outputs.macos }}
       site: ${{ steps.diff.outputs.site }}
       specs: ${{ steps.diff.outputs.specs }}
     steps:
@@ -499,7 +484,7 @@ jobs:
           browser: ${{ matrix.browser }}
 
   # The app's UI: Playwright and axe tests in Chromium, and the showcase screenshots, against the built app; no draft runs it. Firefox
-  # runs in the merge queue and on the release pull request (app-e2e-firefox).
+  # runs on the release pull request (app-e2e-firefox).
   app-e2e:
     needs: [release-pr, changes]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.app == 'true' && needs.changes.outputs.specs != 'none' }}
@@ -559,11 +544,9 @@ jobs:
             app/docs/screenshots
           retention-days: 7
 
-  # The UI's Playwright tests in Firefox, in the merge queue and on the release pull request (its branch starts with
-  # release-please--), also when it is light: a failure holds the merge or the release.
+  # The UI's Playwright tests in Firefox, all of them, on the release pull request, also when it is light: a failure holds the release.
   app-e2e-firefox:
-    needs: changes
-    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.specs != 'none' && !github.event.pull_request.draft && (github.event_name == 'merge_group' || startsWith(github.head_ref, 'release-please--'))
+    if: startsWith(github.head_ref, 'release-please--') && !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -581,12 +564,7 @@ jobs:
         with:
           browser: firefox
       - run: pnpm --dir app run build
-      - env:
-          SPECS: ${{ needs.changes.outputs.specs }}
-        run: |
-          specs=()
-          [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
-          pnpm --filter @cedarloom/ui exec playwright test --project firefox --shard ${{ matrix.shard }}/2 --pass-with-no-tests "${specs[@]}"
+      - run: pnpm --filter @cedarloom/ui exec playwright test --project firefox --shard ${{ matrix.shard }}/2
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -598,7 +576,7 @@ jobs:
   # this one. A pull request takes a machine for it only when a shard failed.
   app-e2e-report:
     needs: [app-e2e, app-e2e-firefox]
-    if: ${{ !cancelled() && (needs.app-e2e.result == 'failure' || needs.app-e2e-firefox.result == 'failure' || (github.event_name != 'pull_request' && (needs.app-e2e.result != 'skipped' || needs.app-e2e-firefox.result != 'skipped'))) }}
+    if: ${{ !cancelled() && (needs.app-e2e.result == 'failure' || needs.app-e2e-firefox.result == 'failure' || (github.event_name != 'pull_request' && needs.app-e2e.result != 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -620,11 +598,10 @@ jobs:
           path: app/packages/ui/playwright-report
           retention-days: 7
 
-  # The app on Windows, where the change reaches the app, on a ready pull request, in the merge queue and in the weekly run, so a
-  # Windows break shows on the pull request that makes it: typecheck, tests, and the packed tarball installed and run.
+  # The app on Windows, on the release pull request, also when it is light, and in the weekly run: typecheck, tests, and the packed tarball
+  # installed and run.
   app-platforms:
-    needs: changes
-    if: needs.changes.outputs.app == 'true' && (!github.event.pull_request.draft || startsWith(github.head_ref, 'release-please--'))
+    if: github.event_name == 'schedule' || startsWith(github.head_ref, 'release-please--')
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -643,10 +620,10 @@ jobs:
       - run: sh scripts/packed.sh
 
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
-  # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; the e2e jobs,
-  # where no spec is reached by the change; app-e2e-report, on a pull request and where no e2e shard ran; app-e2e-firefox, on a pull request other than the release pull request
-  # and in the weekly run; plugin-tests in the merge queue, and plugin-tests-queue off it; cli-windows, off the release pull request, and plugin-tests-macos there too, in
-  # the merge queue and where `changes` found no change that reaches it; release-pr, on every other pull request and event; pictures, off a pull request.
+  # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; app-e2e, where no
+  # spec is reached by the change; app-e2e-report, on a pull request and where no e2e shard ran; plugin-tests in the merge queue, and
+  # plugin-tests-queue off it; cli-windows, plugin-tests-macos and app-e2e-firefox off the release pull request, and app-platforms off both
+  # it and the weekly run; release-pr, on every other pull request and event; pictures, off a pull request.
   # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A skipped job never
   # reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
   # skipped job under its unevaluated name or its key, so the key is not `check`, and the name is `check` for a run that judges alone.
@@ -667,28 +644,26 @@ jobs:
           CLI: ${{ needs.changes.outputs.cli }}
           SRT: ${{ needs.changes.outputs.srt }}
           DEVCONTAINER: ${{ needs.changes.outputs.devcontainer }}
-          MACOS: ${{ needs.changes.outputs.macos }}
           SITE: ${{ needs.changes.outputs.site }}
           RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
           SPECS: ${{ needs.changes.outputs.specs }}
           E2E: ${{ needs.app-e2e.result }}
-          E2E_FIREFOX: ${{ needs.app-e2e-firefox.result }}
         run: |
           skips=release-pr
           if [ "$EVENT" = merge_group ]; then skips="$skips,plugin-tests"; else skips="$skips,plugin-tests-queue"; fi
-          [ "$LIGHT" = true ] && skips="$skips,plugin-tests,cli,srt-linux,site,app,app-e2e"
-          [ "$APP" = false ] && skips="$skips,app,app-e2e,app-e2e-firefox,app-platforms"
+          if [ "$RELEASE_PR" != true ]; then
+            skips="$skips,cli-windows,plugin-tests-macos,app-e2e-firefox"
+            [ "$EVENT" = schedule ] || skips="$skips,app-platforms"
+          fi
+          [ "$LIGHT" = true ] && skips="$skips,cli,srt-linux,site,app,app-e2e"
+          [ "$APP" = false ] && skips="$skips,app,app-e2e"
           [ "$CLI" = false ] && skips="$skips,cli"
           [ "$SRT" = false ] && skips="$skips,srt-linux"
           [ "$DEVCONTAINER" = false ] && skips="$skips,devcontainer"
           [ "$SITE" = false ] && skips="$skips,site"
-          [ "$RELEASE_PR" != true ] && skips="$skips,cli-windows"
-          [ "$RELEASE_PR" != true ] && [ "$MACOS" = false ] && skips="$skips,plugin-tests-macos"
-          [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ] && skips="$skips,app-e2e-firefox"
+          [ "$SPECS" = none ] && skips="$skips,app-e2e"
           [ "$EVENT" != pull_request ] && skips="$skips,pictures"
-          [ "$EVENT" = schedule ] && skips="$skips,app-e2e-firefox"
-          [ "$SPECS" = none ] && skips="$skips,app-e2e,app-e2e-firefox"
-          [ "$EVENT" = pull_request ] || { [ "$E2E" = skipped ] && [ "$E2E_FIREFOX" = skipped ]; } && skips="$skips,app-e2e-report"
+          if [ "$EVENT" = pull_request ] || [ "$E2E" = skipped ]; then skips="$skips,app-e2e-report"; fi
           echo "list=$skips" >> "$GITHUB_OUTPUT"
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:

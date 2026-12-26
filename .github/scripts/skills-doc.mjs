@@ -56,7 +56,7 @@ function render(skills) {
   return out.join('\n');
 }
 
-export function update(page, skills) {
+function update(page, skills) {
   const a = page.indexOf(START);
   const b = page.indexOf(END);
   if (a < 0 || b < a) throw new Error(`docs/skills.md needs ${START} and ${END}`);
@@ -74,7 +74,7 @@ export function featureErrors(schema, features) {
 }
 
 // Every plugin's skills in one table, sorted by name.
-export function sources() {
+function sources() {
   const plugins = readdirSync(`${root}/plugins`).sort();
   return plugins.filter((p) => existsSync(`${root}/plugins/${p}/skills`))
     .flatMap((p) => readdirSync(`${root}/plugins/${p}/skills`).map((n) => skillEntry(readFileSync(`${root}/plugins/${p}/skills/${n}/SKILL.md`, 'utf8'), p)))

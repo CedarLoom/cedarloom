@@ -18,12 +18,13 @@ function value(source, scope) {
   return runInNewContext(js, scope);
 }
 
+const everything = ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'site'];
 // A run of ci.yml. reached: the outputs of `changes` that are true; failed: jobs that fail; cancelled: jobs GitHub cancels.
 function run({ event = 'pull_request', draft = false, branch = 'topic', reached = [], light = false, failed = [], cancelled = [] }) {
   const pull = event === 'pull_request';
   const github = { event_name: event, head_ref: pull ? branch : '', event: pull ? { action: 'synchronize', pull_request: { draft } } : {} };
   const outputs = { changes: { specs: reached.includes('app') ? 'all' : 'none' }, 'release-pr': { light: String(light) } };
-  for (const k of ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'macos', 'site']) outputs.changes[k] = String(reached.includes(k));
+  for (const k of everything) outputs.changes[k] = String(reached.includes(k));
   const results = {};
   const scope = (id) => {
     const needs = Object.fromEntries(list(jobs[id].needs).map((n) => [n, { result: results[n], outputs: results[n] === 'success' ? outputs[n] : {} }]));
@@ -59,11 +60,10 @@ function run({ event = 'pull_request', draft = false, branch = 'topic', reached 
 }
 const ALWAYS = ['gates', 'codeql', 'static', 'pictures', 'changes', 'release-pr'];
 const jobsOf = (r) => r.ran.filter((id) => !ALWAYS.includes(id)).sort();
-const everything = ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'macos', 'site'];
-// The Linux jobs of a ready pull request whose change reaches all, and of a draft.
-const linux = ['app', 'app-e2e', 'cli', 'devcontainer', 'plugin-tests', 'site', 'srt-linux'];
-const ready = [...linux, 'app-platforms', 'plugin-tests-macos'].sort();
+// The jobs of a ready pull request whose change reaches all, and of a draft; then those only the release pull request runs before a release.
+const ready = ['app', 'app-e2e', 'cli', 'devcontainer', 'plugin-tests', 'site', 'srt-linux'];
 const drafted = ['app', 'cli', 'devcontainer', 'plugin-tests', 'site'];
+const releaseOnly = ['app-e2e-firefox', 'app-platforms', 'cli-windows', 'plugin-tests', 'plugin-tests-macos'];
 
 test('ci.yml: a draft never reports `check`, whatever its jobs did', () => {
   for (const c of [{}, { reached: everything }, { failed: ['static'] }, { cancelled: ['changes'] }, { branch: 'release-please--main' }]) assert.equal(run({ draft: true, ...c }).check, 'not reported', JSON.stringify(c));
@@ -124,15 +124,6 @@ test('base-change.yml: a changed base runs ci.yml in place of a run on the old b
   for (const draft of [false, true]) assert.deepEqual(edit(text, draft), [false, 7, false, 'draft, title or text edit']);
 });
 
-test('ci.yml: macOS takes every plugin test on the release pull request, one job of the tests that need a Mac elsewhere', () => {
-  const { strategy, steps } = jobs['plugin-tests-macos'];
-  const matrix = (head_ref) => [...value(strategy.matrix.tests, { github: { head_ref }, fromJSON: JSON.parse, startsWith: (a, b) => a.startsWith(b) })];
-  assert.deepEqual([matrix('release-please--main'), matrix('topic')], [['1/3', '2/3', '3/3'], ['mac-only']]);
-  const named = (tests) => steps.filter((step) => step.name && value(step.if, { matrix: { tests } })).map((step) => step.name);
-  assert.deepEqual([named('1/3'), named('mac-only')], [['Plugin tests'], ['Tests that need a Mac']]);
-  assert.ok(steps.find((step) => step.name === 'Tests that need a Mac').run.includes('--test packages/providers/test/sandbox.test.mts packages/watcher/test/watcher-merge.test.mts\n'));
-});
-
 test('ci.yml: the e2e report takes a machine on a pull request only for a failed shard, and always in the merge queue', () => {
   assert.ok(run({ reached: ['app'], failed: ['app-e2e'] }).ran.includes('app-e2e-report'));
   assert.ok(!run({ reached: ['app'] }).ran.includes('app-e2e-report'));
@@ -140,23 +131,34 @@ test('ci.yml: the e2e report takes a machine on a pull request only for a failed
   assert.deepEqual([queue.ran.includes('app-e2e-report'), queue.check], [true, false]);
 });
 
-test('ci.yml: a pull request runs the plugin tests on the newest Node.js, the release pull request and the merge queue on both, and the queue waits for no other job', () => {
+test('ci.yml: the plugin tests run on Node.js 22 on the release pull request and in the weekly run, on 26 everywhere else, and the queue waits for no other job', () => {
   const nodes = (event_name, head_ref) => [...value(jobs['plugin-tests'].strategy.matrix.node, { github: { event_name, head_ref }, fromJSON: JSON.parse, startsWith: (a, b) => a.startsWith(b) })];
-  assert.deepEqual([nodes('pull_request', 'topic'), nodes('pull_request', 'release-please--main'), jobs['plugin-tests-queue'].strategy.matrix.node, nodes('schedule', '')], [['26.15.1'], ['26.15.1', '22.18.0'], ['26.15.1', '22.18.0'], ['26.15.1', '22.18.0']]);
+  assert.deepEqual([nodes('pull_request', 'topic'), nodes('pull_request', 'release-please--main'), nodes('schedule', '')], [['26.15.1'], ['22.18.0'], ['26.15.1', '22.18.0']]);
   assert.equal(jobs['plugin-tests-queue'].needs, undefined);
-  for (const id of ['plugin-tests-queue', 'cli']) assert.equal(run({ event: 'merge_group', reached: ['cli', 'srt'], failed: [id] }).check, false, id);
 });
 
-test('ci.yml: a red `static` keeps a pull request off the Macs, never the release pull request', () => {
-  assert.ok(!run({ reached: ['macos'], failed: ['static'] }).ran.includes('plugin-tests-macos'));
-  assert.ok(run({ branch: 'release-please--main', failed: ['static'] }).ran.includes('plugin-tests-macos'));
+test('ci.yml: the merge queue and the weekly run run their full sets', () => {
+  const queue = run({ event: 'merge_group', reached: ['cli'] });
+  assert.deepEqual([jobsOf(queue), queue.check], [['cli', 'plugin-tests-queue'], true]);
+  const all = { event: 'merge_group', reached: everything };
+  assert.deepEqual([jobsOf(run(all)), run(all).check], [[...ready.filter((id) => id !== 'plugin-tests'), 'app-e2e-report', 'plugin-tests-queue'].sort(), true]);
+  for (const id of ['plugin-tests-queue', 'cli', 'srt-linux', 'devcontainer']) assert.equal(run({ ...all, failed: [id] }).check, false, id);
+  const weekly = run({ event: 'schedule', reached: everything });
+  assert.deepEqual([jobsOf(weekly), weekly.check], [[...ready, 'app-e2e-report', 'app-platforms', 'failure-issue'].sort(), true]);
+  assert.equal(run({ event: 'schedule', reached: everything, failed: ['app-platforms'] }).check, false);
 });
 
-test('ci.yml: the merge queue, the weekly run and the release pull request run their full sets', () => {
-  const queue = run({ event: 'merge_group', reached: ['cli', 'srt'] });
-  assert.deepEqual([jobsOf(queue), queue.check], [['cli', 'plugin-tests-queue', 'srt-linux'], true]);
-  const weekly = run({ event: 'schedule', reached: everything.filter((k) => k !== 'macos') });
-  assert.deepEqual([jobsOf(weekly), weekly.check], [[...linux, 'app-e2e-report', 'app-platforms', 'failure-issue'].sort(), true]);
-  const release = run({ branch: 'release-please--main', light: true });
-  assert.deepEqual([jobsOf(release), release.check], [['cli-windows', 'plugin-tests-macos'], true]);
+test('ci.yml: the release pull request runs what runs nowhere else before a release, light or not and whatever it changes, and `check` needs each', () => {
+  for (const pull of [{ light: true }, { light: true, reached: everything }, {}, { reached: everything }, { failed: ['changes'] }, { failed: ['static'] }]) {
+    const release = { branch: 'release-please--main', ...pull };
+    assert.deepEqual(releaseOnly.filter((id) => !run(release).ran.includes(id)), [], JSON.stringify(pull));
+    assert.equal(run(release).check, !pull.failed, JSON.stringify(pull));
+  }
+  for (const id of releaseOnly) {
+    assert.equal(run({ branch: 'release-please--main', light: true, failed: [id] }).check, false, `${id} failed`);
+    // A condition that leaves the job out by mistake.
+    const cond = jobs[id].if;
+    jobs[id].if = 'false';
+    try { assert.equal(run({ branch: 'release-please--main', light: true }).check, false, `${id} left out`); } finally { jobs[id].if = cond; }
+  }
 });

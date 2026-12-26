@@ -66,8 +66,8 @@ jobs:
           skip-github-release: true
       # The CLI's JSON contract version follows from its schemas (cli/README.md#json-contract): the open release pull request's
       # contract.json takes the version main's schemas, which its merge ships, take from the last release tag. It goes through the
-      # contents API, so the commit is signed, onto release-please's own branch only. release-please rewrites that branch when the
-      # release notes change, which puts the old version back, so each run writes it again.
+      # contents API, so the commit is signed, onto release-please's own branch only. release-please rewrites that branch on each
+      # run, which puts the old version back, so each run writes it again.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
