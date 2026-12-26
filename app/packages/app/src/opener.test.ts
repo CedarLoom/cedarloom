@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { opener } from './opener.ts';
 
 describe('opener', () => {
-  it('quotes a Windows path with spaces as one argument after the empty window title', () => {
-    expect(
-      opener('win32', 'C:\\Windows', 'C:\\Users\\Ann Lee\\AppData\\Local\\cedarloom\\open-x\\cedarloom-app.html'),
-    ).toEqual({
+  it('keeps a Windows path out of the command line, whose characters cmd would read', () => {
+    const path = 'C:\\Users\\Ann Lee\\rules\\%TEMP% & ^!PATH!.md';
+    expect(opener('win32', 'C:\\Windows', path)).toEqual({
       command: 'C:\\Windows\\System32\\cmd.exe',
-      args: ['/c', 'start', '""', '"C:\\Users\\Ann Lee\\AppData\\Local\\cedarloom\\open-x\\cedarloom-app.html"'],
+      args: ['/d', '/v:on', '/c', 'start', '""', '"!CEDARLOOM_OPEN!"'],
+      env: { CEDARLOOM_OPEN: path },
     });
   });
 });

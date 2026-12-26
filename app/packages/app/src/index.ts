@@ -27,10 +27,11 @@ const OPENED_MS = 2_000;
 
 const openFile = (path: string): Promise<boolean> =>
   new Promise((resolve) => {
-    const { command, args } = opener(process.platform, process.env['SystemRoot'], path);
+    const { command, args, env } = opener(process.platform, process.env['SystemRoot'], path);
     const child = spawn(command, args, {
       detached: true,
       stdio: 'ignore',
+      env: { ...process.env, ...env },
       windowsVerbatimArguments: process.platform === 'win32',
     });
     const running = setTimeout(() => resolve(true), OPENED_MS);
