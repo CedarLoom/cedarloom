@@ -21,6 +21,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { OwnerHeader, useClosedOwners } from './owner-list.tsx';
 import type { Task } from './task-measures.ts';
+import { StatusBadge } from './badge.tsx';
 import { FilterSegments, TaskSquare } from './task-square.tsx';
 import { useNow } from './when.tsx';
 
@@ -152,9 +153,9 @@ const TaskCard = ({ task }: { task: FactoryTask }): ReactNode => {
           <a href={task.url} target="_blank" rel="noreferrer" className="factory-ref" title={task.ref}>
             {task.ref}
           </a>
-          <span className="badge" data-tone={task.state === 'needs' ? 'warn' : 'neutral'}>
+          <StatusBadge kind="live" status={task.stuck ? 'stuck' : task.state}>
             {stateLabel(task)}
-          </span>
+          </StatusBadge>
         </Group>
         <Text size="sm" fw={500} lineClamp={2} title={task.title}>
           {task.title}

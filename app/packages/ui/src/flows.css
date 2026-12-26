@@ -74,7 +74,7 @@
   align-items: center;
   justify-content: center;
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   min-width: 20px;
   height: 20px;
@@ -389,7 +389,7 @@ button.flows-overview-card {
   background: none;
   color: var(--cl-ink-2);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-decoration: underline;
   cursor: pointer;
@@ -460,7 +460,7 @@ button.flows-overview-card {
 .flows-branch-name {
   overflow: hidden;
   color: var(--cl-ink-2);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -479,7 +479,7 @@ button.flows-overview-card {
   background: none;
   color: var(--cl-ink);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
   cursor: pointer;
 }
@@ -548,7 +548,7 @@ button.flows-overview-card {
   border: 1px solid var(--cl-line);
   border-radius: 999px;
   color: var(--cl-ink-2);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
 }
 
@@ -564,7 +564,7 @@ button.flows-overview-card {
   justify-content: flex-end;
   gap: 2px;
   color: var(--cl-ink-2);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -627,7 +627,7 @@ button.flows-overview-card {
   justify-content: center;
   transform: translateY(-50%);
   color: var(--cl-ink-2);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 13px;
 }
 

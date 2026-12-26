@@ -362,6 +362,51 @@ export const fitsPhone = async (page: Page): Promise<void> => {
   if (before !== null) await page.setViewportSize(before);
 };
 
+// The page's visible text under 12 px, or under 13 px in a table, by its size and text.
+const smallText = (page: Page): Promise<string[]> =>
+  page.locator('body').evaluate((body) =>
+    [body, ...body.querySelectorAll('*')].flatMap((element) => {
+      const words = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
+      const said = words
+        .map((node) => node.textContent)
+        .join('')
+        .trim();
+      if (said === '' || !element.checkVisibility()) return [];
+      const size = Number.parseFloat(getComputedStyle(element).fontSize);
+      const least = element.closest('table, [role="table"]') === null ? 12 : 13;
+      return size < least ? [`${String(size)}px ${said.slice(0, 80)}`] : [];
+    }),
+  );
+
+// The page fits each width from a small phone to a wide window, in English and in German, with no text too small. It is
+// loaded again for each language and has its own width again afterwards.
+export const fitsEverywhere = async (page: Page): Promise<void> => {
+  const before = page.viewportSize();
+  for (const language of ['de', 'en']) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
+    await page.addInitScript((preferred) => {
+      Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
+    }, language);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await page.reload();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(page.getByRole('status')).toHaveCount(0);
+    for (const width of [320, 390, 768, 1280, 1440]) {
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await page.setViewportSize({ width, height: 900 });
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await fits(page);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect(await smallText(page)).toEqual([]);
+    }
+  }
+  if (before !== null) await page.setViewportSize(before);
+};
+
 // Nothing on the page moves while `act` runs, after a click too. Only Chromium records layout shifts.
 export const unmoved = async (page: Page, act: () => Promise<void>): Promise<void> => {
   if (page.context().browser()?.browserType().name() !== 'chromium') {

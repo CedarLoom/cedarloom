@@ -1,4 +1,4 @@
-/* A status badge: the icon and text carry the status, the tone's fill and color from the brand tokens repeat it. */
+/* A tag is a pill in its tone. A status (data-mark) is a mark: its shape or icon and its text, which the color repeats. */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -7,7 +7,7 @@
   padding: 2px 8px;
   border: 1px solid transparent;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: var(--cl-type-caption-font-size);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -40,4 +40,50 @@
 .badge[data-tone="neutral"] {
   border-color: var(--cl-line);
   color: var(--cl-ink-2);
+}
+
+/* After the tones, whose fill and border a mark does without. */
+.badge[data-mark] {
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--cl-ink);
+  font-size: var(--cl-type-ui-small-font-size);
+  font-weight: 400;
+}
+
+.badge[data-mark][data-tone="ok"] svg {
+  color: var(--cl-success);
+}
+
+.badge[data-mark][data-tone="accent"] svg {
+  color: var(--cl-accent);
+}
+
+.badge[data-mark][data-tone="work"] svg {
+  color: var(--cl-chart-2);
+}
+
+.badge[data-mark][data-tone="review"] svg {
+  color: var(--cl-chart-4);
+}
+
+.badge[data-mark][data-tone="warn"] svg {
+  color: var(--cl-warn-text);
+}
+
+.badge[data-mark][data-tone="neutral"] svg {
+  color: var(--cl-ink-2);
+}
+
+.badge[data-mark][data-tone="needs"] {
+  color: var(--cl-warn-text);
+  font-weight: 600;
+}
+
+.badge[data-mark][data-tone="bad"] {
+  color: var(--cl-danger-text);
+  font-weight: 600;
 }

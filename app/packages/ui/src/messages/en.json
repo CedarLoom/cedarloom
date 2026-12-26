@@ -261,8 +261,8 @@
         "pill",
         "select",
         {
-          "needs_owner": ["Needs owner"],
-          "needs_human": ["Needs human"],
+          "needs_owner": ["Needs you"],
+          "needs_human": ["Needs you"],
           "merge_ready": ["Merge ready"],
           "release": ["Release"],
           "plan": ["Plan"],
@@ -1239,9 +1239,9 @@
         {
           "queued": ["Ready"],
           "working": ["Working"],
-          "review": ["Review"],
-          "needs": ["Waiting on you"],
-          "shipped": ["Done, 24 h"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged, 24 h"],
           "other": [["state"]]
         }
       ]
@@ -2005,11 +2005,11 @@
         "item",
         "select",
         {
-          "queued": ["Queued"],
+          "queued": ["Ready"],
           "working": ["Working"],
           "review": ["In review"],
-          "needs": ["Waiting on you"],
-          "shipped": ["Shipped 24h"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged, 24 h"],
           "stuck": ["Stuck over 12h"],
           "other": [["item"]]
         }
@@ -2028,9 +2028,9 @@
         "select",
         {
           "active": ["Active"],
-          "needs": ["Need you"],
+          "needs": ["Needs you"],
           "stuck": ["Stuck"],
-          "shipped": ["Shipped 24h"],
+          "shipped": ["Merged, 24 h"],
           "other": [["stat"]]
         }
       ]
@@ -2040,11 +2040,11 @@
         "state",
         "select",
         {
-          "queued": ["Queued"],
+          "queued": ["Ready"],
           "working": ["Working"],
           "review": ["In review"],
-          "needs": ["Waiting on you"],
-          "shipped": ["Shipped"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged"],
           "other": [["state"]]
         }
       ]
@@ -2054,7 +2054,7 @@
       ["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
       " across ",
       ["repos", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
-      ", one square per task"
+      ", one mark per task"
     ],
     "ui.factory.title": ["Factory"],
     "ui.feature.cancel": ["Cancel"],
@@ -3036,8 +3036,8 @@
         "key",
         "select",
         {
-          "running": ["Running"],
-          "needs_you": ["Waits for you"],
+          "running": ["Working"],
+          "needs_you": ["Needs you"],
           "capped": ["Stopped at its cap"],
           "waited_out": ["Set aside"],
           "other": [["status"]]
@@ -4108,7 +4108,7 @@
           "started": ["Started"],
           "waiting": ["Waiting"],
           "blocked": ["Blocked"],
-          "needs_owner": ["Needs owner"],
+          "needs_owner": ["Needs you"],
           "held": ["Held"],
           "other": [["state"]]
         }
@@ -4304,7 +4304,7 @@
         "status",
         "select",
         {
-          "running": ["Running"],
+          "running": ["Working"],
           "ok": ["Done"],
           "failed": ["Failed"],
           "skipped": ["Skipped"],
@@ -4717,9 +4717,9 @@
         {
           "queued": ["Ready"],
           "blocked": ["Blocked"],
-          "working": ["Running"],
+          "working": ["Working"],
           "review": ["In review"],
-          "needs": ["Waiting for you"],
+          "needs": ["Needs you"],
           "shipped": ["Merged"],
           "other": [["state"]]
         }
@@ -4789,8 +4789,8 @@
         "select",
         {
           "queued": ["Queued"],
-          "running": ["Running"],
-          "owner": ["Waiting for you"],
+          "running": ["Working"],
+          "owner": ["Needs you"],
           "merged": ["Merged"],
           "closed": ["Closed"],
           "failed": ["Failed"],

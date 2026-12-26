@@ -38,7 +38,7 @@ const TemplateRow = ({
     <div className="flows-item flows-item-invalid" role="listitem">
       <Stack gap={2} style={{ minWidth: 0 }}>
         <Text className="flows-item-name">{entry.id}</Text>
-        <Text size="xs" c="red" lineClamp={2}>
+        <Text size="xs" c="var(--cl-danger-text)" lineClamp={2}>
           {entry.error}
         </Text>
       </Stack>
@@ -213,7 +213,12 @@ const DefinitionEditor = ({
           setError(result.ok ? null : result.error);
         }}
       />
-      <Text size="xs" c="red" role={error === null ? undefined : 'alert'} className="flows-error-slot">
+      <Text
+        size="xs"
+        c="var(--cl-danger-text)"
+        role={error === null ? undefined : 'alert'}
+        className="flows-error-slot"
+      >
         {error ?? ''}
       </Text>
     </Stack>

@@ -60,11 +60,7 @@ export const ThemeSwitch = (): ReactNode => {
       variant="default"
       w="fit-content"
       leftSection={icon}
-      rightSection={
-        <Kbd size="xs" aria-hidden>
-          t
-        </Kbd>
-      }
+      rightSection={<Kbd aria-hidden>t</Kbd>}
       aria-keyshortcuts="t"
       onClick={toggle}
     >

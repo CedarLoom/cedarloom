@@ -55,7 +55,7 @@
   border: 1px solid var(--cl-accent);
   border-radius: var(--cl-radius-sm);
   color: var(--cl-ink);
-  font-size: 0.6875rem;
+  font-size: var(--cl-type-caption-font-size);
 }
 
 .usage-account[data-limited="true"] .usage-account-tag {
