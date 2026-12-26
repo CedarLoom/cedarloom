@@ -161,7 +161,7 @@ A notice goes out only: answers are given on the ticket ([0024](../decisions/002
 |---|---|
 | `title` | `CedarLoom` |
 | `body` | the text every place shows |
-| `kind` | `needs-human`, `owner merge`, `red default branch` or `step failed` for an [owner step](#owner-steps), else `machine incident`, `machine recovery`, `guard failure`, `new action kind` or `test` |
+| `kind` | `needs-human`, `owner merge`, `red default branch` or `step failed` for an [owner step](#owner-steps), else `machine incident`, `machine recovery`, `polls fail`, `guard failure`, `new action kind` or `test` |
 | `repo`, `number` | the issue or pull request, for an owner step |
 | `url` | its link; absent for an issue of an [outside tracker](start-order.md#outside-trackers-experimental) |
 
@@ -217,6 +217,8 @@ The watcher sends one notice, after the poll, through the same notifications as 
 - **step failed**: its step on a pull request fails with an error, other than one the next poll handles: a default branch that moved during the poll, or GitHub calls paused after a rate limit.
 
 A notice holds the step's kind, `owner/repo#n` and its GitHub link ([The notice](#the-notice)), and no other repository text. Each step notifies once per pull request or issue: `notices.json` in the state folder remembers it for 90 days. It holds the notice until it is sent, so one that a stop of the watcher cut off goes out after the first poll of the next start. The notice of a new unclassified kind in the [action log](../monitor.md#action-log) also holds up to three command shapes: its subcommand words and option names, with no value or operand.
+
+A poll that fails as a whole gets a notice too, once, at the third in a row: a state file or the user config that cannot be read, or no repository read, as after the sign-in to the host expired or without a network. A state file that is not valid JSON is named with the step it needs: repair it or move it away. `cedarloom status` shows the reason from the first failed poll on, and the watcher polls on, so it goes on by itself once the cause is gone. A pause of the GitHub calls for the rate limit counts as no failure.
 
 ### cl:needs-human in Slack
 
