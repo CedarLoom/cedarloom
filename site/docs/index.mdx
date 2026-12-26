@@ -29,6 +29,8 @@ npm install --global @cedarloom/cli
 cedarloom setup
 ```
 
+Run `cedarloom setup` in the folder of a repository with a remote named `origin`, with `gh` signed in. The command uses the plugin in Claude Code; where only another agent has it, name that agent first, such as `cedarloom config set pluginAgent codex`.
+
 Install steps for [Codex](/reference#codex), [Antigravity](/reference#antigravity), [OpenCode](/reference#opencode) and [Copilot CLI](/reference#github-copilot-cli), updates and full requirements: [Get started](/reference#install).
 
 ## Review workflow and watcher
@@ -60,7 +62,7 @@ All hosts run the same hook scripts and skills, with host-specific limits ([full
 
 | Section | Covers |
 |---|---|
-| [Install and requirements](/reference#install) | Plugin install for all four hosts, requirements, updates and uninstall |
+| [Install and requirements](/reference#install) | Plugin install for all five hosts, requirements, updates and uninstall |
 | [Concepts](/concepts) | Risk classes, default and critical flows, review loop and glossary of terms |
 | [Architecture](../../docs/architecture.md) | Components, issue-to-merge flow, state layout and trust boundaries |
 | [Lifecycle](/lifecycle) | How a ready GitHub issue moves from build to merge |
