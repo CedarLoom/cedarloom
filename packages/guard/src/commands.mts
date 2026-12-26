@@ -60,6 +60,8 @@ export const freshBudget = () => { scanned = 0; };
 // The targets of the command's redirections, which its calls do not hold (namesOwnerFile); written: those an operator with > may write.
 export let redirects: string[] = [];
 export let written: string[] = [];
+// Whether a here-document of the command read as data.
+export let data = false;
 export const charge = (n: number) => {
   if ((scanned += n) > BUDGET) throw OVER;
 };
@@ -70,6 +72,7 @@ type Doc = { delim: string; strip: boolean; quoted: boolean; body: string };
 export const forgetRedirects = () => {
   redirects = [];
   written = [];
+  data = false;
 };
 // The simple commands of a shell line as word lists without their redirections, split at ; & | ( ) and newlines. A substitution
 // ($(...), ${ ...; }, `...`) stays in its word, which counts as filled, and its text goes into subs; an unquoted expansion marks its
@@ -79,7 +82,7 @@ export const forgetRedirects = () => {
 // each substitution inside double quotes, which the shell runs too, goes into subs. A here-document body reads as commands, row by
 // row as the line goes on, except where skip holds and every command of the line is a SAFE one: then only the substitutions of an
 // unquoted body read as commands. An unclosed quote takes the rest of its row as its word, so an apostrophe in a here-document
-// body hides no later row.
+// body hides no later row. scripts: every body reads as commands too, as the command runs a file it writes (calls.mts).
 // The text of a $'...' body as bash reads it: \xHH, octal, \u and \U code points, \cX and the letter escapes; another escaped
 // character keeps its backslash.
 const LETTERS: Record<string, string> = { a: '\x07', b: '\b', e: '\x1b', E: '\x1b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', '\\': '\\', "'": "'", '"': '"', '?': '?' };
@@ -142,7 +145,7 @@ function closer(line: string, from: number, open: string, close: string) {
   return Math.min(k, line.length);
 }
 
-export function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): string[][] {
+export function commands(line: string, subs: Sub[], shell: Reading, skip: boolean, scripts = false): string[][] {
   charge(line.length);
   const out: string[][] = [];
   let words: string[] = [];
@@ -239,12 +242,11 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
     target = false;
     if (words.length) {
       // Any other command may run a body or redefine a program: an assignment that steers one (PATH=.), a wrapper option whose value this reading
-      // may take for the program (nice -n takes a number), a program by path (./cat), one whose name
-      // a file the command redirects to has, or another keyword.
+      // may take for the program (nice -n takes a number), a program by path (./cat) or another keyword.
       const run = unwrap(words);
       const lead = typeof run === 'string' ? words : words.slice(0, words.length - run.filter((w) => w !== RUN_FILL).length);
       const head = typeof run === 'string' ? '' : run[0] ?? '';
-      if (lead.some((w, k) => w.startsWith('-') && !(w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || words.some((w) => STEERS.test(w)) || (head.includes('/') ? !installed(head, out) : redirects.some((to) => program(to) === head)) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) code = true;
+      if (lead.some((w, k) => w.startsWith('-') && !(head && w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || words.some((w) => STEERS.test(w)) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) code = true;
       if (typeof run !== 'string') {
         const sub = run.findIndex((w, k) => k > 0 && !w.startsWith('-') && !GIT_VALUES.has(run[k - 1]!));
         if (program(head) === 'git' && run.slice(0, sub < 0 ? undefined : sub).some((w) => w.startsWith('-c') || w.startsWith('--config-env'))) code = true;
@@ -429,10 +431,12 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
   cut();
   for (const sub of found) subs.push({ text: sub.text, skip: sub.skip && !code });
   for (const doc of docs) {
-    if (code || keep) for (const words of commands(doc.body, subs, shell, false)) out.push(words);
+    const read = code || keep;
+    if (!read) data = true;
+    if (read || scripts) for (const words of commands(doc.body, subs, shell, false)) out.push(words);
     // The shell runs each substitution in an unquoted body; reading from its start keeps a quote before it from hiding it. ${name}
     // and an escaped mark run nothing, and a later substitution has its own read. Each read runs to the body's end, quadratic: BUDGET bounds it.
-    else if (!doc.quoted) for (const m of doc.body.matchAll(/\\[\s\S]|\$\(|\$\{(?![A-Za-z_][A-Za-z0-9_]*\})|`/g)) if (!m[0].startsWith('\\')) for (const words of commands(doc.body.slice(m.index + m[0].length), subs, shell, false)) out.push(words);
+    if (!read && !doc.quoted) for (const m of doc.body.matchAll(/\\[\s\S]|\$\(|\$\{(?![A-Za-z_][A-Za-z0-9_]*\})|`/g)) if (!m[0].startsWith('\\')) for (const words of commands(doc.body.slice(m.index + m[0].length), subs, shell, false)) out.push(words);
   }
   return out;
 }

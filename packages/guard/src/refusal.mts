@@ -35,17 +35,23 @@ export async function refusal(command: string, ...[allow, consent, ready, read, 
 }
 // The rules that refuse a call for a form alone, whatever it would do.
 const UNREAD: ReadonlySet<RuleId> = new Set(['shell-unread', 'api-path-unread']);
-// A here-document with its body, the row it starts in apart.
-const DOC = /(<<-?[ \t]*(['"\\]?)([\w.-]+)\2[^\n]*\n)(?:[^]*?\n)??[ \t]*\3(?=\n|$)/g;
+// A here-document: the row it starts in, its body and the row that ends it.
+const DOC = /(<<-?[ \t]*(['"\\]?)([\w.-]+)\2[^\n]*\n)(?:[^]*?\n)??([ \t]*\3)(?=\n|$)/g;
 // The refusal of a call the guard cannot read, with how to write this one where the rule's own text leaves that open.
 function explained(refused: Refused, text: string): Refused {
   const [call, ...more] = refused.calls ?? [];
   if (!UNREAD.has(refused.rule) || !call || text.length > 20_000) return refused;
-  const find = (of: string) => readCalls(of).calls.find((words) => plain(words).join('\n') === call.join('\n'));
+  const key = (words: string[]) => plain(words).join('\n').replace(DOC, '$1$4');
+  const find = (of: string) => readCalls(of).calls.find((words) => key(words) === key(call));
   const say = (reason: string) => refuse(refused.rule, call, { ...textOf(refused.rule), reason }, more);
-  if (!find(text.replace(DOC, '$1'))) return say('It stands in a here-document, whose lines count as commands because another program of the call may run them. Where that text is no shell script, write its file with the file edit tool first.');
-  const split = (find(text) ?? []).filter((w) => w.includes(SPLIT)).map((w) => `\`${shown(w).slice(0, 60)}\``);
-  return refused.rule === 'shell-unread' && split.length && shellCategory(call) === null ? say(`Put double quotes around ${split.slice(0, 3).join(', ')}, or write out the words it stands for: without quotes the shell may split it into options.`) : refused;
+  try {
+    if (!find(text.replace(DOC, '$1$4'))) return say('It stands in a here-document, whose lines count as commands because another program of the call may run them. Where that text is no shell script, write its file with the file edit tool first.');
+    const split = (find(text) ?? []).filter((w) => w.includes(SPLIT) && /\$[\w{(]|`/.test(w)).map((w) => `\`${shown(w).slice(0, 60)}\``);
+    return refused.rule === 'shell-unread' && split.length && shellCategory(call) === null ? say(`Put double quotes around ${split.slice(0, 3).join(', ')} where it is one value, such as a number or a title, and write options out: without quotes the shell may split it into options.`) : refused;
+  } catch {
+    // Reading the text again went past the budget: the refusal stands as it was.
+    return refused;
+  }
 }
 type Tail<F extends (first: string, ...rest: never[]) => unknown> = Parameters<F> extends [string, ...infer R] ? R : never;
 
