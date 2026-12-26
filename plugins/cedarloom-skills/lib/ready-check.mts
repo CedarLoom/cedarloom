@@ -1,5 +1,6 @@
 // The `ready-check` command of backlog and refine: the shared ready check, and what a public issue text needs besides.
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
+import { printableJson } from '@cedarloom/shared/child';
 import { CHECK, doneItems, goal, MAX_WORDS, ready, risk, size } from '@cedarloom/shared/issue-text';
 import { publicProblems, shown, words } from '@cedarloom/shared/prose';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
@@ -19,10 +20,8 @@ interface ReadyCheckResult {
   readonly warnings: readonly string[];
 }
 
-// Issue text reaches the terminal: JSON escapes C0 controls, this escapes DEL, C1 controls and bidi marks.
-export function printable(value: unknown): string {
-  return JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
-}
+/** Issue text on its way to the terminal, as JSON. */
+export const printable = (value: unknown): string => printableJson(value, 2);
 
 const LEVELS = `${RISKS.slice(0, -1).join(', ')} or ${RISKS.at(-1)}`;
 

@@ -87,7 +87,7 @@ const VENDORS: Readonly<Record<string, Vendor>> = {
 
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
 const SECRET = /(^|\/)(\.env(\.(?!(example|sample|template)$)[^/]*)?|\.npmrc|\.netrc|\.pypirc|id_(rsa|dsa|ecdsa|ed25519)|credentials(\.json)?|[^/]*\.(pem|key|p12|pfx|jks|keystore))$/i;
-const AGENT_SETTINGS = /(^|\/)(\.claude\/settings[^/]*\.json|\.mcp\.json|\.codex\/.*|\.opencode\/.*|opencode\.jsonc?)$/i;
+const AGENT_SETTINGS = /(^|\/)(\.claude\/settings[^/]*\.json|\.mcp\.json|\.codex\/.*|\.agents\/(hooks\.json|mcp_config\.json|plugins\/.*)|\.opencode\/.*|opencode\.jsonc?)$/i;
 const LIMIT = /usage limit|rate.?limit|hit your .*limit|limit reached|quota|too many requests|resource.?exhausted|insufficient (credit|balance|fund)|out of credits|\b429\b/i;
 const SIGNED_OUT = /not (logged|signed) in|(log|sign) ?in (to|again|with|required)|\/login|unauthori[sz]ed|authenticat|api key|\b401\b/i;
 

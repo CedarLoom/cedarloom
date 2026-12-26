@@ -821,9 +821,9 @@ test('CLI apply refuses non-plan-and-apply execution, tracked/symlinked ledgers 
     }
   });
 
-  // Escapes terminal control & bidi chars.
-  const esc = runCli(SCRIPT, ['--x\u001b[2J\u009b\u061c\u202e']);
+  // Escapes terminal control and format chars, and line separators.
+  const esc = runCli(SCRIPT, ['--x\u001b[2J\u009b\u061c\u202e\u200b\u2028']);
   assert.equal(esc.status, 2);
-  assert.doesNotMatch(esc.stderr, /[\u001b\u009b\u061c\u202e]/);
-  assert.match(esc.stderr, /\\u001b\[2J\\u009b\\u061c\\u202e/);
+  assert.doesNotMatch(esc.stderr, /[\u001b\u009b\u061c\u202e\u200b\u2028]/);
+  assert.match(esc.stderr, /\\u001b\[2J\\u009b\\u061c\\u202e\\u200b\\u2028/);
 });

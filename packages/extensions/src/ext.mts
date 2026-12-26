@@ -15,7 +15,7 @@ import { gitProgram } from '@cedarloom/shared/git';
 import { POINTS, type PointName } from '@cedarloom/config/flow';
 import { help } from '@cedarloom/shared/help';
 import { withLock } from '@cedarloom/shared/lock';
-import { escaped } from '@cedarloom/shared/child';
+import { escaped, printableJson } from '@cedarloom/shared/child';
 import { Failure, report } from '@cedarloom/shared/failure';
 import { contributions } from '@cedarloom/contracts/manifest';
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
@@ -25,7 +25,7 @@ import { approveExtension, grantAction, revokeAction } from './approve.mts';
 import { switchHint, withBuiltIns } from './built-in.mts';
 import { commitArg, commitOption, parseFlags, type Runtime } from './command-line.mts';
 import { fetchAndValidate } from './fetch.mts';
-import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
+import { escapeLines, runExtensionCommand } from './run.mts';
 import { CliError, dropGrants, type ExtensionRecord, fail, folderOf, isApproved, LOCK_WAIT_MS, nextFolder, orFail, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, swapFolder, usage, writeMap, writeRecords } from './store.mts';
 import { storeLock, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 import { forgetViews, hasAction, hasKeptViews, viewData } from './views.mts';
@@ -80,7 +80,7 @@ function addExtension(args: string[], rt: Runtime): void {
       }
     }, LOCK_WAIT_MS);
 
-    if (json) rt.stdout(`${safeJson({ id: fetched.id, version: fetched.version, commit: fetched.commit, source: url, approved: false })}\n`);
+    if (json) rt.stdout(`${printableJson({ id: fetched.id, version: fetched.version, commit: fetched.commit, source: url, approved: false })}\n`);
     else rt.stdout(`${escaped(fetched.id)} ${escaped(fetched.version)} at ${fetched.commit} from ${escaped(url)}: added, not approved; nothing of it runs until it is approved\n`);
   } finally {
     rmSync(fetched.staging, { recursive: true, force: true });
@@ -281,7 +281,7 @@ function listExtensions(args: string[], rt: Runtime): void {
       };
     });
   if (values.json) {
-    rt.stdout(`${safeJson(rows, 2)}\n`);
+    rt.stdout(`${printableJson(rows, 2)}\n`);
     return;
   }
   for (const row of rows) {
@@ -454,7 +454,7 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
       ...(rt.timeoutMs !== undefined ? { timeoutMs: rt.timeoutMs } : point !== undefined && Object.hasOwn(POINTS, point) ? { timeoutMs: POINTS[point as PointName].timeout * 1000 } : {}),
       ...(rt.maxOutputBytes !== undefined ? { maxOutputBytes: rt.maxOutputBytes } : {}),
       replies: () => (replies ??= createInterface({ input: rt.stdin, crlfDelay: Infinity })),
-      onEvent: (event) => { lines = true; rt.stdout(`${safeJson(event)}\n`); },
+      onEvent: (event) => { lines = true; rt.stdout(`${printableJson(event)}\n`); },
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -463,7 +463,7 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
     replies?.close();
     if (point === undefined && hasAction(rt.env, id, command)) forgetViews(rt.env, id);
   }
-  if (!lines) rt.stdout(`${safeJson(result, 2)}\n`);
+  if (!lines) rt.stdout(`${printableJson(result, 2)}\n`);
 }
 
 // view <id> <view> [--json]: prints the view's data as ext run prints its command's output (views.mts).
@@ -478,7 +478,7 @@ async function showView(args: string[], rt: Runtime): Promise<void> {
   } catch (e) {
     fail(escapeLines(e instanceof Error ? e.message : String(e)));
   }
-  rt.stdout(`${safeJson(shown, 2)}\n`);
+  rt.stdout(`${printableJson(shown, 2)}\n`);
 }
 
 export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<number> {

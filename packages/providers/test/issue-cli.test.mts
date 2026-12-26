@@ -114,6 +114,12 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     assert.equal(runIssue(['view', 'ENG-5'], { provider: linear, guardPolicy: guarded, print: (line) => plainOut.push(line) }), 0);
     assert.match(plainOut[0], /blockers: ENG-2 \(OPEN\)/);
     assert.equal(plainOut[0].includes('\r'), false);
+
+    // A format character and a line separator of the body are \u escapes in JSON; the plain view leaves out the one and breaks the line at the other.
+    const seen = [];
+    for (const flags of [['--json'], []]) runIssue(['view', 'o/r#5', ...flags], { provider: makeProvider('github', { labels: [], body: 'a\u200bb\u{e0041}\u2028c' }), guardPolicy: guarded, print: (line) => seen.push(line) });
+    assert.match(seen[0], /"body": "a\\u200bb\\udb40\\udc41\\u2028c"/);
+    assert.match(seen[1], /\nab\nc$/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

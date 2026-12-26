@@ -16,6 +16,9 @@ const PROJECT = {
   'src/add.js': 'export const add = (a, b) => a - b;\n',
   'src/.env': 'TOKEN=not-for-others\n',
   'src/.claude/settings.json': '{}\n',
+  'src/.agents/hooks.json': '{}\n',
+  'src/.agents/mcp_config.json': '{}\n',
+  'src/.agents/plugins/own/plugin.json': '{}\n',
   'other/private.txt': 'not in scope\n',
   'question.md': 'Does add do what its name says?\n',
 };
@@ -67,7 +70,7 @@ test('every vendor gets the same brief, read-only, in a folder that holds only t
   assert.deepEqual(r.json.answered, ['claude', 'codex', 'opencode']);
   assert.deepEqual(r.json.droppedOut, []);
   assert.equal(r.json.note, undefined);
-  assert.deepEqual(r.json.leftOut, ['src/.claude/settings.json', 'src/.env']);
+  assert.deepEqual(r.json.leftOut, ['src/.agents/hooks.json', 'src/.agents/mcp_config.json', 'src/.agents/plugins/own/plugin.json', 'src/.claude/settings.json', 'src/.env']);
   assert.deepEqual(r.json.results.map(({ vendor, model, answer }) => [vendor, model, answer]), [
     ['claude', 'opus', 'No, from claude'],
     ['codex', null, 'No, from codex'],
