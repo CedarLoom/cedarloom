@@ -201,12 +201,19 @@ function numstat(git: (...args: string[]) => string, plain: string[], base: stri
   return found;
 }
 
-// Whether a reviewer's latest verdict of those given (oldest first, void ones left out) is needs-human.
-export function holdsHuman(verdicts: { reviewer: string; verdict: string }[]): boolean {
+// Each reviewer's latest verdict of those given (oldest first, void ones left out).
+function latestOf(verdicts: { reviewer: string; verdict: string }[]): string[] {
   const latest = new Map<string, string>();
   for (const v of verdicts) if (v.verdict !== 'void') latest.set(v.reviewer, v.verdict);
-  return [...latest.values()].includes('needs-human');
+  return [...latest.values()];
 }
+
+// Whether a reviewer's latest verdict of those given (oldest first, void ones left out) is needs-human.
+export const holdsHuman = (verdicts: { reviewer: string; verdict: string }[]): boolean => latestOf(verdicts).includes('needs-human');
+
+// Whether a reviewer's latest verdict on commit head (oldest first, void ones and those on another commit left out) is a fail, which no
+// other reviewer's pass outweighs, whichever of them finished last.
+export const failsAt = (verdicts: { reviewer: string; verdict: string; headSha?: string | undefined }[], head: string | null): boolean => latestOf(verdicts.filter((v) => v.headSha === head)).includes('fail');
 
 // The owner's answer to a needs-human verdict: the needs-human label added after the verdict (the watcher labels once it recorded it) and removed since
 // (labelled and unlabelled, that add and the removal as ISO times or null) takes the verdict as a pass, so the head stands as the owner accepted it. An unreadable time keeps the hold.
