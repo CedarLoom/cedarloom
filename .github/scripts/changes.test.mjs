@@ -10,6 +10,9 @@ test('changes: a pull request runs the jobs its files reach', () => {
   assert.deepEqual(decide('pull_request', ['README.md', 'docs/development.md']), { ...none, site: true });
   assert.deepEqual(decide('push', ['site/docusaurus.config.ts']), { ...none, site: true });
   assert.deepEqual(decide('pull_request', ['cli/src/main.mts']), { ...none, cli: true });
+  // The plugin tests read both.
+  assert.deepEqual(decide('pull_request', ['cli/contract/export.schema.json']), { ...none, plugin: true, app: true, cli: true, site: true });
+  assert.deepEqual(decide('pull_request', ['docs/cli/export.md']), { ...none, plugin: true, site: true });
   assert.deepEqual(decide('pull_request', ['app/packages/ui/src/main.tsx']), { ...none, app: true });
   // srt.mts is imported by the live srt tests and built by the engine tests; cli runs for every plugin change.
   assert.deepEqual(decide('pull_request', ['packages/providers/src/sandbox/srt.mts']), { ...all, app: false, site: false });

@@ -67,8 +67,9 @@ const cliImports = () => reach([...sourceGraph().keys()].filter((f) => /^(?:pack
 
 // The area of each test group of check.mjs, as path prefixes; its core group always runs.
 export const AREAS = {
-  // hosts.test.mts reads this repository's own config.
-  get plugin() { return ['plugins/', 'packages/', 'extensions/', ...cliImports(), 'cedarloom.json', ...TEST_ENV]; },
+  // hosts.test.mts reads this repository's own config, export.test.mts docs/cli/export.md, and that one, session-orca.test.mts and
+  // detect.test.mjs schemas of cli/contract/.
+  get plugin() { return ['plugins/', 'packages/', 'extensions/', ...cliImports(), 'cli/contract/', 'docs/cli/export.md', 'cedarloom.json', ...TEST_ENV]; },
   // doctor.test.mts builds the plugin.
   cli: ['cli/', 'plugins/', 'packages/', 'extensions/', '.github/scripts/build.mjs', ...TEST_ENV],
   contract: ['cli/', 'plugins/', 'packages/', 'extensions/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
@@ -85,7 +86,7 @@ function srtFiles() {
 
 /** The path prefixes of each path-scoped job of ci.yml. */
 const JOBS = {
-  // Scopes plugin-tests on a draft alone: every other run has them.
+  // Scopes plugin-tests on a pull request: the release pull request runs them whatever the change, the merge queue in plugin-tests-queue.
   plugin: () => [...AREAS.plugin, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   app: () => [...AREAS.app, SETUP, '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],

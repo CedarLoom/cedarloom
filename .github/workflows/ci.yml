@@ -3,7 +3,8 @@ name: CI
 # `check` is the one required check, a gate over the parallel jobs it needs. The gates and CodeQL are the shared workflows of
 # LandinHaus/workflows. A pull request runs the jobs its change reaches (the job `changes`). A draft runs only the static checks and the
 # tests its change reaches, on Linux: no CodeQL, live srt, end-to-end or macOS job, and its run never reports `check`. Marking it ready
-# starts the full run, and turning it back into a draft replaces that run. The merge queue tests what reaches main on Linux, Node.js 26 and
+# starts the full run. Turning it back into a draft stops that run, so its macOS jobs free their Macs, and starts neither the static checks
+# nor a test: the next push runs them. The merge queue tests what reaches main on Linux, Node.js 26 and
 # Chromium, so a push to main runs CodeQL, which keeps the default branch's code scanning current, and browser-cache. What depends on
 # another system, browser or Node.js version runs on the release pull request (its branch starts with release-please--), also when it is
 # light, whatever it changes: plugin-tests on Node.js 22, plugin-tests-macos, app-platforms, app-e2e-firefox and cli-windows. The app's
@@ -17,7 +18,8 @@ on:
     types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   workflow_call:
   merge_group:
-  # Monday 05:37: every job but the macOS, Windows CLI and Firefox ones on unchanged code, the app's dependency audit included.
+  # Monday 05:37: every job but the macOS, Windows CLI and Firefox ones on unchanged code, the app's dependency audit included, and
+  # Schemathesis, which no other run has.
   schedule:
     - cron: '37 5 * * 1'
       timezone: Europe/Berlin
@@ -25,11 +27,13 @@ on:
 permissions: {}
 
 # The event is part of the group, so a scheduled run never replaces a push's run waiting on main. A push cancels the run before it.
-# Marking a draft ready waits for the draft's run instead: both are on one commit, and a matrix job cancelled before it starts reports
-# its bare name (`plugin-tests`), which the full run never reports again, so it would stay red beside a green `check`.
-# base-change.yml names this group.
+# A draft's runs have a group of their own, so a late one never stops the full run, the only one that reports `check`. The run that
+# turning a pull request into a draft starts is in the group of the full runs, which it stops. Marking a draft ready cancels nothing: a
+# run still going in that group can be on the same commit, and a matrix job cancelled before it starts reports its bare name
+# (`plugin-tests`), which the full run never reports again, so it would stay red beside a green `check`.
+# base-change.yml names these groups.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}-${{ github.event.pull_request.draft && github.event.action != 'converted_to_draft' && 'draft' || 'ready' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}
 
 jobs:
@@ -71,9 +75,9 @@ jobs:
   # Code reads it, the CLI's JSON contract and, on a pull request, the contract's breaking mark in its title and the token budget's
   # change in the job summary. Claude Code is pinned by `.github/claude-code/pnpm-lock.yaml` at the minimum in the README's
   # Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand. The whole history: the contract
-  # reads the last release tag.
+  # reads the last release tag. Not on the run that turning a pull request into a draft starts.
   static:
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && github.event.action != 'converted_to_draft'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -174,12 +178,12 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
         run: node .github/scripts/pr-pictures.mjs check "$NUMBER"
 
-  # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app. A pull request runs Node.js 26,
-  # the release pull request 22.18.0, also when it is light, since the merge queue runs 26 alone (plugin-tests-queue), and the weekly run
-  # both. A draft runs them only where its change reaches them (`plugin` of changes.mjs).
+  # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app. A pull request runs Node.js 26 where
+  # its change reaches them (`plugin` of changes.mjs), the release pull request 22.18.0 whatever it changes, also when it is light, since the
+  # merge queue runs 26 alone (plugin-tests-queue), and the weekly run both.
   plugin-tests:
     needs: changes
-    if: ${{ !cancelled() && github.event_name != 'push' && github.event_name != 'merge_group' && (!github.event.pull_request.draft || needs.changes.outputs.plugin == 'true') }}
+    if: ${{ !cancelled() && github.event_name != 'push' && github.event_name != 'merge_group' && (needs.changes.outputs.plugin == 'true' || (startsWith(github.head_ref, 'release-please--') && !github.event.pull_request.draft)) }}
     strategy:
       fail-fast: false
       matrix:
@@ -253,7 +257,7 @@ jobs:
   # The CLI's programs on Windows, on the release pull request only (its branch starts with release-please--; handbook decision 0018): a .cmd program such as npm.cmd found on PATH and run, and one past its time limit ended with
   # the program it started (cli/test/windows-programs.test.mts).
   cli-windows:
-    if: startsWith(github.head_ref, 'release-please--')
+    if: startsWith(github.head_ref, 'release-please--') && github.event.action != 'converted_to_draft'
     runs-on: windows-latest
     timeout-minutes: 8
     permissions:
@@ -332,9 +336,10 @@ jobs:
 
   # The jobs a change reaches (changes.mjs): plugin, app, cli, srt, devcontainer and site. The base is HEAD^1, the base branch's head in a pull
   # request's merge commit; a merge group's is the base branch's head it was built on, so the whole group counts (the clone holds its
-  # history). The merge queue runs cli whatever the change, and the weekly run every job on unchanged code.
+  # history). The merge queue runs cli whatever the change, and the weekly run every job on unchanged code. The run that turning a pull
+  # request into a draft starts has none of these jobs, so it skips this one.
   changes:
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && github.event.action != 'converted_to_draft'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -435,8 +440,8 @@ jobs:
         working-directory: site
         run: pnpm run a11y
 
-  # The app's gates (app/scripts/check.sh, through check.mjs --only app), then Schemathesis against the running server and
-  # its openapi.json.
+  # The app's gates (app/scripts/check.sh, through check.mjs --only app), then, in the weekly run, Schemathesis against the running
+  # server and its openapi.json.
   app:
     needs: [release-pr, changes]
     if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.app == 'true' }}
@@ -456,8 +461,10 @@ jobs:
         run: python -m pip install --require-hashes --no-deps -r app/tools/uv-requirements.txt
       - name: App check
         run: node .github/scripts/check.mjs --only app
-      # Schemathesis from app/tools/schemathesis-requirements.txt.
-      - name: Schemathesis
+      # Schemathesis from app/tools/schemathesis-requirements.txt. Its requests are random, so it can fail on a fault the change did not
+      # make: only the weekly run has it, whose failure opens an issue.
+      - if: ${{ github.event_name == 'schedule' }}
+        name: Schemathesis
         run: |
           python -m pip install --require-hashes -r app/tools/schemathesis-requirements.txt
           node app/packages/app/scripts/schemathesis.ts
@@ -601,7 +608,7 @@ jobs:
   # The app on Windows, on the release pull request, also when it is light, and in the weekly run: typecheck, tests, and the packed tarball
   # installed and run.
   app-platforms:
-    if: github.event_name == 'schedule' || startsWith(github.head_ref, 'release-please--')
+    if: github.event_name == 'schedule' || (startsWith(github.head_ref, 'release-please--') && github.event.action != 'converted_to_draft')
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -640,6 +647,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           LIGHT: ${{ needs.release-pr.outputs.light }}
+          PLUGIN: ${{ needs.changes.outputs.plugin }}
           APP: ${{ needs.changes.outputs.app }}
           CLI: ${{ needs.changes.outputs.cli }}
           SRT: ${{ needs.changes.outputs.srt }}
@@ -655,6 +663,7 @@ jobs:
             skips="$skips,cli-windows,plugin-tests-macos,app-e2e-firefox"
             [ "$EVENT" = schedule ] || skips="$skips,app-platforms"
           fi
+          [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ] && [ "$PLUGIN" = false ] && skips="$skips,plugin-tests"
           [ "$LIGHT" = true ] && skips="$skips,cli,srt-linux,site,app,app-e2e"
           [ "$APP" = false ] && skips="$skips,app,app-e2e"
           [ "$CLI" = false ] && skips="$skips,cli"

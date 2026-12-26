@@ -20,7 +20,7 @@ const AREA_ROWS = [
   ['cli/src/plugin.mts', ['plugin', 'cli', 'contract']],
   ['cli/src/host.mts', ['plugin', 'cli', 'contract']],
   ['cedarloom.json', ['plugin']],
-  ['cli/contract/contract.json', ['cli', 'contract', 'app']],
+  ['cli/contract/contract.json', ['plugin', 'cli', 'contract', 'app']],
   ['app/packages/ui/src/main.tsx', ['app']],
   ['package.json', ['contract', 'app']],
   ['pnpm-lock.yaml', ['contract', 'app']],
