@@ -282,7 +282,8 @@ if (isMain(import.meta.url)) {
   if (!check) {
     writeFiles();
     writeFileSync(join(root, 'packages/extensions/src/built-in.json'), digests((id) => join(root, 'extensions', id)));
-    writeFileSync(HOOKS_DOC, hooksDoc());
+    const doc = hooksDoc();
+    if (readFileSync(HOOKS_DOC, 'utf8') !== doc) writeFileSync(HOOKS_DOC, doc);
   }
   // --check also builds every file, so a source the generator refuses fails it.
   else for (const [path, content] of files()) {

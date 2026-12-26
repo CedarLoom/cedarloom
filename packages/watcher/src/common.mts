@@ -71,7 +71,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 // waitedOut: the watcher set it aside past the wait limit (setAside), holding no slot until it continues in its worktree;
 // stall: a worker's active minutes without progress after which it stalls (metrics.mts stallOf); state: what the last read of its progress read (progressOf); lastProgress: when a poll last saw
 // progress (ISO); maxGap: its longest active minutes without progress up to that poll. paused: the watcher paused this running
-// follow-up past a hard machine threshold (throttleFollowUps) until readings recover; pauseSpent: it was resumed after PAUSE_LIMIT
+// follow-up past a hard memory threshold (throttleFollowUps) until readings recover; pauseSpent: it was resumed after PAUSE_LIMIT
 // paused, and is not paused again. regenerate: a regenerate job's base tip, the
 // generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent. cancelled: ended by
 // `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json). moved: why

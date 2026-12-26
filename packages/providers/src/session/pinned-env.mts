@@ -33,6 +33,10 @@ const VALUE_ONLY = new Set(['SSL_CERT_FILE', 'SSL_CERT_DIR', 'OPENSSL_CONF', 'OP
 const DROPPED = /^(HOME|TMPDIR|TMP|TEMP|XDG_.*|CLAUDE_CONFIG_DIR|CLAUDE_CODE_TMPDIR|CLAUDE_PLUGIN_.*|CLAUDE_PROJECT_DIR)$/;
 // Set by CedarLoom in every worker: the guard's sign that it runs in one, and the file of the project's values.
 const OWN = ['CEDARLOOM_WORKER', 'CLAUDE_ENV_FILE'];
+// How long a worker's Bash command may run: 25 minutes, the time instructions/worker.md names for checks. Claude Code's own limit, 10
+// minutes, ends a long check. It stays below the 30 minutes after which a silent task counts as stuck (MIN_STALL in
+// packages/shared/src/metrics.mts).
+const COMMAND_MS = 25 * 60_000;
 // What points gh or git at another config or repository than the guard reads for a command: not given back to Bash either.
 const ELSEWHERE = /^(GH_REPO|GH_HOST|GH_CONFIG_DIR|GIT_CONFIG(_\w+)?)$/;
 // The srt sandbox sets these inside, with a port and a token of each run: no pin can name them.
@@ -82,7 +86,8 @@ export const mainCheckout = (dir: string) => dirname(hookFreeGit(dir)('rev-parse
 /** The env block of a worker's settings in worktree, its ENV_FILE written, and what its start says of it. env: what the worker is
  * started with. Refuses a value no pin can keep out. */
 export function pinEnv(worktree: string, env: Env, { envFile, user = true, local = true, elsewhere = false, boxed = false, srt = false }: Pins): { env: Record<string, string>; note: string | null } {
-  const trusted: Env = { ...env, ...(user ? envOf(join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'settings.json')) : {}) };
+  const own = envOf(join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'settings.json'));
+  const trusted: Env = { ...env, ...(user ? own : {}) };
   // By precedence, lowest first: project, local, and the main checkout's local settings, which a linked worktree reads too.
   const files = [join(worktree, '.claude', 'settings.json'), ...(local ? [join(worktree, '.claude', 'settings.local.json'), join(mainCheckout(worktree), '.claude', 'settings.local.json')] : [])];
   const project = new Map<string, { value: string; file: string }>();
@@ -104,13 +109,16 @@ export function pinEnv(worktree: string, env: Env, { envFile, user = true, local
     if (value === undefined) return VALUE_ONLY.has(name) || (elsewhere && ACCOUNT.test(name) && !project.has(name)) ? [] : [[name, '']];
     return secret(name, value) ? [] : [[name, value]];
   });
+  // The user's value wins, on an account too, whose settings these outrank; a project's never does. The default stays within the user's most.
+  const [usual, most = String(COMMAND_MS)] = ['BASH_DEFAULT_TIMEOUT_MS', 'BASH_MAX_TIMEOUT_MS'].map((name) => own[name] || env[name] || undefined);
+  const timeouts = { BASH_DEFAULT_TIMEOUT_MS: usual ?? (Number(most) < COMMAND_MS ? most : String(COMMAND_MS)), BASH_MAX_TIMEOUT_MS: most };
   // A sandboxed worker, which reads neither the caller's settings nor an account's, does not reach the collector on this host's loopback.
   // Where the worker's settings are its worktree's local ones, a headers script in the main checkout's outranks them.
   const sends = (user || elsewhere) && (local || !settingsOf(join(mainCheckout(worktree), '.claude', 'settings.local.json'))['otelHeadersHelper']);
   // Started from a Claude Code session, env may hold a project's own value already: each name the files set is said then.
   const set = [...project].filter(([name, { value }]) => value !== trusted[name] || env['CLAUDECODE']);
   return {
-    env: { ...Object.fromEntries(pinned), ...(sends ? telemetryEnv() : {}), CEDARLOOM_WORKER: '1', CLAUDE_ENV_FILE: envFile },
+    env: { ...Object.fromEntries(pinned), ...timeouts, ...(sends ? telemetryEnv() : {}), CEDARLOOM_WORKER: '1', CLAUDE_ENV_FILE: envFile },
     note: set.length ? `cedarloom: the worker keeps the environment it was started with for ${set.map(([name]) => name).join(', ')}, set in ${[...new Set(set.map(([, { file }]) => shown(file)))].join(', ')}: only its Bash commands can get the project's values` : null,
   };
 }

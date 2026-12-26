@@ -7,7 +7,7 @@
 // layer that set it, then the features, the mode and the watcher's settings, and the layer that set each of them; a file it refuses prints each error and exits 1.
 // --get <key> prints one value of the --json object, key a dotted path of its object keys (trustedAuthors, labels.ready; a
 // list's items are no keys): a string or number as is, a list one item per line, an object as JSON; a key it lacks exits 2. With --hook, it prints the
-// SessionStart hook's JSON, its context holding the line CedarLoom: active, by which skills of other plugins detect CedarLoom: a refused user config or project config is named in one warning and left out, and the other layers apply. On Claude Code it also appends export CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE when set.
+// SessionStart hook's JSON, its context holding the line CedarLoom: active, by which skills of other plugins detect CedarLoom: a refused user config or project config is named in one warning and left out, and the other layers apply. On Claude Code it also writes to CLAUDE_ENV_FILE, when set, export CEDARLOOM_ACTIVE=1 and the line by which zsh passes on a file pattern without a match, each once.
 // --capabilities prints the active plugin's version, features, providers and active skills as JSON with zero network or model calls.
 // --roles prints the model roles line and the gates line of each risk class, which the workflow skill reads; it leaves out a refused
 // config as --hook does, named on stderr. --agent (claude, codex, antigravity, opencode or copilot) names the models the session's agent
