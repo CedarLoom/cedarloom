@@ -6,7 +6,6 @@ import { modeOf } from '@cedarloom/shared/order';
 import { authorLogin, writers } from '@cedarloom/shared/precheck';
 import { cloneOf, labelsOf, log, message, note, type Poll, repoConfig, repositoryOf } from './common.mts';
 import { ownerListsOf } from './merge/land.mts';
-import { pruneDrafts } from './merge/objection.mts';
 import { ownersOf } from './merge/reviewers.mts';
 import { pollRed } from './poll/default-branch.mts';
 import { pollDue } from './poll/due-reads.mts';
@@ -43,9 +42,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     return;
   }
   const { base, defaultHead, pushOnly, codeowners, providers, cfg } = read;
-  const closed = (n: number) => !prs.some((pr) => pr.number === n) && repositoryOf(repo).pullRequest(repo, n).state !== 'OPEN';
-  try { pruneDrafts(repo, closed); } catch (e) { note(poll, `${repo} drafts`, `not pruned: ${message(e)}`, 'warn'); }
-  try { pruneRecords(repo, cfg.daysKept, closed); } catch (e) { note(poll, `${repo} review records`, `not pruned: ${message(e)}`, 'warn'); }
+  try { pruneRecords(repo, cfg.daysKept, (n) => !prs.some((pr) => pr.number === n) && repositoryOf(repo).pullRequest(repo, n).state !== 'OPEN'); } catch (e) { note(poll, `${repo} review records`, `not pruned: ${message(e)}`, 'warn'); }
   if (configRead) poll.configs.set(repo.toLowerCase(), cfg);
   poll.committed.set(repo.toLowerCase(), cfg.priority);
   // Only a config this poll read names the local layer's providers; without one, continueLimited reads them itself.

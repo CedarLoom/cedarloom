@@ -1,6 +1,7 @@
 // An objection to a pull request: the owner or a trusted reviewer asks for changes (watch.mts objections). The watcher makes the pull
 // request a draft, which no merge and no merge queue takes, and ready again once it is settled. A draft anybody else made stays theirs.
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { comment, DIR, edited, HOUR, key, message, note, type Poll, readJson, repositoryOf, writeJson } from '../common.mts';
 import type { PullAct } from '../poll/pull-poll.mts';
 import type { Pr, Text } from '../records/pull-request.mts';
@@ -19,15 +20,23 @@ function record(repo: string, n: number, made: Drafted | undefined) {
     writeJson(DRAFTS, { ...others, ...(made ? { [key(repo, n)]: made } : {}) });
   });
 }
+// The oldest date a record may have that nothing else keeps.
+const oldest = () => new Date(Date.now() - 90 * 24 * HOUR).toISOString();
 // Removes the records of repo that are ready again for 90 days, or older than that with their pull request closed (closed): an open draft
-// stays the watcher's own however old. One it cannot tell stays, and the first such error is thrown after the others.
+// stays the watcher's own however old. One it cannot tell stays, and the first such error is thrown after the others. One another process
+// wrote again meanwhile stays too.
 export function pruneDrafts(repo: string, closed: (pr: number) => boolean): void {
-  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  const since = oldest();
   const errors: unknown[] = [];
   for (const [id, made] of Object.entries(readJson<Record<string, Drafted>>(DRAFTS, {}))) {
     const n = Number(id.slice(id.lastIndexOf('#') + 1));
     if (id !== key(repo, n) || (made.ready ?? made.at) >= since) continue;
-    try { if (made.ready || closed(n)) record(repo, n, undefined); } catch (e) { errors.push(e); }
+    try {
+      if (made.ready || closed(n)) edited(DRAFTS, () => {
+        const { [id]: now, ...others } = readJson<Record<string, Drafted>>(DRAFTS, {});
+        if (isDeepStrictEqual(now, made)) writeJson(DRAFTS, others);
+      });
+    } catch (e) { errors.push(e); }
   }
   if (errors.length) throw errors[0];
 }
@@ -38,7 +47,8 @@ const askedAt = (texts: Text[], pr: Pr) => Object.fromEntries(texts.map((t) => [
 const DRAFT_SLACK = 60_000;
 
 // The record of pr where it is a draft the watcher made: neither ready since then nor made a draft again later, which a person did. A
-// record or a date that cannot be read leaves the draft alone.
+// record or a date that cannot be read leaves the draft alone. Where the host gives no date, a person's later draft cannot be told from the
+// watcher's, so the record counts for 90 days only.
 export function ownDraft(poll: Poll, repo: string, pr: Pr): Drafted | null {
   try {
     const made = recordOf(repo, pr.number);
@@ -49,7 +59,7 @@ export function ownDraft(poll: Poll, repo: string, pr: Pr): Drafted | null {
       return null;
     }
     const at = repositoryOf(repo).pullRequestDraftedAt(repo, pr.number);
-    return at === null || Date.parse(at) <= Date.parse(made.at) + DRAFT_SLACK ? made : null;
+    return (at === null ? made.at >= oldest() : Date.parse(at) <= Date.parse(made.at) + DRAFT_SLACK) ? made : null;
   } catch (e) {
     note(poll, `${repo}#${pr.number} draft`, `not read who made it a draft, left alone: ${message(e)}`, 'warn');
     return null;

@@ -418,6 +418,10 @@ test('objection: an open draft older than 90 days stays the watcher\'s own after
   poll([10], { asks: true, state: 'DRAFT', draft: at, comments: [ANSWERED] });
   const back = poll([10], { state: 'DRAFT', draft: at });
   assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
+  // Without a date from the host it may be a person's later draft.
+  record(HEADS[10], { at });
+  const undated = poll([10], { state: 'DRAFT', draft: true });
+  assert.deepEqual(drafting(undated.gh), [], undated.lines.join('\n'));
   // Ready again only now, it stays ready for the objection it was made a draft for.
   record(HEADS[10], { at, ready: made() });
   const ready = poll([10], { asks: true });
