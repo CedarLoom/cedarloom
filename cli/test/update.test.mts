@@ -359,11 +359,23 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   const refused = run('opencode', 'status');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /pluginAgent/);
-  // Without pluginAgent and Claude Code's install, the refusal names the agent the plugin is installed in.
-  writeFileSync(file, '{}');
-  const elsewhere = cli.env({ ...noClaude, CODEX_HOME: codex })('status');
-  assert.equal(elsewhere.status, 1);
-  assert.match(elsewhere.stderr, /not installed in Claude Code, the plugin agent \(pluginAgent in .*\); it is installed in Codex \("pluginAgent": "codex"\): claude plugin/);
+  // Without pluginAgent and Claude Code's install, the only agent that has the plugin runs it: Codex, whose plugin is of another version.
+  const alone = { ...noClaude, PATH: '/usr/bin:/bin' };
+  assert.match(run(undefined, 'status', alone).stderr, /^cedarloom \S+ does not run cedarloom 9\.11\.0 in Codex;/);
+  rmSync(file);
+  assert.match(cli.env({ ...alone, CODEX_HOME: codex })('status').stderr, /^cedarloom \S+ does not run cedarloom 9\.11\.0 in Codex;/);
+  // Where the config names Claude Code, or two agents have the plugin, none is picked: the refusal names each.
+  const inCodex = 'it is installed in Codex, to use that install: cedarloom config set pluginAgent codex; ';
+  for (const [agent, extra, text] of [
+    ['claude', alone, inCodex],
+    [undefined, noClaude, `${inCodex}it is installed in Antigravity, to use that install: cedarloom config set pluginAgent antigravity; `],
+  ] as const) {
+    const refusal = run(agent, 'status', extra);
+    assert.equal(refusal.status, 1);
+    assert.ok(refusal.stderr.includes(`); ${text}to install it in Claude Code: claude plugin`), refusal.stderr);
+  }
+  const checks = JSON.parse(cli.env({ ...noClaude, PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex })('doctor', '--json').stdout).checks as { id: string; text: string }[];
+  assert.deepEqual(checks.filter((c) => c.text.includes('not installed in Claude Code')).map((c) => c.id), ['plugin']);
 });
 
 test('cli: update uses marketplace update when Claude extraKnownMarketplaces declares a registered marketplace, and warns on version drift', () => {

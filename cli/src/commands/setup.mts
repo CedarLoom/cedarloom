@@ -44,7 +44,7 @@ async function setupCommand(command: Setup) {
   }
   const c = approved ? { ...command, path: approved.path, ...(approved.agents ? { agents: approved.agents } : {}) } : command;
   // The repository's top folder, as --scope project needs it: the watch entry's path.
-  if (!existsSync(join(c.path, '.git'))) throw new Error(`${c.path}: not the top folder of a git repository`);
+  if (!existsSync(join(c.path, '.git'))) throw new Error(`${c.path}: not the top folder of a git repository; run it there, or name that folder: cedarloom setup <path>`);
   // The bytes the plan is made from, which the write checks: read before the loader reads them, so no later change is missed.
   let planned: Buffer | null = null;
   try { planned = readFileSync(userFile()); } catch { /* none yet */ }
@@ -52,7 +52,7 @@ async function setupCommand(command: Setup) {
   if (here.status !== 0) throw new Error(`nothing planned: the config here is refused, fix it first:\n${here.stderr}`);
   const cfg = JSON.parse(here.stdout) as Resolved & { repo?: string | null; features: Record<string, boolean> };
   const repo = cfg.repo;
-  if (!repo) throw new Error(`${c.path}: no origin names a supported repository`);
+  if (!repo) throw new Error(`${c.path}: no origin names a supported repository; add its remote first: git remote add origin <url>`);
   const agents: string[] = AGENTS.filter((a) => (c.agents?.includes(HOSTS[a].program) ?? true) && onPath(HOSTS[a].program));
   if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? PROGRAMS).join(', ')}`);
   const script = (name: string) => pluginScript(`skills/setup/scripts/${name}`);
