@@ -55,16 +55,15 @@ export const flowCatalog = (exec: Exec): Promise<Opened<FlowCatalog>> =>
 
 const matchesResolved = (shown: FlowShow, resolved: FlowResolve): boolean => {
   if (resolved.id !== shown.id) return false;
-  const agents = new Map(
-    shown.template.steps
-      // An instruction step has no skill to resolve; a merge step without one runs the default.
-      .filter((s) => s.kind === 'skill' || s.kind === 'merge')
-      .map((s) => [s.id, typeof s['skill'] === 'string' ? s['skill'] : DEFAULT_STEP_SKILL]),
-  );
-  const files = new Map(instructionFiles(shown.template.steps));
+  const placed = new Map(placedSteps(shown.template.steps));
+  // An instruction step has no skill to resolve; a merge step without one runs the default.
+  const skillAt = (place: string): unknown => {
+    const step = placed.get(place);
+    return step?.['kind'] === 'skill' || step?.['kind'] === 'merge' ? (step['skill'] ?? DEFAULT_STEP_SKILL) : undefined;
+  };
   return (
-    resolved.steps.every((r) => agents.get(r.step) === r.skill) &&
-    resolved.instructions.every((r) => files.get(r.step) === r.file)
+    resolved.steps.every((r) => skillAt(r.step) === r.skill) &&
+    resolved.instructions.every((r) => placed.get(r.step)?.['file'] === r.file)
   );
 };
 
@@ -72,16 +71,14 @@ const matchesResolved = (shown: FlowShow, resolved: FlowResolve): boolean => {
 const records = (value: unknown): Record<string, unknown>[] =>
   Array.isArray(value) ? value.filter((v): v is Record<string, unknown> => typeof v === 'object' && v !== null) : [];
 
-// The instruction file each instruction step names, by its place as `cedarloom flow resolve` gives it: its id, under a parallel step
-// <parallel>/<branch>/<id>.
-const instructionFiles = (steps: readonly Record<string, unknown>[], prefix = ''): [string, string][] =>
-  steps.flatMap((s) => {
-    const own: [string, string][] =
-      s['kind'] === 'instruction' && typeof s['file'] === 'string' ? [[`${prefix}${String(s['id'])}`, s['file']]] : [];
-    const branches = records(s['branches']).flatMap((b) =>
-      instructionFiles(records(b['steps']), `${prefix}${String(s['id'])}/${String(b['id'])}/`),
-    );
-    return [...own, ...branches];
+// Each step by its place as `cedarloom flow resolve` gives it: its id, under a parallel step <parallel>/<branch>/<id>.
+const placedSteps = (steps: readonly Record<string, unknown>[], prefix = ''): [string, Record<string, unknown>][] =>
+  steps.flatMap((s): [string, Record<string, unknown>][] => {
+    const place = `${prefix}${String(s['id'])}`;
+    return [
+      [place, s],
+      ...records(s['branches']).flatMap((b) => placedSteps(records(b['steps']), `${place}/${String(b['id'])}/`)),
+    ];
   });
 
 // `cedarloom flow show` answers either kind, and each has its own read, which knows no flow of the other kind.

@@ -13,7 +13,7 @@ export const PROCESSORS = ['arm64', 'x64', OTHER] as const;
 export const AGENT_NAMES = [...AGENTS, OTHER] as const;
 
 // The shipped flows and their steps (plugins/cedarloom/skills/workflow/assets/flows); a job of a chain has the chain's name and its flow's step.
-const IMPLEMENT_REVIEW = ['ready', 'classify', 'spec', 'build', 'stale', 'behavior', 'review', 'security', 'security-findings', 'fix', 'recheck', 'gate', 'merge', 'merged', 'stopped', 'failed', 'escalated', 'not-ready', 'already-done'] as const;
+const IMPLEMENT_REVIEW = ['ready', 'classify', 'spec', 'build', 'stale', 'behavior', 'reviews', 'review', 'security', 'fix', 'recheck', 'gate', 'merge', 'merged', 'stopped', 'failed', 'escalated', 'not-ready', 'already-done'] as const;
 const SHAPE = ['plan', 'refine', 'split', 'ready', 'approve', 'file', 'done', 'stopped', 'failed', 'unready'] as const;
 export const FLOW_STEPS = {
   'builtin/analyze': ['collect', 'analyze', 'done', 'failed'],

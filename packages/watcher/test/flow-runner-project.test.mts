@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import type { Flow } from '@cedarloom/config/flow';
 import { gitProgram } from '@cedarloom/shared/git';
+import { looserThan } from '../src/runs/plan.mts';
 import { advanceFlowRun, clone, end, pickAt, pickTemplate, resolveConfig, start, startFlowRun } from './flow-runner-env.mts';
 
 // A repository whose main holds the flow template .cedarloom/flows/<id>.flow.json, which its clone has not fetched yet.
@@ -35,6 +36,15 @@ test('project flow: a template that loosens the gates is refused at the start an
   assert.throws(() => startFlowRun(start('loose', { clone: dir })), /gates\.critical\.review: 0 is looser/);
   const flow: Flow = { ...resolveConfig({ project: null, skipProject: true }).flow, select: [{ when: {}, template: 'loose', layer: 'user' }] };
   assert.throws(() => pickTemplate(flow, { risk: 'medium', repo: 'o/r', paths: [], labels: [] }, pickAt(dir, 'main', 'o/r')), /gates\.critical\.review: 0 is looser/);
+});
+
+test('project flow: a flow without reviews runs looser than one whose only checks are reviews in a parallel step', () => {
+  const { flow } = resolveConfig({ project: null, skipProject: true });
+  const only = { review: 1, fixRounds: 0, recheck: 'never', spec: false, securityReview: true } as const;
+  const gates = { low: only, medium: only, high: only, critical: only };
+  const at = pickAt(clone(), 'main', 'o/r');
+  assert.equal(looserThan('builtin/implement', 'builtin/implement-review', { ...flow, gates }, at), true);
+  assert.equal(looserThan('builtin/implement-review', 'builtin/implement', { ...flow, gates }, at), false);
 });
 
 test('project flow: a project template never replaces a user template of its id, and a link in its place is no template', async () => {

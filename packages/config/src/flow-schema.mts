@@ -7,6 +7,8 @@ import { FLOW, FLOW_RANGES, type Gate, LOOP_ROUNDS } from './flow-gates.mts';
 import { assertAcyclic, canReach, canReachInclusive, isWorkspaceWriter, maxConcurrentWorkers, reachableIds, stepOutgoing, verifyLoop } from './flow-graph.mts';
 import { verifyPlaceholders } from './flow-placeholders.mts';
 import {
+  BRANCH_OUTCOMES,
+  type BranchOutcome,
   type FanOutTarget,
   type FlowBranch,
   type FlowFloor,
@@ -187,13 +189,11 @@ function validatePartialGate(raw: unknown, at: string): PartialGate {
   return out;
 }
 
-const AGGREGATE_TRANSITION_SET: ReadonlySet<string> = new Set(['ok', 'fail']);
-
-function validateAggregateTransitions(raw: unknown, at: string): StepTransitions {
+function validateAggregateTransitions(raw: unknown, at: string, outcomes: readonly string[] = ['ok', 'fail']): StepTransitions {
   const transitions = validateTransitions(raw, at);
   for (const k of Object.keys(transitions)) {
-    if (!AGGREGATE_TRANSITION_SET.has(k)) {
-      throw new FlowValidationError(`${at}.transitions: aggregate step only supports ok and fail transitions, got ${k}`);
+    if (!outcomes.includes(k)) {
+      throw new FlowValidationError(`${at}.transitions: aggregate step only supports ${outcomes.join(', ')} transitions, got ${k}`);
     }
   }
   if (transitions.ok === undefined) {
@@ -425,15 +425,16 @@ function validateStepKind(raw: Record<string, unknown>, at: string, prefix: stri
         throw new FlowValidationError(`${at}.role: end steps cannot declare role=${role}`);
       }
       const outcome = raw['outcome'];
-      if (typeof outcome !== 'string' || !(TERMINAL_OUTCOMES as readonly string[]).includes(outcome)) {
-        throw new FlowValidationError(`${at}.outcome: must be one of ${TERMINAL_OUTCOMES.join(', ')}`);
+      const outcomes: readonly string[] = depth > 0 ? BRANCH_OUTCOMES : TERMINAL_OUTCOMES;
+      if (typeof outcome !== 'string' || !outcomes.includes(outcome)) {
+        throw new FlowValidationError(`${at}.outcome: must be one of ${outcomes.join(', ')}`);
       }
       return {
         id,
         kind: 'end',
         writeAccess: 'read-only',
         ...(role !== undefined ? { role } : {}),
-        outcome: outcome as TerminalOutcome,
+        outcome: outcome as BranchOutcome,
       };
     }
     case 'parallel': {
@@ -473,7 +474,10 @@ function validateStepKind(raw: Record<string, unknown>, at: string, prefix: stri
       if (writeAccess !== requiredAccess) {
         throw new FlowValidationError(`${at}.writeAccess: parallel step with ${writingBranches > 0 ? 'writing' : 'read-only'} branches requires writeAccess=${requiredAccess}`);
       }
-      const transitions = validateAggregateTransitions(raw['transitions'], at);
+      const transitions = validateAggregateTransitions(raw['transitions'], at, ['ok', 'findings', 'fail']);
+      if (branches.some((b) => b.steps.some((s) => s.kind === 'end' && s.outcome === 'findings')) !== (transitions.findings !== undefined)) {
+        throw new FlowValidationError(`${at}.transitions: a findings transition and a branch's end step with outcome findings come together`);
+      }
       return {
         id,
         kind: 'parallel',

@@ -30,6 +30,8 @@ export interface KindProps {
   /** The draft's template, whose earlier steps a placeholder may name, and the scope it saves to. */
   template: FlowTemplate;
   scope: 'user' | 'project';
+  /** Whether the step is one of a branch, whose end step may end with findings. */
+  inBranch: boolean;
   catalog: FlowCatalog | null;
   knownModels: KnownModels;
   /** The draft's fanOut steps, which a merge step can merge. */
@@ -617,10 +619,14 @@ const KIND_FIELDS: Record<string, (p: KindProps) => ReactNode> = {
 // The single field a gate or end step adds to the fields every step has.
 const ONE_FIELD: Record<
   string,
-  { key: string; label: keyof MessagePlaceholders; options: (c: FlowCatalog | null) => readonly string[] }
+  { key: string; label: keyof MessagePlaceholders; options: (inBranch: boolean) => readonly string[] }
 > = {
   gate: { key: 'gateKind', label: 'ui.flows.edit.gate-kind', options: () => GATE_KINDS },
-  end: { key: 'outcome', label: 'ui.flows.edit.outcome', options: () => TERMINAL_OUTCOMES },
+  end: {
+    key: 'outcome',
+    label: 'ui.flows.edit.outcome',
+    options: (inBranch) => (inBranch ? [...TERMINAL_OUTCOMES, 'findings'] : TERMINAL_OUTCOMES),
+  },
 };
 
 export const KindFields = (p: KindProps): ReactNode => {
@@ -632,7 +638,7 @@ export const KindFields = (p: KindProps): ReactNode => {
     <Select
       label={text(one.label)}
       value={stepField(p.step, one.key) ?? ''}
-      options={['', ...one.options(p.catalog)]}
+      options={['', ...one.options(p.inBranch)]}
       onChange={(value) => p.onPatch({ [one.key]: value })}
     />
   );

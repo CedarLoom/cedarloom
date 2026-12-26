@@ -2826,9 +2826,9 @@
                     "build",
                     "stale",
                     "behavior",
+                    "reviews",
                     "review",
                     "security",
-                    "security-findings",
                     "recheck",
                     "gate",
                     "merge",
@@ -4738,6 +4738,7 @@
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
                       "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      "branchPath": { "type": "array", "items": { "type": "string" } },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"]
@@ -5091,6 +5092,7 @@
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
                       "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      "branchPath": { "type": "array", "items": { "type": "string" } },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"]
@@ -13824,9 +13826,9 @@
                     "build",
                     "stale",
                     "behavior",
+                    "reviews",
                     "review",
                     "security",
-                    "security-findings",
                     "recheck",
                     "gate",
                     "merge",
@@ -15825,6 +15827,7 @@
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
                       "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      "branchPath": { "type": "array", "items": { "type": "string" } },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"],
@@ -16192,6 +16195,7 @@
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
                       "round": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      "branchPath": { "type": "array", "items": { "type": "string" } },
                       "reason": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"],

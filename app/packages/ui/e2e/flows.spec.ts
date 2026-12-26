@@ -236,6 +236,9 @@ for (const { file, layer, use } of SHOWN) {
 }
 
 // A run of `template` that went through `steps` and is at the last one, 20 minutes before 12:00 on 10 December.
+// The branch each review of implement-review runs in.
+const BRANCH: Partial<Record<string, string[]>> = { review: ['reviews:code'], security: ['reviews:security'] };
+
 const runThrough = (template: string, issue: number, steps: string[], more: object = {}) => ({
   runId: `run-${String(issue)}`,
   repo: 'acme/app',
@@ -249,6 +252,7 @@ const runThrough = (template: string, issue: number, steps: string[], more: obje
   gates: {},
   steps: steps.map((step, index) => ({
     step,
+    branchPath: BRANCH[step],
     status: index === steps.length - 1 ? 'running' : 'ok',
     startedAt: '2026-12-10T11:40:00.000Z',
     endedAt: index === steps.length - 1 ? null : '2026-12-10T11:40:00.000Z',
@@ -279,10 +283,6 @@ test('flows tasks: a step shows its running tasks, stuck ones first, and the lin
   await expect(build.locator('.flows-task').first()).toHaveAttribute('data-mark', 'stuck');
   await expect(build.locator('.flows-tasks')).toContainText('+3');
   await expect(flowCard(page, 'fix').locator('.flows-task')).toHaveAttribute('data-mark', 'again');
-  const line = (id: string): Locator => page.locator(`.react-flow__edge[data-id="${id}"]`);
-  await expect(line('recheck:fix')).toHaveClass(/animated/);
-  await expect(line('security:fix')).toHaveClass(/animated/);
-  await expect(line('behavior:gate')).not.toHaveClass(/animated/);
   await accessible(page);
   await inBothSchemes(page, 'flow-steps');
   await page.setViewportSize({ width: 390, height: 844 });
