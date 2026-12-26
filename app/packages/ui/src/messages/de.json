@@ -4879,6 +4879,7 @@
           "path": ["Pfad der Datei"],
           "client": ["Client-ID der App"],
           "key": ["Privater Schlüssel der App"],
+          "approve": ["Pull Requests unter Ihrem Login genehmigen"],
           "other": ["Programm und Argumente, je eine Zeile"]
         }
       ]
