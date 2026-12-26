@@ -24,6 +24,7 @@ type GitLabIssue = {
   author?: GitLabUser;
   assignees?: GitLabUser[];
   web_url: string;
+  _links?: { closed_as_duplicate_of?: string | null };
 };
 type GitLabMr = {
   iid: number;
@@ -53,14 +54,15 @@ type GitLabLink = { id: number; iid: number; issue_link_id: number; project_id: 
 type GitLabLabel = { id: number; name: string };
 
 const stateOf = (state: string) => (state === 'closed' ? 'CLOSED' : 'OPEN');
+const reasonOf = (i: GitLabIssue) => (i.state !== 'closed' ? null : i['_links']?.closed_as_duplicate_of ? 'DUPLICATE' : 'COMPLETED');
 const mrStateOf = (state: string) => (state === 'merged' ? 'MERGED' : state === 'opened' ? 'OPEN' : 'CLOSED');
 
-// Extracts the project path from a GitLab issue web_url (https://host/group/sub/-/issues/1 or .../issues/1).
+// Extracts the project path from a GitLab issue web_url (https://host/group/sub/-/work_items/1, .../-/issues/1 or .../issues/1).
 function repoFromUrl(webUrl: string | undefined, fallback: string): string {
   if (!webUrl) return fallback;
   try {
     const pathname = new URL(webUrl).pathname.replace(/^\/+/, '');
-    const m = /^(.+?)(?:\/-)?\/issues\/\d+(?:[/?#]|$)/.exec(pathname);
+    const m = /^(.+?)(?:\/-)?\/(?:issues|work_items)\/\d+(?:[/?#]|$)/.exec(pathname);
     return m?.[1] ?? fallback;
   } catch {
     return fallback;
@@ -222,7 +224,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
             title: i.title,
             body: i.description ?? '',
             state: stateOf(i.state),
-            stateReason: i.state === 'closed' ? 'COMPLETED' : null,
+            stateReason: reasonOf(i),
             url: i.web_url,
             createdAt: i.created_at,
             updatedAt: i.updated_at,
@@ -301,7 +303,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       const i = getJson<GitLabIssue>(`${project(repo)}/issues/${n}`);
       return {
         state: stateOf(i.state),
-        stateReason: i.state === 'closed' ? 'COMPLETED' : null,
+        stateReason: reasonOf(i),
         title: i.title,
         body: i.description ?? '',
         labels: (i.labels ?? []).map((name) => ({ name })),

@@ -195,10 +195,11 @@ const covers = (pattern: string, name: string) => new RegExp(`^${pattern.split('
 // How long a merge request's texts reuse its discussions and the members' associations: the length of one texts read.
 const TEXT_MS = 10_000;
 export const gitlab = (run: Run): RepositoryProvider => {
-  // A call below the host's API. :fullpath is the project of the current folder, whose host glab then reads from the clone.
+  // A call below the host's API. :fullpath is the project of the current folder, whose host glab then reads from the clone. glab takes no
+  // port in --hostname, so it reads a host with one from GITLAB_HOST, which alone can name one.
   const glab = (endpoint: string, args: string[] = [], input?: string) => {
     if (!endpoint || endpoint.startsWith('-') || /[\0\r\n]/.test(endpoint)) throw new Error(`invalid GitLab API endpoint: ${endpoint}`);
-    return run(['api', ...(endpoint.includes(':fullpath') ? [] : ['--hostname', host()]), ...args, endpoint], input);
+    return run(['api', ...(endpoint.includes(':fullpath') || host().includes(':') ? [] : ['--hostname', host()]), ...args, endpoint], input);
   };
   const get = <T,>(endpoint: string) => JSON.parse(glab(endpoint)) as T;
   // Every page of a list, or its first limit items.
@@ -254,7 +255,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     // A job is a commit status too, of an older pipeline as well: its target is the job's or build's page.
     const ownJobs = `${base()}/${repo}/-/jobs/`.toLowerCase();
     const ownBuilds = `${base()}/${repo}/builds/`.toLowerCase();
-    for (const s of all<Status>(`${commitAt(repo, sha)}/statuses?all=true`)) {
+    for (const s of all<Status>(`${commitAt(repo, sha)}/statuses`)) {
       const target = (s.target_url ?? '').toLowerCase();
       if (!target.startsWith(ownJobs) && !target.startsWith(ownBuilds)) checks.push(checkOf(s, null, null, s.target_url ?? ''));
     }
@@ -528,7 +529,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
     },
     // The merge trains API has no removal: cancelling the merge request's auto merge takes it out.
     dequeuePullRequest: (repo, n) => { glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
-    disableAutoMerge: (repo, n) => { glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
+    // GitLab answers 409 for a merge request without one.
+    disableAutoMerge: (repo, n) => { if (provider.pullRequest(repo, n).autoMerge) glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
     // A merge request's iid is no issue's number: its labels and notes are its own.
     addPullRequestLabel: (repo, n, name) => { send('PUT', mrAt(repo, n), { add_labels: name }); },
     removePullRequestLabel: (repo, n, name) => {

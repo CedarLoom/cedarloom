@@ -1,7 +1,8 @@
 name: Live providers
 
-# The contract of the Gitea and Forgejo providers against both hosts in containers of the job, with a user and a token the job makes
-# itself (.github/scripts/live-hosts.mjs, docs/providers/index.md#live-contract-suite). The job summary lists what passed and what failed.
+# The contract of the Gitea, Forgejo and GitLab providers against each host in a container of the job, with the users and the token the
+# job makes itself (.github/scripts/live-hosts.mjs, docs/providers/index.md#live-contract-suite). The job summary lists what passed and
+# what failed. GitLab has a job of its own, as it takes minutes to start.
 # Not a job of ci.yml's weekly run: a run by hand of ci.yml would run all its jobs and report the required check `check`.
 on:
   workflow_dispatch:
@@ -30,11 +31,31 @@ jobs:
       - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - run: node .github/scripts/live-hosts.mjs docker
 
+  gitlab:
+    if: github.repository == 'CedarLoom/cedarloom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      # GitLab's CLI, which the repository provider calls. Its version and SHA-256 move by hand.
+      - run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/glab.tar.gz" https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1.141.0/glab_1.141.0_linux_amd64.tar.gz
+          echo "0147da1669cc0833533cc31d444294a9cac14577637eb181a327383c7a063893  $RUNNER_TEMP/glab.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/glab"
+          tar --extract --gzip --file "$RUNNER_TEMP/glab.tar.gz" --directory "$RUNNER_TEMP/glab" bin/glab
+          echo "$RUNNER_TEMP/glab/bin" >> "$GITHUB_PATH"
+      - run: node .github/scripts/live-hosts.mjs docker gitlab
+
   # A failed weekly run keeps one open issue, as ci.yml's does.
   failure-issue:
-    needs: contract
+    needs: [contract, gitlab]
     if: ${{ !cancelled() && github.event_name == 'schedule' && github.repository == 'CedarLoom/cedarloom' }}
     permissions: { issues: write }
     uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
     with:
-      failed: ${{ needs.contract.result == 'failure' }}
+      failed: ${{ contains(needs.*.result, 'failure') }}

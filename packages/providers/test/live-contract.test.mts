@@ -24,6 +24,8 @@ class Steps {
   private readonly failed: string[] = [];
   private readonly unused = new Set<string>();
   private readonly declared: string[] = [];
+  // What the edition of the running host has not (Project.lacks, live-hosts.mts).
+  edition: string[] = [];
   private readonly t: TestContext;
   private readonly name: string;
   constructor(t: TestContext, name: string) {
@@ -44,6 +46,7 @@ class Steps {
   }
 
   lacks(capability: 'issues' | 'repository', operation: string): boolean {
+    if (this.edition.includes(`${capability} ${operation}`)) return true;
     const support: Record<string, Support> = (capability === 'issues' ? ISSUE_PROVIDERS : REPOSITORY_PROVIDERS)[this.name]?.support ?? {};
     return ['host', 'unbuilt', 'none'].includes(support[operation]?.level ?? '');
   }
@@ -69,9 +72,11 @@ class Steps {
   }
 
   summary(title: string): string {
+    const unused = [...this.unused].filter((u) => !this.edition.includes(u));
     return [
       `### ${title}: ${this.passed.length} passed, ${this.failed.length} failed`, '',
-      ...this.failed.map((f) => `- Failed: \`${f}\``), `- Passed: ${this.passed.join(', ') || 'none'}`, `- Not run: ${[...this.unused].join(', ') || 'none'}`, `- Declared as not supported: ${this.declared.join(', ') || 'none'}`, '', '',
+      ...this.failed.map((f) => `- Failed: \`${f}\``), `- Passed: ${this.passed.join(', ') || 'none'}`, `- Not run: ${unused.join(', ') || 'none'}`,
+      ...(this.edition.length ? [`- Not in this edition of the host: ${this.edition.join(', ')}`] : []), `- Declared as not supported: ${this.declared.join(', ') || 'none'}`, '', '',
     ].join('\n');
   }
 }
@@ -152,7 +157,7 @@ async function issueContract(steps: Steps, issues: IssueProvider, { repo, other,
     assert.deepEqual([question.repo, question.viewerPermission, question.comments.length], [repo, 'ADMIN', 2]);
     assert.ok(question.needsHuman.labelled);
   });
-  await steps.step('blockers', () => {
+  if (!steps.lacks('issues', 'addBlocker')) await steps.step('blockers', () => {
     issues.addBlocker(repo, n, issues.id(repo, blocker));
     assert.deepEqual(issues.blockers(repo, n, false), [{ repo, number: blocker, state: 'OPEN' }]);
     assert.deepEqual(issues.blocking(repo, blocker), [{ repo, number: n, state: 'OPEN' }]);
@@ -172,7 +177,7 @@ async function issueContract(steps: Steps, issues: IssueProvider, { repo, other,
   await assign(n, other);
   await steps.events(issues, repo, since, {
     'issue.opened': [{}, n], 'issue.labeled': [{ labels: [LABEL] }, n], 'issue.unlabeled': [{ labels: ['late label'] }, n], 'issue.assigned': [{ assignees: [other] }, n],
-    'issue.commented': [{}, n], 'issue.closed': [{}, n], 'issue.reopened': [{}, n], 'issue.matched': [{ query: ['live'] }, n],
+    'issue.commented': [{}, n], 'issue.closed': [{}, n], 'issue.reopened': [{}, n], 'issue.matched': [{ query: [name === 'gitlab' ? '{"search":"live"}' : 'live'] }, n],
   });
   await steps.step('list past one page', () => {
     const more = Array.from({ length: 55 }, (_, i) => numberOf(issues.create(repo, `Page filler ${i}`, [], '')));
@@ -202,7 +207,8 @@ async function issueContract(steps: Steps, issues: IssueProvider, { repo, other,
 }
 
 // A pull request from its opening to its merge, under the branch rules the provider sets.
-async function mergeContract(steps: Steps, on: RepositoryProvider, issues: IssueProvider, { repo, other }: Project, forge: Forge, since: string): Promise<void> {
+async function mergeContract(steps: Steps, on: RepositoryProvider, issues: IssueProvider, { repo, other }: Project, forge: Forge, since: string, name: string): Promise<void> {
+  const gitlab = name === 'gitlab';
   const base = on.branchTip(repo, 'main');
   const head = await forge.commit('feature', { 'src/new.txt': 'one\ntwo\n' });
   let n = 0, issue = 0;
@@ -215,6 +221,8 @@ async function mergeContract(steps: Steps, on: RepositoryProvider, issues: Issue
     assert.equal(on.isPublic(repo), true);
     assert.ok(on.ownerRepositories(me).some((o) => o.nameWithOwner === repo && o.viewerPermission === 'ADMIN'));
     assert.deepEqual([on.parseRepository(on.cloneUrl(repo)), on.latestRelease(repo)], [repo, null]);
+    if (!steps.lacks('repository', 'repositorySettings')) assert.deepEqual(on.repositorySettings(repo), { mergeNeedsPipeline: false });
+    if (!steps.lacks('repository', 'alerts')) assert.deepEqual(on.alerts(repo, 'dependabot'), []);
   });
   await steps.step('commits and files', () => {
     assert.deepEqual([on.branchHead(repo, 'feature'), on.branchHead(repo, 'absent'), on.defaultBranchHead(repo)], [head, null, base]);
@@ -263,7 +271,8 @@ async function mergeContract(steps: Steps, on: RepositoryProvider, issues: Issue
     writeFileSync(image, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
     writeFileSync(body, `![One](one.png)\n\n${on.closingLine(repo, issue)}`);
     on.uploadPullRequestImages(repo, n, body, [image]);
-    assert.match(on.pullRequest(repo, n).body, /^!\[One\]\(http[^)]+\)/);
+    // GitLab names an upload by its path in the project.
+    assert.match(on.pullRequest(repo, n).body, gitlab ? /^!\[One\]\(\/uploads\/[^)]+\)/ : /^!\[One\]\(http[^)]+\)/);
   });
   await steps.step('pull request draft', () => {
     assert.equal(on.pullRequestDraftedAt(repo, n), null);
@@ -278,9 +287,10 @@ async function mergeContract(steps: Steps, on: RepositoryProvider, issues: Issue
     assert.deepEqual(on.requestedReviewers(repo, n), { users: [other], teams: [] });
     await forge.review(n, head, 'commented', 'A remark', 'src/new.txt');
     await forge.review(n, head, 'approved', 'Good');
-    assert.deepEqual(on.reviews(repo, n, false).map((v) => [v.author, v.state, v.body, v.editors]), [[other, 'COMMENTED', 'A remark', []], [other, 'APPROVED', 'Good', []]]);
+    assert.deepEqual(on.reviews(repo, n, false).map((v) => [v.author, v.state, v.body, v.editors]), gitlab ? [[other, 'APPROVED', '', []]] : [[other, 'COMMENTED', 'A remark', []], [other, 'APPROVED', 'Good', []]]);
     assert.deepEqual(on.reviewersAt(repo, n, head), [other]);
-    assert.equal(on.pullRequest(repo, n).reviewDecision, 'APPROVED');
+    // GitLab says no more than what a rule still asks for, and none does.
+    assert.equal(on.pullRequest(repo, n).reviewDecision, gitlab ? '' : 'APPROVED');
     on.reviewPullRequest(repo, n, head, 'A review', [{ path: 'src/new.txt', line: 2, body: 'On line 2' }]);
   });
   await steps.step('review threads', () => {
@@ -301,15 +311,16 @@ async function mergeContract(steps: Steps, on: RepositoryProvider, issues: Issue
   }
   await steps.step('branch rules', () => {
     assert.deepEqual([on.branchRules(repo, 'main').noDeletion, on.rulesets(repo)], [false, []]);
-    for (const rule of ['pull', 'checks', 'force', 'deletion'] as const) {
+    // A protected branch of GitLab takes no push of anyone's and no deletion in one, and it requires no check by name.
+    for (const rule of gitlab ? ['pull', 'force'] as const : ['pull', 'checks', 'force', 'deletion'] as const) {
       const offer = on.ruleOffer(repo, rule, { branch: 'main', tag: null, check: { name: 'build', app: null } });
       assert.ok('change' in offer, JSON.stringify(offer));
       on.applyRuleChange(repo, offer.change);
     }
     const rules = on.branchRules(repo, 'main');
-    assert.deepEqual([rules.requiredChecks, rules.noDeletion, rules.noForcePush, rules.approvals, rules.signedCommits, rules.upToDate], [['build'], true, true, 0, false, false]);
+    assert.deepEqual([rules.requiredChecks, rules.noDeletion, rules.noForcePush, rules.approvals, rules.signedCommits, rules.upToDate], [gitlab ? [] : ['build'], true, true, 0, false, false]);
     assert.equal(on.branchRules(repo, 'feature').noDeletion, false);
-    assert.deepEqual(on.rulesets(repo).map((s) => [s.include, s.rules.toSorted()]), [[['refs/heads/main'], ['deletion', 'non_fast_forward', 'pull_request', 'required_status_checks']]]);
+    assert.deepEqual(on.rulesets(repo).map((s) => [s.include, s.rules.toSorted()]), [[['refs/heads/main'], ['deletion', 'non_fast_forward', 'pull_request', ...(gitlab ? [] : ['required_status_checks'])]]]);
   });
   await steps.step('checks', async () => {
     assert.deepEqual(on.pullRequestChecks(String(n), repo), []);
@@ -322,6 +333,9 @@ async function mergeContract(steps: Steps, on: RepositoryProvider, issues: Issue
   });
   await steps.events(on, repo, since, { 'pr.checks-failed': [{}, n] });
   await forge.check(head, 'build', 'success');
+  await steps.step('checks after a second try', () => {
+    assert.deepEqual(on.commitChecks(repo, head).map((c) => [c.name, c.conclusion]), [['build', 'SUCCESS']]);
+  });
   await steps.events(on, repo, since, {
     'pr.opened': [{ branches: ['main'] }, n], 'pr.ready': [{}, n], 'pr.review-requested': [{ reviewers: [other] }, n], 'pr.reviewed': [{ states: ['approved'] }, n],
     'pr.checks-passed': [{}, n], 'branch.pushed': [{ branches: ['feature'] }, null],
@@ -333,7 +347,8 @@ async function mergeContract(steps: Steps, on: RepositoryProvider, issues: Issue
     on.mergePullRequest(repo, n, head);
     const pull = on.pullRequest(repo, n);
     assert.deepEqual([pull.state, on.pullRequestState(repo, n), pull.mergeCommit], ['MERGED', { state: 'closed', merged: true }, on.branchTip(repo, 'main')]);
-    assert.deepEqual(on.commitParents(repo, pull.mergeCommit!), [base]);
+    // GitLab's merge method, a merge commit by default, holds for a squash too.
+    assert.deepEqual(on.commitParents(repo, pull.mergeCommit!).slice(0, gitlab ? 1 : undefined), [base]);
     assert.deepEqual(numbers(on.pullRequests(repo, { state: 'merged' })), [n]);
     assert.ok(on.recentPullRequestChecks(repo).some((c) => c.name === 'build'));
   });
@@ -352,7 +367,7 @@ async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Proj
   const written = await forge.commit('main', { 'both.txt': 'right\n', ...forge.workflow('runs'), 'gone ä.txt': 'bye\n', 'edit.txt': 'a\n', 'moved.txt': lines });
   await steps.step('comparison', async () => {
     const first = await forge.rewrite('changed', ['gone ä.txt'], [{ path: 'edit.txt', text: 'b\n' }, { path: 'there.txt', from: 'moved.txt', text: `${lines}more\n` }]);
-    const read = (head: string) => on.comparedFiles(repo, written, head)?.map((f) => [f.path, f.previousPath, f.status, f.additions, f.patch?.replace(/^(@@[^@]*@@).*$/gm, '$1') ?? null]).sort();
+    const read = (head: string) => on.comparedFiles(repo, written, head)?.map((f) => [f.path, f.previousPath, f.status, f.additions, f.patch?.replace(/^(@@[^@]*@@).*$/gm, '$1').replace(/\n$/, '') ?? null]).sort();
     const files = [
       ['edit.txt', null, 'modified', 1, '@@ -1 +1 @@\n-a\n+b'],
       ['gone ä.txt', null, 'removed', 0, '@@ -1 +0,0 @@\n-bye'],
@@ -387,7 +402,7 @@ async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Proj
     const pushed = await forge.commit('runs', { 'pushed.txt': '1\n' });
     await eventually(() => on.headRuns(repo, pushed).length === 1, 'the run of a push');
     const [waiting] = on.headRuns(repo, pushed);
-    assert.deepEqual([waiting?.name, waiting?.path, waiting?.event, waiting?.status, waiting?.conclusion], ['live.yml', 'live.yml', 'push', 'queued', null]);
+    assert.deepEqual([waiting?.name, waiting?.path, waiting?.event, waiting?.status, waiting?.conclusion], ['live.yml', name === 'gitlab' ? '.gitlab-ci.yml' : 'live.yml', 'push', 'queued', null]);
     assert.deepEqual(on.activeWorkflows(repo), [waiting?.workflowId]);
     await forge.cancel(waiting!.id);
     await eventually(() => on.completedRuns(repo, 'runs').length === 1, 'the cancelled run');
@@ -398,6 +413,7 @@ async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Proj
     assert.ok([undefined, run!.id].includes(on.parseWebUrl(run!.url)?.number), `${run!.url} names another run than ${run!.id}`);
     assert.equal(on.runHeadRepository(repo, run!.id), repo);
     assert.deepEqual(on.runJobs(repo, run!.id).map((job) => [job.name, job.conclusion]), [['wait', 'cancelled']]);
+    if (!steps.lacks('repository', 'stoppedJobs')) assert.deepEqual(on.stoppedJobs(repo, run!.id).map((job) => [job.name, job.by]), [['wait', 'person']]);
   });
   await steps.events(on, repo, since, { 'workflow.completed': [{ workflows: ['live.yml'], branches: ['runs'], conclusions: ['cancelled'] }, null] });
   await steps.step('workflow rerun', async () => {
@@ -409,6 +425,17 @@ async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Proj
     assert.deepEqual(on.pullRequestState(repo, n), { state: 'closed', merged: false });
   });
   await steps.events(on, repo, since, { 'release.published': [{}, null], 'pr.closed': [{}, n] });
+  if (!steps.lacks('repository', 'stackPullRequest')) await steps.step('stacked pull requests', async () => {
+    const head = await forge.commit('lower', { 'lower.txt': '1\n' });
+    await forge.commit('upper', { 'upper.txt': '2\n' });
+    const lower = numberOf(on.createPullRequest(repo, 'lower', 'main', 'The lower part', '')), upper = numberOf(on.createPullRequest(repo, 'upper', 'lower', 'The upper part', ''));
+    on.stackPullRequest(repo, lower, upper);
+    await eventually(() => on.pullRequest(repo, lower).mergeStateStatus === 'CLEAN', 'a mergeable lower part');
+    assert.throws(() => { on.mergeStack(repo, upper, on.pullRequest(repo, upper).headRefOid); }, /the one below it merges first/);
+    assert.equal(on.mergeStack(repo, lower, head), 'merged');
+    await eventually(() => on.pullRequest(repo, upper).baseRefName === 'main', 'the upper part on the default branch');
+    assert.equal(on.branchHead(repo, 'lower'), null);
+  });
 }
 
 for (const [name, open] of Object.entries(HOSTS)) {
@@ -426,6 +453,7 @@ for (const [name, open] of Object.entries(HOSTS)) {
     const within = async (part: (project: Project) => Promise<void>) => {
       const project = await open({ url, token });
       title = `${name} ${project.version}`;
+      steps.edition = project.lacks ?? [];
       try { await part(project); } finally { await project.remove(); }
     };
     try {
@@ -436,7 +464,7 @@ for (const [name, open] of Object.entries(HOSTS)) {
       });
       if (forged) {
         const on = steps.watch('repository', made.repository);
-        await within((project) => mergeContract(steps, on, issues, project, project.forge!, since));
+        await within((project) => mergeContract(steps, on, issues, project, project.forge!, since, name));
         // A run of another project first, so a run's id is not the number its page has on Forgejo.
         await within(async (first) => {
           const sha = await first.forge!.commit('main', first.forge!.workflow('main'));
