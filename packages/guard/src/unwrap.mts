@@ -27,6 +27,8 @@ const WRAPPERS = new Map(Object.entries({
   flock: new Set(['-w', '--wait', '--timeout', '-E', '--conflict-exit-code']),
   script: new Set(['-t', '-T', '-E', '--echo', '-I', '--log-in', '-O', '--log-out', '-B', '--log-io', '--log-timing', '-m', '--logging-format', '-o', '--output-limit']),
 }));
+/** Whether a program or keyword of this name stands before the command it runs. */
+export const wraps = (name: string) => WRAPPERS.has(name) || KEYWORDS.has(name);
 // The program of a call that stands for the folder an option starts another call in (calls.mts), which leaves the shell where it is.
 export const IN_FOLDER = '\u0002in';
 /** The options of a program that take a value, each letter and long name with what the value is: the folder the command runs in, a line it runs, or another. */

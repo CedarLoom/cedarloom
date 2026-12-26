@@ -189,6 +189,27 @@ test('guard ordinary: a here-document in a page the command opens is data, in a 
   ]);
 });
 
+test('guard ordinary: a here-document beside a function of the command, or a variable of one node or python call, stays data', async () => {
+  await passes([
+    doc('cat > look.mjs', SOURCE, '\nlook_at(){ node look.mjs "$1" | tail -3; }\nlook_at a; look_at b'), doc('look_at() { python3 - "$1"; }\nlook_at a', SOURCE),
+    doc('cat > look.mjs', SOURCE, '\nXDG_STATE_HOME=/tmp/x NODE_OPTIONS="--require ./a.cjs" node look.mjs'), doc('PYTHONPATH=src python3 -', SOURCE),
+  ]);
+  const step = 'gh pr merge 5', runs = (last: string) => doc('cat > x.mjs', step, `\n${last}`);
+  await refuses([
+    ...['sh "$1"; }; fn x.mjs', '"$@"; }; fn sh x.mjs', '$1 x.mjs; }; fn sh', '. ./x.mjs; }; fn', 'eval "$(cat x.mjs)"; }; fn', './x.mjs; }; fn', 'make; }; fn', 'npx -c "sh x.mjs"; }; fn', 'find . -name x.mjs -exec sh {} +; }; fn', 'git -c alias.x="!sh x.mjs" x; }; fn', 'xargs sh; }; echo x.mjs | fn', 'trap "sh x.mjs" EXIT; }; fn',
+      'while read -r l; do $l; done < x.mjs; }; fn', 'PATH=.; }; fn; jq .', 'PATH=. jq .; }; fn', 'cat x.mjs | sh; }; fn', 'sh; }; fn < x.mjs', 'X="$(sh x.mjs)"; }; fn', 'cp x.mjs r.sh; sh r.sh; }; fn', 'cp x.mjs ~/.local/bin/jq; }; fn; jq .', 'cp x.mjs ~/.local/bin/$1; }; fn jq; jq .', 'open "$1"; }; fn x.command', 'env sh x.mjs; }; fn', '"./$1"; }; fn x.mjs'].map((rest) => runs(`fn(){ ${rest}`)),
+    ...['fn(){ sh; }; fn', 'fn(){ "$@"; }; fn sh', 'fn()\n{\n  bash -s\n}\nfn', 'fn(){ while read -r l; do $l; done; }; fn', 'fn(){ eval "$(cat)"; }; fn', 'fn() sh; fn', 'fn () ( sh ); fn', 'fn(){ command sh; }; fn', 'fn(){ xargs -I{} {}; }; fn'].map((first) => doc(first, step)),
+    // A function that replaces a program, one whose definition may not run, and one whose name runs something else.
+    ...['cat () { sh; }; cat', 'CAT(){ sh; }; CAT', 'function cat { sh; }; cat', 'a cat () { sh; }; cat', 'env(){ sh; }; env cat', 'nice(){ sh; }; nice cat', 'false && sh(){ :; }; sh', 'false && eval(){ :; }; eval "$(cat)"', 'false && source(){ :; }; source /dev/stdin', '(make(){ :; }); make', 'ssh(){ :; } | cat; ssh host bash -s', 'if false; then\nssh(){ :; }\nfi; ssh host',
+      '$fn(){ :; }; fn', 'fn(){ :; }; FN', 'fn(){ :; }; ./fn', 'fn(){ :; }; "$fn"', 'fn(){ :; }; fn2', 'fn(x){ :; }; fn', 'fn; fn(){ :; }', 'cp /bin/sh ~/.local/bin/fn; (fn(){ :; }); fn', 'ln -s /bin/sh /tmp/bin/fn; PATH=/tmp/bin:$PATH; (fn(){ :; }); fn', 'alias fn=sh; fn(){ :; }; fn', 'hash -p /bin/sh fn; (fn(){ :; }); fn'].map((first) => doc(first, step)),
+    doc('cat > ~/.local/bin/fn', step, '\nchmod +x ~/.local/bin/fn; (fn(){ :; }); fn'), `fn(){ sh; }; X=$(${doc('fn', step)}\n)`,
+    ...['NODE_OPTIONS=x sh', 'XDG_CONFIG_HOME=. sh', 'PATH=. node', 'NODE_ENV=x PATH=. node', 'PATH=. python3 -', 'PYTHONPATH=. BASH_ENV=x node a', 'ENV=x node a', 'HOME=/tmp/x node a', 'ZDOTDIR=. node a', 'LD_PRELOAD=x node a', 'SHELL=x node a', 'GIT_SSH_COMMAND="sh x" node a', 'NODE_OPTIONS=x ./node', 'NODE_OPTIONS=x $node', 'export PATH=.; NODE_ENV=x node a', 'NODE_OPTIONS=x npx -c sh', 'XDG_CONFIG_HOME=x xargs sh', 'NODE_ENV=x env -S "sh" node', 'XDG_X=1 zsh node', 'cp /bin/sh ~/.local/bin/node; NODE_ENV=x node a', 'node(){ sh; }; NODE_ENV=x node a'].map((first) => doc(first, step)),
+    runs('XDG_CONFIG_HOME=. sh x.mjs'), runs('NODE_OPTIONS=x ./x.mjs'), doc('cat > ~/.local/bin/node', step, '\nNODE_ENV=x node a'), doc('cat > git/config', step, '\nXDG_CONFIG_HOME=$PWD git x'),
+    // A step in a function is a step.
+    'fn(){ gh pr merge 5; }; fn', 'fn(){ gh pr "$1" 5; }; fn merge', 'fn(){ gh "$@"; }; fn pr merge 5', 'fn(){ $1 pr merge 5; }; fn gh', 'fn(){ git push origin refs/tags/v1.0.0; }; fn', 'fn(){ git tag v1.0.0; git push --tags; }; fn', 'gh(){ :; }; unset -f gh; gh pr merge 5',
+  ]);
+});
+
 test('guard ordinary: the owner steps in the log stay refused', async () => {
   await refuses([
     'gh pr merge 129 -R o/r --squash 2>&1 | tail -3', 'gh pr comment 72 -R o/r --body "@dependabot rebase" | tail -1; gh pr merge 73 -R o/r --squash --auto', 'gh repo edit o/r --visibility private --accept-visibility-change-consequences 2>&1 | tail -1',

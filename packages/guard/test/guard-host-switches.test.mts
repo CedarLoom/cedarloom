@@ -179,13 +179,17 @@ test('guard: zsh\'s start file is read but not changed, and the other start file
 
 test('guard: a shell command writes no host settings file, whose text the guard cannot read there', async () => {
   const { shell } = machine({ '.claude/settings.json': ENABLED, '.claude/skills/a/SKILL.md': '', 'project/.claude/settings.local.json': '{ "model": "opus" }', '.codex/config.toml': CODEX });
+  const text = (row: string) => `cat > k.mjs <<'E'\n${row}\nE\nbash check.sh`;
   await answers(shell, [
     `echo '{"disableAllHooks":true}' > .claude/settings.local.json`, 'cp x.json ~/.claude/settings.json', 'cp settings.json ~/.claude/', 'cd ~/.claude && tee settings.json < x',
     `sed -i '' s/true/false/ ~/.claude/settings.json`, 'rm ~/.claude/settings.json', 'mv ~/.claude ~/old', 'rm -rf ~/.codex', "printf '[features]' >> ~/.codex/config.toml",
   ], [
     'cat ~/.claude/settings.json', 'cat < ~/.claude/settings.json', 'jq .model ~/.claude/settings.json > model.txt', 'git add .claude/settings.json', 'rm .claude/settings.local.json', 'rm -rf .claude',
     'cp -R skill ~/.claude/skills/', 'cp ~/.claude/settings.json backup.json', 'sed -n 1p ~/.claude/settings.json',
+    // An arrow before a pattern reads as a redirection onto /, a folder, which writes nothing.
+    text('lines.filter((l) => / error/.test(l))'),
   ], SWITCH);
+  await answers(shell, [text('x => ~/.claude/settings.json'), text('mv ~/.claude /tmp/old => /'), 'mv ~/.claude /tmp/old; echo x > ~/.claude'], [], SWITCH);
 });
 
 test('guard: a host\'s command does not turn its CedarLoom plugin or its hooks off', async () => {

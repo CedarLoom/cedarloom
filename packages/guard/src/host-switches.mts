@@ -299,9 +299,10 @@ export function switchedByShell(command: string, calls: string[][], written: str
     const owned = identity([], ownerFolders(env), keys);
     if (readFrom(calls.filter(([name]) => name !== IN_FOLDER)).some(({ folders }) => folders.some((folder) => folder !== start && (plugin.is(folder) || owned.is(folder)))) && held('guard-switch')) return 'guard-switch';
   }
+  // A redirection onto a folder writes nothing.
   const changes = (some: typeof reads) => {
     const moved = some.flatMap(({ calls: ones, folders }) => ones.map((call) => places(call, folders, env)));
-    return { gone: moved.flatMap((m) => m.gone), made: [...moved.flatMap((m) => m.made), ...some.flatMap(({ targets, folders }) => targets.flatMap((r) => folders.map((folder) => from(folder, expand(shown(r), env)))))] };
+    return { gone: moved.flatMap((m) => m.gone), made: [...moved.flatMap((m) => m.made), ...some.flatMap(({ targets, folders }) => targets.flatMap((r) => folders.map((folder) => from(folder, expand(shown(r), env))).filter((path) => !isFolder(path))))] };
   };
   const { gone, made } = changes(reads);
   const off = [...gone, ...made].some((path) => plugin.is(path) || plugin.holds(path) || user.holds(path))
