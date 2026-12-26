@@ -226,7 +226,7 @@ ${hosts.join('\n\n')}
 
 UPDATE
 
-\`cedarloom doctor\` says when the installed plugin holds newer guard code. Then repeat step 2. A release that leaves the guard's code alone asks for nothing.
+\`cedarloom doctor\` says when the installed plugin holds newer guard code. Then repeat step 2, and step 4 where it says that an agent's settings are not as printed. A release that leaves the guard's code alone asks for nothing.
 
 REMOVE
 
@@ -237,7 +237,7 @@ ${steps(LOCKED.map(({ agent, lock }) => `${HOSTS[agent].name}: ${lock.shared ? `
 A BROKEN FILE
 
 - guard.json missing, broken, a link, with a key, a rule or a value it may not hold, or open to a change by the session's user: the guard stays on, with every rule.
-- guard.sh, the code or Node.js missing or broken: every shell and file call of the agents is refused until an administrator repairs it.
+- guard.sh, the code or Node.js missing or broken: every shell, file and MCP call of the agents is refused until an administrator repairs it.
 ${LOCKED.map(({ agent, lock }) => `- ${lock.file(process.platform)}: ${lock.broken} (${HOSTS[agent].name})`).join('\n')}
 `;
 }

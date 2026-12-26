@@ -18,7 +18,7 @@ const claudeFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CONFIG_DIR'] || joi
 const pluginsFolder = (env: NodeJS.ProcessEnv) => env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(claudeFolder(env), 'plugins');
 
 // env: the dynamic loader reads these before the hook's own command clears the environment.
-const lockSettings = ([command, ...args]: string[]) => ({ env: { LD_PRELOAD: '', LD_AUDIT: '', LD_LIBRARY_PATH: '' }, hooks: { PreToolUse: ['Bash|Monitor|PowerShell', 'Write|Edit|MultiEdit|NotebookEdit'].map((matcher) => ({ matcher, hooks: [{ type: 'command', command, args, onFailure: 'block' }] })) } });
+const lockSettings = ([command, ...args]: string[]) => ({ env: { LD_PRELOAD: '', LD_AUDIT: '', LD_LIBRARY_PATH: '' }, hooks: { PreToolUse: ['Bash|Monitor|PowerShell', 'Write|Edit|MultiEdit|NotebookEdit', 'mcp__.*'].map((matcher) => ({ matcher, hooks: [{ type: 'command', command, args, onFailure: 'block' }] })) } });
 
 export const claude = {
   name: 'Claude Code',
@@ -46,6 +46,8 @@ export const claude = {
     tools: {
       'hooks/guard/guard.mts Bash|Monitor|PowerShell': true,
       'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': true,
+      // https://code.claude.com/docs/en/hooks#match-mcp-tools
+      'hooks/guard/guard.mts mcp__.*': true,
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': true,
     },
     folder: true,

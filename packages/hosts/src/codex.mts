@@ -6,7 +6,7 @@ export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
 
 const codexFolder = (env: NodeJS.ProcessEnv) => env['CODEX_HOME'] || join(env['HOME'] || homedir(), '.codex');
 
-const lockLines = (run: string[]) => ['[features]', 'hooks = true', '', '[hooks]', `managed_dir = "${LOCK_FOLDER}"`, ...['^Bash$', '^apply_patch$'].flatMap((matcher) => ['', '[[hooks.PreToolUse]]', `matcher = "${matcher}"`, '', '[[hooks.PreToolUse.hooks]]', 'type = "command"', `command = "${run.join(' ')}"`, 'onFailure = "block"']), ''];
+const lockLines = (run: string[]) => ['[features]', 'hooks = true', '', '[hooks]', `managed_dir = "${LOCK_FOLDER}"`, ...['^Bash$', '^apply_patch$', '^mcp__.*$'].flatMap((matcher) => ['', '[[hooks.PreToolUse]]', `matcher = "${matcher}"`, '', '[[hooks.PreToolUse.hooks]]', 'type = "command"', `command = "${run.join(' ')}"`, 'onFailure = "block"']), ''];
 
 // The tables of a TOML text by their header lines, each with its other lines, without the comments behind them.
 type Table = { name: string; lines: string[] };
@@ -47,6 +47,7 @@ export const codex = {
       'hooks/guard/guard.mts Bash|Monitor|PowerShell': 'Bash',
       // Codex writes files through apply_patch alone.
       'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': 'apply_patch',
+      'hooks/guard/guard.mts mcp__.*': 'mcp__.*',
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': { lacks: 'Codex has no question tool or plan mode to refuse' },
     },
     folder: false,
