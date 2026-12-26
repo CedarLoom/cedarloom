@@ -48,16 +48,11 @@ void test('autonomy: each action answers at each level and each risk as the tabl
   }
 });
 
-void test('autonomy: a level under its name of before is refused with its name now, wherever a level stands', () => {
+void test('autonomy: a level under its name of before is refused with the command that sets its name now', () => {
   const at = (level: string) => ({ autonomy: { level } });
-  for (const [old, now] of [['always', 'none'], ['elevated', 'medium'], ['critical', 'high'], ['never', 'full']] as const) {
-    const said = `must be one of none, low, medium, high, full; "${old}" is now "${now}"`;
-    const inProject = now === 'full' ? '"never" is now "full", which is set only in the user config' : `must be one of none, low, medium, high; "${old}" is now "${now}"`;
-    for (const [user, project, error] of [
-      [at(old), undefined, `autonomy.level: ${said}`],
-      [{ watch: { owners: { owner: at(old) } } }, undefined, `watch.owners["owner"].autonomy.level: ${said}`],
-      [{ watch: { repos: { 'owner/repo': at(old) } } }, undefined, `watch.repos["owner/repo"].autonomy.level: ${said}`],
-      [{}, at(old), `cedarloom.json: autonomy.level: ${inProject}`],
-    ] as const) assert.throws(() => resolved(user, project), (e: Error) => e.message.includes(error), error);
-  }
+  for (const [user, project, command] of [
+    [at('always'), undefined, 'cedarloom config set autonomy.level none'],
+    [{ watch: { repos: { 'owner/repo': at('elevated') } } }, undefined, 'cedarloom config set watch.repos.owner/repo.autonomy.level medium'],
+    [{}, at('critical'), 'cedarloom config set --scope project autonomy.level high'],
+  ] as const) assert.throws(() => resolved(user, project), (e: Error) => e.message.includes(command), command);
 });

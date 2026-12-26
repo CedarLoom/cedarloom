@@ -15,6 +15,7 @@ When session context includes `CedarLoom: active`, read [references/cedarloom.md
 
 - Research is for outside dependencies and hard exploration. A question the code answers needs none: read the code.
 - Cite a primary source (file and line, or official URL) and a confidence (high, medium or low) per claim; below high, state what would raise it. Mark unsupported external claims unverified.
+- A claim that a feature, command or option is missing quotes the search it rests on: the command that searched the tool's help text, and its output.
 - No branch and no repository edits. Notes go to a scratch directory outside the repository unless the user asks for them in it, with one exception: a result a later task builds on goes into the repository as a named note file, which the implementation task reads and its issue or pull request names.
 - A repository note names the feature it serves and is deleted in the pull request that finishes that feature.
 - Two or more independent items: run one read-only subagent per item in parallel, each researching directly without further subagents, then merge into one answer.

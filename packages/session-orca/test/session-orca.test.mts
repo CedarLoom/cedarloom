@@ -322,10 +322,17 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   provider('stop', job);
   writeFileSync(join(worktree, 'wip.txt'), 'uncommitted\n');
   // A result the capped run wrote is not the new run's.
-  writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"old"}');
+  const old = { 'result.json': '{"summary":"old"}', 'review-command.md': 'b.js:1 breaks\n', 'brief.md': '- a brief that starts with a dash\n' };
+  for (const [file, text] of Object.entries(old)) writeFileSync(join(worktree, '.cedarloom', file), text);
+  // A launch that fails leaves the old run's files as they were.
+  orca({ launchFails: true });
+  assert.equal(spawnSync(process.execPath, [SCRIPT, 'continue', job, '--agent', 'claude'], { env: provider.env }).status, 2);
+  for (const [file, text] of Object.entries(old)) assert.equal(readFileSync(join(worktree, '.cedarloom', file), 'utf8'), text);
+  orca({ launchFails: false });
   const next = provider('continue', job, '--agent', 'claude');
   assert.equal(next.code, 0);
   assert.notEqual(next.out.job, job);
+  assert.deepEqual(['result.json', 'review-command.md'].filter((file) => existsSync(join(worktree, '.cedarloom', file))), []);
   assert.equal(next.out.worktree, worktree);
   assert.equal(readFileSync(join(worktree, 'wip.txt'), 'utf8'), 'uncommitted\n');
   assert.ok(prompts().at(-1)?.startsWith('--prompt=- a brief that starts with a dash\n'));

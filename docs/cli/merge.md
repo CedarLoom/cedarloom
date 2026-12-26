@@ -2,7 +2,13 @@
 
 ## `cedarloom merge on | off <owner/repo>`
 
-Sets `merge` in the repository's section of the user config.
+Sets `merge` in the repository's section of the user config. The watcher then merges a pull request only when all of its [merge conditions](../watcher/follow-ups.md#merge) hold, among them:
+
+- `merge` is on.
+- The `merge` row of `autonomy.actions` does not ask at the pull request's risk. [`autonomy.level`](../watcher/config.md#autonomy) sets that row: at the default level, `none`, every merge [waits for you](../watcher/follow-ups.md#merges-that-wait).
+- Every check is green, no sensitive path is touched, no test is weakened and the [merge grade](../watcher/follow-ups.md#merge-grade) allows it.
+
+`merge on` says so where every merge there still waits for you, with the command that lets the watcher merge up to medium risk.
 
 ## `cedarloom merge`
 

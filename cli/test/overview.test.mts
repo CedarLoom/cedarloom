@@ -103,6 +103,9 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /^o\/r#3 .* 2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  cl:needs-human: 6 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
+  // A detail line is printed whole, however long.
+  writeFileSync(join(state, 'owner.json'), JSON.stringify({ 'o/r#3': { reason: `cl:needs-human: ${'long reason '.repeat(10)}end`, cap: null } }));
+  assert.ok(run('overview').stdout.includes(`\n  cl:needs-human: ${'long reason '.repeat(10)}end\n`));
   assert.match(text.stdout, /^  worker f2 stopped at its cap; to go on: cedarloom cap o\/r#6 <x2\|unlimited>$/m);
   assert.match(text.stdout, /^host +2\/auto +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
   assert.match(text.stdout, /^o\/r +2 +1 +.+ ago$/m);

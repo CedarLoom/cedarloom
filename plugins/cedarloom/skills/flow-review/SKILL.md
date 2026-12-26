@@ -3,7 +3,7 @@ name: flow-review
 description: "Reviews one change against its task and records the verdict its flow run goes on by. Use when a flow step names it; the workflow skill covers a whole task."
 disable-model-invocation: true
 metadata:
-  writes: "Its verdict in .cedarloom/verdicts.jsonl of the worktree; no other file."
+  writes: "Its verdict in .cedarloom/verdicts.jsonl of the worktree and, with a review command, its answer in .cedarloom/review-command.md; besides the brief's result file, no other."
 ---
 
 # Review step

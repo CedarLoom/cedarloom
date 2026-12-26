@@ -265,6 +265,18 @@ test('watch: adoptRed picks a green pull request by self or a code owner whose h
   assert.equal(adoptRed([], opt({ current: 11 })), null);
 });
 
+test('watch: a blocked pull request goes to the watcher\'s approval only where it may give one and nothing else holds it', () => {
+  // As it stands once approved.
+  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: 'APPROVED' }), approves = { threads: false };
+  const found = (d: Seen) => [d.action, d.approves];
+  assert.deepEqual(found(decide(blocked, ctx({ approves }))), ['merge', true]);
+  assert.deepEqual(found(decide(blocked, ctx())), ['wait', undefined]);
+  assert.notEqual(decide(blocked, ctx({ approves, rules: () => ({ violations: [{ rule: 'signedCommits', at: 'commit a', text: 'unsigned', by: 'worker' }], unchecked: [], hidden: [] }) })).action, 'merge');
+  for (const checks of [[run('checks', 'FAILURE')], [run('checks', null)]]) assert.notEqual(decide(pr({ ...blocked, checks }), ctx({ approves })).action, 'merge');
+  assert.notEqual(decide(pr({ ...blocked, labels: [{ name: 'cl:needs-human' }] }), ctx({ approves })).action, 'merge');
+  assert.notEqual(decide(blocked, ctx({ approves, watchOnly: true })).action, 'merge');
+});
+
 test('watch: a green pull request blocked by a bot review thread gets one follow-up per head, by a person\'s thread the owner', () => {
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const thread = (bot: boolean, author = bot ? 'rabbit[bot]' : 'collab') => ({ id: 'PRRT_1', comment: '41', bot, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' });

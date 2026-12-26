@@ -32,6 +32,11 @@ export function passingFor<T>(pass: (id: RuleId, thing?: string) => boolean, jud
 let read: (target: string) => boolean = () => false;
 export const watchedBy = (watches: typeof read) => { read = watches; };
 export const isWatched = (target: string) => read(target);
+// Whether the watcher approves pull requests under the owner's login (hookSettings approves), so that a session's approving review is refused:
+// packages/guard/src/guard-core.mts sets it before it judges, on for a config it could not load.
+let approving = false;
+export const watcherApproves = (approves: boolean) => { approving = approves; };
+export const approvalsHeld = () => approving;
 // An edit of a GitHub issue's or pull request's text (pull): the items it names, null where unread, or the words of the gh edit call that name them, and its new
 // text: in a word of the call (texts), in a file (files) or as sent (exact).
 export type BodyEdit = { pull?: boolean; refs: { repo: string | null; n: string | null }[] | string[]; texts?: string[]; files?: string[]; exact?: string[] };

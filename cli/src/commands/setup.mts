@@ -9,6 +9,7 @@ import { shortAnswerSteps } from '@cedarloom/hosts/short-answers';
 import { escaped } from '@cedarloom/shared/child';
 import { entryValue } from '@cedarloom/shared/order';
 import { scan, Usage } from '../arguments.mts';
+import { appOf, offerApproval, rightsOf } from '../approving-app.mts';
 import { command } from '../command.mts';
 import { hostRules, withoutRules } from '../doctor/branch-rules.mts';
 import { type Edit, type SetKey } from '../config-edit.mts';
@@ -166,9 +167,14 @@ async function setupCommand(command: Setup) {
     // The warnings above name the rules of refs.
     if ((missing.length || rules.refs?.['tag']) && !interactive) console.log(`to be offered each rule with its exact change, run in your own terminal, without --yes, --plan and --apply: cedarloom setup ${quoted(c.path)}`);
     const { sent, failed } = await offerRules(rules.offers ?? [], { say: (text) => console.log(text), ask: answered, send: (change) => host<null>('repository', 'applyRuleChange', repo, repo, change) });
-    if (failed) process.exitCode = 1;
+    // Asked after the rules above, of a GitHub repository alone, and only here: no flag and no plan names this step.
+    const app = appOf(cfg), asks = interactive && rules.rules !== undefined && (rules.approval !== undefined || !app?.approve) && cfg.providers?.['repository'] === 'github';
+    const approval = asks ? await offerApproval({ repo, app, token: !app && cfg.workers?.tokens?.['github'] !== undefined, sandboxed: (cfg.sandbox ?? 'none') !== 'none', rule: rules.approval }, {
+      say: (text) => console.log(text), ask: answered, send: (change) => host<null>('repository', 'applyRuleChange', repo, repo, change), rights: (named) => rightsOf([repo], named), set: (edit) => { write(edit); },
+    }) : { sent: 0, failed: 0 };
+    if (failed || approval.failed) process.exitCode = 1;
     // The host is read again, which also keeps the new rules for the watcher.
-    if (sent) {
+    if (sent || approval.sent) {
       const now = (await hostRules([repo])).get(repo) ?? { why: 'no answer' };
       console.log('why' in now ? `the host's rules were not read again: ${escaped(now.why.split('\n')[0] ?? '')}` : now.missing.length ? ['still missing at the host:', ...now.missing.map((m) => `  ${escaped(m)}`)].join('\n') : 'the host has every rule CedarLoom relies on');
     }
@@ -198,7 +204,8 @@ export default command({
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,
                                    agy, opencode and copilot, the watch entry) and the labels the repository lacks; prints the plan,
                                    applies it after one yes (--yes: without asking), then the warnings; in a terminal it then offers
-                                   each rule the repository's host lacks, one yes per rule; --plan also saves the plan in a file
+                                   each rule the repository's host lacks, one yes per rule, and on GitHub an App of your own whose pull
+                                   requests the watcher approves for you; --plan also saves the plan in a file
   setup --apply <file>             apply the plan setup --plan saved, without asking, only while a plan made now is the same` },
   parse: setupArgs,
   run: setupCommand,

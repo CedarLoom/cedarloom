@@ -41,7 +41,7 @@ export type Decision =
   // the review before it, which a recheck checks again.
   | { action: 'review'; reason: string; head: string; recheck: { since: string; files: string[] } | null; findings: Text[] }
   // fix: the fix of the red default branch, own (the watcher's red fix flow run's or an adopted fix) or by its checks alone.
-  | { action: 'merge'; reason: string; fix?: 'own' | 'checks' };
+  | { action: 'merge'; reason: string; fix?: 'own' | 'checks'; approves?: true };
 
 // The times the needsHuman label was last added to and removed from a pull request (its issue events), or null.
 export type NeedsOwner = { labelled: string | null; unlabelled: string | null };

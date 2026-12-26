@@ -3,7 +3,7 @@ import { escaped } from '@cedarloom/shared/child';
 import type { Offer } from './doctor/branch-rules.mts';
 
 type Change = NonNullable<Offer['change']>;
-type Terminal = { say(text: string): void; ask(question: string): Promise<string>; send(change: Change): Promise<unknown> };
+export type Terminal = { say(text: string): void; ask(question: string): Promise<string>; send(change: Change): Promise<unknown> };
 export const isYes = (answer: string) => /^y(es)?$/i.test(answer.trim());
 
 // Which check to require: the number the user gives; none for any other answer.

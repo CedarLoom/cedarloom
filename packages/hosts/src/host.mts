@@ -14,8 +14,9 @@ type RunsOn = true | string | string[] | { lacks: string };
 // The folder of the lock an administrator puts on the guard (docs/plugins/guard.md): the files a host's locked settings run.
 export const LOCK_FOLDER = '/etc/cedarloom';
 
-// What a review command reviews and runs on: the commit the change starts at, the reviewer's model and effort, and the file its answer goes to.
-type ReviewTarget = { base: string; model: string; effort?: string | undefined; answer: string };
+// What a review command reviews and runs on: the commit the change starts at, the reviewer's model and effort, the file its answer goes to, and
+// whether the step's worker runs hooks without stored trust, which a CLI the command starts may then do too.
+type ReviewTarget = { base: string; model: string; effort?: string | undefined; answer: string; bypassHookTrust: boolean };
 
 export type Host = {
   // The name people read.

@@ -2,7 +2,7 @@
 // terminal provider shares.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -29,8 +29,7 @@ import { readJob, writeJob } from './process.mts';
 import { accountOf, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldCli, workerPlugin } from './settings.mts';
 import { ANY_SESSION, endLeft, jobsDir, tempOf, type Job } from './status.mts';
 import { checkReads, COMMIT, composeProject, continuedBrief, git, inside, mergeArg, refusal, refuseFallback, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
-import { REVIEW_ANSWER } from '@cedarloom/config/verdict';
-import { BRIEF, EXCLUDED, readBrief, RESULT, writeBrief } from './worker-files.mts';
+import { EXCLUDED, readBrief, setAside, writeBrief } from './worker-files.mts';
 import { adoptJob, cloned, foreignGit, prepareJob } from './worktree.mts';
 
 // The command whose run subcommand is a job's own process.
@@ -277,9 +276,6 @@ export function regenerate(argv: string[]) {
   return { job, worktree, branch };
 }
 
-// The suffix of an old run's brief or result file while a continue launches (continueJob).
-const ASIDE = '.before-continue';
-
 // A new run of an ended job on another agent, model or effort, after its run stopped at its usage limit or its usage cap or a take
 // stopped it: the new job
 // takes over the worktree in its slot and the branch as they are, uncommitted edits included, and the old job's folder goes, so no
@@ -320,19 +316,11 @@ export function continueJob(id: string, argv: string[]) {
   const found = jobContainers([worktree], undefined, () => id);
   const containers = removeContainers(old.given ? createdSince(found, old.given) : found);
   mkdirSync(dir, { mode: 0o700 });
-  // The old run's brief and result files moved aside for the launch.
-  const aside: string[] = [];
+  // The old run's brief, result and review command's answer, set aside for the launch.
+  let aside: ReturnType<typeof setAside> | undefined;
   try {
-    // Only inside a .cedarloom folder: a link there must not send the move elsewhere. writeBrief refuses any other .cedarloom.
-    // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's: the old
-    // brief and result, and a review command's answer, move aside, back when the launch fails, and go once it ran. A rename moves a link itself, never its target.
-    let folder = false;
-    try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { /* none: writeBrief makes it */ }
-    if (folder) {
-      for (const file of [BRIEF, RESULT, REVIEW_ANSWER]) {
-        try { renameSync(join(worktree, file), join(worktree, `${file}${ASIDE}`)); aside.push(file); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-      }
-    }
+    // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's.
+    aside = setAside(worktree);
     writeBrief(worktree, next);
     writeFileSync(join(dir, 'brief.md'), next, { flag: 'wx' });
     // A linked worktree's git folder is the clone's, which job.json names; a clone of its own holds its own.
@@ -342,14 +330,13 @@ export function continueJob(id: string, argv: string[]) {
     try { rmSync(join(dir, 'signing'), { recursive: true, force: true }); } catch { /* the folder's removal below tries again */ }
     // The probe's wrap may have made what the sandbox keeps outside the job folder.
     try { boxed.box.remove?.(dir); } catch { /* the launch's error says more */ }
-    for (const file of aside) renameSync(join(worktree, `${file}${ASIDE}`), join(worktree, file));
+    aside?.restore();
     rmSync(dir, { recursive: true, force: true });
     throw e;
   }
   // The new run is out and its id must reach the caller: a file or folder that stays is reported, not thrown, the old run's aside files
   // in aside and the old job's folder in left. The old job's key goes first, on its own.
-  const kept: string[] = [], left: string[] = [];
-  for (const file of aside) { try { rmSync(join(worktree, `${file}${ASIDE}`), { force: true }); } catch (e) { kept.push((e as Error).message); } }
+  const kept = aside.drop(), left: string[] = [];
   for (const path of [join(jobsDir(), id, 'signing'), join(jobsDir(), id)]) { try { rmSync(path, { recursive: true, force: true }); } catch (e) { left.push((e as Error).message); } }
   try { boxed.box.remove?.(join(jobsDir(), id)); } catch (e) { left.push((e as Error).message); }
   return { job, worktree, branch: old.branch, containers, ...(kept.length ? { aside: kept.join('; ') } : {}), ...(left.length ? { left: left.join('; ') } : {}) };

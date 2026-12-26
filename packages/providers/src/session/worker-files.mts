@@ -1,6 +1,6 @@
 // The files a session worker reads and writes in its worktree: the brief and its prompt, the result the provider's status reads, the
 // pull request fields of a flow run, and the paths a job keeps out of git.
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseQuestion, type Question } from '@cedarloom/shared/question';
 import { originMatch } from '../registry.mts';
@@ -105,4 +105,20 @@ export function clearRun(worktree: string) {
   let folder = false;
   try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { /* none: writeBrief makes it */ }
   if (folder) for (const file of [BRIEF, RESULT]) rmSync(join(worktree, file), { force: true });
+}
+// Moves an earlier run's brief, result and review command's answer aside in worktree, for a continued job's launch: restore puts them back
+// where it fails, drop removes them once it ran and gives why one stays. Only inside a real .cedarloom folder: a link there must not send
+// the move elsewhere (writeBrief refuses any other .cedarloom). A rename moves a link itself, never its target.
+export function setAside(worktree: string): { restore: () => void; drop: () => string[] } {
+  const moved: string[] = [], aside = (file: string) => join(worktree, `${file}.before-continue`);
+  const restore = () => { for (const file of moved) renameSync(aside(file), join(worktree, file)); };
+  const drop = () => moved.flatMap((file) => { try { rmSync(aside(file), { force: true }); return []; } catch (e) { return [(e as Error).message]; } });
+  let folder = false;
+  try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { /* none: writeBrief makes it */ }
+  try {
+    for (const file of folder ? [BRIEF, RESULT, REVIEW_ANSWER] : []) {
+      try { renameSync(join(worktree, file), aside(file)); moved.push(file); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+    }
+  } catch (e) { restore(); throw e; }
+  return { restore, drop };
 }

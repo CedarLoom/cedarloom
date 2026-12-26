@@ -199,7 +199,7 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
     { type: 'merge_queue', ruleset_id: 1, parameters: { merge_method: 'SQUASH', grouping_strategy: 'ALLGREEN', max_entries_to_merge: 5, check_response_timeout_minutes: 60 } },
     { type: 'required_signatures', ruleset_id: 7 },
     { type: 'required_status_checks', ruleset_id: 7, parameters: { required_status_checks: [{ context: 'sign' }] } },
-    { type: 'pull_request', ruleset_id: 7, parameters: { required_approving_review_count: 5, required_reviewers: [{ file_patterns: ['*.key'], reviewer: { id: 3, type: 'Team' } }] } },
+    { type: 'pull_request', ruleset_id: 7, parameters: { required_approving_review_count: 5, dismiss_stale_reviews_on_push: true, required_reviewers: [{ file_patterns: ['*.key'], reviewer: { id: 3, type: 'Team' } }] } },
     { type: 'file_path_restriction', ruleset_id: 8, parameters: { restricted_file_paths: ['secrets/**'] } },
     { type: 'max_file_path_length', ruleset_id: 9, parameters: { max_file_path_length: 40 } },
   ];
@@ -212,10 +212,10 @@ test('github branchRules: maps each ruleset rule, counts the rules of a ruleset 
     'repos/o/r/branches/release%2F1': { protected: false, checks: {} },
   }).branchRules('o/r', 'release/1');
   assert.deepEqual(rulesOf, {
-    signedCommits: true, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], upToDate: true, approvals: 5, codeOwners: true, lastPushApproval: true,
+    signedCommits: true, linearHistory: true, mergeMethods: ['squash'], requiredChecks: ['ci', 'lint', 'sign'], upToDate: true, approvals: 5, codeOwners: true, lastPushApproval: true, staleApprovals: true,
     resolvedThreads: true, requiredReviewers: [{ patterns: ['docs/**'], team: 9 }, { patterns: ['*.key'], team: 3 }], commitPattern: [{ operator: 'regex', pattern: '^(feat|fix)', negate: false }],
     branchPattern: [{ operator: 'starts_with', pattern: 'tmp/', negate: true }], pathLimits: { paths: ['secrets/**'], extensions: ['.exe'], maxPathLength: null, maxFileSize: 2097152 }, queue: { kind: 'queue', method: 'squash', groupSize: 5, timeoutMinutes: 60 },
-    noDeletion: true, noForcePush: true, bypassed: ['signing'], bypassable: ['signedCommits', 'requiredChecks', 'approvals', 'requiredReviewers'], other: ['code_scanning'], unread: [], bound: [{ check: 'lint', app: 15368 }],
+    noDeletion: true, noForcePush: true, bypassed: ['signing'], bypassable: ['signedCommits', 'requiredChecks', 'approvals', 'staleApprovals', 'requiredReviewers'], other: ['code_scanning'], unread: [], bound: [{ check: 'lint', app: 15368 }],
   });
 });
 

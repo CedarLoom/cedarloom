@@ -3,7 +3,7 @@ name: flow-recheck
 description: "Checks the fix round of a flow run against the findings it had to fix. Use when a flow step names it; the workflow skill covers a whole task."
 disable-model-invocation: true
 metadata:
-  writes: "Its verdicts in .cedarloom/verdicts.jsonl of the worktree; no other file."
+  writes: "Its verdicts in .cedarloom/verdicts.jsonl of the worktree; besides the brief's result file, no other."
 ---
 
 # Recheck step
