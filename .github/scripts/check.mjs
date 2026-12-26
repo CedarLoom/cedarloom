@@ -7,7 +7,7 @@
 //                     uncommitted and untracked files) and, for a change under app/, the app's gates but the packed tarball, with only its
 //                     changed tests; each other group whose area the change touches is named as left to CI. In CI, those groups run in full.
 //                     The contract's bump check compares with <base>, else with origin/main.
-//   --shard <i>/<n>   the plugin tests' i-th of n parts (node --test-shard): what one shard job of ci.yml runs.
+//   --shard <i>/<n>   the plugin tests' i-th of n parts (shardFiles): what one shard job of ci.yml runs.
 //   --only <group>    one group, run even when --changed finds no change in its area: what one job of ci.yml runs.
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -44,14 +44,50 @@ export const TEST_DIRS = {
 export const testFiles = (dirs, base = root) => dirs.flatMap(d => (existsSync(join(base, d)) ? readdirSync(join(base, d)).filter(f => f.endsWith('.test.mjs') || f.endsWith('.test.mts')).sort().map(f => `${d}/${f}`) : []));
 /** The test files of the plugin and CLI tests among the changed files; a deleted one is not among them. */
 export const changedTests = files => testFiles(Object.values(TEST_DIRS).flat()).filter(f => files.includes(f));
+// The minutes of each test file that takes over half a minute on CI's runners, the mean of both Node.js versions; every other file takes
+// about REST. A stale number costs only an even split.
+const MINUTES = {
+  'packages/watcher/test/flow-runner.test.mts': 2.6,
+  'packages/watcher/test/watcher-merge.test.mts': 2.6,
+  'packages/watcher/test/flow-runner-fanout.test.mts': 2.4,
+  'packages/watcher/test/flow-runner-review.test.mts': 2,
+  'packages/watcher/test/flow-runner-pr-gate.test.mts': 1.7,
+  'packages/watcher/test/flow-runner-batch.test.mts': 1.3,
+  'packages/providers/test/session-plain.test.mts': 1.2,
+  'packages/bench/test/bench.test.mts': 1.1,
+  'packages/providers/test/sandbox.test.mts': 1.1,
+  'packages/watcher/test/flow-runner-loop.test.mts': 1.1,
+  'packages/watcher/test/flow-runner-triage.test.mts': 1.1,
+  'packages/watcher/test/merge-queue.test.mts': 1.1,
+  'packages/watcher/test/supervisor.test.mts': 1.1,
+  'packages/extensions/test/extensions.test.mts': 0.9,
+  'packages/watcher/test/flow-runner-unsandboxed.test.mts': 0.9,
+  'packages/watcher/test/watch.test.mts': 0.8,
+  'packages/guard/test/guard.test.mts': 0.6,
+  'packages/watcher/test/cap.test.mts': 0.6,
+  'packages/bench/test/bench-runs.test.mts': 0.5,
+  'packages/session-orca/test/session-orca.test.mts': 0.5,
+};
+const REST = 0.06;
+/** The test files of the i-th of n shards: the slowest first, each to the shard with the least time so far. The order of files does not matter. */
+export function shardFiles(files, i, n) {
+  const minutes = f => MINUTES[f] ?? REST;
+  const shards = Array.from({ length: n }, () => ({ time: 0, files: [] }));
+  for (const f of files.toSorted((a, b) => minutes(b) - minutes(a) || (a < b ? -1 : 1))) {
+    const shard = shards.reduce((least, s) => (s.time < least.time ? s : least));
+    shard.files.push(f);
+    shard.time += minutes(f);
+  }
+  return shards[i - 1]?.files ?? [];
+}
 // A step with no test file fails rather than passing with no test run.
 function tests(dirs) {
-  const files = testFiles(dirs);
+  const files = values.shard ? shardFiles(testFiles(dirs), ...values.shard.split('/').map(Number)) : testFiles(dirs);
   if (!files.length) return { error: `no test files in ${dirs.join(', ')}` };
   return testRun(files);
 }
 function testRun(files) {
-  return { argv: node(...testEnv, '--test-reporter=spec', ...(values.shard ? [`--test-shard=${values.shard}`] : []), ...files), env: { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmp, 'compile-cache') } };
+  return { argv: node(...testEnv, '--test-reporter=spec', ...files), env: { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmp, 'compile-cache') } };
 }
 /** Whether these changed files touch the group's area: always where the group has none. */
 export const reaches = (group, files) => !AREAS[group] || files.some(f => AREAS[group].some(p => f.startsWith(p)));
