@@ -1,7 +1,7 @@
 import './guards.css';
 import { GuardRule, type GuardList } from '@cedarloom/core';
-import { Alert, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
-import { useNavigate } from '@tanstack/react-router';
+import { Alert, Button, Group, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
@@ -10,8 +10,10 @@ import { Choice } from './choice.tsx';
 import { CloneContext } from './config-clone.ts';
 import { CopyLine } from './copy-line.tsx';
 import { ownerOf } from './github-page.ts';
-import { nameOf, OpenRule, type Rule, RuleLink } from './guard-rule.tsx';
+import { OWN_PREFIX } from './guard-draft.ts';
+import { keyOf, OpenRule, RuleLink, RuleWords } from './guard-rule.tsx';
 import { GuardTestBox } from './guard-test-box.tsx';
+import type { Rule } from './guard-write.ts';
 import { Listing } from './listing.tsx';
 import { Load, Shown } from './load.tsx';
 import { text } from './message.ts';
@@ -129,25 +131,21 @@ const Filters = ({ rules, search, show }: FilterProps): ReactNode => {
   );
 };
 
-type RuleCellProps = { rule: Rule; name: string; search: GuardsSearch };
-
-const RuleCell = ({ rule: { id, description, match }, name, search }: RuleCellProps): ReactNode => (
+const RuleCell = ({ rule, search }: { rule: Rule; search: GuardsSearch }): ReactNode => (
   <Stack gap={2}>
-    <RuleLink id={id} name={name} search={search} />
-    <Text size="sm">{description}</Text>
+    <RuleLink rule={rule} search={search} />
+    <RuleWords rule={rule}>{rule.description}</RuleWords>
     <Text size="xs" c="dimmed">
-      {match.flatMap(({ check }) => check ?? []).join(' ')}
+      {rule.match.flatMap(({ check }) => check ?? []).join(' ')}
     </Text>
   </Stack>
 );
 
 const Rules = ({
-  all,
   rules,
   search,
   counted,
 }: {
-  all: readonly Rule[];
   rules: readonly Rule[];
   search: GuardsSearch;
   counted: boolean;
@@ -159,8 +157,8 @@ const Rules = ({
       numbers={['refused_7']}
       empty={text('ui.guards.none')}
       rows={rules.map((rule) => [
-        nameOf(all, rule),
-        <RuleCell key="rule" rule={rule} name={nameOf(all, rule)} search={search} />,
+        keyOf(rule),
+        <RuleCell key="rule" rule={rule} search={search} />,
         text('ui.guards.action', { action: rule.action }),
         text('ui.guards.layer', { layer: rule.layer }),
         ...(counted ? [rule.refusals && String(rule.refusals.count)] : []),
@@ -170,6 +168,23 @@ const Rules = ({
       ])}
     />
   </div>
+);
+
+const AddRule = ({ search }: { search: GuardsSearch }): ReactNode => (
+  <Button
+    size="compact-xs"
+    variant="default"
+    renderRoot={(props) => (
+      <Link
+        to="."
+        search={{ ...search, tab: 'guards', rule: OWN_PREFIX, layer: undefined }}
+        resetScroll={false}
+        {...props}
+      />
+    )}
+  >
+    {text('ui.guards.add')}
+  </Button>
 );
 
 // Whether a list for `place` shows the branch rules of `repo`; the user's own shows those of every project.
@@ -208,21 +223,24 @@ const Guards = ({ client, search, place, guard }: PlaceProps & { guard: GuardLis
         )}
         {/* Another history entry starts from its address, not from what was typed. */}
         <Filters key={visit} rules={guard.rules} search={search} show={show} />
-        {/* No status role, which marks a view that still loads. */}
-        <Text aria-live="polite" size="sm" c="dimmed">
-          {text('ui.guards.shown', { shown: shown.length, all: guard.rules.length })}
-        </Text>
-        <Rules all={guard.rules} rules={shown} search={search} counted={place === undefined} />
+        <Group justify="space-between">
+          {/* No status role, which marks a view that still loads. */}
+          <Text aria-live="polite" size="sm" c="dimmed">
+            {text('ui.guards.shown', { shown: shown.length, all: guard.rules.length })}
+          </Text>
+          {place === undefined && <AddRule search={search} />}
+        </Group>
+        <Rules rules={shown} search={search} counted={place === undefined} />
       </section>
-      <OpenRule client={client} guard={guard} id={search.rule} elsewhere={place !== undefined} />
+      <OpenRule client={client} guard={guard} search={search} elsewhere={place !== undefined} />
     </div>
   );
 };
 
 /**
  * The guard's rules as `cedarloom guard list --json` prints them: the filtered list beside a box that tests a command or a path,
- * and the open rule with its switch below it. The filters, the search and the open rule are in the address. With `place`, the
- * rules as they hold there, without a switch, as only the user config switches one off, without the refusals, which count for the
+ * and the open rule with its controls or its form below it. The filters, the search and the open rule are in the address. With
+ * `place`, the rules as they hold there, without controls, as only the user config loosens one, without the refusals, which count for the
  * whole machine, and without the test where no clone answers it. Below them the rule texts and the branch rules.
  */
 export const GuardRules = ({ watched, ...props }: PlaceProps & { watched: WatchedRepos }): ReactNode => (

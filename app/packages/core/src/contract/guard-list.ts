@@ -18,7 +18,7 @@ const Example = z.union([z.string(), z.object({ path: z.string(), text: z.string
 
 // A rule of the guard, as guard list and guard test print it.
 export const GuardRule = z.object({
-  // An own rule's starts with custom-; two config files may each give one of the same id.
+  // An own rule's starts with custom-; two config files may each give one of the same id, which origin tells apart.
   id: z.string(),
   // own for an own rule, whose description and reason are the repository's words where layer is project.
   provider: z.string(),
@@ -32,6 +32,8 @@ export const GuardRule = z.object({
   // What a call the rule reads and passes leaves in the watcher log.
   logs: z.string().nullable(),
   lifts: z.array(z.string()),
+  // The config layer that gives an own rule; null for a rule built in.
+  origin: z.string().nullable(),
   // The config layer that decides the action.
   layer: z.string(),
   state: z.enum(['on', 'off', 'changed', 'locked']),

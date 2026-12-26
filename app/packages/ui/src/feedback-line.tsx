@@ -9,7 +9,7 @@ export type Feedback = { tone: 'ok' | 'bad' | 'info'; message: string } | null;
 export const FeedbackLine = ({ feedback }: { feedback: Feedback }): ReactNode => (
   <div className="feedback-line" role="status">
     {feedback !== null && (
-      <Text size="xs" c={feedback.tone === 'bad' ? 'red' : 'dimmed'}>
+      <Text size="xs" c={feedback.tone === 'bad' ? 'var(--cl-danger-text)' : 'dimmed'}>
         {feedback.message}
       </Text>
     )}

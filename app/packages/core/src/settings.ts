@@ -397,12 +397,20 @@ const featureNullRefusal = (
 const isAllowedTarget = (schema: SchemaNode, node: SchemaNode, path: string[], value: JsonValue | undefined) =>
   isField(node) || ((value === null || isObject(value)) && isWholeEntry(schema, node, path));
 
-// Whether a target takes the value: as a field, or a map's entry of fixed keys, new as a whole object or removed. An entry the scope
-// does not hold has nothing to remove, and a map that holds entries is not removed as a whole.
+// Whether a path names an own rule of the guard, whose fields hold together: its examples are tried on what it matches.
+const isOwnRule = ([section, rules, id, ...rest]: string[]): boolean =>
+  section === 'guard' && rules === 'rules' && id?.startsWith('custom-') === true && rest.length === 0;
+
+// Whether a target takes the value: as a field, or a map's entry of fixed keys, new as a whole object or removed; an own rule of the
+// guard is also replaced as a whole. An entry the scope does not hold has nothing to remove, and a map that holds entries is not
+// removed as a whole.
 const takes = (schema: SchemaNode, target: Target, path: string[], value: JsonValue | undefined): boolean => {
   const { node, isEntry, isNew } = target;
   if (value === null && (isNew || heldEntries(node, target.value).length > 0)) return false;
-  return isAllowedTarget(schema, node, path, value) || (isEntry && (isNew ? isObject(value) : value === null));
+  return (
+    isAllowedTarget(schema, node, path, value) ||
+    (isEntry && (isNew || (value !== null && isOwnRule(path)) ? isObject(value) : value === null))
+  );
 };
 
 /**

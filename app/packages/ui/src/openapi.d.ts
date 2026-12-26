@@ -12503,6 +12503,7 @@ export interface components {
         reason: string;
         logs: string | null;
         lifts: string[];
+        origin: string | null;
         layer: string;
         /** @enum {string} */
         state: 'on' | 'off' | 'changed' | 'locked';
@@ -12569,6 +12570,7 @@ export interface components {
         reason: string;
         logs: string | null;
         lifts: string[];
+        origin: string | null;
         layer: string;
         /** @enum {string} */
         state: 'on' | 'off' | 'changed' | 'locked';
@@ -17917,6 +17919,7 @@ export interface components {
         reason: string;
         logs: string | null;
         lifts: string[];
+        origin: string | null;
         layer: string;
         /** @enum {string} */
         state: 'on' | 'off' | 'changed' | 'locked';
@@ -17983,6 +17986,7 @@ export interface components {
         reason: string;
         logs: string | null;
         lifts: string[];
+        origin: string | null;
         layer: string;
         /** @enum {string} */
         state: 'on' | 'off' | 'changed' | 'locked';

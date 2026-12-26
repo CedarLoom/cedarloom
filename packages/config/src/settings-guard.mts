@@ -222,7 +222,7 @@ export function ownRules(layers: { layer: Layer | 'lock'; settings: { guard?: un
     for (const [id, entry] of entries(rules) as [string, Partial<OwnRule>][]) {
       if (!isOwn(id)) continue;
       const { enabled, action, description, reason, match, examples } = entry;
-      if (description !== undefined && reason !== undefined && match && examples) { own.push({ id, enabled: enabled ?? true, action: action ?? 'refuse', layer, description, reason, match, examples }); continue; }
+      if (description !== undefined && reason !== undefined && match && examples) { own.push({ id, enabled: enabled ?? true, action: action ?? 'refuse', origin: layer, layer, description, reason, match, examples }); continue; }
       for (const rule of own.filter((one) => one.id === id)) {
         // Any action is stricter than off, as for a built-in rule.
         if (action !== undefined && (!rule.enabled || (action === 'refuse' && rule.action === 'ask'))) Object.assign(rule, { enabled: true, action, layer });

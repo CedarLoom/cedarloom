@@ -39,16 +39,15 @@ export function ruleHolds(rules: GuardRules, id: RuleId): RuleHolds {
 }
 
 // A rule of the owner's or a repository's own (guard.rules.custom-<name>), as one section of the config gives it whole. match: it holds for a call that
-// fits one entry, in every field the entry names (packages/guard/src/own-rules.mts). layer: the last one that made it stricter;
-// the words of a rule are the repository's own where it is project, else the owner's.
-// Two sections may each give a rule of one id: both hold.
+// fits one entry, in every field the entry names (packages/guard/src/own-rules.mts). origin: the layer that gives it, which tells two rules of one
+// id apart, as both hold; layer: the last one that made it stricter. The words of a rule are the repository's own where it is project, else the owner's.
 export type OwnId = `custom-${string}`;
 export const isOwn = (id: string): id is OwnId => id.startsWith('custom-');
 export type OwnMatch = { command?: string; option?: string; path?: string };
 // A shell command, or a file a session writes.
 export type OwnExample = string | { path: string };
 export type OwnText = { description: string; reason: string; match: OwnMatch[]; examples: { refused: OwnExample[]; passes: OwnExample[] } };
-export type OwnRule = OwnText & { id: OwnId; enabled: boolean; action: 'refuse' | 'ask'; layer: Layer };
+export type OwnRule = OwnText & { id: OwnId; enabled: boolean; action: 'refuse' | 'ask'; origin: Layer; layer: Layer };
 
 // What a rule says. description: what the guard refused, as its refusal names it. reason: what a session does instead. match: what the rule
 // matches, in words. logs: what a call it reads and passes leaves in the watcher log.

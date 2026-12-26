@@ -124,7 +124,7 @@ The guard no longer refuses what the rule matches. Every other rule still holds 
 - **Layers.** Only the top level of the user config switches a rule off or sets `allow`; on a machine with a [lock](#lock-the-guard), only the [locked settings](#locked-settings) change a built-in rule. An `owners` or `repos` section of it and a project config only make a rule stricter: `enabled: true` keeps it on there, and an `action` counts where it is stricter than what holds: `refuse` and `ask` over a rule that is off switch it on, and `ask` over a rule that refuses changes nothing. A project config sets no `reason` of a built-in rule, as its text is the repository's, not yours. As in the rest of the config, the folder a session runs in decides which sections count, not the repository a call names.
 - **Refused entries.** An entry for a locked rule is an error, and so is an id no rule has, which names the closest ones. A project config's unknown id is ignored and named, as a newer version may know it. While a config file is refused, every built-in rule refuses but those the locked settings switch off or set to `allow`, and the own rules of the other files hold.
 - **Rules for what the guard cannot read.** `shell-unread` and the other rules with `unread` in their id refuse a call because a part of it is hidden from the guard. With one off or set to `allow`, such a call passes, whatever that part holds.
-- **Who changes it.** You do, in a terminal, or for `enabled` on the app's [Guards tab](https://cedarloom.github.io/cedarloom/app/web-ui): the guard refuses a session's change of `guard` (`guard-settings`). An app that a session starts only reads, and the guard refuses the ways around that which it recognizes (`cedarloom-app`).
+- **Who changes it.** You do, in a terminal or on the app's [Guards tab](https://cedarloom.github.io/cedarloom/app/web-ui): the guard refuses a session's change of `guard` (`guard-settings`). An app that a session starts only reads, and the guard refuses the ways around that which it recognizes (`cedarloom-app`).
 - **Where it shows.** `cedarloom guard list` and `guard test` print what the rule does with the layer that set it, `cedarloom config show` lists each field with its layer, and `cedarloom doctor` and `cedarloom status` name the rules that are off, ask or allow.
 
 ## Add a rule
@@ -168,7 +168,7 @@ A rule of your own refuses, or asks you about, calls the built-in rules let pass
 }
 ```
 
-Edit the file, or give one rule as JSON in a terminal of your own: `cedarloom config set guard.rules.custom-<name> '{...}'`. `null` in its place removes the rule. Then `cedarloom guard test "<command>"` says whether a call meets it.
+Fill in the form on the app's [Guards tab](https://cedarloom.github.io/cedarloom/app/web-ui), edit the file, or give one rule as JSON in a terminal of your own: `cedarloom config set guard.rules.custom-<name> '{...}'`. `null` in its place removes the rule. Then `cedarloom guard test "<command>"` says whether a call meets it.
 
 | Field | Values | What it does |
 | --- | --- | --- |

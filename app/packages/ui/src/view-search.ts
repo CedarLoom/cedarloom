@@ -50,13 +50,14 @@ export const costSearch = (search: Record<string, unknown>): CostSearch => ({
   tab: oneOf(['usage', 'groups'] as const, search['tab']),
 });
 
-/** The search and filters of the Guards tab, every rule where none is named, and the rule it has open. */
+/** The search and filters of the Guards tab, every rule where none is named, and the rule it has open, an own one with the layer it is written in, as two may each hold one of its id. */
 export type GuardsSearch = {
   search?: string | undefined;
   provider?: string | undefined;
   action?: GuardRule['action'] | undefined;
   state?: GuardRule['state'] | undefined;
   rule?: string | undefined;
+  layer?: string | undefined;
 };
 const guardsSearch = (search: Record<string, unknown>): GuardsSearch => ({
   search: named(search['search']),
@@ -64,6 +65,7 @@ const guardsSearch = (search: Record<string, unknown>): GuardsSearch => ({
   action: oneOf(GuardRule.shape.action.options, search['action']),
   state: oneOf(GuardRule.shape.state.options, search['state']),
   rule: named(search['rule']),
+  layer: named(search['layer']),
 });
 
 const SETTINGS_TABS = ['features', 'agents', 'guards', 'config', 'extensions', 'display'] as const;

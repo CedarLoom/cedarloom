@@ -41,7 +41,70 @@
   overflow-y: auto;
 }
 
-/* The question before a rule goes off lies over the details, which keep their place. */
+/* A message of two lines starts where one of a single line does. */
+.guards-said > .feedback-line {
+  align-items: flex-start;
+}
+
+/* Under the choice of an action, as high for each of them. */
+.guard-how {
+  min-height: 2.4rem;
+}
+
+.guard-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cl-space-xs);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.guard-group > legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.guard-row {
+  width: 100%;
+  padding-left: var(--cl-space-xs);
+  border-left: 2px solid var(--cl-line);
+}
+
+.guard-kind {
+  flex: 0 0 7.5rem;
+}
+
+.guard-example {
+  flex: 1;
+}
+
+/* The line an error of the field takes, free without one, so nothing below moves. */
+.guard-field:not(:has([aria-invalid="true"])) {
+  padding-bottom: calc((var(--mantine-font-size-sm) - 0.125rem) * 1.2 + var(--mantine-spacing-xs) / 2);
+}
+
+/* What a save came to and its button stay in view while the form scrolls. */
+.guard-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  margin-top: var(--cl-space-xs);
+  padding-block: var(--cl-space-2xs);
+  border-top: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+}
+
+.guard-bar > .guards-said {
+  flex: 1;
+}
+
+/* The question before a change that loosens a rule lies over the details, which keep their place. */
 .guards-details {
   display: grid;
 }

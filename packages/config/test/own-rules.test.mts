@@ -35,6 +35,9 @@ test('own rules: each layer may add one, and a layer after it makes one stricter
   assert.deepEqual(stricter({ enabled: false, action: 'ask' }, { enabled: true }), [['custom-destroy', 'ask', 'owner']]);
   // A rule of the same id elsewhere stands beside the first and takes nothing from it.
   assert.deepEqual(rules(own(), own({ action: 'ask', match: [{ command: 'terraform d*' }] })), [['custom-destroy', 'refuse', 'user'], ['custom-destroy', 'ask', 'project']]);
+  // One section that makes both stricter leaves each the layer that gives it.
+  const both = machine({ ...own({ action: 'ask' }), owners: { o: own({ action: 'ask' }) }, repos: { 'o/r': entry('custom-destroy', { action: 'refuse' }) } }).config().guard.own;
+  assert.deepEqual(both.map(({ action, layer, origin }) => [action, layer, origin]), [['refuse', 'local', 'user'], ['refuse', 'local', 'owner']]);
   for (const user of [{ owners: { o: own({ enabled: false }) } }, { repos: { 'o/r': own({ enabled: false }) } }]) assert.throws(() => rules(user), /\.guard\.rules\.custom-destroy\.enabled: only the user config's top level/);
   assert.throws(() => rules({}, own({ enabled: false })), /cedarloom\.json: guard\.rules\.custom-destroy\.enabled: only the user config's top level/);
   assert.throws(() => rules(own(), entry('custom-destroy', { action: 'refuse' })), /cedarloom\.json: guard\.rules\.custom-destroy\.description: /);

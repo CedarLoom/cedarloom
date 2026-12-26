@@ -174,22 +174,22 @@ export const AskWrite = ({
 );
 
 /**
- * Sends a setting's value, or null to remove it, and gives its refusal, or null once made; the settings it answers replace
- * the read, in the order the saves ran. With `feature`, a switch of one, it is made once the features are read again.
+ * Sends a setting's value, or null to remove it, and gives what the server refused it with, or null once made; the settings it
+ * answers replace the read, in the order the saves ran. With `feature`, a switch of one, it is made once the features are read again.
  */
-export const saveSetting = (
+export const sendSetting = (
   client: Api,
   queries: QueryClient,
   { path, scope, value, feature = false }: { path: string[]; scope: SettingScope; value: JsonValue; feature?: boolean },
   clone?: string,
-): Promise<string | null> =>
+): Promise<unknown> =>
   inTurn('settings', async () => {
     const query = cloneQuery(clone);
     const { data, error, response } = await client.POST('/api/settings', {
       params: { query },
       body: { path, scope, value },
     });
-    if (data === undefined) return refusalText(error);
+    if (data === undefined) return error;
     const key = configKey('settings', clone);
     await queries.cancelQueries({ queryKey: key });
     queries.setQueryData<Received<SettingsRead>>(key, { answer: { data, response }, kept: null });
@@ -203,6 +203,12 @@ export const saveSetting = (
     }
     return null;
   });
+
+/** Sends a setting as `sendSetting` does, and gives the text of its refusal, or null once made. */
+export const saveSetting = async (...sent: Parameters<typeof sendSetting>): Promise<string | null> => {
+  const refused = await sendSetting(...sent);
+  return refused === null ? null : refusalText(refused);
+};
 
 /** Makes `writes` one after the other; the refusal of the first that is refused, or null once all are made. */
 export const inOrder = <W,>(writes: readonly W[], make: (write: W) => Promise<string | null>): Promise<string | null> =>
