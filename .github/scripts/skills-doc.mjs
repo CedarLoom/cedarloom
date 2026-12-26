@@ -73,8 +73,8 @@ export function featureErrors(schema, features) {
   ];
 }
 
-// Every plugin's skills in one table, sorted by name.
-function sources() {
+/** @public Every plugin's skills in one table, sorted by name. site/skills-plugin.ts imports it by a computed path. */
+export function sources() {
   const plugins = readdirSync(`${root}/plugins`).sort();
   return plugins.filter((p) => existsSync(`${root}/plugins/${p}/skills`))
     .flatMap((p) => readdirSync(`${root}/plugins/${p}/skills`).map((n) => skillEntry(readFileSync(`${root}/plugins/${p}/skills/${n}/SKILL.md`, 'utf8'), p)))
