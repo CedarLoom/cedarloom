@@ -11,7 +11,7 @@ import { closeOutside, labelEvents, texts } from '../ends.mts';
 import { comparedSince } from '../merge/review-gate.mts';
 import { isFlowRun, issuesElsewhere, stackParent } from '../runs/facts.mts';
 import { ended, endWaits, provider } from '../starts.mts';
-import { botThreads, closing, FIX_DAYS, fixesAfter, fixTitle, read as readTasks, REVERT_DAYS, reverts } from '../tasks.mts';
+import { botThreads, closing, FIX_DAYS, fixesAfter, fixTitle, read as readTasks, REVERT_DAYS, reverts, titleOf } from '../tasks.mts';
 import { flowRunsOf, runsOf } from './flow-runs.mts';
 import type { Pr } from './pull-request.mts';
 import { closedTakes, releaseClosed } from './takes.mts';
@@ -30,8 +30,6 @@ function replaced(git: (...args: string[]) => string, commit: string, file: stri
   replacedBy.set(`${commit} ${file}`, found);
   return found;
 }
-// A commit's title: its subject, or, for a pull request's merge commit, the pull request's title, which its body starts with.
-const titleOf = (subject: string, body: string) => (subject.startsWith('Merge pull request ') ? body.trim().split('\n')[0] || subject : subject);
 // The reverted events (tasks.mts reverts) of repo's tasks merged in the last REVERT_DAYS days that tasks.jsonl does not mark reverted yet,
 // and the fixed-after events (tasks.mts fixesAfter) of those merged in the last FIX_DAYS days it does not mark fixed yet, appended: the
 // default branch base is fetched into the clone and its commits since the oldest such merge read, only while one waits.

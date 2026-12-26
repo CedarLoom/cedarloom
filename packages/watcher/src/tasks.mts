@@ -149,6 +149,13 @@ export function reverts(merged: { closed: Closed & { mergeCommit: string }; subj
 
 // The days after a merge within which a later fix of its lines counts.
 export const FIX_DAYS = 14;
+// A commit's title: its subject, or the title of the pull request it merged, which the forge writes into the subject (Gitea and Forgejo
+// quoted, Azure DevOps after the number) or as the first line of the body (GitHub, GitLab).
+export function titleOf(subject: string, body: string): string {
+  const named = /^Merge pull request '(.+)' \(\S+\) from |^Merged PR \d+: (.+)$/.exec(subject);
+  if (named) return named[1] ?? named[2]!;
+  return /^Merge (?:pull request|branch) /.test(subject) ? body.trim().split('\n')[0] || subject : subject;
+}
 // A conventional commit's title: a type, an optional scope and mark, and a colon.
 const TYPED = /^[a-z]+(?:\([^()]*\))?!?: /;
 // Whether a commit's title says it fixes or reverts something, as the project writes titles: where most of recent, the default branch's

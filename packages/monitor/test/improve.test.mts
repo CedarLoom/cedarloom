@@ -304,6 +304,8 @@ test('kaizen read gives a merged change that was reverted or fixed later, once e
     // The same commit changes the merge's lines, so it is recorded as its fix too.
     after('fixed-after', 1, 'r1', 'Revert "feat: a"'),
     after('fixed-after', 2, 'f2', 'fix: b crashes'),
+    // A line without a title does not say that its commit was a fix.
+    { ...after('fixed-after', 3, 'c3', ''), title: undefined },
   ].map((e) => JSON.stringify(e)).join('\n'));
   const out = s.run('read', '--since', '2026-11-01T00:00:00.000Z', '--until', '2026-11-08T00:00:00.000Z');
   assert.equal(out.status, 0, out.stderr);

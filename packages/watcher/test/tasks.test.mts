@@ -14,7 +14,7 @@ import type { EndedStep, ScorePart } from '../src/tasks.mts';
 import type { Calls, Event, Outcome, Reason, Tokens } from '@cedarloom/shared/task-record';
 import { reasonOf } from '../src/starts.mts';
 import { quick } from '../../shared/test/quick.mts';
-import { closing, fixesAfter, fixTitle, fold, medians, modelMismatch, reverts, score, scoreParts, tokenParts, tokensOf, waits } from '../src/tasks.mts';
+import { closing, fixesAfter, fixTitle, fold, medians, modelMismatch, reverts, score, scoreParts, titleOf, tokenParts, tokensOf, waits } from '../src/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/tasks.mts', import.meta.url));
 const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
@@ -476,6 +476,17 @@ test('tasks: a fix is known by its type where the project writes conventional ti
   const titles = ['fix: a', 'fix(ui)!: b', 'revert: c', 'Revert "feat: d"', 'feat: fix e', 'docs: f', 'Fix the parser', 'Reverted the menu', 'Add a prefix'];
   assert.deepEqual(titles.filter(fixTitle(['feat: a', 'chore(x): b', 'Merge branch main'])), ['fix: a', 'fix(ui)!: b', 'revert: c', 'Revert "feat: d"']);
   assert.deepEqual(titles.filter(fixTitle(['Add a', 'Change b', 'feat: c'])), ['fix: a', 'fix(ui)!: b', 'revert: c', 'Revert "feat: d"', 'feat: fix e', 'Fix the parser', 'Reverted the menu']);
+});
+
+test('tasks: the title of a merge commit is that of its pull request, as each forge writes it', () => {
+  assert.deepEqual([
+    titleOf('fix: a (#1)', 'why'),
+    titleOf('Merge pull request #1 from o/b', 'fix: a\n\nwhy'),
+    titleOf("Merge branch 'b' into 'main'", 'fix: a\n\nSee merge request o/r!1'),
+    titleOf("Merge pull request 'fix: a' (#1) from b into main", 'Reviewed-on: https://example.com/o/r/pulls/1'),
+    titleOf('Merged PR 1: fix: a', 'why'),
+    titleOf("Merge branch 'b'", ''),
+  ], ['fix: a (#1)', 'fix: a', 'fix: a', 'fix: a', 'fix: a', "Merge branch 'b'"]);
 });
 
 test('tasks: task score parts: tasks --json includes each score component with points summing to score and reasons for deductions', () => {
