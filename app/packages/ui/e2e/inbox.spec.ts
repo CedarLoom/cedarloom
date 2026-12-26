@@ -313,7 +313,7 @@ test('q opens the first question, and p a task that is stuck', async ({ page }) 
   // The running job put its last line out at 05:57.
   await page.clock.install({ time: new Date('2026-11-19T06:40:00.000Z') });
   const todo = { steps: [plainStep, askedStep], findings: [] };
-  await viewWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, todo] }, '/settings?tab=display');
+  await viewWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, todo] }, '/');
   await expect(page.locator('.way[data-way="questions"]')).toHaveText(/^Questions 1/);
   await page.keyboard.press('q');
   const pane = page.locator('.side-pane');
