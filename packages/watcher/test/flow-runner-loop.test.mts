@@ -45,7 +45,7 @@ else if (all.startsWith('pr comment 7 ')) { s.said.push(said(input)); save(); co
 else if (all.includes('repos/o/r/compare/')) console.log(JSON.stringify([{ path: 'b.js', previousPath: null, status: 'added', additions: 2, patch: '@@ -0,0 +1,2 @@\\n+x\\n+y' }]));
 else if (all.startsWith('api -i repos/o/r?')) console.log('HTTP/2.0 200 OK\\n\\n1\\nfalse');
 else if (all.includes('repos/o/r/collaborators/ann/')) console.log(JSON.stringify({ permission: 'write' }));
-else require(${JSON.stringify(join(root, 'gh-bin', 'gh'))});
+else require(${JSON.stringify(join(root, 'gh-bin', 'gh.cjs'))});
 `, { mode: 0o755 });
 process.env['PATH'] = `${bin}${delimiter}${process.env['PATH']}`;
 type Said = { author: string; body: string; url: string; line: number; thread: string };

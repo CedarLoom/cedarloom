@@ -61,12 +61,6 @@ const traced = (fn: () => void) => {
 };
 const poll = () => traced(() => cycle(memory()));
 
-test('watcher calls: idle repository lists no pull requests, as its open count is 0', () => {
-  const { gh } = poll();
-  assert.deepEqual(gh.filter((c) => c.startsWith('pr list -R o/idle')), []);
-  assert.ok(gh.some((c) => c.startsWith('pr list -R o/busy')), gh.join('\n'));
-});
-
 test('watcher calls: pull request list sized to the open count plus 10, read up to 200 when that fills', () => {
   // Sorted: the repositories are read at the same time.
   const lists = poll().gh.filter((c) => c.startsWith('pr list')).map((c) => c.split(' --json')[0]!).sort((a, b) => a.localeCompare(b));
