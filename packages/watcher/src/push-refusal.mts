@@ -11,7 +11,8 @@ const paths = (over: Partial<NonNullable<PushRules['pathLimits']>>): PushRules =
 const REFUSALS: [RegExp, (m: RegExpMatchArray) => PushRules][] = [
   [/^- Commits must have verified signatures|^(?:GitLab: )?Commit must be signed|is protected from unverified commit /im, () => ({ signedCommits: true })],
   [/^- This branch must not contain merge commits/im, () => ({ linearHistory: true })],
-  [/^- Cannot force-push to this branch|not allowed to force push code to a protected branch|is protected from force push/im, () => ({ noForcePush: true })],
+  [/^- Cannot force-push to this branch/im, () => ({ noForcePush: true })],
+  [/not allowed to force push code to a protected branch|is protected from force push/im, () => ({ noForcePush: true })],
   [/^(?:GitLab: )?Commit message does not follow the pattern '(.{1,200})'$/im, (m) => ({ commitPattern: [pattern(m[1]!)] })],
   [/^(?:GitLab: )?Commit message contains the forbidden pattern '(.{1,200})'$/im, (m) => ({ commitPattern: [pattern(m[1]!, true)] })],
   [/^(?:GitLab: )?Branch name '.{1,255}' does not follow the pattern '(.{1,200})'$/im, (m) => ({ branchPattern: [pattern(m[1]!)] })],
