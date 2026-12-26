@@ -8,7 +8,7 @@ import {Architecture, ImproveLoop, RiskMap, ReviewLoop} from '@site/src/componen
 
 # Concepts
 
-CedarLoom is a plugin that makes Claude Code, Codex, Antigravity, OpenCode and Copilot CLI plan, test and review their own work. This page explains how it works once installed. To install it, see [Get started](/reference#quick-start).
+CedarLoom is a plugin that makes Claude Code, Codex, Antigravity, OpenCode and Copilot CLI plan, test and review their own work. This page explains how it works once installed. To install it, see [Get started](/reference#quick-start). The [app](/app), which shows your projects in a browser, is optional.
 
 ## Kind and risk class
 
@@ -88,7 +88,7 @@ The guard is a hook: a check that runs before each command.
 
 :::warning
 
-The guard refuses only the commands it recognizes, so a command written to get around it can still pass. Protect the default branch and release tags with rulesets on GitHub: the guard is a guardrail, the rulesets are a boundary ([terms](#terms)).
+The guard refuses a command it cannot read, and a guard that fails refuses the call ([limits](/reference/plugins/github#guard)). It still refuses only the commands it recognizes, so a command written to get around it can still pass. Protect the default branch and release tags with rulesets on GitHub: the guard is a guardrail, the rulesets are a boundary ([terms](#terms)).
 
 :::
 
@@ -96,11 +96,11 @@ In depth: [Guard](/reference/plugins/github#guard), [the watcher's merge](../../
 
 ## Questions and away mode
 
-While you are at the terminal, the agent may ask you questions: all open ones at once, in one text you answer in one reply. When you leave, run the `away` command, or `away 2h` for a set time, with your agent's command prefix. Codex cannot set away mode: set it in one of the others.
+While you are at the terminal, the agent may ask you questions: all open ones at once, in one text you answer in one reply. When you leave, run the `away` command, or `away 2h` for a set time, with your agent's command prefix. In Codex, `$cedarloom:away` sets it too.
 
 :::note
 
-Away mode applies to every session of the plugin on your user account on this computer. A Codex session reads it only at its start.
+Away mode applies to every session of the plugin on your user account on this computer. In Codex it is an instruction that no hook enforces.
 
 :::
 
@@ -165,7 +165,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Agent provider | The agent CLI a worker runs on, set by `agents` and the model roles. |
 | Accounts provider | What reads account usage windows and login health, picks per-worker accounts by pace and wraps isolated worker launches for a worker agent: `signed-in` (each agent's signed-in account) or an extension's, as `cswap/cswap` (several Claude accounts), set per agent under `accounts` ([Accounts providers](../../docs/providers/accounts.md)). |
 | Session provider | What starts, watches, stops, continues and cleans up a worker's session on the machine: `plain` (headless), `terminal` (a window), `orca` (the Orca app) or `<extension id>/<provider>` from an approved extension, set by `session` ([contract](../../docs/providers/session.md)). The watcher is the orchestrator. |
-| Sandbox provider | What isolates a plain provider worker on the machine, set by `sandbox`: `none` (the default, nothing beyond its worktree) or `srt` on macOS and Linux for a Claude Code worker ([Sandbox](../../docs/providers/sandbox.md)). Under srt the worker writes only its checkout, a private home and a temp folder, and reaches none of your own credentials; its [limits](../../docs/providers/sandbox.md#limits) list what it does not stop. A dev container only runs project commands. |
+| Sandbox provider | What isolates a plain provider worker on the machine, set by `sandbox`: `none` (the default, nothing beyond its worktree), `srt` on macOS and Linux for a Claude Code worker, or `podman` or `docker`, a container for a Claude Code, Codex or Antigravity (experimental) worker ([Sandbox](../../docs/providers/sandbox.md)). Under srt the worker writes only its checkout, a private home and a temp folder, and reaches none of your own credentials; its [limits](../../docs/providers/sandbox.md#limits) list what it does not stop. A dev container only runs project commands. |
 | Issues provider | Where the watcher reads and updates issues, labels and blockers, set per repository under `providers.issues` (`github` ships in the plugin). |
 | Repository provider | Where the watcher reads pull requests, checks, reviews, security alerts and merges, set per repository under `providers.repository` (`github` and the experimental `gitlab`, `gitea`, `forgejo` and `azure` ship in the plugin). |
 | `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher, edits the user config and sets up CedarLoom for a repository from any terminal; the `/setup` skill runs it as part of a guided setup and drafts the repository's agent instructions ([commands](../../cli/README.md)). |
@@ -199,7 +199,7 @@ No. CedarLoom is the one `cedarloom` plugin for Claude Code, Codex, Antigravity,
 
 ### Will CedarLoom merge my pull requests?
 
-Not by default. With `features.guard` on (the default), the guard of the `cedarloom` plugin refuses the `gh` merge commands it recognizes in every Claude Code session. It lets a command pass when the guard itself fails. Only the watcher merges, and only where you turn [`merge`](/settings#merge) on.
+Not by default. With `features.guard` on (the default), the guard of the `cedarloom` plugin refuses the `gh` merge commands it recognizes in every Claude Code session. It also refuses a command it cannot read, and a guard that fails refuses the call ([limits](/reference/plugins/github#guard)). Only the watcher merges, and only where you turn [`merge`](/settings#merge) on and your [`autonomy.level`](/reference/watcher/config#autonomy) lets it.
 
 ### Does it spend tokens while nothing happens?
 
