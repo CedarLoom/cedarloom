@@ -138,8 +138,8 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     if (d.action !== 'skip' && inLoop && left.prHead === pr.headRefOid && !(Date.parse(ownerAnswered().unlabelled ?? '') > Date.parse(left.endedAt ?? ''))) d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} in its review loop at this head, left to its owner` };
     if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && answerAt(answersOf(repo), 'questions', 'critical') !== 'ask') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open without asking` };
     // The watcher's own draft is ready again once its objections are settled, whatever comes next, a run that waits for its checks too: a
-    // workflow may run only then.
-    if (drafted && !running && !waits) {
+    // workflow may run only then. Not in the work mode watch, which changes nothing.
+    if (drafted && !watchOnly && !running && !waits) {
       const c = contextOf();
       if (!objections(c).length) {
         if (settled(drafted, pr.headRefOid, c.texts, c.needsOwner.unlabelled, cut)) {
