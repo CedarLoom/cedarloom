@@ -41,7 +41,7 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
 // A session's: they read, narrow what CedarLoom does, run or order work the owner already let start, or write what a session may
 // write by other means. The away skill runs answer and attention with the owner's reply, the setup skill setup --plan.
 const SESSION = [
-  'start', 'stop', 'status', 'statusline', 'logs', 'list', 'resources', 'take', 'handback', 'cancel', 'poll', 'clean', 'hold', 'release', 'answer', 'ready-check',
+  'start', 'stop', 'restart', 'status', 'statusline', 'logs', 'list', 'resources', 'take', 'handback', 'cancel', 'poll', 'clean', 'hold', 'release', 'answer', 'ready-check',
   'issue new', 'issue view', 'issue edit', 'issue split', 'issue block', 'claim', 'claim release', 'watch list', 'project', 'merge off', 'update',
   'config show', 'config compare', 'config schema', 'capabilities', 'setup', 'lint', 'doctor', 'accounts', 'usage', 'health', 'mishaps', 'todo', 'report', 'tasks', 'task', 'pr', 'inventory', 'inventory diff', 'export',
   'choices', 'history', 'measures', 'scores', 'score', 'triage', 'improvements', 'kaizen auto', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue',
