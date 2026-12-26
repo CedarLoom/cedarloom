@@ -4,7 +4,7 @@
 //   file, or (in a plugin) at the plugin's root; it holds when the whole path is tracked from one of them. A path under .cedarloom/,
 //   the folder CedarLoom writes in a clone, is not checked,
 // - a command of the CLI's usage text that no heading of its page in docs/cli/ names, or a heading there for a command
-//   the usage text does not have,
+//   the usage text does not have or with an option that command's usage lines do not name,
 // - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL, and the site does not publish; cli/README.md
 //   links the folder docs/cli/, which holds a page per command,
 // - a rule table of docs/plugins/guard.md that differs from the guard's rules.
@@ -61,13 +61,21 @@ function commandNames(syntax) {
 function commandFindings(usage, tracked, read) {
   // A usage line starts with two spaces, then the syntax up to two spaces; its wrapped description lines start deeper.
   const used = new Set(usage.split('\n').slice(1).flatMap((l) => commandNames(/^ {2}(\S.*?)(?: {2,}|$)/.exec(l)?.[1] ?? '')));
+  // Each command's usage text: its usage lines with their wrapped descriptions.
+  const blocks = new Map();
+  for (const block of usage.split(/\n(?= {2}\S)/).slice(1)) {
+    for (const name of commandNames(/^ {2}(\S.*?)(?: {2,}|\n|$)/.exec(block)?.[1] ?? '')) blocks.set(name, `${blocks.get(name) ?? ''}${block}\n`);
+  }
   const page = (name) => `docs/cli/${name.split(' ')[0]}.md`;
   const rows = tracked.filter((f) => /^docs\/cli\/[^/]+\.md$/.test(f)).flatMap((file) => linesOf(read(file))
-    .flatMap((l, i) => commandNames(/^## `cedarloom ([^`]*)`/.exec(l)?.[1] ?? '').map((name) => [name, file, i + 1])));
+    .flatMap((l, i) => [...(l.startsWith('## ') ? l : '').matchAll(/`cedarloom ([^`]*)`/g)]
+      .flatMap(([, syntax]) => commandNames(syntax).map((name) => [name, file, i + 1, syntax.match(/--[a-z][a-z-]*/g) ?? []]))));
   const listed = new Set(rows.filter(([name, file]) => file === page(name)).map(([name]) => name));
   return [
     ...[...used].filter((name) => !listed.has(name)).map((name) => `${page(name)}:1: no heading names \`cedarloom ${name}\` of the CLI's usage text`),
     ...rows.filter(([name]) => !used.has(name)).map(([name, file, line]) => `${file}:${line}: \`cedarloom ${name}\` is not in the CLI's usage text`),
+    ...rows.filter(([name]) => used.has(name)).flatMap(([name, file, line, flags]) => flags.filter((flag) => !new RegExp(`${flag}(?![a-z-])`).test(blocks.get(name)))
+      .map((flag) => `${file}:${line}: \`cedarloom ${name} ${flag}\` is not in the CLI's usage text`)),
   ];
 }
 
