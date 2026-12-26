@@ -266,9 +266,8 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   // Verify every single operation on the provider was exercised.
   const missing = Object.keys(on).filter((k) => !exercised.has(k));
   assert.deepEqual(missing, []);
-  // Keyset pagination on repository/tree and all=true on commit statuses.
+  // Keyset pagination on repository/tree.
   assert.equal(calls.some((c) => c.call.includes('/repository/tree?') && c.call.includes('pagination=keyset')), true);
-  assert.equal(calls.some((c) => c.call.includes('/statuses?all=true')), true);
 });
 
 test('gitlab pagination & missing resources: fetches multiple pages up to limit, handles 404 branchHead and unsigned commits', () => {
@@ -296,6 +295,22 @@ test('gitlab merge: pinned to the head, squashed and never left to auto-merge, a
   assert.equal(on.pullRequest('o/r', 133).autoMerge, true);
   on.mergePullRequest('o/r', 133, SHA);
   assert.deepEqual(calls.at(-1), { call: 'PUT projects/o%2Fr/merge_requests/133/merge', body: { sha: SHA, squash: true } });
+});
+
+test('gitlab auto-merge off: cancelled where the merge request has one, and nothing sent where it has none, which GitLab answers with 409', () => {
+  const cancel = 'POST projects/:id/merge_requests/:n/cancel_auto_merge';
+  const none = provider({ ...changed(MR, { auto_merge: false, merge_when_pipeline_succeeds: false }), [cancel]: failed(409) });
+  none.on.disableAutoMerge('o/r', 133);
+  const one = provider(changed(MR, { auto_merge: true, merge_when_pipeline_succeeds: false }));
+  one.on.disableAutoMerge('o/r', 133);
+  assert.equal(one.calls.at(-1)!.call, 'POST projects/o%2Fr/merge_requests/133/cancel_auto_merge');
+});
+
+test('gitlab calls: a host with a port stays out of --hostname, which glab refuses one in', () => {
+  process.env['GITLAB_HOST'] = 'https://gitlab.example.com:8443';
+  const sent: string[][] = [];
+  gitlab((args) => { sent.push(args); return JSON.stringify(API[MR]); }).pullRequest('o/r', 133);
+  assert.deepEqual(sent, [['api', 'projects/o%2Fr/merge_requests/133']]);
 });
 
 test('gitlab injection guards: resolveThread and mrAt refuse crafted paths and flags', () => {
@@ -353,14 +368,16 @@ test('gitlab merge state: only a mergeable merge request is clean, and one GitLa
   assert.throws(() => provider({ [`${MR}/merge_ref`]: failed(500) }).on.testMerge('o/r', 133), /glab failed/);
 });
 
-test('gitlab checks: a job counts once (deduping both /-/jobs/ and /builds/), an allowed failure is neutral, and a blocking manual job needs an action', () => {
+test('gitlab checks: a job counts once (deduping both /-/jobs/ and /builds/), a status that failed and then passed counts as passed, an allowed failure is neutral, and a blocking manual job needs an action', () => {
   const [job] = API['projects/:id/pipelines/:n/jobs'];
   const [status] = API['projects/:id/repository/commits/:ref/statuses'];
   const [pipeline] = API['projects/:id/pipelines'];
   const { on } = provider({
     'projects/:id/pipelines': [pipeline, { ...pipeline, id: 46 }],
     'projects/:id/pipelines/:n/jobs': [{ ...job, allow_failure: true }, { ...job, id: 8, name: 'deploy', status: 'manual' }],
-    'projects/:id/repository/commits/:ref/statuses': [
+    // With all=true GitLab lists a status another one replaced too.
+    'projects/:id/repository/commits/:ref/statuses': (ep: string) => [
+      ...(ep.includes('all=true') ? [{ ...status, name: 'external', status: 'failed', target_url: 'https://ci.example.com/1' }] : []),
       { ...status, name: 'rspec:other', target_url: 'https://gitlab.example.com/o/r/-/jobs/6' },
       { ...status, name: 'rspec:legacy', target_url: 'https://gitlab.example.com/o/r/builds/7' },
       { ...status, name: 'external', status: 'success', target_url: 'https://ci.example.com/1' },

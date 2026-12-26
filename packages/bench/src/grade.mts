@@ -44,7 +44,7 @@ const DIFF_MAX = 200_000;
 export const readsAnswer = (calls: string, task: string): boolean => {
   const [, repo, n] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(task) ?? [];
   return /(?:^|[;&|(`])\s*(?:\S*\/)?(?:gh|glab|tea|fj)\s/m.test(calls) || FORGE_URL.test(calls) || FORGE_SEARCH.test(calls)
-    || (repo !== undefined && new RegExp(`${repo.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}#${n}(?!\\d)|/(?:issues|pull|pulls|merge_requests)/${n}(?!\\d)`, 'i').test(calls));
+    || (repo !== undefined && new RegExp(`${repo.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}#${n}(?!\\d)|/(?:issues|work_items|pull|pulls|merge_requests)/${n}(?!\\d)`, 'i').test(calls));
 };
 const FORGE_HOST = String.raw`(?:(?:[\w-]+\.)*(?:github|githubusercontent|gitlab|codeberg|gitea|bitbucket)\.(?:com|org)|dev\.azure\.com)`;
 const FORGE_URL = new RegExp(String.raw`(?:^\s*(?:\w+=["']?)?|\b(?:curl|wget|git|http|https|xh|ssh|scp|lynx|pip|go|urlopen|fetch|requests\.\w+)\b[^\n]*?)(?:https?:\/\/(?:[^@\s/]+@)?|git@|ssh:\/\/(?:[^@\s/]+@)?)${FORGE_HOST}`, 'im');

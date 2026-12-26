@@ -514,6 +514,7 @@ test('guard: an agent\'s comment on a watched repository needs the agent line; o
     'CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Use CEDARLOOM_DICTATED=1 here."',
     'gh issue comment 1 -R other/repo --body "Fixed."',
     'gh issue comment 1 -R other/repo --body "addComment runs after cd."',
+    'glab issue note https://gitlab.com/other/repo/-/work_items/1 -m "Fixed."',
     'gh pr review 1 --approve',
     'gh issue view 1 --comments',
     'gh api repos/o/r/issues/1/comments',

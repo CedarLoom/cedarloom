@@ -31,7 +31,8 @@
     "schemathesis",
     "agy",
     "jq",
-    "openssl"
+    "openssl",
+    "glab"
   ],
   "workspaces": {
     ".": {

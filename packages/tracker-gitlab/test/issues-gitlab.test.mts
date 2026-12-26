@@ -188,6 +188,37 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
   },
 ));
 
+test('gitlab issues: one closed as a duplicate says so, and a blocker in another project keeps that project, by its /-/work_items/ address', () => withEnv(
+  { GITLAB_HOST: 'https://gitlab.example.com', GITLAB_TOKEN: 'glpat-test' },
+  () => {
+    const reply = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+    const [link] = JSON.parse(readFileSync(join(FIXTURES, 'links.json'), 'utf8')).body;
+    const issue = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
+    const { run } = replay([
+      reply([{ ...link, web_url: 'https://gitlab.example.com/other/tool/-/work_items/14' }]),
+      reply({ ...issue, _links: { closed_as_duplicate_of: 'https://gitlab.example.com/api/v4/projects/4/issues/2' } }),
+    ]);
+    const p = gitlabIssues(run);
+    assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'other/tool', number: 14, state: 'OPEN' }]);
+    assert.equal(p.view('example/project', 1).stateReason, 'DUPLICATE');
+  },
+));
+
+test('gitlab issues under a subpath: GITLAB_SUBFOLDER leads the API path, and an issue\'s address names its project without it', () => {
+  const issue = (web_url: string) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ ...JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body, web_url }) });
+  for (const [host, sub, origin] of [
+    ['https://example.com:8443', 'gitlab', 'https://example.com:8443'],
+    ['https://example.com/gitlab', undefined, 'https://example.com'],
+  ] as const) withEnv({ GITLAB_HOST: host, GITLAB_SUBFOLDER: sub, GITLAB_TOKEN: 'glpat-test' }, () => {
+    // The second project's group has the subpath's name.
+    for (const repo of ['group/project', 'gitlab/project']) {
+      const { run, calls } = replay([issue(`${origin}/gitlab/${repo}/-/work_items/1`), unedited]);
+      assert.equal(gitlabIssues(run).read(repo, 1).repo, repo);
+      assert.equal(calls[0]!.url, `${origin}/gitlab/api/v4/projects/${encodeURIComponent(repo)}/issues/1`);
+    }
+  });
+});
+
 test('gitlab inventory and solved', () => withEnv(
   { GITLAB_HOST: 'https://gitlab.example.com', GITLAB_TOKEN: 'glpat-test' },
   () => {

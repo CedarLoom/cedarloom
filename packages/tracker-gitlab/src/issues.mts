@@ -1,5 +1,6 @@
 // The GitLab issue provider (packages/contracts/src/tracker.mts), over GitLab's REST API v4 (https://docs.gitlab.com/api/issues/).
 // A repository is a project path (for example group/project or group/sub/project), URL-encoded on the API path.
+import { gitlabBase } from '@cedarloom/contracts/origins';
 import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
@@ -24,6 +25,7 @@ type GitLabIssue = {
   author?: GitLabUser;
   assignees?: GitLabUser[];
   web_url: string;
+  _links?: { closed_as_duplicate_of?: string | null };
 };
 type GitLabMr = {
   iid: number;
@@ -53,14 +55,17 @@ type GitLabLink = { id: number; iid: number; issue_link_id: number; project_id: 
 type GitLabLabel = { id: number; name: string };
 
 const stateOf = (state: string) => (state === 'closed' ? 'CLOSED' : 'OPEN');
+const reasonOf = (i: GitLabIssue) => (i.state !== 'closed' ? null : i['_links']?.closed_as_duplicate_of ? 'DUPLICATE' : 'COMPLETED');
 const mrStateOf = (state: string) => (state === 'merged' ? 'MERGED' : state === 'opened' ? 'OPEN' : 'CLOSED');
 
-// Extracts the project path from a GitLab issue web_url (https://host/group/sub/-/issues/1 or .../issues/1).
+// Extracts the project path from a GitLab issue web_url (https://host/group/sub/-/work_items/1, .../-/issues/1 or .../issues/1), without
+// the subpath the instance lives under.
 function repoFromUrl(webUrl: string | undefined, fallback: string): string {
   if (!webUrl) return fallback;
   try {
-    const pathname = new URL(webUrl).pathname.replace(/^\/+/, '');
-    const m = /^(.+?)(?:\/-)?\/issues\/\d+(?:[/?#]|$)/.exec(pathname);
+    const { pathname } = new URL(webUrl);
+    const root = `${gitlabBase().url.pathname.replace(/\/+$/, '')}/`;
+    const m = /^(.+?)(?:\/-)?\/(?:issues|work_items)\/\d+(?:[/?#]|$)/.exec(pathname.startsWith(root) ? pathname.slice(root.length) : pathname.replace(/^\/+/, ''));
     return m?.[1] ?? fallback;
   } catch {
     return fallback;
@@ -72,8 +77,7 @@ const etags: EtagCache = new Map();
 
 export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
   const config = () => {
-    const raw = (process.env['GITLAB_HOST'] || 'https://gitlab.com').replace(/\/+$/, '');
-    const base = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    const { base } = gitlabBase();
     const token = process.env['GITLAB_TOKEN'];
     const headers: Record<string, string> = token ? { 'PRIVATE-TOKEN': token } : {};
     return { base, api: `${base}/api/v4`, headers };
@@ -222,7 +226,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
             title: i.title,
             body: i.description ?? '',
             state: stateOf(i.state),
-            stateReason: i.state === 'closed' ? 'COMPLETED' : null,
+            stateReason: reasonOf(i),
             url: i.web_url,
             createdAt: i.created_at,
             updatedAt: i.updated_at,
@@ -301,7 +305,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       const i = getJson<GitLabIssue>(`${project(repo)}/issues/${n}`);
       return {
         state: stateOf(i.state),
-        stateReason: i.state === 'closed' ? 'COMPLETED' : null,
+        stateReason: reasonOf(i),
         title: i.title,
         body: i.description ?? '',
         labels: (i.labels ?? []).map((name) => ({ name })),

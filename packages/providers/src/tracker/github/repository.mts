@@ -22,10 +22,10 @@ type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessE
 export const ghProgram = () => executable('gh');
 // A runner of gh, or of another provider's tool, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
 // default of 1 MB. Two minutes by default and SIGKILL, so a gh that hangs or ignores SIGTERM ends. env: the child's environment, by
-// default the caller's, either without GH_FORCE_TTY and CLICOLOR_FORCE. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe; a failed call throws with gh's status, stdout and stderr.
+// default the caller's, either as plain gives it. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe; a failed call throws with gh's status, stdout and stderr.
 // The child's environment without GH_FORCE_TTY and CLICOLOR_FORCE, under which gh indents and colors what --jq prints, which parsed
-// reads one line at a time.
-const plain = (env?: () => NodeJS.ProcessEnv) => ({ ...(env ? env() : process.env), GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined });
+// reads one line at a time, and without GLAB_ENABLE_CI_AUTOLOGIN, under which glab in a GitLab job asks the job's server, not GITLAB_HOST.
+const plain = (env?: () => NodeJS.ProcessEnv) => ({ ...(env ? env() : process.env), GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined, GLAB_ENABLE_CI_AUTOLOGIN: undefined });
 const commandOf = (options: RunOptions, args: string[], input?: string): Command => {
   const { tool = 'gh', program: file, env, stderr = 'pipe', ...limits } = options;
   const gh = file ?? executable(tool);

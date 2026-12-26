@@ -1,12 +1,15 @@
 // The hosts the live contract suite (live-contract.test.mts) runs on, one entry each: a throwaway project on the host, and what a test
 // needs of the host that the provider contract has no operation for. A new provider is one more entry of HOSTS; an issue tracker alone
 // gives no forge.
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 // What the suite needs of any host. repo: the test project as the provider names it; other: a second account that may write to it;
+// lacks: the events, and the operations as "<capability> <operation>", that the provider has and this edition of the host does not;
 // remove: takes away the project with all in it, and the account.
 export type Project = {
-  repo: string; other: string; version: string; forge?: Forge;
+  repo: string; other: string; version: string; lacks?: string[]; forge?: Forge;
   assign(issue: number, login: string): Promise<void>;
   remove(): Promise<void>;
 };
@@ -26,15 +29,18 @@ export type Forge = {
 };
 type Host = { url: string; token: string };
 
+// A call of the host's API below api with its login headers, as the account as where one is named.
+const caller = (api: string, login: Record<string, string>) => async <T,>(method: string, path: string, body?: unknown, as?: string): Promise<T> => {
+  const headers = { ...login, 'Content-Type': 'application/json', ...(as ? { Sudo: as } : {}) };
+  const res = await fetch(`${api}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}: ${text.slice(0, 500)}`);
+  return (text ? JSON.parse(text) : undefined) as T;
+};
+
 // Gitea and Forgejo: a repository of the token's account, and a second account the token makes, so it is an admin's of a throwaway instance.
 const gitea = async ({ url, token }: Host): Promise<Project> => {
-  const call = async <T,>(method: string, path: string, body?: unknown, as?: string): Promise<T> => {
-    const headers = { Authorization: `token ${token}`, 'Content-Type': 'application/json', ...(as ? { Sudo: as } : {}) };
-    const res = await fetch(`${url}/api/v1${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const text = await res.text();
-    if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}: ${text.slice(0, 500)}`);
-    return (text ? JSON.parse(text) : undefined) as T;
-  };
+  const call = caller(`${url}/api/v1`, { Authorization: `token ${token}` });
   const other = `cl-live-${randomBytes(4).toString('hex')}`;
   const { version } = await call<{ version: string }>('GET', '/version');
   await call('POST', '/admin/users', { username: other, email: `${other}@example.invalid`, password: randomBytes(24).toString('base64url'), must_change_password: false });
@@ -80,4 +86,80 @@ const gitea = async ({ url, token }: Host): Promise<Project> => {
   }
 };
 
-export const HOSTS: Record<string, (host: Host) => Promise<Project>> = { gitea, forgejo: gitea };
+// What GitLab has in Premium alone (https://docs.gitlab.com/user/project/issues/related_issues/, .../ci/pipelines/merge_trains/,
+// .../user/work_items/status/).
+const PREMIUM = ['issues blockers', 'issues blocking', 'issues addBlocker', 'issues removeBlocker', 'issue.status-changed', 'repository enqueuePullRequest', 'repository dequeuePullRequest'];
+// GitLab: a public project of the token's account, an administrator whose token has the scopes api and sudo, and a second account that
+// is a Developer there. Its default branch starts without the protection GitLab gives one, as the suite sets the rules.
+const gitlab = async ({ url, token }: Host): Promise<Project> => {
+  const { host, protocol } = new URL(url);
+  process.env['GLAB_SEND_TELEMETRY'] = 'false';
+  // glab asks a host over HTTPS unless its config, which is the test's own, says otherwise.
+  if (protocol === 'http:') execFileSync('glab', ['config', 'set', 'api_protocol', 'http', '--host', host], { stdio: 'pipe' });
+  const call = caller(`${url}/api/v4`, { 'PRIVATE-TOKEN': token });
+  const other = `cl-live-${randomBytes(4).toString('hex')}`;
+  const { version, enterprise, plan } = await call<{ version: string; enterprise: boolean; plan?: string | null }>('GET', '/metadata');
+  // An Enterprise Edition without a license has the plan free. GitLab says the plan since 19.6; an older one counts as licensed.
+  const premium = plan === undefined ? enterprise : plan === 'premium' || plan === 'ultimate';
+  const { id: otherId } = await call<{ id: number }>('POST', '/users', { username: other, name: other, email: `${other}@example.invalid`, force_random_password: true, skip_confirmation: true });
+  let at = '';
+  const remove = async () => {
+    try {
+      if (at) {
+        // The first call marks the project for a later deletion under another path, the second deletes it now.
+        await call('DELETE', at);
+        const { path_with_namespace: path } = await call<{ path_with_namespace: string }>('GET', at);
+        await call('DELETE', `${at}?permanently_remove=true&full_path=${encodeURIComponent(path)}`);
+      }
+    } finally { await call('DELETE', `/users/${otherId}?hard_delete=true`); }
+  };
+  try {
+    const { id, path_with_namespace: repo } = await call<{ id: number; path_with_namespace: string }>('POST', '/projects', { name: other, visibility: 'public', initialize_with_readme: true, default_branch: 'main' });
+    at = `/projects/${id}`;
+    await call('POST', `${at}/members`, { user_id: otherId, access_level: 30 });
+    // GitLab protects the branch in the background, some time after it answered.
+    for (let left = 60; ; left--) {
+      try { await call('DELETE', `${at}/protected_branches/main`); break; } catch (e) { if (left === 0) throw e; }
+      await sleep(500);
+    }
+    // One commit on branch, which it makes from main where the branch is new. GitLab's list of branches can lag behind, so made keeps them.
+    const made = new Set(['main']);
+    const change = async (branch: string, commit_message: string, actions: { action: string; file_path: string; previous_path?: string; content?: string }[]) => {
+      const on = made.has(branch) ? {} : { start_branch: 'main' };
+      const { id: sha } = await call<{ id: string }>('POST', `${at}/repository/commits`, { branch, ...on, commit_message, actions });
+      made.add(branch);
+      return sha;
+    };
+    const idOf = async (login: string) => (await call<[{ id: number }]>('GET', `/users?username=${login}`))[0].id;
+    return {
+      repo, other, version: `${version} ${enterprise ? 'Enterprise' : 'Community'} Edition`, lacks: premium ? [] : PREMIUM, remove,
+      assign: async (issue, login) => { await call('PUT', `${at}/issues/${issue}`, { assignee_ids: [await idOf(login)] }); },
+      forge: {
+        commit: (branch, files) => change(branch, `Write ${Object.keys(files).join(', ')}`, Object.entries(files).map(([file_path, content]) => ({ action: 'create', file_path, content }))),
+        rewrite: (branch, gone, write) => change(branch, 'Rewrite files', [
+          ...gone.map((file_path) => ({ action: 'delete', file_path })),
+          ...write.map(({ path, from, text }) => ({ action: from === undefined ? 'update' : 'move', file_path: path, content: text, ...(from === undefined ? {} : { previous_path: from }) })),
+        ]),
+        check: (sha, name, state) => call('POST', `${at}/statuses/${sha}`, { name, state: state === 'failure' ? 'failed' : state }),
+        // A review's text is a note of its own, and an approval has none.
+        review: async (pull, sha, state, body, path) => {
+          const mr = `${at}/merge_requests/${pull}`;
+          if (state === 'approved') { await call('POST', `${mr}/approve`, { sha }, other); return; }
+          await call('POST', `${mr}/notes`, { body }, other);
+          if (path === undefined) return;
+          const { diff_refs: refs } = await call<{ diff_refs: { base_sha: string; start_sha: string; head_sha: string } }>('GET', mr);
+          await call('POST', `${mr}/discussions`, { body: `${body}, on a line`, position: { ...refs, position_type: 'text', old_path: path, new_path: path, new_line: 1 } }, other);
+        },
+        close: (pull) => call('PUT', `${at}/merge_requests/${pull}`, { state_event: 'close' }),
+        release: (tag_name) => call('POST', `${at}/releases`, { tag_name, name: tag_name, ref: 'main' }),
+        workflow: (branch) => ({ '.gitlab-ci.yml': `workflow: { name: live.yml, rules: [{ if: '$CI_COMMIT_BRANCH == "${branch}"' }] }\nwait: { tags: [none], script: ['true'] }\n` }),
+        cancel: (run) => call('POST', `${at}/pipelines/${run}/cancel`),
+      },
+    };
+  } catch (e) {
+    await remove().catch(() => {});
+    throw e;
+  }
+};
+
+export const HOSTS: Record<string, (host: Host) => Promise<Project>> = { gitea, forgejo: gitea, gitlab };
