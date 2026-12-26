@@ -7,8 +7,10 @@ import { type WatchEdit } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { configIn, configsOf, resolved, watcherAsync } from '../plugin.mts';
 import { readPolledPulls } from '../polled-pulls.mts';
-import { cedarloomFiles, watchedRepos } from '../repositories.mts';
+import { cedarloomFiles, refuseUndiscovered, watchedRepos } from '../repositories.mts';
 import { reads, takeStored } from '../stored.mts';
+import { userDoc } from '../user-config.mts';
+import { type Doc, isObject, same } from '../values.mts';
 
 // watch list: each watched repository, by name, with its work mode and whether the watcher merges there, as mergeOn reads it:
 // each default branch's cedarloom.json, read at once, then one loader process for all of them.
@@ -28,6 +30,15 @@ async function watchList(json: boolean) {
   }
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  ${r.workMode.padEnd(5)}  merge ${r.merge ? 'on' : 'off'}`);
+}
+
+// Refuses to remove a repository that neither the user config names, by its own text, as a removal may repair one the loader refuses or stop
+// watching one its host no longer finds, nor its watched owner has.
+async function refuseUnknown(repo: string) {
+  const part = (doc: unknown, key: string): Doc => (isObject(doc) && isObject(doc[key]) ? doc[key] : {});
+  const doc = userDoc(), watch = part(doc, 'watch');
+  const named = [doc, watch, ...Object.values(part(watch, 'owners'))].flatMap((at) => Object.keys(part(at, 'repos')));
+  if (!named.some((name) => same(name, repo))) await refuseUndiscovered(resolved(), repo, '');
 }
 
 type Watch = WatchEdit | { name: 'watch list'; json: boolean };
@@ -54,6 +65,10 @@ export default command({
     exactly(args, 3, 'watch');
     return { name, target: repo, path: resolve(path) };
   },
-  run: (c) => (c.name === 'watch list' ? watchList(c.json) : write(c)),
+  async run(c) {
+    if (c.name === 'watch list') return watchList(c.json);
+    if (c.name === 'watch remove' && c.target.includes('/')) await refuseUnknown(c.target);
+    write(c);
+  },
   action: (c) => (c.name === 'watch list' ? undefined : { command: c.name, target: c.target }),
 });

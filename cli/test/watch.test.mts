@@ -57,6 +57,24 @@ test('cli: mode refuses a repository of a watched owner that discovery skips, bu
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { watch: { owners: { acme: { repos: { 'acme/site': { workMode: 'watch' }, 'acme/fork': { workMode: 'off' } } } } } });
 });
 
+test('cli: watch remove refuses what is not watched and writes nothing, and removes a repository its host no longer finds without asking it', () => {
+  const user = JSON.stringify({ repos: { 'acme/gone': { merge: false } }, watch: { owners: { acme: {} }, repos: { 'o/site': { path: '/srv/site' } } } });
+  const { home, file, cli } = setup(user);
+  const host = fakeHost<HostData>(home, hostAnswer, { owned: { acme: [{ nameWithOwner: 'acme/site', isArchived: false, isFork: false, viewerPermission: 'WRITE' }] } });
+  const remove = (target: string) => cli.env({ PATH: '/usr/bin:/bin' })('watch', 'remove', target);
+  for (const target of ['o/stie', 'nobody', 'acme/stie']) {
+    const out = remove(target);
+    assert.deepEqual([out.status, out.stdout], [1, ''], target);
+    assert.match(out.stderr, /not watched/, target);
+  }
+  assert.equal(readFileSync(file, 'utf8'), user);
+  const asked = host.calls().length;
+  for (const target of ['acme/gone', 'o/site']) assert.equal(remove(target).status, 0, target);
+  assert.equal(host.calls().length, asked);
+  assert.equal(remove('acme/site').status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).watch, { owners: { acme: { repos: { 'acme/gone': { workMode: 'off' }, 'acme/site': { workMode: 'off' } } } }, repos: {} });
+});
+
 test('cli: watch list gives each repository its own merge from its default branch\'s cedarloom.json, and its mode, sorted by name', () => {
   const { home, cli } = setup(JSON.stringify({ merge: true, repos: { 'o/r': { merge: false } }, watch: { owners: { acme: { repos: { 'acme/old': { workMode: 'off' }, 'acme/site': { workMode: 'watch' } } } }, repos: { 'o/r': { path: '/tmp/o-r' }, 'o/gone': { path: '/tmp/o-gone' } } } }));
   const owned = (name: string, extra = {}) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...extra });
