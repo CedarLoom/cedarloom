@@ -539,7 +539,7 @@ export function restoreProposal({ id, now = new Date(), file = proposalsFile() }
 function parseIssueNumber(provider: string, url: string): number | null {
   let match: RegExpExecArray | null = null;
   if (provider === 'gitlab' || provider === 'gitea' || provider === 'forgejo' || provider === 'github') {
-    match = /\/issues\/([1-9]\d*)(?:[/?#]|$)/.exec(url);
+    match = /\/(?:issues|work_items)\/([1-9]\d*)(?:[/?#]|$)/.exec(url);
   } else if (provider === 'azure') {
     match = /\/_workitems\/edit\/([1-9]\d*)(?:[/?#]|$)/.exec(url);
   } else if (provider === 'linear' || provider === 'jira') {

@@ -67,7 +67,7 @@ const named = (repo: string | undefined) => /^(?:https:\/\/)?(?:[\w.-]+\/)?([\w.
 function repoOf(words: string[]): string | undefined {
   const flag = /^(?:tea|fj)$/.test(program(words[0] ?? '')) ? /^(?:-[rR]|--repo)$/ : /^(?:-R|--repo)$/;
   for (const [i, w] of words.entries()) {
-    const [, repo] = /^(?:https:\/\/[^/]+)?\/?(?:api\/v\d\/)?repos\/([\w.-]+\/[\w.-]+)\//.exec(w) ?? /^https:\/\/[^/]+\/([\w.-]+\/[\w.-]+)\/(?:-\/)?(?:issues|pull|pulls|merge_requests)\/\d/.exec(w) ?? /^(?:https:\/\/[^/]+\/)?\/?(?:api\/v4\/)?projects\/([\w.-]+%2F[\w.-]+)\//i.exec(w) ?? [];
+    const [, repo] = /^(?:https:\/\/[^/]+)?\/?(?:api\/v\d\/)?repos\/([\w.-]+\/[\w.-]+)\//.exec(w) ?? /^https:\/\/[^/]+\/([\w.-]+\/[\w.-]+)\/(?:-\/)?(?:issues|work_items|pull|pulls|merge_requests)\/\d/.exec(w) ?? /^(?:https:\/\/[^/]+\/)?\/?(?:api\/v4\/)?projects\/([\w.-]+%2F[\w.-]+)\//i.exec(w) ?? [];
     const found = named(flag.test(w) ? words[i + 1] : /^(?:-R|--repo=)(.+)$/.exec(w)?.[1]) ?? repo?.replaceAll(/%2F/gi, '/');
     if (found) return found;
   }
