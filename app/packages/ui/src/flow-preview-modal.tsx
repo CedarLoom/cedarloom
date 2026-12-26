@@ -152,7 +152,12 @@ export const FlowDeleteModal = ({ target, usedBy, error, busy, onClose, onDelete
           {usedBy !== null && <UsedBy usedBy={usedBy} />}
           {usedBy === null && error === null && <Text size="sm">{text('ui.flows.uses.reading')}</Text>}
         </div>
-        <Text size="sm" c="var(--cl-danger-text)" role={error === null ? undefined : 'alert'} className="flows-error-slot">
+        <Text
+          size="sm"
+          c="var(--cl-danger-text)"
+          role={error === null ? undefined : 'alert'}
+          className="flows-error-slot"
+        >
           {error ?? ''}
         </Text>
         <Group justify="flex-end" gap="xs">

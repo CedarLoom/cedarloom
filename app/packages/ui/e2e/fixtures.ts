@@ -367,7 +367,10 @@ const smallText = (page: Page): Promise<string[]> =>
   page.locator('body').evaluate((body) =>
     [body, ...body.querySelectorAll('*')].flatMap((element) => {
       const words = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
-      const said = words.map((node) => node.textContent).join('').trim();
+      const said = words
+        .map((node) => node.textContent)
+        .join('')
+        .trim();
       if (said === '' || !element.checkVisibility()) return [];
       const size = Number.parseFloat(getComputedStyle(element).fontSize);
       const least = element.closest('table, [role="table"]') === null ? 12 : 13;

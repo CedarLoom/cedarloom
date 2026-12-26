@@ -213,7 +213,12 @@ const DefinitionEditor = ({
           setError(result.ok ? null : result.error);
         }}
       />
-      <Text size="xs" c="var(--cl-danger-text)" role={error === null ? undefined : 'alert'} className="flows-error-slot">
+      <Text
+        size="xs"
+        c="var(--cl-danger-text)"
+        role={error === null ? undefined : 'alert'}
+        className="flows-error-slot"
+      >
         {error ?? ''}
       </Text>
     </Stack>
