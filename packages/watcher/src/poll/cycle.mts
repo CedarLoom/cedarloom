@@ -28,6 +28,7 @@ import { ALERT_POLL } from '../select/alert-runs.mts';
 import { dropUnpolledReady } from '../select/ready-list.mts';
 import type { HostAnswers } from '@cedarloom/contracts/tracker';
 import { expireRefusals, NO_RESULT_ENDS, QUEUE_READ, readCaps, scopesNow, startAll, workersByAgent } from '../starts.mts';
+import { settleSteps } from '../unsent-steps.mts';
 import { pollJobs } from './job-poll.mts';
 import { crashed, type JobsPoll } from './jobs.mts';
 import { restContainers } from './machine-checks.mts';
@@ -250,6 +251,8 @@ export function cycle(memory: Memory) {
   const unhandled = jobs.filter((j) => !j.handled);
   const p: JobsPoll = { cfg, on, memory, jobs, caps, takes, appBot, wall, before, dropped, ends, running, waiting, aside, merging };
   endUnlisted(jobs, (j) => j.unlisted === true);
+  // Before anything of this poll labels: a label set again after its step was settled is told again.
+  settleSteps(memory);
   pollJobs(p);
   // After the jobs, whose poll ends a worker that a run's end could not stop.
   clearEndedRuns(memory);

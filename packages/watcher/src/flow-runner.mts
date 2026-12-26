@@ -290,7 +290,8 @@ function noteGate(state: RunState) {
     const url = issue === null || state.tracker !== null ? '' : ` ${repositoryOf(repo).webUrl(repo, { kind: 'issue', number: issue })}`;
     log(`${at}: flow run ${runId} waits for your answer at its step ${gate.step}: \`cedarloom run show ${runId}\` says what it did${task === undefined ? '' : `, \`cedarloom gate approve ${task}\` or \`reject\` answers`}${url}`, 'info', 'owner');
     askedAt.set(runId, at);
-    if (issue !== null) ownerStep('needs-human', home, issue, 'issue');
+    // Once per gate: no label of the issue settles it.
+    if (issue !== null) ownerStep('needs-human', home, issue, 'issue', `${runId} ${gate.gateId}`);
   }
 }
 // Advances every open flow run, one after another; a run that fails to advance is logged by say and tried again on the next poll.

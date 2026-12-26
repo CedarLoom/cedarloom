@@ -143,7 +143,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `choices.jsonl` (each default it took in place of asking you, and each stop that asked you: [Choices](../monitor.md#choices));
   - `notes.json` (the newest line the running watcher logged of each key since it started, at any level, and whether it holds a start or a red default branch's merges or leaves a step to you, as a failed push-only run or a red default branch no fix run repairs, written at its start and after each poll);
   - `owner.json` (why it labelled each pull request `cl:needs-human`: the line it logged and, for a worker it stopped past its usage cap, that cap's metric; the watcher's removal of the label drops it);
-  - `notices.json` (when it noticed each [owner step](scheduled.md#owner-steps), by its kind and pull request or issue, for 90 days, and the notice itself until it is sent);
+  - `notices.json` (when it noticed each [owner step](scheduled.md#owner-steps), by its kind and pull request, issue, gate or run, until it is settled and for 90 days at most, and the notice itself until it is sent);
   - `actions-<day>.jsonl` and `action-kinds.json` (the guard's [action log](../monitor.md#action-log) and the unclassified kinds it noticed);
   - `restarts.json` (the pull request head each of its conflict follow-ups named, whether green then, and when, by pull request, for 90 days: where the [follow-up counts](follow-ups.md#follow-ups) start again);
   - `drafts.json` (each pull request it made a draft for an [objection](follow-ups.md#objections), its head then, the texts that asked for changes and whether it was ready since, by pull request, until 90 days after it was ready again, or once it is 90 days old and the pull request is closed);

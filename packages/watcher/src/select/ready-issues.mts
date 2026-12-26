@@ -2,14 +2,14 @@
 import { createHash } from 'node:crypto';
 import { buildFor } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
-import { size, startsAfter } from '@cedarloom/shared/issue-text';
+import { ready as readyProblems, size, startsAfter } from '@cedarloom/shared/issue-text';
 import { areasOf, scopeRoom, sessionOf } from '@cedarloom/shared/order';
 import { belowHigh, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
 import { handGroups, recordPlan } from '../batch-command.mts';
 import { groupBatches, type Planned } from '../batch.mts';
-import { key, labelsOf, message, note, noteHeld, type Poll, readJson, READY_COMMENTS, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
+import { key, labelsOf, mappedOf, message, note, noteHeld, notes, type Poll, readJson, READY_COMMENTS, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
 import type { IssueTrust } from '../issue-trust.mts';
 import { fenced } from '../merge/comments.mts';
 import { busyServers, planServer } from '../model-servers.mts';
@@ -202,11 +202,30 @@ function holdSkipped({ repo, home, poll, queued, labelled, ready, issues, waits,
     if (i && c) waits(i, tier(c), reason);
   }
 }
+// Notes each issue of home whose body fails the ready check as the owner's step (cedarloom todo), with its first problem, and ends
+// each such step whose issue passed says waits on it no more.
+export function readySteps(home: string, failing: { number: number; problems: string[] }[], passed: (n: number) => boolean, poll: Pick<Poll, 'seen'>) {
+  const at = (n: number) => `${home}#${n} ticket`;
+  for (const { number, problems } of failing) {
+    const url = mappedOf(home) ? '' : ` at ${repositoryOf(home).webUrl(home, { kind: 'issue', number })}`;
+    note(poll, at(number), `waits for you${url}: its body fails the ready check: ${problems[0]}`, 'info', 'owner');
+  }
+  const prefix = `${home}#`.toLowerCase();
+  for (const n of notes.values()) {
+    const number = Number(n.key.slice(prefix.length).replace(/ ticket$/, ''));
+    if (n.hold !== 'owner' || !n.key.toLowerCase().startsWith(prefix) || !n.key.endsWith(' ticket') || failing.some((f) => f.number === number) || !passed(number)) continue;
+    note(poll, at(number), 'no ready check holds it now');
+  }
+}
 // Reads the ready issues of home and queues the start of each it picks.
 export function pollTracker(input: ReadyInput) {
   const l = readyList(input);
-  const limit = l && readyRoom(l);
-  if (!l || !limit) return;
+  // A labelled read names every ready issue, so one it leaves out waits on the check no more; a queue-only read names the queue's alone.
+  const gone = (n: number) => input.labelled && !l?.issues.some((i) => i.number === n);
+  if (!l) return readySteps(input.home, [], gone, input.poll);
+  const limit = readyRoom(l);
+  // Without room no issue is picked, so only a step whose body passes now ends.
+  if (!limit) return readySteps(l.home, [], (n) => gone(n) || l.issues.some((i) => i.number === n && !readyProblems(i.body).length), l.poll);
   const { poll, at, issues, startOf, prs, ref, waits } = l;
   const c = readCandidates(l);
   const { candidates } = c;
@@ -221,6 +240,7 @@ export function pollTracker(input: ReadyInput) {
   for (const [n, lead] of mates) { const why = skipped.find((s) => s.number === lead); if (why) skipped.push({ number: n, reason: `batched with #${lead}: ${why.reason}` }); }
   const trust = trustOf(l);
   holdSkipped(l, c, limit, skipped, trust);
+  readySteps(l.home, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), (n) => input.labelled || l.issues.some((i) => i.number === n), l.poll);
   if (!picked.length) return note(poll, at, 'none picked');
   note(poll, at, `picked ${picked.map((n) => `#${n}`).join(', ')}`);
   // The issues this poll started a worker for, which leave ready.json.
