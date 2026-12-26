@@ -68,7 +68,7 @@ const makeProvider = (overrides: Record<string, Route> = {}, flavor = 'gitea') =
     'GET /repos/acme/app/pulls/12/reviews': 'repo-reviews',
     'GET /repos/acme/app/pulls/12/reviews/101/comments': 'repo-review-comments',
     'POST /repos/acme/app/pulls/12/requested_reviewers': 'no-content',
-    'POST /repos/acme/app/pulls/comments/201/replies': 'repo-review-reply',
+    'POST /repos/acme/app/pulls/12/comments/201/replies': 'repo-review-reply',
     'POST /repos/acme/app/pulls/comments/201/resolve': 'no-content',
     'GET /repos/acme/app/actions/runs': 'repo-action-runs',
     'GET /repos/acme/app/actions/runs/50': 'repo-action-run',
@@ -196,7 +196,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['commitDate', ['acme/app', SHA], '2026-12-15T10:00:00Z'],
     ['commitParents', ['acme/app', SHA], [BASE_SHA]],
     ['compareStatus', ['acme/app', BASE_SHA, SHA, true], 'ahead'],
-    ['comparedFiles', ['acme/app', BASE_SHA, SHA], [{ path: 'src/app.ts', previousPath: null, status: 'modified', additions: 3, patch: '@@ -1 +1,4 @@\n+a\n+b\n+c' }]],
+    ['comparedFiles', ['acme/app', BASE_SHA, SHA], null],
     ['treeFiles', ['acme/app', 'main'], ['README.md', 'docs/link']],
     ['treeLinks', ['acme/app', SHA], { truncated: false, links: [['docs/link', '2222']] }],
     ['treeBlobs', ['acme/app', SHA, 'readme.md'], { truncated: false, blobs: [['README.md', '1111']] }],
@@ -222,7 +222,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['pullRequestLabelEvents', ['acme/app', 12, false], [{ event: 'labeled', label: 'cl:ready', at: '2026-06-05T09:00:00Z', by: 'octocat' }, { event: 'unlabeled', label: 'kind/bug', at: '2026-06-05T10:00:00Z', by: 'octocat' }]],
     ['unresolvedThreads', ['acme/app', 12], [{ id: 'gitea:acme/app#201', comment: '201', bot: false, author: 'bob', path: 'src/app.ts', line: 10, outdated: false, url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', body: 'Check nil', answeredBy: null }]],
     ['runHeadRepository', ['acme/app', 50], 'acme/app'],
-    ['activeWorkflows', ['acme/app'], [9]],
+    ['activeWorkflows', ['acme/app'], [1362221488]],
     ['runJobs', ['acme/app', 50], [{ id: 70, name: 'test', conclusion: 'failure', startedAt: '2026-12-15T10:01:10Z', completedAt: '2026-12-15T10:02:10Z', steps: [{ name: 'unit', conclusion: 'failure', startedAt: '2026-12-15T10:01:20Z', completedAt: '2026-12-15T10:02:00Z' }] }]],
     ['stoppedJobs', ['acme/app', 50], []],
     ['jobLog', ['acme/app', 70], 'step failed: exit 1\n'],
@@ -251,7 +251,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   callOp('requestReviewers', 'acme/app', 12, { users: ['bob'], teams: ['core'] });
   assert.equal(callOp('replyInThread', 'acme/app', 12, 201, 'Handled'), 'https://gitea.example.com/acme/app/pulls/12#issuecomment-203');
   callOp('resolveThread', 'gitea:acme/app#201');
-  assert.equal(callOp('headRuns', 'acme/app', SHA)[0]!.id, 50);
+  assert.deepEqual(callOp('headRuns', 'acme/app', SHA).map((r) => [r.id, r.name, r.path, r.workflowId]), [[50, 'ci.yml', 'ci.yml', 1362221488]]);
   assert.equal(callOp('branchRuns', 'acme/app', 'main')[0]!.id, 50);
   assert.equal(callOp('completedRuns', 'acme/app', 'main')[0]!.id, 50);
   callOp('rerunFailed', 'acme/app', 50);
@@ -302,10 +302,9 @@ test('gitea merge: pins head_commit_id with squash and never sends merge_when_ch
   assert.equal(calls[1]!.method, 'DELETE');
 });
 
-test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-failed-jobs to rerun, and reports unsupported on 404 resolve/reply', () => {
+test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-failed-jobs to rerun, replies by a comment on the line of the thread, and reports unsupported on 404 resolve', () => {
   const { on, calls } = makeProvider({
     'POST /repos/acme/app/pulls/comments/201/resolve': 'not-found',
-    'POST /repos/acme/app/pulls/comments/201/replies': 'not-found',
     'POST /repos/acme/app/actions/runs/50/rerun-failed-jobs': 'not-found',
     'GET /repos/acme/app/actions/runs': 'not-found',
     'GET /repos/acme/app/contents/.forgejo/workflows': 'not-found',
@@ -313,6 +312,8 @@ test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-fai
     'GET /repos/acme/app/contents/.github/workflows': 'not-found',
     'GET /repos/acme/app/actions/runs/50': 'not-found',
     'GET /repos/acme/app/actions/runs/50/jobs': 'not-found',
+    'POST /repos/acme/app/pulls/12/reviews/101/comments': 'repo-review-reply',
+    [`GET /repos/acme/app/compare/${BASE_SHA}...${SHA}`]: { status: 200, headers: {}, body: JSON.stringify({ total_commits: 1, commits: [{ sha: SHA }], files: [{ filename: 'src/app.ts', status: 'modified' }] }) },
   }, 'forgejo');
   assert.equal(on.login(), 'gitea-bot');
   assert.equal(calls[0]!.headers.Authorization, 'token fj-secret');
@@ -324,9 +325,11 @@ test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-fai
   // Forgejo lacks rerun-failed-jobs and falls back to /rerun.
   on.rerunFailed('acme/app', 50);
   assert.equal(calls.some((c) => c.method === 'POST' && c.path === '/repos/acme/app/actions/runs/50/rerun'), true);
-  // Servers without resolve/reply throw unsupported.
   assert.throws(() => on.resolveThread('forgejo:acme/app#201'), /unsupported/);
-  assert.throws(() => on.replyInThread('acme/app', 12, 201, 'hi'), /unsupported/);
+  on.replyInThread('acme/app', 12, 201, 'hi');
+  assert.deepEqual(calls.at(-1)!.body, { path: 'src/app.ts', body: 'hi', new_position: 10 });
+  assert.throws(() => on.replyInThread('acme/app', 12, 999, 'hi'), /HTTP 404/);
+  assert.deepEqual(on.comparedFiles('acme/app', BASE_SHA, SHA), [{ path: 'src/app.ts', previousPath: null, status: 'modified', additions: 0, patch: null }]);
 });
 
 test('gitea pagination, comparedFiles fail-closed, review normalization, and injection guards', () => {
@@ -402,7 +405,6 @@ test('gitea edge cases: owner permission, @me author filter, stale change reques
   assert.equal(on.branchHead('acme/app', 'feat/1638-gitea'), BASE_SHA);
   assert.equal(calls.some((c) => c.path === '/repos/acme/app/branches/feat/1638-gitea'), true);
   assert.equal(on.compareStatus('acme/app', 'release/1.0', SHA, false), 'ahead');
-  assert.equal(on.comparedFiles('acme/app', 'release/1.0', SHA)?.length, 1);
   assert.deepEqual(on.treeFiles('acme/app', 'release/1.0'), ['README.md', 'docs/link']);
   assert.deepEqual(on.closingIssues('acme/app', 12), [{ repo: 'acme/app', number: 5 }]);
 

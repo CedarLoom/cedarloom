@@ -268,8 +268,8 @@ test('forge events: GitLab, Gitea and Azure DevOps read their pull request, conf
       'pulls/5/reviews': [{ id: 9, state: 'APPROVED', user: { login: 'bo' }, submitted_at: NEW, html_url: 'rv9' }, { id: 10, state: 'PENDING' }, { id: 11, state: 'REQUEST_CHANGES', submitted_at: NEW }],
       'pulls/6/reviews': [], 'pulls/7/reviews': [],
       'actions/runs?status=completed': { workflow_runs: [
-        { id: 30, name: 'ci', status: 'completed', conclusion: 'failure', head_branch: 'main', updated_at: NEW, html_url: 'r30', run_number: 4, head_repository: { full_name: 'acme/app' }, repository: { full_name: 'acme/app' } },
-        { id: 31, name: 'ci', status: 'completed', conclusion: 'failure', head_branch: 'main', updated_at: NEW, html_url: 'r31', run_number: 5, head_repository: { full_name: 'fork/app' }, repository: { full_name: 'acme/app' } },
+        { id: 30, path: 'ci.yml@refs/heads/main', status: 'completed', conclusion: 'failure', head_branch: 'main', updated_at: NEW, html_url: 'r30', run_number: 4, head_repository: { full_name: 'acme/app' }, repository: { full_name: 'acme/app' } },
+        { id: 31, path: 'ci.yml@refs/heads/main', status: 'completed', conclusion: 'failure', head_branch: 'main', updated_at: NEW, html_url: 'r31', run_number: 5, head_repository: { full_name: 'fork/app' }, repository: { full_name: 'acme/app' } },
       ] },
       'pulls?state=all&sort=recentupdate': [pull(5, { created_at: NEW }), pull(6, { merged: true, merged_at: NEW, closed_at: NEW }), pull(7, { closed_at: OLD })],
       'releases?draft=false': [{ id: 8, tag_name: 'v1', name: 'v1', html_url: 'g8', draft: false, published_at: NEW }],
@@ -279,7 +279,7 @@ test('forge events: GitLab, Gitea and Azure DevOps read their pull request, conf
     assert.deepEqual([fromTea('pr.checks-passed'), fromTea('pr.checks-failed')], [['pr:5:g5'], []]);
     assert.deepEqual([fromTea('pr.ready'), fromTea('pr.review-requested'), fromTea('pr.reviewed')], [['ready:1'], ['review-requested:3'], ['review:9', 'review:11']]);
     assert.deepEqual(keys(tea('acme/app', 'pr.reviewed', { states: ['changes-requested'] }, SINCE)), ['review:11']);
-    assert.deepEqual(keys(tea('acme/app', 'workflow.completed', { conclusions: ['failure'] }, SINCE)), ['run:30:1']);
+    assert.deepEqual(keys(tea('acme/app', 'workflow.completed', { workflows: ['ci.yml'], conclusions: ['failure'] }, SINCE)), ['run:30:1']);
   });
 
   withEnv({ AZURE_DEVOPS_EXT_PAT: 'pat', AZURE_DEVOPS_ORG_URL: undefined }, () => {
