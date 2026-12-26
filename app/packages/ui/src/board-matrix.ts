@@ -358,12 +358,8 @@ export const defaultMatrixSelection = (rows: readonly BoardMatrixRow[]): MatrixS
   return first === undefined ? null : { repo: first.repo, state: 'queued' };
 };
 
-/** Every repository reference present on the Board and in the owner's steps, for the repository scope filter. */
-export const boardRefs = (
-  overview: Watched,
-  queue: Queued,
-  steps: components['schemas']['OwnerSteps']['steps'],
-): string[] => {
+/** Every repository reference present on the Board, for the repository scope filter. */
+export const boardRefs = (overview: Watched, queue: Queued): string[] => {
   const sources: readonly { repo: string }[][] = [
     overview.inProgress,
     overview.pullRequests,
@@ -371,10 +367,7 @@ export const boardRefs = (
     overview.merged,
     queue.starts,
   ];
-  return [
-    ...sources.flatMap((items) => items.map(({ repo }) => repo)),
-    ...steps.flatMap(({ target }) => (target === '' ? [] : [target])),
-  ];
+  return sources.flatMap((items) => items.map(({ repo }) => repo));
 };
 
 interface MatrixOptions {

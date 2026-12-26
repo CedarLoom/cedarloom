@@ -12,7 +12,8 @@ function logs(follow: boolean, lines: number) {
   const file = String(watcher('status')['log']);
   if (!existsSync(file)) return console.log(`no watcher log yet: ${file}`);
   const out = run('tail', ['-n', String(lines), ...(follow ? ['-f'] : []), file], { stdio: 'inherit' });
-  if (out.status !== 0) throw new Error(out.stderr || `tail ${file} failed`);
+  // SIGPIPE: the reader, such as head, closed the pipe.
+  if (out.status !== 0 && out.signal !== 'SIGPIPE') throw new Error(out.stderr || `tail ${file} failed`);
 }
 
 const LOGS_USAGE = 'logs --json [--since <t>] [--level <level>] [-n <lines>]';

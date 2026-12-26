@@ -3,10 +3,7 @@ import { appServer } from './app-server.ts';
 import {
   target,
   accessible,
-  opened,
-  type Reply,
   viewWith,
-  ownerSteps,
   machine,
   start,
   overview,
@@ -91,7 +88,7 @@ test('hover, focus and filter clicks keep the factory map and board matrix contr
   expect((await boxOf(boardStuck)).x).toBe(boardStuckBefore.x);
 });
 
-test('the work board shows the repository by state matrix, squares, side panel, worker slots and owner steps', async ({
+test('the work board shows the repository by state matrix, squares, side panel and worker slots, and no owner steps', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
@@ -125,29 +122,8 @@ test('the work board shows the repository by state matrix, squares, side panel, 
   await table.getByRole('button', { name: /acme\/app, Working: 2/ }).click();
   await expect(detail).toContainText('Fix the import');
   await expect(detail.locator('a[href="https://github.com/acme/app/issues/13"]').first()).toBeVisible();
-  await panel.getByRole('link', { name: '2 owner steps' }).click();
-  await expect(page).toHaveURL(new URL('/board?tab=steps', target.url).href);
-});
-
-test('the work board shows its matrix before the owner steps arrive', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  const todo = Promise.withResolvers<void>();
-  await viewWith(
-    page,
-    {
-      ...machine,
-      ...dashboards,
-      'GET /api/todo': async () => todo.promise.then(() => [200, { ...ownerSteps, findings: [] }]),
-    },
-    '/board',
-  );
-  const panel = page.getByRole('main');
-  const table = panel.getByRole('table', { name: 'Tasks by project and state' });
-  await expect(table.getByRole('columnheader')).toHaveCount(6);
-  await expect(panel.getByRole('link', { name: /owner step/ })).toHaveCount(0);
-  todo.resolve();
-  await expect(panel.getByRole('link', { name: '2 owner steps' })).toBeVisible();
-  await expect(table.getByRole('columnheader')).toHaveCount(6);
+  // Those are answered in the Inbox.
+  await expect(panel.getByText(/owner step/i)).toHaveCount(0);
 });
 
 test('the work board shows the rows of local files first, and none moves when GitHub answers', async ({ page }) => {
@@ -190,79 +166,6 @@ test('the work board shows the rows of local files first, and none moves when Gi
   await expect(total).toHaveText('1');
   await expect(items.first()).toContainText('Unblocks 2 issues');
   expect([await placesOf(app), await placesOf(items)]).toEqual(before);
-});
-
-// An owner's step on a pull request of acme/docs.
-const pullStep = (kind: string, number: number, reason: string) => ({
-  kind,
-  target: `acme/docs#${number}`,
-  reason,
-  page: `https://github.com/acme/docs/pull/${number}`,
-});
-
-test('the owner steps of local files show first and keep their places when their questions arrive', async ({
-  page,
-}) => {
-  const github = Promise.withResolvers<void>();
-  const merge = pullStep('merge', 7, 'green and clean');
-  const conflict = pullStep('needs-human', 8, 'a merge conflict');
-  const question = { id: 'IC_kwDOA1b2', options: [{ letter: 'A', label: 'Rebase it' }] };
-  const all = [pullStep('owner-issue', 9, 'Pick a name'), { ...conflict, question }, merge];
-  await viewWith(
-    page,
-    {
-      ...machine,
-      'GET /api/todo': async () => github.promise.then(() => [200, { steps: all, findings: [] }, { age: '0' }]),
-      'GET /api/todo/rows': () => [200, { steps: [merge, conflict], findings: [] }],
-    },
-    '/board?tab=steps',
-  );
-  const main = page.getByRole('main');
-  const rows = main.locator('tbody').getByRole('row');
-  await expect(rows).toHaveCount(2);
-  await expect(main.getByText('Reading the owner steps from GitHub')).toBeVisible();
-  const before = await placesOf(rows);
-  github.resolve();
-  await expect(rows).toHaveCount(3);
-  await expect(rows.nth(1).getByRole('button', { name: 'A: Rebase it' })).toBeVisible();
-  await expect(rows.nth(2)).toContainText('Pick a name');
-  expect((await placesOf(rows)).slice(0, 2)).toEqual(before);
-});
-
-test('the work board keeps its matrix when the owner steps fail to load', async ({ page }) => {
-  const todo = Promise.withResolvers<void>();
-  await viewWith(
-    page,
-    { ...machine, ...dashboards, 'GET /api/todo': async () => todo.promise.then(() => [503, {}]) },
-    '/board',
-  );
-  const panel = page.getByRole('main');
-  const table = panel.getByRole('table', { name: 'Tasks by project and state' });
-  await expect(table.getByRole('columnheader')).toHaveCount(6);
-  todo.resolve();
-  await expect(panel.getByRole('alert')).toHaveCount(1);
-  await expect(table.getByRole('columnheader')).toHaveCount(6);
-});
-
-test('Owner steps after Board answers from the cache while it asks again in the background', async ({ page }) => {
-  let asked = 0;
-  // After the first answer, the owner steps never arrive.
-  const held = new Promise<Reply>(() => undefined);
-  await viewWith(
-    page,
-    {
-      ...machine,
-      ...dashboards,
-      'GET /api/todo': () => (asked++ === 0 ? [200, { ...ownerSteps, findings: [] }] : held),
-    },
-    '/board',
-  );
-  const panel = page.getByRole('main');
-  await panel.getByRole('link', { name: '2 owner steps' }).click();
-  await expect(page).toHaveURL(new URL('/board?tab=steps', target.url).href);
-  await expect(panel.getByText('gh pr merge 12')).toBeVisible();
-  await expect(panel.getByRole('status')).toHaveCount(0);
-  await expect.poll(() => asked).toBe(2);
 });
 
 test("the work board shows each running job's tokens against its cap, and a job cap change asks before it lifts one", async ({
@@ -510,85 +413,10 @@ test('the Queue view offers no move for the only entry of the local queue', asyn
   await expect(panel.getByRole('button', { name: 'To bottom: acme/app#14' })).toBeDisabled();
 });
 
-test('the Config and Owner steps views show what cedarloom prints, with editable settings and copyable commands', async ({
-  page,
-}) => {
+test('the Config view shows what cedarloom prints, with editable settings', async ({ page }) => {
   await viewWith(page, machine, '/settings?tab=config');
   const monitor = page.getByRole('group', { name: 'features.monitor' });
   await expect(monitor.getByRole('switch', { name: 'features.monitor' })).toBeChecked();
   await expect(monitor.getByRole('button', { name: 'Set recommended for features.monitor' })).toBeVisible();
-  await accessible(page);
-  await opened(page, '/board?tab=steps', 'Board');
-  await expect(page.getByText('gh pr merge 12')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' })).toBeVisible();
-  await expect(page.getByText('cedarloom todo --script owner-steps.sh')).toBeVisible();
-  await inBothSchemes(page, 'steps');
-});
-
-test('an Owner step with an open question posts the pressed option as the answer to that question', async ({
-  page,
-}) => {
-  const sent: unknown[] = [];
-  const asked = {
-    kind: 'owner-issue',
-    target: 'acme/docs#9',
-    reason: 'labeled cl:needs-decision: week start',
-    page: 'https://github.com/acme/docs/issues/9',
-    question: {
-      id: 'IC_kwDOA1b2',
-      options: [
-        { letter: 'A', label: 'Keep Sunday', recommended: true },
-        { letter: 'B', label: 'Start on Monday' },
-      ],
-    },
-  };
-  await viewWith(
-    page,
-    {
-      ...machine,
-      'GET /api/todo': () => [200, { steps: [asked], findings: [] }],
-      'POST /api/answer': () => [200, { output: 'acme/docs#9: answered B (Start on Monday)\n' }],
-    },
-    '/board?tab=steps',
-  );
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/api/answer')) sent.push(request.postDataJSON());
-  });
-  const options = page.getByRole('group', { name: 'Answer options for acme/docs#9' });
-  await expect(options.getByRole('button', { name: 'A: Keep Sunday (recommended)' })).toBeVisible();
-  await accessible(page);
-  await options.getByRole('button', { name: 'B: Start on Monday' }).click();
-  await expect(page.getByText('acme/docs#9: answered B (Start on Monday)')).toBeVisible();
-  expect(sent).toEqual([{ target: 'acme/docs#9', letter: 'B', question: 'IC_kwDOA1b2' }]);
-  await expect(options.getByRole('button', { name: 'A: Keep Sunday (recommended)' })).toBeDisabled();
-});
-
-test('an Owner step shows a refused answer in its row and reads the steps again', async ({ page }) => {
-  const step = {
-    kind: 'owner-issue',
-    target: 'acme/docs#9',
-    reason: 'r',
-    page: 'https://github.com/acme/docs/issues/9',
-  };
-  const first = { id: 'IC_kwDOA1b2', options: [{ letter: 'A', label: 'Keep Sunday' }] };
-  const newer = { id: 'IC_kwDOA1c3', options: [{ letter: 'A', label: 'Start on Monday' }] };
-  let question = first;
-  const command = 'cedarloom answer acme/docs#9 A --question IC_kwDOA1b2';
-  await viewWith(
-    page,
-    {
-      ...machine,
-      'GET /api/todo': () => [200, { steps: [{ ...step, question }], findings: [] }],
-      'POST /api/answer': () => {
-        question = newer;
-        return [502, { code: 'command.failed', params: { command, exitCode: 1, message: 'a newer question exists' } }];
-      },
-    },
-    '/board?tab=steps',
-  );
-  const options = page.getByRole('group', { name: 'Answer options for acme/docs#9' });
-  await options.getByRole('button', { name: 'A: Keep Sunday' }).click();
-  await expect(page.getByText(`${command} stopped with exit code 1: a newer question exists`)).toBeVisible();
-  await expect(options.getByRole('button', { name: 'A: Start on Monday' })).toBeEnabled();
   await accessible(page);
 });

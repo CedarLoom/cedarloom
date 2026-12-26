@@ -75,7 +75,7 @@ jobs:
       # Node.js at the repository's version, with no package manager cache: the job writes to the repository.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.15.1
           package-manager-cache: false
       - name: Derive the contract version on the release pull request
         env:
@@ -371,7 +371,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.15.1
           package-manager-cache: false
       # pnpm by the hash in ci/tools/package-lock.json; Claude Code by .github/claude-code/pnpm-lock.yaml, without install
       # scripts: the native binary of the runner's platform package goes on PATH.
@@ -458,10 +458,10 @@ jobs:
       contents: read
       id-token: write
     steps:
-      # Trusted publishing needs npm 11.5.1 or later, which Node.js 26.13.0 ships.
+      # Trusted publishing needs npm 11.5.1 or later, which Node.js 26.15.1 ships.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.15.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-package
@@ -497,10 +497,10 @@ jobs:
       contents: read
       id-token: write
     steps:
-      # Trusted publishing needs npm 11.5.1 or later, which Node.js 26.13.0 ships.
+      # Trusted publishing needs npm 11.5.1 or later, which Node.js 26.15.1 ships.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.15.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: skills-package
@@ -562,10 +562,10 @@ jobs:
       contents: read
       id-token: write
     steps:
-      # Trusted publishing needs npm 11.5.1 or later, which Node.js 26.13.0 ships.
+      # Trusted publishing needs npm 11.5.1 or later, which Node.js 26.15.1 ships.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.15.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: app-package
@@ -600,7 +600,7 @@ jobs:
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.15.1
           package-manager-cache: false
       - name: The published app runs
         env:

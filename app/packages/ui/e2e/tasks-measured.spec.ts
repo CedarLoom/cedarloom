@@ -128,15 +128,19 @@ const TASKS: Task[] = [
     run: async (user, page) => {
       await user.click(page.getByRole('link', { name: /^Inbox \d+$/ }));
       await user.click(main(page).getByRole('button', { name: 'Approve' }));
-      await user.click(page.getByRole('dialog').getByRole('button', { name: 'Approve' }));
+      await user.click(main(page).getByRole('button', { name: 'Yes, merge it' }));
     },
   },
   {
     name: 'answer the question of an agent',
     sends: '/api/answer',
     run: async (user, page) => {
-      await user.click(viewLink(page, 'Board'));
-      await user.click(tab(page, 'Owner steps'));
+      await user.click(page.getByRole('link', { name: /^Inbox \d+$/ }));
+      await user.click(
+        main(page)
+          .getByRole('button', { name: /Question/ })
+          .first(),
+      );
       await user.click(
         main(page)
           .getByRole('button', { name: /^A: Yes/ })

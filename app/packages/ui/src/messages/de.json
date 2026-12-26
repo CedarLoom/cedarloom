@@ -167,7 +167,7 @@
           "merge": ["Bereit zum Mergen"],
           "pull_needs_owner": ["Pull Requests für dich"],
           "owner_issue": ["Issues für dich"],
-          "owner_step": ["Besitzerschritte"],
+          "owner_step": ["Andere Schritte"],
           "check_warned": ["Prüfungswarnungen"],
           "health": ["Gesundheitswarnungen"],
           "job_capped": ["Jobs am Nutzungslimit"],
@@ -1316,7 +1316,6 @@
         }
       ]
     ],
-    "ui.board.steps": [["count", "plural", { "one": ["#", " Schritt für Sie"], "other": ["#", " Schritte für Sie"] }]],
     "ui.board.tokens": [
       [
         "cap",
@@ -2679,18 +2678,12 @@
     ],
     "ui.gates.act": [["decision", "select", { "approve": ["Freigeben"], "other": ["Ablehnen"] }]],
     "ui.gates.ask": [
-      [
-        "decision",
-        "select",
-        {
-          "approve": ["Der Watcher darf ", ["task"], " dann mergen, solange dieser Commit sein Head ist:"],
-          "other": ["Der Watcher lässt ", ["task"], " dann bei diesem Head ungemergt:"]
-        }
-      ]
+      "Der Watcher mergt dann ",
+      ["task"],
+      " mit diesem Commit. Das lässt sich nicht rückgängig machen."
     ],
-    "ui.gates.confirm-title": [
-      ["decision", "select", { "approve": ["Diese Freigabe erteilen?"], "other": ["Diese Freigabe ablehnen?"] }]
-    ],
+    "ui.gates.confirm": ["Ja, mergen"],
+    "ui.gates.confirm-title": ["Diese kritische Änderung freigeben?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Freigegeben"], "other": ["Abgelehnt"] }]],
     "ui.gates.title": ["Freigaben des Owners"],
     "ui.guards.action": [
@@ -3147,11 +3140,60 @@
     ],
     "ui.home.trend": ["Pro Tag der letzten ", ["days"], ": ", ["counts"]],
     "ui.inbox.all": ["Alles"],
+    "ui.inbox.answer": [
+      [
+        "answer",
+        "select",
+        {
+          "approve": ["Freigegeben"],
+          "merged": ["Gemergt"],
+          "reject": ["Abgelehnt"],
+          "answer": ["Beantwortet"],
+          "sending": ["Wird gesendet"],
+          "failed": ["Nicht angenommen"],
+          "gone": ["Wartet nicht mehr"],
+          "since": ["Gefragt"],
+          "other": ["Wartet auf Sie"]
+        }
+      ]
+    ],
+    "ui.inbox.ask": [
+      [
+        "kind",
+        "select",
+        {
+          "critical": ["Kritische Freigabe"],
+          "unrated": ["Freigabe, Risiko unbekannt"],
+          "question": ["Frage"],
+          "approval": ["Freigabe"],
+          "other": ["Ihr Schritt"]
+        }
+      ]
+    ],
+    "ui.inbox.asks": ["Was auf Ihre Antwort wartet"],
+    "ui.inbox.checks": [["passed"], " von ", ["total"], " bestanden"],
+    "ui.inbox.close": ["Schließen"],
+    "ui.inbox.fact": [
+      [
+        "fact",
+        "select",
+        {
+          "risk": ["Risiko"],
+          "commit": ["Commit"],
+          "checks": ["Checks"],
+          "review": ["Review"],
+          "other": ["Kosten bisher"]
+        }
+      ]
+    ],
     "ui.inbox.group": [
       [
         "group",
         "select",
         {
+          "questions": ["Fragen"],
+          "approvals": ["Freigaben"],
+          "steps": ["Ihre Schritte"],
           "problems": ["Probleme"],
           "logs": ["Warnungen und Fehler im Log"],
           "dismissed": ["Verworfen"],
@@ -3161,6 +3203,11 @@
     ],
     "ui.inbox.groups": ["Gruppen"],
     "ui.inbox.keys": ["Mit j und k wechseln Sie die Zeile, mit Enter öffnen Sie sie."],
+    "ui.inbox.newer-commit": [
+      "Der Pull Request steht jetzt auf ",
+      ["head"],
+      ", einem neueren Commit als diese Freigabe. Seine Checks sind daher ausgelassen."
+    ],
     "ui.inbox.none": [
       [
         "picked",
@@ -3177,6 +3224,13 @@
       ["count", "plural", { "one": ["#", " Vorschlag wartet"], "other": ["#", " Vorschläge warten"] }]
     ],
     "ui.inbox.proposals-failed": ["Vorschläge nicht gelesen"],
+    "ui.inbox.pull": ["Seine Checks und sein Verlauf"],
+    "ui.inbox.review": [
+      ["rounds", "plural", { "one": ["#", " Runde"], "other": ["#", " Runden"] }],
+      ", die letzte mit ",
+      ["findings"]
+    ],
+    "ui.inbox.said": ["Gesendet: ", ["title"]],
     "ui.inventory.empty": [
       [
         "part",
@@ -4942,6 +4996,7 @@
     ],
     "ui.skip": ["Zum Hauptinhalt springen"],
     "ui.start.started": ["Gestartet"],
+    "ui.steps.answer": ["Im Eingang beantworten"],
     "ui.steps.empty": ["Keine offenen Schritte."],
     "ui.steps.machine": ["Dieser Rechner"],
     "ui.steps.option": [
@@ -5752,6 +5807,7 @@
       ]
     ],
     "ui.usage.none": ["Kein Agent der Benutzerkonfiguration hat ein lesbares Konto."],
+    "ui.usage.not-started": ["nicht begonnen"],
     "ui.usage.read": ["Gelesen ", ["when"]],
     "ui.usage.resets": [
       ["when", "select", { "null": ["Keine Nutzung in diesem Fenster"], "other": ["Setzt ", ["when"], " zurück"] }]
@@ -5815,7 +5871,6 @@
           "accounts": ["Konten"],
           "history": ["Verlauf"],
           "projects": ["Projekte"],
-          "steps": ["Ihre Schritte"],
           "board": ["Board"],
           "pulls": ["Pull Requests"],
           "inbox": ["Eingang"],

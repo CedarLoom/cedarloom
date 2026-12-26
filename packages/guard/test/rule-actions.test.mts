@@ -94,6 +94,19 @@ test('the action log names the rule that asks or lets a call pass, with the laye
   ]);
 });
 
+test('a removal, a text edit and a ready label in a call the user is asked about are logged as waiting for the answer, and as passed without a question', async () => {
+  const calls = 'gh issue close 5 -R o/r --reason "not planned"; gh pr edit 6 -R o/r --body "$X"; gh issue create -R o/r --title x --body y --label cl:ready-for-agent';
+  for (const ready of ['allow', 'notify']) {
+    const { state, answer } = machine({ 'cedarloom-model': { action: 'ask' } }, { autonomy: { actions: { removals: 'allow', ready } } });
+    const file = (name: string) => readFileSync(join(state, 'watcher', name), 'utf8').split('\n').filter(Boolean);
+    const lines = ready === 'allow' ? 3 : 2;
+    assert.equal(await answer(calls), null);
+    assert.deepEqual(await answer(`${calls}; ${MODEL}`), ['ask', 'cedarloom-model']);
+    assert.deepEqual(file('watcher.log').map((l) => l.includes(': waits for your answer: ')), [...Array(lines).fill(false), ...Array(lines).fill(true)]);
+    assert.deepEqual(file('choices.jsonl').map((l) => JSON.parse(l).reason.startsWith('waits for your answer: ')), [false, true]);
+  }
+});
+
 test('the action log names a rule at each call it lets pass, a question before a pass, and no word that may be a secret', async () => {
   const { state, answer, log } = machine({ 'github-admin': { action: 'allow' }, 'gitlab-merge': { action: 'ask' }, 'gitlab-owner-label': { action: 'allow' }, 'gitlab-token': { action: 'allow' }, 'azure-token': { action: 'allow' }, 'owner-files': { action: 'allow' } });
   assert.equal(await answer(`${ADMIN}; gh repo delete o/r --yes`), null);

@@ -213,8 +213,9 @@ export function httpClient(run: Run, access: () => Access, { etags = new Map(), 
     const out: T[] = [];
     for (let url: string | null = start; url && out.length < limit;) {
       const here: string = url;
-      const page = read<T[]>(here, { cached: cached && here === start, cacheable: (_, headers) => nextLink(headers['link'], here, api) === null });
-      out.push(...page.data);
+      const page = read<T[] | null>(here, { cached: cached && here === start, cacheable: (_, headers) => nextLink(headers['link'], here, api) === null });
+      // Gitea and Forgejo answer null for an empty timeline.
+      out.push(...page.data ?? []);
       url = nextLink(page.headers['link'], here, api);
     }
     return out.slice(0, limit);

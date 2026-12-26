@@ -8,6 +8,7 @@ import {
   viewWith,
   compared,
   machine,
+  queue,
   usage,
   dashboards,
   resources,
@@ -394,7 +395,7 @@ test('in tables numbers align right, an empty cell reads none and references lin
   );
   await accessibleInBoth(page);
 
-  await opened(page, '/board?tab=steps', 'Board');
+  await opened(page, '/inbox', 'Inbox');
   await expect(page.getByRole('link', { name: 'acme/site#12' })).toHaveAttribute(
     'href',
     'https://github.com/acme/site/issues/12',
@@ -407,7 +408,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 375, height: 740 });
-  await viewWith(page, machine, '/settings?tab=config');
+  await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/settings?tab=config');
   await expect(page.getByRole('group', { name: 'features.monitor' })).toBeVisible();
   // One band: the views and the filter wait in the drawer.
   await expect(page.getByRole('navigation', { name: 'Views' })).toHaveCount(0);
@@ -429,8 +430,8 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   await expect(page).toHaveURL(new URL('/board', target.url).href);
   await expect(page.getByRole('main')).toBeFocused();
   // A link in a table is a control too: at least 44 px tall on a phone.
-  await page.goto(new URL('/board?tab=steps', target.url).href);
-  const box = await page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' }).boundingBox();
+  await page.goto(new URL('/board?tab=queue', target.url).href);
+  const box = await page.getByRole('link', { name: '#14' }).boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
 });
 

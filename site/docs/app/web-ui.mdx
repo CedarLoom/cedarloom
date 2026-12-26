@@ -33,7 +33,7 @@ The app imports no plugin code, and these views change files only through eight 
 
 ## Filter
 
-The Filter button under the brand narrows Home (all but its attention list), Board, Queue, Pull requests, History, Tasks, Cost, Usage report, Metrics, Bench, Owner steps, Choices made for you, Kaizen and the Logs tab of Health to the organizations and projects you choose. With none chosen, they show everything. The button names the choice: All projects, an organization with how many projects it holds, such as `acme (4)`, one project, or how many.
+The Filter button under the brand narrows Home (all but its attention list), Board, Queue, Pull requests, History, Tasks, Cost, Usage report, Metrics, Bench, Choices made for you, Kaizen and the Logs tab of Health to the organizations and projects you choose. With none chosen, they show everything. The button names the choice: All projects, an organization with how many projects it holds, such as `acme (4)`, one project, or how many.
 
 - The button opens a panel with a search, which has the focus. It lists the projects the watcher polls, grouped by organization, and any other the current view holds; once the view's items arrive, each shows how many it has, where the view counts them. While the watched projects load, the panel says so.
 - Pick an organization to take all its projects, or single projects. Only, or Shift+Enter, keeps just that one; Clear empties the choice. Apply takes it; Esc closes the panel without it and gives the focus back to the button.
@@ -50,21 +50,21 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 
 - A read that fails says why, with Try again, which reads again in place.
 - An answer from the app's memory stays when the read after it fails, with a note that says why and no Try again, since the app starts that read again at most once a minute. Until a first answer arrives, a failed read stands for that minute, so Try again within it shows the same failure.
-- When a read of Home, Board, Pull requests, Owner steps or Health runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
+- When a read of Home, Board, Pull requests or Health runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
 - What the watcher stores is read again as each of its polls ends, or every minute once the last one is six minutes old, the rest every minute where its section says so. Both wait while their browser tab is hidden, and read once it shows again.
 
 ## Views
 
 The sidebar lists 12 pages in four groups, and some hold their views as tabs, each with an address of its own:
 
-| Group    | Pages                                                                                                     |
-| -------- | --------------------------------------------------------------------------------------------------------- |
-| Work     | Home, Inbox, Board, Pull requests, Tasks (Tasks, History), Projects                                       |
-| Automate | Flows (Flows, Triggers, Runs)                                                                             |
-| Improve  | Kaizen, Bench, Metrics and usage (Metrics, Cost, Usage report, Cost by group)                             |
-| System   | Health, Settings (All settings, Features, Agents, Guards, Config, Extensions, Accounts, Plugins, Display) |
+| Group    | Pages                                                                                                                                    |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Work     | Home, Inbox, Board (Board, Queue, Owner steps), Pull requests, Tasks (Tasks, History), Projects                                          |
+| Automate | Flows (Flows, Triggers, Runs)                                                                                                            |
+| Improve  | Kaizen (Scores, Mishaps, Proposals, Choices made for you, Triage), Bench, Metrics and usage (Metrics, Cost, Usage report, Cost by group) |
+| System   | Health (Overview, Resources, Logs), Settings (All settings, Features, Agents, Guards, Config, Extensions, Accounts, Plugins, Display)    |
 
-The command palette opens each page and each tab by its name.
+The command palette opens each page, and each tab of Tasks, Flows, Metrics and usage and Settings, by its name.
 
 Approved extensions add to built-in views through [UI slots](../extensions/where-to-hook-in.mdx#slots): widgets below Home's own parts, figures and buttons beside the Board's and Accounts' titles, buttons in the heading row of an agent on Accounts, buttons on each account, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in a dialog where it sits beside a title or a heading, unless you [granted it](../extensions/publish-and-update.mdx#stop-the-app-from-asking-each-time). An extension's views without a slot have their own entries under Extensions. A Board action whose `when` names a `repo` shows only while the filter keeps that one project.
 
@@ -92,13 +92,23 @@ Below, from `cedarloom overview`: the watcher in the word of its chip, with sinc
 
 Act on everything that waits for you in one list.
 
-![Inbox: the groups of items that wait for you with their counts, the open owner gates with their task, risk and age, then the pull requests ready to merge and needing you, each by project with its age and an action.](../../../app/docs/screenshots/inbox-light.png#gh-light-mode-only)![Inbox: the groups of items that wait for you with their counts, the open owner gates with their task, risk and age, then the pull requests ready to merge and needing you, each by project with its age and an action.](../../../app/docs/screenshots/inbox-dark.png#gh-dark-mode-only)
+![Inbox: the filters with their counts, the list of what waits for your answer with the critical approval first, and the open entry's card with its proof and its buttons.](../../../app/docs/screenshots/inbox-light.png#gh-light-mode-only)![Inbox: the filters with their counts, the list of what waits for your answer with the critical approval first, and the open entry's card with its proof and its buttons.](../../../app/docs/screenshots/inbox-dark.png#gh-dark-mode-only)
 
-The Inbox lists what the bell counts, the problems first, then the waiting items by group; the groups and projects on the left, each with its count, filter the list, and `j` and `k` move between the rows of the groups. Above them it shows how many proposals wait and the open owner gates. Each gate shows its pull request, head, risk and age with an Approve and a Reject button, which run `cedarloom gate approve|reject`. While Kaizen does nothing by itself and finished tasks or failures wait for it, one row says how many; dismissed, it comes back the next Monday if some still wait.
+What waits for your answer stands first: the critical approvals, the questions, the steps only you can take, then the other approvals, each kind oldest first. The problems and the other items follow by group. The filters and projects on the left show their counts, `j` and `k` move between the rows, and Enter opens one. A line above the list says how many proposals wait.
 
-![Approving an owner gate: the dialog names the pull request and the full head commit the watcher may then merge.](../../../app/docs/screenshots/inbox-gate-light.png#gh-light-mode-only)![Approving an owner gate: the dialog names the pull request and the full head commit the watcher may then merge.](../../../app/docs/screenshots/inbox-gate-dark.png#gh-dark-mode-only)
+The open entry shows as a card beside the list, in a narrow window as a sheet:
 
-A critical gate, or one of no known risk, first asks in a dialog that names the pull request and its full head. A refusal of the command shows its reason in the row.
+- An approval shows its risk, commit, checks, review and cost; a line without data is left out. Approve and Reject run `cedarloom gate approve|reject`. The entry then says Approved, and Merged once the pull request is.
+- A question shows its options; each button sends that option with `cedarloom answer`.
+- A step, from `cedarloom todo`, shows its command to copy or a link to its page. The filter Your steps also has `cedarloom todo --script <file>` ready to copy.
+
+After an answer the next card opens. It takes no press for half a second, so a second click answers nothing.
+
+![Approving a critical change: the card asks again and names the pull request and the full commit the watcher then merges.](../../../app/docs/screenshots/inbox-gate-light.png#gh-light-mode-only)![Approving a critical change: the card asks again and names the pull request and the full commit the watcher then merges.](../../../app/docs/screenshots/inbox-gate-dark.png#gh-dark-mode-only)
+
+Only the approval of a critical change, or of one of no known risk, asks a second time, with the full commit. A refused answer shows its reason on the card.
+
+While Kaizen does nothing by itself and finished tasks or failures wait for it, one row says how many; dismissed, it comes back the next Monday if some still wait.
 
 The problems, in red:
 
@@ -119,14 +129,14 @@ Follow every issue from ready to merged across your projects.
 
 ![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-light.png#gh-light-mode-only)![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-dark.png#gh-dark-mode-only)
 
-From `cedarloom overview`, `queue` and `todo`, read again as each poll of the watcher ends:
+From `cedarloom overview` and `queue`, read again as each poll of the watcher ends:
 
 - Ready: issues in start order, each with its `cl:p` rank, its size and how many issues it unblocks. Blocked issues follow with their blockers.
 - In progress: each job with its age, and each job the watcher set aside, from `cedarloom list`.
 - Review: each pull request with its checks, its follow-ups and why it waits on you.
 - Done: the merges in the overview's period.
 
-A line above shows the workers against their cap, the next start and the count of owner steps, which links to Owner steps.
+A line above shows the workers against their cap and the next start.
 
 In the panel of a cell, and on a task's page, a task whose agent runs has Stop. It asks once, as the running step is lost, then runs `cedarloom cancel` for that one job; the other agents go on, and a refusal of the command shows in the question. An app that an agent's session started only reads and has no Stop. Change cap opens the token limit of the task: it takes only a limit above what the job used, and says after how many more tokens the job stops.
 
@@ -139,12 +149,6 @@ Narrow the Board, or any view the Filter covers, to the projects you care about.
 Decide what the watcher starts next.
 
 From `cedarloom queue`: what starts next from every source, in start order. To top and To bottom move an entry of your local queue with `cedarloom queue move`; both are off while the local queue holds one entry.
-
-### Owner steps
-
-Clear the steps only you can take.
-
-From `cedarloom todo`: each step with its command or page, and `cedarloom todo --script <file>` ready to copy. The app runs none of them.
 
 ### Pull requests
 
@@ -261,7 +265,7 @@ At `/flows/runs`, from `cedarloom run list --since`: a table of each flow templa
 
 See how well the watcher's jobs follow CedarLoom's rubrics and which causes of failure recur.
 
-At `/kaizen`, in four tabs; only the open tab reads.
+At `/kaizen`, in five tabs; only the open tab reads.
 
 Scores, the first tab, for the last 7, 30 or 90 days:
 

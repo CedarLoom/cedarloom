@@ -1,3 +1,8 @@
+/* The full commit a question names wraps, so no width cuts it. */
+.gate-head {
+  overflow-wrap: anywhere;
+}
+
 /* Inline confirmation banner shown before a security-affecting or batch settings change. */
 .confirm-box {
   margin-top: var(--cl-space-sm);

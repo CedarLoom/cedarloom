@@ -60,13 +60,23 @@ const Counts = ({
   </SimpleGrid>
 );
 
-const List = ({ client, part, work }: { client: Api; part: Part; work: ProjectWork }): ReactNode => {
+const List = ({
+  client,
+  repo,
+  part,
+  work,
+}: {
+  client: Api;
+  repo: string;
+  part: Part;
+  work: ProjectWork;
+}): ReactNode => {
   if (part === 'running') return <InProgress jobs={work.running} />;
   if (part === 'pulls') return <PullRequests pulls={work.pulls} client={client} />;
   if (part === 'needs')
     return (
       <Section title={text('ui.project.part', { part })}>
-        <StepList client={client} steps={work.steps} />
+        <StepList client={client} repo={repo} steps={work.steps} />
         {work.waiting.length > 0 && <PullRequests pulls={work.waiting} client={client} />}
       </Section>
     );
@@ -122,7 +132,7 @@ export const ProjectOverview = ({
         </Group>
         <Counts counts={counts} open={part} pick={setPicked} />
         <div id="project-work">
-          <List client={client} part={part} work={work} />
+          <List client={client} repo={repo} part={part} work={work} />
         </div>
       </Stack>
     </WithFindings>

@@ -1,16 +1,12 @@
 // The screenshot zoom of the built site (pnpm run a11y, after pnpm run build): in Chrome, light and dark mode, a screenshot
 // opens full size in a modal dialog on a click, Enter and Space, keeps its alt text and the page does not move; focus stays in
 // the dialog; Escape, the Close button and a click outside close it, and focus returns to the screenshot.
-import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
-import {Launcher} from 'chrome-launcher';
-import puppeteer, {type Browser, type ElementHandle, type Page} from 'puppeteer-core';
+import type {ElementHandle, Page} from 'puppeteer-core';
+import {builtSite} from './built-site.mts';
 
-const port = 3212;
-const url = (theme: string) => `http://localhost:${port}/cedarloom/app/web-ui?docusaurus-theme=${theme}`;
-assert.equal(await fetch(url('light')).then((r) => r.status, () => 0), 0, `port ${port} is taken`);
-const server = spawn('pnpm', ['exec', 'docusaurus', 'serve', '--port', String(port), '--no-open'], {stdio: 'ignore'});
-let browser: Browser | undefined;
+const site = await builtSite(3212);
+const url = (theme: string) => site.url(`app/web-ui?docusaurus-theme=${theme}`);
 
 /** The first screenshot the theme shows: the other version of it is display: none. */
 const visibleShot = (page: Page) =>
@@ -28,17 +24,8 @@ const state = (page: Page) =>
   });
 
 try {
-  for (let tries = 0; ; tries++) {
-    if (await fetch(url('light')).then((r) => r.ok, () => false)) break;
-    assert.ok(tries < 60, 'the site does not serve');
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  const executablePath = process.env.CHROME_PATH ?? Launcher.getFirstInstallation();
-  assert.ok(executablePath, 'no Chrome: set CHROME_PATH');
-  // --no-sandbox: the pages are the site's own, served from localhost.
-  browser = await puppeteer.launch({executablePath, args: ['--no-sandbox'], defaultViewport: {width: 1000, height: 700}});
   for (const theme of ['light', 'dark']) {
-    const page = await browser.newPage();
+    const page = await site.browser.newPage();
     await page.goto(url(theme), {waitUntil: 'networkidle0'});
     const img = (await visibleShot(page)).asElement() as ElementHandle<HTMLImageElement> | null;
     assert.ok(img, `${theme}: no screenshot is shown`);
@@ -88,6 +75,5 @@ try {
   }
   console.log('Screenshot zoom: light and dark pass');
 } finally {
-  await browser?.close();
-  server.kill();
+  await site.close();
 }

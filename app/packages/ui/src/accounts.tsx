@@ -76,8 +76,10 @@ const Meter = ({
   window,
   line,
   near,
+  unstarted,
 }: {
   label: string;
+  unstarted: boolean;
   name: string | null;
   window: { pct: number; resetsAt: string | null };
   line: number;
@@ -101,6 +103,7 @@ const Meter = ({
         </Text>
         <Text span size="xs" c="dimmed">
           {meter.resetsAt !== null && <ResetsShort at={meter.resetsAt} now={now} />}
+          {unstarted && text('ui.usage.not-started')}
         </Text>
       </div>
     </Tooltip>
@@ -166,6 +169,7 @@ const WindowCell = ({
             window={use}
             line={use.line}
             near={near}
+            unstarted={use.window === 'fiveHour' && use.pct === 0 && use.resetsAt === null}
           />
         );
       })}

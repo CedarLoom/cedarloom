@@ -105,7 +105,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} steps {Ihre Schritte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} measures {Metriken und Nutzung} runs {Läufe} all {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} extensions {Erweiterungen} display {Anzeige} guards {Guards} other {{view}}}"
+msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} measures {Metriken und Nutzung} runs {Läufe} all {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} extensions {Erweiterungen} display {Anzeige} guards {Guards} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -1012,10 +1012,6 @@ msgid "ui.board.next"
 msgstr "{next, select, null {Nächster Start: keiner} other {Nächster Start: {next}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.board.steps"
-msgstr "{count, plural, one {# Schritt für Sie} other {# Schritte für Sie}}"
-
-#. js-lingui-explicit-id
 msgid "ui.board.done-more"
 msgstr "{count, plural, one {# weitere unter Aufgaben zeigen} other {# weitere unter Aufgaben zeigen}}"
 
@@ -1761,7 +1757,7 @@ msgstr "Entscheidungen ansehen"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.group"
-msgstr "{kind, select, merge {Bereit zum Mergen} pull_needs_owner {Pull Requests für dich} owner_issue {Issues für dich} owner_step {Besitzerschritte} check_warned {Prüfungswarnungen} health {Gesundheitswarnungen} job_capped {Jobs am Nutzungslimit} job_set_aside {Zurückgestellte Jobs} usage_near {Nutzung nahe Grenze} watcher_restarted {Watcher-Neustarts} choices_made {Für dich getroffene Entscheidungen} kaizen_waits {Wartet auf Kaizen} other {Wartet}}"
+msgstr "{kind, select, merge {Bereit zum Mergen} pull_needs_owner {Pull Requests für dich} owner_issue {Issues für dich} owner_step {Andere Schritte} check_warned {Prüfungswarnungen} health {Gesundheitswarnungen} job_capped {Jobs am Nutzungslimit} job_set_aside {Zurückgestellte Jobs} usage_near {Nutzung nahe Grenze} watcher_restarted {Watcher-Neustarts} choices_made {Für dich getroffene Entscheidungen} kaizen_waits {Wartet auf Kaizen} other {Wartet}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pill"
@@ -1854,6 +1850,10 @@ msgstr "Nutzung gegen die Linien"
 #. js-lingui-explicit-id
 msgid "ui.usage.meter"
 msgstr "{agent}-Konto {account}: {window, select, fiveHour {5-Stunden-Fenster} sevenDay {7-Tage-Fenster} other {{window}-Fenster}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.not-started"
+msgstr "nicht begonnen"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.value"
@@ -2921,15 +2921,63 @@ msgstr "{decision, select, approve {Freigeben} other {Ablehnen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.gates.confirm-title"
-msgstr "{decision, select, approve {Diese Freigabe erteilen?} other {Diese Freigabe ablehnen?}}"
+msgstr "Diese kritische Änderung freigeben?"
 
 #. js-lingui-explicit-id
 msgid "ui.gates.ask"
-msgstr "{decision, select, approve {Der Watcher darf {task} dann mergen, solange dieser Commit sein Head ist:} other {Der Watcher lässt {task} dann bei diesem Head ungemergt:}}"
+msgstr "Der Watcher mergt dann {task} mit diesem Commit. Das lässt sich nicht rückgängig machen."
 
 #. js-lingui-explicit-id
 msgid "ui.gates.decided"
 msgstr "{decision, select, approve {Freigegeben} other {Abgelehnt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.steps.answer"
+msgstr "Im Eingang beantworten"
+
+#. js-lingui-explicit-id
+msgid "ui.gates.confirm"
+msgstr "Ja, mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.asks"
+msgstr "Was auf Ihre Antwort wartet"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.ask"
+msgstr "{kind, select, critical {Kritische Freigabe} unrated {Freigabe, Risiko unbekannt} question {Frage} approval {Freigabe} other {Ihr Schritt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.answer"
+msgstr "{answer, select, approve {Freigegeben} merged {Gemergt} reject {Abgelehnt} answer {Beantwortet} sending {Wird gesendet} failed {Nicht angenommen} gone {Wartet nicht mehr} since {Gefragt} other {Wartet auf Sie}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.said"
+msgstr "Gesendet: {title}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.close"
+msgstr "Schließen"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.pull"
+msgstr "Seine Checks und sein Verlauf"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.fact"
+msgstr "{fact, select, risk {Risiko} commit {Commit} checks {Checks} review {Review} other {Kosten bisher}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.checks"
+msgstr "{passed} von {total} bestanden"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.review"
+msgstr "{rounds, plural, one {# Runde} other {# Runden}}, die letzte mit {findings}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.newer-commit"
+msgstr "Der Pull Request steht jetzt auf {head}, einem neueren Commit als diese Freigabe. Seine Checks sind daher ausgelassen."
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.groups"
@@ -2941,7 +2989,7 @@ msgstr "Alles"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.group"
-msgstr "{group, select, problems {Probleme} logs {Warnungen und Fehler im Log} dismissed {Verworfen} other {{group}}}"
+msgstr "{group, select, questions {Fragen} approvals {Freigaben} steps {Ihre Schritte} problems {Probleme} logs {Warnungen und Fehler im Log} dismissed {Verworfen} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.owner"

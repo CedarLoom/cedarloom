@@ -7,6 +7,8 @@
 // is a conditional request where the provider makes one.
 // learnBranchRules adds what a refused merge named to the entry, which learnedBranchRules reads: the host asks it, though its read may not
 // show it. A read with nothing unread that began after it was learned drops it, as that read tells.
+// learnPushRules adds what a refused push to a work branch named to the entry of the branch the work goes into, which learnedPushRules
+// reads. No read of that branch shows the rules of another, so they stay a week after the last refusal that named one.
 // refreshedBranchRules reads the host whatever is kept, and names the rules that changed since the last read, null for a first one.
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -16,9 +18,11 @@ import { BRANCH_RULE_NAMES, type BranchRuleName, joined, NO_BRANCH_YET, type Rul
 import { DIR, edited, type Memory, namesOf, type Poll, readJson, repositoryOf, trackerOf, writeJson } from './common.mts';
 
 const BRANCH_RULES = join(DIR, 'branch-rules.json');
-const MAX_AGE_MS = 24 * 3_600_000;
+const MAX_AGE_MS = 24 * 3_600_000, PUSHES_MS = 7 * MAX_AGE_MS;
+// The rules a refused push names: those on what it holds, and that it may not be forced.
+export type PushRules = RuleSet & { noForcePush?: boolean };
 
-type Kept = { at: string; rules: BranchRules; learned?: RuleSet; learnedAt?: string; etags?: Record<string, { etag: string; out: string }> };
+type Kept = { at: string; rules: BranchRules; learned?: RuleSet; learnedAt?: string; pushes?: { at: string; rules: PushRules }; etags?: Record<string, { etag: string; out: string }> };
 const FIELDS = Object.keys(noRules()) as (keyof BranchRules)[];
 // An entry whose rules hold every field this version reads; another version's entry may lack one.
 const whole = (kept: Kept | undefined): kept is Kept => typeof kept?.rules === 'object' && kept.rules !== null && FIELDS.every((f) => Object.hasOwn(kept.rules, f));
@@ -51,6 +55,22 @@ export function learnBranchRules(provider: RepositoryProvider, login: string, re
     });
   } catch { return []; }
 }
+const heldPushes = (kept: Kept | undefined, now: number) => (kept?.pushes && now - Date.parse(kept.pushes.at) < PUSHES_MS ? kept.pushes : undefined);
+export const learnedPushRules = (provider: RepositoryProvider, login: string, repo: string, base: string, now = Date.now(), file = BRANCH_RULES): PushRules => heldPushes(keptAt(provider, login, repo, base, file), now)?.rules ?? {};
+// Whether the rules of refused are kept now: not where base has no entry, or it cannot be written.
+export function learnPushRules(provider: RepositoryProvider, login: string, repo: string, base: string, refused: PushRules, now = Date.now(), file = BRANCH_RULES): boolean {
+  const key = keyOf(provider, login, repo, base);
+  try {
+    return edited(file, () => {
+      const all = readJson<Record<string, Kept>>(file, {}), kept = all[key];
+      if (!whole(kept)) return false;
+      const before = heldPushes(kept, now)?.rules ?? {};
+      const rules = { ...joined(before, refused), ...(before.noForcePush || refused.noForcePush ? { noForcePush: true } : {}) };
+      writeJson(file, { ...all, [key]: { ...kept, pushes: { at: new Date(now).toISOString(), rules } } });
+      return true;
+    });
+  } catch { return false; }
+}
 const keyOf = (provider: RepositoryProvider, login: string, repo: string, branch: string) => JSON.stringify([provider.cloneUrl(repo).toLowerCase(), login, branch]);
 const keptAt = (provider: RepositoryProvider, login: string, repo: string, branch: string, file: string) => readJson<Record<string, Kept>>(file, {})[keyOf(provider, login, repo, branch)];
 function read(provider: RepositoryProvider, login: string, repo: string, branch: string, now: number, file: string): BranchRules {
@@ -63,10 +83,11 @@ function read(provider: RepositoryProvider, login: string, repo: string, branch:
     mkdirSync(dirname(file), { recursive: true });
     edited(file, () => {
       const all = readJson<Record<string, Kept>>(file, {});
-      const others = Object.entries(all).filter(([k, v]) => k !== key && (v?.learned !== undefined || Date.parse(v?.at ?? '') > now - MAX_AGE_MS));
+      const others = Object.entries(all).filter(([k, v]) => k !== key && (v?.learned !== undefined || heldPushes(v, now) !== undefined || Date.parse(v?.at ?? '') > now - MAX_AGE_MS));
       const newer = whole(all[key]) && Date.parse(all[key].at) > now;
       const { learned, learnedAt } = all[key] ?? {}, holds = learned && (rules.unread.length > 0 || Date.parse(learnedAt ?? '') >= now);
-      writeJson(file, Object.fromEntries([...others, [key, newer ? all[key]! : { at: new Date(now).toISOString(), rules, ...(holds ? { learned, ...(learnedAt ? { learnedAt } : {}) } : {}), ...(etags.size ? { etags: Object.fromEntries(etags) } : {}) }]]));
+      const pushes = heldPushes(all[key], now);
+      writeJson(file, Object.fromEntries([...others, [key, newer ? all[key]! : { at: new Date(now).toISOString(), rules, ...(holds ? { learned, ...(learnedAt ? { learnedAt } : {}) } : {}), ...(pushes ? { pushes } : {}), ...(etags.size ? { etags: Object.fromEntries(etags) } : {}) }]]));
     });
   } catch { /* not kept */ }
   return rules;

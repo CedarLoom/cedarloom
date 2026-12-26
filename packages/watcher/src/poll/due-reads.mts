@@ -8,6 +8,7 @@ import { headChecks, log, message, note, noteHeld, repositoryOf } from '../commo
 import { pollDequeued } from '../dequeue.mts';
 import { chose } from '../ends.mts';
 import { pollIssues, pollLabelRuns, releaseStaleClaims } from '../issues.mts';
+import { pruneDrafts } from '../merge/objection.mts';
 import { pollPlans } from '../plan.mts';
 import { refOf } from '../queue.mts';
 import { pollAfterMerge } from '../records/closed.mts';
@@ -60,6 +61,8 @@ export function pollDue(r: RepoPoll) {
   if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
   if (alertsDue && configRead) r.tellRules();
   if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, (n) => failing(r, n), cfg, poll);
+  // Last, with the ready issues' read, so its lookups of closed pull requests take no API calls from the reads above.
+  if (issuesDue) try { pruneDrafts(repo, (n) => !prs.some((pr) => pr.number === n) && repositoryOf(repo).pullRequest(repo, n).state !== 'OPEN'); } catch (e) { note(poll, `${repo} drafts`, `not pruned: ${message(e)}`, 'warn'); }
 }
 // The red checks of the newest commit of open pull request n that its base branch requires, or each red one where it requires none by
 // name. A check bound to an app counts from that app, or as a commit status, which names none (branch-check.mts checkPull). All of its checks,

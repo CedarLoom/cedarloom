@@ -6,10 +6,11 @@ import { type Access, httpClient, isNotFound, nextLink } from '@cedarloom/provid
 export type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
 export type GtRepo = { full_name: string; default_branch?: string; private?: boolean; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
 export type GtBranch = { name: string; commit: { id: string } };
-export type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; enable_merge_whitelist?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; block_on_outdated_branch?: boolean; required_approvals?: number; status_check_contexts?: string[]; require_signed_commits?: boolean; enable_force_push?: boolean };
+export type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; push_whitelist_usernames?: string[] | null; push_whitelist_teams?: string[] | null; enable_merge_whitelist?: boolean; merge_whitelist_usernames?: string[] | null; merge_whitelist_teams?: string[] | null; block_admin_merge_override?: boolean; apply_to_admins?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; block_on_outdated_branch?: boolean; required_approvals?: number; status_check_contexts?: string[]; require_signed_commits?: boolean; enable_force_push?: boolean };
+export type GtTagProtection = { name_pattern: string; whitelist_usernames?: string[] | null; whitelist_teams?: string[] | null };
 export type GtCommit = { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string; email?: string }; verification?: { verified?: boolean } }; parents?: { sha: string }[]; author?: GtUser };
-type GtCompareFile = { filename: string; previous_filename?: string; status?: string; additions?: number; patch?: string };
-export type GtCompare = { total_commits?: number; commits?: GtCommit[]; files?: GtCompareFile[] };
+// files: Forgejo's alone, a rename as a file added and one removed.
+export type GtCompare = { total_commits?: number; commits?: GtCommit[]; files?: { filename: string; status?: string }[] };
 export type GtTree = { truncated?: boolean; tree: { path: string; type: string; mode: string; sha: string }[] };
 export type GtBlob = { content?: string; encoding?: string };
 export type GtContent = { name: string; type: string; content?: string; encoding?: string };
@@ -33,8 +34,9 @@ export type GtReviewComment = {
   commit_id?: string; original_commit_id?: string; created_at: string; updated_at?: string; html_url?: string; resolver?: GtUser;
 };
 
+// A run of Gitea's: path is its workflow's file name and the ref it ran on (ci.yml@refs/heads/main), display_title the commit's.
 export type GtActionRun = {
-  id: number; name?: string; display_title?: string; path?: string; workflow_id?: string | number; event?: string; status?: string; conclusion?: string | null;
+  id: number; path?: string; event?: string; status?: string; conclusion?: string | null;
   run_attempt?: number; run_number?: number; head_sha?: string; head_branch?: string; created_at?: string; updated_at?: string; html_url?: string;
   repository?: { full_name?: string } | null; head_repository?: { full_name?: string } | null;
 };
@@ -43,7 +45,8 @@ export type GtActionRun = {
 // (JSON text) names the head.
 export type GtForgejoRun = { id: number; workflow_id: string; status: string; commit_sha: string; event: string; trigger_event?: string; prettyref?: string; event_payload?: string; is_fork_pull_request?: boolean; created: string; updated: string; stopped?: string; index_in_repo: number; html_url: string };
 export type GtActionJob = { id: number; name: string; status?: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null; html_url?: string; steps?: { name: string; status?: string; conclusion?: string | null; started_at?: string | null; completed_at?: string | null; started?: string | null; stopped?: string | null }[] };
-export type GtWorkflow = { id: number; state?: string };
+// A workflow of Gitea's, whose id is its file name.
+export type GtWorkflow = { id: string; state?: string };
 export type GtTeam = { id: number; name: string };
 export type GtTimeline = { id?: number; type?: string; body?: string; review_id?: number; removed_assignee?: boolean; created_at?: string; updated_at?: string; old_title?: string; new_title?: string; assignee?: GtUser | null; assignee_team?: { name?: string } | null; ref_action?: string; ref_issue?: { number?: number; pull_request?: unknown; repository?: { full_name?: string } | null } | null };
 

@@ -12565,7 +12565,6 @@ export interface components {
         row: string | null;
         reason: string;
         logs: string | null;
-        lifts: string[];
         origin: string | null;
         layer: string;
         /** @enum {string} */
@@ -12632,7 +12631,6 @@ export interface components {
         row: string | null;
         reason: string;
         logs: string | null;
-        lifts: string[];
         origin: string | null;
         layer: string;
         /** @enum {string} */
@@ -17988,7 +17986,6 @@ export interface components {
         row: string | null;
         reason: string;
         logs: string | null;
-        lifts: string[];
         origin: string | null;
         layer: string;
         /** @enum {string} */
@@ -18055,7 +18052,6 @@ export interface components {
         row: string | null;
         reason: string;
         logs: string | null;
-        lifts: string[];
         origin: string | null;
         layer: string;
         /** @enum {string} */

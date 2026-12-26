@@ -1,5 +1,5 @@
 {
-  "source": "https://github.com/go-gitea/gitea routers/api/v1/api.go CreatePullReviewCommentReply",
+  "source": "https://gitea.com/swagger.v1.json /repos/{owner}/{repo}/pulls/{index}/comments/{id}/replies",
   "status": 201,
   "headers": {
     "content-type": "application/json"

@@ -1,0 +1,39 @@
+---
+slug: /who-acts
+title: Who acts in a flow
+description: Pick a flow, a risk level and an autonomy level, and see each step, who acts in it and what it waits for.
+---
+
+import {FlowChoices, FlowCompare, FlowPicker} from '@site/src/components/FlowPicker';
+
+# Who acts in a flow
+
+CedarLoom runs coding agents through a flow of steps. The flow and the risk level of the task decide which steps run. The autonomy level decides when the work waits for a human.
+
+Four roles act. The **watcher** is the background process that starts the work and runs the scripts. An **agent** does the work. A **reviewer** is a fresh agent that did not write the change. The **human** is you.
+
+This page shows the shipped flows with their default gates. It assumes that the setting [`merge`](/settings#merge) is on. It is off by default, and then the human merges at every level.
+
+<FlowChoices>
+
+## Pick a flow
+
+<FlowPicker />
+
+## Compare two choices
+
+<FlowCompare />
+
+</FlowChoices>
+
+## What stays with the human
+
+These wait for the human at every autonomy level, `full` included:
+
+- a merge where a [Done when row](../../docs/watcher/follow-ups.md#rows-not-met) is not met
+- the approval of a ticket in Shape
+- releases, the plans of Maintain and Backlog, and the built-in protected paths (workflows, hooks and access files), unless a row of `autonomy.actions` passes them
+
+The level `full` can be set only in the user config, never in a project's.
+
+In depth: [Autonomy](../../docs/watcher/config.md#autonomy), [What always stays yours](../../docs/watcher/config.md#what-always-stays-yours), [Merges that wait](../../docs/watcher/follow-ups.md#merges-that-wait), [the default flow](../../docs/workflow.md#the-default-flow)

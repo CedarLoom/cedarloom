@@ -412,6 +412,22 @@ test('objection: a change request makes a ready pull request a draft once, its f
   assert.deepEqual(drafting(pushed.gh), [READY]);
 });
 
+test('objection: an open draft older than 90 days stays the watcher\'s own after its record is written again', () => {
+  const at = '2026-01-01T00:00:00.000Z';
+  record(HEADS[10], { at, told: undefined });
+  poll([10], { asks: true, state: 'DRAFT', draft: at, comments: [ANSWERED] });
+  const back = poll([10], { state: 'DRAFT', draft: at });
+  assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
+  // Without a date from the host it may be a person's later draft.
+  record(HEADS[10], { at });
+  const undated = poll([10], { state: 'DRAFT', draft: true });
+  assert.deepEqual(drafting(undated.gh), [], undated.lines.join('\n'));
+  // Ready again only now, it stays ready for the objection it was made a draft for.
+  record(HEADS[10], { at, ready: made() });
+  const ready = poll([10], { asks: true });
+  assert.deepEqual(drafting(ready.gh), [], ready.lines.join('\n'));
+});
+
 test('objection: an answer without a push leaves the draft, and a change request its author took back makes it ready', () => {
   record(HEADS[10]);
   const answered = poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED] });
@@ -419,6 +435,18 @@ test('objection: an answer without a push leaves the draft, and a change request
   assert.deepEqual(drafting(answered.gh), [], answered.lines.join('\n'));
   const back = poll([10], { state: 'DRAFT', draft: made() });
   assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
+});
+
+test('objection: in the work mode watch the watcher\'s own draft stays one though its objections are settled', () => {
+  const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const parsed = JSON.parse(before);
+  parsed.watch.repos['o/a'].workMode = 'watch';
+  writeFileSync(config, JSON.stringify(parsed));
+  try {
+    record(HEADS[10]);
+    const { lines, gh } = poll([10], { state: 'DRAFT', draft: made() });
+    assert.deepEqual(drafting(gh), [], lines.join('\n'));
+  } finally { writeFileSync(config, before); }
 });
 
 test('objection: a draft a person made is left alone, also where the watcher made an earlier one, and one a person made ready stays ready', () => {

@@ -1,5 +1,5 @@
 {
-  "source": "https://docs.gitea.com/api/1.22/#tag/repository/operation/repoCompareDiff",
+  "source": "https://gitea.com/swagger.v1.json /repos/{owner}/{repo}/compare/{basehead}",
   "status": 200,
   "headers": {
     "content-type": "application/json"
@@ -8,15 +8,13 @@
     "total_commits": 1,
     "commits": [
       {
-        "sha": "bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222"
-      }
-    ],
-    "files": [
-      {
-        "filename": "src/app.ts",
-        "status": "modified",
-        "additions": 3,
-        "patch": "@@ -1 +1,4 @@\n+a\n+b\n+c"
+        "sha": "bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222",
+        "files": [
+          {
+            "filename": "src/app.ts",
+            "status": "modified"
+          }
+        ]
       }
     ]
   }

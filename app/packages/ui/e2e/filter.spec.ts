@@ -48,10 +48,10 @@ test('the repository filter narrows each view, stays in the address from view to
   await expect(panel.getByRole('button', { name: 'To top: acme/site#3' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'To top: acme/app#14' })).toHaveCount(0);
   // The last choice is the default of a page opened without one.
-  await page.goto(new URL('/board?tab=steps', target.url).href);
-  await expect(page).toHaveURL(/\/board\?(?=.*\btab=steps\b)(?=.*\brepo=acme(%2F|\/)site\b)/);
+  await page.goto(new URL('/inbox?group=steps', target.url).href);
+  await expect(page).toHaveURL(/\/inbox\?(?=.*\bgroup=steps\b)(?=.*\brepo=acme(%2F|\/)site\b)/);
   await expect(page.getByText('gh pr merge 12')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' })).toHaveCount(0);
+  await expect(panel.getByText('acme/docs#7')).toHaveCount(0);
   // A shared address may name a repository the data lacks: it stays to remove, and the view says nothing matches.
   await page.goto(new URL('/?repo=acme/gone', target.url).href);
   await expect(page).toHaveURL(/\/\?repo=acme(%2F|\/)gone$/);
