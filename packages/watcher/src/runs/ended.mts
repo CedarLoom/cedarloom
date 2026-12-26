@@ -8,7 +8,8 @@ import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { type Handled, issueText } from '../alerts.mts';
-import { addLabel, ALERTS, answersOf, comment, dropLabel, edited, labelsOf, log, message, ownerLabel, ownRepository, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
+import { issueLoginAt, loginAt } from '../branch-rules.mts';
+import { addLabel, ALERTS, answersOf, comment, dropLabel, edited, labelsOf, log, message, ownerLabel, readJson, repoConfig, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { defaulted, headOf, ownerAnswer, ownerIssue, recordAsk, retryOnce, toOwner } from '../ends.mts';
 import { currentWords, fenced, TOOK } from '../merge/comments.mts';
 import { filedAnalysis, filedPlan } from '../runs.mts';
@@ -95,7 +96,7 @@ export function flowEnded(state: RunState, again = false) {
     // What the watcher pushes for no run, as a change of the checks, stays on the kept branch alone.
     const push = () => { try { pushForRetry(state); } catch (e) { log(`${home}#${issue}: flow run ${state.runId}: its commits not pushed, so its retry starts without them: ${message(e)}`, 'warn'); } };
     if (failure && ask !== null && !again) {
-      try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.risk ? { risk: state.risk } : {}), ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login(), push); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
+      try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.risk ? { risk: state.risk } : {}), ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, issueLoginAt(repo, {}), push); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
     }
     if (retried) {
       log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once without asking`);
@@ -124,7 +125,7 @@ export function flowEnded(state: RunState, again = false) {
         // Where the questions row does not ask at critical the issue stays open without needs-human, once said since the run started (toOwner).
         // An outside tracker's comments come from its own account, which no repository login names: its comment is found by its heading alone.
         const answers = answersOf(repo);
-        const leftOpen = answerAt(answers, 'questions', 'critical') !== 'ask' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
+        const leftOpen = answerAt(answers, 'questions', 'critical') !== 'ask' ? { self: state.tracker === null ? issueLoginAt(repo, {}) : null, since: state.startedAt ?? '' } : undefined;
         const said = !leftOpen && again && trackerOf(home).comments(home, n, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
         // A failure that the questions row at its class would have retried is asked there, any other end at critical, as an outside tracker's.
         if (toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), leftOpen)) recordAsk({ repo: home, n, issue: true, reason: why, action: 'questions', risk: failure && ask === null && state.tracker === null ? state.risk ?? 'medium' : 'critical' }, answers);
@@ -143,7 +144,7 @@ export const chainGoesOn = (state: RunState) => state.next.length > 0 && state.i
 // Whether a needs-human verdict still holds the pull request: the owner removing the label answers it (ownerCleared).
 function needsHumanHolds(repo: string, pr: number, verdicts: RunState['verdicts'], label: string) {
   if (!holdsHuman(verdicts)) return false;
-  const { labelled, unlabelled } = ownerAnswer(repo, pr, label, repoConfig(repo)?.cfg.trustedAuthors ?? [], ownRepository().login());
+  const { labelled, unlabelled } = ownerAnswer(repo, pr, label, repoConfig(repo)?.cfg.trustedAuthors ?? [], loginAt(repo, {}));
   return holdsHuman(ownerCleared(verdicts, labelled, unlabelled));
 }
 // A run that ended escalated after its pull request opened, or in its review loop (endedInLoop), or failed on a failing verdict, as after a review of a head a follow-up

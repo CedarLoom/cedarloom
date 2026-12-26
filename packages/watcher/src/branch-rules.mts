@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { type BranchRules, type Etags, noRules, type RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { BRANCH_RULE_NAMES, type BranchRuleName, joined, NO_BRANCH_YET, type RuleSet } from '@cedarloom/contracts/tracker-rules';
-import { DIR, edited, namesOf, type Poll, readJson, repositoryOf, writeJson } from './common.mts';
+import { DIR, edited, type Memory, namesOf, type Poll, readJson, repositoryOf, trackerOf, writeJson } from './common.mts';
 
 const BRANCH_RULES = join(DIR, 'branch-rules.json');
 const MAX_AGE_MS = 24 * 3_600_000;
@@ -71,9 +71,18 @@ function read(provider: RepositoryProvider, login: string, repo: string, branch:
   } catch { /* not kept */ }
   return rules;
 }
-// The login that reads the rules of repo, asked of each repository provider once per poll.
-export function loginAt(repo: string, poll: Pick<Poll, 'logins'>): string {
-  const provider = namesOf(repo).repository, login = poll.logins.get(provider) ?? repositoryOf(repo).login();
-  poll.logins.set(provider, login);
+// The watcher's logins read so far (known.logins), each asked of its host once.
+type Known = Pick<Memory, 'logins'>;
+function loginOf(known: Known, key: string, read: () => string): string {
+  const login = known.logins?.get(key) ?? read();
+  if (!login) throw new Error(`${key} names no login`);
+  (known.logins ??= new Map()).set(key, login);
   return login;
+}
+// The watcher's login at the repository provider of repo: who its pull requests, their comments and its rule reads are by.
+export const loginAt = (repo: string, known: Known): string => loginOf(known, namesOf(repo).repository, () => repositoryOf(repo).login());
+// The watcher's login at the issue provider of repo, who its issue comments are by: that of its pull requests (self, else loginAt) where one provider holds both.
+export function issueLoginAt(repo: string, known: Known & Pick<Poll, 'self'>): string {
+  const { issues, repository } = namesOf(repo);
+  return issues === repository ? known.self || loginAt(repo, known) : loginOf(known, `${issues} ${repo.toLowerCase()}`, () => trackerOf(repo).login(repo));
 }

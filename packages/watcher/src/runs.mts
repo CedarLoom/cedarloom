@@ -19,21 +19,22 @@ import { mishapCauses, openIssues } from './mishap-data.mts';
 import { appBotOf } from './issue-trust.mts';
 import type { Check } from '@cedarloom/shared/health-check';
 import { healthIssues } from './health-issues.mts';
-import { type Candidate, type Config, DIR, exec, HEALTH, KAIZEN, labelsOf, KAIZEN_AUTO, KAIZEN_AUTO_LOG, type Listing, loader, log, type Memory, message, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repoConfig, repositoryOf, trackerOf, watched, writeJson } from './common.mts';
+import { issueLoginAt, loginAt } from './branch-rules.mts';
+import { type Candidate, type Config, DIR, exec, HEALTH, KAIZEN, labelsOf, KAIZEN_AUTO, KAIZEN_AUTO_LOG, type Listing, loader, log, type Memory, message, note, noteHeld, ownerStep, type Poll, readJson, repoConfig, repositoryOf, trackerOf, watched, writeJson } from './common.mts';
 import { hostRoom } from './starts.mts';
 
 // The names an issue filed in repo must not name: the watched repositories and the other repositories of the watched owners (watched() lists
 // them, also on the first poll after a restart), the repositories of the last 7 days' jobs, which the analysis's rows name, each as owner/repo,
-// by its name and by its owner, the owners watch.owners lists, the watcher's login and the App bot's (appBot); all but repo, its name and
+// by its name and by its owner, the owners watch.owners lists, the watcher's logins and the App bot's (appBot); all but repo, its name and
 // its owner. An owner whose repositories were not listed throws: its names are unknown.
 function privateNames(repo: string, cfg: Config, memory: Listing, appBot: string | null | undefined): string[] {
-  memory.self ||= ownRepository().login();
   const listed = watched(cfg, memory).map(([r]) => r);
+  for (const r of [repo, ...listed]) loginAt(r, memory);
   const unlisted = Object.keys(cfg.watch.owners).find((o) => cfg.watch.owners[o]?.workMode !== 'off' && !memory.discovered.has(o.toLowerCase()));
   if (unlisted !== undefined) throw new Error(`the repositories of ${unlisted} were not listed, so no text is checked for their names`);
   const rows = (JSON.parse(exec(process.execPath, [KAIZEN, '--rows'])) as { repo: string | null }[]).flatMap((r) => (r.repo ? [r.repo] : []));
   const repos = [...listed, ...[...memory.discovered.values()].flatMap((d) => d.listed.map((l) => l.nameWithOwner)), ...rows];
-  const names = [...repos, ...repos.flatMap((r) => r.split('/')), ...Object.keys(cfg.watch.owners), memory.self, ...(appBot ? [appBot, appBot.slice(0, -5)] : [])];
+  const names = [...repos, ...repos.flatMap((r) => r.split('/')), ...Object.keys(cfg.watch.owners), ...memory.logins!.values(), ...(appBot ? [appBot, appBot.slice(0, -5)] : [])];
   const own = [repo, ...repo.split('/')].map((n) => n.toLowerCase());
   return [...new Set(names.filter((n) => n && !own.includes(n.toLowerCase())))];
 }
@@ -66,9 +67,8 @@ export function fileHealthIssues(cfg: Config, memory: Memory): string {
   const { checks } = JSON.parse(exec(process.execPath, [HEALTH, '--json'])) as { checks: Check[] };
   const tracker = trackerOf(repo);
   // Only issues this login filed count: another machine's watcher, or a person, may use the same title.
-  memory.self ||= ownRepository().login();
-  if (!memory.self) throw new Error('gh names no login');
-  const issues = checks.filter((c) => c.fix !== null && c.status !== 'ok' && c.status !== 'unknown').flatMap((c) => tracker.list(repo, { state: 'all', search: `author:${memory.self} in:title "health: ${c.id}"`, limit: 20 }));
+  const author = issueLoginAt(repo, memory);
+  const issues = checks.filter((c) => c.fix !== null && c.status !== 'ok' && c.status !== 'unknown').flatMap((c) => tracker.list(repo, { state: 'all', search: `author:${author} in:title "health: ${c.id}"`, limit: 20 }));
   const plan = healthIssues({ checks, issues, hidden: privateNames(repo, cfg, memory, memory.appBotCache?.login) });
   for (const c of plan.create) tracker.create(repo, c.title, [labelsOf(repo).plan], c.body);
   for (const e of plan.edit) tracker.edit(repo, e.number, { body: e.body });

@@ -4,6 +4,7 @@ import { labelRisk } from '@cedarloom/config/flow';
 import { doneLines, goal, size } from '@cedarloom/shared/issue-text';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { recordPlan } from '../batch-command.mts';
+import { issueLoginAt } from '../branch-rules.mts';
 import { type Config, key, labelsOf, log, message, note, noteHeld, type Poll, type Queued, readJson, READY, sameLabel, trackerOf, writeJson } from '../common.mts';
 import { retryPost } from '../ends.mts';
 import { issueTrust } from '../issue-trust.mts';
@@ -110,7 +111,7 @@ export function retried({ home, poll, inside, ref }: ReadyList, i: ListedIssue):
   if (known?.updatedAt === i.updatedAt) return known.retry;
   let retry: boolean;
   try {
-    retry = trackerOf(home).comments(home, i.number, false).some((p) => retryPost(p.author, p.body, poll.self ?? ''));
+    retry = trackerOf(home).comments(home, i.number, false).some((p) => retryPost(p.author, p.body, issueLoginAt(home, poll)));
   } catch (e) {
     log(`${ref(i.number)}: comments not read, taken as a retry this poll: ${message(e)}`, 'warn');
     return true;

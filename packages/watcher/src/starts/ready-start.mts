@@ -13,6 +13,7 @@ import { belowHigh, type Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { settleHand } from '../batch-command.mts';
 import { type Planned, sizeOfAll } from '../batch.mts';
+import { issueLoginAt } from '../branch-rules.mts';
 import { addLabel, branchKey, dropLabel, key, labelsOf, log, message, note, record, type Role, trackerOf } from '../common.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryPost } from '../ends.mts';
 import { serverOf } from '../model-servers.mts';
@@ -164,7 +165,7 @@ function placeOf(s: ReadyStart, item: Item, freshRisk: Risk, hold: HoldStart): P
   const { l: { repo, home, base, cfg, poll, inside, ready, ref }, c: { stacked }, trust, issue, group } = s;
   const n = issue.number;
   // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
-  const pushed = inside ? retriedBranch(trackerOf(home).comments(home, n, false).filter(trust.edits), poll.self ?? '', n) : undefined;
+  const pushed = inside ? retriedBranch(trackerOf(home).comments(home, n, false).filter(trust.edits), issueLoginAt(home, poll), n) : undefined;
   const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
   // An issue whose text does not count starts no run.
   if (!trust.counts(item)) {
