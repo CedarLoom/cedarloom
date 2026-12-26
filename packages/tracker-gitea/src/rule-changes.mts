@@ -18,6 +18,7 @@ export const giteaRuleChanges = ({ send }: GiteaApi, protectedNames: (repo: stri
       case 'force': return protect(names.includes(branch) ? { enable_force_push: false } : {});
       case 'deletion': return protect({});
       case 'checks': return check ? protect({ enable_status_check: true, status_check_contexts: [check.name] }) : { why: 'no recent pull request shows a check to require' };
+      case 'tagUpdate': return { why: 'a protected tag needs the names of who may push release tags, and with none no release tag can be made, so set it on the Tags page of the settings' };
       default: return { why: 'CedarLoom does not set it here yet' };
     }
   },
