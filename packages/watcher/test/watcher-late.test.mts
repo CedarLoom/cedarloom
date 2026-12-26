@@ -254,7 +254,7 @@ test('watcher: time cap stop: a worker past its active minutes stops as capped w
   assert.equal(script('cap', 'o/r#7', 'x2').json.metrics.minutes.cap, 180);
 });
 
-test('watcher: last output: a running Claude Code worker of the plain provider has the time of its last transcript write, not of its empty output file; one from before its launch or of another worktree is none', (t) => {
+test('watcher: last output: a running Claude Code worker of the plain provider has the time of its last transcript write, not of its empty output file; one from before its launch or of another worktree is none, as is one beside a status not read', (t) => {
   // The transcripts are looked for beside the home folder's too, which must exist.
   mkdirSync(join(root, 'home'));
   t.after(() => rmSync(join(root, 'home'), { recursive: true }));
@@ -279,6 +279,13 @@ test('watcher: last output: a running Claude Code worker of the plain provider h
   assert.deepEqual(written(55).slice(0, 2), ['running', null]);
   // Another worktree whose path gives the same transcript folder.
   assert.deepEqual(written(40, (cwd) => cwd.replaceAll('-', '_')).slice(0, 2), ['running', null]);
+  // Its status cannot be read: the time an earlier poll read goes.
+  written(40);
+  const [job] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) as Job[];
+  assert.ok(job?.lastOutput);
+  writeFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job.job, 'job.json'), '{');
+  poll();
+  assert.deepEqual([script('list').json[0].status, script('list').json[0].lastOutput], ['running', null]);
 });
 
 // The folder of an ended srt job of the plain provider: its sweep fails where the job's home folder is missing, and has nothing to end without srt.json.

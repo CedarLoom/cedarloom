@@ -104,7 +104,7 @@ const statusOf = (j: Job, jobs: Job[], takes: ReturnType<typeof readActiveTakes>
   takenOf(takes, j, jobs) !== null || isTaken(j) ? 'taken' : j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running';
 
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with the flow run whose step it runs (run, absent for none), its agent, model and effort, its metrics (metricsOf), its active
-// time and waits until now (timesOf), its last progress (null: none read), its agent's last output (null: its provider named none) and its worktree as its provider last reported it, at its start or in a status (null: none yet).
+// time and waits until now (timesOf), its last progress (null: none read), its agent's last output (null: its provider named none, or the last poll could not read its status) and its worktree as its provider last reported it, at its start or in a status (null: none yet).
 export function list() {
   const { jobs } = readJobs();
   const now = Date.now();

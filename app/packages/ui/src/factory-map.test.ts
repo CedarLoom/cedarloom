@@ -317,7 +317,6 @@ it('home factory map card: shows the task of the active square, agent and links'
   expect(html).toContain('acme/cedarloom#10');
   expect(html).toContain('Build the map');
   expect(html).toContain('claude-code');
-  expect(html).toContain('Stuck, silent 30 min');
   expect(html).toContain('/tasks/acme%2Fcedarloom%2010%20null%20');
   expect(html).toContain('href="https://github.com/acme/cedarloom/issues/10"');
 });

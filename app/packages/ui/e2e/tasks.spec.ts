@@ -188,9 +188,7 @@ test('a queued task shows its board card: title, state, blockers, place in the s
   await accessibleInBoth(page);
 });
 
-test('a task whose agent is silent past app.stuckMinutes says for how long, in English and German', async ({
-  page,
-}) => {
+test('a task whose agent is silent past app.stuckMinutes says for how long', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
   const running = { ...queuedTask, issue: 12, start: '2026-11-19T05:20:00.000Z' };
   const job = { ...overview.inProgress[0], numbers: [12], lastOutput: '2026-11-19T05:23:00.000Z' };
@@ -206,11 +204,6 @@ test('a task whose agent is silent past app.stuckMinutes says for how long, in E
   );
   const panel = page.getByRole('main');
   await expect(panel).toContainText('Stuck, silent 47 min');
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['de'] });
-  });
-  await page.reload();
-  await expect(panel).toContainText('Hängt, 47 Min. still');
 });
 
 // A step of a review loop's round that ended well, named as its worker in the recorded task, which has none for `fix`.

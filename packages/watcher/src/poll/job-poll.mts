@@ -98,11 +98,8 @@ function readStatus({ dropped }: JobsPoll, job: Job): { s: Status | undefined; u
 function noteStatus(job: Job, s: Status | undefined) {
   if (s?.worktree) job.worktree = s.worktree;
   if (typeof s?.temp === 'string' && isAbsolute(s.temp)) job.temp = s.temp;
-  if (s) {
-    const at = Date.parse(s.lastOutput ?? '');
-    if (at >= Date.parse(job.launched ?? '')) job.lastOutput = new Date(at).toISOString();
-    else delete job.lastOutput;
-  }
+  const at = Date.parse(s?.lastOutput ?? '');
+  if (at >= Date.parse(job.launched ?? '')) job.lastOutput = new Date(at).toISOString();
   const link = linkOf(s?.session);
   if (link) {
     job.session = link;
@@ -341,6 +338,8 @@ function pollJob(p: JobsPoll, job: Job) {
   countJob(job, jobs);
   // Handled jobs have already ended; polling their provider again is wasted work and leaks slots if their state folder is gone.
   if (job.handled) return;
+  // Only a time this poll reads (noteStatus) counts: beside a status not read, an old one would show an agent at work as silent.
+  delete job.lastOutput;
   // Its stop failed (endUnlisted): it holds its slot, and nothing goes to its repository.
   if (job.unlisted) return hold(p, job);
   if (!inFlow(job) && !onPull(job) && !isTaken(job)) return endLoose(p, job);

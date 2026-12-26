@@ -71,7 +71,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 // never takes a default; causes: what made a follow-up start, which its ended event names (records/cause.mts); version: the CedarLoom version of the watcher that started it, which its ended event names;
 // waitedOut: the watcher set it aside past the wait limit (setAside), holding no slot until it continues in its worktree;
 // stall: a worker's active minutes without progress after which it stalls (metrics.mts stallOf); state: what the last read of its progress read (progressOf); lastProgress: when a poll last saw
-// progress (ISO); lastOutput: when its agent last put anything out, as its last status named it (ISO); maxGap: its longest active minutes without progress up to that poll. paused: the watcher paused this running
+// progress (ISO); lastOutput: when its agent last put anything out, as its status named it on the last poll (ISO), none where that poll read none; maxGap: its longest active minutes without progress up to that poll. paused: the watcher paused this running
 // follow-up past a hard machine threshold (throttleFollowUps) until readings recover; pauseSpent: it was resumed after PAUSE_LIMIT
 // paused, and is not paused again. regenerate: a regenerate job's base tip, the
 // generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent. cancelled: ended by
