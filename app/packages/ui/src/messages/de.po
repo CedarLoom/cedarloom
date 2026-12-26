@@ -1856,6 +1856,10 @@ msgid "ui.usage.meter"
 msgstr "{agent}-Konto {account}: {window, select, fiveHour {5-Stunden-Fenster} sevenDay {7-Tage-Fenster} other {{window}-Fenster}}"
 
 #. js-lingui-explicit-id
+msgid "ui.usage.not-started"
+msgstr "nicht begonnen"
+
+#. js-lingui-explicit-id
 msgid "ui.usage.value"
 msgstr "{use}, neue Arbeit stoppt bei {line}"
 

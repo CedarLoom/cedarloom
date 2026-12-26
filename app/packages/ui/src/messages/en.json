@@ -5426,6 +5426,7 @@
       ]
     ],
     "ui.usage.none": ["No agent of your user config has an account to read."],
+    "ui.usage.not-started": ["not started"],
     "ui.usage.read": ["Read ", ["when"]],
     "ui.usage.resets": [["when", "select", { "null": ["No use in this window"], "other": ["Resets ", ["when"]] }]],
     "ui.usage.section": [

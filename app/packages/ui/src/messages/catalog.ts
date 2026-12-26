@@ -1331,6 +1331,7 @@ export const MESSAGE_IDS = [
   'ui.usage.no-repo',
   'ui.usage.no-windows',
   'ui.usage.none',
+  'ui.usage.not-started',
   'ui.usage.read',
   'ui.usage.resets',
   'ui.usage.section',
@@ -2687,6 +2688,7 @@ export interface MessagePlaceholders {
   'ui.usage.no-repo': never;
   'ui.usage.no-windows': 'why';
   'ui.usage.none': never;
+  'ui.usage.not-started': never;
   'ui.usage.read': 'when';
   'ui.usage.resets': 'when';
   'ui.usage.section': 'section';
