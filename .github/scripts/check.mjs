@@ -1,7 +1,8 @@
 // The repository's check, the one command before a push and the steps ci.yml runs: the `static` steps that need no
 // container, the TypeScript check, the plugin and CLI tests, and the app's gates.
 // It prints one line per step, the tail of a failed step's output (in CI each step's whole output), and exits 1 on a failure.
-// actionlint, REUSE and zizmor run in CI only: REUSE in ci.yml, the other two in the shared gates.yml it calls.
+// actionlint, REUSE and zizmor run in CI only: REUSE in ci.yml, the other two in the shared gates.yml it calls. So do the site's types, tests
+// and build, the job `site` of ci.yml: outside CI it is named where the change reaches it (changes.mjs), and always without --changed.
 // Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli|contract|app] [--shard <i>/<n>]
 //   --changed <base>  outside CI, the core group, the plugin and CLI test files among the change since the merge base with <base> (commits,
 //                     uncommitted and untracked files) and, for a change under app/, the app's gates but the packed tarball, with only its
@@ -17,7 +18,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 import { NAMES as AGENT_NAMES } from './agent-text.mjs';
-import { AREAS } from './changes.mjs';
+import { AREAS, jobReaches } from './changes.mjs';
 import { isMain } from './main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -229,6 +230,7 @@ if (isMain(import.meta.url)) {
   for (const [group, steps] of Object.entries({ ...local, ...GROUPS })) {
     if (values.only !== undefined && group !== values.only) continue;
     if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in CI only');
+    if (group === 'core' && !CI && (!files || jobReaches('site', files))) console.log('SKIP  the site\'s types, tests and build: CI runs them in the job site');
     if (files && values.only === undefined && !reaches(group, files)) {
       for (const [name] of steps) console.log(`SKIP  ${name}: no change under ${AREAS[group].join(', ')}`);
       continue;
