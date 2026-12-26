@@ -85,7 +85,7 @@ function dashC(name: string, word: string, next: string | undefined) {
   return null;
 }
 // Shell words that can stand before a command.
-const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
+export const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
 
 // Whether the shell fills in part of a word: a substitution, a parameter expansion or a wrapper's argument.
