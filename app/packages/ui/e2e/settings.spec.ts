@@ -427,7 +427,7 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   );
   const days = page.getByRole('group', { name: 'daysKept', exact: true }).last();
   const input = days.getByLabel('daysKept', { exact: true });
-  const undo = days.getByRole('button', { name: 'Undo: daysKept' });
+  const undo = page.getByRole('button', { name: 'Undo: daysKept' });
   await input.fill('30');
   await input.press('Enter');
   await undo.click();
@@ -479,13 +479,13 @@ test('settings: a value changed outside shows, a field with an unsaved draft kee
   const input = days.getByLabel('daysKept', { exact: true });
   await input.fill('30');
   await input.press('Enter');
-  await expect(days.getByRole('button', { name: 'Undo: daysKept' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo: daysKept' })).toBeVisible();
 
   user = { ...user, daysKept: 7 };
   await changedOutside();
   await expect(input).toHaveValue('7');
   await expect(days).toContainText('No Undo: daysKept changed since, to 7.');
-  await expect(days.getByRole('button', { name: 'Undo: daysKept' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo: daysKept' })).toHaveCount(0);
 
   await input.fill('90');
   user = { ...user, daysKept: 14 };
@@ -546,7 +546,7 @@ test('settings: an entry is added to an empty map and undone, and a key that doe
   await expect(value).toBeFocused();
   await value.fill('llama/server');
   await servers.getByRole('button', { name: 'Save' }).click();
-  await servers.getByRole('button', { name: 'Undo: modelServers' }).click();
+  await page.getByRole('button', { name: 'Undo: modelServers' }).click();
   await expect(value).toHaveCount(0);
   const path = ['modelServers', 'local'];
   await expect
@@ -694,7 +694,7 @@ test('settings: a limit of this computer is saved in host.json and undone, besid
   await expect(hold).toContainText('90 here.');
   await fits(page);
   await accessible(page);
-  await hold.getByRole('button', { name: 'Undo: cpu.holdPct' }).press('Enter');
+  await page.getByRole('button', { name: 'Undo: cpu.holdPct' }).press('Enter');
   await expect(hold).toContainText('Not set here.');
   await host.getByRole('combobox').selectOption('Off');
   await expect(host.getByRole('group', { name: 'usage.enabled', exact: true })).toContainText('Off here.');
@@ -778,7 +778,7 @@ test('the features tab of Settings: Undo takes a switch out of the config where 
   );
   const judge = page.getByRole('group', { name: / features\.judge$/ });
   const toggle = judge.getByRole('switch', { name: 'judge' });
-  const undo = judge.getByRole('button', { name: 'Undo: judge' });
+  const undo = page.getByRole('button', { name: 'Undo: judge' });
   await toggle.click();
   await expect(toggle).toBeChecked();
   await undo.click();
@@ -1008,6 +1008,8 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
   await page.getByRole('button', { name: 'Use level: Close finished issues' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('Saved. Close finished issues follows the level.')).toBeVisible();
+  // axe reads a target half under a sticky bar as too small.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await accessibleInBoth(page);
   expect(sent).toEqual([
     { path: 'autonomy.actions.merge.high', value: 'notify' },
@@ -1068,7 +1070,7 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await block.getByRole('button', { name: 'Save' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(actions.getByText('Saved. Start other workflows has its lists changed.')).toBeFocused();
-  await actions.getByRole('button', { name: `Undo: ${key}` }).click();
+  await page.getByRole('button', { name: `Undo: ${key}` }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(block.getByRole('textbox')).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });

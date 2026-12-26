@@ -145,16 +145,14 @@ export const PageTabs = ({ children }: { children: ReactNode }): ReactNode => {
   if (page?.tabs === undefined || open === undefined) return children;
   const { tabs } = page;
   return (
-    // The title stands closer to its tabs, so a page keeps its height on one screen.
     <Tabs
-      mt={-12}
       value={open.view}
       onChange={(value) => {
         const picked = tabs.find(({ view }) => view === value);
         if (picked !== undefined) void navigate({ to: picked.to, search: { tab: picked.tab } });
       }}
     >
-      <Tabs.List mb="lg">
+      <Tabs.List mb="xs">
         {tabs.map(({ view }) => (
           <Tabs.Tab key={view} value={view}>
             {text('ui.view', { view })}

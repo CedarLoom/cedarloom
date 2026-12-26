@@ -1,6 +1,7 @@
 /* Focused controls and section anchors stop below the sticky top bar. */
 html {
   scroll-padding-top: 3.5rem;
+  scroll-padding-bottom: 3rem;
 }
 
 /* The page: the brand, the navigation and the links beside the main content, above it on a phone. */
@@ -53,9 +54,16 @@ html {
   height: 1.25rem;
 }
 
-/* Lets the grid column shrink below its content's width. */
+/* Lets the grid column shrink below its content's width; the status line stands at its end. */
 .column {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+}
+
+.column > main {
+  flex: 1;
+  width: 100%;
 }
 
 /* The line of Home's watcher card for a failing check, kept at a button's height while none fails. */
@@ -337,7 +345,7 @@ main {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--cl-space-xs) var(--cl-space-md);
-  margin-bottom: var(--mantine-spacing-lg);
+  margin-bottom: 0;
 }
 
 /* The main content takes the focus only to start the next Tab there. */
@@ -382,7 +390,7 @@ main:focus {
 }
 
 /* On a phone one top bar holds the brand and the menu button. */
-@media (max-width: 48em) {
+@media (max-width: 56.25em) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
@@ -417,7 +425,7 @@ main:focus {
 }
 
 /* On a phone or coarse pointer, every control is at least 44 px tall and inputs stay at 16 px so mobile browsers never zoom them. */
-@media (max-width: 48em), (pointer: coarse) {
+@media (max-width: 56.25em), (pointer: coarse) {
   .skip,
   .inbox-header a,
   .shell td .mantine-Anchor-root,

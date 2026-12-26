@@ -38,6 +38,7 @@ import { RowAction } from './row-action.tsx';
 import { attentionFix } from './row-actions.ts';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
+import { singleKeys } from './single-keys.ts';
 import { typingIn } from './typing.ts';
 import { When } from './when.tsx';
 
@@ -251,7 +252,7 @@ const STEPS: Record<string, number> = { j: 1, k: -1 };
 
 // The row j or k moves the focus to, from the row that holds it or else onto the first.
 const nextRow = (rows: readonly HTMLElement[], key: string): HTMLElement | undefined => {
-  const step = STEPS[key];
+  const step = singleKeys() ? STEPS[key] : undefined;
   if (step === undefined) return undefined;
   const at = rows.findIndex((row) => row.contains(document.activeElement));
   return rows[at === -1 ? 0 : Math.min(Math.max(at + step, 0), rows.length - 1)];

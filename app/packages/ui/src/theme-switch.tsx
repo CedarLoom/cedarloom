@@ -2,6 +2,7 @@ import { Button, Kbd, useComputedColorScheme, useMantineColorScheme } from '@man
 import { Moon, Sun } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useMemo } from 'react';
 import { text } from './message.ts';
+import { singleKeys } from './single-keys.ts';
 import { typingIn } from './typing.ts';
 
 /** The theme shown, the other one with its icon, and the switch to it, for Settings and the command palette. */
@@ -35,6 +36,7 @@ export const useTheme = (): void => {
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
     if (
       typingIn(event.target) ||
+      !singleKeys() ||
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||

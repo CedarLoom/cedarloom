@@ -825,6 +825,11 @@ export const MESSAGE_IDS = [
   'ui.kaizen.waiting',
   'ui.kept',
   'ui.kept.failed',
+  'ui.keys',
+  'ui.keys.close',
+  'ui.keys.does',
+  'ui.keys.off',
+  'ui.keys.switch',
   'ui.loading',
   'ui.logs.cut',
   'ui.logs.filter',
@@ -870,6 +875,8 @@ export const MESSAGE_IDS = [
   'ui.nav.close',
   'ui.nav.group',
   'ui.nav.open',
+  'ui.offline',
+  'ui.offline.again',
   'ui.organization.link',
   'ui.overview.health',
   'ui.overview.merged',
@@ -1130,7 +1137,10 @@ export const MESSAGE_IDS = [
   'ui.show-all',
   'ui.sidebar.link',
   'ui.skip',
+  'ui.stale',
   'ui.start.started',
+  'ui.status.lost',
+  'ui.status.sent',
   'ui.steps.answer',
   'ui.steps.empty',
   'ui.steps.machine',
@@ -2201,6 +2211,11 @@ export interface MessagePlaceholders {
   'ui.kaizen.waiting': 'card' | 'count';
   'ui.kept': 'ago';
   'ui.kept.failed': 'ago' | 'reason';
+  'ui.keys': never;
+  'ui.keys.close': never;
+  'ui.keys.does': 'does';
+  'ui.keys.off': never;
+  'ui.keys.switch': never;
   'ui.loading': never;
   'ui.logs.cut': 'count';
   'ui.logs.filter': 'filter';
@@ -2246,6 +2261,8 @@ export interface MessagePlaceholders {
   'ui.nav.close': never;
   'ui.nav.group': 'group';
   'ui.nav.open': never;
+  'ui.offline': 'since';
+  'ui.offline.again': never;
   'ui.organization.link': 'owner';
   'ui.overview.health': 'item';
   'ui.overview.merged': 'since';
@@ -2506,7 +2523,10 @@ export interface MessagePlaceholders {
   'ui.show-all': 'count';
   'ui.sidebar.link': 'link';
   'ui.skip': never;
+  'ui.stale': 'time';
   'ui.start.started': never;
+  'ui.status.lost': never;
+  'ui.status.sent': 'count';
   'ui.steps.answer': never;
   'ui.steps.empty': never;
   'ui.steps.machine': never;

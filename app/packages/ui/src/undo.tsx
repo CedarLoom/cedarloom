@@ -1,6 +1,7 @@
 import type { SettingField } from '@cedarloom/core';
 import { Button, Group, Text } from '@mantine/core';
 import { createContext, type ReactNode, use, useId, useState } from 'react';
+import { InUndo } from './frame.tsx';
 import { focused } from './load.tsx';
 import { text } from './message.ts';
 
@@ -30,7 +31,7 @@ export const useLastChange = (): { isLast: boolean; mark: (field: Changed) => vo
   return { isLast: last?.id === id, mark: ({ path, scope }) => setLast({ id, path, scope }) };
 };
 
-/** The line that says a change of the setting `name` is made, with Undo unless `undo` is null; with `focus` it takes the focus as it appears, as where the button that had it is gone. */
+/** The line that says a change of the setting `name` is made, with Undo in the status line unless `undo` is null; with `focus` it takes the focus as it appears, as where the button that had it is gone. */
 export const SavedLine = ({
   name,
   undo,
@@ -49,14 +50,16 @@ export const SavedLine = ({
         {children}
       </Text>
       {undo !== null && (
-        <Button
-          size="compact-xs"
-          variant="default"
-          aria-label={text('ui.settings.undo', { key: name })}
-          onClick={() => undo()}
-        >
-          {text('ui.settings.undo', { key: 'none' })}
-        </Button>
+        <InUndo>
+          <Button
+            size="compact-sm"
+            variant="default"
+            aria-label={text('ui.settings.undo', { key: name })}
+            onClick={() => undo()}
+          >
+            {text('ui.settings.undo', { key: 'none' })}
+          </Button>
+        </InUndo>
       )}
     </Group>
   );

@@ -5478,3 +5478,43 @@ msgstr "{done, select, true {Beendet} other {Beenden}}"
 #. js-lingui-explicit-id
 msgid "ui.stop.action-task"
 msgstr "{done, select, true {Beendet: der Agent von {task}} other {Beenden: den Agenten von {task}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.offline"
+msgstr "Seit {since} keine Verbindung zur App. Sie sehen den letzten Stand, und nichts lässt sich ändern."
+
+#. js-lingui-explicit-id
+msgid "ui.offline.again"
+msgstr "Neu verbinden"
+
+#. js-lingui-explicit-id
+msgid "ui.stale"
+msgstr "Sie sehen den Stand von {time}."
+
+#. js-lingui-explicit-id
+msgid "ui.status.lost"
+msgstr "Nichts lässt sich senden"
+
+#. js-lingui-explicit-id
+msgid "ui.status.sent"
+msgstr "{count, plural, =0 {Alles ist gesendet} one {# Änderung wird gesendet} other {# Änderungen werden gesendet}}"
+
+#. js-lingui-explicit-id
+msgid "ui.keys"
+msgstr "Tasten"
+
+#. js-lingui-explicit-id
+msgid "ui.keys.close"
+msgstr "Liste der Tasten schließen"
+
+#. js-lingui-explicit-id
+msgid "ui.keys.switch"
+msgstr "Tasten mit einem einzelnen Zeichen"
+
+#. js-lingui-explicit-id
+msgid "ui.keys.off"
+msgstr "Tasten mit einem einzelnen Zeichen lassen sich unter Einstellungen, Anzeige ausschalten."
+
+#. js-lingui-explicit-id
+msgid "ui.keys.does"
+msgstr "{does, select, find {Ansicht, Aktion oder Einstellung suchen} keys {Tasten auflisten} theme {Farbschema wechseln} undo {Letzte Änderung rückgängig machen} rows {Nächste und vorige Zeile im Eingang} move {Durch eine Liste oder ein Diagramm gehen} open {Öffnen oder den markierten Eintrag nehmen} close {Schließen, was offen ist} delete {Löschen, was in einer Flow-Zeichnung ausgewählt ist} other {{does}}}"

@@ -25,7 +25,7 @@
 
 .autonomy-bar[data-sticky] {
   position: sticky;
-  bottom: 0;
+  bottom: var(--status-line);
   z-index: 2;
   height: 2.75rem;
   display: flex;
