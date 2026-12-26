@@ -1,5 +1,5 @@
 // Takes a failed e2e run's new screenshots into place from its artifacts `e2e-screenshots-<shard>`: each `-actual.png` and
-// each baseline Playwright wrote because it was missing.
+// each baseline Playwright wrote because it was missing. Refuses the pictures of a run of other code.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, globSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,11 +32,29 @@ export function importsOf(files: string[], exists: (baseline: string) => boolean
   });
 }
 
+/** The files under `cwd`'s repository, other than baselines, that differ between `commit` and the working tree. */
+export function codeChangedSince(commit: string, cwd: string): string[] {
+  const list = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).split('\0').filter(Boolean);
+  return [
+    ...list('diff', '--name-only', '--no-renames', '-z', commit),
+    ...list('ls-files', '--others', '--exclude-standard', '--full-name', '-z', ':/'),
+  ].filter((file) => !(file.startsWith('app/') && BASELINE.test(file.slice('app/'.length))));
+}
+
 if (import.meta.main) {
   const runId = process.argv[2];
   if (runId === undefined || !/^\d+$/.test(runId)) {
     console.error('Usage: pnpm run screenshots <run id>');
     process.exit(2);
+  }
+  const view = ['run', 'view', runId, '--json', 'headSha', '--jq', '.headSha'];
+  const commit = execFileSync('gh', view, { encoding: 'utf8' }).trim();
+  const [changed, ...more] = codeChangedSince(commit, process.cwd());
+  if (changed !== undefined) {
+    console.error(
+      `Run ${runId} shows commit ${commit.slice(0, 10)}, and the code here differs from it in ${changed}${more.length > 0 ? ` and ${more.length} more` : ''}: commit and push the code, then take the pictures of the run that push starts.`,
+    );
+    process.exit(1);
   }
   const folder = mkdtempSync(join(tmpdir(), 'e2e-screenshots-'));
   try {
