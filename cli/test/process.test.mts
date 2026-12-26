@@ -5,6 +5,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { startTime } from '../../packages/shared/src/lock.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 import { startedLine } from '../src/process.mts';
 
@@ -20,7 +21,8 @@ const leaver = (t: TestContext) => {
   });
   return { folder, pid };
 };
-const runs = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// One that ended stays a zombie until the system's first process reaps it, which can take longer than a test waits.
+const runs = (pid: number) => startTime(pid, { excludeExited: true }) !== null;
 const ended = async (pid: number) => { for (let i = 0; i < 100 && runs(pid); i++) await new Promise((go) => setTimeout(go, 50)); return !runs(pid); };
 
 test('processes: at its time limit a started command line ends with the one it left running on its output', { timeout: 20_000 }, async (t) => {

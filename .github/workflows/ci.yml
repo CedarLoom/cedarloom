@@ -597,11 +597,11 @@ jobs:
           path: app/packages/ui/playwright-report
           retention-days: 7
 
-  # The app on Windows, where the change reaches the app, in the merge queue, on the release pull request and in the weekly run, so
-  # a Windows break holds the merge that makes it: typecheck, tests, and the packed tarball installed and run.
+  # The app on Windows, where the change reaches the app, on a ready pull request, in the merge queue and in the weekly run, so a
+  # Windows break shows on the pull request that makes it: typecheck, tests, and the packed tarball installed and run.
   app-platforms:
     needs: changes
-    if: needs.changes.outputs.app == 'true' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'release-please--'))
+    if: needs.changes.outputs.app == 'true' && (!github.event.pull_request.draft || startsWith(github.head_ref, 'release-please--'))
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -621,8 +621,8 @@ jobs:
 
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
   # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; the e2e jobs,
-  # where no spec is reached by the change; app-e2e-report, on a pull request and where no e2e shard ran; app-e2e-firefox and app-platforms, on a pull request other than the release pull request,
-  # and app-e2e-firefox in the weekly run; cli-windows, off the release pull request, and plugin-tests-macos there too, in
+  # where no spec is reached by the change; app-e2e-report, on a pull request and where no e2e shard ran; app-e2e-firefox, on a pull request other than the release pull request
+  # and in the weekly run; cli-windows, off the release pull request, and plugin-tests-macos there too, in
   # the merge queue and where `changes` found no change that reaches it; release-pr, on every other pull request and event; pictures, off a pull request.
   # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A skipped job never
   # reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
@@ -660,7 +660,7 @@ jobs:
           [ "$SITE" = false ] && skips="$skips,site"
           [ "$RELEASE_PR" != true ] && skips="$skips,cli-windows"
           [ "$RELEASE_PR" != true ] && [ "$MACOS" = false ] && skips="$skips,plugin-tests-macos"
-          [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ] && skips="$skips,app-e2e-firefox,app-platforms"
+          [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ] && skips="$skips,app-e2e-firefox"
           [ "$EVENT" != pull_request ] && skips="$skips,pictures"
           [ "$EVENT" = schedule ] && skips="$skips,app-e2e-firefox"
           [ "$SPECS" = none ] && skips="$skips,app-e2e,app-e2e-firefox"

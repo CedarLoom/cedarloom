@@ -201,7 +201,8 @@ test('codex hooks off: the terminal worker runs on the Codex home its start chec
   const window = JSON.stringify(['/usr/bin/env', `CODEX_HOME=${codexHome('[features]\nhooks = false\n').home}`, '/bin/sh']);
   const r = spawnSync(process.execPath, [provider('terminal.mts'), 'start', '--agent', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x', '--terminal-command', window], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  for (let i = 0; i < 100 && !existsSync(seen); i++) await new Promise((done) => setTimeout(done, 100));
+  // The shell creates the file before it writes to it.
+  for (let i = 0; i < 100 && !(existsSync(seen) && readFileSync(seen, 'utf8')); i++) await new Promise((done) => setTimeout(done, 100));
   assert.equal(readFileSync(seen, 'utf8'), home);
 });
 

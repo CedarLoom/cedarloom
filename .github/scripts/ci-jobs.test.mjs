@@ -62,6 +62,7 @@ const jobsOf = (r) => r.ran.filter((id) => !ALWAYS.includes(id)).sort();
 const everything = ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'macos', 'site'];
 // The Linux jobs of a ready pull request whose change reaches all, and of a draft.
 const linux = ['app', 'app-e2e', 'cli', 'devcontainer', 'plugin-tests', 'site', 'srt-linux'];
+const ready = [...linux, 'app-platforms', 'plugin-tests-macos'].sort();
 const drafted = ['app', 'cli', 'devcontainer', 'plugin-tests', 'site'];
 
 test('ci.yml: a draft never reports `check`, whatever its jobs did', () => {
@@ -84,13 +85,13 @@ test('ci.yml: marking a draft ready starts the full run after the draft run, and
   for (const [event_name, action, cancels] of [['pull_request', 'synchronize', true], ['pull_request', 'converted_to_draft', true], ['pull_request', 'ready_for_review', false], ['merge_group', 'checks_requested', false]])
     assert.equal(value(concurrency['cancel-in-progress'], { github: { event_name, event: { action } } }), cancels, action);
   assert.deepEqual(jobsOf(run({})), ['plugin-tests']);
-  assert.deepEqual(jobsOf(run({ reached: everything })), [...linux, 'plugin-tests-macos'].sort());
+  assert.deepEqual(jobsOf(run({ reached: everything })), ready);
 });
 
 test('ci.yml: on a ready pull request `check` passes only with every job its change needs', () => {
   assert.equal(run({}).check, true);
   assert.equal(run({ reached: everything }).check, true);
-  for (const id of ['gates', 'static', 'pictures', 'changes', ...linux, 'plugin-tests-macos']) {
+  for (const id of ['gates', 'static', 'pictures', 'changes', ...ready]) {
     assert.equal(run({ reached: everything, failed: [id] }).check, false, `${id} failed`);
     assert.equal(run({ reached: everything, cancelled: [id] }).check, false, `${id} cancelled`);
   }
