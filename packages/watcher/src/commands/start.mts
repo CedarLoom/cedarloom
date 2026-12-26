@@ -8,7 +8,7 @@ import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel } from '@cedarloom/shared/log';
 import { CLONES, DIR, isUp, lead, loader, log, logAt, message, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
 import { alive, clearStopIntent, hasLiveStopIntent, readOwn, SUPERVISOR, type TargetProc, writeStopIntent } from '../records/watcher-process.mts';
-import { foreign, load, manager } from '../service.mts';
+import { environment, foreign, load, manager, word } from '../service.mts';
 import { lasting, supervise, took } from '../supervisor.mts';
 
 // How long start waits for the supervisor it started to name itself.
@@ -16,8 +16,6 @@ const START_WAIT = 30_000;
 // The watcher's script, which the supervisor and the service run.
 const SELF = fileURLToPath(new URL('../cedarloom.mts', import.meta.url));
 const NODE = lasting(process.execPath);
-// A word of a shell command, for one start prints to be pasted.
-const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // A notice to the owner from the supervisor, whose watcher does not stay up to send one.
 async function tell(line: string) {
@@ -106,7 +104,7 @@ export function start(debug: boolean) {
   const level = debug ? 'debug' : watch.logLevel;
   const service = manager();
   const kept = service.kind && foreign(service.kind, DIR);
-  if (kept) throw new Error(`not started: ${kept}. To end that one: cedarloom stop, with the environment it was started with. To run this watcher beside it, in the foreground: ${running ? 'cedarloom stop, then ' : ''}cd ${quoted(DIR)} && ${quoted(NODE)} ${quoted(SELF)} supervise ${level}`);
+  if (kept) throw new Error(`not started: ${kept}. To run this watcher beside it, in the foreground: ${running ? `${environment(DIR)} cedarloom stop, then ` : ''}cd ${word(DIR)} && ${environment(DIR)} ${word(NODE)} ${word(SELF)} supervise ${level}`);
   if (running) return { other: `${w?.version ?? 'of an earlier version'} (process ${running.pid})` };
   const log = join(DIR, 'watcher.log');
   // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession). The service file

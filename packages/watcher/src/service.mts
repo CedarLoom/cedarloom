@@ -135,7 +135,8 @@ export function serves(dir: string) {
 
 // The state folder a service serves, by its working folder; null with the reason where that is not read, which counts as another one's.
 type Served = { folder: string } | { folder: null; why: string };
-const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
+// realpathSync.native: a case-insensitive disk holds one folder under each case of its name.
+const real = (path: string) => { try { return realpathSync.native(path); } catch { return path; } };
 const mine = (folder: string | null, dir: string) => folder !== null && real(folder) === real(dir);
 
 // The loaded service; null for none. Its manager says what it serves, as another home or state folder has its file elsewhere.
@@ -161,13 +162,22 @@ function installed(): Served | null {
   } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT' ? null : { folder: null, why: (e as Error).message }; }
 }
 
-// Why start may not put the state folder dir under the manager: its service serves another one. Null where it may.
+// Why start may not put the state folder dir under the manager: the loaded service, or the agent file start would overwrite, serves
+// another one. Null where it may.
 export function foreign(kind: 'launchd' | 'systemd', dir: string): string | null {
-  const service = loaded(kind) ?? (kind === 'launchd' ? installed() : null);
-  if (!service || mine(service.folder, dir)) return null;
-  const serves = service.folder === null ? `a state folder that was not read (${escaped(service.why)})` : `the state folder ${escaped(dirname(service.folder))}`;
-  return `the ${kind === 'launchd' ? `launchd agent ${LABEL}` : `systemd user unit ${UNIT}`} serves ${serves}, not ${dirname(dir)}, and is left as it is`;
+  const others = (service: Served | null) => (service && !mine(service.folder, dir) ? service : null);
+  const running = others(loaded(kind)), service = running ?? (kind === 'launchd' ? others(installed()) : null);
+  if (!service) return null;
+  const name = kind === 'systemd' ? `systemd user unit ${UNIT}` : running ? `launchd agent ${LABEL}` : `launchd agent file ${escaped(plistFile())}`;
+  const said = (serves: string, more = '') => `the ${name} serves ${serves}, not ${escaped(dirname(dir))}, and is left as it is${more}`;
+  if (service.folder === null) return said(`a state folder that was not read (${escaped(service.why)})`);
+  return said(`the state folder ${escaped(dirname(service.folder))}`, '. To end that one: cedarloom stop, with the environment it was started with');
 }
+
+// A word of a shell command, for a command that is printed to be pasted.
+export const word = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+// What names the state folder dir and the user config of this process before a printed command: the shell it is pasted in may lack them.
+export const environment = (dir: string) => [['CEDARLOOM_STATE_DIR', dirname(dir)], ['XDG_CONFIG_HOME', process.env['XDG_CONFIG_HOME']]].flatMap(([name, value]) => (value ? [`${name}=${word(value)}`] : [])).join(' ');
 
 const present = (file: string) => { try { readFileSync(file); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false; throw e; } };
 

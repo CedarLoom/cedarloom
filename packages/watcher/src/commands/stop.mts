@@ -9,7 +9,7 @@ import { serversUp, stopServer } from '../model-servers.mts';
 import { readActiveTakes, stopForTake, takenOf } from '../records/takes.mts';
 import { alive, clearStopIntent, type TargetProc, writeStopIntent } from '../records/watcher-process.mts';
 import { stopKaizen } from '../runs.mts';
-import { foreign, manager, unload } from '../service.mts';
+import { environment, foreign, manager, unload } from '../service.mts';
 import { endWaits, markStopped, provider } from '../starts.mts';
 import { type PlannedReason, took } from '../supervisor.mts';
 
@@ -22,10 +22,16 @@ const END_REASONS = ['restart', 'update'] as const;
 // with kill, kills it after STOP_WAIT, or after UNCUT_WAIT where it starts a worker, which a kill could leave running
 // but not yet in jobs.json, merges or pushes; any other step the next watcher does again, as after a crash. Without kill a watcher still in
 // its step is left to end after it (`ending`). Unloads the service start wrote (service.mts); a manager that fails it is named in service,
-// and the rest still runs.
+// and the rest still runs; with kill, a service of another state folder too, as the manager starts that one again at the next login.
 function endWatcher(kill: boolean, reason: PlannedReason): { watcher: 'not running' | 'stopped' | 'ending'; service?: string } {
   let service: string | undefined;
-  const unloaded = () => { try { unload(DIR); } catch (e) { service = `not unloaded: ${message(e)}`; process.exitCode = 1; } };
+  const unloaded = () => {
+    try { unload(DIR); } catch (e) { service = `not unloaded: ${message(e)}`; process.exitCode = 1; return; }
+    if (!kill) return;
+    const { kind } = manager();
+    const kept = kind && foreign(kind, DIR);
+    if (kept) service = `not unloaded: ${kept}`;
+  };
   const ended = (watcher: 'not running' | 'stopped' | 'ending') => ({ watcher, ...(service === undefined ? {} : { service }) });
   const w = readJson<Watcher | null>(WATCHER, null);
   const first = lead(w);
@@ -75,7 +81,7 @@ export function end() {
   if (raw !== undefined && !(END_REASONS as readonly string[]).includes(raw)) throw new Error(`CEDARLOOM_END_REASON takes ${END_REASONS.join(' or ')}, not ${raw}`);
   const { kind } = manager();
   const kept = kind && foreign(kind, DIR);
-  if (kept) throw new Error(`the watcher is not ended, as it would not start again: ${kept}. To end it: cedarloom stop`);
+  if (kept) throw new Error(`the watcher is not ended, as it would not start again: ${kept}. To end this watcher: ${environment(DIR)} cedarloom stop`);
   const out = endWatcher(false, (raw as (typeof END_REASONS)[number] | undefined) ?? 'restart');
   if (out.watcher === 'ending') process.exitCode = 1;
   return out;
