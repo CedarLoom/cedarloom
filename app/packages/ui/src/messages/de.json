@@ -3015,7 +3015,6 @@
           "overlap": ["Ändert Dateien, die ein laufender Worker ändert"],
           "red_branch": ["Wartet auf einen roten Standardzweig"],
           "rate_limit": ["GitHub-Ratenlimit"],
-          "paused": ["Vom Arbeitsmodus gehalten"],
           "conflict_follow_up": ["Eine Konflikt-Nacharbeit läuft"],
           "machine": ["Speicher, Prozessor, Last oder Platte der Maschine"],
           "usage": ["Nutzungsspielraum"],
@@ -4554,20 +4553,30 @@
       ["working"],
       " arbeiten, Platz für ",
       ["more"],
-      " weitere. Grenze: ",
+      " weitere",
       [
-        "limitedBy",
-        "select",
+        "more",
+        "plural",
         {
-          "ceiling": ["Worker-Obergrenze"],
-          "fault": ["ein Fehler auf diesem Computer"],
-          "memory": ["Speicher"],
-          "cpu": ["Prozessor"],
-          "load": ["Prozessorlast"],
-          "busy": ["Prozessor ausgelastet, ein Worker darf laufen"],
-          "disk": ["Plattenplatz"],
-          "account": ["Agent-Konto"],
-          "other": ["Agent-Nutzung"]
+          "0": [
+            ". Grenze: ",
+            [
+              "limitedBy",
+              "select",
+              {
+                "ceiling": ["Worker-Obergrenze"],
+                "fault": ["ein Fehler auf diesem Computer"],
+                "memory": ["Speicher"],
+                "cpu": ["Prozessor"],
+                "load": ["Prozessorlast"],
+                "busy": ["Prozessor ausgelastet, ein Worker darf laufen"],
+                "disk": ["Plattenplatz"],
+                "account": ["Agent-Konto"],
+                "other": ["Agent-Nutzung"]
+              }
+            ]
+          ],
+          "other": []
         }
       ]
     ],
