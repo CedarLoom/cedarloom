@@ -53,8 +53,20 @@ export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string;
 // Claude Code's list of installed plugins.
 export const installedList = () => join(process.env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins'), 'installed_plugins.json');
 export type Install = { folder: string; version: string };
-// Claude Code's user-scope install of plugin.
+// The variable that names the plugin's folder to a watcher's worker on an account, whose profile lists another version or none
+// (accountPlugins in packages/providers/src/session/settings.mts). A worker's settings pin it, so no project file sets it there.
+const NAMED = 'CEDARLOOM_PLUGIN_DIR';
+// update, doctor and setup act on the install the list names, in a worker too.
+export const useListedInstall = () => { delete process.env[NAMED]; };
+// The install at folder: undefined for a folder that is no CedarLoom plugin, never the listed one in its place.
+function namedInstall(folder: string): Install | undefined {
+  const release = isAbsolute(folder) ? readJson(join(folder, 'release.json')) : undefined;
+  return isObject(release) && typeof release['version'] === 'string' ? { folder, version: release['version'] } : undefined;
+}
+// Claude Code's user-scope install of plugin, or the folder NAMED names for this one.
 export function claudeInstall(plugin = PLUGIN): Install | undefined {
+  const named = process.env[NAMED];
+  if (named && plugin === PLUGIN) return namedInstall(named);
   let list: { plugins?: Record<string, ({ scope?: string; installPath?: string; version?: string } | null)[]> };
   try { list = JSON.parse(readFileSync(installedList(), 'utf8')); } catch { return undefined; }
   const user = list.plugins?.[`${plugin}@${MARKETPLACE}`]?.find((i) => i?.scope === 'user');

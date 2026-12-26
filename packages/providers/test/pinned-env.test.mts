@@ -88,7 +88,7 @@ test('pinned env: a re-pin takes the environment the worker\'s process gets, and
 test('pinned env: what a hook reads of CEDARLOOM_ is pinned with no file setting it, so none added during the run reaches a hook', () => {
   const { root, worktree, start, at } = project({});
   const { env } = pinEnv(worktree, start, at);
-  assert.deepEqual([env['CEDARLOOM_SANDBOX'], env['CEDARLOOM_SKILLS_DIR'], env['CEDARLOOM_STATE_DIR']], ['', '', '']);
+  assert.deepEqual([env['CEDARLOOM_SANDBOX'], env['CEDARLOOM_PLUGIN_DIR'], env['CEDARLOOM_SKILLS_DIR'], env['CEDARLOOM_STATE_DIR']], ['', '', '', '']);
   const file = join(root, 'settings.json');
   writeFileSync(file, JSON.stringify({ env }));
   repinEnv(file, worktree, { PATH: '/inside/bin', CEDARLOOM_SANDBOX: 'srt' }, { user: false });

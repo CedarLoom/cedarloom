@@ -93,6 +93,13 @@ export function workerPlugin(agent: Agent): string {
 export const pluginFolders = (plugin: string, dirs: string[], account: WorkerAccount | undefined, boxed: boolean) =>
   boxed ? [plugin, ...dirs] : account ? [...new Set([plugin, ...claudeDependencyPluginDirs(), ...dirs])] : dirs;
 
+/** The variables by which the commands of a worker on an account find the plugins it loads, as its profile lists none of the user's installs:
+ * CedarLoom's folder (plugin) for the cedarloom command, and the skills plugin's, unless the caller's environment names one already. */
+export function accountPlugins(plugin: string): Record<string, string> {
+  const [skills] = claudeDependencyPluginDirs();
+  return { CEDARLOOM_PLUGIN_DIR: plugin, ...(skills ? { CEDARLOOM_SKILLS_DIR: skills } : {}) };
+}
+
 /** Writes a Claude Code worker's settings (workerSettings and workerStyle, with more over them, and the pinned environment, pinEnv) to file and
  * refuses a start that would not load CedarLoom with them (refuseUnloaded). Both listings together keep to the time of one. Returns
  * the line that names the variables pinned, null where no project file sets one. */

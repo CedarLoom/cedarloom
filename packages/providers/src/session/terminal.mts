@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { removeJob } from './cleanup.mts';
 import { credentialsInput, renewal, stageKey, tokensOf } from './credentials.mts';
-import { accountOf, pluginDirs, pluginFolders, pluginsOf, prepareClaude, workerPlugin } from './settings.mts';
+import { accountOf, accountPlugins, pluginDirs, pluginFolders, pluginsOf, prepareClaude, workerPlugin } from './settings.mts';
 import { boxJobOf, probe, runEnv, sandboxOf, startJob } from './start.mts';
 import { telemetryArgs, telemetryLines } from './otel.mts';
 import { quoted, repinEnv } from './pinned-env.mts';
@@ -145,6 +145,7 @@ function start(argv: string[]) {
         // Claude Code's config and plugin folders as the plugin listing of workerSettings read them, which the window's own may differ from.
         // With an --account, unset CLAUDE_CONFIG_DIR so the accounts provider's wrap sets the account profile's own without warning.
         ...CLAUDE_VARS.map((k) => { const v = account && k === 'CLAUDE_CONFIG_DIR' ? undefined : process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
+        ...Object.entries(account ? accountPlugins(workerPlugin(worker.agent)) : {}).map(([k, v]) => `export ${k}=${quoted(v)}`),
         // The state folder whose CedarLoom hooks or plugins the start checked (refuseHooksOff), which the window's own may differ from.
         ...(stateVar !== null && !CLAUDE_VARS.includes(stateVar) ? [`export ${stateVar}=${quoted(hostFolder(process.env))}`] : []),
         `cd ${quoted(worktree)} || exit 1`,

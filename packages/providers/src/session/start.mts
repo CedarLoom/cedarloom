@@ -26,7 +26,7 @@ import { credentialsInput, credentialsOf, scrubbed, stageKey, type Credentials }
 import { credentialed } from './origin.mts';
 import { mainCheckout } from './pinned-env.mts';
 import { readJob, writeJob } from './process.mts';
-import { accountOf, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldCli, workerPlugin } from './settings.mts';
+import { accountOf, accountPlugins, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldCli, workerPlugin } from './settings.mts';
 import { ANY_SESSION, endLeft, jobsDir, tempOf, type Job } from './status.mts';
 import { checkReads, COMMIT, composeProject, continuedBrief, git, inside, mergeArg, refusal, refuseFallback, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { EXCLUDED, readBrief, setAside, writeBrief } from './worker-files.mts';
@@ -167,7 +167,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   const open = account && wrapped(account, agent(worker.agent).session?.open(ANY_SESSION) ?? [], true);
   const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
-  const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
+  const env = { ...workerEnv(), ...(account ? accountPlugins(plugin) : {}), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));
   if (credentials) probe(box, boxJob, cli, credentials.tokens, boxEnv);
   // Detached: the worker outlives this call in its own process group.
