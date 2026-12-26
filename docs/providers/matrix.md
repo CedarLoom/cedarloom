@@ -17,10 +17,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 118 | 100 | 92 | 89 | 89 |
-| emulated | 2 | 9 | 3 | 4 | 8 |
+| native | 119 | 101 | 93 | 90 | 89 |
+| emulated | 4 | 10 | 4 | 5 | 8 |
 | host lacks | 0 | 4 | 17 | 22 | 18 |
-| not built | 0 | 5 | 6 | 3 | 3 |
+| not built | 0 | 6 | 7 | 4 | 6 |
 | n/a | 0 | 2 | 2 | 2 | 2 |
 
 ### Repository operations
@@ -33,6 +33,7 @@ Each cell says how the provider supports the row:
 | `alertTool` | native | host lacks | host lacks | host lacks | host lacks |
 | `alertUpdates` | native | host lacks | host lacks | host lacks | host lacks |
 | `alerts` | native | native | host lacks | host lacks | native |
+| `applyRuleChange` | native | native | native | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 | `blobText` | native | native | native | native | native |
 | `branchHead` | native | native | native | native | native |
 | `branchRules` | native | native | native | native | native |
@@ -58,6 +59,7 @@ Each cell says how the provider supports the row:
 | `folderFiles` | native | native | native | native | native |
 | `headFiles` | native | native | native | native | native |
 | `headRuns` | native | native | native | native | native |
+| `identity` | emulated | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 | `isPublic` | native | native | native | native | native |
 | `jobLog` | native | native | native | host lacks | native |
 | `latestRelease` | native | native | native | native | host lacks |
@@ -97,6 +99,7 @@ Each cell says how the provider supports the row:
 | `reviewPullRequest` | native | emulated | emulated | emulated | emulated |
 | `reviewersAt` | native | native | native | native | native |
 | `reviews` | native | native | native | native | native |
+| `ruleOffer` | emulated | emulated | emulated | emulated | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 | `rulesets` | native | native | native | native | native |
 | `runHeadRepository` | native | native | native | native | native |
 | `runJobs` | native | native | native | host lacks | native |
@@ -121,11 +124,14 @@ Each cell says how the provider supports the row:
 - `alertUpdates` on GitLab, Azure DevOps: host lacks, its alerts, as read, name no patched version, so no fix run waits for a tool that opens one.
 - `alertUpdates` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
 - `alerts` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
+- `applyRuleChange` on Azure DevOps: not built, no change is offered, so none is sent, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - `commitVerifications` on Azure DevOps: host lacks, no commit signature verification; each commit reads unverified (unverified).
 - `dequeuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `dequeuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `enqueuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `enqueuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
+- `identity` on GitHub: emulated, GitHub does not say whether a fine-grained or app token may push.
+- `identity` on GitLab, Gitea, Forgejo, Azure DevOps: not built, the token's rights and the account's signing keys, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - `jobLog` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that reads a job log; 16 and later have one.
 - `latestRelease` on Azure DevOps: host lacks, Azure Repos has no releases.
 - `mergeQueue` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
@@ -142,6 +148,10 @@ Each cell says how the provider supports the row:
 - `repositorySettings` on GitLab: emulated, Pipelines must succeed alone.
 - `repositorySettings` on Gitea, Forgejo, Azure DevOps: host lacks, none of the settings doctor compares is read here.
 - `reviewPullRequest` on GitLab, Gitea, Forgejo, Azure DevOps: emulated, one comment holds the review's text and its line comments.
+- `ruleOffer` on GitHub: emulated, an environment's branches, the organization's issue deletion and a ruleset's bypass list are left to the owner.
+- `ruleOffer` on GitLab ([docs](https://docs.gitlab.com/api/protected_branches/)): emulated, protection of an unprotected default branch and of the release tags, no force push, and Pipelines must succeed.
+- `ruleOffer` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, the rules of the default branch alone.
+- `ruleOffer` on Azure DevOps: not built, branch policies, of which build validation needs a pipeline the owner picks, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - `runJobs` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that lists a run's jobs; 16 lists them without steps, so a failed one is one failed step, and 17 gives each failed job's steps.
 - `setPullRequestDraft` on GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/drafts/)): emulated, the title prefix `Draft:`.
 - `setPullRequestDraft` on Gitea, Forgejo: emulated, the title prefix `WIP:`; a server whose own prefixes lack it refuses.

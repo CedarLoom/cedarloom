@@ -81,6 +81,8 @@ const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/'
 // rows say what the host has that the provider does not use yet (issue 2691).
 const STACKS = { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' } as const;
 const STACK_OP = (note: string, source?: string) => ({ level: 'unbuilt', note, ...(source ? { source } : {}), issue: 2691 }) as const;
+const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
+const NO_IDENTITY = RULES_LATER("the token's rights and the account's signing keys");
 const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
 const NO_STACK_OP = (note: string) => ({ level: 'host', note }) as const;
 // A provider without the read of the pages' data: the commands that show it make each call alone.
@@ -88,11 +90,12 @@ const NO_PAGE_READS = {
   pageReads: { level: 'none', note: 'the commands that show its data make each call alone' },
   projectFacts: { level: 'none', note: 'the Projects page shows them of GitHub alone' },
 } as const;
-const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
 // GitLab and Azure DevOps: no alert of theirs gets a fix run, so none waits for a tool.
 const NO_ALERT_TOOL = { level: 'host', note: 'its alerts, as read, name no patched version, so no fix run waits for a tool that opens one' } as const;
 const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
   repositorySettings: NO_SETTINGS,
+  ruleOffer: { level: 'emulated', note: 'the rules of the default branch alone', source: api },
+  identity: NO_IDENTITY,
   requiredReviewers: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
   codeOwners: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
   linearHistory: { level: 'host', note: 'no linear history rule (unverified)', source: api },
@@ -119,6 +122,8 @@ const ONE_COMMENT = { level: 'emulated', note: "one comment holds the review's t
 // of its CLI, the trigger events it reports and the matrix rows it does not support natively.
 export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>> = {
   github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
+    ruleOffer: { level: 'emulated', note: "an environment's branches, the organization's issue deletion and a ruleset's bypass list are left to the owner" },
+    identity: { level: 'emulated', note: 'GitHub does not say whether a fine-grained or app token may push' },
     bypass: { level: 'emulated', note: "a ruleset's bypass list; classic branch protection's admin exemption is not named" },
     mergeMethods: { level: 'emulated', note: "a ruleset's allowed merge methods; the repository's merge settings are not read" },
   } },
@@ -127,6 +132,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     setPullRequestDraft: { level: 'emulated', note: 'the title prefix `Draft:`', source: 'https://docs.gitlab.com/user/project/merge_requests/drafts/' },
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
     repositorySettings: { level: 'emulated', note: 'Pipelines must succeed alone' },
+    ruleOffer: { level: 'emulated', note: 'protection of an unprotected default branch and of the release tags, no force push, and Pipelines must succeed', source: 'https://docs.gitlab.com/api/protected_branches/' },
+    identity: NO_IDENTITY,
     linearHistory: { level: 'emulated', note: "the project's fast-forward merge method" },
     upToDate: { level: 'emulated', note: "the project's fast-forward and semi-linear merge methods" },
     mergeMethods: RULES_LATER("the project's merge method and squash option"),
@@ -175,6 +182,9 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     alertTool: NO_ALERT_TOOL,
     alertUpdates: NO_ALERT_TOOL,
     repositorySettings: NO_SETTINGS,
+    ruleOffer: RULES_LATER('branch policies, of which build validation needs a pipeline the owner picks'),
+    applyRuleChange: RULES_LATER('no change is offered, so none is sent'),
+    identity: NO_IDENTITY,
     latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
     mergeQueue: { level: 'host', note: 'no merge queue' },
     enqueuePullRequest: { level: 'host', note: 'no merge queue' },
@@ -207,15 +217,30 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
 export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | { kind: 'commit' | 'checks'; sha: string } | { kind: 'alert'; alert: string; number: number } | { kind: 'rules' | 'settings' };
 
 // A ruleset: its target (branch, tag, push), whether it is enforced (active), whether the authenticated user can always bypass it or
-// is exempt from it (bypassed), the refs it covers and leaves out by the provider's patterns, and its rule types.
-export type Ruleset = { target: string; active: boolean; bypassed: boolean; include: string[]; exclude: string[]; rules: string[] };
+// is exempt from it (bypassed), the refs it covers and leaves out by the provider's patterns, and its rule types. bypass: who is on its
+// bypass list, by kind and id, null where the login may not read it, absent where the host's rulesets have none.
+export type Ruleset = { target: string; active: boolean; bypassed: boolean; include: string[]; exclude: string[]; rules: string[]; bypass?: BypassActor[] | null };
+export type BypassActor = { kind: string; id: number | null };
 
-// The settings of a repository beside its rules that CedarLoom relies on, each whether it is on, null where the login may not read it;
+// The settings of a repository beside its rules that CedarLoom relies on, each whether it is on, null where the login may not read it,
+// 'plan' where the repository's plan does not offer it;
 // absent where the host has no such setting, or the repository nothing it holds for. limitedEnvironments: each deploy environment names
 // the branches or tags that may deploy to it; keptIssues: members of the organization cannot delete issues; pinnedActions: a workflow
 // runs only actions pinned to a full commit; mergeNeedsPipeline: a merge waits for a passed pipeline.
 export type RepositorySetting = 'immutableReleases' | 'autoMerge' | 'deleteMergedBranches' | 'dependencyAlerts' | 'dependencyUpdates' | 'secretScanning' | 'pushProtection' | 'pinnedActions' | 'limitedEnvironments' | 'keptIssues' | 'mergeNeedsPipeline';
-export type RepositorySettings = Partial<Record<RepositorySetting, boolean | null>>;
+export type RepositorySettings = Partial<Record<RepositorySetting, boolean | null | 'plan'>>;
+
+// A rule or setting a repository lacks, which cedarloom setup offers to set: of its default branch, of its release tags, or a setting.
+export type HostRule = 'pull' | 'checks' | 'force' | 'deletion' | 'tagUpdate' | 'tagDeletion' | 'tagCreation' | RepositorySetting;
+// Where the rule is to hold: the default branch, the newest release's tag, and for checks the check to require, with the app that reports it.
+export type RuleTarget = { branch: string; tag: string | null; check?: { name: string; app: number | null } };
+// The one request to the host that sets a rule, shown to the owner as it is and sent as it is; or why CedarLoom does not offer it.
+export type RuleChange = { method: 'POST' | 'PUT' | 'PATCH'; path: string; body: Record<string, unknown> };
+export type RuleOffer = { change: RuleChange } | { why: string };
+// Who the provider's token acts as. login: null for an app's installation token, which has no user. push: whether it may push to the
+// repository, null where the host does not tell for this kind of token. keys: the account's public keys that verify its commits, SSH ones
+// as `<type> <key>`, GPG ones by key id; null where they were not read.
+export type Identity = { login: string | null; push: boolean | null; keys: { ssh: string[]; gpg: string[] } | null };
 
 // A team (on Azure DevOps a user or group by its identity id) a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
 export type RequiredReviewer = { patterns: string[]; team: number | string };
@@ -417,6 +442,11 @@ export type RepositoryProvider = RepositoryLinks & {
   // answers of the last read, by request, for a provider whose rate limit counts no unchanged one; it puts this read's in.
   branchRules(repo: string, branch: string, etags?: Etags): BranchRules;
   repositorySettings(repo: string): RepositorySettings;
+  // The request that gives repo a rule it lacks; it reads and sends no change. And the send of such a request, which only the owner's yes starts.
+  ruleOffer(repo: string, rule: HostRule, target: RuleTarget): RuleOffer;
+  applyRuleChange(repo: string, change: RuleChange): void;
+  // Who acts on repo; keys: whether to read the account's signing keys. null where the provider does not read it.
+  identity(repo: string, keys: boolean): Identity | null;
   // The tag of repo's newest release, null where it has none.
   latestRelease(repo: string): string | null;
   // The tip of branch, which must exist, and its head, null where the branch does not exist.

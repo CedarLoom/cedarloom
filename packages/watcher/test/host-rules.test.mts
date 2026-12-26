@@ -6,10 +6,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { type BranchRules, noRules, type RepositorySettings, type Ruleset } from '@cedarloom/contracts/tracker';
-import { compared } from '../src/host-rules.mts';
+import { compared, identityGaps, offersOf } from '../src/host-rules.mts';
+import { signingGap } from '../src/signing.mts';
 
 const ruleset = (target: string, include: string, rules: string[], over: Partial<Ruleset> = {}): Ruleset => ({ target, active: true, bypassed: false, include: [include], exclude: [], rules, ...over });
-const github = (rulesets: Ruleset[], rules: Partial<BranchRules> = {}, tag: string | null = 'v2', settings: RepositorySettings = {}) => { const { optional: _, checked: _checked, refs: _refs, unbound: _unbound, ...rest } = compared('github', { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets, tag, stable: false, settings }); return rest; };
+const github = (rulesets: Ruleset[], rules: Partial<BranchRules> = {}, tag: string | null = 'v2', settings: RepositorySettings = {}) => { const { optional: _, checked: _checked, refs: _refs, unbound: _unbound, noPlan: _noPlan, lacks: _lacks, ...rest } = compared('github', { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets, tag, stable: false, settings }); return rest; };
 
 test('host rules: each rule a repository lacks is named as its host names it, for the default branch and the release tag', () => {
   assert.deepEqual(github([]), {
@@ -45,8 +46,8 @@ test('host rules: a ruleset of another branch or tag, one that is off and a tag 
 test('host rules: what a host\'s read cannot show is unread, neither missing nor there', () => {
   const at = (host: string, rules: Partial<BranchRules> = {}, rulesets: Ruleset[] = []) => { const c = compared(host, { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets, tag: 'v2', stable: false, settings: host === 'gitlab' ? { mergeNeedsPipeline: false } : {} }); return [c.missing, c.unread]; };
   assert.deepEqual(at('gitlab', { unread: ['push rule'], approvals: 1 }), [['main: Allowed to push and merge: No one', 'main: Allowed to force push: off', 'main: a protected branch', 'the release tag v2: a protected tag', 'the settings: Pipelines must succeed'], ['push rule']]);
-  assert.deepEqual(at('forgejo', { noForcePush: true, noDeletion: true }), [['main: Disable push', 'main: Enable status check'], ['the protected tags']]);
-  assert.deepEqual(at('azure', { requiredChecks: ['ci'] }, [ruleset('branch', 'refs/heads/main', ['required_status_checks'])]), [[], ['the permissions Force push, Create tag, Bypass policies and Edit policies']]);
+  assert.deepEqual(at('forgejo', { noForcePush: true, noDeletion: true }), [['main: Disable push', 'main: Enable status check'], ['the protected tags', 'the merge allowlist and whether administrators follow the rules', 'the repositories the token is limited to']]);
+  assert.deepEqual(at('azure', { requiredChecks: ['ci'] }, [ruleset('branch', 'refs/heads/main', ['required_status_checks'])]), [['main: Require a minimum number of reviewers'], ['the permissions Force push, Create tag, Bypass policies and Edit policies', 'whether authors may approve their own changes']]);
 });
 
 test('host rules: a setting that is off is missing, one the login may not read is unread, and one the host leaves out is neither', () => {
@@ -58,6 +59,52 @@ test('host rules: what is the owner\'s choice is named as optional, and not whil
   const optional = (rules: Partial<BranchRules>) => compared('github', { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets: [], tag: null, stable: false, settings: {} }).optional;
   assert.deepEqual(optional({ signedCommits: true }), ['Require conversation resolution before merging', 'Require merge queue']);
   assert.deepEqual(optional({ unread: ['classic branch protection'] }), []);
+});
+
+test('host rules: a person on a bypass list is named, an app on the one of a release tag is not, and a list the login may not read is unread', () => {
+  const rules = { requiredChecks: ['test'], noForcePush: true, noDeletion: true };
+  const sets = (branch: Ruleset['bypass'], tag: Ruleset['bypass']) => [ruleset('branch', '~ALL', ['pull_request'], { bypass: branch ?? null }), ruleset('tag', '~ALL', ['update', 'deletion', 'creation'], { bypass: tag ?? null })];
+  const app = { kind: 'Integration', id: 7 }, person = { kind: 'User', id: 5 };
+  const found = github(sets([app], [app, person]), rules);
+  assert.deepEqual([found.missing, found.unread], [['main: an empty bypass list (now Integration 7)', 'the release tag v2: no person on the bypass list (now User 5)'], []]);
+  assert.deepEqual(github(sets([], [app]), rules).missing, []);
+  const hidden = github(sets(null, []), rules);
+  assert.deepEqual([hidden.missing, hidden.unread], [[], ['the bypass lists of the rulesets']]);
+});
+
+test('host rules: each missing rule has one offer, a request that sets several is offered once, and each reported check is a choice', () => {
+  const { lacks } = compared('github', { repo: 'o/r', branch: 'main', rules: noRules(), rulesets: [], tag: 'v2', stable: false, settings: { autoMerge: false, secretScanning: 'plan' } });
+  assert.deepEqual(lacks.map(({ rule }) => rule), ['pull', 'checks', 'force', 'deletion', 'tagUpdate', 'tagDeletion', 'tagCreation', 'autoMerge']);
+  // A rule a source this login may not read could hold is not offered.
+  assert.deepEqual(compared('github', { repo: 'o/r', branch: 'main', rules: { ...noRules(), unread: ['classic branch protection'] }, rulesets: [], tag: null, stable: false, settings: {} }).lacks, []);
+  const check = (name: string, conclusion: string, appId?: number) => ({ name, workflow: 'ci', state: 'completed' as const, conclusion, runId: 1, startedAt: '', completedAt: '', url: '', by: null, ...(appId ? { appId } : {}) });
+  const same = { method: 'POST' as const, path: 'p', body: { name: 'main' } };
+  const offers = offersOf({
+    recentPullRequestChecks: () => [check('test', 'SUCCESS', 9), check('test', 'SUCCESS', 9), check('red', 'FAILURE', 9), check('lint', 'SUCCESS')],
+    ruleOffer: (_repo, rule, { check: asked }) => (rule === 'checks' ? { change: { ...same, body: { ...asked } } } : rule === 'tagCreation' ? { why: 'no app' } : { change: same }),
+  }, 'o/r', [{ rule: 'pull', name: 'a' }, { rule: 'checks', name: 'b' }, { rule: 'force', name: 'c' }, { rule: 'tagCreation', name: 'd' }], { branch: 'main', tag: 'v2' });
+  assert.deepEqual(offers, [
+    { names: ['a', 'c'], change: same },
+    { names: ['b'], check: 'test', change: { ...same, body: { name: 'test', app: 9 } } },
+    { names: ['b'], check: 'lint', change: { ...same, body: { name: 'lint', app: null } } },
+    { names: ['d'], why: 'no app' },
+  ]);
+});
+
+test('host rules: a login that cannot push or sign is named, an app and a fine-grained token by what each can do', () => {
+  const git = (values: Record<string, string>) => (key: string) => values[key] ?? '';
+  const ssh = 'ssh-ed25519 AAAAkey', signs = git({ 'commit.gpgsign': 'true', 'gpg.format': 'ssh', 'user.signingkey': `key::${ssh} me@host` });
+  const me = (keys: { ssh: string[]; gpg: string[] } | null, push: boolean | null = true) => ({ login: 'me', push, keys });
+  assert.equal(signingGap(me({ ssh: [ssh], gpg: [] }), signs), null);
+  assert.match(signingGap(me({ ssh: ['ssh-ed25519 AAAAother'], gpg: [] }), signs) ?? '', /has not added to the host as a signing key/);
+  assert.match(signingGap(me({ ssh: [ssh], gpg: [] }), git({ 'gpg.format': 'ssh' })) ?? '', /signs no commit here/);
+  const gpg = git({ 'commit.gpgsign': 'true', 'user.signingkey': '0xAAAABBBBCCCCDDDDEEEEFFFF0011223344556677' });
+  assert.equal(signingGap(me({ ssh: [], gpg: ['EEEEFFFF00112233', '0011223344556677'] }), gpg), null);
+  assert.match(signingGap(me({ ssh: [], gpg: ['EEEEFFFF00112233'] }), gpg) ?? '', /GPG key that me has not added/);
+  // An app's installation token has no user, and its pushed commits no signature of the host.
+  assert.match(signingGap({ login: null, push: null, keys: null }, signs) ?? '', /through its API alone/);
+  assert.deepEqual(identityGaps(me(null, null), false), { missing: [], unread: ['whether the token has Contents write'] });
+  assert.deepEqual(identityGaps(me(null, false), true, () => 'x'), { missing: ['it may not push here: its token needs Contents write', 'signed commits are required, and x'], unread: [] });
 });
 
 test('host rules: one run reads several repositories, a line each, and a failed read is its own repository\'s alone', () => {

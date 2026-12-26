@@ -247,6 +247,19 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   callOp('reviewPullRequest', 'o/r', 133, 'a'.repeat(40), 'Two findings', [{ path: 'src/a.ts', line: 3, body: 'broken' }]);
   assert.ok(JSON.stringify(calls.at(-1)).includes('src/a.ts:3'));
 
+  // main is protected here, so only its force push is offered; an unprotected branch gets one protection for all three rules.
+  assert.deepEqual(callOp('ruleOffer', 'o/r', 'force', { branch: 'main', tag: null }), { change: { method: 'PATCH', path: 'projects/o%2Fr/protected_branches/main', body: { allow_force_push: false } } });
+  assert.ok('why' in callOp('ruleOffer', 'o/r', 'pull', { branch: 'main', tag: null }));
+  const bare = provider({ 'projects/:id/protected_branches': [] });
+  for (const rule of ['pull', 'force', 'deletion'] as const) assert.deepEqual(bare.on.ruleOffer('o/r', rule, { branch: 'main', tag: null }), { change: { method: 'POST', path: 'projects/o%2Fr/protected_branches', body: { name: 'main', push_access_level: 0, merge_access_level: 40, allow_force_push: false } } });
+  assert.deepEqual(callOp('ruleOffer', 'o/r', 'tagUpdate', { branch: 'main', tag: 'v1.2' }), { change: { method: 'POST', path: 'projects/o%2Fr/protected_tags', body: { name: 'v*.*', create_access_level: 40 } } });
+  const ruled = provider({ 'PUT projects/:id': {} });
+  exercised.add('applyRuleChange');
+  ruled.on.applyRuleChange('o/r', { method: 'PUT', path: 'projects/o%2Fr', body: { only_allow_merge_if_pipeline_succeeds: true } });
+  assert.match(JSON.stringify(ruled.calls), /PUT projects\/o%2Fr.*only_allow_merge_if_pipeline_succeeds/);
+  assert.throws(() => ruled.on.applyRuleChange('o/r', { method: 'PUT', path: 'projects/o%2Fr2', body: {} }), /refused/);
+  assert.equal(callOp('identity', 'o/r', true), null);
+
   // Verify every single operation on the provider was exercised.
   const missing = Object.keys(on).filter((k) => !exercised.has(k));
   assert.deepEqual(missing, []);

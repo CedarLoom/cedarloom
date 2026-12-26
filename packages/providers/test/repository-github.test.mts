@@ -406,9 +406,9 @@ test('github repositorySettings: a 404 is a switch that is off for an admin alon
     return answer.startsWith('gh: ') ? failed(answer) : answer;
   }).repositorySettings('o/r');
   const admin = { admin: true, org: 'o', autoMerge: false, deletes: true, security: { secret_scanning: { status: 'enabled' }, secret_scanning_push_protection: { status: 'disabled' } } };
-  // The second page of environments holds one without limits. The plan's answer has no dependabot_security_updates; an answer without a body is a switch that is on.
+  // The second page of environments holds one without limits. The plan's answer lacks dependabot_security_updates; an answer without a body is a switch that is on.
   assert.deepEqual(settings(admin, { 'repos/o/r/vulnerability-alerts': '', 'repos/o/r/actions/permissions': '[true]\n', 'repos/o/r/environments?per_page=100': '[true]\n[false]\n', 'orgs/o': '[null]\n' }), {
-    immutableReleases: false, autoMerge: false, deleteMergedBranches: true, dependencyAlerts: true, secretScanning: true, pushProtection: false, pinnedActions: true, limitedEnvironments: false, keptIssues: null,
+    immutableReleases: false, autoMerge: false, deleteMergedBranches: true, dependencyAlerts: true, dependencyUpdates: 'plan', secretScanning: true, pushProtection: false, pinnedActions: true, limitedEnvironments: false, keptIssues: null,
   });
   assert.deepEqual(settings({ admin: false, org: null, autoMerge: null, deletes: null, security: null }, { 'repos/o/r/actions/permissions': 'gh: Forbidden (HTTP 403)', 'repos/o/r/environments?per_page=100': '[]\n' }), {
     immutableReleases: null, autoMerge: null, deleteMergedBranches: null, dependencyAlerts: null, dependencyUpdates: null, secretScanning: null, pushProtection: null, pinnedActions: null,
@@ -446,4 +446,49 @@ test('github refs in a path: a branch name with # or % is encoded and its slashe
     'repos/o/r/compare/fix/%2312-50%25...ada%3Afix/a%23b?per_page=1',
     `repos/o/r/compare/${'a'.repeat(40)}...fix/%2312-50%25`,
   ]);
+});
+
+test('github rule offers: a branch or tag rule is a ruleset of its own, and a moving tag such as v1 stays free', () => {
+  const on = github(() => { throw new Error('no call'); }), at = { branch: 'main', tag: 'v1.20.3' };
+  assert.deepEqual(on.ruleOffer('o/r', 'force', at), { change: { method: 'POST', path: 'repos/o/r/rulesets', body: { name: 'CedarLoom: no force push', target: 'branch', enforcement: 'active', bypass_actors: [], conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } }, rules: [{ type: 'non_fast_forward' }] } } });
+  const body = (rule, target) => (on.ruleOffer('o/r', rule, target) as { change: { body: Record<string, unknown> } }).change.body;
+  assert.deepEqual([body('tagUpdate', at)['conditions'], body('tagUpdate', at)['rules']], [{ ref_name: { include: ['refs/tags/v*.*.*'], exclude: [] } }, [{ type: 'update' }]]);
+  assert.deepEqual(body('checks', { ...at, check: { name: 'test', app: 9 } })['rules'], [{ type: 'required_status_checks', parameters: { strict_required_status_checks_policy: false, required_status_checks: [{ context: 'test', integration_id: 9 }] } }]);
+  assert.deepEqual(body('pushProtection', at), { security_and_analysis: { secret_scanning_push_protection: { status: 'enabled' } } });
+  assert.ok('why' in on.ruleOffer('o/r', 'tagUpdate', { branch: 'main', tag: null }));
+});
+
+test('github rule offers: the rule on creating release tags is offered only where one app that a bypass list takes made the release', () => {
+  const offer = (author: string, pushers: string[], id = '77') => github((args) => (args[1].includes('/releases/tags/') ? author : args[1].includes('/actions/runs') ? pushers.join('\n') : id)).ruleOffer('o/r', 'tagCreation', { branch: 'main', tag: 'v2.0.0' });
+  const offered = offer('releaser[bot]', ['releaser[bot]']) as { change: { body: Record<string, unknown> } };
+  assert.deepEqual([offered.change.body['bypass_actors'], offered.change.body['rules']], [[{ actor_id: 77, actor_type: 'Integration', bypass_mode: 'always' }], [{ type: 'creation' }]]);
+  for (const [author, pushers, why] of [['me', [], /made by me, no app/], ['releaser[bot]', ['me'], /made by me, no app/], ['github-actions[bot]', [], /token of GitHub Actions/], ['releaser[bot]', ['other[bot]'], /more than one app/]] as const) {
+    assert.match((offer(author, [...pushers]) as { why: string }).why, why);
+  }
+});
+
+test('github rule changes: the pinning switch keeps the policy on allowed actions, and a change is sent as it is, to its own repository alone', () => {
+  const sent: [string[], string | undefined][] = [];
+  const on = github((args, input) => { sent.push([args, input]); return '{"enabled":true,"allowed_actions":"selected"}'; });
+  const { change } = on.ruleOffer('o/r', 'pinnedActions', { branch: 'main', tag: null }) as { change: { method: 'PUT'; path: string; body: Record<string, unknown> } };
+  assert.deepEqual(change.body, { enabled: true, allowed_actions: 'selected', sha_pinning_required: true });
+  sent.length = 0;
+  on.applyRuleChange('o/r', change);
+  assert.deepEqual(sent, [[['api', '--method', 'PUT', 'repos/o/r/actions/permissions', '--input', '-'], JSON.stringify(change.body)]]);
+  for (const path of ['repos/o/other', 'repos/o/r2/rulesets', 'repos/o/r/../other', 'orgs/o', 'repos/o/r?x']) assert.throws(() => on.applyRuleChange('o/r', { ...change, path }), /refused/, path);
+  assert.equal(sent.length, 1);
+});
+
+test('github identity: a classic token\'s scopes tell whether it pushes, a fine-grained one\'s right is not told, and an app has no login', () => {
+  const who = (head: string, push = true, keys = false) => github((args) => {
+    if (args.includes('user')) { if (!head) throw Object.assign(new Error('gh failed'), { stderr: 'gh: Resource not accessible by integration (HTTP 403)' }); return `HTTP/2.0 200 OK\r\n${head}\r\n\r\nme\n`; }
+    if (args.some((a) => a.endsWith('ssh_signing_keys'))) return 'ssh-ed25519 AAAA\n';
+    if (args.some((a) => a.endsWith('gpg_keys'))) return 'ABCD\n';
+    return JSON.stringify({ push, open: false });
+  }).identity('o/r', keys);
+  assert.deepEqual(who('X-Oauth-Scopes: repo, workflow', true, true), { login: 'me', push: true, keys: { ssh: ['ssh-ed25519 AAAA'], gpg: ['ABCD'] } });
+  assert.equal(who('X-Oauth-Scopes: read:org, public_repo')?.push, false);
+  assert.equal(who('X-Other: 1')?.push, null);
+  assert.equal(who('X-Other: 1', false)?.push, false);
+  assert.deepEqual(who('', true, true), { login: null, push: null, keys: null });
 });

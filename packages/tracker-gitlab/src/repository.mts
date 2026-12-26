@@ -8,6 +8,7 @@ import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { SEVERITIES } from '@cedarloom/shared/order';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep, StoppedJob } from '@cedarloom/contracts/tracker';
 import { asOneComment, type Editor, mayBeNamed, noRules, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { gitlabRuleChanges } from './rule-changes.mts';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { httpError, uploadImages } from '@cedarloom/providers/tracker/http';
 
@@ -333,6 +334,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       return { admin: level(p) >= MAINTAINER, defaultBranch: p.default_branch ?? '' };
     },
     repositorySettings: (repo) => ({ mergeNeedsPipeline: project(repo).only_allow_merge_if_pipeline_succeeds ?? null }),
+    ...gitlabRuleChanges({ at, send, protectedNames: (repo) => protectedBranches(repo).map((b) => b.name) }),
     // An internal project counts as public: every signed-in user of the instance reads it.
     isPublic: (repo) => project(repo).visibility !== 'private',
     // Protected branches and tags, which no one bypasses; one that lets a role push is no pull_request rule. A protected tag's create

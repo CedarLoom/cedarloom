@@ -14,6 +14,7 @@ import { hostRules, withoutRules } from '../doctor/branch-rules.mts';
 import { type Edit, type SetKey } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { extensionFindings } from '../extensions.mts';
+import { isYes, offerRules } from '../host-offers.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
 import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, type Resolved, userFile, VERSION } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
@@ -21,11 +22,12 @@ import { ownerRepositories } from '../repositories.mts';
 import { SKILLS } from '../skills-bundle.mts';
 import { type Doc, isObject, quoted, readJson, same } from '../values.mts';
 
-// Whether the user answers yes in the terminal.
-async function asked(question: string): Promise<boolean> {
+// What the user answers in the terminal, and whether it is yes.
+async function answered(question: string): Promise<string> {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
-  try { return /^y(es)?$/i.test((await terminal.question(question)).trim()); } finally { terminal.close(); }
+  try { return (await terminal.question(question)).trim(); } finally { terminal.close(); }
 }
+const asked = async (question: string) => isYes(await answered(question));
 
 // An item of the plan, as its cedarloom command says it.
 const itemText = (i: Edit) => (i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : i.name === 'mode' ? `mode ${i.target} ${i.mode}` : i.name === 'watch add' ? `watch add ${i.target} ${i.path ?? ''}` : i.name);
@@ -153,10 +155,24 @@ async function setupCommand(command: Setup) {
   const warned = run(process.execPath, [script('warnings.mts'), repo]);
   const warnings = warned.status === 0 ? warned.stdout.split('\n').filter(Boolean) : [`the warnings were not read: ${warned.stderr.split('\n')[0] ?? ''}`];
   console.log(['warnings:', ...[...warnings, 'On a machine other people use too, run agents in a sandbox or under a separate OS user.'].map((w) => `  ${w}`)].join('\n'));
-  // What the repository's host lacks, as doctor names it, with the pages that set it: setup changes nothing there.
-  const rules = (await hostRules([repo])).get(repo) ?? { why: 'no answer' };
+  // What the repository's host lacks, as doctor names it, each offered in a terminal of the user alone: no flag and no saved plan gives this
+  // yes, and an agent's session is never asked.
+  const interactive = process.stdin.isTTY && !c.yes && !approved && c.plan === undefined && !inSession(process.env);
+  const rules = (await hostRules([repo], interactive)).get(repo) ?? { why: 'no answer' };
   if ('why' in rules) console.log(withoutRules(repo, rules.why) ?? `the host's rules were not read: ${rules.why.split('\n')[0]}`);
-  else if (rules.missing.length) console.log([`missing at the host, for you to set${rules.pages ? ` (rules: ${rules.pages.rules}, settings: ${rules.pages.settings})` : ''}:`, ...rules.missing.map((m) => `  ${escaped(m)}`)].join('\n'));
+  else {
+    const { missing } = rules;
+    if (missing.length) console.log([`missing at the host${rules.pages ? ` (rules: ${rules.pages.rules}, settings: ${rules.pages.settings})` : ''}:`, ...missing.map((m) => `  ${escaped(m)}`)].join('\n'));
+    // The warnings above name the rules of refs.
+    if ((missing.length || rules.refs?.['tag']) && !interactive) console.log(`to be offered each rule with its exact change, run in your own terminal, without --yes, --plan and --apply: cedarloom setup ${quoted(c.path)}`);
+    const { sent, failed } = await offerRules(rules.offers ?? [], { say: (text) => console.log(text), ask: answered, send: (change) => host<null>('repository', 'applyRuleChange', repo, repo, change) });
+    if (failed) process.exitCode = 1;
+    // The host is read again, which also keeps the new rules for the watcher.
+    if (sent) {
+      const now = (await hostRules([repo])).get(repo) ?? { why: 'no answer' };
+      console.log('why' in now ? `the host's rules were not read again: ${escaped(now.why.split('\n')[0] ?? '')}` : now.missing.length ? ['still missing at the host:', ...now.missing.map((m) => `  ${escaped(m)}`)].join('\n') : 'the host has every rule CedarLoom relies on');
+    }
+  }
 }
 
 // The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/scripts/agents.mts takes.
@@ -181,8 +197,8 @@ export default command({
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,
                                    agy, opencode and copilot, the watch entry) and the labels the repository lacks; prints the plan,
-                                   applies it after one yes (--yes: without asking), then the warnings; --plan also saves the plan in
-                                   a file
+                                   applies it after one yes (--yes: without asking), then the warnings; in a terminal it then offers
+                                   each rule the repository's host lacks, one yes per rule; --plan also saves the plan in a file
   setup --apply <file>             apply the plan setup --plan saved, without asking, only while a plan made now is the same` },
   parse: setupArgs,
   run: setupCommand,
