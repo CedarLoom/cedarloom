@@ -141,7 +141,7 @@ function failures(from: string, until: string, run: Run | null): Failure[] {
   try { scores = readFileSync(join(stateFolder(), 'scores.jsonl'), 'utf8').split('\n').flatMap((line) => { try { return line ? [JSON.parse(line)] : []; } catch { return []; } }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   // A revert changes the merge's lines too, so it is a fix of them as well: it counts once, as a revert.
   // A line without a title does not say that its commit was a fix, so it is no failure.
-  const after = events.filter((e) => (e.event === 'reverted' || e.event === 'fixed-after') && typeof e.title === 'string');
+  const after = events.filter((e) => e.event === 'reverted' || e.event === 'fixed-after').filter((e) => typeof e.title === 'string');
   const reverting = new Set(after.flatMap((e) => (e.event === 'reverted' ? [`${e.merge} ${e.commit}`] : [])));
   const self = run && hosted(resolveConfig({ project: null }).providers, run).repository.login();
   const closed = events.filter((e) => e.event === 'closed' && e.pr !== null && inWindow(e.at));
