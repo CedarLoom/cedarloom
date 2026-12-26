@@ -12,7 +12,7 @@ import {
 import { connect, Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openSession } from '../scripts/started-app.ts';
 import { writeRedirect } from './redirect.ts';
@@ -525,7 +525,7 @@ describe('bin/cedarloom-app.js', () => {
     const root = folder();
     writeFileSync(join(root, 'old.mjs'), "Object.defineProperty(process.versions, 'node', { value: '24.2.0' });");
     const bin = fileURLToPath(new URL('../bin/cedarloom-app.js', import.meta.url));
-    const child = spawnSync(process.execPath, ['--import', './old.mjs', bin, '--json'], {
+    const child = spawnSync(process.execPath, ['--import', pathToFileURL(join(root, 'old.mjs')).href, bin, '--json'], {
       cwd: root,
       encoding: 'utf8',
     });
@@ -547,7 +547,10 @@ const binWith = (preload: string, words: string[]) => {
   const root = folder();
   writeFileSync(join(root, 'preload.mjs'), preload);
   const bin = fileURLToPath(new URL('../bin/cedarloom-app.js', import.meta.url));
-  return spawnSync(process.execPath, ['--import', './preload.mjs', bin, ...words], { cwd: root, encoding: 'utf8' });
+  return spawnSync(process.execPath, ['--import', pathToFileURL(join(root, 'preload.mjs')).href, bin, ...words], {
+    cwd: root,
+    encoding: 'utf8',
+  });
 };
 
 describe('bin/cedarloom-app.js, broken by a preload', () => {
