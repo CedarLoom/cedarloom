@@ -121,6 +121,23 @@ test('guard ordinary: a text that quotes a command is no command', async () => {
   ]);
 });
 
+// Lines of another language that would be calls the shell fills in.
+const SOURCE = 'const file = `${name}`;\n${width}-${name}.png\n$RUN';
+test('guard ordinary: a here-document beside programs that run no text they are given stays data', async () => {
+  await passes([doc('cat > look.mjs', SOURCE, '\nnice -n 10 node look.mjs; du -sh .'), doc('cat > r.sh', SOURCE, '\nshellcheck r.sh; df -h | tail -1'), doc('cat > a.svg', SOURCE, '\nrsvg-convert a.svg -o a.png && sips -g all a.png')]);
+  await refuses([
+    ...['bash look.mjs', 'nice -n 10 sh look.mjs', 'nice -n 10 ./look.mjs', 'sh < look.mjs', 'zsh wrap.sh node look.mjs', 'du -sh .; ./look.mjs', 'shellcheck look.mjs | sh', 'bash -n "$X" look.mjs'].map((last) => doc('cat > look.mjs', SOURCE, `\n${last}`)),
+    doc('nice -n sh cat', SOURCE), doc('nice -n 10 -n sh cat', SOURCE), doc('nice -n $N cat', SOURCE), doc('xargs nice -n 5', SOURCE), doc('nice -n 5 xargs env', SOURCE), doc('cat > du', SOURCE, '\n./du -sh .'), doc('cat > ~/.local/bin/DU', SOURCE, '\nchmod +x ~/.local/bin/DU; DU'), doc('cat > r.sh', SOURCE, '\nshellcheck r.sh && X=$(bash r.sh)'), doc('unzip -o t.zip -d ~/.local/bin; du', SOURCE), doc('PATH=. du', SOURCE), doc('python3 -', SOURCE, '\nsh r.sh'),
+  ]);
+});
+
+test('guard ordinary: a download of a run into a folder the shell fills in passes', async () => {
+  await passes(['d=$(mktemp -d); gh run download 5 -R o/r -n shots -D $d && find $d -name "*.png"', 'gh run download $ID -n shots']);
+  await refuses([
+    'gh run $V 5 -D $d', 'gh run rerun $d', '$G run download 5 -D $d', 'gh $R download 5', 'gh release create $T', 'gh release download v1 --clobber -D $d', 'gh run -t download $M 5', 'gh pr -t download $M 5', 'gh -t download pr $M 5',
+  ]);
+});
+
 test('guard ordinary: every word of a call is read, in whatever order they stand', async () => {
   const words = ['-t x', '--body-file <(cat r.md)', '--label cl:uncapped'];
   const orders = words.flatMap((a) => words.filter((b) => b !== a).map((b) => [a, b, words.find((c) => c !== a && c !== b)].join(' ')));

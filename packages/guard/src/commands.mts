@@ -11,7 +11,7 @@ export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 const SAFE = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python3', 'cd', 'mkdir', 'echo', 'printf', 'true', 'false', 'test', 'ls', 'rm', 'mv', 'cp', 'touch', 'chmod', 'head', 'tail', 'wc', 'grep', 'diff',
   'perl', 'awk', 'sed', 'sort', 'uniq', 'cut', 'tr', 'rg', 'cmp', 'curl', 'ln', 'stat', 'file', 'basename', 'dirname', 'realpath', 'readlink', 'pwd', 'mktemp', 'date', 'sleep', 'seq', 'shasum', '[', '[[', ':', 'for', 'done', 'fi', 'export', 'set', 'unset', 'wait', 'exit', 'break', 'continue', 'return', 'shift', 'local',
   'sha256sum', 'base64', 'od', 'ps', 'which', 'type', 'tar', 'tsc', 'actionlint', 'npx', 'pnpm', 'npm', 'uv', 'uvx',
-  'ruby', 'claude', 'find', 'uptime', 'pgrep', 'kill', 'ruff', 'typos', ...PROVIDERS]);
+  'ruby', 'claude', 'find', 'uptime', 'pgrep', 'kill', 'ruff', 'typos', 'du', 'df', 'lsof', 'printenv', 'shellcheck', 'pdftotext', 'pdftoppm', 'rsvg-convert', 'sips', 'ffmpeg', ...PROVIDERS]);
 // A program by a path that names an installed one: below a bin folder named from the root, or a project's own packages or Python. Not one the
 // command itself may have put there: with a redirection, or a call before it that may write and names it, a folder above it, a bin folder or
 // what the shell fills in.
@@ -242,11 +242,11 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
     target = false;
     if (words.length) {
       // Any other command may run a body or redefine a program: an assignment that steers one (PATH=.), a wrapper option whose value this reading
-      // may take for the program, a program by path (./cat) or another keyword.
+      // may take for the program (nice -n takes a number), a program by path (./cat) or another keyword.
       const run = unwrap(words);
       const lead = typeof run === 'string' ? words : words.slice(0, words.length - run.filter((w) => w !== RUN_FILL).length);
       const head = typeof run === 'string' ? '' : run[0] ?? '';
-      if (lead.some((w) => w.startsWith('-')) || words.some((w) => STEERS.test(w)) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) code = true;
+      if (lead.some((w, k) => w.startsWith('-') && !(head && w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || words.some((w) => STEERS.test(w)) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) code = true;
       if (typeof run !== 'string') {
         const sub = run.findIndex((w, k) => k > 0 && !w.startsWith('-') && !GIT_VALUES.has(run[k - 1]!));
         if (program(head) === 'git' && run.slice(0, sub < 0 ? undefined : sub).some((w) => w.startsWith('-c') || w.startsWith('--config-env'))) code = true;
