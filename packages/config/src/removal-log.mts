@@ -14,13 +14,15 @@ function append(level: 'warn' | 'info', line: string, env: NodeJS.ProcessEnv) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   appendFileSync(join(dir, 'watcher.log'), `${stamp(level, escaped(line))}\n`, { mode: 0o600 });
 }
-// Appends "<repo>#<issue>: removal or body edit passed by autonomy.actions.removals: <command>" to watcher.log.
-export function logRemoval(repo: string, issue: string, command: string, env: NodeJS.ProcessEnv = process.env) {
-  append('warn', `${repo}#${issue}: removal or body edit passed by autonomy.actions.removals: ${redact(command).slice(0, 500)}`, env);
+// What stands before the text of a record whose call the guard asked the user about: it is written before the answer, which the guard does not see.
+export const WAITS = 'waits for your answer: ';
+// Appends "<repo>#<issue>: removal or body edit passed by autonomy.actions.removals: <command>" to watcher.log. asked: with WAITS before the text, here and below.
+export function logRemoval(repo: string, issue: string, command: string, env: NodeJS.ProcessEnv = process.env, asked = false) {
+  append('warn', `${repo}#${issue}: ${asked ? WAITS : ''}removal or body edit passed by autonomy.actions.removals: ${redact(command).slice(0, 500)}`, env);
 }
 // Appends "<repo>#<issue>: a session edits its text: <change>", a warning where Done when items go.
-export function logBodyEdit(repo: string, issue: string, change: string, env: NodeJS.ProcessEnv = process.env) {
-  append(change.includes(GONE) ? 'warn' : 'info', `${repo}${/[/?]/.test(repo) ? '#' : '-'}${issue}: a session edits its text: ${redact(change).slice(0, 2000)}`, env);
+export function logBodyEdit(repo: string, issue: string, change: string, env: NodeJS.ProcessEnv = process.env, asked = false) {
+  append(change.includes(GONE) ? 'warn' : 'info', `${repo}${/[/?]/.test(repo) ? '#' : '-'}${issue}: ${asked ? WAITS : ''}a session edits its text: ${redact(change).slice(0, 2000)}`, env);
 }
 
 // The issue providers whose tracker keeps an edited text's old versions on every plan, readable by whoever reads the issue. GitLab
