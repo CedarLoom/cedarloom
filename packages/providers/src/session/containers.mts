@@ -105,7 +105,8 @@ const usedBy = (used: Layered[], image: Layered) => used.some((c) => (image.laye
 // after 20 seconds; each engine call takes at most 10. shortcut: a container with many images can run the cleanup past the watcher's
 // 120-second provider timeout after a slow discovery; bound the image removals when an engine shows it. shared: the watcher's daily
 // cleanup, with the image repositories of the clones it watches (devcontainer.mts imageRepository) and the engines its config names.
-// only: the shared image repositories it may touch, every one when not given (a test of a real engine, which must leave the others).
+// only: the shared image repositories it may touch, every one when not given: none for a watcher that is not the installed service's
+// (daily-cleanup.mts), its own for a test of a real engine, which must leave the others.
 export function removeContainers(found: Containers, shared?: { watched: Set<string>; engines: string[] }, only?: Set<string>) {
   const stopped: string[] = [], removed: string[] = [], images: string[] = [], volumes: string[] = [], kept = [...found.kept];
   const end = Date.now() + 20_000;
