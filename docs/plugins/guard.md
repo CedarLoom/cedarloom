@@ -112,6 +112,8 @@ Claude Code asks you in its permission prompt, and the whole call runs once you 
 - in a session whose `CLAUDE_CODE_ENTRYPOINT` shows a headless run or an Agent SDK, in a worker, and while you are [away](questions.md);
 - while a config file is refused.
 
+The guard writes its records before you answer and does not see the answer. So where the call you are asked about also removes an issue, edits a text or adds the ready label, its line in `watcher.log` or in `cedarloom choices` says `waits for your answer`, and stays so after a yes or a no.
+
 Where a refusal comes from such a rule, its text says why nobody was asked. `cedarloom issue new`, `issue edit`, `issue split`, `answer` and `proposals file`, which check their labels and texts themselves, ask nobody and refuse.
 
 What Claude Code lets answer its prompt for you answers this question too: a `PermissionRequest` hook, a mod that approves calls, or a program that runs Claude Code and answers its prompts.
