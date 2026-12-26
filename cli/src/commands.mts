@@ -12,7 +12,7 @@ const helpTexts = async () => (await Promise.all([...filesIn(FOLDER).values()].m
 export const usageText = async () => ['usage: cedarloom <command>', '', ...await helpTexts(), '  --help | --version'].join('\n');
 // The lines that name the command first, such as those of stop | status for stop, and where all the others are; that alone for no command.
 export async function helpOf(first: string): Promise<string> {
-  const own = filesIn(FOLDER).has(first) ? (await helpTexts()).filter((text) => new RegExp(`^ {2}(?:[a-z-]+ \\| )*${first}(?![\\w-])`, 'm').test(text)) : [];
+  const own = filesIn(FOLDER).has(first) ? (await helpTexts()).filter((text) => [...text.matchAll(/^ {2}([a-z-]+(?: \| [a-z-]+)*)/gm)].some(([, names = '']) => names.split(' | ').includes(first))) : [];
   return [...(own.length ? ['usage: cedarloom <command>', '', ...own, ''] : []), 'cedarloom --help lists every command'].join('\n');
 }
 
