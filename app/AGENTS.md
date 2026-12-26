@@ -13,6 +13,7 @@ Node.js 26, pnpm and uv. Run these in `app/`.
 Read the area guide before changing its area:
 
 - [Build, CI and releases](docs/agents/build-and-ci.md): the `packed` check, build, CI, versions.
+- [Design](docs/design/README.md): the design each page is built to, and the checks each page passes.
 - [UI tests and screenshots](docs/agents/ui-tests.md): Playwright e2e, screenshot baselines, showcase images, site app pages.
 - [Messages](docs/agents/messages.md): any text a user reads, in `en.po` and `de.po`.
 - [Layers](docs/agents/layers.md): a new package dependency, or an import typecheck or Oxlint refuses.
