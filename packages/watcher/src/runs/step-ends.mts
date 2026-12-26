@@ -240,17 +240,18 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
   const verdict = parsed.findLast((v) => typeof v !== 'string' && v.headSha === head);
   if (verdict === undefined || typeof verdict === 'string') return fail(`its worker recorded no verdict on ${head} in ${VERDICTS}`);
   // Each reviewer by its last verdict: another one's pass does not stand for a review that gave no result, nor for the command's own.
-  const last = new Map(parsed.flatMap((v) => (typeof v !== 'string' && v.headSha === head ? [[v.reviewer, v.verdict] as const] : [])));
-  if ([...last.values()].includes('void')) return fail('its review reported void');
+  const last = new Map(parsed.flatMap((v) => (typeof v !== 'string' && v.headSha === head ? [[v.reviewer, v] as const] : [])));
+  if ([...last.values()].some((v) => v.verdict === 'void')) return fail('its review reported void');
   const round = roundOf(state, step.id);
   // A loop's review goes by the loop's own name, which loopReviewEnd checks.
   if (command && round === undefined && !last.has(placeName(step.id, place))) return fail(`its worker recorded no verdict of its own, as ${placeName(step.id, place)}`);
   let judged: ReturnType<typeof reviewStanding>;
   try { judged = reviewStanding(state, tree, head, parsed); } catch (e) { rethrowGit(e); return fail(`its verdicts were not judged: ${message(e)}`); }
   const { found, fresh, unheld, failing } = judged;
-  // The step's own verdict must count: a fail its worker recorded under other gates or on another base would otherwise leave the
-  // standing to earlier steps' passes.
-  if (!fresh.includes(verdict)) return { ...fail(`its verdict on ${head} does not count: ${unheld.get(verdict) ?? 'it was not read'}`), verdicts: fresh };
+  // Each reviewer's last verdict must count: a fail recorded under other gates or on another base would otherwise leave the standing to
+  // another reviewer's pass, or to earlier steps'.
+  const uncounted = [...last.values()].find((v) => !fresh.includes(v));
+  if (uncounted) return { ...fail(`its verdict on ${head} does not count: ${unheld.get(uncounted) ?? 'it was not read'}`), verdicts: fresh };
   if (round !== undefined && verdict.verdict !== 'needs-human') {
     try { return { ...loopReviewEnd(state, round, step.role, verdict, files), verdicts: [verdict] }; } catch (e) { return fail(message(e)); }
   }

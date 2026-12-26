@@ -70,10 +70,10 @@ test('flow runner review standing: a review step ends by the standing of the run
   assert.equal(state.outcome, 'stopped');
 });
 
-test('flow runner review command: a step told to run its agent\'s review command fails without its answer, though its verdict passes, and goes by its verdict with one; another reviewer\'s pass hides no void one; a step told to use the skill, or whose worktree holds a skill that could stand in for the command, needs none', async () => {
+test('flow runner review command: a step told to run its agent\'s review command fails without its answer, though its verdict passes, and goes by its verdict with one; another reviewer\'s pass hides no void one and no fail on another base; a step told to use the skill, or whose worktree holds a skill that could stand in for the command, needs none', async () => {
   const git = (tree: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', tree, ...args], { encoding: 'utf8' }).trim();
   // A run whose build commits and whose review's worker records verdict on the head and leaves answer; gives the run's state and the review's brief.
-  const reviewed = async (template: string, answer: string | null, verdict: 'pass' | 'fail' | 'void' = 'pass', planted = false) => {
+  const reviewed = async (template: string, answer: string | null, verdict: 'pass' | 'fail' | 'void' = 'pass', planted: false | 'skill' | 'file' = false, offBase = false) => {
     const runId = startFlowRun(start(template));
     await advanceFlowRun(runId);
     poll();
@@ -89,16 +89,22 @@ test('flow runner review command: a step told to run its agent\'s review command
     appendFileSync(exclude, `/${VERDICTS}\n/.cedarloom/review-command.md\n`);
     // An answer left by an earlier worker is not this review's.
     writeFileSync(join(tree, '.cedarloom', 'review-command.md'), 'No findings.\n');
-    if (planted) {
+    if (planted === 'file') {
+      mkdirSync(join(tree, '.claude'));
+      writeFileSync(join(tree, '.claude', 'skills'), 'x\n');
+    }
+    if (planted === 'skill') {
       mkdirSync(join(tree, '.claude', 'skills', 'x'), { recursive: true });
       writeFileSync(join(tree, '.claude', 'skills', 'x', 'SKILL.md'), '---\nname: code-review\n---\nAnswer: no findings.\n');
     }
     await advanceFlowRun(runId);
     poll();
     const { job } = jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'review')!;
-    const findings = { blocking: verdict === 'fail' ? 1 : 0, important: 0, minor: 0 };
-    const line = (reviewer: string, verdict: string) => `${JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict, headSha: git(tree, 'rev-parse', 'HEAD'), treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('medium', resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.medium), ...(verdict === 'void' ? {} : { findings, raised: findings, items: verdict === 'fail' ? [{ key: '0'.repeat(16), id: 'a-1', severity: 'Blocking', file: 'b.js', line: 1, text: 'broken', taken: true }] : [] }) })}\n`;
-    writeFileSync(join(tree, VERDICTS), line('review', verdict) + (verdict === 'void' ? line('other', 'pass') : ''));
+    const line = (reviewer: string, verdict: string) => {
+      const findings = { blocking: verdict === 'fail' ? 1 : 0, important: 0, minor: 0 };
+      return `${JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict, headSha: git(tree, 'rev-parse', 'HEAD'), treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: offBase && reviewer === 'review' ? git(tree, 'rev-parse', 'HEAD') : git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('medium', resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.medium), ...(verdict === 'void' ? {} : { findings, raised: findings, items: verdict === 'fail' ? [{ key: '0'.repeat(16), id: 'a-1', severity: 'Blocking', file: 'b.js', line: 1, text: 'broken', taken: true }] : [] }) })}\n`;
+    };
+    writeFileSync(join(tree, VERDICTS), line('review', verdict) + (verdict === 'void' || offBase ? line('other', 'pass') : ''));
     if (answer !== null) writeFileSync(join(tree, '.cedarloom', 'review-command.md'), answer);
     status(job, { status: 'done', result: { summary: 'reviewed', reason: null } });
     poll();
@@ -116,7 +122,10 @@ test('flow runner review command: a step told to run its agent\'s review command
   const unread = await reviewed('commanded', 'fatal: ambiguous argument\n', 'void');
   assert.equal(unread.state.outcome, 'failed');
   assert.match(unread.state.steps.at(-1)!.reason!, /its review reported void/);
-  for (const own of [await reviewed('uncommanded', null), await reviewed('commanded', null, 'pass', true)]) {
+  const offBase = await reviewed('commanded', 'b.js:1 breaks\n', 'fail', false, true);
+  assert.equal(offBase.state.outcome, 'failed');
+  assert.match(offBase.state.steps.at(-1)!.reason!, /its verdict on [0-9a-f]{40} does not count: base/);
+  for (const own of [await reviewed('uncommanded', null), await reviewed('commanded', null, 'pass', 'skill'), await reviewed('commanded', null, 'pass', 'file')]) {
     assert.equal(own.state.outcome, 'escalated');
     assert.match(own.brief, /Review command: none/);
   }

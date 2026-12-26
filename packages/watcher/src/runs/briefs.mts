@@ -110,8 +110,9 @@ export function covers(tree: string, ref: string, base: string): boolean {
 // command: what the base holds there is the repository's own choice, but for a link, whose target these paths do not name.
 // shortcut: an untracked file is looked for in the worktree's top folders alone, as an agent reads a nested one only once it works there.
 function replaced(tree: string, base: string, folders: string[]): boolean {
-  const git = hookFreeGit(tree), link = (path: string) => lstatSync(join(tree, path), { throwIfNoEntry: false })?.isSymbolicLink() === true;
-  return folders.some((f) => link(dirname(f)) || link(f) || (existsSync(join(tree, f)) && readdirSync(join(tree, f)).some((entry) => link(join(f, entry))))
+  const git = hookFreeGit(tree), at = (path: string) => lstatSync(join(tree, path), { throwIfNoEntry: false }), link = (path: string) => at(path)?.isSymbolicLink() === true;
+  // A link or a file in a folder's place is no folder to read.
+  return folders.some((f) => link(dirname(f)) || at(f)?.isDirectory() === false || (existsSync(join(tree, f)) && readdirSync(join(tree, f)).some((entry) => link(join(f, entry))))
     || git('diff', '--name-only', base, 'HEAD', '--', `:(glob,icase)**/${f}/**`) !== ''
     || (existsSync(join(tree, f)) && (git('ls-tree', base, '--', f) === '' || git('ls-files', '--others', '--', f) !== '')));
 }
@@ -145,7 +146,8 @@ function reviewLines({ state, step, place, occurrence }: AgentStep, how: ReviewH
   const names = (failing.length ? failing : [placeName(step.id, place)]).map((n) => `'${n.replaceAll("'", "'\\''")}'`);
   return [
     `- The change is \`git diff ${base}...HEAD\`: \`${base}\` is the base and ${runPlan(state).risk} the risk class of each call below and in the skill.`,
-    ...(step.role === 'recheck' ? [] : howLines(how, 'and record a verdict for each under its own name')),
+    // The run's gates and fix step decided that this recheck runs, also one past fixRounds that a moved head asks for, which review.mts would refuse.
+    ...(step.role === 'recheck' ? [`- Context call: \`node ${join(scripts, 'scripts', 'review.mts')} before ${base} .cedarloom/brief.md --risk ${runPlan(state).risk} --round ${Math.min(occurrence, runPlan(state).gate.fixRounds)} --blocking-fixed\`.`] : howLines(how, 'and record a verdict for each under its own name')),
     `- Record your verdict on the worktree's head, ${names.length > 1 ? `one call for each of the reviewers ${names.map((n) => `\`${n}\``).join(', ')}` : 'once'}: \`node ${join(scripts, 'scripts', 'review.mts')} verdict ${base} --risk ${runPlan(state).risk} --reviewer ${names.length > 1 ? '<name>' : names[0]}${step.role === 'recheck' ? ` --round ${Math.min(occurrence, 99)}` : ''} --findings <file>\`, or \`--void\` in place of \`--findings\` for a review that gave no result. It goes into \`${VERDICTS}\`: the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`,
   ];
 }
