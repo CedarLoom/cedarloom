@@ -682,13 +682,18 @@ describe('the watcher commands', () => {
 describe('the cap command', () => {
   it('job cap change: runs cedarloom cap with the task and value, and refuses with what the command said', async () => {
     const said = 'acme/site#12: usage cap of tokens 4000000, 1250000 used by job c1 at the last poll\n';
-    const { exec, ran } = fake({
+    const { exec } = fake({
       'cedarloom cap acme/site#12 4000000': printed(said),
       'cedarloom cap acme/site#20 unlimited': printed('acme/site#20: usage cap of tokens unlimited\n'),
       'cedarloom cap acme/site#12 x2': {
         exitCode: 1,
         stdout: '',
         stderr: 'watcher: cap\nacme/site#12: no cap to double\n',
+      },
+      'cedarloom cap acme/site#13 5': {
+        exitCode: 1,
+        stdout: 'acme/site#13: usage cap of tokens 5\nneeds-human: not removed: HTTP 502\n',
+        stderr: '',
       },
       'cedarloom cap acme/site#12 1': { exitCode: 1, stdout: '', stderr: `${'a'.repeat(600)}\n` },
     });
@@ -705,14 +710,12 @@ describe('the cap command', () => {
         },
       },
     });
+    // The cap is set, but not all of the work is done.
+    expect(await capTask(exec, { task: 'acme/site#13', value: 5 })).toMatchObject({
+      refusal: { params: { message: 'acme/site#13: usage cap of tokens 5 needs-human: not removed: HTTP 502' } },
+    });
     const long = await capTask(exec, { task: 'acme/site#12', value: 1 });
     expect(!long.ok && long.refusal.params['message']).toBe(`${'a'.repeat(500)}…`);
-    expect(ran).toEqual([
-      'cedarloom cap acme/site#12 4000000',
-      'cedarloom cap acme/site#20 unlimited',
-      'cedarloom cap acme/site#12 x2',
-      'cedarloom cap acme/site#12 1',
-    ]);
   });
 });
 

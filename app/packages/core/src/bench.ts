@@ -148,7 +148,7 @@ export const BenchUse = z.object({
 export type BenchUse = z.infer<typeof BenchUse>;
 
 /** Sets what `cedarloom bench use` names for a run in the clone of repo, as the owner confirmed it. */
-export const BenchUseApply = z.strictObject({ repo: RepoName, set: z.array(UseSetting).min(1).max(7) });
+export const BenchUseApply = z.strictObject({ repo: RepoName, set: z.array(UseSetting).min(1).max(9) });
 export type BenchUseApply = z.infer<typeof BenchUseApply>;
 
 /** Adds the task of an issue to a bench suite of a scope with `cedarloom bench add`. */

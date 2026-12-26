@@ -1,4 +1,5 @@
 import { Button, Code, Stack } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
@@ -16,10 +17,14 @@ const CliFixButton = ({
   fix: Extract<NonNullable<RowFix>, { kind: 'cli' }>['fix'];
   label: string;
 }): ReactNode => {
+  const queries = useQueryClient();
   const running = useRequest(async () => accepted(await client.POST('/api/fix', { body: fix })).output);
+  const run = async (): Promise<void> => {
+    if (await running.send()) await queries.invalidateQueries();
+  };
   return (
     <Stack gap={4} align="flex-start">
-      <Button size="compact-xs" variant="default" loading={running.sending} onClick={() => void running.send()}>
+      <Button size="compact-xs" variant="default" loading={running.sending} onClick={() => void run()}>
         {label}
       </Button>
       <SentAnswer shown={running.data} failed={running.error} />

@@ -209,11 +209,11 @@ export const buildServer = async ({
   sessionRoutes(app, session);
   // One watch list in memory, which the watcher routes show.
   const repos = lastAnswer(() => watchedRepos(machine.exec), machine, machine.stored.of('repos', WatchedClones));
-  watcherRoutes(app, machine, repos, (error) => log(printed(error)));
+  const stale = watcherRoutes(app, machine, repos, (error) => log(printed(error)));
   eventRoutes(app, machine, (error) => log(printed(error)));
   liveLogRoutes(app, machine, (error) => log(printed(error)));
   artifactRoutes(app, machine);
-  historyRoutes(app, machine);
+  historyRoutes(app, machine, stale);
   metricsRoutes(app, metrics);
   uiRoutes(app, ui);
   return app;
