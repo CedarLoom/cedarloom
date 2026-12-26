@@ -172,20 +172,43 @@ jobs:
         run: node .github/scripts/pr-pictures.mjs check "$NUMBER"
 
   # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app. A pull request runs Node.js 26
-  # alone; the merge queue, the release pull request and the weekly run add 22.18.0, so a break on it holds the merge. A draft runs them only where its change
-  # reaches them (`plugin` of changes.mjs).
+  # alone; the release pull request and the weekly run add 22.18.0, as the merge queue does in plugin-tests-queue, so a break on it holds
+  # the merge. A draft runs them only where its change reaches them (`plugin` of changes.mjs).
   plugin-tests:
     needs: [release-pr, changes]
-    if: ${{ !cancelled() && github.event_name != 'push' && needs.release-pr.outputs.light != 'true' && (!github.event.pull_request.draft || needs.changes.outputs.plugin == 'true') }}
+    if: ${{ !cancelled() && github.event_name != 'push' && github.event_name != 'merge_group' && needs.release-pr.outputs.light != 'true' && (!github.event.pull_request.draft || needs.changes.outputs.plugin == 'true') }}
     strategy:
       fail-fast: false
       matrix:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
         node: ${{ fromJSON(github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') && '["26.15.1"]' || '["26.15.1", "22.18.0"]') }}
-        # check.mjs splits the sorted test files over the shards; Node.js takes them by place in that list, so tests that alone take over about 3 minutes are split into two files; every shard is a runner job: the free plan runs 20 at once, so more shards queue under load and the p90 of a run rises.
+        # check.mjs splits the test files over the shards by the time they take (shardFiles); every shard is a runner job: the free plan runs 20 at once, so more shards queue under load and the p90 of a run rises.
         shard: [1, 2, 3]
     runs-on: ubuntu-latest
     # A shard takes about 7 minutes; the rest is room for a slow runner.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Plugin tests
+        run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
+
+  # The plugin tests of the merge queue, which always runs them on both Node.js versions: its slowest jobs, so they wait for no other job
+  # and take their machines first.
+  plugin-tests-queue:
+    if: github.event_name == 'merge_group'
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["26.15.1", "22.18.0"]
+        shard: [1, 2, 3]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
@@ -622,7 +645,7 @@ jobs:
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
   # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; the e2e jobs,
   # where no spec is reached by the change; app-e2e-report, on a pull request and where no e2e shard ran; app-e2e-firefox, on a pull request other than the release pull request
-  # and in the weekly run; cli-windows, off the release pull request, and plugin-tests-macos there too, in
+  # and in the weekly run; plugin-tests in the merge queue, and plugin-tests-queue off it; cli-windows, off the release pull request, and plugin-tests-macos there too, in
   # the merge queue and where `changes` found no change that reaches it; release-pr, on every other pull request and event; pictures, off a pull request.
   # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A skipped job never
   # reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
@@ -632,7 +655,7 @@ jobs:
   required:
     name: ${{ github.event.pull_request.draft && 'draft (mark ready to start the full run)' || 'check' }}
     if: ${{ !cancelled() && github.event_name != 'push' && !github.event.pull_request.draft }}
-    needs: [release-pr, gates, static, pictures, plugin-tests, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
+    needs: [release-pr, gates, static, pictures, plugin-tests, plugin-tests-queue, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -652,6 +675,7 @@ jobs:
           E2E_FIREFOX: ${{ needs.app-e2e-firefox.result }}
         run: |
           skips=release-pr
+          if [ "$EVENT" = merge_group ]; then skips="$skips,plugin-tests"; else skips="$skips,plugin-tests-queue"; fi
           [ "$LIGHT" = true ] && skips="$skips,plugin-tests,cli,srt-linux,site,app,app-e2e"
           [ "$APP" = false ] && skips="$skips,app,app-e2e,app-e2e-firefox,app-platforms"
           [ "$CLI" = false ] && skips="$skips,cli"

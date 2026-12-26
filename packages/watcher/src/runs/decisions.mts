@@ -272,7 +272,10 @@ export function pollDecisionAnswer(runId: string, state: RunState): boolean {
     appendEvent(runId, { event: 'question.answered', questionId: DECISION_CHANGE_QUESTION, answer, ...replyFields(reply) });
     try { ownerLift(repo, state.issue, 'issue'); } catch (e) { log(`${repo}#${state.issue}: ${labelsOf(repo).needsHuman} not removed after decision answer: ${message(e)}`, 'warn'); }
     return true;
-  } catch { return false; }
+  } catch (e) {
+    log(`${repo}#${state.issue}: the answer to the decision-change question not read: ${message(e)}`, 'warn');
+    return false;
+  }
 }
 
 // Checks whether a later run of a decision group changes its settled decision record (or adds another ADR). When the configured autonomy
