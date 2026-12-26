@@ -2506,6 +2506,9 @@
     ],
     "ui.flows.transitions": ["Outcomes"],
     "ui.flows.triggers-link": ["Triggers"],
+    "ui.flows.unsaved.discard": ["Discard changes"],
+    "ui.flows.unsaved.prompt": ["The changes to ", ["names"], " are not saved. Discard them?"],
+    "ui.flows.unsaved.title": ["Unsaved changes"],
     "ui.flows.uses.kind": [
       [
         "kind",

@@ -419,6 +419,51 @@ const PARALLEL_FLOW = {
   ],
 };
 
+// Clicks what would leave an unsaved flow and answers its question with Cancel.
+const staysAt = async (page: Page, control: Locator): Promise<void> => {
+  const question = page.getByRole('dialog', { name: 'Unsaved changes' });
+  await control.click();
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toHaveCount(0);
+};
+
+test('flows unsaved: another flow, tab or New asks before a changed flow is lost, and a step, its own row and the save do not', async ({
+  page,
+}) => {
+  const saved: { body?: unknown } = {};
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await viewWith(page, stepKindAnswers(saved), '/flows?id=quick&tab=steps');
+  const list = page.getByRole('list', { name: 'Flows', exact: true });
+  const question = page.getByRole('dialog', { name: 'Unsaved changes' });
+  const added = flowCard(page, 'gate-1');
+  await page.getByRole('button', { name: /^Add step Gate/ }).press('Enter');
+  await expect(page).toHaveURL(/step=gate-1/);
+  await flowCard(page, 'build').click();
+  await expect(page).toHaveURL(/step=build/);
+  await list.getByRole('button', { name: /^Quick/ }).click();
+  await expect(question).toHaveCount(0);
+  const before = await added.boundingBox();
+  await list.getByRole('button', { name: /^Shape/ }).click();
+  await expect(question).toContainText('The changes to Quick are not saved.');
+  expect(await added.boundingBox()).toEqual(before);
+  await inBothSchemes(page, 'flow-unsaved');
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await staysAt(page, page.getByRole('button', { name: 'New', exact: true }));
+  await staysAt(page, page.getByRole('tab', { name: 'Triggers', exact: true }));
+  await staysAt(page, page.getByRole('tab', { name: 'Runs', exact: true }));
+  await expect(page).toHaveURL(/id=quick/);
+  await expect(added).toHaveCount(1);
+  await page.getByRole('button', { name: 'Preview & save' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(saved.body).toBeDefined();
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Runs', exact: true }).click();
+  await question.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page).toHaveURL(/\/flows\/runs/);
+});
+
 test('flows parallel: branches share a box in both views, five start folded, and a step inside opens and is edited', async ({
   page,
 }) => {
@@ -582,9 +627,15 @@ test('flows edit: the palette adds a step, undo and redo step through it, Delete
   await expect(page).toHaveURL(/step=gate-1/);
   await page.keyboard.press('Delete');
   await expect(added).toHaveCount(0);
-  await flowCard(page, 'build').click();
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.keyboard.press('ControlOrMeta+z');
   await expect(added).toHaveCount(1);
+  await added.focus();
+  await page.keyboard.press('Enter');
+  await flowPanel(page).getByRole('button', { name: 'Remove step' }).click();
+  await expect(added).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(added).toHaveCount(1);
+  await flowCard(page, 'build').click();
   await expect(page).toHaveURL(/step=build/);
   await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
   await expect(page.locator('.flows-keys')).toBeVisible();

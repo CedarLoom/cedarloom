@@ -42,6 +42,8 @@ export interface ChainPage {
   asked: Asked<ChainShown>;
   shown: ChainShown | null;
   draft: ChainDraft | null;
+  /** The draft kept, also while the address names another flow. */
+  held: ChainDraft | null;
   check: DraftCheck;
   /** Whether the saved chain changed while the draft was edited. */
   stale: boolean;
@@ -76,6 +78,7 @@ const useKept = (clone: string | undefined, at: string | undefined) => {
     null,
   );
   return {
+    held: kept?.draft ?? null,
     own: kept !== null && kept.clone === clone && kept.at === at ? kept.draft : null,
     keep: (draft: ChainDraft | null): void => setKept(draft === null ? null : { clone, at, draft }),
     // A draft changed since the save stays.
@@ -150,6 +153,7 @@ export const useChainPage = ({ client, clone, searchId, id, onStart, onSaved }: 
     asked,
     shown,
     draft,
+    held: kept.held,
     check: useDraftCheck(client, clone, own),
     stale: !save.sending && isStale(own, shown),
     saving: save.sending,

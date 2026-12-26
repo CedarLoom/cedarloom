@@ -35,6 +35,7 @@ import type { components } from './openapi.d.ts';
 import { isStepFlow } from './trigger-step.ts';
 import { type FlowsSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
+import { UnsavedModal, useUnsaved } from './flow-unsaved.tsx';
 import { FlowStage } from './flow-workspace.tsx';
 
 export type RunList = components['schemas']['RunList'];
@@ -442,6 +443,60 @@ const useChain = (props: BodyProps, draft: FlowDraft | null, onStart: () => void
     onSaved: (id) => props.onUpdate({ id, step: undefined }),
   });
 
+// The template or saved chain the page shows, none for a new draft.
+const shownIdOf = ({ chain, draft, activeId }: Shown): string | undefined => {
+  if (chain.open) return chain.id;
+  return draft?.expect === 'none' ? undefined : activeId;
+};
+
+interface Shown {
+  chain: ChainPage;
+  draft: FlowDraft | null;
+  activeId: string | undefined;
+}
+
+// What the page does that drops a draft, each after the question where that draft is not saved.
+const useSwitch = (
+  { search, templates, onUpdate }: BodyProps,
+  shown: Shown,
+  keyed: KeyedDraft | null,
+  putDraft: ReturnType<typeof useDraftView>['putDraft'],
+) => {
+  const { chain, draft, activeId } = shown;
+  const start = startDraftWith(search.clone, putDraft, onUpdate, chain.clear);
+  const unsaved = useUnsaved({
+    names: [keyed?.history.present, chain.held].flatMap((one) => (one?.dirty === true ? [one.template.name] : [])),
+    // A new draft shows at any id, and a chain's is found again at its own.
+    hides: (to) =>
+      to.clone !== search.clone ||
+      (draft?.dirty === true && draft.expect !== 'none' && activeIdOf(templates, to.id) !== activeId),
+    discard: () => {
+      putDraft(null);
+      chain.clear();
+    },
+  });
+  const { guard } = unsaved;
+  return {
+    unsaved,
+    chain: {
+      ...chain,
+      onNew: () => guard(chain.onNew),
+      onDuplicate: () => guard(chain.onDuplicate),
+      clear: () => guard(chain.clear),
+    },
+    startDraft: (...args: Parameters<typeof start>) => guard(() => start(...args)),
+    onSelect: (next: string): void => {
+      if (next === shownIdOf(shown)) return;
+      guard(() => {
+        chain.clear();
+        putDraft(null, next);
+        onUpdate({ id: next, step: undefined });
+      });
+    },
+    onReload: () => guard(() => putDraft(null)),
+  };
+};
+
 const useFlowsBody = (props: BodyProps) => {
   const { client, search, templates, journal, onUpdate } = props;
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -466,7 +521,7 @@ const useFlowsBody = (props: BodyProps) => {
     chain.clear();
     onUpdate({ id: undefined, step: undefined });
   });
-  const startDraft = startDraftWith(search.clone, putDraft, onUpdate, chain.clear);
+  const { startDraft, ...actions } = useSwitch(props, { chain, draft, activeId }, keyed, putDraft);
   return {
     drawerOpen,
     setDrawerOpen,
@@ -480,15 +535,9 @@ const useFlowsBody = (props: BodyProps) => {
     stale: isDraftStale(draft, matched),
     saver,
     deleter,
-    chain,
     onSyncDraft,
     ...startersOf(matched, search.clone === undefined ? 'user' : 'project', search.step, startDraft),
-    onSelect: (next: string) => {
-      chain.clear();
-      putDraft(null, next);
-      onUpdate({ id: next, step: undefined });
-    },
-    onReload: dropDraft,
+    ...actions,
   };
 };
 
@@ -526,6 +575,7 @@ const FlowsOverlays = ({
       onClose={s.deleter.close}
       onDelete={() => void s.deleter.remove()}
     />
+    <UnsavedModal {...s.unsaved} />
   </>
 );
 
@@ -553,11 +603,6 @@ const templateToolbar = (s: ReturnType<typeof useFlowsBody>) => ({
   onDelete: s.deleter.actionFor('template', s.matched, s.draft),
   onSave: () => void s.saver.open(s.current),
 });
-
-const shownIdOf = (s: ReturnType<typeof useFlowsBody>): string | undefined => {
-  if (s.chain.open) return s.chain.id;
-  return s.draft?.expect === 'none' ? undefined : s.activeId;
-};
 
 // The flows a chain may link, without those a trigger's form wrote.
 const linkable = (templates: BodyProps['templates']) => chainable(templates).filter((t) => !isStepFlow(t.id));
@@ -608,7 +653,8 @@ const FlowsBody = (props: BodyProps): ReactNode => {
   );
 };
 
-// Changes the search of the page in place; picking a step leaves the page where it is scrolled to.
+// Changes the search of the page in place, without a question, as what drops a draft asked before; picking a step leaves the page
+// where it is scrolled to.
 const useFlowsUpdate = (): ((patch: Partial<FlowsSearch>) => void) => {
   const navigate = useNavigate();
   const search = useSearch({ from: '/flows' });
@@ -617,6 +663,7 @@ const useFlowsUpdate = (): ((patch: Partial<FlowsSearch>) => void) => {
       to: '/flows',
       search: { ...search, ...patch },
       replace: true,
+      ignoreBlocker: true,
       resetScroll: !('step' in patch),
     });
 };
