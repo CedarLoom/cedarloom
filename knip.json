@@ -87,6 +87,12 @@
         "test/*.test.mts"
       ]
     },
+    "packages/providers": {
+      "entry": [
+        "src/session/app-check.mts",
+        "test/*.test.mts"
+      ]
+    },
     "packages/shared": {
       "entry": [
         "src/skill-run.mts",

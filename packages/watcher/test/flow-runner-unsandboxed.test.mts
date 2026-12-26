@@ -16,9 +16,9 @@ const forge = (runId: string, step: string) => {
   if (!stateOf(runId).steps.some((s) => s.step === step && s.status === 'running')) appendEvent(runId, { event: 'step.started', step, kind: 'gate' });
   appendEvent(runId, { event: 'step.ended', step, outcome: 'ok', transition: 'approved' });
 };
-const approval = (head: string, state = 'APPROVED') => [
+const approval = (head: string, state = 'APPROVED', body = 'x') => [
   [`commit_id == "${head}"`, 'rev'],
-  ['/reviews', `HTTP/2.0 200 OK\n\n1\n${JSON.stringify({ author: 'rev', association: 'MEMBER', body: 'x', at: '2099-01-01T00:00:00Z', url: 'https://github.com/o/r/pull/7#pullrequestreview-1', state })}`],
+  ['/reviews', `HTTP/2.0 200 OK\n\n1\n${JSON.stringify({ author: 'rev', association: 'MEMBER', body, at: '2099-01-01T00:00:00Z', url: 'https://github.com/o/r/pull/7#pullrequestreview-1', state })}`],
   ['collaborators/rev/permission', { permission: 'write' }],
 ];
 template('review-gate', 'approval', [gateStep('approval', 'review', 'done'), end('done', 'done'), end('failed', 'failed')]);
@@ -272,6 +272,9 @@ test('watcher merge of a review gate without a sandbox: the poll waits for the f
   const held = () => unapproved(runsBehind({} as Poll, 'o/r', pr), untrusted, 'o/r', 70, run.head);
   assert.match(held()!, new RegExp(`${run.runId} waits for an approval of ${run.head}`));
   run.forge({ answers: approval(run.head, 'CHANGES_REQUESTED') });
+  assert.notEqual(held(), null);
+  // The watcher's own approval is an agent's, under the owner's login.
+  run.forge({ answers: approval(run.head, 'APPROVED', 'Approved.\n\n<!-- cedarloom: agent -->') });
   assert.notEqual(held(), null);
   // An entry that makes the journal unreadable drops no run from those the poll asks for.
   appendFileSync(journalPath(run.runId), 'x\n');
