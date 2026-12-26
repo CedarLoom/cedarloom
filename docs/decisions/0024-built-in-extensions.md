@@ -12,7 +12,7 @@ cswap and ponytail had a repository each. A catalog file in this one pinned a co
 - **The public contract alone.** They use the manifest and `cedarloom ext run` as any extension does, import no CedarLoom code, and CedarLoom has no code for what they do.
 - **Trusted, off by default.** They need no install and no approval. Each runs only while its switch, `features.cswap` or `features.ponytail`, is on. Only the user config sets it: a project, owner or repository config cannot, and the guard refuses an agent session's change of it. A project's `extensions` list may ask for one by its id, which `doctor` and `setup` report.
 - **Trusted is not silent.** An action still asks before each run, or runs on a grant the user gave. A grant holds until the extension's own files change.
-- **Only the shipped files run.** The build records a digest of each folder. Before each run the folder is read again, and a changed, added or missing file, or a link, runs nothing.
+- **Only the shipped files run.** The build records a digest of each folder. Before each run the folder is read again, and a changed, added or missing file, or a link, runs nothing. One kind of file is passed over by its name: the process files Claude Code keeps in `.in_use/` of an agent plugin's folder while a session has it loaded, which no agent loads.
 - **The ids are taken.** No outside extension installs under one. A copy installed before runs no more: the built-in one takes its place with its settings, `doctor` says so and names the command that deletes the copy.
 - **No catalog.** Without own entries it had none, so the file, `ext add <id>`, `ext approve --yes` and the app's Approved tab go.
 

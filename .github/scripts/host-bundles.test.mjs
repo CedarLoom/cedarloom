@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { after, test } from 'node:test';
 import { build, bundleProblems } from './build.mjs';
@@ -171,6 +171,23 @@ test('the built-in extensions run from a bundle only while the user config turns
     writeFileSync(folder('ponytail', 'lib/added.mjs'), '');
     refused(boards, damaged);
     rmSync(folder('ponytail', 'lib/added.mjs'));
+    assert.equal(ext(...boards).status, 0);
+
+    // The files Claude Code keeps in a plugin folder a session has loaded stop nothing; any other file beside them does, and so does a link.
+    const inUse = (name) => folder('ponytail', `plugin/.in_use/${name}`);
+    mkdirSync(inUse(''));
+    for (const name of ['78200', '20403.tmp.c51fe09c']) writeFileSync(inUse(name), '{"pid":78200,"procStart":"Sat Dec 26 05:53:21 2026"}');
+    const beside = ext(...boards);
+    assert.equal(beside.status, 0, beside.stderr);
+    for (const path of ['plugin/.in_use/run.mjs', 'plugin/.in_use/78200.mjs', 'plugin/.in_use/1/SKILL.md', 'plugin/skills/added/SKILL.md', 'plugin/.mcp.json', 'lib/.in_use/78200']) {
+      const file = folder('ponytail', path), made = mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, '');
+      refused(boards, damaged);
+      rmSync(made ?? file, { recursive: true });
+    }
+    symlinkSync(folder('ponytail', 'lib'), inUse('78201'));
+    refused(boards, /is no regular file/);
+    rmSync(inUse('78201'));
     assert.equal(ext(...boards).status, 0);
     rmSync(folder('ponytail', 'plugin/hooks/hooks.json'));
     refused(boards, damaged);

@@ -18,6 +18,11 @@ const hash = (data: string | Buffer) => createHash('sha256').update(data).digest
 // release that leaves the extension's code alone leaves its grants and kept views.
 export type FolderDigest = { files: string; commit: string };
 
+// What Claude Code keeps in an agent plugin's folder (plugin/) inside its plugin cache while a session has it loaded: one file per process,
+// written under a temporary name first, and left behind by a killed one. Passed over by name, unread, as it goes when its session ends. No
+// agent loads a file from there, and no shipped file names one.
+const IN_USE = /^plugin\/\.in_use\/\d+(?:\.tmp\.[0-9a-f]+)?$/;
+
 /** The digest of folder, whose entries must all be files and folders: a link would lead to code the digest does not cover. */
 export function digestOf(folder: string): FolderDigest {
   // Folder by folder, as a recursive readdirSync goes into a linked folder before the link is seen.
@@ -25,7 +30,7 @@ export function digestOf(folder: string): FolderDigest {
     const path = `${at}${e.name}`;
     if (e.isDirectory()) return files(`${path}/`);
     if (!e.isFile()) throw new Error(`${path} is no regular file`);
-    return [path];
+    return IN_USE.test(path) ? [] : [path];
   });
   const paths = files('').sort();
   const lines = paths.map((path) => ({ path, data: readFileSync(join(folder, path)) }));
