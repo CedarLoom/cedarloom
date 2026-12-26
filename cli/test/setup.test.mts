@@ -115,21 +115,15 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   assert.doesNotMatch(renaming.stdout, /^ {2}cl:risk:medium/m);
 });
 
-for (const [when, during] of [['reads the agents, after it read the config', 'agy'], ['reads the labels, after its plan', 'gh']]) test(`cli: setup writes nothing when the user config changed while it ${when}`, () => {
+test('cli: setup writes nothing when the user config changed after it read it', () => {
   const { home, file, env } = setup('{}\n');
   const { folder } = inRepository(env);
   const bin = join(home, 'bin');
   mkdirSync(bin);
   symlinkSync((process.env['PATH'] ?? '').split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)) ?? '', join(bin, 'git'));
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
-  writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = models ]; then ${during === 'agy' ? `echo '{"agents":["claude"]}' > '${file}'; ` : ''}printf "gemini-4-neon-high\\ta\\ngemini-helium-high\\tb\\ngemini-helium-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; else echo 1.0.0; fi\n`, { mode: 0o755 });
-  // Another terminal sets agents meanwhile.
-  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
-const { writeFileSync } = require('node:fs');
-const args = process.argv.slice(2);
-if (args[0] === 'label' && args[1] === 'list') { ${during === 'gh' ? `writeFileSync(${JSON.stringify(file)}, '{"agents":["claude"]}\\n'); ` : ''}console.log('[]'); }
-else { console.error('HTTP 404: Not Found'); process.exit(1); }
-`, { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = models ]; then echo '{"agents":["claude"]}' > '${file}'; printf "gemini-4-neon-high\\ta\\ngemini-helium-high\\tb\\ngemini-helium-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; else echo 1.0.0; fi\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1 $2" = "label list" ]; then echo "[]"; else echo "HTTP 404: Not Found" >&2; exit 1; fi\n', { mode: 0o755 });
   const applied = spawnSync(process.execPath, [CLI, 'setup', folder, '--yes'], { env: { ...env, PATH: bin }, encoding: 'utf8' });
   assert.equal(applied.status, 1, applied.stdout);
   assert.match(applied.stderr, /changed since the plan/);

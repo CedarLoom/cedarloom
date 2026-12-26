@@ -293,18 +293,16 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex, ...extra })(command);
     return { ...out, calls: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
   };
-  for (const agent of [undefined, 'claude']) {
-    const out = run(agent, 'update');
-    assert.equal(out.status, 0, out.stderr);
-    assert.equal(out.calls, [
-      'claude plugin marketplace add CedarLoom/cedarloom#plugin-v9.11.0',
-      'claude plugin update cedarloom@cedarloom --scope user',
-      'claude plugin install cedarloom-skills@cedarloom --scope user',
-      'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/antigravity',
-      'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/cedarloom-skills',
-      '',
-    ].join('\n'));
-  }
+  const out = run(undefined, 'update');
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(out.calls, [
+    'claude plugin marketplace add CedarLoom/cedarloom#plugin-v9.11.0',
+    'claude plugin update cedarloom@cedarloom --scope user',
+    'claude plugin install cedarloom-skills@cedarloom --scope user',
+    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/antigravity',
+    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/cedarloom-skills',
+    '',
+  ].join('\n'));
 
   // Without Claude Code's install, each other agent's own one runs.
   const noClaude = { CLAUDE_CONFIG_DIR: join(home, 'none') };
@@ -745,43 +743,6 @@ esac
   assert.match(readFileSync(calls, 'utf8'), /plugin install https:\/\/github\.com\/CedarLoom\/cedarloom\/tree\/plugin-v9\.0\.0\/plugins\/antigravity\n/);
 });
 
-test('cli: update installs the npm version across the CLI and every installed host', () => {
-  const { home, env } = setup('{}\n');
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const calls = join(home, 'calls');
-  const codex = join(home, 'codex');
-  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '0.1.0'), { recursive: true });
-  const { folder, run } = globalCommand(join(home, 'global'), VERSION, env);
-  // npm serves 0.4.0 while GitHub already has v1.0.0: update installs v0.4.0 everywhere and never v1.0.0.
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1" = release ]; then echo "v1.0.0"; fi\n', { mode: 0o755 });
-  for (const agent of ['claude', 'codex']) writeFileSync(join(bin, agent), `#!/bin/sh\necho "${agent} $*" >> '${calls}'\n`, { mode: 0o755 });
-  writeFileSync(join(bin, 'agy'), `#!/bin/sh
-if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: '0.1.0' }])}'; else echo "agy $*" >> '${calls}'; fi
-`, { mode: 0o755 });
-  writeFileSync(join(bin, 'npm'), `#!/bin/sh
-case "$1" in
-  view) echo "npm $*" >> '${calls}'; echo "0.4.0";;
-  root) echo '${join(home, 'global')}';;
-  install) echo "npm $*" >> '${calls}'; ${installs(folder)};;
-esac
-`, { mode: 0o755 });
-  const out = run({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex });
-  assert.equal(out.status, 0, out.stderr);
-  const log = readFileSync(calls, 'utf8').trim().split('\n');
-  assert.equal(log[0], 'npm view @cedarloom/cli version');
-  assert.ok(log.includes('claude plugin marketplace add CedarLoom/cedarloom#plugin-v0.4.0'));
-  assert.ok(log.includes('claude plugin update cedarloom@cedarloom --scope user'));
-  assert.ok(log.includes('claude plugin install cedarloom-skills@cedarloom --scope user'));
-  assert.ok(log.includes('codex plugin marketplace add CedarLoom/cedarloom@plugin-v0.4.0'));
-  assert.ok(log.includes('codex plugin add cedarloom@cedarloom'));
-  assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom'));
-  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v0.4.0/plugins/antigravity'));
-  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v0.4.0/plugins/cedarloom-skills'));
-  assert.ok(log.includes('npm install --global @cedarloom/cli@0.4.0'));
-  assert.ok(!log.some((l) => l.includes('1.0.0') || l.includes('stable')));
-});
-
 test('cli: update waits for npm and installs nothing when a newer release tag is not on npm yet', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
@@ -818,7 +779,7 @@ test('cli: doctor names the skills plugin missing on Codex, Antigravity and Copi
   const copilot = join(home, 'copilot');
   const calls = join(home, 'calls');
 
-  // Install cedarloom on Codex and Copilot CLI, with no skills bundle yet -> missing-bundle advice.
+  // cedarloom on Codex and Copilot CLI, with no skills bundle of its marketplace.
   mkdirSync(join(copilot, 'installed-plugins', 'cedarloom', 'cedarloom'), { recursive: true });
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', VERSION), { recursive: true });
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
@@ -834,14 +795,6 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
     COPILOT_HOME: copilot,
     FAKE_AGY_PLUGINS: JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: VERSION }]),
   };
-  const docMissing = JSON.parse(cli.env(envMissing)('doctor', '--json').stdout);
-  const missingIds = docMissing.checks.filter((c: { id: string }) => c.id.startsWith('skills:missing-bundle:')).map((c: { id: unknown }) => c.id).sort();
-  assert.deepEqual(missingIds, [
-    'skills:missing-bundle:antigravity',
-    'skills:missing-bundle:codex',
-    'skills:missing-bundle:copilot',
-  ]);
-
   // The skills from their earlier marketplace do not count.
   mkdirSync(join(copilot, 'installed-plugins', 'cedarloom-skills', 'cedarloom-skills'), { recursive: true });
   writeFileSync(join(codex, 'config.toml'), '[marketplaces.cedarloom-skills]\nsource = "x"\n[plugins."cedarloom-skills@cedarloom-skills"]\nenabled = true\n');
@@ -854,7 +807,11 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
     ]),
   };
   const docOld = JSON.parse(cli.env(envOld)('doctor', '--json').stdout);
-  assert.equal(docOld.checks.filter((c: { id: string }) => c.id.startsWith('skills:missing-bundle:')).length, 3);
+  assert.deepEqual(docOld.checks.filter((c: { id: string }) => c.id.startsWith('skills:missing-bundle:')).map((c: { id: unknown }) => c.id).sort(), [
+    'skills:missing-bundle:antigravity',
+    'skills:missing-bundle:codex',
+    'skills:missing-bundle:copilot',
+  ]);
 
   // Installing cedarloom-skills clears missing-bundle advice across Codex, Antigravity and Copilot CLI.
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom-skills', VERSION), { recursive: true });

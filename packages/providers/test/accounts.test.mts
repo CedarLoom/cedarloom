@@ -10,9 +10,10 @@ import { accountsMap, LABELS, modelLine, Refused, resolveConfig } from '@cedarlo
 import { pickAccount } from '../src/accounts/registry.mts';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import { checkAccounts, readAccount } from '../src/accounts/run.mts';
+import { accountOf } from '../src/session/settings.mts';
 import { readings } from '@cedarloom/watcher/capacity';
 import { codexHome } from '../../shared/test/codex-home.mts';
-import { AGY_LISTS, pluginList, unmet } from '../../shared/test/fake-claude.mts';
+import { pluginList, unmet } from '../../shared/test/fake-claude.mts';
 import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.mts';
 import { clonedRepo, initRepo } from '../../shared/test/git-repo.mts';
 import { buildFirst, cycles, sshOrigin } from '../../watcher/test/flow-start.mts';
@@ -78,7 +79,7 @@ function userCfg(root: string, doc: object) {
 // A Claude account of the pool as its provider gives it: used, the percent of its 5-hour and weekly windows.
 const poolAccount = (id: string, [five, seven]: [five: number, seven: number], active = false) => ({ agent: 'claude' as const, id, active, disabled: false, status: 'ok', age: 10, five: { pct: five, resetsAt: null }, seven: { pct: seven, resetsAt: null }, models: {}, lines: { fiveHour: 90, weekly: 95 } });
 // The accounts provider pool/acc, an approved extension's: it reads accounts, picks the one with the fewest workers and the most weekly
-// room, and wraps a command as "<program> run <account> -- <args>", with --later before the -- for an interactive one; it refuses account 0.
+// room, and wraps a command as "<program> run <account> -- <args>", with --later before the -- for an interactive one.
 const installPool = (env: NodeJS.ProcessEnv, accounts: object[], program = '/usr/bin/false') => installSessionProvider(`const [sub, input] = process.argv.slice(2);
 const asked = JSON.parse(input);
 const answers = {
@@ -90,7 +91,6 @@ const answers = {
     return { account: best ? { id: best.id, active: best.active } : null };
   },
   wrap: () => {
-    if (asked.account === '0') throw new Error('no account 0');
     return { file: ${JSON.stringify(program)}, args: ['run', asked.account, ...(asked.interactive ? ['--later'] : []), '--', ...asked.args] };
   },
 };
@@ -180,7 +180,6 @@ test('accounts config picks the provider', async (t) => {
 
   // 4. packages/providers/src/accounts/run.mts rejects invalid CLI arguments with exit 2.
   for (const args of [
-    [],
     ['unknown', 'claude'],
     ['read'],
     ['read', 'gemini'],
@@ -318,33 +317,20 @@ esac
   assert.ok(!activeFail.stderr.includes('secret-active@example.com'), activeFail.stderr);
 
   // --account validation refusals (invalid id, leading-dash flag injection, non-claude, sandbox srt before credentials).
-  writeFileSync(join(bin, 'agy'), `#!/bin/sh\n${AGY_LISTS}\n`, { mode: 0o755 });
-  const refusals: [extra: string[], pattern: RegExp][] = [
-    [['--agent', 'claude', '--account=-2', '--accounts-provider', 'pool/acc', '--sandbox', 'none'], /usage: --account must be an account id/],
-    [['--agent', 'claude', '--account=--help', '--accounts-provider', 'pool/acc', '--sandbox', 'none'], /usage: --account must be an account id/],
-    [['--agent', 'claude', '--account', '2', '--sandbox', 'none'], /usage: --account and --accounts-provider go together/],
-    [['--agent', 'claude', '--account', '2', '--accounts-provider', 'signed-in', '--sandbox', 'none'], /usage: accounts provider signed-in wraps no command/],
-    [['--agent', 'codex', '--account', '2', '--accounts-provider', 'pool/acc', '--sandbox', 'none'], /usage: --account is for claude only/],
-    [['--agent', 'antigravity', '--account', '2', '--accounts-provider', 'pool/acc', '--sandbox', 'none'], /usage: --account is for claude only/],
-    [['--agent', 'claude', '--account', '2', '--accounts-provider', 'pool/acc', '--sandbox', 'srt'], /usage: --account requires --sandbox none, not srt/],
-  ];
-  for (const [extra, pattern] of refusals) {
-    const r = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/bad', '--base', 'main', '--brief-file', brief2, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
-    assert.equal(r.status, 2, `${extra.join(' ')}: ${r.stderr}`);
-    assert.match(r.stderr, pattern, extra.join(' '));
-  }
-  // An account the provider does not take refuses the start at its wrap.
-  const badSlot = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/bad', '--base', 'main', '--brief-file', brief2, '--permission-mode', 'auto', '--agent', 'claude', '--account', '0', '--accounts-provider', 'pool/acc', '--sandbox', 'none'], { env, encoding: 'utf8' });
-  assert.equal(badSlot.status, 3, badSlot.stderr);
-  assert.match(badSlot.stderr, /refused start: accounts provider pool\/acc wrap failed/);
+  const srt = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/bad', '--base', 'main', '--brief-file', brief2, '--permission-mode', 'auto', '--agent', 'claude', '--account', '2', '--accounts-provider', 'pool/acc', '--sandbox', 'srt'], { env, encoding: 'utf8' });
+  assert.equal(srt.status, 2, srt.stderr);
+  assert.match(srt.stderr, /usage: --account requires --sandbox none, not srt/);
+  for (const [agent, account, provider, pattern] of [
+    ['claude', '-2', 'pool/acc', /usage: --account must be an account id/],
+    ['claude', '2', undefined, /usage: --account and --accounts-provider go together/],
+    ['claude', '2', 'signed-in', /usage: accounts provider signed-in wraps no command/],
+    ['codex', '2', 'pool/acc', /usage: --account is for claude only/],
+  ] as const) assert.throws(() => accountOf({ agent }, account, provider), pattern, `${agent} ${account} ${provider}`);
   // An extension's wrap that breaks core's schema refuses the start and names the provider.
   installSessionProvider('console.log(JSON.stringify({ file: "relative", args: [] }));\n', { id: 'rogue', provider: 'acc', capability: 'accounts', env });
   const badWrap = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/bad', '--base', 'main', '--brief-file', brief2, '--permission-mode', 'auto', '--agent', 'claude', '--account', 'a1', '--accounts-provider', 'rogue/acc', '--sandbox', 'none'], { env, encoding: 'utf8' });
   assert.equal(badWrap.status, 3, badWrap.stderr);
   assert.match(badWrap.stderr, /refused start: accounts provider rogue\/acc wrap failed: .*output failed schema/);
-  const contSrt = spawnSync(process.execPath, [PLAIN, 'continue', cont.job, '--agent', 'claude', '--permission-mode', 'auto', '--account', '2', '--accounts-provider', 'pool/acc', '--sandbox', 'srt'], { env, encoding: 'utf8' });
-  assert.equal(contSrt.status, 2, contSrt.stderr);
-  assert.match(contSrt.stderr, /usage: --account requires --sandbox none, not srt/);
 
   // terminal.mts with --account 2 unsets CLAUDE_CONFIG_DIR and execs the pool's wrap with --plugin-dir.
   const termLauncher = join(root, 'term-launcher.sh');

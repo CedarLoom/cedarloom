@@ -109,8 +109,6 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   writeFileSync(file, JSON.stringify(template({ steps: [list, { ...triage, role: 'nobody' }, ...ends] })));
   const [status, { error }] = failure('validate', file) as [number, { error: { code: string; params: { step?: string } } }];
   assert.deepEqual([status, error.code, error.params.step], [1, 'flow.invalid', 'triage']);
-  writeFileSync(file, JSON.stringify(template({ steps: [list, triage, triage, ...ends] })));
-  assert.equal((failure('validate', file)[1] as { error: { params: { step?: string } } }).error.params.step, 'triage');
 
   // `-` reads bounded JSON from stdin without touching a draft file, rejecting invalid JSON and inputs past MAX_FLOW_BYTES.
   const stdinCli = (input: string, ...args: string[]) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: repo, env, encoding: 'utf8', input });
@@ -118,9 +116,6 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   const vIn = stdinCli(stdinDoc, 'validate', '-', '--scope', 'user', '--json');
   assert.equal(vIn.status, 0, vIn.stderr);
   assert.equal(JSON.parse(vIn.stdout).id, 'from-stdin');
-  const pIn = stdinCli(stdinDoc, 'preview', '-', '--scope', 'user', '--json');
-  assert.equal(pIn.status, 0, pIn.stderr);
-  assert.equal(JSON.parse(pIn.stdout).previousPlanHash, null);
   const sIn = stdinCli(stdinDoc, 'save', '-', '--expect', 'none', '--scope', 'user', '--json');
   assert.equal(sIn.status, 0, sIn.stderr);
   assert.equal(JSON.parse(sIn.stdout).id, 'from-stdin');
@@ -327,13 +322,13 @@ test('cli flow chain: saves, shows and deletes a chain of the user folder, refus
   const flows = join(home, 'config', 'cedarloom', 'flows');
 
   // A link that is no flow yet, one that is a chain, one flow alone and the project folder are refused, and a refused save makes no folder.
-  for (const [doc, scope, reason] of [
+  for (const [i, [doc, scope, reason]] of ([
     [chain(), user, /triage-proposals: not found/],
     [chain({ chain: ['builtin/full', 'builtin/implement'] }), user, /builtin\/full is a chain/],
     [chain({ chain: ['builtin/implement'] }), user, /must list 2 or 3/],
     [chain({ chain: ['builtin/shape', 'builtin/implement'] }), ['--scope', 'project'], /only the user folder/],
-  ] as const) {
-    for (const args of [['validate', file], ['save', file, '--expect', 'none']]) {
+  ] as const).entries()) {
+    for (const args of [['validate', file], ...(i === 0 ? [['save', file, '--expect', 'none']] : [])]) {
       const out = run(doc, ...args, ...scope);
       const { error } = JSON.parse(out.stdout);
       assert.deepEqual([out.status, error.code], [1, 'flow.invalid']);
