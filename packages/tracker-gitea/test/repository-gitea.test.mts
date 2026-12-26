@@ -388,7 +388,31 @@ test('gitea and forgejo comparedFiles: a diff cut off anywhere, or one that lack
     assert.deepEqual(read(flavor, DIFF), [CHANGED]);
     for (let end = 1; end < DIFF.length; end++) assert.equal(read(flavor, DIFF.slice(0, end)), null, `${flavor} cut at ${end}`);
     assert.equal(read(flavor, DIFF, two), null);
+    // A host whose git fails halfway writes its error behind the part it sent.
+    for (let end = 0; end <= DIFF.length; end++) assert.equal(read(flavor, `${DIFF.slice(0, end)}{"message":"","url":"https://git.example.com/api/swagger"}\n`), null, `${flavor} failed at ${end}`);
   }
+});
+
+test('forgejo comparedFiles: a pull request whose stored head or merge base is behind, and histories with nothing in common, give no files', () => {
+  const OLD = '3'.repeat(40), pull = { number: 12, head: { sha: SHA }, base: { ref: 'main', sha: BASE_SHA }, merge_base: BASE_SHA };
+  const reply = (data: unknown) => diffReply(JSON.stringify(data));
+  const range = (...shas: string[]) => reply({ total_commits: shas.length, commits: shas.map((sha) => ({ sha })) });
+  const read = (routes: Record<string, Route> = {}) => makeProvider({
+    [`GET /repos/acme/app/compare/main...${SHA}`]: range(SHA, OLD),
+    [`GET /repos/acme/app/compare/${BASE_SHA}...${SHA}`]: range(SHA, OLD),
+    [`GET /repos/acme/app/compare/${SHA}...main`]: range(),
+    'GET /repos/acme/app/pulls': reply([pull]),
+    'GET /repos/acme/app/pulls/12': reply(pull),
+    'GET /repos/acme/app/pulls/12/commits': reply([{ sha: SHA }]),
+    'GET /repos/acme/app/pulls/12/files': reply([{ filename: 'src/app.ts' }]),
+    'GET /repos/acme/app/pulls/12.diff': diffReply(DIFF),
+    ...routes,
+  }, 'forgejo').on.comparedFiles('acme/app', 'main', SHA);
+  assert.deepEqual(read(), [CHANGED]);
+  assert.equal(read({ 'GET /repos/acme/app/pulls/12/commits': reply([{ sha: OLD }]) }), null);
+  assert.equal(read({ [`GET /repos/acme/app/compare/${BASE_SHA}...${SHA}`]: range(SHA, OLD, BASE_SHA) }), null);
+  assert.equal(read({ 'GET /repos/acme/app/pulls/12': reply({ ...pull, head: { sha: OLD } }) }), null);
+  assert.equal(read({ [`GET /repos/acme/app/compare/main...${SHA}`]: range() }), null);
 });
 
 test('gitea review editors: a review whose timeline entry changed, or that has none, lists an unknown editor', () => {

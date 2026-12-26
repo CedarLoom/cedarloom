@@ -173,19 +173,26 @@ export const giteaReads = (api: GiteaApi) => {
     () => get<GtActionJob>(`/repos/${repoPath(repo)}/actions/jobs/${positiveId(job.id, 'job id')}`).data.steps ?? [],
   );
 
+  const comparison = (repo: string, base: string, head: string): GtCompare =>
+    get<GtCompare>(`/repos/${repoPath(repo)}/compare/${safeCompareRef(base, 'base ref')}...${safeCompareRef(head, 'head ref')}`).data;
+
   // Forgejo serves no diff of two commits, only of one commit and of a pull request: a comparison that is neither has no files.
   const forgejoCompared = (repo: string, base: string, head: string, cmp: GtCompare, only: string | undefined): ComparedFile[] | null => {
-    if (cmp.total_commits === 0) return [];
     const at = `/repos/${repoPath(repo)}`;
-    if (only !== undefined) return unlessUnread(() => listedDiff(http.text(`${at}/git/commits/${safeSegment(only, 'commit ref')}.diff`), cmp.files));
-    return unlessUnread(() => {
-      const pull = all<GtPr>(`${at}/pulls?state=open`).find((p) => p.head?.sha === head && (p.base?.ref === base || p.base?.sha === base));
-      if (!pull) return null;
-      const n = positiveId(pull.number, 'pull request number');
-      const files = listedDiff(http.text(`${at}/pulls/${n}.diff`), all<GtPrFile>(`${at}/pulls/${n}/files`));
-      // A push between the two reads would give another head's files.
-      return getPr(repo, n).head?.sha === head ? files : null;
-    });
+    // Two histories with no commit in common compare as no commits too, in both directions.
+    if (cmp.total_commits === 0) return base === head || (comparison(repo, head, base).total_commits ?? 0) > 0 ? [] : null;
+    if (only !== undefined) return listedDiff(http.text(`${at}/git/commits/${safeSegment(only, 'commit ref')}.diff`), cmp.files);
+    const isOf = (p: GtPr) => p.head?.sha === head && (p.base?.ref === base || p.base?.sha === base);
+    const pull = all<GtPr>(`${at}/pulls?state=open`).find(isOf);
+    if (!pull?.merge_base) return null;
+    const own = `${at}/pulls/${positiveId(pull.number, 'pull request number')}`;
+    // A pull request's diff runs from the merge base Forgejo stored to its own ref of the head, and both follow a push late: the ref must be
+    // at head, and the merge base the one of base and head, which leaves the same commits.
+    const shas = (c: GtCompare) => JSON.stringify((c.commits ?? []).map((x) => x.sha).sort());
+    if (all<GtCommit>(`${own}/commits`, 1)[0]?.sha !== head || shas(comparison(repo, pull.merge_base, head)) !== shas(cmp)) return null;
+    const files = listedDiff(http.text(`${own}.diff`), all<GtPrFile>(`${own}/files`));
+    const now = getPr(repo, pull.number);
+    return isOf(now) && now.merge_base === pull.merge_base ? files : null;
   };
 
   return {
@@ -211,13 +218,11 @@ export const giteaReads = (api: GiteaApi) => {
       return fwd === 0 && rev === 0 ? 'identical' : fwd > 0 && rev === 0 ? 'ahead' : fwd === 0 && rev > 0 ? 'behind' : 'diverged';
     },
     comparedFiles: (repo, base, head) => {
-      const at = `/repos/${repoPath(repo)}`;
-      const range = `${at}/compare/${safeCompareRef(base, 'base ref')}...${safeCompareRef(head, 'head ref')}`;
-      const cmp = get<GtCompare>(range).data;
+      const cmp = comparison(repo, base, head);
       const only = cmp.total_commits === 1 && cmp.commits?.[0]?.parents?.length === 1 ? cmp.commits[0] : undefined;
-      if (forgejo) return forgejoCompared(repo, base, head, cmp, only?.sha);
       return unlessUnread(() => {
-        const files = listedDiff(http.text(`${range}?output=diff`), only?.files);
+        if (forgejo) return forgejoCompared(repo, base, head, cmp, only?.sha);
+        const files = listedDiff(http.text(`/repos/${repoPath(repo)}/compare/${safeCompareRef(base, 'base ref')}...${safeCompareRef(head, 'head ref')}?output=diff`), only?.files);
         return files && !files.length && cmp.commits?.some((c) => c.files?.length) ? null : files;
       });
     },

@@ -18,7 +18,7 @@ export type GtContent = { name: string; type: string; content?: string; encoding
 export type GtLabel = { id: number; name: string };
 export type GtPr = {
   number: number; title: string; body?: string | null; state: string; html_url: string; draft?: boolean; merged?: boolean;
-  mergeable?: boolean | null; mergeable_state?: string; merge_commit_sha?: string | null; created_at: string; updated_at: string; closed_at?: string | null; merged_at?: string | null;
+  mergeable?: boolean | null; mergeable_state?: string; merge_base?: string; merge_commit_sha?: string | null; created_at: string; updated_at: string; closed_at?: string | null; merged_at?: string | null;
   user?: GtUser; labels?: GtLabel[]; changed_files?: number; requested_reviewers?: GtUser[]; requested_reviewers_teams?: { name?: string; slug?: string }[];
   head?: { ref?: string; label?: string; sha?: string; repo?: { full_name?: string } | null } | null;
   base?: { ref?: string; sha?: string; repo?: { full_name?: string } | null } | null;

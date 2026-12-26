@@ -349,13 +349,13 @@ async function mergeContract(steps: Steps, on: RepositoryProvider, issues: Issue
 async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Project, forge: Forge, since: string, name: string): Promise<void> {
   await forge.commit('left', { 'both.txt': 'left\n' });
   const lines = Array.from({ length: 20 }, (_, i) => `line ${i}\n`).join('');
-  const written = await forge.commit('main', { 'both.txt': 'right\n', ...forge.workflow('runs'), 'gone.txt': 'bye\n', 'edit.txt': 'a\n', 'moved.txt': lines });
+  const written = await forge.commit('main', { 'both.txt': 'right\n', ...forge.workflow('runs'), 'gone ä.txt': 'bye\n', 'edit.txt': 'a\n', 'moved.txt': lines });
   await steps.step('comparison', async () => {
-    const first = await forge.rewrite('changed', ['gone.txt'], [{ path: 'edit.txt', text: 'b\n' }, { path: 'there.txt', from: 'moved.txt', text: `${lines}more\n` }]);
+    const first = await forge.rewrite('changed', ['gone ä.txt'], [{ path: 'edit.txt', text: 'b\n' }, { path: 'there.txt', from: 'moved.txt', text: `${lines}more\n` }]);
     const read = (head: string) => on.comparedFiles(repo, written, head)?.map((f) => [f.path, f.previousPath, f.status, f.additions, f.patch?.replace(/^(@@[^@]*@@).*$/gm, '$1') ?? null]).sort();
     const files = [
       ['edit.txt', null, 'modified', 1, '@@ -1 +1 @@\n-a\n+b'],
-      ['gone.txt', null, 'removed', 0, '@@ -1 +0,0 @@\n-bye'],
+      ['gone ä.txt', null, 'removed', 0, '@@ -1 +0,0 @@\n-bye'],
       ['there.txt', 'moved.txt', 'renamed', 1, '@@ -18,3 +18,4 @@\n line 17\n line 18\n line 19\n+more'],
     ];
     assert.deepEqual(read(first), files);
@@ -367,6 +367,11 @@ async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Proj
       on.createPullRequest(repo, 'changed', 'main', 'Changed files', '');
     }
     assert.deepEqual(read(second), both);
+    // Forgejo moves a pull request's own ref after a push has ended: until then it gives no files, never those of the head before.
+    const third = await forge.rewrite('changed', [], [{ path: 'edit.txt', text: 'd\n' }]);
+    let last: ReturnType<typeof read>;
+    await eventually(() => (last = read(third)) !== undefined, 'the comparison after a push');
+    assert.deepEqual(last, [['edit.txt', null, 'modified', 1, '@@ -1 +1 @@\n-a\n+d'], ...files.slice(1)]);
   });
   const n = numberOf(on.createPullRequest(repo, 'left', 'main', 'A conflict', ''));
   await steps.step('pull request in conflict', () => eventually(() => on.pullRequest(repo, n).mergeStateStatus === 'DIRTY', 'the conflict'));

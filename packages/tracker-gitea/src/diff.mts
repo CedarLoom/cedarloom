@@ -64,9 +64,12 @@ function fileOf(lines: string[]): ComparedFile | null {
   return { path, previousPath: from === undefined ? null : unquoted(from), status, additions, patch: hunks.length ? hunks.join('\n') : null };
 }
 
+// Both hosts answer 200 before git ends and, where it fails, write their error right behind what it gave, even in the middle of a line.
+const failed = (text: string): boolean => /^\{"message":.*,"url":".*"\}\n$/.test(text.slice(text.lastIndexOf('{"message":')));
+
 export function diffFiles(text: string): ComparedFile[] | null {
   if (text === '') return [];
-  if (!text.startsWith('diff --git ') || !text.endsWith('\n')) return null;
+  if (!text.startsWith('diff --git ') || !text.endsWith('\n') || failed(text)) return null;
   const files = text.slice(0, -1).split(/\n(?=diff --git )/).map((section) => fileOf(section.split('\n')));
   return files.every((f) => f !== null) ? files : null;
 }
