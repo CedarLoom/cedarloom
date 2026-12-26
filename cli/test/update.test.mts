@@ -363,7 +363,9 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   writeFileSync(file, '{}');
   const elsewhere = cli.env({ ...noClaude, CODEX_HOME: codex })('status');
   assert.equal(elsewhere.status, 1);
-  assert.match(elsewhere.stderr, /not installed in Claude Code, the plugin agent \(pluginAgent in .*\); it is installed in Codex \("pluginAgent": "codex"\): claude plugin/);
+  assert.match(elsewhere.stderr, /not installed in Claude Code, the plugin agent \(pluginAgent in .*\); it is installed in Codex, to use that install: cedarloom config set pluginAgent codex; to install it in Claude Code: claude plugin/);
+  const checks = JSON.parse(cli.env({ ...noClaude, CODEX_HOME: codex })('doctor', '--json').stdout).checks as { id: string; text: string }[];
+  assert.deepEqual(checks.filter((c) => c.text.includes('not installed in Claude Code')).map((c) => c.id), ['plugin']);
 });
 
 test('cli: update uses marketplace update when Claude extraKnownMarketplaces declares a registered marketplace, and warns on version drift', () => {

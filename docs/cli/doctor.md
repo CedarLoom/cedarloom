@@ -5,8 +5,8 @@
 Checks the plugin's install, its setup on this machine and each agent's hooks, then adds advice.
 
 - It checks:
-  - the plugin's install in the plugin agent (`pluginAgent`), which its line names, and its version; a missing install of a host the user config's `agents` name, with its CLI on PATH, names `cedarloom update` as the fix; in Claude Code it fails while `claude plugin list --json` names an error that keeps the plugin from loading, such as a missing `cedarloom-skills`, and names it;
-  - the repository host login of the user config's repository provider, and the login of each issue provider on another host, those of `providers.issueMap` too;
+  - the plugin's install in the plugin agent (`pluginAgent`), which its line names, and its version; without one it names the install command and, where another agent has the plugin, the `cedarloom config set pluginAgent <agent>` command that uses that one; a missing install of a host the user config's `agents` name, with its CLI on PATH, names `cedarloom update` as the fix; in Claude Code it fails while `claude plugin list --json` names an error that keeps the plugin from loading, such as a missing `cedarloom-skills`, and names it;
+  - with the plugin installed, the repository host login of the user config's repository provider, and the login of each issue provider on another host, those of `providers.issueMap` too;
   - the Claude Code version against the plugin's minimum (`claudeCode` in its `release.json`);
   - for each agent whose accounts provider is an extension's ([Accounts providers](../providers/accounts.md#extension-providers)), whether one of its accounts needs a login (its status `relogin_required` or `no_credentials`), which fails; skipped while `host.json` sets `usage.enabled` to `false`;
   - a `note` line that names the accounts providers of the installed extensions, and of the built-in ones that are on, no agent uses while the user config sets no `accounts.claude`, with the command that sets each;

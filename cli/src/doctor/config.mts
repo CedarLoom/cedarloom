@@ -1,4 +1,5 @@
 // Whether the plugin's loader accepts the config.
+import { existsSync } from 'node:fs';
 import { modeOf } from '@cedarloom/shared/order';
 import { type Edit, edit } from '../config-edit.mts';
 import { type CheckModule, line } from '../doctor.mts';
@@ -47,7 +48,7 @@ export default {
   async run({ config }) {
     const cfg = await config();
     if (!cfg) return [];
-    if (cfg.status === 0) return [line('config', true, `user config ${userFile()}`)];
+    if (cfg.status === 0) return [line('config', true, `user config ${userFile()}${existsSync(userFile()) ? '' : ' does not exist yet, so the defaults hold'}`)];
     let fix: string | undefined, auto: string | undefined;
     try { const doc = userDoc(); fix = modeCommand(doc); auto = autoCommand(doc); } catch { /* no JSON: the loader's text says so */ }
     return [line('config', false, `user config: ${cfg.stderr}${fix === undefined ? '' : `\nworkMode replaces the list paused and each enabled of watch; set every place named above at once: ${fix}`}${auto === undefined ? '' : `\nkaizen.auto replaces scoring.auto, with the tokens it may spend in 7 days, a number of your choice: ${auto}`}`)];

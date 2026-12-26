@@ -228,15 +228,18 @@ function versionFix(version: string): string {
 // update and doctor, which repair or report the install, and stop, the kill switch, run the plugin's scripts at another version too.
 let mismatchAllowed = false;
 export const allowMismatch = () => { mismatchAllowed = true; };
-// The install folder of the plugin agent's plugin. Throws when it is not installed there, naming the agents it is installed in, or
+// Why the plugin agent has no install and what helps: the command that names each other agent it is installed in, and its install command.
+export function notInstalled(agent: PluginAgent): string {
+  const others = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((other) => other !== agent && installOf(other));
+  const { name, install } = PLUGIN_AGENTS[agent];
+  const elsewhere = others.map((other) => `; it is installed in ${PLUGIN_AGENTS[other].name}, to use that install: cedarloom config set pluginAgent ${other}`).join('');
+  return `the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${name}, the plugin agent (pluginAgent in ${userFile()})${elsewhere}${others.length ? `; to install it in ${name}` : ''}: ${install}`;
+}
+// The install folder of the plugin agent's plugin. Throws when it is not installed there (notInstalled), or
 // when its version differs from this command's: the command runs the plugin's scripts by path, and those paths move between versions.
 export function pluginFolder(agent = pluginAgent()): string {
   const install = installOf(agent);
-  if (!install) {
-    const others = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((other) => other !== agent && installOf(other));
-    const elsewhere = others.length ? `; it is installed in ${others.map((other) => `${PLUGIN_AGENTS[other].name} ("pluginAgent": "${other}")`).join(', ')}` : '';
-    throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_AGENTS[agent].name}, the plugin agent (pluginAgent in ${userFile()})${elsewhere}: ${PLUGIN_AGENTS[agent].install}`);
-  }
+  if (!install) throw new Error(notInstalled(agent));
   if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(install.version)}`);
   return install.folder;
 }

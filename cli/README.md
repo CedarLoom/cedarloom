@@ -15,7 +15,7 @@ It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the pl
 - `antigravity`: the plugin's `path` in `agy plugin list --json`.
 - `copilot`: `${COPILOT_HOME:-~/.copilot}/installed-plugins/cedarloom/cedarloom`.
 
-A command that needs the plugin while it is not installed names the agent and its install command. `cedarloom --help` names the plugin agent (`pluginAgent`). The command and the plugin share one version, since the command runs the plugin's scripts by path. When they differ, each command that runs a plugin script refuses with both versions, names what brings both to one (`npm install --global` for a newer plugin, else `cedarloom update`) and exits 1. `update`, `doctor`, `stop`, `--version` and `--help` still run.
+A command that needs the plugin while it is not installed names the agent, its install command and, where another agent has the plugin, the `cedarloom config set pluginAgent <agent>` command that uses that one. `cedarloom --help` names the plugin agent (`pluginAgent`). The command and the plugin share one version, since the command runs the plugin's scripts by path. When they differ, each command that runs a plugin script refuses with both versions, names what brings both to one (`npm install --global` for a newer plugin, else `cedarloom update`) and exits 1. `update`, `doctor`, `stop`, `--version` and `--help` still run.
 
 ## JSON contract
 
