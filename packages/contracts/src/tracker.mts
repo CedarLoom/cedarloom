@@ -62,6 +62,7 @@ export const BRANCH_RULES = {
   approvals: 'Required approving reviews',
   codeOwners: 'Code owner review',
   lastPushApproval: 'Approval after the last push',
+  staleApprovals: 'Approvals dropped on a push',
   resolvedThreads: 'Resolved review threads',
   requiredReviewers: 'Required reviewers by file pattern',
   commitPattern: 'Commit message pattern',
@@ -100,6 +101,8 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   codeOwners: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
   linearHistory: { level: 'host', note: 'no linear history rule (unverified)', source: api },
   mergeMethods: RULES_LATER("the repository's allowed merge styles"),
+  staleApprovals: RULES_LATER('the setting that dismisses stale approvals'),
+  approvePullRequest: NO_APPROVAL,
   lastPushApproval: { level: 'host', note: 'stale approvals can be dismissed on a push, which is no approval after the last push (unverified)', source: api },
   resolvedThreads: { level: 'host', note: 'no rule requires resolved review threads (unverified)', source: api },
   commitPattern: { level: 'host', note: 'no commit message rule (unverified)', source: api },
@@ -117,6 +120,8 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
 });
 
 const WIP_TITLE = { level: 'emulated', note: 'the title prefix `WIP:`; a server whose own prefixes lack it refuses' } as const;
+// The owner's approval beside an agent's needs two accounts, which CedarLoom sets up on GitHub alone.
+const NO_APPROVAL = { level: 'none', note: 'the watcher approves on GitHub alone, where a GitHub App opens the pull request' } as const;
 const ONE_COMMENT = { level: 'emulated', note: "one comment holds the review's text and its line comments" } as const;
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
 // of its CLI, the trigger events it reports and the matrix rows it does not support natively.
@@ -138,6 +143,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     upToDate: { level: 'emulated', note: "the project's fast-forward and semi-linear merge methods" },
     mergeMethods: RULES_LATER("the project's merge method and squash option"),
     lastPushApproval: RULES_LATER('the approval setting that removes approvals on a push'),
+    staleApprovals: RULES_LATER('the approval setting that removes approvals on a push'),
+    approvePullRequest: NO_APPROVAL,
     pathLimits: RULES_LATER("the push rule's file name pattern and largest file"),
     bypass: { level: 'host', note: 'protected branches name who may push and merge; no rule has a bypass list' },
     rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
@@ -181,6 +188,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     repositorySettings: NO_SETTINGS,
     ruleOffer: RULES_LATER('branch policies, of which build validation needs a pipeline the owner picks'),
     applyRuleChange: RULES_LATER('no change is offered, so none is sent'),
+    staleApprovals: RULES_LATER('the policy setting that resets votes on a push'),
+    approvePullRequest: NO_APPROVAL,
     identity: NO_IDENTITY,
     latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
     mergeQueue: { level: 'host', note: 'no merge queue' },
@@ -228,7 +237,7 @@ export type RepositorySetting = 'immutableReleases' | 'autoMerge' | 'deleteMerge
 export type RepositorySettings = Partial<Record<RepositorySetting, boolean | null | 'plan'>>;
 
 // A rule or setting a repository lacks, which cedarloom setup offers to set: of its default branch, of its release tags, or a setting.
-export type HostRule = 'pull' | 'checks' | 'force' | 'deletion' | 'tagUpdate' | 'tagDeletion' | 'tagCreation' | RepositorySetting;
+export type HostRule = 'pull' | 'approval' | 'checks' | 'force' | 'deletion' | 'tagUpdate' | 'tagDeletion' | 'tagCreation' | RepositorySetting;
 // Where the rule is to hold: the default branch, the newest release's tag, and for checks the check to require, with the app that reports it.
 export type RuleTarget = { branch: string; tag: string | null; check?: { name: string; app: number | null } };
 // The one request to the host that sets a rule, shown to the owner as it is and sent as it is; or why CedarLoom does not offer it.
@@ -251,10 +260,10 @@ export type Etags = Map<string, { etag: string; out: string }>;
 // merge without a bypass meets them all, but for a rule source the identity is exempt from; bypassed names those it may always bypass,
 // bypassable the rules that hold less without them; other names rule types with no field here, unread what the
 // identity may not read (on GitHub, classic branch protection without Administration read), so a gap never reads as no rule.
-// upToDate: a head must hold the branch's tip to merge.
+// upToDate: a head must hold the branch's tip to merge. staleApprovals: a push drops the approvals given before it.
 export type BranchRules = {
   signedCommits: boolean; linearHistory: boolean; mergeMethods: ('merge' | 'squash' | 'rebase')[] | null;
-  requiredChecks: string[]; upToDate: boolean; approvals: number; codeOwners: boolean; lastPushApproval: boolean; resolvedThreads: boolean;
+  requiredChecks: string[]; upToDate: boolean; approvals: number; codeOwners: boolean; lastPushApproval: boolean; staleApprovals: boolean; resolvedThreads: boolean;
   requiredReviewers: RequiredReviewer[]; commitPattern: RulePattern[]; branchPattern: RulePattern[];
   pathLimits: { paths: string[]; extensions: string[]; maxPathLength: number | null; maxFileSize: number | null }; queue: MergeQueueRule | null;
   noDeletion: boolean; noForcePush: boolean; bypassed: string[]; bypassable: (keyof BranchRules)[]; other: string[]; unread: string[];
@@ -270,7 +279,7 @@ export type MergeQueueRule = { kind: 'queue' | 'train'; method: 'merge' | 'squas
 export type QueueRemoval = { reason: string | null; at: string; commit: string | null };
 // A branch without rules, which each provider's read fills in.
 export const noRules = (): BranchRules => ({
-  signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false,
+  signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, staleApprovals: false,
   resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null,
   noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [],
 });
@@ -539,6 +548,8 @@ export type RepositoryProvider = RepositoryLinks & {
   // Submits one review of head on pull request n that neither approves nor asks for changes: body as its text and each of comments on its
   // line of head's side of the diff. A host without such a review gets one comment that holds them all.
   reviewPullRequest(repo: string, n: number, head: string, body: string, comments: LineComment[]): void;
+  // Approves head on pull request n with body as the review's text. False where the head had moved by then: that approval is dismissed.
+  approvePullRequest(repo: string, n: number, head: string, body: string): boolean;
   // Its unresolved review threads, each by its opening comment; a reply in a comment's thread, returning the reply's link; and a
   // thread's resolve. repo null: the current folder's repository.
   unresolvedThreads(repo: string | null, n: number | string): Thread[];

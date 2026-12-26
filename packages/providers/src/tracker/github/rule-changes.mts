@@ -9,6 +9,8 @@ type Rule = { type: string; parameters?: Record<string, unknown> };
 type Actor = { actor_id: number; actor_type: 'Integration'; bypass_mode: 'always' };
 const said = (e: unknown) => String((e as { stderr?: unknown }).stderr ?? (e as Error).message ?? '');
 const PULL: Rule = { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: false, require_code_owner_review: false, require_last_push_approval: false, required_approving_review_count: 0, required_review_thread_resolution: false } };
+// One approval by an account that may write, which a push drops; a code owner's where CODEOWNERS names one for the file, as an App is none.
+const APPROVAL: Rule = { type: 'pull_request', parameters: { ...PULL.parameters, dismiss_stale_reviews_on_push: true, require_code_owner_review: true, required_approving_review_count: 1 } };
 // GitHub's own Actions app, which no ruleset takes on its bypass list.
 const ACTIONS = 'github-actions[bot]';
 
@@ -53,6 +55,7 @@ export const githubRuleChanges = (run: Run): Pick<RepositoryProvider, 'ruleOffer
   const on = (repo: string, path: string): RuleOffer => ({ change: { method: 'PUT', path: `repos/${repo}/${path}`, body: {} } });
   const offers: Record<HostRule, (repo: string, target: RuleTarget) => RuleOffer> = {
     pull: (repo) => onBranch(repo, 'pull request needed', PULL),
+    approval: (repo) => onBranch(repo, 'your approval needed', APPROVAL),
     checks: (repo, { check }) => (check ? onBranch(repo, `required check ${check.name}`, { type: 'required_status_checks', parameters: { strict_required_status_checks_policy: false, required_status_checks: [{ context: check.name, ...(check.app === null ? {} : { integration_id: check.app }) }] } }) : { why: 'no recent pull request shows a check to require' }),
     force: (repo) => onBranch(repo, 'no force push', { type: 'non_fast_forward' }),
     deletion: (repo) => onBranch(repo, 'no deletion', { type: 'deletion' }),

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, staleApprovals: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
 const load = (name: string) => {
@@ -245,6 +245,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   assert.throws(() => callOp('dequeuePullRequest', 'acme/app', 12), /unsupported/);
   callOp('uploadPullRequestImages', 'acme/app', 12, fileURLToPath(import.meta.url), []);
   for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => callOp(op, 'acme/app', 12, 13), /no stacked pull requests/, op);
+  assert.throws(() => callOp('approvePullRequest', 'acme/app', 12, SHA, ''), /approves no pull request/);
   for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => callOp(op, []), /reads no p/, op);
   callOp('disableAutoMerge', 'acme/app', 12);
   assert.equal(callOp('pullRequestChecks', '12', 'acme/app').length, 2);

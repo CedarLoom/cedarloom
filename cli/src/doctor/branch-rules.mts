@@ -1,9 +1,11 @@
 // The host's rules on the default branch and release tag, the settings and the security alerts of each repository the user config names that the watcher polls: a watch entry, or a section of a watched owner's
 // repository; the rest of watch.owners need discovery, which the watcher does.
 import { ALERT_KINDS } from '@cedarloom/contracts/tracker';
+import type { BranchRules } from '@cedarloom/contracts/tracker';
 import { PLAN_WITHOUT_RULES } from '@cedarloom/contracts/tracker-rules';
 import { escaped } from '@cedarloom/shared/child';
 import { modeOf } from '@cedarloom/shared/order';
+import { approvesIn } from '../approving-app.mts';
 import { type Check, type CheckModule, line } from '../doctor.mts';
 import { configsOf, entryNames, hostEach, pluginScript, type Resolved, userFile } from '../plugin.mts';
 import { started } from '../process.mts';
@@ -24,7 +26,7 @@ const gone = (repo: string, resolved: Resolved, sections: string[], why: string)
   return `${repo}: no such repository (${why}): it no longer exists, was renamed, or this login cannot see it. Remove ${keys.join(' and ')} from ${userFile()}, or stop watching it: cedarloom watch remove ${repo}`;
 };
 // What the plugin's host-rules.mts prints of a repository, or why it read nothing.
-type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; unbound?: string[]; optional?: string[]; checked?: boolean | null; refs?: Record<string, string>; pages?: { rules: string; settings: string }; changed: string[] | null; noPlan?: string[]; identity?: string[]; creation?: string; offers?: Offer[] };
+type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; unbound?: string[]; optional?: string[]; checked?: boolean | null; refs?: Record<string, string>; pages?: { rules: string; settings: string }; rules?: BranchRules; changed: string[] | null; noPlan?: string[]; identity?: string[]; creation?: string; offers?: Offer[]; approval?: Offer };
 export type Offer = { names: string[]; check?: string; why?: string; change?: { method: string; path: string; body: Record<string, unknown> } };
 type Read = Compared | { why: string };
 // A line of the script's output; undefined for one of another form, as a plugin of another version prints.
@@ -49,7 +51,7 @@ function check(repo: string, resolved: Resolved, sections: string[], config: Res
   const id = `ruleset:${repo}`;
   if ('why' in read) {
     const plan = withoutRules(repo, read.why);
-    if (plan !== null) return [{ id, status: 'advice', text: plan }];
+    if (plan !== null) return [{ id, status: 'advice', text: plan }, ...(approvesIn(resolved, repo) ? [{ id: `approval:${repo}`, status: 'warn' as const, text: `${repo}: GitHub enforces no approval on this plan, so an agent's token can merge there: upgrade the plan, or make the repository public` }] : [])];
     return [line(id, false, /\(HTTP 404\)/.test(read.why) ? gone(repo, resolved, sections, read.why) : `${repo}: branch rules not read: ${read.why}${NO_ACCESS.test(read.why) ? '. The token needs Metadata read of the repository' : ''}`)];
   }
   // Doctor also runs with a plugin of another version, whose answer may lack unbound, optional, checked, refs, pages, noPlan, identity and creation.
@@ -66,13 +68,22 @@ function check(repo: string, resolved: Resolved, sections: string[], config: Res
     ...(optional.length ? [`optional, not set: ${optional.join(', ')}`] : []),
     ...(changed?.length ? [`changed since the last read: ${changed.join(', ')}`] : []),
   ].filter(Boolean).join('. ');
+  const unasked = approvesIn(resolved, repo) ? approvalGap(branch, read.rules) : null;
   // The watcher waits for the checks branchRules names, so there a pull request without them does not merge.
   const unchecked = checked === false && !(config instanceof Error) && config.merge && !config.branchRules.add.requiredChecks?.length;
   return [
     { id, status: !guarded ? 'fail' : missing.length || uncertain.length || bypassed.length || unbound.length || identity.length ? 'warn' : 'pass', text: escaped(`${repo}: ${text}`) },
+    ...(unasked === null ? [] : [{ id: `approval:${repo}`, status: 'warn' as const, text: escaped(`${repo}: ${unasked}. Let cedarloom setup offer the rule${pages ? `, or set it at ${pages.rules}` : ''}`) }]),
     ...(unchecked ? [{ id: `required-check:${repo}`, status: 'warn' as const, text: escaped(`${repo}: ${branch} requires no check while merge is on, so a pull request without checks merges${pages ? `: require one at ${pages.rules}` : ''}`) }] : []),
     ...Object.entries(refs).map(([ref, said]) => ({ id: `ruleset:${repo}:${ref}`, status: 'warn' as const, text: escaped(said) })),
   ];
+}
+// What the rules of branch lack for the watcher's approval to tell the owner's word from an agent's, null where nothing.
+function approvalGap(branch: string, rules: BranchRules | undefined): string | null {
+  if (!rules) return `not read whether ${branch} asks for an approval`;
+  if (!rules.approvals) return `${branch} asks for no approval, so an agent's token can merge there and the watcher approves nothing`;
+  if (!rules.staleApprovals) return `${branch} keeps an approval over a push ("Dismiss stale pull request approvals when new commits are pushed" is off), so the watcher approves nothing there`;
+  return rules.approvals > 1 ? `${branch} asks for ${rules.approvals} approvals, and the watcher gives none where it takes more than one` : null;
 }
 // By repository, a line for each kind of security alert that is off or cannot be read. One list holds every read, so few processes make them.
 // shortcut: GitHub alone, as the other providers answer a refused alert read with no alert; name them once those reads tell.

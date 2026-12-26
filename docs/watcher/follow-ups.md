@@ -274,6 +274,16 @@ Each merge reads the `merge` row of [`autonomy.actions`](config.md#levels-and-ac
 - Else merge it yourself: `cedarloom merge` lists it at the head the watcher judged, or merge it at the host, the only way for a part of a stack or a base with a merge queue. A review at the host is no approval.
 - A new head keeps the label and has no gate. Remove the label and the watcher judges the head again, without a second comment, and so it does after you change the level.
 
+## Your approval
+
+With `workers.tokens.github.app.approve` set ([Sandbox](../providers/sandbox.md#your-approval)), the watcher approves a pull request on GitHub under your login, in place of a merge that nothing but a missing approval holds. Every check before a merge comes first: the checks, the sensitive paths, the [merge grade](#merge-grade), the rows, the `merge.before` steps and the `merge` row of [`autonomy.actions`](config.md#levels-and-actions). One that waits for you gets no approval.
+
+- It approves only a pull request the App opened, that is no draft and comes from no fork, where the base asks for exactly one approval and drops it on a push. It approves none where a rule asks for a team's review, or where your login approved that head or asked for changes there before.
+- The approval names the head commit. The watcher reads the head again after it, and dismisses the approval where a push came in between. A new push needs a new approval, judged from the start.
+- A later poll merges the head once GitHub counts the approval, after the same checks.
+- The watcher asks nobody for the review it gives itself. Its approval is an agent's text: it passes no `review` gate of a flow run and takes back no objection of yours.
+- An approval GitHub refuses gets `cl:needs-human`, with the reason in the log.
+
 ## Rows not met
 
 A row of a `Done when` section of the pull request's body, a list item, checkbox, line or table row whose status is `not met` or `not checked`, holds the merge in every risk class, whoever opened the pull request. The status stands first (`- **Not met:** <item>`), in a table cell, or after the item and a colon, dash, bracket or full stop (`- <item>: not met, <reason>`); the first one a row states counts. The section runs to the next heading of its level, and sub-headings belong to it. Text in code blocks and HTML comments does not count, and neither does an unticked checkbox without those words.

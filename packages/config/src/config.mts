@@ -48,7 +48,7 @@ export { defaultModel, listedModels } from './settings-models.mts';
 export { answerAt, ASKS_ALL, inScope, OLD_LEVELS, takenAt } from './settings-actions.mts';
 export { FEATURES, LABELS, overrideLabel, ownerOnlyLabel, ownerPath, ownerSetting, readyClass, riskLabel } from './settings-guard.mts';
 export { accountsMap } from './settings-accounts.mts';
-export { sandboxSessionWhy } from './settings-session.mts';
+export { approvingApp, sandboxSessionWhy } from './settings-session.mts';
 export { SUITE_NAME } from './settings-monitor.mts';
 export { isNotifyCommand, isNotifyProviders, secretUrl } from './settings-alerts.mts';
 export { containerLine } from './settings-flow.mts';

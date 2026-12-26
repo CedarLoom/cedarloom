@@ -21,6 +21,7 @@ import { leaveQueue, type QueueState, queueState } from '../merge/merge-queue.mt
 import { labelsAddedBy, type Release, releaseCause, releaseOf, releasePasses } from '../merge/release.mts';
 import { keepDraft, makeDraft, makeReady, ownDraft, tellDraft } from '../merge/objection.mts';
 import { postFindings } from '../merge/review-gate.mts';
+import { approvable } from '../merge/approve.mts';
 import { requestReviews } from '../merge/reviewers.mts';
 import { flowRunsOf, listedOf, runsOf } from '../records/flow-runs.mts';
 import { type Decision, hasLabel, isOwnAuthor, type Pr } from '../records/pull-request.mts';
@@ -291,6 +292,7 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     // A rate limit pauses the budget, which the next poll waits out.
     if (!(e instanceof NextPoll) && !budget.paused()) ownerStep('step failed', repo, pr.number, 'pull request');
   } finally {
-    if (!watchOnly) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
+    // Nobody is asked for the approval the watcher gives by itself.
+    if (!watchOnly) try { if (hasLabel(pr, names.needsHuman) || !approvable({ r, pr })) requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
   }
 }

@@ -2,16 +2,19 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { approvingApp } from '@cedarloom/config/config';
 import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS } from '@cedarloom/config/policy';
 import { REVIEW_ANSWER, VERDICTS } from '@cedarloom/config/verdict';
 import { appendEvent, readArtifact, recordArtifact, type RunState } from '@cedarloom/flow/journal';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
+import { authorLogin } from '@cedarloom/shared/precheck';
 import { redactShapes } from '@cedarloom/shared/redact';
 import { agentPost } from '@cedarloom/shared/thread';
-import { type Job, log, message, repositoryOf, uncut } from '../common.mts';
+import { type Job, loader, log, message, repositoryOf, uncut } from '../common.mts';
 import { ownerOnly, unsafe } from '../merge-checks.mts';
+import { isOwnAuthor } from '../records/pull-request.mts';
 import { changesOf } from './changes.mts';
 import { ensureDecisionRecord } from './decisions.mts';
 import { closingOf, flowWorktree, issuesOf, lastPush, ownFrom, read, runSandbox, runStart, Unread } from './facts.mts';
@@ -28,7 +31,7 @@ const PR_POSTED = 'pull-request-posted';
 const PR_UPLOADING = 'pull-request-uploading';
 
 // Puts the worktree's head on the run's pull request, recorded as pr.pushed: pushes it to the run's branch with a lease on the head the
-// run last pushed there, else on the head it continued (runStart) or none, then opens the pull request where the run has none, or takes
+// run last pushed there, else on the head it continued (runStart) or none, then opens the pull request, as the GitHub App where the watcher approves under the owner's login (approvingApp), where the run has none, or takes
 // the one it opened before its record: with the title and body its build step's worker gave (pullRequestText), else titled as the head's
 // commit, and with a run's issue's closing line where the body lacks it (postText). The run's pull request takes a text it does not carry
 // yet as its body, also where the head did not move. The push carries the watcher's own credential, which may change what a worker's token cannot, as
@@ -61,14 +64,15 @@ export function pushPullRequest(runId: string, state: RunState) {
     const login = read('the login', () => provider.login());
     for (const p of open) {
       const found = read(`pull request #${p.number}`, () => provider.pullRequest(repo, p.number));
-      if (found.author?.login !== login || found.baseRefName !== baseBranch) throw new Error(`pull request #${p.number} of ${branch} is not one the watcher opened into ${baseBranch}`);
+      if ((found.author?.login !== login && !openedByApp(repo, found.author?.login)) || found.baseRefName !== baseBranch) throw new Error(`pull request #${p.number} of ${branch} is not one the watcher opened into ${baseBranch}`);
     }
     pr = open[0]?.number ?? null;
     if (pr === null) {
       // A host uploads a picture to a pull request it has, so the one opened here takes its pictures right after (postText).
       const { title, body, text, pictures } = textOf(runId, state, nextHead);
       try {
-        const url = provider.createPullRequest(repo, branch, baseBranch, title, pictures ? without(body, () => 'its upload follows') : body).trim();
+        const app = approvingApp(loader(repo));
+        const url = (app ? workerTools.asApp(app, repo) : provider).createPullRequest(repo, branch, baseBranch, title, pictures ? without(body, () => 'its upload follows') : body).trim();
         const made = provider.parseWebUrl(url);
         if (made?.kind !== 'pullRequest') throw new Error(`its link names none: ${url}`);
         pr = made.number;
@@ -84,6 +88,13 @@ export function pushPullRequest(runId: string, state: RunState) {
   appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
   link(pr);
   postText(runId, state, pr);
+}
+// Whether login is the bot of the App that opens the runs' pull requests of repo (approvingApp), as GitHub takes no approval of one from
+// the login that opened it.
+export function openedByApp(repo: string, login: string | null | undefined): boolean {
+  if (!authorLogin(login).endsWith('[bot]')) return false;
+  const app = approvingApp(loader(repo));
+  return app !== null && isOwnAuthor(login, '', read('the GitHub App bot login', () => workerTools.appBotLogin(app)));
 }
 // Pushes head, in tree, to the run's branch, with a lease on the head the run last pushed there, else on the head it continued or none.
 function pushBranch(state: RunState, tree: string, head: string) {

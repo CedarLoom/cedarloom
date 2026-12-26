@@ -12,6 +12,7 @@ import { chose, defaulted } from '../ends.mts';
 import { addedDependencies, isManifest, manifestChanges } from '../merge-checks.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { mergeable, skipReason, withoutBots } from '../watch.mts';
+import { approve } from './approve.mts';
 import { conflictedFiles } from './comments.mts';
 import { classOf } from './grade.mts';
 import type { OwnerLists } from './hold.mts';
@@ -98,8 +99,8 @@ export function baseLinks(repo: string, baseTip: string): [string, () => string]
 // pinned to that head, and the queue merges it later by its own merge method; not where a take landed since the poll's read (taken).
 // The review bots (bots) are never waited on (withoutBots). A part of a stack (stacked) merges by the asynchronous merge, which the legacy
 // merge endpoints cannot do for one, and which queues it where the base has a merge queue. learn keeps the branch rules a refusal's text
-// names and returns those new to it: the next poll checks them, so only another refusal is the owner's. Returns what happened.
-export function merge(repo: string, n: number, head: string, judged: { body: string; labels: Pr['labels'] }, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => [], stacked = false, learn: (refusal: string) => string[] = () => []): string {
+// names and returns those new to it: the next poll checks them, so only another refusal is the owner's. approves: one the host blocks for an approval is approved here (approve.mts), not merged. Returns what happened.
+export function merge(repo: string, n: number, head: string, judged: { body: string; labels: Pr['labels'] }, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => [], stacked = false, learn: (refusal: string) => string[] = () => [], approves = false): string {
   // Read again: a check can turn red after the list was read (merge.mts does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
@@ -114,8 +115,10 @@ export function merge(repo: string, n: number, head: string, judged: { body: str
   // judged: the text and labels the gate judged. A row, a merge risk line or a class written since counts on the next poll.
   if (now.body !== judged.body) return 'not merged: its text changed, judged on the next poll';
   if (classOf(repo, now.labels.map((l) => l.name)) !== classOf(repo, judged.labels.map((l) => l.name))) return 'not merged: its risk label changed, judged on the next poll';
-  if (checks.some((c) => c.state !== 'green') || !(mergeable(now.mergeStateStatus, own.bots) || (queue && now.mergeStateStatus === 'BEHIND'))) return 'not merged: the checks changed';
+  const approving = approves && now.mergeStateStatus === 'BLOCKED' && now.reviewDecision === 'REVIEW_REQUIRED';
+  if (checks.some((c) => c.state !== 'green') || !(approving || mergeable(now.mergeStateStatus, own.bots) || (queue && now.mergeStateStatus === 'BEHIND'))) return 'not merged: the checks changed';
   if (taken()) return 'skip: taken';
+  if (approving) return approve(repo, n, head);
   let failed = '', refusal = '';
   // The head the queue entry holds, null for none.
   let queued: string | null = null;

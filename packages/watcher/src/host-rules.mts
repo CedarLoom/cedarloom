@@ -6,7 +6,8 @@
 // always bypass; unbound, the required checks of a GitHub branch that are bound to no app, so any app or commit status may report them; optional, the rules of the default branch it has not that are the owner's choice; checked, whether that branch requires a check, null unread; refs, the lines on a GitHub release tag
 // and branch stable no ruleset protects (refWarnings), which missing leaves out; pages, the host's settings pages of its rules and its other settings; noPlan, the settings the repository's plan does not offer; identity, what keeps the login that acts from pushing
 // commits the host takes; creation, why the rule on creating release tags would stop the next release, where it is missing; changed, the rules that differ from the last read kept, null where none was. --offers adds offers, for cedarloom setup: each missing rule by its names, with the
-// request that sets it (change), or why CedarLoom does not offer it (why); one for each check to choose from (check). Exit 0; 2 a usage error.
+// request that sets it (change), or why CedarLoom does not offer it (why); one for each check to choose from (check); and approval, on GitHub,
+// the same of the rule that asks for the owner's approval, where the branch lacks it. Exit 0; 2 a usage error.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -170,7 +171,9 @@ function read(repo: string, parts: ReturnType<typeof partsOf>, withOffers: boole
   const creation = lacks.some(({ rule }) => rule === 'tagCreation') ? provider.ruleOffer(repo, 'tagCreation', target) : undefined;
   // Only an administrator sets a rule.
   const offers = !withOffers ? {} : { offers: provider.repository(repo).admin ? offersOf(provider, repo, lacks, target) : lacks.map(({ name }): Offer => ({ names: [name], why: 'this login is no administrator of the repository' })) };
-  return { ...found, unread: [...found.unread, ...gaps.unread], identity: gaps.missing, ...(creation && 'why' in creation ? { creation: creation.why } : {}), ...offers, pages: { rules: provider.webUrl(repo, { kind: 'rules' }), settings: provider.webUrl(repo, { kind: 'settings' }) }, changed, rules, learned };
+  const asked = rules.approvals > 0 && rules.staleApprovals;
+  const approval = !withOffers || host !== 'github' || asked ? {} : { approval: { names: [`${branch}: one approval, which a push drops`], ...(provider.repository(repo).admin ? provider.ruleOffer(repo, 'approval', target) : { why: 'this login is no administrator of the repository' }) } satisfies Offer };
+  return { ...found, ...approval, unread: [...found.unread, ...gaps.unread], identity: gaps.missing, ...(creation && 'why' in creation ? { creation: creation.why } : {}), ...offers, pages: { rules: provider.webUrl(repo, { kind: 'rules' }), settings: provider.webUrl(repo, { kind: 'settings' }) }, changed, rules, learned };
 }
 function print(repos: string[], withOffers: boolean) {
   const listed = repos.map((repo) => ({ repo, parts: once(() => partsOf(repo)) }));

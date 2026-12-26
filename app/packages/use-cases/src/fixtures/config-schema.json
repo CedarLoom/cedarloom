@@ -17861,6 +17861,11 @@
                             }
                           ],
                           "description": "The GitHub App RSA private key."
+                        },
+                        "approve": {
+                          "type": "boolean",
+                          "default": false,
+                          "description": "true lets the watcher open a flow run's pull request as the App and approve it under your login once it may merge it, where the branch asks for one approval."
                         }
                       },
                       "description": "A GitHub App that mints short-lived repository-scoped tokens."
@@ -17869,7 +17874,7 @@
                   "description": "A GitHub App credential."
                 }
               ],
-              "description": "A sandboxed worker's GitHub token source: a secret file/command or a GitHub App { app: { client, key } }."
+              "description": "A sandboxed worker's GitHub token source: a secret file/command or a GitHub App { app: { client, key, approve } }."
             },
             "gitlab": {
               "title": "GitLab token",

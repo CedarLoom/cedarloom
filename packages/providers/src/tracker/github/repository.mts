@@ -199,7 +199,7 @@ type GhRule = { type: string; ruleset_id?: number; parameters?: Record<string, u
 type Classic = {
   required_signatures?: { enabled?: boolean }; required_linear_history?: { enabled?: boolean }; allow_force_pushes?: { enabled?: boolean };
   allow_deletions?: { enabled?: boolean }; required_conversation_resolution?: { enabled?: boolean }; required_status_checks?: { strict?: boolean };
-  required_pull_request_reviews?: { required_approving_review_count?: number; require_code_owner_reviews?: boolean; require_last_push_approval?: boolean };
+  required_pull_request_reviews?: { required_approving_review_count?: number; require_code_owner_reviews?: boolean; require_last_push_approval?: boolean; dismiss_stale_reviews?: boolean };
 };
 // A merge queue rule's merge_method (MERGE, SQUASH, REBASE) as the contract's method, null for any other value.
 const mergeMethodOf = (m: unknown): MergeQueueRule['method'] => ((['merge', 'squash', 'rebase'] as const).find((x) => x === String(m).toLowerCase()) ?? null);
@@ -227,9 +227,9 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
     if (set?.bypass === 'always' && !without.has(id)) { r.bypassed.push(set.name); always.add(id); }
   }
   const methods = (list: string[]) => { r.mergeMethods = (r.mergeMethods ?? ['merge', 'squash', 'rebase']).filter((m) => list.includes(m)); };
-  const reviews = (approvals = 0, codeOwners = false, lastPush = false, threads = false) => {
+  const reviews = (approvals = 0, codeOwners = false, lastPush = false, threads = false, stale = false) => {
     r.approvals = Math.max(r.approvals, approvals);
-    r.codeOwners ||= codeOwners; r.lastPushApproval ||= lastPush; r.resolvedThreads ||= threads;
+    r.codeOwners ||= codeOwners; r.lastPushApproval ||= lastPush; r.resolvedThreads ||= threads; r.staleApprovals ||= stale;
   };
   // An app id above 0 binds the check to that app; null and -1 (classic protection's "any source") bind none.
   const bind = (check: string, app?: number | null) => { if (app != null && app > 0 && !r.bound.some((b) => b.check === check && b.app === app)) r.bound.push({ check, app }); };
@@ -257,7 +257,7 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
       case 'max_file_size': r.pathLimits.maxFileSize = least(r.pathLimits.maxFileSize, Number(p['max_file_size']) * MB); break;
       case 'pull_request': {
         for (const x of (p['required_reviewers'] ?? []) as { file_patterns: string[]; reviewer: { id: number; type: string } }[]) if (x.reviewer.type === 'Team') r.requiredReviewers.push({ patterns: x.file_patterns, team: x.reviewer.id });
-        reviews(Number(p['required_approving_review_count'] ?? 0), p['require_code_owner_review'] === true, p['require_last_push_approval'] === true, p['required_review_thread_resolution'] === true);
+        reviews(Number(p['required_approving_review_count'] ?? 0), p['require_code_owner_review'] === true, p['require_last_push_approval'] === true, p['required_review_thread_resolution'] === true, p['dismiss_stale_reviews_on_push'] === true);
         if (Array.isArray(p['allowed_merge_methods'])) methods(p['allowed_merge_methods'] as string[]);
         break;
       }
@@ -289,7 +289,7 @@ function githubBranchRules(read: <T>(path: string, jq: string) => T[], repo: str
       r.noDeletion ||= c.allow_deletions?.enabled === false;
       r.upToDate ||= c.required_status_checks?.strict === true;
       const v = c.required_pull_request_reviews;
-      reviews(v?.required_approving_review_count ?? 0, v?.require_code_owner_reviews === true, v?.require_last_push_approval === true, c.required_conversation_resolution?.enabled === true);
+      reviews(v?.required_approving_review_count ?? 0, v?.require_code_owner_reviews === true, v?.require_last_push_approval === true, c.required_conversation_resolution?.enabled === true, v?.dismiss_stale_reviews === true);
     }
   }
   r.requiredChecks = [...new Set(r.requiredChecks)];
@@ -588,6 +588,17 @@ export const github = (run: Run): RepositoryProvider => {
       return parsed(gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, ...(repo ? ['-f', `owner=${owner}`, '-f', `name=${name}`] : ['-F', `owner=${owner}`, '-F', `name=${name}`]), '-F', `n=${n}`, '--jq', UNRESOLVED));
     },
     reviewPullRequest: (repo, n, head, body, comments) => { run(['api', '-X', 'POST', `repos/${repo}/pulls/${n}/reviews`, '--input', '-', '--silent'], JSON.stringify({ commit_id: head, event: 'COMMENT', body, comments: comments.map((c) => ({ ...c, side: 'RIGHT' })) })); },
+    // GitHub takes an approval of a head a push replaced meanwhile, so the head is read once it stands.
+    approvePullRequest: (repo, n, head, body) => {
+      const at = `repos/${repo}/pulls/${n}`;
+      const id = run(['api', '-X', 'POST', `${at}/reviews`, '--input', '-', '--jq', '.id'], JSON.stringify({ commit_id: head, event: 'APPROVE', body })).trim();
+      const dismiss = () => { gh('api', '-X', 'PUT', `${at}/reviews/${id}/dismissals`, '-f', 'message=The head is not the approved one', '-f', 'event=DISMISS', '--silent'); };
+      let now: string;
+      try { now = gh('api', at, '--jq', '.head.sha').trim(); } catch (e) { dismiss(); throw e; }
+      if (now === head) return true;
+      dismiss();
+      return false;
+    },
     replyInThread: (repo, n, comment, body) => run(['api', '-X', 'POST', `repos/${repo ?? HERE}/pulls/${n}/comments/${comment}/replies`, '--input', '-', '--jq', '.html_url'], JSON.stringify({ body })).trim(),
     resolveThread: (id) => { graphql(RESOLVE, { id }); },
 

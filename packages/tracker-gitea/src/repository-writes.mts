@@ -60,6 +60,7 @@ export const giteaWrites = ({ flavor, http, get, send, all, getPr }: GiteaApi) =
     send('POST', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/requested_reviewers`, { reviewers: users, team_reviewers: teams });
   },
 
+  approvePullRequest: () => { throw new Error(`the watcher approves no pull request of ${flavor}`); },
   reviewPullRequest(repo, n, _head, body, comments) { this.commentPullRequest!(repo, n, asOneComment(body, comments)); },
   replyInThread: (repo, _n, comment, body) => {
     const own = repo ?? originFromCwd(linksOf(flavor));

@@ -134,6 +134,30 @@ The token asks for no Workflows permission, so a worker cannot change files in `
 
 The watcher resolves the App's `<slug>[bot]` login from `GET /app` with the configured client ID and key, refreshes it hourly, and treats pull requests and issues by that bot as its own workers' work ([Follow-ups and merges](../watcher/follow-ups.md#which-pull-requests)): you do not list it in `trustedAuthors`. Owner actions, such as answering a question, overruling a default or posting watcher control comments, stay with the owner and writers; plan acceptance and pull request review text need write access or a `trustedAuthors` entry. `cedarloom triage` and a plan accept run by hand read the same login. A failed lookup keeps the last login read for the same App and key for up to six hours and is retried after five minutes; without one, the watcher trusts no bot login, and a bot's work waits for the next poll with its labels kept: an issue starts no worker, a done job's issue is not closed, and a job's pull request gets no closing reference and is not merged.
 
+### Your approval
+
+A pull request the watcher opens under your login is yours to GitHub, so GitHub cannot tell your approval from an agent's, and takes none from you for it. With `approve` set to `true` beside the App's `client` and `key`, the watcher opens a flow run's pull request as the App instead, and approves it under your login once it may merge it. It is off by default, and without it nothing on this page changes what the watcher does. GitHub alone has it.
+
+What it brings: a branch rule can ask for one approval, and a sandboxed worker, which holds the App's token and never your login, cannot give it to a pull request the App opened.
+
+What it costs:
+
+- You register the App, keep its key on this machine and renew it by hand.
+- A pull request you open yourself, also one open when you set the rule, needs the approval of another account.
+- A pull request waits one more poll: the watcher approves it, and merges it on a later one.
+- GitHub enforces no branch rule in a private repository of a free plan.
+
+What you do by hand:
+
+1. Register and install the App, and save its key, as in steps 1 to 3 of [A GitHub App](#a-github-app). Its installation must cover each watched repository.
+2. Set `sandbox` to `srt`, `podman` or `docker` in your user config. A worker without a sandbox has your login, so it could approve its own work.
+3. Name yourself in the default branch's `CODEOWNERS`, as `* @you`. The rule asks for a code owner's review; without an owner there, an approval by any account with write access counts, the App's on a pull request it did not open included.
+4. Run [`cedarloom setup`](../cli/setup.md) in your own terminal and say yes to the step on your approval. It sets `approve`, then offers the ruleset `CedarLoom: your approval needed`, each after a yes of its own. To set them yourself, run `cedarloom config set workers.tokens.github.app.approve true`, and add a ruleset on the default branch that requires a pull request with one approval and a code owner's review, and dismisses stale approvals when new commits are pushed.
+5. Leave the ruleset's bypass list empty: whoever is on it merges without an approval.
+6. Run [`cedarloom doctor`](../cli/doctor.md). It names an App it cannot read or that is not installed, rights past the two it needs, a missing rule, workers without a sandbox and a plan without branch rules.
+
+[Your approval](../watcher/follow-ups.md#your-approval) lists what the watcher approves and what it leaves to you. It never changes a rule or your config by itself. To stop it, set `approve` to `false` and delete the ruleset.
+
 ## Set them up
 
 1. **The folder.** Make it private: `mkdir -m 700 -p ~/.local/share/cedarloom-secrets`.
