@@ -181,7 +181,11 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
     padding: 1px var(--cl-space-xs) 0;
   }
 
-  .status-line kbd {
+  .status-line .keys-open {
+    padding-inline: var(--cl-space-xs);
+  }
+
+  .status-line .mantine-Button-section {
     display: none;
   }
 
