@@ -127,7 +127,7 @@ test('guard ordinary: a here-document beside programs that run no text they are 
   await passes([doc('cat > look.mjs', SOURCE, '\nnice -n 10 node look.mjs; du -sh .'), doc('cat > r.sh', SOURCE, '\nshellcheck r.sh; df -h | tail -1'), doc('cat > a.svg', SOURCE, '\nrsvg-convert a.svg -o a.png && sips -g all a.png')]);
   await refuses([
     ...['bash look.mjs', 'nice -n 10 sh look.mjs', 'nice -n 10 ./look.mjs', 'sh < look.mjs', 'zsh wrap.sh node look.mjs', 'du -sh .; ./look.mjs', 'shellcheck look.mjs | sh', 'bash -n "$X" look.mjs'].map((last) => doc('cat > look.mjs', SOURCE, `\n${last}`)),
-    doc('nice -n sh cat', SOURCE), doc('nice -n 10 -n sh cat', SOURCE), doc('nice -n $N cat', SOURCE), doc('cat > du', SOURCE, '\n./du -sh .'), doc('cat > ~/.local/bin/du', SOURCE, '\nchmod +x ~/.local/bin/du; du'), doc('PATH=. du', SOURCE), doc('python3 -', SOURCE, '\nsh r.sh'),
+    doc('nice -n sh cat', SOURCE), doc('nice -n 10 -n sh cat', SOURCE), doc('nice -n $N cat', SOURCE), doc('cat > du', SOURCE, '\n./du -sh .'), doc('cat > ~/.local/bin/du', SOURCE, '\nchmod +x ~/.local/bin/du; du'), doc('unzip -o t.zip -d ~/.local/bin; du', SOURCE), doc('PATH=. du', SOURCE), doc('python3 -', SOURCE, '\nsh r.sh'),
   ]);
 });
 
