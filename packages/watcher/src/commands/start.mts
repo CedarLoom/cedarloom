@@ -8,7 +8,7 @@ import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel } from '@cedarloom/shared/log';
 import { CLONES, DIR, isUp, lead, loader, log, logAt, message, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
 import { alive, clearStopIntent, hasLiveStopIntent, readOwn, SUPERVISOR, type TargetProc, writeStopIntent } from '../records/watcher-process.mts';
-import { load, manager } from '../service.mts';
+import { foreign, load, manager } from '../service.mts';
 import { lasting, supervise, took } from '../supervisor.mts';
 
 // How long start waits for the supervisor it started to name itself.
@@ -16,6 +16,8 @@ const START_WAIT = 30_000;
 // The watcher's script, which the supervisor and the service run.
 const SELF = fileURLToPath(new URL('../cedarloom.mts', import.meta.url));
 const NODE = lasting(process.execPath);
+// A word of a shell command, for one start prints to be pasted.
+const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // A notice to the owner from the supervisor, whose watcher does not stay up to send one.
 async function tell(line: string) {
@@ -86,7 +88,8 @@ const UNATTENDED_MODES = ['auto', 'dontAsk', 'bypassPermissions'];
 
 // Starts the supervisor at the user config's watch.logLevel, or with debug at debug: under the user's service manager (service.mts),
 // else in the background, where a reboot or a killed supervisor leaves the watcher down. Its answer warns while unattended workers run
-// without a sandbox. A running watcher of another version is named (other) and left: the command replaces it.
+// without a sandbox. A running watcher of another version is named (other) and left: the command replaces it. While the manager's service
+// serves another state folder it starts nothing, before that replacement too, and names the command that runs this watcher beside it.
 export function start(debug: boolean) {
   // Reads the user config once, so a bad config or loader fails here and not in the log.
   const { watch, sandbox, workerPermissionMode } = loader();
@@ -100,12 +103,14 @@ export function start(debug: boolean) {
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
   const running = lead(w);
   if (running && w?.version === VERSION) throw new Error(`a watcher runs already (process ${running.pid})`);
+  const level = debug ? 'debug' : watch.logLevel;
+  const service = manager();
+  const kept = service.kind && foreign(service.kind, DIR);
+  if (kept) throw new Error(`not started: ${kept}. To end that one: cedarloom stop, with the environment it was started with. To run this watcher beside it, in the foreground: ${running ? 'cedarloom stop, then ' : ''}cd ${quoted(DIR)} && ${quoted(NODE)} ${quoted(SELF)} supervise ${level}`);
   if (running) return { other: `${w?.version ?? 'of an earlier version'} (process ${running.pid})` };
   const log = join(DIR, 'watcher.log');
-  const level = debug ? 'debug' : watch.logLevel;
   // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession). The service file
   // names this node and plugin folder; cedarloom update restarts through start, which writes it again.
-  const service = manager();
   if (service.kind) return { ...load(service.kind, [NODE, SELF, 'supervise', level], DIR, log), log, ...warning };
   const out = openSync(log, 'a');
   // Without the Orca session tag of the agent session that starts it: Orca signals every process that carries it when it closes that

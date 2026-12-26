@@ -9,7 +9,7 @@ import { serversUp, stopServer } from '../model-servers.mts';
 import { readActiveTakes, stopForTake, takenOf } from '../records/takes.mts';
 import { alive, clearStopIntent, type TargetProc, writeStopIntent } from '../records/watcher-process.mts';
 import { stopKaizen } from '../runs.mts';
-import { unload } from '../service.mts';
+import { foreign, manager, unload } from '../service.mts';
 import { endWaits, markStopped, provider } from '../starts.mts';
 import { type PlannedReason, took } from '../supervisor.mts';
 
@@ -68,10 +68,14 @@ function endWatcher(kill: boolean, reason: PlannedReason): { watcher: 'not runni
 }
 
 // The watcher alone, for `cedarloom update` and restarts: its workers keep running, and the next start reads them from jobs.json.
-// Exits 1 while it still ends its poll, or when the service was not unloaded.
+// Exits 1 while it still ends its poll, or when the service was not unloaded. Ends nothing where start would refuse for a service of
+// another state folder, as none would run then.
 export function end() {
   const raw = process.env['CEDARLOOM_END_REASON'];
   if (raw !== undefined && !(END_REASONS as readonly string[]).includes(raw)) throw new Error(`CEDARLOOM_END_REASON takes ${END_REASONS.join(' or ')}, not ${raw}`);
+  const { kind } = manager();
+  const kept = kind && foreign(kind, DIR);
+  if (kept) throw new Error(`the watcher is not ended, as it would not start again: ${kept}. To end it: cedarloom stop`);
   const out = endWatcher(false, (raw as (typeof END_REASONS)[number] | undefined) ?? 'restart');
   if (out.watcher === 'ending') process.exitCode = 1;
   return out;

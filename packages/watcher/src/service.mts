@@ -3,9 +3,10 @@
 // a supervisor that exits with status 0 (after a stop) stays down until the next login. Neither manager kills the
 // processes a stopped supervisor leaves: the watcher ends after its poll, and the workers keep running.
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { escaped } from '@cedarloom/shared/child';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { PROVIDER_ENV } from '@cedarloom/config/policy';
 
@@ -26,7 +27,7 @@ const domain = () => `gui/${process.getuid?.()}`;
 function call(name: string, args: string[]) {
   try { return execFileSync(requireProgram(name), args, OPTIONS).trim(); } catch (e) {
     const said = String((e as { stderr?: string }).stderr ?? '').trim().split('\n')[0] || (e as Error).message;
-    throw new Error(`${name} ${args.join(' ')} failed: ${said}`);
+    throw new Error(`${name} ${args.join(' ')} failed: ${said}`, { cause: e });
   }
 }
 // Whether a command runs and exits 0: false for a program not on PATH too.
@@ -132,24 +133,70 @@ export function serves(dir: string) {
   return names(plistFile(), plistFolder) || names(unitFile(dir), unitFolder);
 }
 
+// The state folder a service serves, by its working folder; null with the reason where that is not read, which counts as another one's.
+type Served = { folder: string } | { folder: null; why: string };
+const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
+const mine = (folder: string | null, dir: string) => folder !== null && real(folder) === real(dir);
+
+// The loaded service; null for none. Its manager says what it serves, as another home or state folder has its file elsewhere.
+function loaded(kind: 'launchd' | 'systemd'): Served | null {
+  let said: string;
+  try {
+    said = kind === 'launchd' ? call('launchctl', ['print', `${domain()}/${LABEL}`]) : call('systemctl', ['--user', 'show', UNIT, '--property=LoadState', '--property=WorkingDirectory']);
+  } catch (e) {
+    // 113: launchd has no service of that label. A domain that does not answer, as in an ssh session, has none loaded.
+    if (kind === 'launchd' && (((e as Error).cause as { status?: unknown }).status === 113 || !answers('launchctl', ['print', domain()]))) return null;
+    return { folder: null, why: (e as Error).message };
+  }
+  if (kind === 'systemd' && /^LoadState=not-found$/m.test(said)) return null;
+  const folder = (kind === 'launchd' ? /^\tworking directory = (.+)$/m : /^WorkingDirectory=(.+)$/m).exec(said)?.[1];
+  return folder === undefined ? { folder: null, why: `${kind} names no working folder` } : { folder };
+}
+
+// The launchd agent whose file lies in this home, loaded or not; null for none.
+function installed(): Served | null {
+  try {
+    const folder = /<key>WorkingDirectory<\/key>\s*<string>([^<]+)<\/string>/.exec(readFileSync(plistFile(), 'utf8'))?.[1];
+    return folder === undefined ? { folder: null, why: `${plistFile()} names no working folder` } : { folder: folder.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') };
+  } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT' ? null : { folder: null, why: (e as Error).message }; }
+}
+
+// Why start may not put the state folder dir under the manager: its service serves another one. Null where it may.
+export function foreign(kind: 'launchd' | 'systemd', dir: string): string | null {
+  const service = loaded(kind) ?? (kind === 'launchd' ? installed() : null);
+  if (!service || mine(service.folder, dir)) return null;
+  const serves = service.folder === null ? `a state folder that was not read (${escaped(service.why)})` : `the state folder ${escaped(dirname(service.folder))}`;
+  return `the ${kind === 'launchd' ? `launchd agent ${LABEL}` : `systemd user unit ${UNIT}`} serves ${serves}, not ${dirname(dir)}, and is left as it is`;
+}
+
 const present = (file: string) => { try { readFileSync(file); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false; throw e; } };
 
 // Unloads and removes each service file start wrote for the state folder dir, so nothing starts the supervisor again; a supervisor
-// still running gets SIGTERM from its manager and, past the manager's wait, SIGKILL, its watcher left to end after its poll. Returns
-// the files removed; a manager's failure throws.
+// still running gets SIGTERM from its manager and, past the manager's wait, SIGKILL, its watcher left to end after its poll. A service
+// of another state folder stays, loaded and on disk. Returns the files removed; a manager's failure throws, and so does a service whose
+// folder is not read.
 export function unload(dir: string) {
   const removed: string[] = [];
   const plistAt = plistFile(), unitAt = unitFile(dir);
-  if (present(plistAt)) {
-    const target = `${domain()}/${LABEL}`;
-    if (answers('launchctl', ['print', target])) call('launchctl', ['bootout', target]);
-    rmSync(plistAt);
-    removed.push(plistAt);
+  const unread = (service: Served | null) => { if (service?.folder === null) throw new Error(`the state folder it serves was not read: ${service.why}`); };
+  const file = installed();
+  if (file) {
+    const service = loaded('launchd');
+    unread(service ?? file);
+    if (service && mine(service.folder, dir)) call('launchctl', ['bootout', `${domain()}/${LABEL}`]);
+    if (mine(file.folder ?? service?.folder ?? null, dir)) {
+      rmSync(plistAt);
+      removed.push(plistAt);
+    }
   }
   if (present(unitAt)) {
-    call('systemctl', ['--user', 'disable', '--now', UNIT]);
+    const service = loaded('systemd');
+    unread(service);
+    // The unit file lies in dir, so it goes; the unit of its name may be linked to another folder's.
+    const own = !service || mine(service.folder, dir);
+    if (own) call('systemctl', ['--user', 'disable', '--now', UNIT]);
     rmSync(unitAt);
-    call('systemctl', ['--user', 'daemon-reload']);
+    if (own) call('systemctl', ['--user', 'daemon-reload']);
     removed.push(unitAt);
   }
   return removed;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -120,6 +120,15 @@ test('watcher: start makes the state and clones folders their owner\'s only and 
   assert.equal(log().match(/ started\n/g)!.length, 1);
 });
 
+// Fake service managers in bin, of which only kind's answers. Each records its arguments in calls and says of the service what the file served
+// holds: the working folder it runs in, nothing for a service that names none, and no such file for no service.
+function managers(kind: string, bin: string, calls: string, served: string) {
+  const write = (name: string, text: string) => writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> '${calls}'\n${text}\n`, { mode: 0o755 });
+  write('launchctl', kind === 'launchd' ? `case "$*" in "print gui/"*/*) [ -f '${served}' ] || { echo 'Bad request.' >&2; exit 113; }; printf 'gui/1/cedarloom.watcher = {\\n\\tstate = running\\n'; [ ! -s '${served}' ] || printf '\\tworking directory = %s\\n' "$(cat '${served}')"; echo '}';; esac` : 'exit 1');
+  write('systemctl', kind === 'systemd' ? `case "$*" in *" show "*) if [ -f '${served}' ]; then echo LoadState=loaded; else echo LoadState=not-found; fi; echo "WorkingDirectory=$(cat '${served}' 2>/dev/null)";; esac` : 'exit 1');
+  write('loginctl', 'echo yes');
+}
+
 test('watcher: service start and stop: start writes and loads the launchd agent, else the systemd user unit of a lingering user, and stop unloads and removes it; the cleanup takes the state folder it names, and no other, for the installed service\'s', () => {
   const uid = process.getuid!();
   for (const kind of ['launchd', 'systemd']) {
@@ -127,9 +136,9 @@ test('watcher: service start and stop: start writes and loads the launchd agent,
     const bin = join(root, 'bin');
     const calls = join(root, 'calls');
     mkdirSync(bin);
-    // Each fake records its arguments; the one of the other manager fails, as it does where it does not run.
-    for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> '${calls}'\nexit ${(name === 'launchctl') === (kind === 'launchd') ? 0 : 1}\n`, { mode: 0o755 });
-    writeFileSync(join(bin, 'loginctl'), `#!/bin/sh\necho "loginctl $*" >> '${calls}'\necho yes\n`, { mode: 0o755 });
+    // The service of an ended supervisor is still loaded.
+    writeFileSync(join(root, 'served'), join(root, 'state', 'cedarloom', 'watcher'));
+    managers(kind, bin, calls, join(root, 'served'));
     mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
     // An attended mode: start warns of nothing.
     writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', watch: { logLevel: 'error' } }));
@@ -194,9 +203,9 @@ test('watcher: service start and stop: start writes and loads the launchd agent,
 </dict>
 </plist>
 `);
-      assert.deepEqual(called(), [`launchctl print gui/${uid}`, `launchctl print gui/${uid}/cedarloom.watcher`, `launchctl bootout gui/${uid}/cedarloom.watcher`, `launchctl bootstrap gui/${uid} ${file}`]);
+      assert.deepEqual(called(), [`launchctl print gui/${uid}`, `launchctl print gui/${uid}/cedarloom.watcher`, `launchctl print gui/${uid}/cedarloom.watcher`, `launchctl bootout gui/${uid}/cedarloom.watcher`, `launchctl bootstrap gui/${uid} ${file}`]);
       assert.deepEqual(run('stop'), { watcher: 'not running', workers: [], notStopped: [], kept: [] });
-      assert.deepEqual(called().slice(4), [`launchctl print gui/${uid}/cedarloom.watcher`, `launchctl bootout gui/${uid}/cedarloom.watcher`]);
+      assert.deepEqual(called().slice(5), [`launchctl print gui/${uid}/cedarloom.watcher`, `launchctl bootout gui/${uid}/cedarloom.watcher`]);
       assert.equal(existsSync(file), false);
     } else {
       const file = join(dir, 'cedarloom-watcher.service');
@@ -221,11 +230,50 @@ KillMode=process
 [Install]
 WantedBy=default.target
 `);
-      assert.deepEqual(called(), [`launchctl print gui/${uid}`, 'systemctl --user show-environment', `loginctl show-user ${uid} --property=Linger --value`, `systemctl --user enable ${file}`, 'systemctl --user daemon-reload', 'systemctl --user restart cedarloom-watcher.service']);
+      assert.deepEqual(called(), [`launchctl print gui/${uid}`, 'systemctl --user show-environment', `loginctl show-user ${uid} --property=Linger --value`, 'systemctl --user show cedarloom-watcher.service --property=LoadState --property=WorkingDirectory', `systemctl --user enable ${file}`, 'systemctl --user daemon-reload', 'systemctl --user restart cedarloom-watcher.service']);
       assert.deepEqual(run('stop'), { watcher: 'not running', workers: [], notStopped: [], kept: [] });
-      assert.deepEqual(called().slice(6), ['systemctl --user disable --now cedarloom-watcher.service', 'systemctl --user daemon-reload']);
+      assert.deepEqual(called().slice(7), ['systemctl --user show cedarloom-watcher.service --property=LoadState --property=WorkingDirectory', 'systemctl --user disable --now cedarloom-watcher.service', 'systemctl --user daemon-reload']);
       assert.equal(existsSync(file), false);
     }
+  }
+});
+
+test('watcher: start, end and stop leave a service that serves another state folder, or one not read, loaded and on disk', () => {
+  for (const kind of ['launchd', 'systemd']) {
+    const { root, dir, env } = home(`foreign-${kind}-`);
+    const calls = join(root, 'calls'), served = join(root, 'served'), other = join(root, 'other & co', 'watcher');
+    managers(kind, join(root, 'bin'), calls, served);
+    const run = (command: string) => spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' });
+    const plist = join(root, 'Library', 'LaunchAgents', 'cedarloom.watcher.plist'), unit = join(dir, 'cedarloom-watcher.service');
+    const text = `<key>WorkingDirectory</key>\n  <string>${other.replace('&', '&amp;')}</string>`;
+    mkdirSync(dirname(plist), { recursive: true });
+    if (kind === 'launchd') writeFileSync(plist, text);
+    const refused = (command: string, says: string) => {
+      const out = run(command);
+      assert.equal(out.status, 2, out.stdout);
+      assert.ok(out.stderr.includes(says), out.stderr);
+    };
+    writeFileSync(served, other);
+    for (const command of ['start', 'end']) refused(command, `serves the state folder ${dirname(other)}, not ${dirname(dir)}, and is left as it is`);
+    // An earlier version's start left its unit file here before the manager refused it.
+    if (kind === 'systemd') writeFileSync(unit, '');
+    const stopped = run('stop');
+    assert.equal(stopped.status, 0, stopped.stderr);
+    assert.equal(existsSync(unit), false);
+    writeFileSync(served, '');
+    refused('start', `serves a state folder that was not read (${kind} names no working folder)`);
+    if (kind === 'systemd') writeFileSync(unit, '');
+    const unread = run('stop');
+    assert.equal(unread.status, 1, unread.stderr);
+    assert.match(JSON.parse(unread.stdout).service, /^not unloaded: the state folder it serves was not read/);
+    if (kind === 'launchd') {
+      // Not loaded, but launchd loads it at the next login.
+      rmSync(served);
+      refused('start', `serves the state folder ${dirname(other)},`);
+      assert.equal(run('stop').status, 0);
+      assert.equal(readFileSync(plist, 'utf8'), text);
+    }
+    assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter((call) => call && !/^(launchctl print|systemctl --user show|loginctl show-user)/.test(call)), []);
   }
 });
 
