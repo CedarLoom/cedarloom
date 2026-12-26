@@ -1,6 +1,6 @@
 // The user service that runs the watcher's supervisor (docs/watcher/index.md#start-and-stop): a launchd agent on macOS, a systemd user unit
 // on Linux. It starts the supervisor at login (systemd: at boot, as it runs only with lingering) and again after a crash or a SIGKILL;
-// a supervisor that exits with status 0 (after a stop, or when it gave up) stays down until the next login. Neither manager kills the
+// a supervisor that exits with status 0 (after a stop) stays down until the next login. Neither manager kills the
 // processes a stopped supervisor leaves: the watcher ends after its poll, and the workers keep running.
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -112,7 +112,7 @@ export function load(kind: 'launchd' | 'systemd', argv: string[], dir: string, l
   if (kind === 'launchd') {
     const file = plistFile();
     write(file, plist(argv, dir, log));
-    // A supervisor that gave up leaves its agent loaded, and launchd loads no label twice.
+    // A supervisor that ended without a bootout leaves its agent loaded, and launchd loads no label twice.
     const target = `${domain()}/${LABEL}`;
     if (answers('launchctl', ['print', target])) call('launchctl', ['bootout', target]);
     call('launchctl', ['bootstrap', domain(), file]);

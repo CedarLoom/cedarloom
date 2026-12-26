@@ -46,6 +46,8 @@ if (!engineTest) delete process.env.CEDARLOOM_STATE_DIR;
 Object.assign(process.env, {
   ...(engineTest ? {} : { TMPDIR: dir, TEMP: dir, TMP: dir, XDG_CONFIG_HOME: join(dir, 'config'), XDG_DATA_HOME: join(dir, 'data'), XDG_STATE_HOME: join(dir, 'state') }),
   CLAUDE_CONFIG_DIR: join(dir, 'claude'),
+  // The cleanup of a watcher that a test starts removes old session scratch folders there.
+  CLAUDE_CODE_TMPDIR: dir,
   CEDARLOOM_SKILLS_DIR: join(dir, 'absent-skills'),
   CODEX_HOME: join(dir, 'codex'),
   COPILOT_HOME: join(dir, 'copilot'),
