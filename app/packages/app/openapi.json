@@ -6887,7 +6887,7 @@
           },
           "set": {
             "minItems": 1,
-            "maxItems": 7,
+            "maxItems": 9,
             "type": "array",
             "items": {
               "type": "object",
@@ -18082,7 +18082,7 @@
           },
           "set": {
             "minItems": 1,
-            "maxItems": 7,
+            "maxItems": 9,
             "type": "array",
             "items": {
               "type": "object",

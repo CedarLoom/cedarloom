@@ -30,9 +30,29 @@ type HistoryEntry = z.infer<typeof HistoryEntry>;
 // Whether a write of one key changes the value of the other: the same key, a parent of it or a child of it.
 const overlaps = (a: string, b: string): boolean => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
 
+// The list of the user config a scope writes in, and the section of `repo` there, in lower case, as the CLI finds a name in any case; null
+// for a scope of another file.
+const sectionOf = (scope: string, repo: string): { list: string; section: string } | null => {
+  if (scope === 'local') return { list: 'repos', section: `repos.${repo}`.toLowerCase() };
+  return scope === 'owner' ? { list: 'owners', section: `owners.${repo.split('/')[0] ?? ''}`.toLowerCase() } : null;
+};
+
+// Whether a write changed the value of `key` in the user config. A repository's name may hold dots, so its section is compared whole.
+const changes = ({ repo, config }: HistoryEntry, key: string): boolean => {
+  if (config === null) return false;
+  if (config.scope === 'user') return overlaps(config.key, key);
+  const written = repo === null ? null : sectionOf(config.scope, repo);
+  if (written === null) return false;
+  const at = key.toLowerCase();
+  if (at === written.list || at === written.section) return true;
+  return (
+    at.startsWith(`${written.section}.`) && overlaps(at.slice(written.section.length + 1), config.key.toLowerCase())
+  );
+};
+
 /**
  * Whether an entry reverts, given the entries that followed it: an ok config set of the user config whose old value was
- * set and not a secret, and which no later write of the same config changed again, as the old value would replace that one.
+ * set and not a secret, and which no later write of that file, in whatever scope, changed again, as the old value would replace that one.
  */
 export const revertable = (entry: HistoryEntry, entries: readonly HistoryEntry[]): boolean => {
   const { at, command, outcome, config } = entry;
@@ -42,9 +62,7 @@ export const revertable = (entry: HistoryEntry, entries: readonly HistoryEntry[]
     config?.scope === 'user' &&
     !config.redacted &&
     config.before != null &&
-    !entries.some(
-      (e) => e.at > at && e.outcome === 'ok' && e.config?.scope === 'user' && overlaps(e.config.key, config.key),
-    )
+    !entries.some((e) => e.at > at && e.outcome === 'ok' && changes(e, config.key))
   );
 };
 

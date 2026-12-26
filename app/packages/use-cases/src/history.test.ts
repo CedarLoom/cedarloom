@@ -74,6 +74,25 @@ describe('history: a revert after a later write', () => {
   });
 
   it.each([
+    [
+      'its repository',
+      { repo: 'Acme/app', ...write('local', 'merge') },
+      'repos.acme/app.merge',
+      'history.not-revertable',
+    ],
+    ['its owner', { repo: 'acme/app', ...write('owner', 'merge') }, 'owners.acme.merge', 'history.not-revertable'],
+    ['a repository named alike', { repo: 'acme/app.docs', ...write('local', 'merge') }, 'repos.acme/app', null],
+  ])('sees a later write in the scope of %s', async (_, by, key, refused) => {
+    const [first] = HistoryDocument.parse(JSON.parse(HISTORY));
+    const config = { scope: 'user', key, before: true, after: false, redacted: false };
+    const edit = { ...first, target: `user ${key}`, config };
+    const later = { ...edit, at: '2026-12-14T16:00:00.000Z', ...by };
+    const { exec } = fake(JSON.stringify([later, edit]));
+    const done = await historyRevert(exec, { at: '2026-12-14T15:10:00.000Z', target: `user ${key}` });
+    expect(done.ok ? null : done.refusal.code).toBe(refused);
+  });
+
+  it.each([
     ['the same key in another scope', write('project', 'models.build.model')],
     ['another key with the same start', write('user', 'models.build.models')],
     ['the same key that was refused', { outcome: 'refused', ...write('user', 'models.build.model') }],

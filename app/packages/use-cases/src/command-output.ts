@@ -45,17 +45,21 @@ const saidOn = (stderr: string): string | null => {
   return said === '' ? null : cut(said);
 };
 
-// A command that exited with another code than 0, with what it said, such as why it refused.
+// A command that exited with another code than 0, with what it said, such as why it refused, and what it `also` said on stdout, each cut.
 export const failed = (
   command: Command,
   args: readonly string[],
-  { exitCode, stderr }: { exitCode: number; stderr: string },
+  { exitCode, stderr, also = '' }: { exitCode: number; stderr: string; also?: string },
 ): { ok: false; refusal: Refusal } => {
   return {
     ok: false,
     refusal: {
       code: 'command.failed',
-      params: { command: [command, ...args].join(' '), exitCode, message: saidOn(stderr) },
+      params: {
+        command: [command, ...args].join(' '),
+        exitCode,
+        message: [saidOn(stderr), saidOn(also)].filter((said) => said !== null).join(' ') || null,
+      },
     },
   };
 };
@@ -66,7 +70,8 @@ export const failed = (
 export const printed = async (exec: Exec, command: Command, args: readonly string[]): Promise<Opened<string>> => {
   const done = await exec(command, args);
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command } } };
-  if (done.exitCode !== 0) return failed(command, args, done);
+  // A command that did a part of its work says on stdout what it did not do.
+  if (done.exitCode !== 0) return failed(command, args, { ...done, also: done.stdout });
   return { ok: true, value: `${done.stdout}${done.stderr}` };
 };
 

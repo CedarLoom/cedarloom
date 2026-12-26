@@ -682,6 +682,37 @@ describe('a change of mode', () => {
   });
 });
 
+// What cedarloom project prints of acme/app on a default branch.
+const onBranch = (defaultBranch: string): string =>
+  JSON.stringify({
+    projects: [{ repo: 'acme/app', release: null, checks: null, defaultBranch, unreleased: null }],
+    reads: [],
+  });
+
+describe('a write that changes what kept answers say', () => {
+  const at = '2026-12-14T15:10:00.000Z';
+  const history = readFileSync(new URL('../../use-cases/src/fixtures/history.json', import.meta.url), 'utf8');
+  it.each([
+    ['a change of mode', '/api/watcher/mode', { repo: 'acme/app', workMode: 'watch' }, 'pass'],
+    ['a config fix', '/api/fix', { kind: 'config-set', key: 'daysKept', value: '14' }, 'fail'],
+    ['a revert', '/api/history/revert', { at, target: 'user daysKept' }, 'fail'],
+  ])('%s has the projects read anew, and one of the config the setup checks', async (_, url, body, setup) => {
+    const { send, get } = await served({
+      [DOCTOR]: ['pass', 'fail'].map((status) => JSON.stringify(checks(status))),
+      'cedarloom project --json': ['main', 'next'].map(onBranch),
+      'cedarloom mode acme/app watch': 'mode watch acme/app\n',
+      'cedarloom config set daysKept 14': 'written\n',
+      [`cedarloom history --json --since ${at}`]: history,
+      ...IN_APP,
+    });
+    expect((await get('/api/projects'))[1].projects[0].defaultBranch).toBe('main');
+    await get('/api/setup');
+    expect((await send('POST', url, body))[0]).toBe(200);
+    expect((await get('/api/projects'))[1].projects[0].defaultBranch).toBe('next');
+    expect(await get('/api/setup')).toEqual([200, checks(setup), '0', undefined]);
+  });
+});
+
 describe('a change of mode after a read that threw', () => {
   it('answers the renewed repositories after a change of mode, and logs the error of the read before it that threw', async () => {
     const threw = Promise.reject(new Error('killed by its timeout'));
@@ -1665,6 +1696,20 @@ describe('the start of a bench run', () => {
 });
 
 describe('the use of a bench run', () => {
+  it('takes a run that decides the builder and reviewer of every risk class and the flow', async () => {
+    const keys = ['build', 'review'].flatMap((role) =>
+      ['low', 'medium', 'high', 'critical'].map((risk) => `models.${role}.${risk}`),
+    );
+    const set = [...keys, 'flow.select'].map((key) => ({ key, value: [] }));
+    const use = { run: BENCH_RUN, classes: [], set };
+    const { send } = await served({
+      [`cedarloom bench use ${BENCH_RUN} --json`]: JSON.stringify(use),
+      ...Object.fromEntries(set.map(({ key }) => [`cedarloom config set --scope user ${key} []`, 'set\n'])),
+      ...IN_APP,
+    });
+    expect(await send('POST', `/api/bench/runs/${BENCH_RUN}/use`, { repo: 'acme/app', set })).toEqual([200, use]);
+  });
+
   it('sets what bench use names now where it is what the client confirmed, and refuses anything else', async () => {
     const at = `/api/bench/runs/${BENCH_RUN}/use`;
     const sonnet = { agent: 'claude', model: 'sonnet', effort: 'medium' };

@@ -483,6 +483,25 @@ describe('watcher entries', () => {
   });
 });
 
+// The entry of a watcher that stopped, resolved 30 minutes ago.
+const stoppedState = (ended: string | null, polledAt: string, start = ago(50)): string => {
+  const item: Finding = { code: 'attention.watcher-stopped', severity: 'error', params: {} };
+  const overview = { health: { ended, polled: polledAt, beat: null } };
+  const history = { running: false, started: null, runs: [{ start, end: null, cause: null, planned: false }] };
+  const entry = entryOf(item, { overview, tasks: null, runs: history, steps: null });
+  return entryState(entry, [mark('watcher-stopped', 'resolved', 30)]);
+};
+const endLine = (minutes: number): string => `${ago(minutes)} error ended: planned (stop) after 3 min, 0 workers`;
+
+describe('a watcher that stopped', () => {
+  it('is new again once it stops after the mark, also where a kill left no end line', () => {
+    expect([stoppedState(endLine(40), ago(5)), stoppedState(endLine(10), ago(41))]).toEqual(['resolved', 'new']);
+    expect([stoppedState(null, ago(40)), stoppedState(null, ago(10))]).toEqual(['resolved', 'new']);
+    // Killed before its first poll ended.
+    expect(stoppedState(null, ago(40), ago(5))).toBe('new');
+  });
+});
+
 describe('health entries', () => {
   it('makes a failed check an entry that a mark covers until its status changes', () => {
     const [item] = attentionItems({ ...calm, health: healthOf(checkOf('leftover-containers', 'fail', 3, 0)) }, NOW);
