@@ -21,11 +21,11 @@ import { REVIEW_ANSWER, VERDICTS } from '@cedarloom/config/verdict';
 import { GATE_LOG, GATE_RUN, POINT_FILES } from '@cedarloom/shared/run-files';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
-// nudged: nudge sent the worker its one nudge.
+// nudged: nudge sent the worker its one nudge. launched: right before Orca launched its agent (ms).
 // given: the worktree is its caller's (start --worktree), when the job took it (ISO): cleanup closes the worker's terminal, removes the
 // containers created since and keeps the worktree. settings: the job wrote the worker settings there, which cleanup removes. reads: the
 // folders of earlier flow steps' outputs (start --read), which the worker settings open to Claude Code and continue opens again.
-type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; agent?: Agent; stopped: boolean; nudged?: boolean; given?: string; settings?: true; reads?: string[] };
+type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; agent?: Agent; stopped: boolean; launched?: number; nudged?: boolean; given?: string; settings?: true; reads?: string[] };
 type Launch = { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } };
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string; lastOutputAt?: number };
 
@@ -141,10 +141,11 @@ function jobStatus(job: Job): Status {
   const sid = matching.findLast((a) => typeof a.orcaSessionId === 'string' && a.orcaSessionId)?.orcaSessionId;
   const session: SessionLink | null = sid && terminal?.handle ? { id: sid, open: `orca terminal switch --terminal ${SAFE_ARG.test(terminal.handle) ? terminal.handle : quoted(terminal.handle)}` } : null;
   const out = (status: Status['status'], result: Result | null, reason?: string) => ({ job: job.job, status, worktree: job.worktree, branch: job.branch, result, session, ...(reason === undefined ? {} : { reason }) });
-  // The transcripts first: a terminal also counts what a waiting agent repaints, such as its spinner, as output.
+  // The transcripts first: a terminal also counts what a waiting agent repaints, such as its spinner, as output. One
+  // from before the launch is an earlier run's in the same worktree.
   const running = (): Status => {
-    const at = terminal ? outputAt(terminal) : null;
-    return { ...out('running', null), lastOutput: (job.agent ? transcriptTime(job.agent, job.worktree) : null) ?? (at === null ? null : new Date(at).toISOString()) };
+    const written = job.agent ? transcriptTime(job.agent, job.worktree) : null, at = terminal ? outputAt(terminal) : null;
+    return { ...out('running', null), lastOutput: written !== null && Date.parse(written) >= (job.launched ?? 0) ? written : at === null ? null : new Date(at).toISOString() };
   };
   if (states.some((s) => s === 'blocked' || s === 'waiting')) return out('needs-you', null, 'Orca shows an approval or a question in the worker');
   // A state Orca adds later counts as running, so cleanup never removes a worker it cannot read.
@@ -244,11 +245,12 @@ function launch(job: Job, worker: Worker, brief: string) {
   const { agent: name, model, effort } = worker;
   const flag = `--prompt=${agent(name).prompt(brief)}`, size = Buffer.byteLength(flag);
   if (size > MAX_ARGUMENT) throw new Error(`brief-too-long: Orca takes a brief as one argument of at most ${MAX_ARGUMENT} bytes, and this one has ${size}`);
+  const launched = Date.now();
   const { outcome, receipt, prompt } = orca<Launch>('agent', 'launch', `--worktree=id:${job.worktreeId}`, `--agent=${name}`,
     ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', flag);
   // A terminal, so that stop can close it; Orca may fall back from a chat, never to one.
   if (outcome?.kind !== 'terminal' || !outcome.paneKey) throw new Error(`Orca started no terminal agent: ${receipt?.detail ?? 'its reply has no outcome'}`);
-  writeJob({ ...job, paneKey: outcome.paneKey });
+  writeJob({ ...job, paneKey: outcome.paneKey, launched });
   if (prompt?.outcome !== 'handed-to-terminal' && prompt?.outcome !== 'journaled') throw new Error(`Orca did not hand the brief to the worker: ${prompt?.outcome ?? 'no prompt outcome'}`);
 }
 

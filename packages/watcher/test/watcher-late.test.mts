@@ -254,10 +254,16 @@ test('watcher: time cap stop: a worker past its active minutes stops as capped w
   assert.equal(script('cap', 'o/r#7', 'x2').json.metrics.minutes.cap, 180);
 });
 
-test('watcher: last output: a running Claude Code worker of the plain provider has the time of its last transcript write, not of its empty output file; one from before its launch or of another worktree is none, as is one beside a status not read', (t) => {
+test('watcher: last output: a running Claude Code worker of the plain provider has the time of its last transcript write, not of its empty output file; one from before its launch or of another worktree is none, as is one beside a status not read or before the first poll of a restarted watcher', (t) => {
   // The transcripts are looked for beside the home folder's too, which must exist.
   mkdirSync(join(root, 'home'));
-  t.after(() => rmSync(join(root, 'home'), { recursive: true }));
+  // A watcher of this process that started and ended its last poll then.
+  const watching = (started: string, polled: string) => {
+    writeFileSync(join(dir, 'watcher.json'), JSON.stringify({ pid: process.pid, started: startTime(process.pid), at: started }));
+    writeFileSync(join(dir, 'poll.json'), JSON.stringify({ at: polled }));
+  };
+  watching(minutesAgo(60), minutesAgo(0));
+  t.after(() => { for (const path of [join(root, 'home'), join(dir, 'watcher.json'), join(dir, 'poll.json')]) rmSync(path, { recursive: true }); });
   const written = (minutes: number, folderOf = (cwd: string) => cwd) => {
     const id = randomUUID();
     const folder = join(root, 'state', 'cedarloom', 'session', 'plain', id), cwd = join(root, 'w', id);
@@ -279,6 +285,11 @@ test('watcher: last output: a running Claude Code worker of the plain provider h
   assert.deepEqual(written(55).slice(0, 2), ['running', null]);
   // Another worktree whose path gives the same transcript folder.
   assert.deepEqual(written(40, (cwd) => cwd.replaceAll('-', '_')).slice(0, 2), ['running', null]);
+  // The watcher started again and has ended no poll yet.
+  written(40);
+  watching(minutesAgo(1), minutesAgo(2));
+  assert.deepEqual([script('list').json[0].status, script('list').json[0].lastOutput], ['running', null]);
+  watching(minutesAgo(60), minutesAgo(0));
   // Its status cannot be read: the time an earlier poll read goes.
   written(40);
   const [job] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) as Job[];

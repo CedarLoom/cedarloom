@@ -93,13 +93,13 @@ function readStatus({ dropped }: JobsPoll, job: Job): { s: Status | undefined; u
   }
   return { s, unread };
 }
-// Records the worktree, temporary folder, session and last output its status names. An output from before its run's launch is an earlier
-// run's in the same worktree.
+// Records the worktree, temporary folder, session and last output its status names. An output from before its run's launch, or its
+// start for a job that records none, is an earlier run's in the same worktree.
 function noteStatus(job: Job, s: Status | undefined) {
   if (s?.worktree) job.worktree = s.worktree;
   if (typeof s?.temp === 'string' && isAbsolute(s.temp)) job.temp = s.temp;
   const at = Date.parse(s?.lastOutput ?? '');
-  if (at >= Date.parse(job.launched ?? '')) job.lastOutput = new Date(at).toISOString();
+  if (at >= Date.parse(job.launched ?? job.begun ?? job.started)) job.lastOutput = new Date(at).toISOString();
   const link = linkOf(s?.session);
   if (link) {
     job.session = link;
