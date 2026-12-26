@@ -10,6 +10,9 @@ test('changes: a pull request runs the jobs its files reach', () => {
   assert.deepEqual(decide('pull_request', ['README.md', 'docs/development.md']), { ...none, site: true });
   assert.deepEqual(decide('push', ['site/docusaurus.config.ts']), { ...none, site: true });
   assert.deepEqual(decide('pull_request', ['cli/src/main.mts']), { ...none, cli: true });
+  // The plugin tests read both.
+  assert.deepEqual(decide('pull_request', ['cli/contract/export.schema.json']), { ...none, plugin: true, app: true, cli: true, site: true });
+  assert.deepEqual(decide('pull_request', ['docs/cli/export.md']), { ...none, plugin: true, site: true });
   assert.deepEqual(decide('pull_request', ['app/packages/ui/src/main.tsx']), { ...none, app: true });
   // srt.mts is imported by the live srt tests and built by the engine tests; cli runs for every plugin change.
   assert.deepEqual(decide('pull_request', ['packages/providers/src/sandbox/srt.mts']), { ...all, app: false, macos: false, site: false });
@@ -17,7 +20,7 @@ test('changes: a pull request runs the jobs its files reach', () => {
   // The app imports the package's agents.mts, and codex.mts through the config package's file reader.
   assert.deepEqual(decide('pull_request', ['packages/hosts/src/codex.mts']), { ...none, plugin: true, app: true, cli: true, devcontainer: true, srt: true, site: true });
   assert.deepEqual(decide('pull_request', ['plugins/cedarloom/skills/workflow/SKILL.md']), { ...none, plugin: true, cli: true, site: true });
-  assert.deepEqual(decide('pull_request', ['packages/watcher/test/watcher-merge.test.mts']), { ...none, plugin: true, cli: true, macos: true });
+  assert.deepEqual(decide('pull_request', ['packages/watcher/test/watcher-late.test.mts']), { ...none, plugin: true, cli: true, macos: true });
   assert.deepEqual(decide('pull_request', ['ci/srt/pnpm-lock.yaml']), { ...none, srt: true });
   assert.deepEqual(decide('pull_request', ['.github/workflows/ci.yml']), all);
   assert.deepEqual(decide('pull_request', ['.github/actions/setup/action.yml']), all);
