@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, ftruncateSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
+import { parseArgs } from 'node:util';
 import { isIgnored, openNoFollow, repoFiles } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
 import { isMain } from '../../../lib/main.mts';
@@ -51,19 +52,6 @@ type Range = { start: number; end: number; reason: string };
 type Cut = { file: string; start: number; end: number; reason?: string | undefined; sha256?: string | undefined };
 type Plan = { cuts?: Cut[] | undefined };
 type Ref = { file: string; line: number; kind: string; target: string; level: string };
-type Options = {
-  _: string[];
-  root?: string | undefined;
-  plan?: string | undefined;
-  against?: string | undefined;
-  json?: boolean | undefined;
-  suggest?: boolean | undefined;
-  add?: boolean | undefined;
-  apply?: boolean | undefined;
-  write?: boolean | undefined;
-  'budget-only'?: boolean | undefined;
-};
-
 // A token is counted as four bytes: an offline estimate. Compare changes, not absolute values.
 const tokensOf = (text: string) => Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -707,25 +695,26 @@ export function check(root: string, cfg: Config, against?: Measure, budgetOnly =
   return { ok: failures.length === 0, failures, warnings, text: out.join('\n'), total: now.total };
 }
 
-function options(argv: string[]): Options | { error: string } {
-  const opts: Options = { _: [] };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    if (['--root', '--plan', '--against'].includes(arg)) {
-      const value = argv[++i];
-      if (!value || value.startsWith('--')) return { error: `${arg} requires a value` };
-      (opts as Record<string, unknown>)[arg.slice(2)] = value;
-    } else if (arg.startsWith('--')) (opts as Record<string, unknown>)[arg.slice(2)] = true;
-    else opts._.push(arg);
-  }
-  return opts;
+function options(argv: string[]) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      root: { type: 'string' }, plan: { type: 'string' }, against: { type: 'string' },
+      json: { type: 'boolean' }, suggest: { type: 'boolean' }, add: { type: 'boolean' }, apply: { type: 'boolean' }, write: { type: 'boolean' }, 'budget-only': { type: 'boolean' },
+    },
+  });
+  for (const name of ['root', 'plan', 'against'] as const) if (values[name] === '') throw new Error(`--${name} requires a value`);
+  return { ...values, _: positionals };
 }
 
 export function run(argv: string[], print: (line: string) => void = console.log) {
   const [command, ...rest] = argv;
-  const opts = options(rest);
-  if ('error' in opts) {
-    print(`${opts.error}\n\n${USAGE}`);
+  let opts: ReturnType<typeof options>;
+  try {
+    opts = options(rest);
+  } catch (e) {
+    print(`${(e as Error).message}\n\n${USAGE}`);
     return 2;
   }
   const root = resolve(opts.root ?? '.');

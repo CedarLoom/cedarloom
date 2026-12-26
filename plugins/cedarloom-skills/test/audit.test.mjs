@@ -290,6 +290,12 @@ test('token-budget: missing option values return usage error exit 2', () => {
   assert.equal(runBudget(['baseline', '--write', '--root'], (l) => out.push(l)), 2);
   assert.equal(runBudget(['check', '--against'], (l) => out.push(l)), 2);
   assert.equal(runBudget(['cut', '--plan'], (l) => out.push(l)), 2);
+  // An unknown option writes nothing, and --root=<dir> names the folder as --root <dir> does.
+  const root = budgetRepo();
+  assert.equal(runBudget(['baseline', '--write', '--rot', '--root', root], (l) => out.push(l)), 2);
+  assert.throws(() => read(root, '.github/token-budget.json'), { code: 'ENOENT' });
+  const measured = (...at) => { const lines = []; runBudget(['measure', '--json', ...at], (l) => lines.push(l)); return lines; };
+  assert.deepEqual(measured(`--root=${root}`), measured('--root', root));
 });
 
 test('token-budget: git calls ignore caller GIT_* repo variables and fail closed on corrupt git repo', () => {
