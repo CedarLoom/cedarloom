@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -70,6 +70,22 @@ test('copilot adapter: a call that does not show what the guard judges, and a to
   for (const [name, args] of [['bash', {}], ['create', { file: 'a' }], ['apply_patch', { input: 'x' }], ['bash', 'not json'], ['other', {}]] as const) assert.equal(call(name, args)?.['permissionDecision'], 'deny', name);
   assert.equal(raw(GUARD, 'not json')?.['permissionDecision'], 'deny');
   assert.equal(answer(['preToolUse', 'hooks/no-such-hook.mts'], { toolName: 'bash', toolArgs: { command: 'echo hi' } })?.['permissionDecision'], 'deny');
+});
+
+// Copilot lets a call through when its hook ends without an answer or runs into its time limit.
+test('copilot adapter: a tool hook that crashes, or that waits for a child process that does not end, is refused', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'copilot-crash-'));
+  const refusal = (name: string, code: string) => {
+    const hook = join(folder, `${name}.mjs`);
+    writeFileSync(hook, `process.stdin.resume();\n${code}`);
+    return answer(['preToolUse', relative(fileURLToPath(new URL('..', import.meta.url)), hook)], { toolName: 'bash', toolArgs: { command: 'echo hi' } });
+  };
+  const crashes = { throws: "throw new Error('x');", exits: 'process.exit(1);', 'fills its memory': 'const all = []; for (;;) all.push(new Array(1e6).fill(all.length));', 'is no code': 'const;', 'answers no JSON': "console.log('x');" };
+  for (const [name, code] of Object.entries(crashes)) assert.equal(refusal(name, code)?.['permissionDecision'], 'deny', name);
+  // The child holds the adapter's output open, so the test ends after it.
+  const hung = refusal('hangs', "(await import('node:child_process')).spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 26_000)'], { stdio: 'inherit' });");
+  assert.equal(hung?.['permissionDecision'], 'deny');
+  assert.match(hung['permissionDecisionReason'] ?? '', /did not end within 25 seconds/);
 });
 
 test('copilot adapter: a session start gets the scripts of its source, and a failed one says so', () => {
