@@ -7,7 +7,7 @@ import { linksOf, originFromCwd } from './links.mts';
 
 const THREAD_ID = /^(gitea|forgejo):([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#([1-9]\d*)$/;
 
-export const giteaWrites = ({ flavor, http, get, send, all, getPr }: GiteaApi) => ({
+export const giteaWrites = ({ flavor, http, get, send, all, getPr, getReviews }: GiteaApi) => ({
   createPullRequest: (repo, head, base, title, body) => send<GtPr>('POST', `/repos/${repoPath(repo)}/pulls`, { head, base, title, body }).data.html_url,
   // issueCreateIssueAttachment of the API: a pull request is an issue there.
   uploadPullRequestImages: (repo, n, bodyFile, files) => uploadImages(bodyFile, files,
@@ -62,12 +62,21 @@ export const giteaWrites = ({ flavor, http, get, send, all, getPr }: GiteaApi) =
 
   approvePullRequest: () => { throw new Error(`the watcher approves no pull request of ${flavor}`); },
   reviewPullRequest(repo, n, _head, body, comments) { this.commentPullRequest!(repo, n, asOneComment(body, comments)); },
-  replyInThread: (repo, _n, comment, body) => {
+  replyInThread: (repo, n, comment, body) => {
     const own = repo ?? originFromCwd(linksOf(flavor));
-    const id = positiveId(comment, 'review comment id');
+    const id = positiveId(comment, 'review comment id'), pull = `/repos/${repoPath(own)}/pulls/${positiveId(n, 'pull request number')}`;
+    if (flavor === 'forgejo') {
+      // Forgejo has no reply: a comment of the same review on the same line joins the thread.
+      for (const r of getReviews(own, n)) {
+        const comments = `${pull}/reviews/${r.id}/comments`, on = all<GtReviewComment>(comments).find((c) => String(c.id) === id);
+        if (!on) continue;
+        if (!on.position && !on.original_position) throw new Error(`comment ${id} is on no line of the diff any more, so nothing can join its thread`);
+        return send<GtReviewComment>('POST', comments, { path: on.path, body, ...(on.position ? { new_position: on.position } : { old_position: on.original_position }) }).data.html_url ?? '';
+      }
+      throw httpError(404, `Review comment ${id} is not on ${own}#${n}`);
+    }
     try {
-      const created = send<GtReviewComment>('POST', `/repos/${repoPath(own)}/pulls/comments/${id}/replies`, { body }).data;
-      return created?.html_url ?? '';
+      return send<GtReviewComment>('POST', `${pull}/comments/${id}/replies`, { body }).data.html_url ?? '';
     } catch (e) {
       if (isUnsupportedStatus(e)) throw new Error(`replyInThread is unsupported on this ${flavor} server`);
       throw e;

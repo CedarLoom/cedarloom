@@ -6,9 +6,8 @@
   },
   "body": {
     "id": 50,
-    "name": "CI",
-    "path": ".gitea/workflows/ci.yml",
-    "workflow_id": 9,
+    "path": "ci.yml@refs/pull/12/head",
+    "display_title": "feat: add cache",
     "event": "pull_request",
     "status": "completed",
     "conclusion": "success",

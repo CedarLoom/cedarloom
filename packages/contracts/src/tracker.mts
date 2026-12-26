@@ -82,7 +82,7 @@ const FORGEJO_RETARGET = 'https://forgejo.org/docs/latest/admin/config-cheat-she
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
 // A forge with no stack feature takes sequential pull requests: the next part starts once the one below merged.
 const STACKS = { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' } as const;
-const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
+const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 3248 }) as const;
 const NO_IDENTITY = RULES_LATER("the token's rights and the account's signing keys");
 const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
 const NO_STACK_OP = (note: string, source: string) => ({ level: 'host', note, source }) as const;
@@ -156,6 +156,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
+    comparedFiles: { level: 'unbuilt', note: 'its comparison lists no files, the raw diff alone has them, so what needs them is not judged', source: GITEA_API, issue: 2520 },
     reviewPullRequest: ONE_COMMENT,
     setPullRequestDraft: WIP_TITLE,
     enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
@@ -167,6 +168,9 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
+    comparedFiles: { level: 'emulated', note: 'paths and status without patches, a rename as a file added and one removed', source: FORGEJO_API },
+    replyInThread: { level: 'emulated', note: 'a comment of the same review on the same line', source: FORGEJO_API },
+    resolveThread: { level: 'host', note: 'no API that resolves a review thread', source: FORGEJO_API },
     reviewPullRequest: ONE_COMMENT,
     setPullRequestDraft: WIP_TITLE,
     activeWorkflows: { level: 'emulated', note: "the workflow files of the default branch; a disabled one counts too", source: FORGEJO_API },

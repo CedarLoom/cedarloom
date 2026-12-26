@@ -276,13 +276,14 @@ export function postFindings(state: RunState) {
   if (round === undefined || state.pr === null || !push || posted.some((p) => p.round === round)) return;
   const findings = foundIn(rounds, round).map((f) => ({ ...f, text: unmarked(f.text) }));
   if (!findings.length) return;
-  const repo = state.repo ?? '', pr = state.pr, provider = repositoryOf(repo), head = push.headSha, mark = markOf(state, round), { baseBranch } = runStart(state);
+  const repo = state.repo ?? '', pr = state.pr, provider = repositoryOf(repo), head = push.headSha, mark = markOf(state, round);
   const login = read('the login', () => provider.login());
   const find = () => read(`the reviews of #${pr}`, () => [...provider.reviews(repo, pr, false), ...provider.pullRequestComments(repo, pr, false)].find(ownPost(login, mark)));
   const { kept: hides, there } = keeperOf(state, findings, posted);
   let review = find();
   if (!review) {
-    const lines = commentable(read(`the files of #${pr}`, () => provider.comparedFiles(repo, baseBranch ?? '', head)) ?? []);
+    // Its base now: the branch the run started on may be merged and gone.
+    const lines = commentable(read(`the files of #${pr}`, () => provider.comparedFiles(repo, provider.pullRequest(repo, pr).baseRefName, head)) ?? []);
     const comments: LineComment[] = [], text: Finding[] = [];
     for (const f of findings) {
       const on = hides(f) ? undefined : lines.get(f.file);

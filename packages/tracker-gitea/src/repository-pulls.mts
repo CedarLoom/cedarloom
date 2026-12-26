@@ -7,7 +7,7 @@ import type { ListedPullRequest, OpenPullRequest, PullRequest, PullRequestRef, R
 import { PER_POLL, type PullEventItem, type RunItem, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { DRAFT_TITLE, editorsOf, type GiteaApi, type GtBranch, type GtCommit, type GtForgejoRun, type GtPr, type GtPrFile, type GtReviewComment, type GtTimeline, type GtUser, isBotLogin, positiveId, repoPath, safePath } from './api.mts';
 import { linksOf, originFromCwd } from './links.mts';
-import { rawRunsOf, runBranch, runConclusionOf } from './repository-reads.mts';
+import { rawRunsOf, runBranch, runConclusionOf, workflowFile } from './repository-reads.mts';
 import { checksOf, reviewDecisionOf, reviewStateOf } from './repository-rules.mts';
 
 // A review comment's thread, which Gitea does not name: the comments at one place of one diff hunk.
@@ -97,7 +97,7 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
   };
 
   const completedRuns = (repo: string): RunItem[] => rawRuns(repo, '?status=completed', 100).map((r) => ({
-    id: r.id, attempt: r.run_attempt ?? 1, workflow: r.name || r.display_title || 'workflow', branch: r.head_branch ?? null,
+    id: r.id, attempt: r.run_attempt ?? 1, workflow: workflowFile(r), branch: r.head_branch ?? null,
     conclusion: runConclusionOf(r.status, r.conclusion)?.replaceAll('_', '-') ?? null, at: r.updated_at ?? r.created_at ?? '', url: r.html_url || links.webUrl(repo, { kind: 'run', number: r.id }),
     number: r.run_number ?? r.id, fork: (r.head_repository?.full_name ?? repo) !== (r.repository?.full_name ?? repo),
   }));
