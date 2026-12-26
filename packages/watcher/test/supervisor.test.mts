@@ -246,7 +246,7 @@ test('watcher: start, end and stop leave a service that serves another state fol
     managers(kind, join(root, 'bin'), calls, served);
     const run = (command: string) => spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' });
     const plist = join(root, 'Library', 'LaunchAgents', 'cedarloom.watcher.plist'), unit = join(dir, 'cedarloom-watcher.service');
-    const text = `<key>WorkingDirectory</key>\n  <string>${other.replace('&', '&amp;')}</string>`;
+    const text = `<key>WorkingDirectory</key>\n  <string>${other.replaceAll('&', '&amp;')}</string>`;
     mkdirSync(dirname(plist), { recursive: true });
     if (kind === 'launchd') writeFileSync(plist, text);
     const refused = (command: string, says: string) => {
@@ -264,10 +264,10 @@ test('watcher: start, end and stop leave a service that serves another state fol
     const stopped = run('stop');
     assert.equal(stopped.status, 0, stopped.stderr);
     assert.ok(JSON.parse(stopped.stdout).service.includes(kept), stopped.stdout);
-    assert.equal(existsSync(unit), false);
     writeFileSync(served, '');
     refused('start', `serves a state folder that was not read (${kind} names no working folder)`);
-    if (kind === 'systemd') writeFileSync(unit, '');
+    // wx fails on a unit file that stop left.
+    if (kind === 'systemd') writeFileSync(unit, '', { flag: 'wx' });
     const unread = run('stop');
     assert.equal(unread.status, 1, unread.stderr);
     assert.match(JSON.parse(unread.stdout).service, /^not unloaded: the state folder it serves was not read/);
