@@ -1066,6 +1066,8 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await expect(block.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await block.getByRole('textbox').fill('deploy.yml');
   await fits(page);
+  // The sticky status line can cover part of a row's button at the window's end, which axe counts against its size.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await accessibleInBoth(page);
   await block.getByRole('button', { name: 'Save' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();

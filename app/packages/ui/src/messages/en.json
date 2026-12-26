@@ -3625,11 +3625,7 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
-    "ui.offline": [
-      "No connection to the app since ",
-      ["since"],
-      ". You see what it said last, and nothing can be changed."
-    ],
+    "ui.offline": ["No connection since ", ["since"], ". Nothing can be changed."],
     "ui.offline.again": ["Connect again"],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.overview.health": [

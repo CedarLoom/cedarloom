@@ -450,6 +450,8 @@ export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''):
     await stayed();
     return;
   }
+  // A resize just before shifts in the next frame, which is not of `act`.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const recording = await page.evaluateHandle(() => {
     const entries: PerformanceEntry[] = [];
     const observer = new PerformanceObserver((list) => entries.push(...list.getEntries()));

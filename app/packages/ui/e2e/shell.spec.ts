@@ -540,7 +540,7 @@ test('a lost connection keeps the last list, says since when in the line under t
   const note = page.getByRole('main').getByRole('alert');
   await unmoved(page, async () => {
     await polled(page);
-    await expect(note).toContainText('No connection to the app since');
+    await expect(note).toContainText('No connection since');
   });
   await expect(link).toBeVisible();
   await expect(status).toContainText('Nothing can be sent');

@@ -3836,11 +3836,7 @@
       ]
     ],
     "ui.nav.open": ["Ansichten öffnen"],
-    "ui.offline": [
-      "Seit ",
-      ["since"],
-      " keine Verbindung zur App. Sie sehen den letzten Stand, und nichts lässt sich ändern."
-    ],
+    "ui.offline": ["Seit ", ["since"], " keine Verbindung. Nichts lässt sich ändern."],
     "ui.offline.again": ["Neu verbinden"],
     "ui.organization.link": ["Einstellungen für alle Projekte von ", ["owner"]],
     "ui.overview.health": [

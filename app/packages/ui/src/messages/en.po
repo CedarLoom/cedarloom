@@ -5481,7 +5481,7 @@ msgstr "{done, select, true {Stopped: the agent of {task}} other {Stop the agent
 
 #. js-lingui-explicit-id
 msgid "ui.offline"
-msgstr "No connection to the app since {since}. You see what it said last, and nothing can be changed."
+msgstr "No connection since {since}. Nothing can be changed."
 
 #. js-lingui-explicit-id
 msgid "ui.offline.again"

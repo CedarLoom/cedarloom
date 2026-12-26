@@ -152,7 +152,7 @@ export const PageTabs = ({ children }: { children: ReactNode }): ReactNode => {
         if (picked !== undefined) void navigate({ to: picked.to, search: { tab: picked.tab } });
       }}
     >
-      <Tabs.List mb="xs">
+      <Tabs.List mb={4}>
         {tabs.map(({ view }) => (
           <Tabs.Tab key={view} value={view}>
             {text('ui.view', { view })}

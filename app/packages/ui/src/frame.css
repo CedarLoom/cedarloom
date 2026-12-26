@@ -8,7 +8,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 1.5rem;
+  min-height: 1.625rem;
 }
 
 .page-note > * {
@@ -150,6 +150,14 @@ html[data-keys="off"] [aria-keyshortcuts="t"] kbd {
 }
 
 @media (max-width: 56.25em), (pointer: coarse) {
+  .page-note {
+    min-height: 3.75rem;
+  }
+
+  .page-offline {
+    flex-wrap: nowrap;
+  }
+
   .status-line button,
   .side-pane button,
   .page-note button {
