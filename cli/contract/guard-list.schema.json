@@ -152,12 +152,6 @@
               "null"
             ]
           },
-          "lifts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "origin": {
             "type": [
               "string",
@@ -293,7 +287,6 @@
           "row",
           "reason",
           "logs",
-          "lifts",
           "origin",
           "layer",
           "state",
