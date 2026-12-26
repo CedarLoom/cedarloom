@@ -1,6 +1,6 @@
 // cedarloom update: moves the plugin of every installed host and this command to npm's version.
 import { spawn, type SpawnSyncOptions } from 'node:child_process';
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
@@ -13,31 +13,13 @@ import { UPDATES } from '../plugin-update.mts';
 import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath, missingFile, PACKAGE, PACKAGE_FOLDER, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, resolved, stateFolder, userFile, VERSION, versionOf, watcher } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { releasedTag } from '../release.mts';
+import { complain, trace, traced } from '../update-log.mts';
 import { isObject, printable, real, same } from '../values.mts';
 import { endAfterPoll, start } from './start.mts';
 
 // Best-effort read of the latest release version (releasedTag), null when it is not read or its tag names no version.
 async function latestReleaseVersion(): Promise<string | null> {
   try { return /^v?(\d+\.\d+\.\d+)$/.exec(await releasedTag(15_000))?.[1] ?? null; } catch { return null; }
-}
-
-// One line of the update in watcher.log, at the level of the watcher's own start and end lines: what the terminal showed is gone where
-// nobody reads it. A log that cannot be written stops no update.
-function trace(text: string) {
-  try {
-    const own = join(stateFolder(), 'watcher.json');
-    if (existsSync(own) && JSON.parse(readFileSync(own, 'utf8')).level === 'off') return;
-    appendFileSync(join(stateFolder(), 'watcher.log'), `${new Date().toISOString()} error update: ${text.split('\n').map((l) => printable(l).trim()).filter(Boolean).join('; ')}\n`);
-  } catch { /* the terminal has it */ }
-}
-// Records this run in watcher.log: its begin, each warning and error it prints, whichever module prints it, and its exit status. A run
-// that was killed has no exit line.
-function traced() {
-  mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
-  trace(`cedarloom ${VERSION} begins${process.env[RESTART] === undefined ? '' : ' the restart of the watcher'}`);
-  const print = console.error;
-  console.error = (...said: unknown[]) => { print(...said); trace(said.join(' ')); };
-  process.on('exit', (code) => trace(`cedarloom ${VERSION} exits with status ${code}`));
 }
 
 // Where an update is, and the command that gets the user further should it stop there.
@@ -48,8 +30,9 @@ async function update() {
   try { await updateSteps(step); } catch (e) {
     // A watcher this update ended runs again, whatever stopped the update.
     if (step.ended) await restart();
-    if (!step.at) throw e;
-    throw new Error(`cedarloom update stopped ${step.at}: ${(e as Error).message}\nTo go on: ${step.next}`);
+    const why = step.at ? `cedarloom update stopped ${step.at}: ${(e as Error).message}\nTo go on: ${step.next}` : (e as Error).message;
+    trace(why);
+    throw step.at ? new Error(why) : e;
   }
 }
 
@@ -126,7 +109,7 @@ async function updateSteps(step: Step) {
     const bin = onPath(PLUGIN_AGENTS[host].program);
     if (bin) bins.set(host, bin);
     else if (warnsOnly(host)) {
-      console.error(`warning: ${PLUGIN_AGENTS[host].program} not found on PATH: the plugin in ${PLUGIN_AGENTS[host].name} was not updated`);
+      complain(`warning: ${PLUGIN_AGENTS[host].program} not found on PATH: the plugin in ${PLUGIN_AGENTS[host].name} was not updated`);
       process.exitCode = 1;
     } else throw new Error(`${PLUGIN_AGENTS[host].program} not found on PATH: cannot update ${PLUGIN_AGENTS[host].name}`);
   }
@@ -140,7 +123,7 @@ async function updateSteps(step: Step) {
   if (watched) try {
     running = isRunning();
     kept = inProgress(watcher<Job[]>('list'));
-  } catch (e) { console.error(`warning: the watcher is not read before the update: ${(e as Error).message}`); }
+  } catch (e) { complain(`warning: the watcher is not read before the update: ${(e as Error).message}`); }
   // Without usage or session provider: the installed plugin, still the version before the update, need not list the fields this
   // command reads.
   if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
@@ -170,10 +153,10 @@ async function updateSteps(step: Step) {
       const why = `${(e as Error).message}${had && installOf(host) === undefined ? `; ${name} now has no ${PLUGIN} plugin, so its sessions run unguarded` : ''}`;
       if (warnsOnly(host)) {
         if (had) failed.push(host);
-        console.error(`warning: the update of the plugins in ${name} stopped: ${why}; to go on: ${step.next}`);
+        complain(`warning: the update of the plugins in ${name} stopped: ${why}; to go on: ${step.next}`);
       } else if (had) throw new Error(why);
       // A host that had no install stops no other either: the command and the installed hosts still move, and todo names it.
-      else console.error(`warning: the plugin was not installed in ${name}: ${why}; to install it: ${install}`);
+      else complain(`warning: the plugin was not installed in ${name}: ${why}; to install it: ${install}`);
       process.exitCode = 1;
     }
   }
@@ -202,7 +185,7 @@ async function updateSteps(step: Step) {
   const refused = [...new Set([check.status === 0 ? '' : check.stderr, ...await sectionRefusals()].join('\n').split('\n').filter(Boolean))].join('\n');
   const report = (before: string, after: string) => {
     process.exitCode = 1;
-    console.error(`${before}the new version refuses the user config: ${refused}\nFix ${userFile()}${after}.`);
+    complain(`${before}the new version refuses the user config: ${refused}\nFix ${userFile()}${after}.`);
   };
   const updated = `updated to ${version}, but `;
   if (check.status !== 0) {
@@ -286,12 +269,12 @@ function handOff(npm: string, version: string, step: Step) {
     next = run(npm, [...exec, 'update'], { stdio: 'inherit', env, cwd: stateFolder() });
   }
   // The run that was handed the update names its own failures; this one reports only a run that did not start.
-  if (next.stderr) console.error(next.stderr);
+  if (next.stderr) complain(next.stderr);
   process.exitCode = next.status;
 }
 
 export default command({
   help: { order: 240, text: `  update                           update the plugin in the plugin agent (pluginAgent) and this command, and restart a running watcher; its workers keep running` },
   parse(args) { exactly(args, 0, 'update'); return { name: 'update' }; },
-  run() { allowMismatch(); traced(); return update(); },
+  run() { allowMismatch(); traced(process.env[RESTART] === undefined ? '' : ' the restart of the watcher'); return update(); },
 });
