@@ -109,10 +109,10 @@ export function writeSessionEnv(variable: string, env: Env): string | undefined 
 }
 
 // The gates of each risk class by their names in flow.gates, as the workflow skill reads them: for a session and in a worker's brief.
-export const gatesLine = ({ gates }: Flow) => `CedarLoom gates: ${RISKS.map((r) => {
+export const gatesLine = ({ gates, reviewCommand }: Flow) => `CedarLoom gates: ${RISKS.map((r) => {
   const { review, fixRounds, recheck, spec, securityReview } = gates[r];
   return `${r} review ${review}, fixRounds ${fixRounds}, recheck ${recheck}${spec ? ', spec' : ''}${securityReview ? ', securityReview' : ''}`;
-}).join('; ')}.`;
+}).join('; ')}${reviewCommand ? '; reviewCommand on' : ''}.`;
 
 // What a worker may decide in place of asking at each level of autonomy (docs/watcher/config.md), the one place a brief takes it from.
 const ownerSteps = (risks: string) => `A question of ${risks} task, and one on security, data, money, publishing, access or a gate, still goes in \`question\`.`;

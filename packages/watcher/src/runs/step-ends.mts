@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { gitEnv, modelFloors, resolveConfig } from '@cedarloom/config/config';
 import { FlowAccessError, type FlowStep, FlowValidationError, isAgentStep, type TransitionOutcome } from '@cedarloom/config/flow';
 import { REVIEWS } from '@cedarloom/config/model-override';
-import { parseVerdict, type Verdict, VERDICTS } from '@cedarloom/config/verdict';
+import { parseVerdict, REVIEW_ANSWER, type Verdict, VERDICTS } from '@cedarloom/config/verdict';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 import type { Status } from '@cedarloom/contracts/session';
 import { FlowNotFoundError } from '@cedarloom/flow/flows';
@@ -28,6 +28,7 @@ import { checkDecisionChange, ensureDecisionRecord } from './decisions.mts';
 import { parseDraft, readDraftFile, RUN_DRAFT, runDraft, seedDraft, writesDraft } from './draft.mts';
 import { endFlowRun, stopFlowRun } from './end.mts';
 import { checkBodyOf, DRAFT_FLOWS, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, rethrowGit, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
+import { covers } from './briefs.mts';
 import { type AgentStep, agentStepsOf, type MergeTarget, mergeTargetsOf, type Place, placeFields, placeName, placeOf, placeSide, planStep, recordTargetHead, samePlace, stepRuns } from './places.mts';
 import { authors, looserThan, pickable, pickTemplate, planOf, runPlan } from './plan.mts';
 import { type Pictures, takePictures } from './pictures.mts';
@@ -88,7 +89,7 @@ export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }, s: Pic
   }
   const files = handed ? handedFiles(job) : undefined;
   if (files === null) return false;
-  const judged = transitionOf(state, step, s, files);
+  const judged = transitionOf(state, step, s, job.flow.reviewCommand, files);
   return !judged.broken && judged.transition !== 'fail';
 }
 
@@ -170,20 +171,23 @@ export function recordStart({ state, step, place, occurrence, tree }: AgentStep)
   // A review reads the files of the worktree: they must be the head's, which the push carries.
   const off = REVIEWS.has(step.role ?? '') ? filesOffHead(tree) : [];
   if (off.length) throw new Error(`the worktree's files differ from its head: ${off.slice(0, 10).map((f) => escaped(f)).join(', ')}${off.length > 10 ? `, and ${off.length - 10} more` : ''}`);
+  // An earlier step's answer is none of this review's; verdictBytes refuses a .cedarloom that is no folder.
+  const verdicts = REVIEWS.has(step.role ?? '') ? verdictBytes(tree) : 0;
+  if (REVIEWS.has(step.role ?? '')) rmSync(join(tree, REVIEW_ANSWER), { force: true });
   const draftHash = seedDraft(tree, runDraft(state));
-  const start: StartState = { worktree: step.writeAccess === 'read-only' ? snapshotWorktree(tree) : null, git: gitFolderState(tree, runSandbox(state)), verdicts: REVIEWS.has(step.role ?? '') ? verdictBytes(tree) : 0, draftHash };
+  const start: StartState = { worktree: step.writeAccess === 'read-only' ? snapshotWorktree(tree) : null, git: gitFolderState(tree, runSandbox(state)), verdicts, draftHash };
   recordJson(state.runId, name, 'step-start', step.id, start);
 }
 
 // The transition of an agent step whose worker ended with status s, against its StartState, and why it fails. broken: its worker changed
 // the git folder of the run's own repository, or the state to compare is gone, so the watcher's own git there could run what the worker
 // set: the run ends. Else fail where a read-only step changed the worktree, where the worker did not end done with a clean result, or
-// where a review's worker recorded no verdict on the worktree's head after the step started, or a void one; else a review's by the
+// where a review's worker recorded no verdict on the worktree's head after the step started, or a void one, or, given its agent's review command (command), left no answer of it; else a review's by the
 // standing of the run's verdicts with its worker's (reviewStanding), whose new ones it gives for the step's end to record (REVIEWS), of a
 // review loop's by its own verdict alone (loopReviewEnd), whose findings (found) it gives too, and ok for any other role. What the worker left that cannot be read fails the step, so a worker cannot hold its run open. handed: the
 // worktree of a hand-off step's worker (handOff), where its pull request fields and verdicts are read, its verdicts all its own, as it
 // started on a head that tracks no such file (tracksNoWorkerFile).
-function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>, handed?: string): { transition: TransitionOutcome; reason?: string; broken?: true; verdicts?: Verdict[]; found?: Finding[] } {
+function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>, command: { against: string | null } | undefined, handed?: string): { transition: TransitionOutcome; reason?: string; broken?: true; verdicts?: Verdict[]; found?: Finding[] } {
   const fail = (reason: string) => ({ transition: 'fail' as const, reason });
   const art = state.artifacts.find((a) => a.name === startName(step.id, place, occurrence));
   let start: StartState;
@@ -212,6 +216,14 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
     if (why) return fail(why);
   }
   if (!REVIEWS.has(step.role ?? '')) return { transition: 'ok' };
+  // The agent's own review command left no answer: its worker's verdict rests on no review, so it does not count, a pass least of all.
+  if (command) {
+    try {
+      const { event } = recordArtifact(state.runId, { sourcePath: join(files, REVIEW_ANSWER), name: `review-command-${placeName(step.id, place)}-${occurrence}.md`, kind: 'review-command', step: step.id });
+      if (!readArtifact(state.runId, event.id).toString('utf8').trim()) return fail(`its review command gave no answer: ${REVIEW_ANSWER} is blank`);
+    } catch (e) { return fail(`its review command gave no answer: ${message(e)}`); }
+    if (command.against !== null && !covers(files, command.against, runStart(state).base ?? '')) return fail(`its review command compared with ${command.against}, which is not the change's base`);
+  }
   // The verdicts file is the worker's: copied as an artifact, which reads no link, FIFO or file past 5 MiB. Only what it gained since the
   // step started counts, so no earlier worker of the run gives the step its verdict.
   let lines: string[] = [], head: string;
@@ -227,14 +239,18 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
   const parsed = lines.filter(Boolean).map(parseVerdict);
   const verdict = parsed.findLast((v) => typeof v !== 'string' && v.headSha === head);
   if (verdict === undefined || typeof verdict === 'string') return fail(`its worker recorded no verdict on ${head} in ${VERDICTS}`);
-  if (verdict.verdict === 'void') return fail('its review reported void');
+  // Each reviewer by its last verdict: another one's pass does not stand for a review that gave no result, nor for the command's own.
+  const last = new Map(parsed.flatMap((v) => (typeof v !== 'string' && v.headSha === head ? [[v.reviewer, v.verdict] as const] : [])));
+  if ([...last.values()].includes('void')) return fail('its review reported void');
+  const round = roundOf(state, step.id);
+  // A loop's review goes by the loop's own name, which loopReviewEnd checks.
+  if (command && round === undefined && !last.has(placeName(step.id, place))) return fail(`its worker recorded no verdict of its own, as ${placeName(step.id, place)}`);
   let judged: ReturnType<typeof reviewStanding>;
   try { judged = reviewStanding(state, tree, head, parsed); } catch (e) { rethrowGit(e); return fail(`its verdicts were not judged: ${message(e)}`); }
   const { found, fresh, unheld, failing } = judged;
   // The step's own verdict must count: a fail its worker recorded under other gates or on another base would otherwise leave the
   // standing to earlier steps' passes.
   if (!fresh.includes(verdict)) return { ...fail(`its verdict on ${head} does not count: ${unheld.get(verdict) ?? 'it was not read'}`), verdicts: fresh };
-  const round = roundOf(state, step.id);
   if (round !== undefined && verdict.verdict !== 'needs-human') {
     try { return { ...loopReviewEnd(state, round, step.role, verdict, files), verdicts: [verdict] }; } catch (e) { return fail(message(e)); }
   }
@@ -295,9 +311,9 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
     try {
       if (files === null) throw new Error('its session provider named no worktree its worker ran in');
       landHandOff(state, step, handed);
-      judged = transitionOf(state, step, s, files);
+      judged = transitionOf(state, step, s, job.flow.reviewCommand, files);
     } catch (e) { rethrowGit(e); judged = { transition: 'fail', reason: `its work on ${handed.branch} was not taken: ${message(e).split('\n')[0] ?? ''}` }; }
-  } else judged = transitionOf(state, step, s);
+  } else judged = transitionOf(state, step, s, job.flow.reviewCommand);
   const { broken } = judged;
   // The worker's verdicts that hold for its head, recorded before its step's end, so the run's next review judges them too.
   for (const v of judged.verdicts ?? []) appendEvent(runId, { event: 'verdict.recorded', step: job.flow.step, reviewer: v.reviewer, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}), ...(v.items ? { items: v.items } : {}), ...(v.cut ? { cut: v.cut } : {}) });

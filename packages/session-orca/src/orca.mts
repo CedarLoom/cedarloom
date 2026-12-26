@@ -17,7 +17,7 @@ import { JOB_ID } from '@cedarloom/providers/session/process';
 import { requireProgram } from '@cedarloom/shared/lock';
 import type { Capabilities, Limit, SessionLink, Status } from '@cedarloom/contracts/session';
 import { cleanupMode, decide, type Mode } from '@cedarloom/providers/session/salvage';
-import { VERDICTS } from '@cedarloom/config/verdict';
+import { REVIEW_ANSWER, VERDICTS } from '@cedarloom/config/verdict';
 import { GATE_LOG, GATE_RUN, POINT_FILES } from '@cedarloom/shared/run-files';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
@@ -181,7 +181,7 @@ function excludeFiles(repo: string) {
     }
   }
   const lines = excluded.split(/\r?\n/);
-  const missing = [RESULT, BRIEF, SETTINGS, VERDICTS, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, SCREENSHOTS, FLOW_DRAFT].map((path) => `/${path}`).filter((line) => !lines.includes(line));
+  const missing = [RESULT, BRIEF, SETTINGS, VERDICTS, REVIEW_ANSWER, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, SCREENSHOTS, FLOW_DRAFT].map((path) => `/${path}`).filter((line) => !lines.includes(line));
   if (!missing.length) return;
   mkdirSync(dirname(exclude), { recursive: true });
   const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
@@ -409,7 +409,7 @@ function continueJob(id: string, argv: string[]) {
     // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.
     let folder = false;
     try { folder = lstatSync(join(old.worktree, '.cedarloom')).isDirectory(); } catch { /* none */ }
-    if (folder) for (const file of [BRIEF, RESULT]) rmSync(join(old.worktree, file), { force: true });
+    if (folder) for (const file of [BRIEF, RESULT, REVIEW_ANSWER]) rmSync(join(old.worktree, file), { force: true });
     writeBrief(old.worktree, brief);
     const record: Job = { ...old, job, agent: worker.agent, paneKey: '', stopped: false, nudged: false };
     before = new Set(terminalsOf(old).map(paneOf));

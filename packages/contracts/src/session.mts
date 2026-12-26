@@ -57,7 +57,7 @@ export type RegenerateSpec = { files: string[]; commands: string[]; gate: string
 export type WorkerHost = { alive: (job: string) => boolean | null };
 // The worker tools every session provider's jobs share (registry.mts workerTools): the containers a job's worker started (listing,
 // stopping, removal, one call of their engine), what keeps a worktree from cleanup (operations, hiddenFiles), the worker files of a
-// worktree and their exclusion from commits (clearRun, excludeIn, result, pullRequestFields, excluded), and the origin a sandboxed
+// worktree and their exclusion from commits (clearRun, writeBrief, excludeIn, result, pullRequestFields, excluded), and the origin a sandboxed
 // worker's own repository takes (sandboxOrigin).
 type Git = (...args: string[]) => string;
 export type WorkerTools = {
@@ -73,6 +73,7 @@ export type WorkerTools = {
   placed: (root: string, id: string, job: { repo: string; worktree: string }) => 'state' | 'clone' | null;
   hiddenFiles: (git: Git) => number;
   clearRun: (worktree: string) => void;
+  writeBrief: (worktree: string, brief: string) => void;
   excludeIn: (worktree: string, excluded: string[]) => void;
   sandboxOrigin: (repo: string, url: string, provider: string) => string;
   result: string;

@@ -4,7 +4,7 @@ import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFi
 import { join } from 'node:path';
 import { parseQuestion, type Question } from '@cedarloom/shared/question';
 import { originMatch } from '../registry.mts';
-import { VERDICTS } from '@cedarloom/config/verdict';
+import { REVIEW_ANSWER, VERDICTS } from '@cedarloom/config/verdict';
 import { checkFiled, GATE_LOG, GATE_RUN, POINT_FILES } from '@cedarloom/shared/run-files';
 import { sameRepo } from '@cedarloom/shared/repository';
 
@@ -83,7 +83,7 @@ export const BRIEF = '.cedarloom/brief.md';
 export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
 // The worktree files of a job, which each start puts in the git folder's info/exclude, so commits and cleanup's count leave them out;
 // with the local folders the maintain and backlog skills keep, which they then add no line for.
-export const EXCLUDED = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, SCREENSHOTS, FLOW_DRAFT, '.cedarloom/knowledge/', '.cedarloom/backlog/'];
+export const EXCLUDED = [RESULT, BRIEF, VERDICTS, REVIEW_ANSWER, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, SCREENSHOTS, FLOW_DRAFT, '.cedarloom/knowledge/', '.cedarloom/backlog/'];
 // The text of the brief file at path; a blank one starts no worker, which would idle on it. Every provider reads its brief here.
 export function readBrief(path: string) {
   const text = readFileSync(path, 'utf8');

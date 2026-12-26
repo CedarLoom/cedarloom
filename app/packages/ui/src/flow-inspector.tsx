@@ -265,6 +265,7 @@ const READ_KEYS = [
   'model',
   'effort',
   'skill',
+  'reviewCommand',
   'text',
   'file',
   'script',
@@ -285,7 +286,7 @@ const readValue = (step: FlowStep, key: string): string | undefined => {
         .join(', ') || undefined
     );
   }
-  return stepField(step, key);
+  return typeof value === 'boolean' ? String(value) : stepField(step, key);
 };
 
 // The skill file a step resolves to, or the instruction file it names, as `cedarloom flow resolve` reads them.

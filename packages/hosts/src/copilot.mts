@@ -84,6 +84,12 @@ export const copilot = {
   },
   lock: null,
   shortAnswers: null,
+  // https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference: the agents /review and /security-review run.
+  reviewCommands: {
+    review: { how: ({ base }) => `your built-in \`code-review\` agent, started on \`git diff ${base}...HEAD\`` },
+    securityReview: { how: ({ base }) => `your built-in \`security-review\` agent, started on \`git diff ${base}...HEAD\`` },
+    replacedIn: ['.github/agents', '.claude/agents'],
+  },
 } satisfies Host;
 
 /** Whether the user's Copilot settings (settings.json in its state folder) turn every hook off, or null for a file that is no plain JSON.

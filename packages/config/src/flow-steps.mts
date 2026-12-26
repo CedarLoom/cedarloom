@@ -117,9 +117,10 @@ type WorkerKeys = {
   when?: StepWhen | undefined;
   transitions: StepTransitions;
 };
+// reviewCommand: whether a review or security review step uses its agent's own review command, over flow.reviewCommand.
 // loop: the step is the first review of the template's review loop (flow-graph.mts loopOf), of at most rounds rounds.
 export type StepLoop = { rounds: number };
-type SkillFlowStep = WorkerKeys & { kind: 'skill'; skill: string; text?: string | undefined; loop?: StepLoop | undefined };
+type SkillFlowStep = WorkerKeys & { kind: 'skill'; skill: string; text?: string | undefined; reviewCommand?: boolean | undefined; loop?: StepLoop | undefined };
 // An instruction step follows its inline text, or the markdown file it names in its template's layer's flows/instructions folder.
 type InstructionFlowStep = WorkerKeys & { kind: 'instruction' } & ({ text: string; file?: undefined } | { file: string; text?: undefined });
 // A step a worker runs: a skill or instruction step.

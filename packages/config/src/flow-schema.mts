@@ -70,7 +70,7 @@ const MAX_WHEN_LABELS = 20;
 const WHEN_LABEL = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,100}$/u;
 const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'recheck', 'securityReview']);
 const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'noReviews', 'steps']);
-const SKILL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'when', 'loop', 'transitions']);
+const SKILL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'reviewCommand', 'when', 'loop', 'transitions']);
 const INSTRUCTION_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'when', 'transitions']);
 const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'script', 'args', 'run', 'exits', 'when', 'transitions']);
 const GATE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'gateKind', 'transitions']);
@@ -329,12 +329,15 @@ function validateStepKind(raw: Record<string, unknown>, at: string, prefix: stri
     case 'instruction': {
       rejectUnknownKeys(raw, kind === 'skill' ? SKILL_KEYS : INSTRUCTION_KEYS, at);
       if (role === 'gate') throw new FlowValidationError(`${at}.role: ${kind} steps cannot declare role=gate`);
-      // A review records its verdict as the workflow skill's review step does, which an instruction step does not load.
+      // A review records its verdict as its skill says, which an instruction step does not load.
       if (kind === 'instruction' && role !== undefined && FINDING_ROLES.includes(role)) {
         throw new FlowValidationError(`${at}.role: instruction steps cannot declare role=${role}: a review step names its skill`);
       }
       const { skill, text } = validateSkillAndText(raw, at);
       if (kind === 'skill' && skill === undefined) throw new FlowValidationError(`${at}.skill: required for a skill step`);
+      const reviewCommand = raw['reviewCommand'];
+      if (reviewCommand !== undefined && typeof reviewCommand !== 'boolean') throw new FlowValidationError(`${at}.reviewCommand: must be true or false`);
+      if (reviewCommand !== undefined && role !== 'review' && role !== 'securityReview') throw new FlowValidationError(`${at}.reviewCommand: only a review or securityReview step takes it`);
       const file = kind === 'instruction' ? validateInstructionName(raw['file'], `${prefix}step ${id}: file`) : undefined;
       if (kind === 'instruction' && (text === undefined) === (file === undefined)) {
         throw new FlowValidationError(`${prefix}step ${id}: an instruction step takes exactly one of file and text`);
@@ -345,7 +348,7 @@ function validateStepKind(raw: Record<string, unknown>, at: string, prefix: stri
       const keys = { id, writeAccess: writeAccess as WriteAccess, ...(role !== undefined ? { role } : {}), ...runsOn, ...(when !== undefined ? { when } : {}), transitions };
       if (kind === 'skill') {
         const loop = validateLoop(raw['loop'], at, role, writeAccess);
-        return { ...keys, kind, skill: skill!, ...(text !== undefined ? { text } : {}), ...(loop !== undefined ? { loop } : {}) };
+        return { ...keys, kind, skill: skill!, ...(text !== undefined ? { text } : {}), ...(reviewCommand !== undefined ? { reviewCommand } : {}), ...(loop !== undefined ? { loop } : {}) };
       }
       return file !== undefined ? { ...keys, kind: 'instruction', file } : { ...keys, kind: 'instruction', text: text! };
     }

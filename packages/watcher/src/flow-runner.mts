@@ -28,7 +28,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { sessionOf } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, ownerStep, type Poll, readJobs, repositoryOf, type Role, writeJobs } from './common.mts';
-import { answered, briefOf, candidatesOf, criticalModels, defaultConfig, type Resolved, retried, threadOf, topLevel } from './runs/briefs.mts';
+import { answered, briefOf, candidatesOf, criticalModels, defaultConfig, type Resolved, retried, reviewHow, type ReviewHow, threadOf, topLevel } from './runs/briefs.mts';
 import { pullRequestGate } from './runs/checks-gate.mts';
 import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
 import { endFlowRun, stopFlowRun, unkept } from './runs/end.mts';
@@ -52,7 +52,7 @@ export { raisedWhy } from './runs/briefs.mts';
 export { stopFlowRun } from './runs/end.mts';
 export { pickAt, pickTemplate } from './runs/plan.mts';
 export { runDraft } from './runs/draft.mts';
-const { excludeIn, clearRun, excluded: EXCLUDED } = workerTools;
+const { excludeIn, clearRun, writeBrief, excluded: EXCLUDED } = workerTools;
 
 // Runs an open flow run as far as it goes from its journal: the steps that ended replay, the rest run. A run whose plan fails (runPlan),
 // whose journal does not fit its plan, or one of whose steps threw (a step.ended without a transition, which every replay throws again),
@@ -449,7 +449,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       // A top-level step asks its owner where a reply continues it (resumeOnReply, as answered reads it); the cycle takes its question
       // as one only then (flow.asks). An outside tracker's issue takes none, as its comments by the watcher's own account there are not
       // told from others' (ends.mts retryOnce).
-      let text: string, asks: boolean;
+      let text: string, asks: boolean, how: ReviewHow;
       const outputs = join(outputsRoot(runId), ...place.branchPath, placeName(step.id, place));
       // The fix of a review loop's round also gets the open review threads of people, read as it starts.
       const round = step.role === 'fix' ? roundOf(state, step.id) : undefined;
@@ -459,18 +459,20 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         briefed = { ...p, state: reduceRun(runId, readJournal(runId).events) };
       } catch (e) { return hold(`${what} waits for its worker: ${message(e)}`); }
       try {
+        // First: it puts a branch's side worktree at the run's head, which reviewHow reads.
+        recordStart(p);
+        how = reviewHow(p, cfg, room.candidate);
         asks = topLevel(p) && cfg.resumeOnReply && state.tracker === null;
         // The step's own outputs folder, made anew: only the outputs its text names are copied in (valueOf).
         rmSync(outputs, { recursive: true, force: true });
-        text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead);
+        text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead, how);
       } catch (e) { return failed(e); }
       let pushed = false;
       try {
-        recordStart(p);
         if (read.ticket) recordRead(state, step.id, read.ticket);
         const handed = asked?.flow?.handOff ?? (hands ? handOff(state) : undefined);
         pushed = !asked && handed !== undefined;
-        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), ...(handed ? {} : { worktree: tree }), flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(risk !== 'critical' && step.role === 'build' ? { critical: criticalModels(p, cfg) } : {}), ...(asks ? { asks: true as const } : {}), ...(handed ? { handOff: handed } : {}) } }, undefined, { ...room, ...(existsSync(outputs) ? { reads: [outputs] } : {}) }, poll, asked ?? null);
+        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), ...(handed ? {} : { worktree: tree }), flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(risk !== 'critical' && step.role === 'build' ? { critical: criticalModels(p, cfg) } : {}), ...(asks ? { asks: true as const } : {}), ...(how.command === null ? {} : { reviewCommand: { against: how.command.against } }), ...(handed ? { handOff: handed } : {}) } }, undefined, { ...room, ...(existsSync(outputs) ? { reads: [outputs] } : {}) }, poll, asked ?? null);
         poll.running.add(live(job));
         // The asked worker ends with its continue: one set aside, in startWorker's swap.
         if (asked && !asked.waitedOut) {
@@ -508,17 +510,18 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
 // The agent steps an open flow run waits for, for a caller that runs their workers itself, as the bench does with no watcher: each with
 // its worktree, its brief, the candidates it runs on under cfg, and end, which records how its worker ended as a worker's end does
 // (flowStepEnded). Each start is recorded as it is returned, after its worktree is readied as a session provider readies a job's: the
-// worker files excluded from git and the last worker's brief and result gone. The run's model overrides take no floor: the bench measures
+// worker files excluded from git, the last worker's brief and result gone and the step's own brief in its worktree, where its skill reads it. The run's model overrides take no floor: the bench measures
 // models below one.
 export function localSteps(runId: string, cfg: Resolved, hooks: FlowHooks): { step: string; role: string | null; tree: string; brief: string; candidates: Candidate[]; end: (s: Pick<Status, 'status' | 'result' | 'reason'>) => string }[] {
   const state = reduceRun(runId, readJournal(runId).events);
   return agentStepsOf(state).map((p) => {
     const { candidates } = candidatesOf(p, cfg, state.risk ?? 'critical', true, false);
-    const brief = briefOf(p, null, '', false);
     excludeIn(p.tree, EXCLUDED);
     clearRun(p.tree);
     recordStart(p);
-    const job = { job: `${runId}-${p.step.id}-${p.occurrence}`, flow: { run: runId, step: p.step.id, occurrence: p.occurrence, ...placeFields(p.place) } } as Job & { flow: NonNullable<Job['flow']> };
+    const how = reviewHow(p, cfg, candidates[0]!), brief = briefOf(p, null, '', false, null, null, true, how);
+    writeBrief(p.tree, brief);
+    const job = { job: `${runId}-${p.step.id}-${p.occurrence}`, flow: { run: runId, step: p.step.id, occurrence: p.occurrence, ...placeFields(p.place), ...(how.command === null ? {} : { reviewCommand: { against: how.command.against } }) } } as Job & { flow: NonNullable<Job['flow']> };
     return { step: p.step.id, role: isAgentStep(p.step) || p.step.kind === 'merge' ? (p.step.role ?? null) : null, tree: p.tree, brief, candidates, end: (s) => flowStepEnded(job, s, hooks) };
   });
 }

@@ -25,7 +25,7 @@ export const validators: Record<string, Validator | undefined> = {
   "stacks": { form: '7cb541e84f226754a46c21c79f131fa2898354e1242456e6fd1c162bce319553', check: validate122 },
   "daysKept": { form: '5d897f94fe07db823ebd186c3a74e6b4b970b744140bc24179590b419472276c', check: validate123 },
   "branchRules": { form: '485893b0c70b5fa8440f25c392bd54c906d6e87af19b3a5d4c1653432fa6bb10', check: validate124 },
-  "flow": { form: 'd55f3f4d0e0c70cd73cc57cd072c69ba9d3cfd3bd5c820aae34b00f84d322d42', check: validate132 },
+  "flow": { form: '5d3909567993108399986b29b9bfdc9523e08816c7780cc4b9ab0cb712e158b8', check: validate132 },
   "gate": { form: 'a913c52ebb240d38eb7115fbfacbf16df7f864489ee0aa436e91cc0bd8be120a', check: validate142 },
   "providers": { form: '9eb12f0e90b22298fa8104398722dcc3b83c2c7fca66d20566037659580ce700', check: validate143 },
   "alerts": { form: '9abe83b9dfb9f693682a9ab0b729027b34c8142e2401a49ab9f50a0ae8f3d46e', check: validate147 },
@@ -2067,7 +2067,7 @@ return errors === 0;
 }
 
 
-const schema53 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"gates":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"low":{"$ref":"shared13"},"medium":{"$ref":"shared13"},"high":{"$ref":"shared13"},"critical":{"$ref":"shared13"}}},"followUps":{"type":"integer","minimum":0,"maximum":10},"recheckShare":{"type":"number","minimum":0,"maximum":1},"growth":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"percent":{"$ref":"shared6"},"lines":{"type":"integer","minimum":0,"maximum":10000}}},"points":{},"default":{"enum":["builtin/implement-review","builtin/implement","builtin/refine","builtin/shape"]},"select":{},"triggers":{},"batch":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"enabled":{"type":"boolean"},"flow":{},"issues":{"type":"integer","minimum":2,"maximum":20},"softFiles":{"$ref":"shared14"},"hardFiles":{"$ref":"shared14"}}}}};
+const schema53 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"gates":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"low":{"$ref":"shared13"},"medium":{"$ref":"shared13"},"high":{"$ref":"shared13"},"critical":{"$ref":"shared13"}}},"followUps":{"type":"integer","minimum":0,"maximum":10},"recheckShare":{"type":"number","minimum":0,"maximum":1},"reviewCommand":{"type":"boolean"},"growth":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"percent":{"$ref":"shared6"},"lines":{"type":"integer","minimum":0,"maximum":10000}}},"points":{},"default":{"enum":["builtin/implement-review","builtin/implement","builtin/refine","builtin/shape"]},"select":{},"triggers":{},"batch":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"enabled":{"type":"boolean"},"flow":{},"issues":{"type":"integer","minimum":2,"maximum":20},"softFiles":{"$ref":"shared14"},"hardFiles":{"$ref":"shared14"}}}}};
 
 function validate133(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -2270,117 +2270,124 @@ vErrors = joined(vErrors, [err8]);
 errors++;
 }
 }
-if(data.growth !== undefined && func0.call(data, "growth")){
-let data7 = data.growth;
-if(data7 && typeof data7 == "object" && !Array.isArray(data7)){
-for(const key2 of Object.keys(data7)){
-if(!(((key2 === "percent") || (key2 === "lines")) || (pattern3.test(key2)))){
-const err9 = {instancePath:instancePath+"/growth",params:{additionalProperty: key2}};
+if(data.reviewCommand !== undefined && func0.call(data, "reviewCommand")){
+if(typeof data.reviewCommand !== "boolean"){
+const err9 = {instancePath:instancePath+"/reviewCommand",params:{}};
 vErrors = joined(vErrors, [err9]);
 errors++;
 }
 }
-if(data7.percent !== undefined && func0.call(data7, "percent")){
-if(!(validate95(data7.percent, {instancePath:instancePath+"/growth/percent",parentData:data7,parentDataProperty:"percent",rootData,dynamicAnchors}))){
+if(data.growth !== undefined && func0.call(data, "growth")){
+let data8 = data.growth;
+if(data8 && typeof data8 == "object" && !Array.isArray(data8)){
+for(const key2 of Object.keys(data8)){
+if(!(((key2 === "percent") || (key2 === "lines")) || (pattern3.test(key2)))){
+const err10 = {instancePath:instancePath+"/growth",params:{additionalProperty: key2}};
+vErrors = joined(vErrors, [err10]);
+errors++;
+}
+}
+if(data8.percent !== undefined && func0.call(data8, "percent")){
+if(!(validate95(data8.percent, {instancePath:instancePath+"/growth/percent",parentData:data8,parentDataProperty:"percent",rootData,dynamicAnchors}))){
 vErrors = joined(vErrors, validate95.errors);
 errors = vErrors.length;
 }
 }
-if(data7.lines !== undefined && func0.call(data7, "lines")){
-let data9 = data7.lines;
-if(!(((typeof data9 == "number") && (!(data9 % 1) && !isNaN(data9))) && (isFinite(data9)))){
-const err10 = {instancePath:instancePath+"/growth/lines",params:{}};
-vErrors = joined(vErrors, [err10]);
-errors++;
-}
-if((typeof data9 == "number") && (isFinite(data9))){
-if(data9 > 10000 || isNaN(data9)){
+if(data8.lines !== undefined && func0.call(data8, "lines")){
+let data10 = data8.lines;
+if(!(((typeof data10 == "number") && (!(data10 % 1) && !isNaN(data10))) && (isFinite(data10)))){
 const err11 = {instancePath:instancePath+"/growth/lines",params:{}};
 vErrors = joined(vErrors, [err11]);
 errors++;
 }
-if(data9 < 0 || isNaN(data9)){
+if((typeof data10 == "number") && (isFinite(data10))){
+if(data10 > 10000 || isNaN(data10)){
 const err12 = {instancePath:instancePath+"/growth/lines",params:{}};
 vErrors = joined(vErrors, [err12]);
 errors++;
 }
-}
-}
-}
-else {
-const err13 = {instancePath:instancePath+"/growth",params:{}};
+if(data10 < 0 || isNaN(data10)){
+const err13 = {instancePath:instancePath+"/growth/lines",params:{}};
 vErrors = joined(vErrors, [err13]);
 errors++;
 }
 }
-if(data.default !== undefined && func0.call(data, "default")){
-let data10 = data.default;
-if(!((((data10 === "builtin/implement-review") || (data10 === "builtin/implement")) || (data10 === "builtin/refine")) || (data10 === "builtin/shape"))){
-const err14 = {instancePath:instancePath+"/default",params:{}};
+}
+}
+else {
+const err14 = {instancePath:instancePath+"/growth",params:{}};
 vErrors = joined(vErrors, [err14]);
 errors++;
 }
 }
-if(data.batch !== undefined && func0.call(data, "batch")){
-let data11 = data.batch;
-if(data11 && typeof data11 == "object" && !Array.isArray(data11)){
-for(const key3 of Object.keys(data11)){
-if(!((((((key3 === "enabled") || (key3 === "flow")) || (key3 === "issues")) || (key3 === "softFiles")) || (key3 === "hardFiles")) || (pattern3.test(key3)))){
-const err15 = {instancePath:instancePath+"/batch",params:{additionalProperty: key3}};
+if(data.default !== undefined && func0.call(data, "default")){
+let data11 = data.default;
+if(!((((data11 === "builtin/implement-review") || (data11 === "builtin/implement")) || (data11 === "builtin/refine")) || (data11 === "builtin/shape"))){
+const err15 = {instancePath:instancePath+"/default",params:{}};
 vErrors = joined(vErrors, [err15]);
 errors++;
 }
 }
-if(data11.enabled !== undefined && func0.call(data11, "enabled")){
-if(typeof data11.enabled !== "boolean"){
-const err16 = {instancePath:instancePath+"/batch/enabled",params:{}};
+if(data.batch !== undefined && func0.call(data, "batch")){
+let data12 = data.batch;
+if(data12 && typeof data12 == "object" && !Array.isArray(data12)){
+for(const key3 of Object.keys(data12)){
+if(!((((((key3 === "enabled") || (key3 === "flow")) || (key3 === "issues")) || (key3 === "softFiles")) || (key3 === "hardFiles")) || (pattern3.test(key3)))){
+const err16 = {instancePath:instancePath+"/batch",params:{additionalProperty: key3}};
 vErrors = joined(vErrors, [err16]);
 errors++;
 }
 }
-if(data11.issues !== undefined && func0.call(data11, "issues")){
-let data13 = data11.issues;
-if(!(((typeof data13 == "number") && (!(data13 % 1) && !isNaN(data13))) && (isFinite(data13)))){
-const err17 = {instancePath:instancePath+"/batch/issues",params:{}};
+if(data12.enabled !== undefined && func0.call(data12, "enabled")){
+if(typeof data12.enabled !== "boolean"){
+const err17 = {instancePath:instancePath+"/batch/enabled",params:{}};
 vErrors = joined(vErrors, [err17]);
 errors++;
 }
-if((typeof data13 == "number") && (isFinite(data13))){
-if(data13 > 20 || isNaN(data13)){
+}
+if(data12.issues !== undefined && func0.call(data12, "issues")){
+let data14 = data12.issues;
+if(!(((typeof data14 == "number") && (!(data14 % 1) && !isNaN(data14))) && (isFinite(data14)))){
 const err18 = {instancePath:instancePath+"/batch/issues",params:{}};
 vErrors = joined(vErrors, [err18]);
 errors++;
 }
-if(data13 < 2 || isNaN(data13)){
+if((typeof data14 == "number") && (isFinite(data14))){
+if(data14 > 20 || isNaN(data14)){
 const err19 = {instancePath:instancePath+"/batch/issues",params:{}};
 vErrors = joined(vErrors, [err19]);
 errors++;
 }
-}
-}
-if(data11.softFiles !== undefined && func0.call(data11, "softFiles")){
-if(!(validate139(data11.softFiles, {instancePath:instancePath+"/batch/softFiles",parentData:data11,parentDataProperty:"softFiles",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate139.errors);
-errors = vErrors.length;
-}
-}
-if(data11.hardFiles !== undefined && func0.call(data11, "hardFiles")){
-if(!(validate139(data11.hardFiles, {instancePath:instancePath+"/batch/hardFiles",parentData:data11,parentDataProperty:"hardFiles",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate139.errors);
-errors = vErrors.length;
-}
-}
-}
-else {
-const err20 = {instancePath:instancePath+"/batch",params:{}};
+if(data14 < 2 || isNaN(data14)){
+const err20 = {instancePath:instancePath+"/batch/issues",params:{}};
 vErrors = joined(vErrors, [err20]);
 errors++;
 }
 }
 }
+if(data12.softFiles !== undefined && func0.call(data12, "softFiles")){
+if(!(validate139(data12.softFiles, {instancePath:instancePath+"/batch/softFiles",parentData:data12,parentDataProperty:"softFiles",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate139.errors);
+errors = vErrors.length;
+}
+}
+if(data12.hardFiles !== undefined && func0.call(data12, "hardFiles")){
+if(!(validate139(data12.hardFiles, {instancePath:instancePath+"/batch/hardFiles",parentData:data12,parentDataProperty:"hardFiles",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate139.errors);
+errors = vErrors.length;
+}
+}
+}
 else {
-const err21 = {instancePath,params:{}};
+const err21 = {instancePath:instancePath+"/batch",params:{}};
 vErrors = joined(vErrors, [err21]);
+errors++;
+}
+}
+}
+else {
+const err22 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err22]);
 errors++;
 }
 validate132.errors = vErrors;

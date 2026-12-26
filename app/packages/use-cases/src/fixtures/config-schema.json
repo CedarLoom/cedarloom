@@ -6963,7 +6963,7 @@
                           "title": "Add a security review",
                           "type": "boolean",
                           "default": false,
-                          "description": "true: a Claude reviewer adds the security review command."
+                          "description": "true: the change also gets a security review."
                         }
                       },
                       "description": "The gates of a low change."
@@ -7008,7 +7008,7 @@
                           "title": "Add a security review",
                           "type": "boolean",
                           "default": false,
-                          "description": "true: a Claude reviewer adds the security review command."
+                          "description": "true: the change also gets a security review."
                         }
                       },
                       "description": "The gates of a medium change."
@@ -7053,7 +7053,7 @@
                           "title": "Add a security review",
                           "type": "boolean",
                           "default": false,
-                          "description": "true: a Claude reviewer adds the security review command."
+                          "description": "true: the change also gets a security review."
                         }
                       },
                       "description": "The gates of a high change."
@@ -7098,7 +7098,7 @@
                           "title": "Add a security review",
                           "type": "boolean",
                           "default": true,
-                          "description": "true: a Claude reviewer adds the security review command."
+                          "description": "true: the change also gets a security review."
                         }
                       },
                       "description": "The gates of a critical change."
@@ -7121,6 +7121,12 @@
                   "maximum": 1,
                   "default": 0.25,
                   "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review."
+                },
+                "reviewCommand": {
+                  "title": "Review with the agent's own command",
+                  "type": "boolean",
+                  "default": false,
+                  "description": "true: a review or security review step uses its agent's own review command where the agent has one; false: CedarLoom's skill makes the review. A step's own reviewCommand wins."
                 },
                 "growth": {
                   "title": "Growth per fix round",
@@ -10769,7 +10775,7 @@
                           "title": "Add a security review",
                           "type": "boolean",
                           "default": false,
-                          "description": "true: a Claude reviewer adds the security review command."
+                          "description": "true: the change also gets a security review."
                         }
                       },
                       "description": "The gates of a low change."
@@ -10814,7 +10820,7 @@
                           "title": "Add a security review",
                           "type": "boolean",
                           "default": false,
-                          "description": "true: a Claude reviewer adds the security review command."
+                          "description": "true: the change also gets a security review."
                         }
                       },
                       "description": "The gates of a medium change."
@@ -10859,7 +10865,7 @@
                           "title": "Add a security review",
                           "type": "boolean",
                           "default": false,
-                          "description": "true: a Claude reviewer adds the security review command."
+                          "description": "true: the change also gets a security review."
                         }
                       },
                       "description": "The gates of a high change."
@@ -10904,7 +10910,7 @@
                           "title": "Add a security review",
                           "type": "boolean",
                           "default": true,
-                          "description": "true: a Claude reviewer adds the security review command."
+                          "description": "true: the change also gets a security review."
                         }
                       },
                       "description": "The gates of a critical change."
@@ -10927,6 +10933,12 @@
                   "maximum": 1,
                   "default": 0.25,
                   "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review."
+                },
+                "reviewCommand": {
+                  "title": "Review with the agent's own command",
+                  "type": "boolean",
+                  "default": false,
+                  "description": "true: a review or security review step uses its agent's own review command where the agent has one; false: CedarLoom's skill makes the review. A step's own reviewCommand wins."
                 },
                 "growth": {
                   "title": "Growth per fix round",
@@ -15968,7 +15980,7 @@
                   "title": "Add a security review",
                   "type": "boolean",
                   "default": false,
-                  "description": "true: a Claude reviewer adds the security review command."
+                  "description": "true: the change also gets a security review."
                 }
               },
               "description": "The gates of a low change."
@@ -16013,7 +16025,7 @@
                   "title": "Add a security review",
                   "type": "boolean",
                   "default": false,
-                  "description": "true: a Claude reviewer adds the security review command."
+                  "description": "true: the change also gets a security review."
                 }
               },
               "description": "The gates of a medium change."
@@ -16058,7 +16070,7 @@
                   "title": "Add a security review",
                   "type": "boolean",
                   "default": false,
-                  "description": "true: a Claude reviewer adds the security review command."
+                  "description": "true: the change also gets a security review."
                 }
               },
               "description": "The gates of a high change."
@@ -16103,7 +16115,7 @@
                   "title": "Add a security review",
                   "type": "boolean",
                   "default": true,
-                  "description": "true: a Claude reviewer adds the security review command."
+                  "description": "true: the change also gets a security review."
                 }
               },
               "description": "The gates of a critical change."
@@ -16126,6 +16138,12 @@
           "maximum": 1,
           "default": 0.25,
           "description": "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review."
+        },
+        "reviewCommand": {
+          "title": "Review with the agent's own command",
+          "type": "boolean",
+          "default": false,
+          "description": "true: a review or security review step uses its agent's own review command where the agent has one; false: CedarLoom's skill makes the review. A step's own reviewCommand wins."
         },
         "growth": {
           "title": "Growth per fix round",

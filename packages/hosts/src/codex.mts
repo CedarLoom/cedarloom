@@ -105,4 +105,11 @@ export const codex = {
   },
   // https://developers.openai.com/codex/config-reference; unset, the model's default. A value in any table, as a profile's, is the user's own.
   shortAnswers: { key: 'model_verbosity', value: 'low', file: 'config.toml', own: (text) => /^[ \t]*["']?model_verbosity["']?[ \t]*=[ \t]*["']?(\w+)/m.exec(text)?.[1] },
+  // https://developers.openai.com/codex/cli/reference; /review is typed by a person. The nested run needs the flag a worker has
+  // (agent/codex.mts flags): without it, a changed plugin's hooks refuse its git calls, and it answers without having read the change.
+  reviewCommands: {
+    review: { how: ({ base, model, effort, answer }) => `\`codex exec review --dangerously-bypass-hook-trust -c sandbox_mode=read-only --base ${base} -m ${model}${effort === undefined ? '' : ` -c model_reasoning_effort=${effort}`} -o ${answer}\`, which writes that file itself; run it with escalated permissions, as your sandbox lets no Codex start in it` },
+    securityReview: null,
+    replacedIn: [],
+  },
 } satisfies Host;

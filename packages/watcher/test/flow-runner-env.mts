@@ -229,6 +229,12 @@ template('reviewed', 'build', [
   { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'built', findings: 'found', fail: 'failed' } },
   end('built', 'escalated'), end('found', 'stopped'), end('failed', 'failed'),
 ]);
+// The same on CedarLoom's review skill: the change read by the agent's own review command, or by the skill where the step says so.
+for (const [id, own] of [['commanded', { reviewCommand: true }], ['uncommanded', { reviewCommand: false }]] as const) template(id, 'build', [
+  { ...skillStep('build', 'workspace', 'review'), role: 'build' },
+  { id: 'review', kind: 'skill', skill: 'flow-review', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', ...own, transitions: { approved: 'built', findings: 'found', fail: 'failed' } },
+  end('built', 'escalated'), end('found', 'stopped'), end('failed', 'failed'),
+]);
 template('guarded-strict', 'build', guarded, { medium: { securityReview: true } });
 // Two tries at a build side by side, each on its own model; the same, then a pick of one, a pick that changes nothing, or a combination of them.
 const fan = (next: string) => ({ id: 'fan', kind: 'fanOut', writeAccess: 'workspace', text: 'Build it.', targets: [{ agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet' }], transitions: { ok: next, fail: 'failed' } });

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS } from '@cedarloom/config/policy';
-import { VERDICTS } from '@cedarloom/config/verdict';
+import { REVIEW_ANSWER, VERDICTS } from '@cedarloom/config/verdict';
 import { appendEvent, readArtifact, recordArtifact, type RunState } from '@cedarloom/flow/journal';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
@@ -122,8 +122,8 @@ type HandOff = { branch: string; head: string };
 // A path as a case-insensitive file system may name it: compatibility-composed (NFKC: a ligature as its letters), without the code points
 // HFS+ ignores, case-folded through upper case (ſ as s).
 const folded = (path: string) => path.normalize('NFKC').replace(/[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g, '').toUpperCase().toLowerCase();
-const WORKER_FILES = new Set([VERDICTS, PR_FIELDS, FLOW_DRAFT].map(folded));
-// Throws where commit tracks a file a step's worker writes for the watcher to read (its verdicts or pull request fields), by any name a
+const WORKER_FILES = new Set([VERDICTS, REVIEW_ANSWER, PR_FIELDS, FLOW_DRAFT].map(folded));
+// Throws where commit tracks a file a step's worker writes for the watcher to read (its verdicts, review answer or pull request fields), by any name a
 // case-insensitive checkout may give that file: a folded name that is one of them, or any name past ASCII in the folder that holds them,
 // whose folding no table here can match to the file system's. A hand-off worker's copy would start with its lines, which the watcher
 // would take as the worker's own.

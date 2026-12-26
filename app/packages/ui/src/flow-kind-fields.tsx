@@ -156,6 +156,21 @@ const RunsOnFields = (p: KindProps): ReactNode => (
   </>
 );
 
+// Who reads the change in a review step: unset follows the setting flow.reviewCommand.
+const ReviewCommandField = ({ step, onPatch }: KindProps): ReactNode =>
+  step['role'] === 'review' || step['role'] === 'securityReview' ? (
+    <Select
+      label={text('ui.flows.edit.review-command')}
+      value={typeof step['reviewCommand'] === 'boolean' ? String(step['reviewCommand']) : ''}
+      options={['', 'true', 'false']}
+      labels={{
+        true: text('ui.flows.edit.review-command-agent'),
+        false: text('ui.flows.edit.review-command-skill'),
+      }}
+      onChange={(v) => onPatch({ reviewCommand: v === '' ? '' : v === 'true' })}
+    />
+  ) : null;
+
 // The rounds of the review loop a review step starts.
 const LoopField = ({ step, onPatch }: Pick<KindProps, 'step' | 'onPatch'>): ReactNode => (
   <Select
@@ -169,6 +184,7 @@ const LoopField = ({ step, onPatch }: Pick<KindProps, 'step' | 'onPatch'>): Reac
 const SkillFields = (p: KindProps): ReactNode => (
   <>
     <SkillField {...p} />
+    <ReviewCommandField {...p} />
     <RunsOnFields {...p} />
     {(p.step['role'] === 'review' || loopRounds(p.step) !== null) && <LoopField {...p} />}
     <TextField {...p} />

@@ -1693,7 +1693,7 @@ void test('config: --capabilities prints resolved capabilities as JSON without e
     version,
     features: { rules: true, guard: true, away: true, scores: true, judge: false, bench: true, kaizen: false, cswap: false, ponytail: false },
     providers: { repository: 'github', issues: 'gitlab' },
-    skills: ['assistant', 'away', 'flows', 'setup', 'triggers', 'workflow'],
+    skills: ['assistant', 'away', 'flow-build', 'flow-fix', 'flow-recheck', 'flow-review', 'flow-security-review', 'flows', 'setup', 'triggers', 'workflow'],
     githubHost: 'github.com',
   });
 });

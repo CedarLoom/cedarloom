@@ -28,7 +28,7 @@ The flows themselves: [Risk classes and flows](workflow.md).
 
 1. **Brief**: each reviewer gets the same brief. It holds the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path and the findings format. `review.mts before` adds the context of the project's [`review.before`](watcher/config.md#flowpoints) steps to it first; at critical, a step that fails stops the review ([Reviewers](plugins/index.md#reviewers)).
 2. **Run**: independent reviewers run in parallel. A headless session, such as a worker, starts them as foreground subagents in one turn and never ends its turn while one runs: the session ends with the turn and stops them ([The plain provider](providers/session.md#the-plain-provider) resumes such a worker once).
-   - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. On the agents that have one ([Agents](plugins/index.md#agents)), its pass over the code is the built-in code review at level `high`, with a security review for a critical change only; it makes no second pass of its own unless its brief asks for one, as a critical brief does for security. Without an `origin` remote and no range in the brief, it skips the built-in review and makes the pass itself. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. An agent without the plugin's agents briefs a general subagent with the agent's lines.
+   - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. On the agents that have one ([Agents](plugins/index.md#agents)), its pass over the code is, with [`flow.reviewCommand`](#review-command) `true`, the built-in code review at level `high`, with a security review for a critical change only; it makes no second pass of its own unless its brief asks for one, as a critical brief does for security. Without an `origin` remote and no range in the brief, it skips the built-in review and makes the pass itself. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. An agent without the plugin's agents briefs a general subagent with the agent's lines.
    - Any other reviewer runs its run line in a new, empty temporary folder that holds the brief and then the diff in `review.txt`. The session runs all of them in one call, `review.mts run`, in the same turn as the subagents ([Reviewers](plugins/index.md#reviewers)). A `command` reviewer's run line pipes `review.txt` into `sh -c` with the command. A Claude Code or Codex candidate's run line gets `review.txt` as its stdin; an Antigravity one reads the file. Its output is its findings. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` reviewer runs with your permissions.
 3. **Cannot run**: a reviewer whose tool is missing or logged out, or whose run exits non-zero or ends without a review, hands over to the next candidate of its grade or list (`review.mts run` again with `--skip '<its candidate>'`, its name as the call printed it, or `--skip <its agent>` for an unnamed default review agent or the whole agent), and the report names the reviewer, its error and who took over. Critical work, or a reviewer with no candidate left, stops the flow: the session asks, naming the reviewer and its error. An unattended worker writes that as its question ([result file](providers/session.md#result-file)).
    - A vendor at its usage limit, or a model its agent refuses at run time, never blocks: its candidate hands over to the next one, and a reviewer with none left runs no review. The flow goes on with the reviews that ran, and the pull request body names each skipped reviewer and its reason.
@@ -45,6 +45,23 @@ What a review subagent checks:
 - Every claim of the implementer (report, commit message, pull request body, code comment) against the code; a claim it cannot verify it marks unverified.
 
 Example: a Claude reviewer and a Codex reviewer review the same diff in parallel. Their findings come back as `claude-1`, `claude-2` and `codex-1`.
+
+## Review command
+
+A review and a security review step of a [flow run](watcher/index.md#flow-runs) have the change read by the step's skill, `flow-review` or `flow-security-review`, or, where you choose it, by the agent's own review command. The command each agent has:
+
+| Agent | Review | Security review |
+|---|---|---|
+| Claude Code | `/code-review high <base>...HEAD` ([docs](https://code.claude.com/docs/en/code-review-local)) | `/security-review`, against origin's default branch, where the change starts there, else the skill ([docs](https://code.claude.com/docs/en/commands)) |
+| Codex | `codex exec review --base <base>` ([docs](https://developers.openai.com/codex/cli/reference)); under a container sandbox the skill | the skill |
+| Copilot CLI | its `code-review` agent, which `/review` runs ([docs](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)); untested live | its `security-review` agent; untested live |
+| Antigravity, OpenCode | the skill | the skill |
+
+- **Choose.** `flow.reviewCommand` `true` has the command read the change where the table names one; by default the skill reads every change. A step's own `"reviewCommand": true` or `false`, in the template or in the flow editor, wins over it. Only your user or local config sets it: a project config that differs from them is refused. The setting reaches the steps on the two skills above; a step on a skill of yours runs the command only with its own `true`. In your own session, only `true` puts the built-in review commands into the reviewers' briefs.
+- **Findings.** The command's answer is no verdict. The step's worker saves it word for word to `.cedarloom/review-command.md`, checks each finding at its file and line, ranks it by the severities below and records its verdict as every reviewer does. The run's journal keeps the answer (kind `review-command`).
+- **No answer.** A step told to run the command fails without that file, or with a blank one, whatever verdict its worker recorded. An answer that is an error, or that says the change could not be read, counts as none: the worker runs the command once more, then records a `void` verdict, which fails the step, whatever other reviewers say. No step falls back to the skill once its command ran.
+- **A command the change could steer.** The skill reviews in place of the command where the change, or a file left untracked in the worktree, adds to or changes the folders whose files can replace the command by its name: `.claude/skills` and `.claude/commands` for Claude Code, `.github/agents` and `.claude/agents` for Copilot CLI. What the base branch holds there counts as the repository's own choice; a link there means the skill.
+- **Usage limit.** A review step told to run the command continues on its own agent alone, as no other agent has that command.
 
 ## Findings
 
@@ -70,7 +87,7 @@ Unless the repository's instructions allow it, Important also covers:
 - in code the change writes, a second source of truth, or a use of another module's internals past its interface;
 - dead code the change adds, or code it makes unused.
 
-- The severities, this format and the two rules below are in [reviewers.md](../plugins/cedarloom/skills/workflow/references/reviewers.md), which every reviewer's brief carries, so a reviewer on an agent without a built-in code review ranks its findings the same way.
+- The severities, this format and the two rules below are in [review-findings.md](../plugins/cedarloom/skills/workflow/references/review-findings.md), which every reviewer's brief carries and the flow steps' skills read, so each ranks its findings the same way.
 - A reviewer leaves out a finding without a failure scenario. Three kinds stay: a Blocking finding, one on validation where data enters, and a missing test the project's rule calls for.
 - A defect the change neither made nor exposed is a follow-up, not a finding, unless it is Blocking. A Blocking one stays a finding tagged Pre-existing.
 - The review also lists follow-ups, the claims it could not verify and what it did not check.
