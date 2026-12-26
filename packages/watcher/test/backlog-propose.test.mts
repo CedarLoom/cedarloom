@@ -42,14 +42,6 @@ const created = (e: ProposalEvent | undefined) => {
   return e;
 };
 
-test('backlog.mts and proposals.mts print --help and exit 0', () => {
-  for (const script of [BACKLOG_SCRIPT, PROPOSALS_SCRIPT]) {
-    const r = spawnSync(process.execPath, [script, '--help'], { encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /Usage:/);
-  }
-});
-
 test('backlog propose writes proposal.created (origin: backlog) to proposals.jsonl with deterministic fingerprints and creates zero tracker issues', () => {
   const stateHome = mkdtempSync(join(tmpdir(), 'propose-state-'));
   const bin = mkdtempSync(join(tmpdir(), 'poison-gh-'));

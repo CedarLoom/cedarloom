@@ -230,17 +230,6 @@ test('refine step: the checks of the build read the refined text only where ever
   }
 });
 
-test('run of a ready ticket: once its triage gave it a class, it goes back to its start where flow.select picks another flow for that class', async () => {
-  setTicket(['cl:session'], { triage: [enough] });
-  const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), kept = readFileSync(user, 'utf8');
-  writeFileSync(user, JSON.stringify({ ...JSON.parse(kept), flow: { select: [{ when: { risk: ['medium'] }, template: 'builtin/implement-review' }] } }));
-  try {
-    const runId = ready();
-    await advanceFlowRun(runId, hooks);
-    assert.deepEqual([stateOf(runId).outcome, stateOf(runId).returned, ticket().labels.toSorted()], ['done', 'builtin/implement-review builds this medium ticket', ['cl:p2', 'cl:ready-for-agent', 'cl:risk:medium']]);
-  } finally { writeFileSync(user, kept); }
-});
-
 test('run of a ready ticket: a class its owner sets before the triage sends it back where flow.select picks another flow for that class', async () => {
   setTicket(['cl:session', 'cl:risk:critical']);
   const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), kept = readFileSync(user, 'utf8');

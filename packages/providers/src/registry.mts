@@ -66,7 +66,7 @@ const made = <P,>(capability: Hosted, makers: Record<string, (run?: Run) => P>, 
   if (!maker) throw new Error(`${capability}: ${name} has no provider`);
   return maker(run);
 };
-// The links of a repository provider by its name (no API call). Throws on a name the capability does not know.
+// The links of a repository provider by its name (RepositoryLinks, packages/contracts/src/tracker.mts). Throws on a name the capability does not know.
 export const links = (name: string): RepositoryLinks => {
   status('repository', name);
   const found = Object.hasOwn(LINKS, name) ? LINKS[name] : undefined;

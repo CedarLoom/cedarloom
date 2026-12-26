@@ -669,3 +669,12 @@ test('trigger runner outside tracker holds: a trigger whose event the mapped tra
   assert.equal(said.length, 1);
   assert.equal(triggerCursor('o/tracker', 'assigned', 'issue.status-changed'), null);
 });
+
+test('trigger runner ready waits: a schedule trigger is held by a waiting ready issue only once it is due', () => {
+  const cfg = configure({ due: { enabled: true, trigger: 'schedule', at: 'daily 11:00', timezone: 'UTC', flow: 'builtin/implement-review' } });
+  const p = poll();
+  p.readyWaits.set('o/r', true);
+  const { starts, io: given } = io([]);
+  const held = (minutes: number) => fire(cfg, p, T(minutes), given).filter((l) => l.includes('held:')).length;
+  assert.deepEqual([held(0), held(30), held(65), starts.length], [0, 0, 1, 0]);
+});

@@ -277,8 +277,6 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     advanceCursor(home, name, spec.trigger, from);
     return said(`fires on its events from ${from}`);
   }
-  // At its turn in the start order (fireTriggers), a background trigger waits while a ready issue of repo that could be picked waits.
-  if (background(spec) && poll.readyWaits.has(repo.toLowerCase())) return said('held: a ready issue of the repository waits');
   // From a second before the cursor: an event of the cursor's own second it has not passed yet (one held after another started at that
   // time) is read again, and one that started finds its key started.
   const since = cursor === null || Number.isNaN(Date.parse(cursor)) ? cursor ?? new Date(0).toISOString() : new Date(Date.parse(cursor) - 1000).toISOString();
@@ -313,6 +311,9 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
       pass(m, at, `nothing changed since its last run at ${shared.at}: no merge${pair === 'backlog' ? ' and no issue change' : ''}`, 'info');
       continue;
     }
+    // At its turn in the start order (fireTriggers), a background trigger waits while a ready issue of repo that could be picked waits:
+    // only with something due, as one with nothing to do holds no start.
+    if (background(spec) && poll.readyWaits.has(repo.toLowerCase())) { held = said('held: a ready issue of the repository waits'); break; }
     if (!withinRunWindow(spec, recent, now)) {
       held = said(`held: ${spec.maxRunsPerWindow?.runs} runs in ${spec.maxRunsPerWindow?.minutes} minutes (maxRunsPerWindow)`);
       break;

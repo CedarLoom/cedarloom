@@ -51,9 +51,9 @@ const fileOf = (surface: string) => (inPackages(surface) ? fileURLToPath(new URL
 const repositoryPath = (surface: string) => (inPackages(surface) ? surface : `plugins/cedarloom/${surface}`);
 // The review agent's definition, the surface the owner's replies to its reviews give feedback on.
 const REVIEW_AGENT = 'instructions/agents/review.md';
-// The severity of a failure by its source: a failed job lost its work, an owner's reply to a review or low score of a task corrected it,
+// The severity of a failure by its source: a failed job or a reverted change lost its work, a later fix of a merged change corrected it, an owner's reply to a review or low score of a task corrected it,
 // a rubric score below passing flagged it. A cause takes the highest severity of its failures.
-const SEVERITY = { job: 3, review: 2, owner: 2, score: 1 } as const;
+const SEVERITY = { job: 3, reverted: 3, fixed: 2, review: 2, owner: 2, score: 1 } as const;
 // The job outcomes that count as failed: the job ended without its work, not by the owner's stop, an agent's refusal, a usage limit or a question.
 const FAILED = ['failed', 'timed out', 'stalled', 'capped'];
 // A cause qualifies when seen in this many runs; at most this many proposals open.
@@ -124,7 +124,8 @@ function recordedJobs(events: Event[]): Set<string | null> {
 }
 
 // The failures of [from, until): the failed rubric scores of scores.jsonl but those the owner called wrong, the owner's scores below good
-// that say what was wrong, the failed jobs of tasks.jsonl and the owner's replies to the reviewer on the pull requests that merged or closed then. A run is a task: repo#issue, else repo#pr, as fold joins a pull
+// that say what was wrong, the failed jobs of tasks.jsonl, the merged changes a commit then reverted or fixed, each with that commit's title, and the owner's replies to
+// the reviewer on the pull requests that merged or closed then. A run is a task: repo#issue, else repo#pr, as fold joins a pull
 // request to its issue (GitHub numbers both in one series); a job with neither, or a local session, is a run of its own, one with
 // the jobs it continued (first). at: when the failure was recorded. Without run, a tracker's, the replies are left out and nothing is read from GitHub.
 function failures(from: string, until: string, run: Run | null): Failure[] {
@@ -138,6 +139,10 @@ function failures(from: string, until: string, run: Run | null): Failure[] {
   const owner = ownerScores(process.env, events);
   let scores: { at: string; scorer: string; label: string; reason: string; passed: boolean; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[] }[] = [];
   try { scores = readFileSync(join(stateFolder(), 'scores.jsonl'), 'utf8').split('\n').flatMap((line) => { try { return line ? [JSON.parse(line)] : []; } catch { return []; } }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  // A revert changes the merge's lines too, so it is a fix of them as well: it counts once, as a revert.
+  // A line without a title does not say that its commit was a fix, so it is no failure.
+  const after = events.filter((e) => e.event === 'reverted' || e.event === 'fixed-after').filter((e) => typeof e.title === 'string');
+  const reverting = new Set(after.flatMap((e) => (e.event === 'reverted' ? [`${e.merge} ${e.commit}`] : [])));
   const self = run && hosted(resolveConfig({ project: null }).providers, run).repository.login();
   const closed = events.filter((e) => e.event === 'closed' && e.pr !== null && inWindow(e.at));
   return [
@@ -150,6 +155,9 @@ function failures(from: string, until: string, run: Run | null): Failure[] {
     }),
     ...ended.filter((e) => e.outcome !== null && FAILED.includes(e.outcome) && inWindow(e.at)).map((e): Failure => ({
       run: taskOf(e.repo, e.issue, e.pr, `${e.repo} ${e.first ?? e.job}`), at: e.at, source: 'job', repo: e.repo, pr: e.pr, issue: e.issue, job: e.job, kind: e.kind, outcome: e.outcome, agent: e.agent, sessions: e.sessions, ...(e.reason ? { reason: { class: e.reason.class, text: part(e.reason.text) } } : {}), ...(recorded.has(e.job) ? { mishap: FAILED_ENDS.slug } : {}),
+    })),
+    ...after.filter((e) => inWindow(e.at) && !(e.event === 'fixed-after' && reverting.has(`${e.merge} ${e.commit}`))).map((e): Failure => ({
+      run: taskOf(e.repo, e.issue, e.pr, `${e.repo} ${e.merge}`), at: e.at, source: e.event === 'reverted' ? 'reverted' : 'fixed', repo: e.repo, pr: e.pr, title: part(e.title),
     })),
     ...(run === null || self === null ? [] : closed).flatMap((e) => feedback(texts(run!, e.repo, e.pr!), self!).map((f): Failure => ({ run: taskOf(e.repo, e.issue, e.pr, ''), source: 'review', repo: e.repo, pr: e.pr, surface: REVIEW_AGENT, ...f }))),
   ];
@@ -213,7 +221,7 @@ function groupPrompt(found: Failure[], surfaces: { path: string; text: string }[
     'You group failures of coding agent runs by cause for CedarLoom. Answer with one JSON array and nothing else:',
     '[{"cause": "<short name>", "surface": "<one file path from surfaces below>", "runs": ["<run from failures>"], "rule": null, "change": "<one line: which text the change replaces, and with what>"}]',
     '',
-    '- One cause is one thing an instruction made an agent do wrong, not one failure. Leave out a failure whose cause no instruction text controls, such as an agent outage or an owner reply that corrects nothing. A `review` failure\'s cause is the review agent\'s, in its `surface`. An `owner` failure is the owner\'s own low score of a finished task, with what was wrong in `reasons` and `note`.',
+    '- One cause is one thing an instruction made an agent do wrong, not one failure. Leave out a failure whose cause no instruction text controls, such as an agent outage or an owner reply that corrects nothing. A `review` failure\'s cause is the review agent\'s, in its `surface`. A `reverted` or `fixed` failure is a merged change that a later commit reverted or fixed, with that commit title in `title`. An `owner` failure is the owner\'s own low score of a finished task, with what was wrong in `reasons` and `note`.',
     '- Pick the one Markdown file from `<surfaces>` where the cause lives. When a line there already states the rule the runs broke, the rule was ignored: quote that line in `rule`; otherwise set `rule` to `null`.',
     '- `runs` holds the `run` value of each failure in that cause. Two causes may not share the same kebab-case `cause` and `surface`.',
     '- `cause` and `change` go into a public issue: name no repository, login or local path.',

@@ -32,7 +32,7 @@ export function parsed(line: string): { at: string; level: Level; text: string; 
 // start, and leaves out the start the held one waits behind.
 const REASONS: [string, RegExp][] = [
   ['blocked', /^blocked by /], ['starts after', /^starts after /], ['red branch', /^waits for the fix of /], ['rate limit', /rate limit|GitHub budget/],
-  ['paused', /in work mode (?:watch|fix)/], ['conflict follow-up', /a conflict follow-up runs/], ['machine', /^(?:memory|cpu|load|disk): |^.*machine incident/],
+  ['conflict follow-up', /a conflict follow-up runs/], ['machine', /^(?:memory|cpu|load|disk): |^.*machine incident/],
   ['usage', /; (?:usage-[\w-]+|model-window|account): |usage room/], ['worker cap', /^.*worker cap|^ceiling: /], ['limit', /max\w+|limit/],
 ];
 // The leads of a held start's text, tried in order, and the reason after one; a red default branch's fix that waits for an earlier one has
@@ -60,13 +60,16 @@ function holdTracker() {
   };
 }
 
+// A project's work mode says what it starts, so a line about it holds no start back; nor does a trigger with nothing due, which logs no wait
+// for a ready issue (trigger-runner.mts).
+const WORK_MODE = /in work mode (?:watch|fix)/;
 // The reason class and reason of a held start's text; undefined for any other text.
 function heldOf(said: string): { kind: string; reason: string } | undefined {
   const [reason] = HELD.flatMap((lead) => {
     const start = lead.exec(said)?.[0];
     return (start !== undefined && REASON.exec(said.slice(start.length))?.[1]) || [];
   });
-  if (reason === undefined) return undefined;
+  if (reason === undefined || WORK_MODE.test(reason)) return undefined;
   const decided = reason.replace(/^.*: limit \d+/, '');
   return { kind: REASONS.find(([, re]) => re.test(decided))?.[0] ?? 'other', reason };
 }

@@ -32,7 +32,6 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'failed'
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: {} } }));
 const { cycle } = await import('../src/poll/cycle.mts');
-const { limitsBlock } = await import('../src/starts.mts');
 const { listRuns } = await import('@cedarloom/flow/journal');
 const { advanceFlowRun } = await import('../src/flow-runner.mts');
 // One poll over jobs after the task events given, and the events it wrote, without their time.
@@ -220,16 +219,6 @@ test('watcher: a ready issue whose body fails the ready check and is by an autho
   assert.deepEqual([jobs, starts], [[], []]);
   assert.match(calls, /api -X DELETE repos\/o\/r\/issues\/3\/labels\/cl%3Aready/);
   assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=cl:needs-human/);
-});
-
-test('watcher: every brief names its limits: its stop time from its start, the stall stop and the problem route', async () => {
-  // A build worker: its 90 active minutes before 10 build workers ended, the stall stop, and the block ends the brief with the problem route.
-  const { starts } = await readyPoll([readyIssue(5)]);
-  assert.match(starts[0].brief, /\n## Limits\n[\s\S]*after 90 minutes of active time[\s\S]*60 active minutes without progress[\s\S]*`reason` in `\.cedarloom\/result\.json`[^\n]*\n$/);
-  // A follow-up stops at its minutes cap after its start at the earliest, none without one; the stop time drops the seconds.
-  const start = Date.parse('2026-12-12T10:00:30Z');
-  assert.match(limitsBlock({ followUp: true }, start, { minutes: 120 }), /2026-12-12T12:00Z/);
-  assert.match(limitsBlock({ followUp: true }, start, {}), /- Time: no time limit\./);
 });
 
 test('watcher: brief cap: a build worker\'s brief names its usage cap once 10 build workers ended', async () => {

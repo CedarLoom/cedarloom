@@ -4,10 +4,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 // The state file: what the lists print, the worktree made or found last, each terminal's screen or read error (null: the terminal is
-// gone) and every call.
+// gone), whether an agent launch fails, and every call.
 export type FakeTerminal = { handle: string; tabId: string; leafId: string; worktreeId: string; worktreePath: string | undefined; title: string | undefined; connected: boolean; agentIdentity?: string | undefined; lastOutputAt?: number };
 export type FakeAgent = { state: string; paneKey: string; [field: string]: string | number | null };
-export type FakeState = { repos: string[]; agents: FakeAgent[]; terminals: FakeTerminal[]; log: string[][]; worktree?: { repo?: string; path: string; branch?: string }; terminalOutput?: Record<string, string[] | string | null> };
+export type FakeState = { repos: string[]; agents: FakeAgent[]; terminals: FakeTerminal[]; log: string[][]; worktree?: { repo?: string; path: string; branch?: string }; terminalOutput?: Record<string, string[] | string | null>; launchFails?: boolean };
 
 // Orca's kind of an agent it started in one of its terminals.
 const ORCA_TERMINAL = 'terminal';
@@ -54,6 +54,7 @@ function serve(file: string) {
       break;
     }
     case 'agent launch': {
+      if (state.launchFails) { fail('launch_failed'); break; }
       const worktreeId = flag('worktree').slice('id:'.length);
       state.terminals = [{ handle: 'term_bb156068', tabId: 'ce762b9f', leafId: 'ee50f848', worktreeId, worktreePath: state.worktree?.path, title: flag('agent'), connected: true, agentIdentity: flag('agent') }];
       state.agents = state.agents.filter((a) => a.paneKey !== 'ce762b9f:ee50f848');

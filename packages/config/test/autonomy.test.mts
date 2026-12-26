@@ -60,4 +60,9 @@ void test('autonomy: a level under its name of before is refused with its name n
       [{}, at(old), `cedarloom.json: autonomy.level: ${inProject}`],
     ] as const) assert.throws(() => resolved(user, project), (e: Error) => e.message.includes(error), error);
   }
+  for (const [user, project, command] of [
+    [at('always'), undefined, 'cedarloom config set autonomy.level none'],
+    [{ watch: { repos: { 'owner/repo': at('elevated') } } }, undefined, 'cedarloom config set watch.repos.owner/repo.autonomy.level medium'],
+    [{}, at('critical'), 'cedarloom config set --scope project autonomy.level high'],
+  ] as const) assert.throws(() => resolved(user, project), (e: Error) => e.message.includes(command), command);
 });

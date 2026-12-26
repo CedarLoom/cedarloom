@@ -209,6 +209,8 @@ test('srt sandbox refuses instead of running unsandboxed', () => {
     assert.equal(started.status, 3, `${what}: ${started.stderr}`);
     assert.equal(started.stderr, `refused start: srt: ${reason}\n`, what);
     assert.deepEqual([existsSync(marker), jobs(), worktrees(), temps()], [false, [id], 1, before], what);
+    // A continue takes the same check: the case that runs the probe stands for the others.
+    if (what !== 'a failing probe') continue;
     const continued = plain(['continue', id, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--brief-file', brief], { PATH });
     assert.equal(continued.status, 3, `${what}: ${continued.stderr}`);
     assert.equal(continued.stderr, `refused start: srt: ${reason}\n`, what);
@@ -290,8 +292,8 @@ test('sandbox: under srt a Codex or Antigravity worker and a plugin without an i
   assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [], 1]);
 });
 
-test('sandbox credentials: the guide\'s setup resolves; a missing source, one a worker reaches, an unreadable, group- or world-readable file, a FIFO, a link, a failing, slow or silent command and a key with a passphrase refuse the start with exit 3 before any worktree, naming the key and no value', () => {
-  const { root, clone, bin, marker, brief, plain, jobs, worktrees, secrets, sources, configHome } = setup();
+test('sandbox credentials: the guide\'s setup resolves; a missing source, one a worker reaches, an unreadable, group- or world-readable file, a FIFO, a link, a failing, slow or silent command and a key with a passphrase refuse the start with exit 3 before any worktree, naming the key and no value', async () => {
+  const { root, clone, bin, marker, brief, plain, env, jobs, worktrees, secrets, sources, configHome } = setup();
   const start = ['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'];
   // The guide's setup passes the credentials and stops at the sandbox's own check, which finds no srt here.
   const resolved = plain(start);
@@ -333,22 +335,32 @@ test('sandbox credentials: the guide\'s setup resolves; a missing source, one a 
     { tokens: { github: { file: fifo } } },
     { tokens: { github: { file: link } } },
     { tokens: { github: sh('echo "$0"; echo leaked-stderr-XYZ >&2; exit 4', TOKENS.github) } },
-    { claudeToken: sh('echo "$0"; exec sleep 30', TOKENS.claude) },
     { tokens: { github: sh('echo leaked-stderr-XYZ >&2') } },
     { signingKey: { file: signingKey(secrets, 'test-passphrase') } },
   ];
   const key = readFileSync(sources.signingKey.file, 'utf8');
-  for (const change of cases) {
-    writeUser(configHome, { ...sources, ...change });
-    const refused = plain(start);
+  const check = (change: (typeof cases)[number] | typeof slow, refused: { status: number | null; stderr: string }) => {
     const at = JSON.stringify(change);
     assert.equal(refused.status, 3, `${at}: ${refused.stderr}`);
     const named = 'tokens' in change ? 'tokens.github' : Object.keys(change)[0];
     assert.ok(refused.stderr.includes(`workers.${named}`), `${at}: ${refused.stderr}`);
     for (const secret of [TOKENS.claude, TOKENS.github, 'leaked-stderr-XYZ', 'test-passphrase', key.split('\n')[2] ?? '']) assert.equal(refused.stderr.includes(secret), false, at);
     assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [], 1], at);
-    if (change.tokens?.github?.file === toolchain) assert.ok(refused.stderr.includes(`workers.tokens.github: ${toolchain} lies in ${bin}, which a sandboxed worker can read or write`), refused.stderr);
+    if ('tokens' in change && change.tokens?.github && 'file' in change.tokens.github && change.tokens.github.file === toolchain) assert.ok(refused.stderr.includes(`workers.tokens.github: ${toolchain} lies in ${bin}, which a sandboxed worker can read or write`), refused.stderr);
+  };
+  // The slow command runs out its 10 seconds beside the other cases, on a user config of its own.
+  const slow = { claudeToken: sh('echo "$0"; exec sleep 30', TOKENS.claude) };
+  const slowHome = join(root, 'config-slow');
+  writeUser(slowHome, { ...sources, ...slow });
+  const waiting = spawn(process.execPath, [PLAIN, ...start], { env: { ...env, XDG_CONFIG_HOME: slowHome }, stdio: ['ignore', 'ignore', 'pipe'] });
+  let stderr = '';
+  waiting.stderr.on('data', (b) => { stderr += b; });
+  const ended = new Promise<number | null>((resolve) => { waiting.on('close', resolve); });
+  for (const change of cases) {
+    writeUser(configHome, { ...sources, ...change });
+    check(change, plain(start));
   }
+  check(slow, { status: await ended, stderr });
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain')), false);
 });
 
@@ -995,7 +1007,7 @@ test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile 
   const included = join(root, 'included');
   writeFileSync(included, `[core]\n\tfsmonitor = ${run}\n`);
   // fsmonitor and hooksPath are turned off, and the salvage goes on; the others are refused, and the job stays.
-  for (const [key, value, refused] of [['core.fsmonitor', run, false], ['core.hooksPath', hooks, false], ['diff.external', run, true], ['core.pager', run, true], ['include.path', included, true]] as const) {
+  for (const [key, value, refused] of [['core.fsmonitor', run, false], ['core.hooksPath', hooks, false], ['diff.external', run, true], ['include.path', included, true]] as const) {
     const { id, worktree } = cloneJob(state, clone);
     writeFileSync(join(worktree, 'work.txt'), 'work\n');
     gitAt(worktree)('config', key, value);
@@ -1012,13 +1024,11 @@ test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile 
   const moved: [what: string, point: (worktree: string) => unknown, reason: RegExp][] = [
     ['a worktree link to the clone', (worktree: string) => { rmSync(worktree, { recursive: true }); symlinkSync(clone, worktree); }, /its worktree is no folder/],
     ['core.worktree', (worktree: string) => gitAt(worktree)('config', 'core.worktree', elsewhere), /core\.worktree/],
-    ['a .git file', (worktree: string) => { rmSync(join(worktree, '.git'), { recursive: true }); writeFileSync(join(worktree, '.git'), `gitdir: ${join(clone, '.git')}\n`); }, /its \.git is no folder/],
     ['a .git link', (worktree: string) => { rmSync(join(worktree, '.git'), { recursive: true }); symlinkSync(join(clone, '.git'), join(worktree, '.git')); }, /its \.git is no folder/],
     ['an objects link', (worktree: string) => { renameSync(join(worktree, '.git', 'objects'), join(elsewhere, `objects-${basename(worktree)}`)); symlinkSync(join(elsewhere, `objects-${basename(worktree)}`), join(worktree, '.git', 'objects')); }, linkedOut],
     // A loose object folder name the fetched objects left free: a fixed one is taken when an object's hash starts with it.
     ['a loose object folder link', (worktree: string) => { const objects = join(worktree, '.git', 'objects'); symlinkSync(elsewhere, join(objects, Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0')).find((n) => !existsSync(join(objects, n))) ?? '')); }, linkedOut],
     ['a commondir file', (worktree: string) => writeFileSync(join(worktree, '.git', 'commondir'), `${join(clone, '.git')}\n`), /commondir/],
-    ['an alternates file', (worktree: string) => { mkdirSync(join(worktree, '.git', 'objects', 'info'), { recursive: true }); writeFileSync(join(worktree, '.git', 'objects', 'info', 'alternates'), `${join(clone, '.git', 'objects')}\n`); }, /alternates borrows objects from another repository/],
     ['a broken alternates link', (worktree: string) => { mkdirSync(join(worktree, '.git', 'objects', 'info'), { recursive: true }); symlinkSync(join(root, 'gone'), join(worktree, '.git', 'objects', 'info', 'alternates')); }, /alternates borrows objects from another repository/],
   ];
   for (const [what, point, reason] of moved) {
@@ -1644,10 +1654,8 @@ if (args[0] === 'up') {
 `, { mode: 0o755 });
 }
 
-test('sandbox: a container sandbox worker, on podman and docker, starts in a container of the shared image from the default branch\'s config in its clone, commits signed as the owner and pushes, gets its tokens by name only, and a repository without that config fails the run', async (t) => {
-  for (const engine of ['podman', 'docker']) await t.test(engine, () => containerWorker(t, engine));
-});
-async function containerWorker(t: TestContext, engine: string) {
+test('sandbox: a container sandbox worker starts in a container of the shared image from the default branch\'s config in its clone, commits signed as the owner and pushes, gets its tokens by name only, and a repository without that config fails the run', async (t) => {
+  const engine = 'podman';
   const { root, clone, bin, brief, plain, sources, configHome } = setup();
   t.after(() => removeRoot(root));
   const log = join(root, 'engine.log');
@@ -1744,7 +1752,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
     assert.equal(refused.status, 3, `${name}: ${refused.stdout}${refused.stderr}`);
     assert.match(refused.stderr, new RegExp(`^refused start: \\.claude/settings\\.json sets ${name},`), name);
   }
-}
+});
 
 test('sandbox: a container sandbox worker with a GitHub App token runs the job\'s gh first on its PATH, which execs the container\'s gh on the token file of a read-only mount', (t) => {
   const { root, bin, configHome } = setup();

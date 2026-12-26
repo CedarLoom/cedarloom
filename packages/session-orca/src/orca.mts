@@ -11,7 +11,7 @@ import { HOSTS, workerOf, type Agent, type Worker } from '@cedarloom/hosts/regis
 import { MAX_RESET_MS } from '@cedarloom/hosts/agent/usage';
 import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from '@cedarloom/providers/session/pinned-env';
 import { capabilitiesAgent, checkReads, continuedBrief, forgetWorktree, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, transcriptTime, workerEnv, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
-import { BRIEF, clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, SCREENSHOTS, writeBrief, type Result } from '@cedarloom/providers/session/worker-files';
+import { BRIEF, clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, SCREENSHOTS, setAside, writeBrief, type Result } from '@cedarloom/providers/session/worker-files';
 import { createdSince, jobContainers, removeContainers } from '@cedarloom/providers/session/containers';
 import { JOB_ID } from '@cedarloom/providers/session/process';
 import { requireProgram } from '@cedarloom/shared/lock';
@@ -410,14 +410,13 @@ function continueJob(id: string, argv: string[]) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // From here on, a failure takes the new job's folder with it.
   let before: Set<string> | undefined;
+  let aside: ReturnType<typeof setAside> | undefined;
   try {
     if (HOSTS[worker.agent].workerSettings) writeSettings(old.worktree, dir, old.reads, claim);
     const open = workerTerminal(old);
     if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
-    // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.
-    let folder = false;
-    try { folder = lstatSync(join(old.worktree, '.cedarloom')).isDirectory(); } catch { /* none */ }
-    if (folder) for (const file of [BRIEF, RESULT, REVIEW_ANSWER]) rmSync(join(old.worktree, file), { force: true });
+    // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's.
+    aside = setAside(old.worktree);
     writeBrief(old.worktree, brief);
     const record: Job = { ...old, job, agent: worker.agent, paneKey: '', stopped: false, nudged: false };
     before = new Set(terminalsOf(old).map(paneOf));
@@ -431,13 +430,17 @@ function continueJob(id: string, argv: string[]) {
       if (before) for (const t of terminalsOf(old)) if (t.agentIdentity && !before.has(paneOf(t))) orca('terminal', 'close', `--terminal=${t.handle}`);
     } catch (undo) {
       throw new Error(`${(e as Error).message}; closing the agent it started failed too (${(undo as Error).message}): close the agent's terminal in ${old.worktree} in Orca by hand`);
+    } finally {
+      // After the replacement's terminal closed, so its agent writes over none of them.
+      aside?.restore();
     }
     throw e;
   }
-  // The new run is out and its id must reach the caller: a folder that stays is reported, not thrown.
+  // The new run is out and its id must reach the caller: a file or folder that stays is reported, not thrown.
+  const kept = aside.drop();
   let left: string | undefined;
   try { rmSync(join(jobsDir(), id), { recursive: true, force: true }); } catch (e) { left = (e as Error).message; }
-  return { job, worktree: old.worktree, branch: old.branch, ...(left === undefined ? {} : { left }) };
+  return { job, worktree: old.worktree, branch: old.branch, ...(kept.length ? { aside: kept.join('; ') } : {}), ...(left === undefined ? {} : { left }) };
 }
 
 const status = (id: string): Status => jobStatus(readJob(id));

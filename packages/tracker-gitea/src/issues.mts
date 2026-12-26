@@ -59,6 +59,8 @@ type GiteaPrFile = { filename: string; status: string };
 // The release of Gitea 1.26, the first to give content_version: an issue from before it may have body edits the counter does not hold.
 const COUNTED = Date.parse('2026-04-18T00:00:00Z');
 const stateOf = (state: string) => (state.toLowerCase() === 'closed' ? 'CLOSED' : 'OPEN');
+// The most issues of an update window Gitea's list is read for, ten pages.
+const WINDOW = 500;
 // Do not trust user.is_admin or unverified commenters as repository MEMBER/OWNER (fail closed for cross-host trust checks).
 const associationOf = (user: GiteaUser | undefined, repo: string) => {
   if (!user?.login) return 'NONE';
@@ -328,9 +330,14 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
       return { repo: canonical, issues };
     },
 
+    // Forgejo sorts by update; Gitea lists by creation alone, so its window is read and sorted here.
+    // shortcut: Gitea's newest WINDOW issues of the window by creation; page further once a repository updates more between two polls.
     updatedSince: (repo, since, limit) => {
-      const q = new URLSearchParams({ state: 'all', since, limit: String(Math.min(50, Math.max(1, limit))) });
-      return getPages<GiteaIssue>(`/repos/${repoPath(repo)}/issues?${q.toString()}`, limit).map((i) => ({
+      const sorted = flavor === 'forgejo';
+      const q = new URLSearchParams({ state: 'all', since, limit: String(sorted ? Math.min(50, Math.max(1, limit)) : 50), ...(sorted ? { sort: 'recentupdate' } : {}) });
+      const found = getPages<GiteaIssue>(`/repos/${repoPath(repo)}/issues?${q.toString()}`, sorted ? limit : WINDOW);
+      if (!sorted) found.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+      return found.slice(0, limit).map((i) => ({
         number: i.number,
         url: i.html_url,
         createdAt: i.created_at,

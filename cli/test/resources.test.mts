@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { attribute } from '../../packages/watcher/src/resources.mts';
 import { setup } from './fixtures.mts';
 
 test('cli: resources --since 24h --json adds the watcher\'s readings of the last 24 hours as past, oldest first', () => {
@@ -16,4 +17,11 @@ test('cli: resources --since 24h --json adds the watcher\'s readings of the last
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual(JSON.parse(out.stdout).past, fixture.slice(1));
   assert.equal(cli('resources', '--since', '24h').status, 2);
+});
+
+// ps is read from the system folders alone, so the process table is given to the watcher's attribution itself.
+test('resources: a Podman machine in which no container of CedarLoom runs is not its use', () => {
+  const rows = [{ pid: 300, ppid: 1, bytes: 1000, cpu: 0, command: '/opt/homebrew/libexec/podman/vfkit --cpus 6 --memory 12288' }];
+  const used = (ids: string[] | null) => attribute(rows, { jobs: [], supervisor: null, run: null, plugin: '/p/', self: [], cwd: new Map(), containers: ids === null ? null : { ids, shared: true } }).find((c) => c.id === 'sandbox')!.processes;
+  assert.deepEqual([used([]), used(['aaa']), used(null)], [0, 1, 1]);
 });
