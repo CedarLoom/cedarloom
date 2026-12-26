@@ -165,6 +165,12 @@ test('guard ordinary: a command that only reads the CedarLoom config, or names c
   ]);
 });
 
+test('guard ordinary: a helper function in front of the cedarloom command is judged by what it is called with', async () => {
+  const helper = (call: string) => `CLI="$PWD/cli/src/cedarloom.mts"; c() { node "$CLI" "$@"; }; ${call}`;
+  await refuses(['c config set agents codex', 'c mode o/r build', 'c mode "$R" build'].map(helper));
+  await passes([...['c config show', 'c mode o/r off', 'c merge off o/r', 'c queue list "$R"'].map(helper), 'c() { curl -s "$@"; }; c -X POST "$URL" -d x']);
+});
+
 test('guard ordinary: a here-document in a file the command runs is a command, also inside a substitution', async () => {
   const step = 'gh pr merge 5';
   await refuses([
