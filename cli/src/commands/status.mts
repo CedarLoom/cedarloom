@@ -60,6 +60,7 @@ async function status({ json, refresh, local }: { json: boolean; refresh: boolea
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${String(s['ended'] ?? 'not logged')}`);
   console.log(`last poll ended: ${shown(s['polled'])}`);
+  if (typeof s['failed'] === 'string') console.log(`it failed: ${printable(s['failed'])}`);
   if (typeof s['began'] === 'string') console.log(`a round has been running since ${s['began']}`);
   const room = roomLine((s['scopes'] as Limits | undefined) ?? []);
   if (room) console.log(room);

@@ -9,6 +9,7 @@ import { notice } from '@cedarloom/contracts/notify';
 import { notify } from '@cedarloom/providers/notify/registry';
 import { budget, calls } from '@cedarloom/providers/registry';
 import { accountsMap } from '@cedarloom/config/config';
+import { userFile } from '@cedarloom/config/files';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel, rotate } from '@cedarloom/shared/log';
@@ -40,6 +41,17 @@ const BEAT_GAP = 30_000;
 export async function sendNotices(userFile: string | undefined) {
   for (const [id, step] of unsentSteps()) { await notify(step, userFile, log, extensionNotify); stepSent(id); }
   for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify);
+}
+
+// The polls in a row that failed after which the owner gets one notice: a shorter failure, as a network that drops, passes by itself.
+const FAILED_POLLS = 3;
+// Counts the polls in a row that failed, each given with why it did, undefined for a good one, and queues that notice.
+export function failureCount() {
+  let failed = 0;
+  return (why: string | undefined) => {
+    failed = why === undefined ? 0 : failed + 1;
+    if (failed === FAILED_POLLS) pending.push(notice('polls fail', `CedarLoom: the last ${FAILED_POLLS} polls of the watcher failed, so nothing is followed up, merged or started: ${why}`));
+  };
 }
 
 type RateLimits = Record<'core' | 'graphql', { limit: number; remaining: number; reset: number }>;
@@ -108,6 +120,7 @@ export async function run(level: LogLevel) {
   // When the last poll ended, for `status`: once its cycle ends, before the cleanup, which can take long, or once it failed. The record
   // names this process and its supervisor, as its start wrote them.
   let pollDone = false;
+  const count = failureCount();
   let pollBegan = Date.now();
   const pollEnded = (failed = false) => {
     pollDone = true;
@@ -145,6 +158,8 @@ export async function run(level: LogLevel) {
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
       const { cfg, repos, handled, unread, scopes, machine, workers } = cycle(memory);
+      // With no repository read, as after the host's sign-in expired, the poll did nothing, though it ended. A pause for a rate limit ends by itself.
+      if (repos.length && unread.length === repos.length && !budget.paused()) self.failed = `no repository was read: ${memory.seen.get(repos[0]![0]) ?? 'see the log'}`; else delete self.failed;
       self.scopes = scopes;
       self.machine = machine;
       pollEnded();
@@ -174,6 +189,7 @@ export async function run(level: LogLevel) {
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       try { pending.push(...actionNotices().map((body) => notice('new action kind', body))); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
       try { pending.push(...guardFailures().map((body) => notice('guard failure', body))); } catch (e) { log(`guard check: ${message(e)}`, 'warn'); }
+      count(self.failed);
       await sendNotices(cfg.files.user);
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
       // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.
@@ -183,6 +199,9 @@ export async function run(level: LogLevel) {
       // A user config the cycle cannot read at its start: one owner step by that file, as for a repository's config file.
       const file = configFileOf(message(e));
       if (file) { if (!refusedBy.has(file)) refusedBy.set(file, new Set()); note(memory, file, message(e).slice(file.length + 2), 'error', 'owner'); } else log(`poll failed: ${message(e)}`, 'error');
+      self.failed = message(e);
+      count(self.failed);
+      try { await sendNotices(userFile(process.env)); } catch (error) { log(`notices not sent: ${message(error)}`, 'error'); }
     }
     if (!pollDone) pollEnded(true);
     keepPoll(RESOURCES, () => resources([], withoutCpu), (line) => log(line, 'warn'));
