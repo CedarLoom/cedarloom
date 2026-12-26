@@ -26,7 +26,7 @@ export function accountsText(since?: string): string {
 export const time = (iso: string | null | undefined) => (iso ? `${iso.slice(0, 16).replace('T', ' ')}Z` : '-');
 // Each window with its length's name and the line that holds it: the 5-hour line one shorter than a day, else the weekly line.
 export const windowsOf = (w: Windows, lines: Account['lines']) => [...(w.fiveHour ? [{ ...w.fiveHour, minutes: 300 }] : []), ...(w.sevenDay ? [{ ...w.sevenDay, minutes: 10_080 }] : []), ...w.others]
-  .map(({ minutes, pct, resetsAt }) => ({ name: lengthOf(minutes), use: `${Math.round(pct)}%`, resetsAt, line: minutes < 1440 ? lines.fiveHour : lines.weekly }));
+  .map(({ minutes, pct, resetsAt }) => ({ name: lengthOf(minutes), use: `${Math.round(pct)}%${minutes === 300 && pct === 0 && resetsAt === null ? ' (not started)' : ''}`, resetsAt, line: minutes < 1440 ? lines.fiveHour : lines.weekly }));
 // The quotas the account's models have beside its own: each group's once, and each model's that names no group.
 export const quotasOf = ({ models }: Account) => [...new Map(Object.entries(models).map(([model, w]) => [w.group ?? model, w])).entries()].map(([name, windows]) => ({ name, windows }));
 // Why an agent shows no account.

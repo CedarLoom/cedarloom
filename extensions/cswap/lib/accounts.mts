@@ -111,9 +111,11 @@ function entriesOf(text: string): Entry[] {
 function accountOf({ id, status, json }: Entry, global: GlobalLines): Account {
   if (typeof json['active'] !== 'boolean') throw new Error('cswap list printed an account without active');
   const usage = isObject(json['usage']) ? json['usage'] : {};
-  const five = windowOf(usage['fiveHour']);
-  const seven = windowOf(usage['sevenDay']);
-  if (status === 'ok' && (!five || !seven)) throw new Error(`cswap list printed account ${id} as ok without its 5-hour and 7-day windows`);
+  // An ok account without a 7-day window cannot be read, so it shows no window and counts for no start. One that lacks only
+  // its 5-hour window has not started it.
+  const unreadable = status === 'ok' && !windowOf(usage['sevenDay']);
+  const five = unreadable ? null : (windowOf(usage['fiveHour']) ?? (status === 'ok' ? { pct: 0, resetsAt: null } : null));
+  const seven = unreadable ? null : windowOf(usage['sevenDay']);
   return {
     agent: 'claude',
     id,
@@ -121,7 +123,7 @@ function accountOf({ id, status, json }: Entry, global: GlobalLines): Account {
     active: json['active'],
     disabled: json['disabled'] === true,
     ...(status === 'api_key' ? { kind: 'api-key' as const } : {}),
-    status,
+    status: unreadable ? 'unreadable' : status,
     age: ageOf(json['usageAgeSeconds']),
     five,
     seven,
