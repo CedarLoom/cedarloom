@@ -983,6 +983,47 @@ test('guard: refuses cedarloom model set and clear, also through the watcher scr
   for (const command of ['cedarloom model', 'cedarloom model --json', 'cedarloom model choices o/r#1 --json', 'node /p/watcher/cedarloom.mts model list']) assert.equal(await guard(command), null, command);
 });
 
+test('guard: a script of a cedarloom command is judged as the command', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'guard-plan-'));
+  const plan = (label: string) => {
+    const file = join(folder, `${label.replace(':', '-')}.json`);
+    writeFileSync(file, JSON.stringify({ id: 'p', repo: 'o/r', actions: [{ id: 'a', issue: 5, approved: true, kind: 'labels', add: [label] }] }));
+    return file;
+  };
+  const owners = plan('cl:removal-ok'), plain = plan('bug');
+  for (const [command, rule] of [
+    [`node packages/watcher/src/backlog.mts apply --plan ${owners} --apply`, 'cedarloom-owner-label'],
+    [`/p/packages/watcher/src/backlog.mts apply --plan ${owners} --apply`, 'cedarloom-owner-label'],
+    [`node ../watcher/src/backlog.mts apply --plan ${owners} --apply`, 'cedarloom-owner-label'],
+    ['node /p/packages/providers/src/tracker/issue.mts edit o/r#5 --add-label cl:uncapped', 'cedarloom-owner-label'],
+    ['node packages/flow/src/flows.mts save a.flow.json --scope user', 'cedarloom-owner-settings'],
+    ['npx -y tsx@latest packages/flow/src/flows.mts save a.flow.json --scope user', 'cedarloom-owner-settings'],
+    ['node packages/flow/src/flows.mts "$VERB" a --scope user', 'cedarloom-owner-settings'],
+  ] as const) assert.ok((await guard(command))?.endsWith(`[${rule}]`), command);
+  for (const command of [
+    `node packages/watcher/src/backlog.mts apply --plan ${plain} --apply`,
+    `packages/watcher/src/backlog.mts apply --plan ${plain} --apply`,
+    `node packages/watcher/src/backlog.mts apply --plan ${owners}`,
+    'node packages/flow/src/flows.mts save a.flow.json',
+    // The backlog skill's own script, another command.
+    `node /p/skills/backlog/scripts/backlog.mts apply --plan ${plain} --tracker gh --apply`,
+    `cd /p/skills/backlog/scripts && node backlog.mts apply --plan ${plain} --tracker gh --apply`,
+    // Programs that read the script as a file.
+    'npx --yes oxlint packages/flow/src/flows.mts "$FILE" --scope user',
+    'node --no-warnings --test packages/flow/src/flows.mts "$FILE" --scope user',
+  ]) assert.equal(await guard(command), null, command);
+});
+
+test('guard: a command behind yarn workspace, pipenv run and direnv exec is read', async () => {
+  for (const command of ['yarn workspace web gh pr merge 5 --admin', 'yarn workspace @a/web run gh pr merge 5 --admin', 'pipenv run gh pr merge 5 --admin', 'direnv exec . gh pr merge 5 --admin', 'direnv exec "$PWD" gh pr merge 5 --admin']) assert.ok((await guard(command))?.endsWith('[github-merge]'), command);
+  for (const command of ['yarn workspace web gh pr view 5', 'yarn workspace gh build', 'pipenv run pytest "$FILE"', 'pipenv install gh', 'direnv exec "$PWD" ls', 'direnv allow .']) assert.equal(await guard(command), null, command);
+});
+
+test('guard: a command whose calls are too many to read is refused as one past the limit', async () => {
+  for (const command of ['find . ' + '-exec a '.repeat(1000), 'node ' + 'cedarloom '.repeat(1000), '$a '.repeat(3000), 'node_modules/.bin/x a; '.repeat(3000), 'npx ' + 'cedarloom --x y '.repeat(30) + '-- ' + 'a '.repeat(2000)]) assert.ok((await guard(command))?.endsWith('[shell-budget]'), command.slice(0, 20));
+  for (const command of ['git commit ' + '-m "$a" '.repeat(1000), 'npx oxlint cedarloom.mts ' + 'src/a.ts '.repeat(600) + '--fix', 'npx @cedarloom/cli issue edit o/r#5 ' + '--add-label a '.repeat(43)]) assert.equal(await guard(command), null, command.slice(0, 30));
+});
+
 test('guard: refuses the writes of the cedarloom command\'s call.mts, however it is run, and lets its reads pass', async () => {
   for (const command of [
     'node /p/packages/providers/src/call.mts repository mergePullRequest < calls.json',

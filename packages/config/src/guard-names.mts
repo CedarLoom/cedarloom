@@ -65,10 +65,20 @@ export const headerMethods = (args: string[]) => args.flatMap((a, i) => /^(?:-H|
 // may stand for any route, a ? in a filled path turning the rest into a query (api-path-unread). A literal $ in a path is written %24.
 export const fill = (text: string) => /[$`]/.test(text) || text.includes(FILLED);
 export const filledWrite = (method: string, path: string) => fill(method) || (method !== 'GET' && method !== 'HEAD' && (fill(path.split('?')[0] ?? '') || path.includes(FILLED)));
-// Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
+// Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or one of its scripts (scriptCommand).
 export const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
 // Each extension a script of the source tree, a plugin bundle or the npm package ends in (SCRIPT_EXTENSIONS).
 export const SCRIPT_EXTENSIONS = ['.mts', '.mjs', '.js'];
 export const CLI_FILES = new Set(['cedarloom', ...SCRIPT_EXTENSIONS.map((e) => `cedarloom${e}`)]);
 // The npm package of the CLI, as a runner names it.
 export const CLI_PACKAGE = /^@cedarloom\/cli(@|$)/i;
+// The commands of cedarloom a rule judges that a script of the packages runs, each with the script's name and its folders up to packages; ext.mts counts in any folder.
+const SCRIPTS = { ext: ['ext'], backlog: ['backlog', 'src', 'watcher', 'packages'], flow: ['flows', 'src', 'flow', 'packages'], issue: ['issue', 'tracker', 'src', 'providers', 'packages'] };
+// The command of cedarloom that the script a word names runs. The word holds all of those folders, or those behind a .. or a part the shell fills in.
+export function scriptCommand(word: string): string | undefined {
+  const name = program(word), end = SCRIPT_EXTENSIONS.find((e) => name.endsWith(e));
+  if (!end) return undefined;
+  const folders = shown(word).split(/[/\\]/).slice(0, -1).filter((f) => f && f !== '.').toReversed();
+  const open = folders.findIndex((f) => f === '..' || fill(f));
+  return Object.entries(SCRIPTS).find(([, [file, ...up]]) => file === name.slice(0, -end.length) && up.every((f, k) => (open >= 0 && k >= open) || f === fold(folders[k] ?? '')))?.[0];
+}

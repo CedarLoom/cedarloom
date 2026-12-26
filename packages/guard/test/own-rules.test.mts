@@ -49,6 +49,11 @@ test('own rule: a command is matched in each form a shell runs it, and what the 
   ], ['terraform plan -destroy', 'terraform plan "$FILE"', 'echo terraform destroy', 'git commit -m "terraform destroy"', 'V=plan; terraform "$V"', 'terraform apply destroy', 'cat "$FILE"']);
 });
 
+test('own rule: a script of a cedarloom command is matched by its own name and as the command', async () => {
+  const script = 'packages/watcher/src/backlog.mts';
+  await machine({ 'custom-x': rule({ match: [{ command: 'backlog.mts fetch' }, { command: 'cedarloom backlog rank' }], refused: 'backlog.mts fetch' }) }).judges([`${script} fetch o/r`, `${script} rank`, `node ${script} rank`], [`${script} list`]);
+});
+
 test('own rule: an option is matched with its value, attached, apart or filled in', async () => {
   await machine({ 'custom-x': rule({ match: [{ command: 'psql', option: '--host=*.prod.example.com' }, { command: 'helm upgrade', option: '-f' }], refused: 'helm upgrade -f a' }) }).judges([
     'psql --host=db.prod.example.com', 'psql -U a --host "db.prod.example.com"', 'psql --host="$HOST"', 'psql --host $HOST', 'psql $ARGS', 'helm upgrade a b -f c', 'helm --debug upgrade -if c', 'helm upgrade $FLAGS',
