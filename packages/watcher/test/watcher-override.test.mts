@@ -36,6 +36,7 @@ echo "$*" >> '${calls}'
 case "$*" in
   *userContentEdits*) echo '${UNEDITED}' ;;
   "api user --jq .login") echo me ;;
+  "label list"*) echo '[]' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;

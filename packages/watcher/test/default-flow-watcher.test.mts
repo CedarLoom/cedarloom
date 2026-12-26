@@ -48,6 +48,7 @@ body4='${JSON.stringify(SPEC)}'
 case "$*" in
   *userContentEdits*) echo '${UNEDITED}' ;;
   "api user --jq .login") echo me ;;
+  "label list"*) echo '[]' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
   *'issue(number: $n)'*) for last; do :; done; if [ -e '${closer}'"$last" ]; then cat '${closer}'"$last"; else echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}'; fi ;;

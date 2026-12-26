@@ -34,6 +34,7 @@ else if (one && line.startsWith('api -X POST ')) { one.labels.push(args.at(-1).r
 else if (one && line.includes('/comments')) {}
 else if (one) out({ author: one.author, association: one.author === 'me' ? 'OWNER' : 'NONE', editors: [], body: one.body, at: '2026-12-01T00:00:00Z', url: url(one), number: one.number, title: 'Issue ' + one.number, state: 'OPEN', labels: names(one), repo: 'o/r', pullRequest: false });
 else if (line.startsWith('api repos/o/r/collaborators/')) out({ permission: 'read' });
+else if (line.startsWith('label list ')) out([]);
 else if (args[0] !== 'label') { console.error('unexpected call: ' + line); process.exit(1); }
 `, { mode: 0o755 });
 writeFileSync(join(bin, 'claude'), `#!${process.execPath}

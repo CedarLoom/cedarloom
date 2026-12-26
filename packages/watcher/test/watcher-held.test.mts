@@ -42,7 +42,7 @@ case "$*" in
   "issue list -R o/a --label cl:ready-for-agent "*) issues='[]'; [ -e '${labelled}' ] && read -r issues < '${labelled}'; printf '%s\\n' "$issues" ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
-  "pr list"*|"issue list"*) echo '[]' ;;
+  "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   *reviewThreads*) echo '${JSON.stringify(thread)}' ;;
   "api repos/o/a/commits/${HEAD} "*) echo 2026-12-08T00:00:00Z ;;
   "api -i repos/o/a/issues/1/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; while IFS= read -r line; do printf '%s\\n' "$line"; done < '${comments}' ;;

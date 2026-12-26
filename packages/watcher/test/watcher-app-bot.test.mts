@@ -130,6 +130,7 @@ case "$*" in
   *n=40*userContentEdits*|*userContentEdits*n=40*) cat '${join(root, 'plan-edits.json')}' ;;
   *userContentEdits*) echo '${UNEDITED}' ;;
   "api user --jq .login") echo me ;;
+  "label list"*) echo '[]' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${TIP}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*name=r*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${TIP}","statusCheckRollup":{"state":"SUCCESS"}},"history":{"nodes":[]}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/r --state open --limit 200 --json "*) cat '${prsFile}' ;;

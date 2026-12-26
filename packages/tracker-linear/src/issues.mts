@@ -159,7 +159,6 @@ const UPDATE_ISSUE = 'mutation($id: String!, $input: IssueUpdateInput!) { issueU
 const ADD_LABEL = 'mutation($id: String!, $labelId: String!) { issueAddLabel(id: $id, labelId: $labelId) { success } }';
 const REMOVE_LABEL = 'mutation($id: String!, $labelId: String!) { issueRemoveLabel(id: $id, labelId: $labelId) { success } }';
 const CREATE_LABEL = 'mutation($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { success issueLabel { id name } } }';
-const UPDATE_LABEL = 'mutation($id: String!, $input: IssueLabelUpdateInput!) { issueLabelUpdate(id: $id, input: $input) { success issueLabel { id name } } }';
 const CREATE_COMMENT = 'mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id url } } }';
 const CREATE_RELATION = 'mutation($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success issueRelation { id } } }';
 const DELETE_RELATION = 'mutation($id: String!) { issueRelationDelete(id: $id) { success } }';
@@ -561,15 +560,10 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       gql(REMOVE_LABEL, { id: data.issue.id, labelId: found.id });
     },
 
-    createLabel: (repo, { name, description, color }, force = false) => {
+    createLabel: (repo, { name, description, color }) => {
       const team = teamInfo(repo);
-      const existing = team.labels.find((l) => l.name.toLowerCase() === name.toLowerCase());
+      if (team.labels.some((l) => l.name.toLowerCase() === name.toLowerCase())) throw httpError(422, `Linear label ${name} already exists`);
       const hex = color === undefined ? undefined : color.startsWith('#') ? color : `#${color}`;
-      if (existing) {
-        if (!force) throw httpError(422, `Linear label ${name} already exists`);
-        gql(UPDATE_LABEL, { id: existing.id, input: { name, description, ...(hex === undefined ? {} : { color: hex }) } });
-        return;
-      }
       gql(CREATE_LABEL, { input: { teamId: team.id, name, description, ...(hex === undefined ? {} : { color: hex }) } });
     },
 

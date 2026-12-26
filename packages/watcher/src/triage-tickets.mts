@@ -39,8 +39,8 @@ export const missingLabels = (home: string, labels: { name: string }[], found: P
   const prefix = labelsOf(home).risk;
   return [...(labelRisk(labels.map((l) => l.name), [prefix]) === null ? [`${prefix}:${found.risk}`] : []), ...(priority(labels) === null ? [`cl:p${found.priority}`] : [])];
 };
-// The repositories whose priority labels this process created.
-const made = { readyLabelled: new Set<string>() };
+// The repositories whose labels this process read, and the labels it knows there.
+const made = { labelled: new Set<string>(), readyLabelled: new Set<string>() };
 // Sets those labels on issue n of home as it is now, so a label someone set meanwhile stands; gives the ones it set.
 export function setMissing(home: string, n: number, found: Pick<Triage, 'risk' | 'priority'>): string[] {
   const names = missingLabels(home, trackerOf(home).read(home, n, false).labels, found);

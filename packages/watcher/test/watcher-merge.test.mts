@@ -144,7 +144,7 @@ case "$*" in
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*name=a) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${repoFile}' ;;
   "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
-  "pr list"*|"issue list"*) echo '[]' ;;
+  "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   "api repos/o/a/git/ref/heads/main --jq .object.sha") read -r base < '${baseFile}'; echo "$base" ;;
   "api repos/o/a/pulls/10 --jq"*) echo "$head"; echo ${MERGE} ;;
   "api repos/o/a/commits/${MERGE} --jq"*) echo ${MAIN}; echo "$head" ;;

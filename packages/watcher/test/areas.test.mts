@@ -44,6 +44,7 @@ writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$*" in
   *userContentEdits*) echo '${UNEDITED}' ;;
   "api user --jq .login") echo me ;;
+  "label list"*) echo '[]' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *git/trees/*) printf '%s\n' apps/web/page.ts apps/cli/main.ts packages/cli-x/index.ts package.json ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;

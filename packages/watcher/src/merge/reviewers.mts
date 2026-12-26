@@ -1,6 +1,6 @@
 // The review requests of a pull request, and the logins that own its base.
 import type { RequiredReviewer } from '@cedarloom/contracts/tracker';
-import { keptBranchRules } from '../branch-rules.mts';
+import { keptBranchRules, loginAt } from '../branch-rules.mts';
 import { COMMIT, labelsOf, message, note, type Poll, repositoryOf } from '../common.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { changedOwners, codeOwners, reviewers, rulesetTeams, wantsReview } from './code-owners.mts';
@@ -33,7 +33,7 @@ export function requestReviews(repo: string, pr: Pr, codeowners: { text: string 
   const ownerAccount = () => (account ??= repositoryOf(repo).ownerAccount(repo));
   // A rules read that fails (a plan without rulesets, say) names no team, as for the signature rule.
   let required: RequiredReviewer[] = [];
-  try { required = keptBranchRules(repositoryOf(repo), repositoryOf(repo).login(), repo, pr.baseRefName).requiredReviewers; } catch (e) {
+  try { required = keptBranchRules(repositoryOf(repo), loginAt(repo, poll), repo, pr.baseRefName).requiredReviewers; } catch (e) {
     note(poll, `${at} rules`, `not read, taken as no required reviewers: ${message(e)}`, 'warn');
   }
   // A team that cannot be read is left out and logged, as in ownersOf.

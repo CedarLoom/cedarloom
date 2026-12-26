@@ -62,7 +62,7 @@ else if (args.includes('releases/latest')) say('v0.0.0');
 else if (args.includes('.visibility')) say('false');
 else if (args.startsWith('issue view 8 ')) say({ number: 8, state: 'OPEN', stateReason: '', labels: [], milestone: null });
 else if (args.includes('viewerPermission')) say('ADMIN');
-else if (/^(pr|issue) list|--paginate/.test(args)) say('[]');
+else if (/^(pr|issue|label) list|--paginate/.test(args)) say('[]');
 `, { mode: 0o755 });
   const path = `${bin}:/usr/bin:/bin`;
   const poll = () => {

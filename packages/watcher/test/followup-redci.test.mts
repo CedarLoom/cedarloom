@@ -52,7 +52,7 @@ case "$*" in
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/a --state open"*) printf '%s\\n' '${JSON.stringify([pr])}' ;;
-  "pr list"*|"issue list"*) echo '[]' ;;
+  "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   "api -i repos/o/a/"*"/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n0\\n' ;;
   "pr comment 10 -R o/a --body-file -") echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;

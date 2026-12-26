@@ -6,8 +6,8 @@ import { limitsOf, type Mode } from '@cedarloom/shared/order';
 import type { writers } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { fits } from '../branch-check.mts';
-import { keptBranchRules, learnBranchRules, learnedBranchRules } from '../branch-rules.mts';
-import { message, namesOf, note, type Poll, type Queued, type repoConfig, repositoryOf, trackerOf } from '../common.mts';
+import { keptBranchRules, learnBranchRules, learnedBranchRules, loginAt } from '../branch-rules.mts';
+import { message, namesOf, note, type Poll, type Queued, type repoConfig, repositoryOf } from '../common.mts';
 import { requiresCheck } from '../host-rules.mts';
 import { flowRunsOf } from '../records/flow-runs.mts';
 import type { Pr } from '../records/pull-request.mts';
@@ -15,10 +15,8 @@ import { ALERT_POLL } from '../select/alert-runs.mts';
 import type { RedBranch } from './default-branch.mts';
 import type { SessionReads } from './sessions.mts';
 
-// The labels the watcher creates in each repository it polls, by role, with their descriptions: those it sets and reads, with --force;
-// and the label of an accepted plan item that is no ready spec, and uncapped, without it, so an owner's color and description stay.
-const FORCED: [LabelRole, string][] = [['session', 'A session works on this pull request'], ['needsHuman', 'Waits for the owner'], ['fromBacklog', "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], ['fromMaintain', "A maintain run's plan: nothing changed. The owner accepts its items or closes it."], ['planAccepted', 'The owner accepts the plan: its accepted items are filed as issues.']];
-const KEPT: [LabelRole, string][] = [['plan', 'CedarLoom may read and plan the issue and ask on it; it does not start work.'], ['uncapped', 'Lifts the usage caps of this task when a writer adds it']];
+// The labels each repository the watcher polls has, by role, with their descriptions.
+export const LABELS: [LabelRole, string][] = [['session', 'A session works on this pull request'], ['needsHuman', 'Waits for the owner'], ['fromBacklog', "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], ['fromMaintain', "A maintain run's plan: nothing changed. The owner accepts its items or closes it."], ['planAccepted', 'The owner accepts the plan: its accepted items are filed as issues.'], ['plan', 'CedarLoom may read and plan the issue and ask on it; it does not start work.'], ['uncapped', 'Lifts the usage caps of this task when a writer adds it']];
 export type RepoRead = NonNullable<ReturnType<typeof repoConfig>>;
 type Scoped = Poll['scoped'] extends Map<string, infer S> ? S : never;
 // One repository as this poll reads it, which each of its steps takes.
@@ -123,19 +121,6 @@ export function countOpen(repo: string, prs: Pr[], poll: Poll): Scoped {
   poll.scoped.set(repo.toLowerCase(), scoped);
   return scoped;
 }
-// Creates the labels of the watcher in repo, once per watcher run.
-export function createLabels(repo: string, names: Labels, poll: Poll) {
-  // The labels exist before the watcher first sets them or a session looks for cl:session; --force makes it a no-op for a label that exists.
-  if (!poll.labelled.has(repo.toLowerCase())) {
-    for (const [role, description] of FORCED) trackerOf(repo).createLabel(repo, { name: names[role], description, color: 'ededed' }, true);
-    for (const [role, description] of KEPT) {
-      try { trackerOf(repo).createLabel(repo, { name: names[role], description, color: 'ededed' }); } catch (e) {
-        if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
-      }
-    }
-    poll.labelled.add(repo.toLowerCase());
-  }
-}
 // The host's rules of a base branch, read again with recent where the kept ones are over an hour old; the setting's beside them, with those a refused merge named; whether both ask for signed commits; tellRules, which notes for the owner what the default branch's rules lack or do not say;
 // learn, which keeps the rules of a refusal and names those not known before; and the message for the watcher's merge of the base into a
 // pull request where the usual one breaks a rule on messages.
@@ -145,7 +130,7 @@ export function branchReads(repo: string, poll: Poll, { cfg, base }: { cfg: Pick
   // throws each time it is asked.
   const ruleReads = new Map<string, BranchRules | { failed: unknown }>();
   let actor: string | undefined;
-  const login = () => (actor ??= repositoryOf(repo).login());
+  const login = () => (actor ??= loginAt(repo, poll));
   const ownOf = (branch: string) => withLearned(cfg.branchRules, learnedBranchRules(repositoryOf(repo), login(), repo, branch));
   // A rule the setting turns off is not checked, so a refusal for it is the owner's.
   const learn = (branch: string, refused: RuleSet) => learnBranchRules(repositoryOf(repo), login(), repo, branch, Object.fromEntries(Object.entries(refused).filter(([name]) => !cfg.branchRules.off.includes(name as BranchRuleName))));

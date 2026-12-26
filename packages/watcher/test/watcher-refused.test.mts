@@ -58,7 +58,7 @@ case "$*" in
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   "api repos/o/r/issues/1 --jq"*) echo '${JSON.stringify(issue)}' ;;
-  "pr list"*|"issue list"*) echo '[]' ;;
+  "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   *) ;;
 esac
 `, { mode: 0o755 });

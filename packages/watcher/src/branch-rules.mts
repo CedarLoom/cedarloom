@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { type BranchRules, type Etags, noRules, type RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { BRANCH_RULE_NAMES, type BranchRuleName, joined, NO_BRANCH_YET, type RuleSet } from '@cedarloom/contracts/tracker-rules';
-import { DIR, edited, readJson, writeJson } from './common.mts';
+import { DIR, edited, namesOf, type Poll, readJson, repositoryOf, writeJson } from './common.mts';
 
 const BRANCH_RULES = join(DIR, 'branch-rules.json');
 const MAX_AGE_MS = 24 * 3_600_000;
@@ -70,4 +70,10 @@ function read(provider: RepositoryProvider, login: string, repo: string, branch:
     });
   } catch { /* not kept */ }
   return rules;
+}
+// The login that reads the rules of repo, asked of each repository provider once per poll.
+export function loginAt(repo: string, poll: Pick<Poll, 'logins'>): string {
+  const provider = namesOf(repo).repository, login = poll.logins.get(provider) ?? repositoryOf(repo).login();
+  poll.logins.set(provider, login);
+  return login;
 }

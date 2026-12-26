@@ -94,7 +94,7 @@ test('rule check: a file larger than the setting allows breaks its limit, by its
 test('merge message: the usual one where the rules take it, else the first that fits', () => {
   const message = (branch: string, rules: Partial<BranchRules>, title = 'fix: a title') => {
     keptBranchRules({ cloneUrl: () => 'https://github.com/o/r.git', branchRules: () => ({ ...noRules(), ...rules }) } as unknown as RepositoryProvider, 'me', 'o/r', branch);
-    return branchReads('o/r', {} as Parameters<typeof branchReads>[1], { cfg: { branchRules: none, merge: false }, base: 'main' }).mergeMessage({ baseRefName: branch, headRefName: 'feat/x', title });
+    return branchReads('o/r', { logins: new Map() } as unknown as Parameters<typeof branchReads>[1], { cfg: { branchRules: none, merge: false }, base: 'main' }).mergeMessage({ baseRefName: branch, headRefName: 'feat/x', title });
   };
   assert.equal(message('main', starts('Merge branch ')), undefined);
   assert.equal(message('next', starts('chore: ')), 'chore: merge next');
@@ -107,7 +107,7 @@ test('rules left to the owner: a default branch without a required check while m
   const told = (branch: string, rules: Partial<BranchRules> | null, over: object = {}) => {
     if (rules) keptBranchRules({ cloneUrl: () => 'https://github.com/o/r.git', branchRules: () => ({ ...noRules(), ...rules }) } as unknown as RepositoryProvider, 'me', 'o/r', branch);
     notes.clear();
-    const poll = { seen: new Map() } as unknown as Parameters<typeof branchReads>[1];
+    const poll = { seen: new Map(), logins: new Map() } as unknown as Parameters<typeof branchReads>[1];
     branchReads('o/r', poll, { cfg: { branchRules: none, merge: true, ...over }, base: branch }).tellRules();
     return [...notes.values()].map((n) => [n.hold, n.text]);
   };

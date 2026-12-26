@@ -1322,6 +1322,7 @@ ${providerBody}
 cat > /dev/null
 case "$*" in
   "api user --jq .login") echo me ;;
+  "label list"*) echo '[]' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   *userContentEdits*) echo '${UNEDITED}' ;;
@@ -1455,6 +1456,7 @@ cat > /dev/null
 case "$*" in
   "api user --jq .login") echo me ;;
   *"users/acme/repos"*|*"orgs/acme/repos"*) echo '[]' ;;
+  "label list"*) echo '[]' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}},"r2":{"defaultBranchRef":${head}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   *userContentEdits*) echo '${UNEDITED}' ;;
@@ -1771,7 +1773,7 @@ case "$*" in
   "api -i repos/o/r?"*) ${review?.visibility ?? 'exit 1'} ;;
   "api -i repos/o/r/issues/7/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; cat '${posted}' ;;
   "api -i repos/o/r/pulls/7/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
-  "pr list"*|"issue list"*) echo '[]' ;;
+  "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   *) ;;
 esac
 `, { mode: 0o755 });

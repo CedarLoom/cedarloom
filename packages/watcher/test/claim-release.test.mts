@@ -47,7 +47,7 @@ case "$*" in
   *matching-refs*) echo '[]' ;;
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
   "pr list"*) echo '[]' ;;
-  "issue list"*) echo '[]' ;;
+  "issue list"*|"label list"*) echo '[]' ;;
   *) ;;
 esac
 `, { mode: 0o755 });

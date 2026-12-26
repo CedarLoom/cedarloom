@@ -508,18 +508,9 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
       http.send('DELETE', `/repos/${rp}/issues/${n}/labels/${found.id}`);
     },
 
-    createLabel: (repo, { name, description, color }, force = false) => {
-      const rp = repoPath(repo);
+    createLabel: (repo, { name, description, color }) => {
       const hex = color === undefined ? '#428bca' : color.startsWith('#') ? color : `#${color}`;
-      if (force) {
-        const list = getPages<GiteaLabel>(`/repos/${rp}/labels?limit=50`);
-        const existing = list.find((l) => l.name.toLowerCase() === name.toLowerCase());
-        if (existing) {
-          http.send('PATCH', `/repos/${rp}/labels/${existing.id}`, { body: { name, description, color: hex } });
-          return;
-        }
-      }
-      http.send('POST', `/repos/${rp}/labels`, { body: { name, description, color: hex } });
+      http.send('POST', `/repos/${repoPath(repo)}/labels`, { body: { name, description, color: hex } });
     },
 
     comments: (repo, n, cached) =>

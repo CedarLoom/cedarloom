@@ -390,7 +390,7 @@ case "$*" in
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"event":"labeled","label":"${LABELS.ready}","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
-  *matching-refs*) echo '[]' ;;
+  *matching-refs* | "label list"*) echo '[]' ;;
 ${issues.map((n, i) => `  "api repos/o/r/issues/${n} --jq"*) printf '%s\\n' '${JSON.stringify(full(n, i)).replaceAll("'", "'\\''")}' ;;`).join('\n')}
   "pr list"*) echo '${initialJobs ? '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]' : '[]'}' ;;
   *) ;;

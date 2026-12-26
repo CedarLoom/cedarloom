@@ -107,7 +107,7 @@ case "$*" in
   *"r0: repository"*) ${text(json({ data: { r0: { defaultBranchRef: { target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } } } } }))} ;;
   *defaultBranchRef*) ${text(json({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } }, f0: null, f1: null, f2: null, f3: null } } }))} ;;
   "pr list -R o/a --state open"*) ${text(json(prs))} ;;
-  "pr list"*|"issue list"*) echo '[]' ;;
+  "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
 ${numbers.map((n: number) => `  "pr view ${n} -R o/a --json closingIssuesReferences "*) echo '[]' ;;
   "pr view ${n} -R o/a --json number,"*) ${drafts === null ? `if grep -q '^pr ready' '${calls}'; then echo 'HTTP 502' >&2; exit 1; fi; ` : ''}if grep -q '^pr merge ${n} -R o/a --squash' '${calls}'; then ${text(view(n, true))}; else ${text(view(n, false))}; fi ;;
   "api repos/o/a/pulls/${n} --jq"*) printf '%s\\n' ${head(n)} ${MERGE} ;;`).join('\n')}

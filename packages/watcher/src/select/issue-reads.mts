@@ -3,12 +3,12 @@ import type { Usage } from '@cedarloom/config/account-usage';
 import { configFacts, type Facts, overrideLabel } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
 import { classModels, labelSources, type OverrideStep, resolveRunModels, type RunModels, shownIgnored, type Source, storedSources } from '@cedarloom/config/model-override';
-import type { Post, LabelHistory } from '@cedarloom/contracts/tracker';
+import { ISSUE_PROVIDERS, type LabelHistory, type Post } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keysOf } from '../caps.mts';
-import { type Config, dropLabel, key, labelsOf, message, note, type Poll, TASKS, trackerOf } from '../common.mts';
+import { type Config, dropLabel, key, labelsOf, message, namesOf, note, type Poll, TASKS, trackerOf } from '../common.mts';
 import { toOwner } from '../ends.mts';
 import { startAnyway } from '../issue-trust.mts';
 import type { AnyCandidate } from '../model-servers.mts';
@@ -112,14 +112,27 @@ export const labelerOf = (repo: string, label: string, poll: Poll) => (n: number
   poll.labelers.set(at, { updatedAt, login });
   return login;
 };
-// Each label, once per watcher run, without --force, so an owner's color and description stay.
-export function createLabels(repo: string, labels: readonly (readonly [string, string])[], poll: Pick<Poll, 'readyLabelled'>) {
-  const labelKey = `${repo.toLowerCase()} ${labels[0]![0].toLowerCase()}`;
-  if (poll.readyLabelled.has(labelKey)) return;
-  for (const [name, description] of labels) try { trackerOf(repo).createLabel(repo, { name, description, color: 'ededed' }); } catch (e) {
-    if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
+// Creates those of labels that repo lacks. Its labels are read once per watcher run, again after a failed creation, and one that is there
+// stays as it is. A tracker where a label exists once an item carries it (createLabel emulated) needs neither.
+export function createLabels(repo: string, labels: readonly (readonly [string, string])[], poll: Pick<Poll, 'labelled' | 'readyLabelled'>) {
+  if (ISSUE_PROVIDERS[namesOf(repo).issues]?.support.createLabel?.level === 'emulated') return;
+  const at = repo.toLowerCase(), labelKey = (name: string) => `${at} ${name.toLowerCase()}`;
+  if (!poll.labelled.has(at)) {
+    for (const name of trackerOf(repo).labelNames(repo) ?? []) poll.readyLabelled.add(labelKey(name));
+    poll.labelled.add(at);
   }
-  poll.readyLabelled.add(labelKey);
+  for (const [name, description] of labels) {
+    if (poll.readyLabelled.has(labelKey(name))) continue;
+    // Created since that read, or past what one read lists.
+    try { trackerOf(repo).createLabel(repo, { name, description, color: 'ededed' }); } catch (e) {
+      if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) {
+        poll.labelled.delete(at);
+        for (const known of poll.readyLabelled) if (known.startsWith(`${at} `)) poll.readyLabelled.delete(known);
+        throw e;
+      }
+    }
+    poll.readyLabelled.add(labelKey(name));
+  }
 }
 // Not picked again: an issue whose text does not count (issue-trust.mts) goes to the owner, without its text. Gives why, for the log.
 export function textToOwner(repo: string, n: number, item: Post, ready: string, queued: boolean) {
