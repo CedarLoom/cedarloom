@@ -4,7 +4,7 @@ This page shows how the parts of CedarLoom fit together: what each part is, how 
 
 ## Parts
 
-CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), and one command, [`cedarloom`](../cli/README.md). Nothing else needs to run: no server, no app, no database. Two optional views read the `cedarloom` command's output: the [CedarLoom app](../app/README.md) in `app/`, which releases with the plugin and the command at one version, and the [Orca panel](https://github.com/CedarLoom/orca-cedarloom) in its own repository.
+CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), with the skills plugin [plugins/cedarloom-skills](../plugins/cedarloom-skills) it depends on, and one command, [`cedarloom`](../cli/README.md). Nothing else needs to run: no server, no app, no database. Two optional views read the `cedarloom` command's output: the [CedarLoom app](../app/README.md) in `app/`, which releases with the plugin and the command at one version, and the [Orca panel](https://github.com/CedarLoom/orca-cedarloom) in its own repository.
 
 ```mermaid
 flowchart LR
@@ -20,9 +20,9 @@ flowchart LR
     agent["Agent session: Claude Code, Codex, Antigravity, OpenCode or Copilot CLI"]
   end
   github[("GitHub: issues, pull requests, checks")]
-  subgraph views["Optional views, in their own repositories"]
-    app["CedarLoom app"]
-    panel["Orca panel"]
+  subgraph views["Optional views"]
+    app["CedarLoom app, in this repository"]
+    panel["Orca panel, in its own repository"]
   end
   app -- "reads its JSON output" --> cli
   panel -- "reads its JSON output" --> cli
@@ -49,13 +49,16 @@ flowchart LR
 | Guard | [packages/guard](../packages/guard) | Judges a tool call for the guard hook. Owner-only. | The hook `hooks/guard/guard.mts` loads it before a tool call, and the config loader tries an own rule's examples with it. |
 | Forges | `packages/tracker-<forge>` | The repository and issue providers of GitLab, Gitea and Forgejo, Azure DevOps, Jira and Linear, each with what the guard reads of its CLI and API. GitHub's are in [packages/providers](../packages/providers). | Loaded by the provider registry and the guard. |
 | Hooks | [hooks](../plugins/cedarloom/hooks) | Add the working rules at session start; refuse the question tool while away; refuse owner-only `gh` calls and an agent's unmarked comment (the guard); add the mishap line. | The agent runs them at session start, subagent start and before a tool call. Each checks its feature in `cedarloom.json` first. |
-| Skills | [skills](../plugins/cedarloom/skills) | Instructions for one kind of work. `workflow` sets the risk class and the flow; `setup`, `away`, `assistant` and the maintenance passes serve you. | A user or a brief starts them. |
+| Skills | [skills](../plugins/cedarloom/skills) | Instructions for one kind of work. `workflow` sets the risk class and the flow; `setup`, `away` and `assistant` serve you. | A user or a brief starts them. |
+| Skills plugin | [plugins/cedarloom-skills](../plugins/cedarloom-skills) | The skills that also run without the `cedarloom` plugin, such as `research`, `spec`, `kaizen`, `audit` and `maintain`, and the mishap log's hook. | A user or a brief starts a skill; the agent runs the hook. |
 | Agents | [instructions/agents](../plugins/cedarloom/instructions/agents) | The workflow's subagents: `review`, `recheck`, `verify` and `research`, each with its model role and tools. | The workflow skill starts them; a watcher follow-up worker starts `recheck` on its own commits. |
 | Instructions | [instructions](../plugins/cedarloom/instructions) | `global.md` holds the working rules the rules hook adds; `worker.md` holds the rules that end the brief of every flow run step's worker. | Read through a hook or a brief. |
 | Session providers | [packages/providers/src/session](../packages/providers/src/session), [packages/session-orca](../packages/session-orca) | One command per provider with `start`, `status`, `stop`, `continue` and `cleanup`. The plain provider runs headless workers in git worktrees; the terminal and Orca providers run them elsewhere. | The watcher calls them. |
 | Watcher | [packages/watcher](../packages/watcher) | A Node process under a supervisor. It polls GitHub every 3 minutes, follows up and merges pull requests, starts flow runs for ready issues, alerts and a red default branch, and scheduled audits. | From `cedarloom start` to `cedarloom stop`. It runs no model itself. |
 | Extensions | [packages/extensions](../packages/extensions) | User-scope extension store and `cedarloom-extension.json` manifest validation for `cedarloom ext`. | When you run `cedarloom ext`. |
 | Own extensions | `extensions/<id>` | CedarLoom's own app extensions, [cswap](extensions/cswap.md) and [ponytail](extensions/ponytail.md). Each uses the extension contract alone, as one from another repository does. | As child processes of `cedarloom ext run`, the app and the watcher. |
+| Monitor | [packages/monitor](../packages/monitor) | What runs cost and how they went: the usage scan, scores, health, kaizen and the mishap log ([monitor](monitor.md)). | The watcher and the `cedarloom` command run it. |
+| Bench | [packages/bench](../packages/bench) | Replays merged tasks to compare models, plugins and versions ([bench](plugins/bench.md#bench)). | `cedarloom bench`, with `features.bench` on. |
 | CLI | [cli](../cli) | Starts and steers the watcher and edits the user config. It runs the installed plugin's scripts as child processes, and imports no file of `plugins/`. | You run it in a terminal. |
 
 A package imports only from packages below it, in this order: `shared`, `hosts`, `contracts`, `config`, then `providers` with the `tracker-*` packages and `session-orca`, `guard`, `extensions`, `flow`, `watcher`, `monitor` and `bench`. One import goes up: the config loader's of `@cedarloom/guard/own-rules`, as the examples of an own guard rule are read as the guard reads a call. The plugin's hooks and skills lie above them all, and no package imports a file of `plugins/`. One package imports another's module as `@cedarloom/<package>/<module>`, which that package's `exports` names, and its own modules by relative path. Of `providers`, the watcher imports only the registries and a kind's command (`run.mts`, for the trackers `issue.mts`) ([0009](decisions/0009-providers-by-capability.md)). Oxlint checks each `import`, `export ... from` and `import()` with a quoted path against this order and refuses an import cycle (`oxlint.config.mts`, run by `check.mjs`); it does not see a path built at run time or passed to `new URL()`, by which one package starts another's script.

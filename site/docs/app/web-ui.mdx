@@ -59,7 +59,7 @@ The sidebar lists 12 pages in four groups, and some hold their views as tabs, ea
 
 | Group    | Pages                                                                                                                                    |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Work     | Home, Inbox, Board (Board, Queue, Owner steps), Pull requests, Tasks (Tasks, History), Projects                                          |
+| Work     | Home, Inbox, Board (Board, Queue), Pull requests, Tasks (Tasks, History), Projects                                          |
 | Automate | Flows (Flows, Triggers, Runs)                                                                                                            |
 | Improve  | Kaizen (Scores, Mishaps, Proposals, Choices made for you, Triage), Bench, Metrics and usage (Metrics, Cost, Usage report, Cost by group) |
 | System   | Health (Overview, Resources, Logs), Settings (All settings, Features, Agents, Guards, Config, Extensions, Accounts, Plugins, Display)    |
@@ -137,6 +137,8 @@ From `cedarloom overview` and `queue`, read again as each poll of the watcher en
 - Done: the merges in the overview's period.
 
 A line above shows the workers against their cap and the next start.
+
+In the panel of a cell, and on a task's page, a task whose agent runs has Stop. It asks once, as the running step is lost, then runs `cedarloom cancel` for that one job; the other agents go on, and a refusal of the command shows in the question. An app that an agent's session started only reads and has no Stop. Change cap opens the token limit of the task: it takes only a limit above what the job used, and says after how many more tokens the job stops.
 
 Narrow the Board, or any view the Filter covers, to the projects you care about.
 

@@ -285,7 +285,8 @@ test('flows tasks: a step shows its running tasks, stuck ones first, and the lin
   await expect(flowCard(page, 'fix').locator('.flows-task')).toHaveAttribute('data-mark', 'again');
   await accessible(page);
   await inBothSchemes(page, 'flow-steps');
-  await page.setViewportSize({ width: 390, height: 844 });
+  // As high as the whole page: Chromium draws the icons of the scaled canvas a fraction of a pixel apart by how far the page is scrolled.
+  await page.setViewportSize({ width: 390, height: 4000 });
   await inBothSchemes(page, 'flow-steps-narrow');
 });
 

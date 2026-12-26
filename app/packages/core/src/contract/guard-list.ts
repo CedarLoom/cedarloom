@@ -13,8 +13,12 @@ const Match = z.object({
   setting: z.string().optional(),
 });
 
-// A shell command, or a file tool's write of text to the file at path; an own rule names no text.
-const Example = z.union([z.string(), z.object({ path: z.string(), text: z.string() })]);
+// A shell command, a file tool's write of text to the file at path, whose text an own rule leaves empty, or an MCP tool with its input.
+const Example = z.union([
+  z.string(),
+  z.object({ path: z.string(), text: z.string() }),
+  z.object({ tool: z.string(), input: z.record(z.string(), z.unknown()) }),
+]);
 
 // A rule of the guard, as guard list and guard test print it.
 export const GuardRule = z.object({
@@ -26,6 +30,8 @@ export const GuardRule = z.object({
   kind: z.enum(['pattern', 'check', 'both']),
   match: z.array(Match),
   action: z.enum(['refuse', 'ask', 'allow']),
+  // What the guard does with a match while no setting says so.
+  ships: z.enum(['refuse', 'ask', 'allow']),
   // The row of the actions setting that decides the action; null where none does.
   row: z.string().nullable(),
   reason: z.string(),

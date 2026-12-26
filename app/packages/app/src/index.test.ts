@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -40,10 +40,11 @@ describe('closeOnSignal', () => {
 });
 
 describe('run', () => {
-  it('places the page of a relative CEDARLOOM_STATE_DIR under the home folder', () => {
+  it('keeps its files where the plugin keeps its state, which ignores a relative CEDARLOOM_STATE_DIR', () => {
     vi.stubEnv('CEDARLOOM_STATE_DIR', 'state');
+    vi.stubEnv('XDG_STATE_HOME', '/xdg');
     run({ version: '0.0.0' });
-    expect(given.stateDir).toBe(join(homedir(), 'state'));
+    expect(given.stateDir).toBe(join('/xdg', 'cedarloom'));
   });
 });
 

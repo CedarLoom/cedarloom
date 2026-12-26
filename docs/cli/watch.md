@@ -10,6 +10,8 @@ Watches a repository: with the path of its clone, in its entry under its owner w
 
 - It lifts the entry's [work mode](mode.md) `off`; under an owner of work mode `off` an entry without another mode gets `fix`.
 
+Both forms of `watch add` print the [work mode](mode.md) the owner or repository starts in and, unless it is `build`, the command that lets the watcher build there: `cedarloom mode <owner | owner/repo> build`.
+
 ## `cedarloom watch remove <owner | owner/repo>`
 
 Stops watching an owner with its repositories' entries, or a repository: its entry goes, or, when its owner is watched, gets the work mode `off` and keeps its other keys.

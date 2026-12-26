@@ -16,8 +16,9 @@ export const PROVIDER_RULES = { general, git, cedarloom, github, gitlab, gitea, 
 export type RuleProvider = keyof typeof PROVIDER_RULES;
 export type RuleId = { [P in RuleProvider]: keyof (typeof PROVIDER_RULES)[P] }[RuleProvider];
 // kind: what the rule reads, a pattern of the call, a check in code or both. action: the row of the actions setting that passes it; a rule
-// without one stays refused at every level. locked: no setting may ever switch it off or change it.
-export type Rule = { kind: 'pattern' | 'check' | 'both'; action?: Guarded | 'ready'; locked?: true };
+// without one stays refused at every level. locked: no setting may ever switch it off or change it. answer: what the guard does with a match
+// while no setting says so; refuse without it.
+export type Rule = { kind: 'pattern' | 'check' | 'both'; action?: Guarded | 'ready'; locked?: true; answer?: 'allow' };
 export const RULES: Record<RuleId, Rule> = { ...general, ...git, ...cedarloom, ...github, ...gitlab, ...gitea, ...azure, ...jira, ...linear };
 // The row of the actions setting that passes a rule for a session, but ready, whose answer hangs on the issue.
 export const passedBy = (id: RuleId): Guarded | undefined => { const { action } = RULES[id]; return action === 'ready' ? undefined : action; };
@@ -27,13 +28,15 @@ export const passedBy = (id: RuleId): Guarded | undefined => { const { action } 
 type Layer = ConfigLayer | 'lock';
 export const RULE_ACTIONS = ['refuse', 'ask', 'allow'] as const;
 export type RuleAction = (typeof RULE_ACTIONS)[number];
+/** What the guard does with a match of a rule as it ships. */
+export const shippedAnswer = (id: RuleId): RuleAction => RULES[id].answer ?? 'refuse';
 type RuleFields = { enabled?: boolean; action?: RuleAction; reason?: string; layers: { enabled?: Layer; action?: Layer; reason?: Layer } };
 export type GuardRules = Partial<Record<RuleId, RuleFields>>;
 // What holds of a rule, the one reading of its entry. answer: off, or what the guard does with a call the rule matches; layer: what decides that;
 // reason: the owner's own, null where the rule's holds. A locked rule reads no entry.
 export type RuleHolds = { answer: RuleAction | 'off'; layer: Layer; reason: string | null };
 export function ruleHolds(rules: GuardRules, id: RuleId): RuleHolds {
-  const { enabled, action = 'refuse', reason, layers }: RuleFields = (RULES[id].locked ? undefined : rules[id]) ?? { layers: {} };
+  const { enabled, action = shippedAnswer(id), reason, layers }: RuleFields = (RULES[id].locked ? undefined : rules[id]) ?? { layers: {} };
   const off = enabled === false;
   return { answer: off ? 'off' : action, layer: (off ? layers.enabled : layers.action ?? layers.enabled) ?? 'default', reason: reason ?? null };
 }
@@ -49,12 +52,17 @@ export type OwnExample = string | { path: string };
 export type OwnText = { description: string; reason: string; match: OwnMatch[]; examples: { refused: OwnExample[]; passes: OwnExample[] } };
 export type OwnRule = OwnText & { id: OwnId; enabled: boolean; action: 'refuse' | 'ask'; origin: Layer; layer: Layer };
 
+// What guard.tools says of an MCP tool: the inputs that hold its command, that command's folder and the files it writes, or reads, where it changes
+// nothing. tool: its name or <server>/<name>; layer: the one that gives the entry.
+export type ToolInputs = { command?: string[]; folder?: string[]; path?: string[]; reads?: boolean };
+export type GuardTool = ToolInputs & { tool: string; layer: Layer };
+
 // What a rule says. description: what the guard refused, as its refusal names it. reason: what a session does instead. match: what the rule
 // matches, in words. logs: what a call it reads and passes leaves in the watcher log.
 // examples: calls it refuses and the nearest ordinary ones it lets pass, with the default config and what when names.
 export type RuleText = { description: string; reason: string; match: string; logs?: string; examples: { refused: RuleExample[]; passes: RuleExample[]; when?: string } };
-// A shell command, or a file tool's write of text to the file at path.
-export type RuleExample = string | { path: string; text: string };
+// A shell command, a file tool's write of text to the file at path, or an MCP tool with its input.
+export type RuleExample = string | { path: string; text: string } | { tool: string; input: Record<string, unknown> };
 export type RuleTexts<P extends RuleProvider> = Record<keyof (typeof PROVIDER_RULES)[P], RuleText>;
 const OWNER_DOES = 'The owner does this themselves.';
 // The parts of a text that the rules of several providers share.

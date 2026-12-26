@@ -1,14 +1,15 @@
 import { roundsOf, statusOf } from '@cedarloom/core';
 import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, type RefObject, useRef } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { AddToBench } from './bench-add.tsx';
 import { useBoardMatrix } from './board.tsx';
-import { type BoardMatrixData, type MatrixTask, matrixTaskOf } from './board-matrix.ts';
+import { type BoardMatrixData, type MatrixTask, matrixTaskOf, type RunningJob } from './board-matrix.ts';
 import { TaskAction } from './board-matrix.tsx';
 import { HoldTask } from './hold-task.tsx';
 import { ModelOverride } from './model-override.tsx';
+import { CapChange } from './cap-change.tsx';
 import { chartColor } from './chart-color.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Empty, Listing } from './listing.tsx';
@@ -41,6 +42,7 @@ import { TaskArtifacts } from './task-artifacts.tsx';
 import { LiveLog, openRunOf } from './live-log.tsx';
 import { TaskLive, TaskSpec } from './task-live.tsx';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
+import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
 
 /** A task's status: its outcome, or Running or Waiting for you while it has none. */
@@ -279,13 +281,23 @@ const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode =
 };
 
 // The issue's title over its reference, or the reference alone, and its GitHub page.
-const TaskTitle = ({ task, title }: { task: Task; title: string | null }): ReactNode => {
+const TaskTitle = ({
+  task,
+  title,
+  heading,
+}: {
+  task: Task;
+  title: string | null;
+  heading: RefObject<HTMLElement | null>;
+}): ReactNode => {
   const links = taskGithubLinks(task);
   const primaryGithub = links.pr ?? links.issue ?? links.repo;
   const ref = itemOf({ repo: task.repo, number: task.issue ?? task.pr });
   return (
     <Stack gap={4}>
-      <Title order={2}>{title ?? ref}</Title>
+      <Title order={2} tabIndex={-1} ref={(node) => void (heading.current = node)}>
+        {title ?? ref}
+      </Title>
       <Group gap="md">
         {title !== null && <Text c="dimmed">{ref}</Text>}
         {primaryGithub !== null && <Anchor href={primaryGithub}>{text('ui.details.github')}</Anchor>}
@@ -298,6 +310,35 @@ const TaskTitle = ({ task, title }: { task: Task; title: string | null }): React
     </Stack>
   );
 };
+
+// The agent at work on the task, else the one stopped here: its button stays and says so once the board holds it no more.
+const agentOf = (task: Task, card: MatrixTask | undefined, { stopped }: AgentStop): RunningJob | null => {
+  const refs = new Set([task.issue, task.pr].map((number) => `${task.repo}#${String(number)}`.toLowerCase()));
+  return card?.running ?? stopped.findLast((job) => refs.has(job.task.toLowerCase())) ?? null;
+};
+
+// What can be done with the task: its token limit and next step where the board holds it, its scores, and the stop of its agent.
+const HeaderActions = ({
+  task,
+  card,
+  client,
+  stop,
+}: {
+  task: Task;
+  card: MatrixTask | undefined;
+  client: Api;
+  stop: AgentStop;
+}): ReactNode => (
+  <>
+    {card !== undefined && <CapChange client={client} task={card} />}
+    <Group align="flex-start">
+      {card !== undefined && <TaskAction task={card} />}
+      {card !== undefined && <HoldTask client={client} task={card} />}
+      <TaskActions task={task} client={client} />
+      <StopAgent job={agentOf(task, card, stop)} stop={stop} />
+    </Group>
+  </>
+);
 
 // The task's title, reference and GitHub page; then its state as the board shows it, or its record's status where the
 // board does not hold it; then its actions, and its issue's Goal and Done when items.
@@ -313,13 +354,15 @@ const TaskHeader = ({
   client: Api;
 }): ReactNode => {
   const card = board?.card;
+  const stop = useAgentStop(client);
   return (
     <>
+      {stop.dialog}
       {/* The button that opened the task is gone: focus moves into the task. */}
       <Button variant="subtle" onClick={back} ref={focused}>
         {text('ui.tasks.back')}
       </Button>
-      <TaskTitle task={task} title={card?.title ?? null} />
+      <TaskTitle task={task} title={card?.title ?? null} heading={stop.home} />
       {board?.card === undefined ? (
         <StatusBadge kind="outcome" status={statusOf(task)}>
           {statusText(statusOf(task))}
@@ -327,11 +370,7 @@ const TaskHeader = ({
       ) : (
         <TaskLive task={board.card} data={board.data} />
       )}
-      <Group align="flex-start">
-        {card !== undefined && <TaskAction task={card} />}
-        {card !== undefined && <HoldTask client={client} task={card} />}
-        <TaskActions task={task} client={client} />
-      </Group>
+      <HeaderActions task={task} card={card} client={client} stop={stop} />
       {task.issue !== null && (
         <Box mih={56}>
           <TaskModel task={task} issue={task.issue} client={client} />

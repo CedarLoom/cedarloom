@@ -34,9 +34,9 @@ test('release.yml has no workflow-wide concurrency group; the job release has on
   assert.match(rp, /^ {4}concurrency:\n {6}group: \$\{\{ github\.workflow \}\}-release-please\n/m);
 });
 
-// A push releases a merged release pull request; the release pull request itself refreshes on the schedule and by hand.
-test('release.yml releases on a push and refreshes the release pull request only on the schedule or a manual run', () => {
-  assert.match(release, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}schedule:\n {4}- cron: '[^']+'.*\n(.*\n)? {2}workflow_dispatch:\n/m);
+// A push that changes the manifest, as each release merge does, releases; the release pull request itself refreshes on the schedule and by hand.
+test('release.yml releases on a push that changes the manifest and refreshes the release pull request only on the schedule or a manual run', () => {
+  assert.match(release, /^on:\n(?: {2}#.*\n)* {2}push:\n {4}branches: \[main\]\n {4}paths: \[\.release-please-manifest\.json\]\n {2}schedule:\n {4}- cron: '[^']+'.*\n(.*\n)? {2}workflow_dispatch:\n/m);
   const rp = release.slice(release.indexOf('\n  release-please:\n'), release.indexOf('\n  release:\n'));
   assert.match(rp, /^ {4}if: .*github\.event_name != 'push'/m);
   const job = release.slice(release.indexOf('\n  release:\n'), release.indexOf('\n  npm:\n'));

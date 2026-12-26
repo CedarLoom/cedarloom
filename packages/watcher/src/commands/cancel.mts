@@ -13,16 +13,18 @@ import { CANCEL_USAGE } from './usage.mts';
 
 const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;
 
-// `cancel <owner/repo#n>`: ends one task's running or waiting watcher job (including one waiting on a usage limit or set aside)
+// `cancel <owner/repo#n> [--job <id>]`: ends one task's running or waiting watcher job (including one waiting on a usage limit or set aside)
 // without stopping other workers, records the stopped outcome in tasks.jsonl, and releases any active take claim in the run journal. A
-// task with no such job whose flow run is open gets that run ended stopped, its worktree removed and its issue handed back.
-export function cancelCommand(target: string) {
+// task with no such job whose flow run is open gets that run ended stopped, its worktree removed and its issue handed back. only: the job to
+// end and no other, as a number can also name another tracker's issue; without that job it refuses and ends no flow run in its place.
+export function cancelCommand(target: string, only?: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo) throw new Error(`usage: cedarloom.mts ${CANCEL_USAGE}`);
   const key = `${repo.toLowerCase()}#${n}`;
   const initial = readJobs().jobs;
-  const matched = initial.filter((j) => isCancellable(j) && keysOf(j, initial).includes(key)).at(-1);
+  const matched = initial.filter((j) => isCancellable(j) && keysOf(j, initial).includes(key) && (only === undefined || j.job === only)).at(-1);
   if (!matched) {
+    if (only !== undefined) throw new Error(`${target}: job ${only} does not run or wait on it`);
     // A task with no such job whose flow run is open (flow-runner.mts), by its task or its pull request (an alert fix's run has no issue):
     // that run ends stopped, its newest one. The task wins, as an issue and a pull request can share a number (GitLab).
     const runs = openFlowRuns();

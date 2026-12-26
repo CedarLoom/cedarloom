@@ -23,7 +23,17 @@ test.after(() => rmSync(root, { recursive: true, force: true }));
 // the body it opened with, or an edit gave it, to pr-body.md, each attached image it names as an uploaded one, where gh.json sets uploads only that many before it fails, fails to view it where gh.json sets unread, and gives its checks.
 const ghBin = join(root, 'gh-bin');
 mkdirSync(ghBin);
-writeFileSync(join(ghBin, 'gh'), `#!${process.execPath}
+// A poll's reads that nothing answers but gh.json's answers take a shell, not a Node.js start.
+writeFileSync(join(ghBin, 'gh'), `#!/bin/sh
+ctl=
+[ -f '${root}/gh.json' ] && IFS= read -r ctl < '${root}/gh.json'
+case "$ctl" in *'"answers"'*) ;; *)
+  case "$*" in *userContentEdits*) ;; "api user "*) printf '%s\\n' "$*" >> '${root}/gh.log'; echo me; exit 0 ;;
+    "issue list "*|"pr list "*|"label create "*|"api "*"/alerts?"*|"api "*"/actions/runs?"*|"api "*"/rules/branches/"*|"api "*"/dependencies/"*) printf '%s\\n' "$*" >> '${root}/gh.log'; echo '[]'; exit 0 ;; esac ;;
+esac
+exec '${process.execPath}' '${join(ghBin, 'gh.cjs')}' "$@"
+`, { mode: 0o755 });
+writeFileSync(join(ghBin, 'gh.cjs'), `
 const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const args = process.argv.slice(2), file = (name) => ${JSON.stringify(root)} + '/' + name;
@@ -57,7 +67,7 @@ else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, 
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
 else if (args.join(' ').includes('closedByPullRequestsReferences')) out({ data: { repository: { issue: { state: 'OPEN', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } });
 else out('[]');
-`, { mode: 0o755 });
+`);
 // New answers drop the branch rules the watcher kept from the old ones (packages/watcher/src/branch-rules.mts).
 export const gh = (ctl: object) => { rmSync(join(root, 'state', 'cedarloom', 'watcher', 'branch-rules.json'), { force: true }); writeFileSync(join(root, 'gh.json'), JSON.stringify(ctl)); writeFileSync(join(root, 'gh.log'), ''); };
 process.env['PATH'] = `${ghBin}${delimiter}${process.env['PATH']}`;

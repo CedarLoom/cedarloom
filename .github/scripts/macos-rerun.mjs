@@ -5,8 +5,7 @@ import { isMain } from './main.mjs';
 
 /** Whether a run failed for lack of a Mac alone: the jobs that did not pass are macOS jobs that never got a runner, and `check`. */
 export function lacksMac(jobs) {
-  // base-change.yml calls ci.yml in its job `ci`, whose name goes before those of the jobs.
-  const open = jobs.map((j) => ({ ...j, name: j.name.replace(/^ci \/ /, '') })).filter((j) => j.name !== 'check' && !['success', 'skipped'].includes(j.conclusion));
+  const open = jobs.filter((j) => j.name !== 'check' && !['success', 'skipped'].includes(j.conclusion));
   return open.length > 0 && open.every((j) => j.name.startsWith('plugin-tests-macos (') && j.conclusion === 'cancelled' && j.steps.length === 0);
 }
 

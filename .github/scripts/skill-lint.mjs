@@ -198,7 +198,7 @@ export function lintAgent(file) {
 const pluginParts = (part) => readdirSync(join(root, 'plugins')).map((p) => join(root, 'plugins', p, part)).filter((d) => existsSync(d));
 
 // The plugin agents' sources, all in instructions/agents/, which agent-files.mjs turns into each host's agents.
-export const ownAgents = () => pluginParts('instructions/agents').flatMap(markdownFiles);
+const ownAgents = () => pluginParts('instructions/agents').flatMap(markdownFiles);
 
 // A command's words, split at spaces, quotes, commas, brackets and shell operators.
 const commandWords = (line) => line.split(/[\s'"`,()[\]{};|&<>]+/);
@@ -238,7 +238,7 @@ export const literalModels = (files) =>
   });
 
 // The files every plugin ships, its packages included; their tests name commands the hooks deny.
-export function pluginFiles() {
+function pluginFiles() {
   return ['plugins', 'packages'].map((folder) => join(root, folder)).flatMap((folder) => readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     .flatMap(({ name }) => filesIn(join(folder, name)).filter((p) => !p.slice(folder.length).split(sep).includes('test'))));
 }
@@ -271,7 +271,7 @@ export function skillNames(dirs) {
   ];
 }
 
-export function ownSkills() {
+function ownSkills() {
   return pluginParts('skills').flatMap((d) => readdirSync(d).map((n) => join(d, n)).filter((p) => statSync(p).isDirectory()));
 }
 

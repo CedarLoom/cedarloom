@@ -91,7 +91,8 @@ export function attribute(rows: Row[], c: { jobs: (JobOf & { real?: string | nul
   const helpers = claim([...supervisor, ...run].flatMap((r) => children.get(r.pid) ?? []));
   const watcher = [{ id: 'supervisor' as const, ...sum(supervisor) }, { id: 'run' as const, ...sum(run) }, { id: 'children' as const, ...sum(helpers) }];
   const app = claim(rows.filter((r) => isApp(r.command)));
-  const vm = rows.filter((r) => isVm(r.command));
+  // A Podman machine in which no job's container runs is not CedarLoom's use; containers null: nothing tells whose they are, so it counts.
+  const vm = c.containers && !c.containers.ids.length ? [] : rows.filter((r) => isVm(r.command));
   // shortcut: with several Virtualization services (another tool's VM beside Podman's), none counts; tell them apart if that case matters.
   const services = rows.filter((r) => isVmService(r.command));
   const monitors = rows.filter((r) => name(r.command) === 'conmon' && (c.containers?.ids ?? []).some((id) => r.command.includes(id)));

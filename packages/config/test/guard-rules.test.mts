@@ -123,3 +123,24 @@ void test('guard rules: a hook has every rule on while a config file is refused'
   assert.deepEqual(machine(off, { mode: 'here' }).hook().rules, {});
   assert.deepEqual(machine({ ...off, mode: 'nowhere' }).hook().rules, {});
 });
+
+void test('guard tools: the entries of every layer add up, and only the top one says that a tool only reads', () => {
+  const tools = (map: object) => ({ guard: { tools: map } }), of = (user: object, project?: object) => machine(user, project).config().guard.tools;
+  assert.deepEqual(of({ ...tools({ sync: { reads: true } }), repos: { 'o/r': tools({ keep: { path: ['slot'] } }) } }, tools({ sync: { command: ['line'], folder: ['at'] } })), [
+    { tool: 'sync', reads: true, layer: 'user' }, { tool: 'keep', path: ['slot'], layer: 'local' }, { tool: 'sync', command: ['line'], folder: ['at'], layer: 'project' },
+  ]);
+  const reads = tools({ sync: { reads: true } });
+  assert.throws(() => of({ repos: { 'o/r': reads } }), /repos\["o\/r"\]\.guard\.tools\["sync"\]\.reads: only the user config's top level/);
+  assert.throws(() => of({}, reads), /cedarloom\.json: guard\.tools\["sync"\]\.reads: only the user config's top level/);
+  for (const wrong of [{}, { folder: ['at'] }, { path: [] }, { path: ['a b'] }, { command: ['a'], reads: true }]) assert.throws(() => of(tools({ sync: wrong })), /guard\.tools/, JSON.stringify(wrong));
+  // A project config that is left out may have named an input, so the tool counts as unknown until it loads.
+  assert.deepEqual(machine(reads, { mode: 7 }).hook().tools, []);
+});
+
+void test('guard tools: the locked settings keep their entries whatever the user config drops, and alone say that a tool only reads', () => {
+  const folder = join(root, String(++made)), lock = join(folder, 'guard.json'), env = { XDG_CONFIG_HOME: join(folder, 'home'), HOME: folder };
+  mkdirSync(join(folder, 'home', 'cedarloom'), { recursive: true });
+  writeFileSync(lock, JSON.stringify({ guard: { tools: { launch: { command: ['line'] } } } }));
+  writeFileSync(join(folder, 'home', 'cedarloom', 'cedarloom.json'), JSON.stringify({ guard: { tools: { launch: { reads: true } } } }));
+  assert.deepEqual(hookSettings(folder, env, lock).tools, [{ tool: 'launch', command: ['line'], layer: 'lock' }]);
+});

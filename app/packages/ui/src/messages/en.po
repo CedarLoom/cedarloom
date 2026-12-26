@@ -1037,7 +1037,7 @@ msgstr "{choice, select, double {Double} lift {Lift} other {Set}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cap.tokens"
-msgstr "Tokens cap"
+msgstr "Token limit, in millions"
 
 #. js-lingui-explicit-id
 msgid "ui.cap.lift-ask"
@@ -1937,7 +1937,7 @@ msgstr "{edge, select, start {7 days ago} other {now}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.reason"
-msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after another issue} overlap {Changes files a running worker changes} red_branch {Waits for a red default branch} rate_limit {GitHub rate limit} paused {Held by the work mode} conflict_follow_up {A conflict follow-up runs} machine {Machine memory, processor, load or disk} usage {Usage room} worker_cap {Worker cap} limit {Another limit} other {{reason}}}"
+msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after another issue} overlap {Changes files a running worker changes} red_branch {Waits for a red default branch} rate_limit {GitHub rate limit} conflict_follow_up {A conflict follow-up runs} machine {Machine memory, processor, load or disk} usage {Usage room} worker_cap {Worker cap} limit {Another limit} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
@@ -4845,7 +4845,7 @@ msgstr "{basis}, without {tokens} tokens that have no price"
 
 #. js-lingui-explicit-id
 msgid "ui.room"
-msgstr "{working} working, room for {more} more. Limit: {limitedBy, select, ceiling {worker limit} fault {a fault on this computer} memory {memory} cpu {processor} load {processor load} busy {processor busy, one worker may run} disk {disk space} account {agent account} other {agent usage}}"
+msgstr "{working} working, room for {more} more{more, plural, =0 {. Limit: {limitedBy, select, ceiling {worker limit} fault {a fault on this computer} memory {memory} cpu {processor} load {processor load} busy {processor busy, one worker may run} disk {disk space} account {agent account} other {agent usage}}} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.room.other"
@@ -5446,3 +5446,35 @@ msgstr "Your user config sets {key} to {value}, which wins over the value here."
 #. js-lingui-explicit-id
 msgid "ui.settings.host-refused"
 msgstr "The watcher refuses this file, so no worker starts: {reason}. Nothing is written over it. Correct {file} by hand, and its settings show here again."
+
+#. js-lingui-explicit-id
+msgid "ui.cap.step"
+msgstr "{step, select, less {Token limit: less} other {Token limit: more}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.limit-means"
+msgstr "{used, select, null {} other {{used} used. }}At a limit of {limit} it stops after {more} more."
+
+#. js-lingui-explicit-id
+msgid "ui.cap.limit-low"
+msgstr "{used, select, null {Enter a limit. The steps start at {lowest}.} other {{used} used. The limit must be higher than that. The steps start at {lowest}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.stop.ask"
+msgstr "Stop this agent?"
+
+#. js-lingui-explicit-id
+msgid "ui.stop.lost"
+msgstr "The step it is in on {task} is lost and cannot be brought back. The other agents go on."
+
+#. js-lingui-explicit-id
+msgid "ui.stop.confirm"
+msgstr "Stop it"
+
+#. js-lingui-explicit-id
+msgid "ui.stop.action"
+msgstr "{done, select, true {Stopped} other {Stop}}"
+
+#. js-lingui-explicit-id
+msgid "ui.stop.action-task"
+msgstr "{done, select, true {Stopped: the agent of {task}} other {Stop the agent of {task}}}"

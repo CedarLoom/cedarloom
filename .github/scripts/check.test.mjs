@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { changedTests, reaches, TEST_DIRS, testFiles } from './check.mjs';
+import { changedTests, reaches, shardFiles, TEST_DIRS, testFiles } from './check.mjs';
 
 // [changed file, the test groups whose area it is in]; the core group has none and always runs.
 const AREA_ROWS = [
@@ -20,7 +20,7 @@ const AREA_ROWS = [
   ['cli/src/plugin.mts', ['plugin', 'cli', 'contract']],
   ['cli/src/host.mts', ['plugin', 'cli', 'contract']],
   ['cedarloom.json', ['plugin']],
-  ['cli/contract/contract.json', ['cli', 'contract', 'app']],
+  ['cli/contract/contract.json', ['plugin', 'cli', 'contract', 'app']],
   ['app/packages/ui/src/main.tsx', ['app']],
   ['package.json', ['contract', 'app']],
   ['pnpm-lock.yaml', ['contract', 'app']],
@@ -54,6 +54,14 @@ test('check: each test group finds the test files of its folders', () => {
 test('check: a changed test file selects itself, and a changed source file or a deleted test file none', () => {
   assert.deepEqual(changedTests(['packages/watcher/src/watch.mts']), []);
   assert.deepEqual(changedTests(['packages/watcher/src/watch.mts', 'cli/test/commands.test.mts', 'cli/test/deleted.test.mts']), ['cli/test/commands.test.mts']);
+});
+
+// A file in no shard would leave its tests out of every CI run, with each job green.
+test('check: the shards hold every plugin test file once, whatever the order of the folders', () => {
+  const files = testFiles(TEST_DIRS.plugin);
+  const shards = [1, 2, 3].flatMap((i) => shardFiles(i === 2 ? files.toReversed() : files, i, 3));
+  assert.equal(shards.length, files.length);
+  assert.deepEqual(new Set(shards), new Set(files));
 });
 
 test('check: a folder gives its own .test.mjs and .test.mts files, sorted, and a missing one none', (t) => {
