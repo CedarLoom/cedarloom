@@ -87,7 +87,7 @@ test('hover, focus and filter clicks keep the factory map and board matrix contr
   await expect(page.getByRole('table', { name: 'Tasks by project and state' })).toBeVisible();
   const boardStuck = page.getByRole('button', { name: 'Stuck', exact: true });
   const boardStuckBefore = await boxOf(boardStuck);
-  await page.getByRole('button', { name: /Needs you/ }).click();
+  await page.getByRole('button', { name: 'Needs you', exact: true }).click();
   expect((await boxOf(boardStuck)).x).toBe(boardStuckBefore.x);
 });
 

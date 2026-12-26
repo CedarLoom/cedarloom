@@ -127,7 +127,7 @@
 .autonomy-own {
   width: 1rem;
   text-align: center;
-  font-size: 0.625rem;
+  font-size: var(--cl-type-caption-font-size);
   color: var(--cl-accent);
 }
 

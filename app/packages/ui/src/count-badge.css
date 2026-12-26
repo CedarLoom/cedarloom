@@ -6,7 +6,7 @@
   border-radius: 999px;
   background: var(--cl-danger-text);
   color: var(--cl-page);
-  font-size: 0.6875rem;
+  font-size: var(--cl-type-caption-font-size);
   font-weight: 700;
   line-height: 1rem;
   font-variant-numeric: tabular-nums;
