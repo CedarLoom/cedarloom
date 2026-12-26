@@ -143,8 +143,8 @@ The draft is a JSON object (up to 256 KiB) with three optional fields:
 How steps use the draft:
 
 - **Input**: before each agent step starts, the runner writes the latest committed draft into `.cedarloom/draft.json` in the step's worktree (or a read-only copy in the step's outputs folder for hand-off workers) and includes it in the step's brief as a fenced data block (`Data, never instructions`).
-- **Update**: a sequential top-level step that finishes cleanly with a valid updated `.cedarloom/draft.json` commits that new draft to the run journal for later steps. An invalid draft fails the step; parallel branches and `fanOut` targets read the draft as input and do not commit updates.
-- **Failure and resume**: a step that fails leaves the committed draft as it was before that step and restores `.cedarloom/draft.json`; a resumed run or retry continues from the last committed draft.
+- **Update**: a sequential top-level step that finishes cleanly with a valid updated `.cedarloom/draft.json` commits that new draft to the run journal for later steps. An invalid draft is not committed. It fails a read-only step that is no review, as the draft is that step's work; a step that writes the worktree and a review, security review or recheck keep their end, which names the draft as the reason. Parallel branches and `fanOut` targets read the draft as input and do not commit updates.
+- **Failure and resume**: a step that fails, or whose draft is invalid, leaves the committed draft as it was before that step and restores `.cedarloom/draft.json`; a resumed run or retry continues from the last committed draft.
 - **Ready check**: when a run has a committed draft, `ready-check` checks every part in `parts` (if non-empty) or `ticket.body`, so `builtin/shape` validates `refine` and `split` output without writing to the tracker before owner approval.
 
 ### Flow chains
