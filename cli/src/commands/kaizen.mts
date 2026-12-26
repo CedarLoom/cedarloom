@@ -8,7 +8,6 @@ export default command({
   help: { order: 430, text: `  kaizen improve <read|group|rank|file|find> [args...]
                                    run the kaizen improvement backend (improve.mts) and forward its arguments and exit code; find --repo <owner/repo>: a project's causes in one run
   kaizen auto                     print what Kaizen may do by itself (kaizen.auto), the tokens it spent in the last 7 days and, while it is off, what waits, as JSON` },
-  helps: true,
   parse(args) {
     const [sub, action, ...rest] = args, usage = 'kaizen improve <read|group|rank|file|find> [args...] | kaizen auto';
     if (sub === 'auto' && args.length === 1) return { name: 'kaizen auto', args: ['state'] };

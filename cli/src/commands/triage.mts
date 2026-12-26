@@ -8,7 +8,6 @@ type Triage = { name: 'triage'; args: string[] };
 export default command({
   help: { order: 505, text: `  triage [<owner/repo>] [--dry-run | --last] [--json]
                                    give each open ticket without a risk or priority label the missing one, and list those too thin to build from; --dry-run sets no label, --last prints the last triage` },
-  helps: true,
   parse(args): Triage {
     const usage = 'triage [<owner/repo>] [--dry-run | --last] [--json]';
     const s = scan(args, { 'dry-run': {}, last: {}, json: {} }, usage, { max: 1 });

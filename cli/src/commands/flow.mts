@@ -40,7 +40,6 @@ export default command({
                                    save a flow template or chain to the user or project folder while the saved one has the expected planHash
   flow delete <id> --expect <planHash> [--scope user|project] [--json]
                                    name what uses a flow template or chain, then delete it from the user or project folder while it has the expected planHash` },
-  helps: true,
   parse: flowArgs,
   run: (c) => forward(pluginScript('packages/flow/src/flows.mts'), c.args),
   action({ args }) {
