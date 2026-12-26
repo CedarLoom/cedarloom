@@ -77,8 +77,9 @@ const providerScript = installSessionProvider(`import { appendFileSync, readFile
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 if (args[0] === 'stop') appendFileSync(${JSON.stringify(stops)}, args[1] + '\\n');
+if (args[0] === 'stop' && args[1] === 'unstoppable') { console.error('not stopped'); process.exit(2); }
 if (args[0] === 'start' || args[0] === 'continue') appendFileSync(${JSON.stringify(starts)}, JSON.stringify({ run: args[0], of: args[0] === 'start' ? args[args.indexOf('--branch') + 1] : args[1], brief: readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') }) + '\\n');
-console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job: 'started' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null, worktree: '/w/' + args[1] } : { job: args[1], stopped: true, removed: true, kept: [] }));
+console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job: 'started' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null, worktree: '/w/' + args[1] } : args[0] === 'stop' ? { job: args[1], stopped: true } : { job: args[1], removed: true, kept: [] }));
 `);
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, merge: false, caps: { minutes: false }, watch: { repos: { 'o/a': { path: clone } } } }));
@@ -92,6 +93,7 @@ const spend = (id: string, tokens: number) => {
 const memory = (): Memory => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 const { cycle } = await import('../src/poll/cycle.mts');
 const { notes } = await import('../src/common.mts');
+const { appendEvent } = await import('@cedarloom/flow/journal');
 // One poll, over jobs when given, else over jobs.json as it is; returns jobs.json after it.
 const poll = (jobs?: Job[]): Job[] => {
   if (jobs) writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
@@ -259,6 +261,25 @@ test('uncapped label: cl:uncapped from a writer lifts its task\'s caps once and 
   assert.doesNotMatch(gh, /DELETE repos\/o\/a\/issues\/6\//);
   // The capped pull request's follow-up goes on in its stopped worker's worktree.
   assert.deepEqual(readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((x) => [x.run, x.of]), [['continue', 'v5']]);
+});
+
+test('uncapped label: after the stop of a flow run\'s worker at its cap it lifts the caps of its issue, and changes nothing where that stop failed', () => {
+  for (const id of ['stoppable', 'unstoppable']) spend(id, 1100);
+  writeFileSync(join(dir, 'caps.json'), '{}');
+  writeFileSync(join(dir, 'tasks.jsonl'), '');
+  writeFileSync(join(root, 'items.json'), '{}');
+  writeFileSync(prs, '[]');
+  for (const id of ['stoppable', 'unstoppable']) {
+    appendEvent(`r-${id}`, { event: 'run.started', repo: 'o/a', template: 'builtin/implement', risk: 'medium', issue: id === 'stoppable' ? 31 : 32, pr: null, branch: `feat/${id}-x`, taskKeys: [] });
+    appendEvent(`r-${id}`, { event: 'step.started', step: 'build', kind: 'skill' });
+  }
+  const stopped = poll([job('stoppable', { repo: 'o/a', issue: 31, caps: { tokens: 1000 } }), job('unstoppable', { repo: 'o/a', issue: 32, caps: { tokens: 1000 } })]);
+  assert.deepEqual(stopped.map((j) => [j.job, j.capped?.cap, j.handled]), [['stoppable', 1000, undefined], ['unstoppable', 1000, undefined]]);
+  const added = { labels: { nodes: [{ name: 'cl:uncapped' }] }, timelineItems: { nodes: [{ createdAt: new Date(Date.now() + 1000).toISOString(), label: { name: 'cl:uncapped', updatedAt: '2026-01-01T00:00:00Z' }, actor: { login: 'w' } }] } };
+  writeFileSync(join(root, 'items.json'), JSON.stringify({ 'o/a#31': added, 'o/a#32': added }));
+  poll();
+  const caps: Caps = JSON.parse(readFileSync(join(dir, 'caps.json'), 'utf8'));
+  assert.deepEqual(Object.entries(caps).map(([task, cap]) => [task, cap.unlimited]), [['o/a#31', true]]);
 });
 
 test('uncapped label: a cap stop whose label goes only on the second try leaves the owner step of its pull request in the notes', () => {

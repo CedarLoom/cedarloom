@@ -233,9 +233,10 @@ export function cycle(memory: Memory) {
   const listedRepos = watched(cfg, memory);
   for (const k of memory.scoped.keys()) if (!listedRepos.some(([repo]) => repo.toLowerCase() === k)) memory.scoped.delete(k);
   readHeads(listedRepos, memory);
+  // Before queueDue: a model server left up has the queue read on this poll.
+  const pools = readServers(p, listedRepos);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const pools = readServers(p, listedRepos);
   // Kept in memory before the poll copies it, else a map the poll makes ends with it.
   memory.enqueued ??= new Map();
   memory.metRules ??= new Map();

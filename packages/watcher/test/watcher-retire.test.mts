@@ -88,6 +88,15 @@ test('watcher: a closed job whose cleanup was refused is not read or cleaned aga
   assert.equal(poll.jobs.length, 1);
 });
 
+test('watcher: a worker out of time whose pull request merged ends without a comment or label there', () => {
+  writeFileSync(join(root, 'gh.log'), '');
+  const poll = pollOf({ watch: { logDays: 30 }, caps: {} } as never, { jobs: [{ job: 'held', sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, closed: true, outOfTime: true, branch: 'held', started: new Date().toISOString() }], running: new Set(['o/r#7']) });
+  retireClosed('o/r', [], poll);
+  pollJobs({ ...poll, memory: memory(), on: [], wall: Date.now(), before: Date.now(), dropped: new Set(), ends: new Map() });
+  assert.deepEqual([poll.jobs[0]!.cleanupKept, poll.jobs[0]!.handled], [true, true]);
+  assert.deepEqual(readFileSync(join(root, 'gh.log'), 'utf8').trim().split('\n'), ['pr view 7']);
+});
+
 test('watcher daily cleanup: the journal of an ended flow run without a recorded pull request stays while its branch has an open one or that cannot be read, and goes where its repository is gone', async () => {
   writeFileSync(calls, '');
   jobs([]);
