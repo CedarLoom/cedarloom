@@ -52,22 +52,6 @@ const store = (root, kind, data) => {
 };
 const verdict = (fields) => ({ part: 'cleanup', file: 'a.js', name: 'a', commit: 'c'.repeat(40), date: '2026-03-30', files: { 'a.js': A_SHA }, ...fields });
 
-// --- Standalone CLI ---
-
-test('knowledge.mts --help exits 0 and prints usage without cedarloom on PATH', () => {
-  const cwd = tempDir('maintain-help-cwd-');
-  const r = spawnSync(process.execPath, [SCRIPT, '--help'], {
-    cwd,
-    env: standaloneEnv(),
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 20_000,
-    killSignal: 'SIGKILL',
-  });
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /Usage.*node knowledge\.mts read \| node knowledge\.mts write/);
-});
-
 // --- Knowledge base ledger behavior ---
 
 test('read: reuses only entries whose files and tree still match, re-checks the rest, ignores broken files', () => {

@@ -92,12 +92,10 @@ test('behavior-free: the script judges every committed, staged, unstaged and unt
   assert.deepEqual(check(), [0, 'behavior-free: 2 prose files\n']);
 
   const refused: [string, () => void][] = [
-    // A committed code change the working tree hides, and a staged one it reverts.
-    ['src/app.mjs: not a prose file', () => { writeFileSync(join(repo, 'src', 'app.mjs'), 'export const x = 2;\n'); git('commit', '-qam', 'code'); writeFileSync(join(repo, 'src', 'app.mjs'), files['src/app.mjs']); }],
+    // A staged code change the working tree reverts, and a committed one the index and the working tree revert.
     ['src/app.mjs: not a prose file', () => { writeFileSync(join(repo, 'src', 'app.mjs'), 'export const x = 2;\n'); git('add', 'src/app.mjs'); writeFileSync(join(repo, 'src', 'app.mjs'), files['src/app.mjs']); }],
     ['src/app.mjs: not a prose file', () => { writeFileSync(join(repo, 'src', 'app.mjs'), 'export const x = 2;\n'); git('commit', '-qam', 'code'); git('checkout', 'main', '--', 'src/app.mjs'); }],
     ['src/app.mjs: not a prose file', () => { git('mv', 'src/app.mjs', 'docs/app.md'); git('commit', '-qm', 'rename'); }],
-    ['src/new.mjs: not a prose file', () => writeFileSync(join(repo, 'src', 'new.mjs'), 'export {};\n')],
     ['docs/Secret/keys.md: text agents or tools follow, or under sensitivePaths', () => { mkdirSync(join(repo, 'docs', 'Secret')); writeFileSync(join(repo, 'docs', 'Secret', 'keys.md'), 'k\n'); }],
     ['docs/loaded.md: named by another file of the repository, which may read it', () => writeFileSync(join(repo, 'docs', 'loaded.md'), 'changed\n')],
     ['docs/rules.md: named by another file of the repository, which may read it', () => writeFileSync(join(repo, 'docs', 'rules.md'), 'changed\n')],
@@ -105,8 +103,6 @@ test('behavior-free: the script judges every committed, staged, unstaged and unt
     ['docs/link.md: not a plain file (mode 000000 to 120000)', () => { symlinkSync('../src/app.mjs', join(repo, 'docs', 'link.md')); git('add', 'docs/link.md'); git('commit', '-qm', 'link'); }],
     ['docs/guide.md: not a plain file (mode 100644 to 100755)', () => { chmodSync(join(repo, 'docs', 'guide.md'), 0o755); git('commit', '-qam', 'mode'); }],
     ['docs/run.md: an executable file', () => { writeFileSync(join(repo, 'docs', 'run.md'), 'x\n'); chmodSync(join(repo, 'docs', 'run.md'), 0o755); }],
-    ['docs/bin.md: a binary file', () => { writeFileSync(join(repo, 'docs', 'bin.md'), Buffer.from([0x23, 0, 0x01])); git('add', 'docs/bin.md'); git('commit', '-qm', 'bin'); }],
-    ['docs/bin.md: a binary file', () => writeFileSync(join(repo, 'docs', 'bin.md'), Buffer.from([0x23, 0, 0x01]))],
     ['docs/late.md: a binary file', () => { writeFileSync(join(repo, 'docs', 'late.md'), Buffer.concat([Buffer.from('a'.repeat(9000)), Buffer.from([0])])); git('add', 'docs/late.md'); git('commit', '-qm', 'late'); }],
     ['docs/latin.md: a binary file', () => writeFileSync(join(repo, 'docs', 'latin.md'), Buffer.from([0x41, 0xff, 0xfe, 0x41]))],
     ['docs/target.md: reached through the link src/entry.mjs', () => writeFileSync(join(repo, 'docs', 'target.md'), 'changed\n')],

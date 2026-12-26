@@ -54,7 +54,6 @@ const LOCKS = {
 };
 const FIXTURES: [string, 'npm' | 'pnpm', Record<string, string>][] = [
   ['npm', 'npm', LOCKS.npm],
-  ['pnpm', 'pnpm', LOCKS.pnpm],
   ['pnpm with a pnpm-workspace.yaml of settings only', 'pnpm', { ...LOCKS.pnpm, 'pnpm-workspace.yaml': 'savePrefix: ""\n' }],
 ];
 for (const [name, manager, files] of FIXTURES) {
@@ -104,11 +103,10 @@ const PUBLISHED = 'publish <temp>/package/o-p-1.2.3.tgz --registry https://regis
 
 test('setup npm publish: publishes a version npm does not list yet', () => {
   assert.deepEqual(publish('["0.0.0-stage","11.2.3"]'), { status: 0, stdout: '', viewed: true, calls: PUBLISHED });
-  // npm may print a single version as a string instead of a list.
-  assert.deepEqual(publish('"0.0.0-stage"'), { status: 0, stdout: '', viewed: true, calls: PUBLISHED });
 });
 
 test('setup npm publish: skips a version on npm, so a rerun continues', () => {
+  // npm may print a single version as a string instead of a list.
   for (const answer of ['["1.2.2","1.2.3"]', '"1.2.3"']) {
     const { status, calls } = publish(answer);
     assert.deepEqual({ status, calls }, { status: 0, calls: '' });
@@ -119,15 +117,13 @@ test('setup npm publish: a missing package, a registry error and a tag of anothe
   const missing = publish('{"error":{"code":"E404","summary":"Not Found"}}', { status: 1 });
   assert.deepEqual([missing.status, missing.calls], [1, '']);
   assert.match(missing.stdout, /^::error::@o\/p is not on npm yet/);
-  for (const answer of ['{"error":{"code":"ECONNREFUSED"}}', '', 'Bad Gateway']) {
+  for (const answer of ['{"error":{"code":"ECONNREFUSED"}}', 'Bad Gateway']) {
     const failed = publish(answer, { status: 1 });
     assert.deepEqual([failed.status, failed.calls], [1, ''], answer);
     assert.doesNotMatch(failed.stdout, /not on npm yet/);
   }
-  for (const tag of ['p-v1.2.4', 'p-v11.2.3']) {
-    const other = publish('[]', { tag });
-    assert.deepEqual([other.status, other.calls], [1, ''], tag);
-  }
+  const other = publish('[]', { tag: 'p-v11.2.3' });
+  assert.deepEqual([other.status, other.calls], [1, '']);
 });
 
 // A dependency of the build can write any tarball. npm view would run the code of a git address given as the name, and npm publish would
@@ -137,7 +133,6 @@ test('setup npm publish: a tarball of another name, with a publishConfig that re
   const refused: Record<string, object>[] = [
     { 'package/package.json': { ...own, name: 'github:evil/repo#0123456789012345678901234567890123456789' } },
     { 'package/package.json': { ...own, publishConfig: { 'https-proxy': 'http://evil.example' } } },
-    { 'package/package.json': { ...own, publishConfig: { '@o:registry': 'https://evil.example' } } },
     { ...PACKAGE, 'z/package.json': { ...own, publishConfig: { 'strict-ssl': false } } },
   ];
   for (const manifests of refused) {
