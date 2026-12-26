@@ -412,6 +412,14 @@ test('objection: a change request makes a ready pull request a draft once, its f
   assert.deepEqual(drafting(pushed.gh), [READY]);
 });
 
+test('objection: an open draft older than 90 days stays the watcher\'s own after its record is written again', () => {
+  const at = '2026-01-01T00:00:00.000Z';
+  record(HEADS[10], { at, told: undefined });
+  poll([10], { asks: true, state: 'DRAFT', draft: at, comments: [ANSWERED] });
+  const back = poll([10], { state: 'DRAFT', draft: at });
+  assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
+});
+
 test('objection: an answer without a push leaves the draft, and a change request its author took back makes it ready', () => {
   record(HEADS[10]);
   const answered = poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED] });
