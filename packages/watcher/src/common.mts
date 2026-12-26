@@ -372,21 +372,30 @@ const labels = (repo: string, on: Item) => on === 'issue'
 export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
 // The notices of this poll that are no owner step's, which sendNotices sends after it.
 export const pending: Notice[] = [];
-// Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json for 90
-// days: the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be read or written queues nothing,
-// and is logged.
-export function ownerStep(step: OwnerStep, repo: string, n: number, on: Item) {
-  const id = `${step} ${key(repo, n)}`;
+// Queues one notice under id, once, remembered in notices.json for 90 days: the body and its link to issue or pull request n of repo
+// where there is one, no other repository text. A notices.json that cannot be read or written queues nothing, and is logged. True
+// where it was queued now.
+function queueNotice(id: string, kind: string, body: string, repo: string, n: number | null, on: Item): boolean {
   let all: Noticed;
-  try { all = readJson<Noticed>(NOTICES, {}); } catch (e) { log(`notices.json not read, ${id} not noticed: ${message(e)}`, 'error'); return; }
-  if (all[id] !== undefined) return;
+  try { all = readJson<Noticed>(NOTICES, {}); } catch (e) { log(`notices.json not read, ${id} not noticed: ${message(e)}`, 'error'); return false; }
+  if (all[id] !== undefined) return false;
   const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
   all = Object.fromEntries(Object.entries(all).filter(([, step]) => (typeof step === 'string' ? step : step.at) >= since));
   // An outside tracker's issue has no page of the repository provider.
-  const url = mappedOf(repo) ? undefined : repositoryOf(repo).webUrl(repo, { kind: on === 'issue' ? 'issue' : 'pullRequest', number: n });
-  all[id] = { at: new Date().toISOString(), notice: notice(step, `CedarLoom owner step, ${step}: ${repo}#${n}${url ? ` ${url}` : ''}`, { repo, number: n, ...(url ? { url } : {}) }) };
-  try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); }
+  const url = n === null || mappedOf(repo) ? undefined : repositoryOf(repo).webUrl(repo, { kind: on === 'issue' ? 'issue' : 'pullRequest', number: n });
+  all[id] = { at: new Date().toISOString(), notice: notice(kind, `${body}${url ? ` ${url}` : ''}`, { repo, ...(n === null ? {} : { number: n }), ...(url ? { url } : {}) }) };
+  try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); return false; }
+  return true;
 }
+// Queues one notice of an owner step on issue or pull request n of repo, once per kind and number until the step is settled
+// (unsent-steps.mts settleSteps). once: what the step is told once per, where that is no label of n.
+export function ownerStep(step: OwnerStep, repo: string, n: number, on: Item, once = key(repo, n)) {
+  queueNotice(`${step} ${once}`, step, `CedarLoom owner step, ${step}: ${repo}#${n}`, repo, n, on);
+}
+// Queues the one notice of flow run runId, which ended failed or escalated without asking; n: its issue or pull request, null for a
+// run of neither. True where it was queued now.
+export const runFailed = (runId: string, repo: string, n: number | null, on: Item) =>
+  queueNotice(`run failed ${runId}`, 'run failed', `CedarLoom run failed: ${repo}${n === null ? ` flow run ${runId}` : `#${n}`}`, repo, n, on);
 // The REST call creates the label when the repository has none of that name.
 export const label = (repo: string, n: number, on: Item, step: OwnerStep = 'needs-human') => { labels(repo, on).add(n, labelsOf(repo).needsHuman); ownerStep(step, repo, n, on); };
 // Why the watcher labelled a pull request needs-human: the line it logged for it and, for a worker it stopped past its usage cap, that
