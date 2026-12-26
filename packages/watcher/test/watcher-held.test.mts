@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import type { Memory } from '../src/common.mts';
 import { memory } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
@@ -59,19 +60,19 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id.startsWith('
 `);
 const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy]));
-// The log lines of one cycle, and the gh calls it made.
-const run = () => {
+// The log lines of one cycle, and the gh calls it made. A fresh memory is a new watcher run.
+const run = (m: Memory = memory()) => {
   writeFileSync(calls, '');
   const lines: string[] = [];
   const log = console.log;
   console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
-  // A fresh memory is a new watcher run, and so is the log's hold tracking.
+  // The log's hold tracking starts anew.
   logAt('info');
-  try { cycle(memory()); } finally { console.log = log; }
+  try { cycle(m); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8') };
 };
 const { cycle } = await import('../src/poll/cycle.mts');
-const { logAt } = await import('../src/common.mts');
+const { logAt, pending } = await import('../src/common.mts');
 const { appendEvent } = await import('@cedarloom/flow/journal');
 
 test('watcher held follow-up: a follow-up for review threads that waits for room says so once per head on the pull request', () => {
@@ -89,12 +90,21 @@ test('watcher held follow-up: a follow-up for review threads that waits for room
   assert.ok(!second.gh.includes('pr comment'), second.gh);
 });
 
-test('watcher held follow-up: a no-result pause holds an agent whose last three workers ended without a result or pull request', () => {
+test('watcher held follow-up: three workers in a row without a result hold their agent with one notice, one more holds it again, and those that ended while no watcher ran do not count', () => {
   writeFileSync(comments, '');
-  const crashed = [1, 2, 3].map((n) => ({ job: `crash-${n}`, sessionProvider: providerScript, repo: 'o/x', pr: 10 + n, followUp: true, branch: `feat/${n}-y`, agent: 'claude', model: 'opus', started: '2026-12-09T00:00:00Z' }));
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, ...crashed]));
-  const { lines } = run();
-  assert.ok(lines.some((l) => /^o\/a#1: follow-up held: no agent starts: claude after 3 workers in a row without a result until /.test(l)), lines.join('\n'));
+  const m = memory();
+  const holds = (...ns: number[]) => {
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, ...ns.map(crashed)]));
+    return run(m).lines.some((l) => /^o\/a#1: follow-up held: no agent starts: claude after 3 workers in a row without a result until /.test(l));
+  };
+  const crashed = (n: number) => ({ job: `crash-${n}`, sessionProvider: providerScript, repo: 'o/x', pr: 10 + n, followUp: true, branch: `feat/${n}-y`, agent: 'claude', model: 'opus', started: '2026-12-09T00:00:00Z' });
+  assert.equal(holds(1, 2, 3), false);
+  assert.equal(holds(4, 5, 6), true);
+  // The hour is over.
+  m.noResult!.get('claude')!.until = 0;
+  assert.equal(holds(), false);
+  assert.equal(holds(7), true);
+  assert.deepEqual(pending.map((n) => n.kind), ['agent held']);
 });
 
 test('watcher held follow-up: a quick crash of a follow-up worker costs no try', () => {

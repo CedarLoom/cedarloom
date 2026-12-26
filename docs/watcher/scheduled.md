@@ -161,7 +161,7 @@ A notice goes out only: answers are given on the ticket ([0024](../decisions/002
 |---|---|
 | `title` | `CedarLoom` |
 | `body` | the text every place shows |
-| `kind` | `needs-human`, `owner merge`, `red default branch` or `step failed` for an [owner step](#owner-steps), else `machine incident`, `machine recovery`, `guard failure`, `new action kind` or `test` |
+| `kind` | `needs-human`, `owner merge`, `red default branch` or `step failed` for an [owner step](#owner-steps), else `machine incident`, `machine recovery`, `guard failure`, `new action kind`, `agent held` (an agent gets no start, as its workers ended without a result or it refused their work) or `test` |
 | `repo`, `number` | the issue or pull request, for an owner step |
 | `url` | its link; absent for an issue of an [outside tracker](start-order.md#outside-trackers-experimental) |
 
