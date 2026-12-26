@@ -9,8 +9,9 @@ export type GtBranch = { name: string; commit: { id: string } };
 export type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; push_whitelist_usernames?: string[] | null; push_whitelist_teams?: string[] | null; enable_merge_whitelist?: boolean; merge_whitelist_usernames?: string[] | null; merge_whitelist_teams?: string[] | null; block_admin_merge_override?: boolean; apply_to_admins?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; block_on_outdated_branch?: boolean; required_approvals?: number; status_check_contexts?: string[]; require_signed_commits?: boolean; enable_force_push?: boolean };
 export type GtTagProtection = { name_pattern: string; whitelist_usernames?: string[] | null; whitelist_teams?: string[] | null };
 export type GtCommit = { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string; email?: string }; verification?: { verified?: boolean } }; parents?: { sha: string }[]; author?: GtUser };
-// files: Forgejo's alone, a rename as a file added and one removed.
-export type GtCompare = { total_commits?: number; commits?: GtCommit[]; files?: { filename: string; status?: string }[] };
+// files (of the comparison on Forgejo alone, of each commit on both) name a rename as a file added and one removed.
+type GtListed = { filename: string; status?: string }[];
+export type GtCompare = { total_commits?: number; commits?: (GtCommit & { files?: GtListed | null })[]; files?: GtListed | null };
 export type GtTree = { truncated?: boolean; tree: { path: string; type: string; mode: string; sha: string }[] };
 export type GtBlob = { content?: string; encoding?: string };
 export type GtContent = { name: string; type: string; content?: string; encoding?: string };

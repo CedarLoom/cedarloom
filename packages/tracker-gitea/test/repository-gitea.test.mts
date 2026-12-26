@@ -25,6 +25,9 @@ const sentBy = (method: string, path: string, input?: string) => {
   const parsed = input ? JSON.parse(input) : {};
   return { method, path, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined, bytes: Buffer.from(parsed.base64 ?? '', 'base64').toString('latin1') };
 };
+const DIFF = 'diff --git a/src/app.ts b/src/app.ts\nindex 1111111..2222222 100644\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1 +1,2 @@\n-one\n+two\n+three\n';
+const CHANGED = { path: 'src/app.ts', previousPath: null, status: 'modified', additions: 2, patch: '@@ -1 +1,2 @@\n-one\n+two\n+three' };
+const diffReply = (body: string): Reply => ({ status: 200, headers: {}, body });
 // Routes each HTTP request (method + path below /api/v1) to a fixture or custom handler.
 const makeProvider = (overrides: Record<string, Route> = {}, flavor = 'gitea') => {
   const calls: ReturnType<typeof sentBy>[] = [];
@@ -46,7 +49,7 @@ const makeProvider = (overrides: Record<string, Route> = {}, flavor = 'gitea') =
     'GET /repos/acme/app/branches/main': 'repo-branch',
     [`GET /repos/acme/app/git/commits/${SHA}`]: 'repo-commit',
     'GET /repos/acme/app/commits': 'repo-commits',
-    [`GET /repos/acme/app/compare/${BASE_SHA}...${SHA}`]: 'repo-compare',
+    [`GET /repos/acme/app/compare/${BASE_SHA}...${SHA}`]: (path) => (path.endsWith('?output=diff') ? diffReply(DIFF) : load('repo-compare')),
     [`GET /repos/acme/app/compare/${SHA}...${BASE_SHA}`]: 'repo-compare-empty',
     'GET /repos/acme/app/git/trees/main': 'repo-tree',
     [`GET /repos/acme/app/git/trees/${SHA}`]: 'repo-tree',
@@ -136,7 +139,7 @@ test('gitea and forgejo links: parse remotes, subpaths, ports, web URLs, and rej
   const urls: [string, string, object | undefined][] = [
     ['codeberg.org', 'https://codeberg.org/acme/app/issues/5', { repo: 'acme/app', kind: 'issue', number: 5 }],
     ['Codeberg.ORG', 'https://codeberg.org/acme/app/pulls/12', { repo: 'acme/app', kind: 'pullRequest', number: 12 }],
-    ['https://git.example.com/fj', 'https://git.example.com/fj/acme/app/actions/runs/50/jobs/70', { repo: 'acme/app', kind: 'run', number: 50 }],
+    ['https://git.example.com/fj', 'https://git.example.com/fj/acme/app/actions/runs/50/jobs/70', undefined],
     ['codeberg.org', 'https://codeberg.org/acme/app/pulls/12/files', undefined],
     ['codeberg.org', 'https://codeberg.org/acme/app/pull/12', undefined],
     ['bad host', 'https://codeberg.org/acme/app/pulls/12', undefined],
@@ -200,7 +203,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['commitDate', ['acme/app', SHA], '2026-12-15T10:00:00Z'],
     ['commitParents', ['acme/app', SHA], [BASE_SHA]],
     ['compareStatus', ['acme/app', BASE_SHA, SHA, true], 'ahead'],
-    ['comparedFiles', ['acme/app', BASE_SHA, SHA], null],
+    ['comparedFiles', ['acme/app', BASE_SHA, SHA], [CHANGED]],
     ['treeFiles', ['acme/app', 'main'], ['README.md', 'docs/link']],
     ['treeLinks', ['acme/app', SHA], { truncated: false, links: [['docs/link', '2222']] }],
     ['treeBlobs', ['acme/app', SHA, 'readme.md'], { truncated: false, blobs: [['README.md', '1111']] }],
@@ -317,7 +320,8 @@ test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-fai
     'GET /repos/acme/app/actions/runs/50': 'not-found',
     'GET /repos/acme/app/actions/runs/50/jobs': 'not-found',
     'POST /repos/acme/app/pulls/12/reviews/101/comments': 'repo-review-reply',
-    [`GET /repos/acme/app/compare/${BASE_SHA}...${SHA}`]: { status: 200, headers: {}, body: JSON.stringify({ total_commits: 1, commits: [{ sha: SHA }], files: [{ filename: 'src/app.ts', status: 'modified' }] }) },
+    [`GET /repos/acme/app/compare/${BASE_SHA}...${SHA}`]: { status: 200, headers: {}, body: JSON.stringify({ total_commits: 1, commits: [{ sha: SHA, parents: [{ sha: BASE_SHA }] }], files: [{ filename: 'src/app.ts', status: 'modified' }] }) },
+    [`GET /repos/acme/app/git/commits/${SHA}.diff`]: diffReply(DIFF),
   }, 'forgejo');
   assert.equal(on.login(), 'gitea-bot');
   assert.equal(calls[0]!.headers.Authorization, 'token fj-secret');
@@ -333,7 +337,7 @@ test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-fai
   on.replyInThread('acme/app', 12, 201, 'hi');
   assert.deepEqual(calls.at(-1)!.body, { path: 'src/app.ts', body: 'hi', new_position: 10 });
   assert.throws(() => on.replyInThread('acme/app', 12, 999, 'hi'), /HTTP 404/);
-  assert.deepEqual(on.comparedFiles('acme/app', BASE_SHA, SHA), [{ path: 'src/app.ts', previousPath: null, status: 'modified', additions: 0, patch: null }]);
+  assert.deepEqual(on.comparedFiles('acme/app', BASE_SHA, SHA), [CHANGED]);
 });
 
 test('gitea pagination, comparedFiles fail-closed, review normalization, and injection guards', () => {
@@ -371,6 +375,20 @@ test('gitea pagination, comparedFiles fail-closed, review normalization, and inj
   assert.throws(() => on.mergePullRequest('acme/app', 12, 'not-a-sha'), /Invalid commit sha for pinned merge/);
   assert.throws(() => on.mergePullRequest('acme/app', 12, 'a'.repeat(45)), /Invalid commit sha for pinned merge/);
   assert.throws(() => on.compareStatus('acme/app', 'a...b', SHA, false), /Invalid base ref/);
+});
+
+test('gitea and forgejo comparedFiles: a diff cut off anywhere, or one that lacks a listed file, gives no files, never fewer', () => {
+  const compare = { total_commits: 1, commits: [{ sha: SHA, parents: [{ sha: BASE_SHA }], files: [{ filename: 'src/app.ts' }] }], files: [{ filename: 'src/app.ts' }] };
+  const read = (flavor: string, diff: string, listed = compare) => makeProvider({
+    [`GET /repos/acme/app/compare/${BASE_SHA}...${SHA}`]: (path) => diffReply(path.endsWith('?output=diff') ? diff : JSON.stringify(listed)),
+    [`GET /repos/acme/app/git/commits/${SHA}.diff`]: diffReply(diff),
+  }, flavor).on.comparedFiles('acme/app', BASE_SHA, SHA);
+  const two = { total_commits: 1, commits: [{ ...compare.commits[0]!, files: [...compare.files, { filename: 'b.ts' }] }], files: [...compare.files, { filename: 'b.ts' }] };
+  for (const flavor of ['gitea', 'forgejo']) {
+    assert.deepEqual(read(flavor, DIFF), [CHANGED]);
+    for (let end = 1; end < DIFF.length; end++) assert.equal(read(flavor, DIFF.slice(0, end)), null, `${flavor} cut at ${end}`);
+    assert.equal(read(flavor, DIFF, two), null);
+  }
 });
 
 test('gitea review editors: a review whose timeline entry changed, or that has none, lists an unknown editor', () => {

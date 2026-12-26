@@ -1,7 +1,8 @@
 // The reads of a Gitea or Forgejo repository apart from its pull requests: commits, files, workflow runs and the default branch.
 import { type AlertKind, type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, type RepositoryProvider, type RunJob } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
-import { type GiteaApi, type GtActionJob, type GtActionRun, type GtBlob, type GtBranch, type GtCommit, type GtCompare, type GtContent, type GtForgejoRun, type GtTree, type GtWorkflow, isBotLogin, isConflictStatus, positiveId, repoPath, safeCompareRef, safePath, safeSegment, safeTreeRef } from './api.mts';
+import { type GiteaApi, type GtActionJob, type GtActionRun, type GtBlob, type GtBranch, type GtCommit, type GtCompare, type GtContent, type GtForgejoRun, type GtPr, type GtPrFile, type GtTree, type GtWorkflow, isBotLogin, isConflictStatus, positiveId, repoPath, safeCompareRef, safePath, safeSegment, safeTreeRef } from './api.mts';
+import { diffFiles } from './diff.mts';
 import { linksOf } from './links.mts';
 import { checksOf } from './repository-rules.mts';
 
@@ -40,6 +41,18 @@ export const workflowFile = (r: GtActionRun): string => (r.path ?? '').replace(/
 
 const decodeBase64 = (content: string | undefined): string =>
   Buffer.from((content ?? '').replace(/\s+/g, ''), 'base64').toString('utf8');
+
+// The diff's files where they are the ones listed names, else null: a list the host gives apart from its diff shows one cut short.
+const listedDiff = (diff: string, listed: { filename: string; previous_filename?: string }[] | null | undefined): ComparedFile[] | null => {
+  const files = diffFiles(diff);
+  if (!files || !listed) return files;
+  const names = (paths: (string | null | undefined)[]) => JSON.stringify([...new Set(paths.filter(Boolean))].sort());
+  return names(files.flatMap((f) => [f.path, f.previousPath])) === names(listed.flatMap((f) => [f.filename, f.previous_filename])) ? files : null;
+};
+// A diff the host does not give is no list of files.
+const unlessUnread = (read: () => ComparedFile[] | null): ComparedFile[] | null => {
+  try { return read(); } catch { return null; }
+};
 
 // The workflow runs a query names, as the API gives them.
 export const rawRunsOf = ({ http, unlessUnsupported }: GiteaApi) => <R = GtActionRun,>(repo: string, query: string, limit = Infinity): R[] => unlessUnsupported([], () => {
@@ -160,6 +173,21 @@ export const giteaReads = (api: GiteaApi) => {
     () => get<GtActionJob>(`/repos/${repoPath(repo)}/actions/jobs/${positiveId(job.id, 'job id')}`).data.steps ?? [],
   );
 
+  // Forgejo serves no diff of two commits, only of one commit and of a pull request: a comparison that is neither has no files.
+  const forgejoCompared = (repo: string, base: string, head: string, cmp: GtCompare, only: string | undefined): ComparedFile[] | null => {
+    if (cmp.total_commits === 0) return [];
+    const at = `/repos/${repoPath(repo)}`;
+    if (only !== undefined) return unlessUnread(() => listedDiff(http.text(`${at}/git/commits/${safeSegment(only, 'commit ref')}.diff`), cmp.files));
+    return unlessUnread(() => {
+      const pull = all<GtPr>(`${at}/pulls?state=open`).find((p) => p.head?.sha === head && (p.base?.ref === base || p.base?.sha === base));
+      if (!pull) return null;
+      const n = positiveId(pull.number, 'pull request number');
+      const files = listedDiff(http.text(`${at}/pulls/${n}.diff`), all<GtPrFile>(`${at}/pulls/${n}/files`));
+      // A push between the two reads would give another head's files.
+      return getPr(repo, n).head?.sha === head ? files : null;
+    });
+  };
+
   return {
     latestRelease: (repo) => unlessNotFound(null, () => get<{ tag_name: string }>(`/repos/${repoPath(repo)}/releases/latest`).data.tag_name),
     branchTip: (repo, branch) => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(branch, 'branch')}`).data.commit.id,
@@ -183,9 +211,15 @@ export const giteaReads = (api: GiteaApi) => {
       return fwd === 0 && rev === 0 ? 'identical' : fwd > 0 && rev === 0 ? 'ahead' : fwd === 0 && rev > 0 ? 'behind' : 'diverged';
     },
     comparedFiles: (repo, base, head) => {
-      const cmp = get<GtCompare>(`/repos/${repoPath(repo)}/compare/${safeCompareRef(base, 'base ref')}...${safeCompareRef(head, 'head ref')}`).data;
-      if (!Array.isArray(cmp.files)) return null;
-      return cmp.files.map((f): ComparedFile => ({ path: f.filename, previousPath: null, status: f.status ?? 'modified', additions: 0, patch: null }));
+      const at = `/repos/${repoPath(repo)}`;
+      const range = `${at}/compare/${safeCompareRef(base, 'base ref')}...${safeCompareRef(head, 'head ref')}`;
+      const cmp = get<GtCompare>(range).data;
+      const only = cmp.total_commits === 1 && cmp.commits?.[0]?.parents?.length === 1 ? cmp.commits[0] : undefined;
+      if (forgejo) return forgejoCompared(repo, base, head, cmp, only?.sha);
+      return unlessUnread(() => {
+        const files = listedDiff(http.text(`${range}?output=diff`), only?.files);
+        return files && !files.length && cmp.commits?.some((c) => c.files?.length) ? null : files;
+      });
     },
     treeFiles: (repo, ref) => get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeTreeRef(ref, 'tree ref')}?recursive=1`).data.tree.filter((t) => t.type === 'blob').map((t) => t.path),
     treeLinks: (repo, sha) => {
