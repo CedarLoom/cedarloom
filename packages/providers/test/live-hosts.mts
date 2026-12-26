@@ -3,6 +3,7 @@
 // gives no forge.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 // What the suite needs of any host. repo: the test project as the provider names it; other: a second account that may write to it;
 // lacks: the events, and the operations as "<capability> <operation>", that the provider has and this edition of the host does not;
@@ -114,7 +115,11 @@ const gitlab = async ({ url, token }: Host): Promise<Project> => {
     const { id, path_with_namespace: repo } = await call<{ id: number; path_with_namespace: string }>('POST', '/projects', { name: other, visibility: 'public', initialize_with_readme: true, default_branch: 'main' });
     at = `/projects/${id}`;
     await call('POST', `${at}/members`, { user_id: otherId, access_level: 30 });
-    await call('DELETE', `${at}/protected_branches/main`);
+    // GitLab protects the branch in the background, some time after it answered.
+    for (let left = 60; ; left--) {
+      try { await call('DELETE', `${at}/protected_branches/main`); break; } catch (e) { if (left === 0) throw e; }
+      await sleep(500);
+    }
     // One commit on branch, which it makes from main where the branch is new.
     const change = async (branch: string, commit_message: string, actions: { action: string; file_path: string; previous_path?: string; content?: string }[]) => {
       const branches = await call<{ name: string }[]>('GET', `${at}/repository/branches?per_page=100`);

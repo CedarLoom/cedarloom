@@ -1,6 +1,6 @@
 # Provider matrix
 
-What each repository and issue provider supports, operation by operation: the contract operations, the trigger events and the features around them. GitHub is supported; the others are experimental, kept against responses recorded from each vendor's documentation and never against a live account ([Support](index.md#support), Gitea and Forgejo also against a host in a container by the [live contract suite](index.md#live-contract-suite)). Linear and Jira are issue providers alone.
+What each repository and issue provider supports, operation by operation: the contract operations, the trigger events and the features around them. GitHub is supported; the others are experimental, kept against responses recorded from each vendor's documentation and never against a live account ([Support](index.md#support), GitLab, Gitea and Forgejo also against a host in a container by the [live contract suite](index.md#live-contract-suite)). Linear and Jira are issue providers alone.
 
 Each cell says how the provider supports the row:
 

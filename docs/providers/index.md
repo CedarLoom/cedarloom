@@ -4,7 +4,7 @@ A provider is one interchangeable integration of one capability: the agent CLI a
 
 ## Support
 
-A supported provider runs in CedarLoom's own tests and on real accounts. An experimental one keeps its contract against responses recorded from the vendor's documentation, not against a live account; Gitea and Forgejo also pass the [live contract suite](#live-contract-suite) on a host in a container. An experimental provider is marked: `cedarloom config show`, `cedarloom doctor` and `cedarloom setup` mark it `(experimental)`, and the watcher logs it once per repository ([Config](../watcher/config.md#keys)).
+A supported provider runs in CedarLoom's own tests and on real accounts. An experimental one keeps its contract against responses recorded from the vendor's documentation, not against a live account; GitLab (Community Edition), Gitea and Forgejo also pass the [live contract suite](#live-contract-suite) on a host in a container. An experimental provider is marked: `cedarloom config show`, `cedarloom doctor` and `cedarloom setup` mark it `(experimental)`, and the watcher logs it once per repository ([Config](../watcher/config.md#keys)).
 
 Repository providers (branches, pull requests with their labels and comments, checks and merges) and issue providers (issues, their labels, comments and blockers):
 
@@ -107,7 +107,7 @@ How it maps GitLab:
 - A project with merge trains enabled (Premium) requires the train: the provider adds a merge request to it pinned to its head (`sha`, squash) in place of a merge, and a car that leaves the train gets the reason from GitLab's removal note. Taking a car out cancels its auto merge, as the API has no removal.
 - Vulnerabilities need GitLab Ultimate. Below it the provider reports none.
 - Required reviewers are the groups of the CODEOWNERS sections (`CODEOWNERS`, `docs/CODEOWNERS` or `.gitlab/CODEOWNERS`) of a protected branch that requires code owner approval (Premium), by the paths of each entry; below Premium, or without the protection, there are none. An owner that is a user, not a group, is left out, and the watcher cannot request a group, so it logs why.
-- For issues, closing and reopening use `state_event`, duplicates post the `/duplicate` quick action, closing merge requests come from `closed_by`, blockers use `is_blocked_by` issue links, and events combine `resource_label_events` and `resource_state_events`. Unverified commenters report `association: 'NONE'`, so list trusted GitLab accounts in `trustedAuthors`. The editors of a title and body are the accounts whose system note, as GraphQL gives them, changed the title, the description or a checklist item; past 100 system notes both count for nothing. A note changed since it was created counts for nothing, as GitLab names the last editor of a note at most. Resolving a thread changes its notes too, so a note that asks for changes comes to you once after its thread was resolved.
+- For issues, closing and reopening use `state_event`, duplicates post the `/duplicate` quick action, closing merge requests come from `closed_by`, blockers use `is_blocked_by` issue links (Premium; on Free no issue has a blocker and adding one fails), and events combine `resource_label_events` and `resource_state_events`. Unverified commenters report `association: 'NONE'`, so list trusted GitLab accounts in `trustedAuthors`. The editors of a title and body are the accounts whose system note, as GraphQL gives them, changed the title, the description or a checklist item; past 100 system notes both count for nothing. A note changed since it was created counts for nothing, as GitLab names the last editor of a note at most. Resolving a thread changes its notes too, so a note that asks for changes comes to you once after its thread was resolved.
 - The guard refuses the owner's steps on GitLab ([GitLab](../plugins/github.md#gitlab)).
 
 ## Gitea and Forgejo
@@ -142,13 +142,15 @@ cedarloom config set --scope local providers.issues azure
 
 ## Live contract suite
 
-`packages/providers/test/live-contract.test.mts` runs the operations and trigger events of a repository and issue provider against a running host: issues with their labels, comments, blockers and events, a pull request from its opening through reviews, branch rules and checks to its merge, a conflict, a release and a workflow run. It makes test repositories and a second account, and removes them at the end. It covers Gitea and Forgejo.
+`packages/providers/test/live-contract.test.mts` runs the operations and trigger events of a repository and issue provider against a running host: issues with their labels, comments, blockers and events, a pull request from its opening through reviews, branch rules and checks to its merge, a conflict, a release and a workflow run. It makes test repositories and a second account, and removes them at the end. It covers Gitea, Forgejo and GitLab.
 
-This starts both in containers from pinned images, runs the suite and removes the containers. It needs a running Podman, or Docker with `docker` as the argument, and the setup of [Development](../development.md#checks):
+This starts Gitea and Forgejo in containers from pinned images, runs the suite and removes the containers. It needs a running Podman, or Docker with `docker` as the argument, and the setup of [Development](../development.md#checks):
 
 ```sh
 node .github/scripts/live-hosts.mjs podman
 ```
+
+`node .github/scripts/live-hosts.mjs podman gitlab` does the same with GitLab Community Edition. It needs `glab` on `PATH` and an engine with 6 GB of memory for the container, and takes some minutes to start.
 
 To run it on an instance of your own, name the instance and a token of an administrator with every scope. Use a throwaway instance, never one with real accounts. A provider without both variables is skipped:
 
@@ -157,8 +159,10 @@ CEDARLOOM_LIVE_GITEA_HOST=http://localhost:3000 CEDARLOOM_LIVE_GITEA_TOKEN="$(ca
   node --import ./.github/scripts/plugin-test-env.mjs --test packages/providers/test/live-contract.test.mts
 ```
 
-Forgejo takes `CEDARLOOM_LIVE_FORGEJO_HOST` and `CEDARLOOM_LIVE_FORGEJO_TOKEN`. An instance other than `localhost` needs HTTPS.
+Forgejo takes `CEDARLOOM_LIVE_FORGEJO_HOST` and `CEDARLOOM_LIVE_FORGEJO_TOKEN`, GitLab `CEDARLOOM_LIVE_GITLAB_HOST` and `CEDARLOOM_LIVE_GITLAB_TOKEN`, whose scopes are `api` and `sudo`. An instance other than `localhost` needs HTTPS.
 
-The workflow `live-providers.yml` runs the suite weekly and by hand, needs no secret, and never runs on a pull request. Its job summary lists for each provider what passed, what failed with the host's error, what no step runs, and what the provider declares as not supported. A failed weekly run opens an issue. A green run alone does not make a provider supported.
+The workflow `live-providers.yml` runs the suite weekly and by hand, needs no secret, and never runs on a pull request. Its job summary lists for each provider what passed, what failed with the host's error, what no step runs, what the host's edition lacks, and what the provider declares as not supported. A failed weekly run opens an issue. A green run alone does not make a provider supported.
+
+GitLab stays experimental, because a Community Edition cannot show its whole contract. It lacks what needs Premium or Ultimate: blockers (`is_blocked_by` links), issue statuses and `issue.status-changed`, merge trains, approval rules, code owner approval, push rules and vulnerabilities. No runner takes a job in the suite, so no job log is read, and it makes no group, so no team is read either.
 
 Another provider is one more entry of `HOSTS` in `packages/providers/test/live-hosts.mts`.
