@@ -2,7 +2,7 @@
 import { tmpdir } from 'node:os';
 import { scan } from '../arguments.mts';
 import { command } from '../command.mts';
-import { loaderPath, userFile, watcher } from '../plugin.mts';
+import { loaderPath, useListedInstall, userFile, watcher } from '../plugin.mts';
 import { run } from '../process.mts';
 import { endAfterPoll, start } from './start.mts';
 
@@ -20,5 +20,5 @@ function restart(debug: boolean) {
 export default command({
   help: { order: 15, text: `  restart [--debug]                end the watcher and start it again, or start one where none runs; its workers keep running` },
   parse: (args) => ({ name: 'restart', debug: scan(args, { debug: {} }, 'restart [--debug]').has('debug') }),
-  run(c) { restart(c.debug); },
+  run(c) { useListedInstall(); restart(c.debug); },
 });

@@ -344,6 +344,7 @@ esac
   assert.ok(runSh.includes('unset CLAUDE_CONFIG_DIR'), runSh);
   assert.ok(runSh.includes(`exec '${pool}' 'run' '2' '--'`), runSh);
   assert.ok(runSh.includes(`export CEDARLOOM_PLUGIN_DIR='${PLUGIN_ROOT}`), runSh);
+  assert.match(runSh, /^export CEDARLOOM_SKILLS_DIR='.+\/cedarloom-skills\/?'$/m);
   assert.ok(runSh.includes(`'--plugin-dir' '${PLUGIN_ROOT}'`), runSh);
   assert.ok(termStarted.job);
 

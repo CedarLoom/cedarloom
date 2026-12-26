@@ -56,8 +56,12 @@ export type Install = { folder: string; version: string };
 // The variable that names the plugin's folder to a watcher's worker on an account, whose profile lists another version or none
 // (accountPlugins in packages/providers/src/session/settings.mts). A worker's settings pin it, so no project file sets it there.
 const NAMED = 'CEDARLOOM_PLUGIN_DIR';
-// update, doctor and setup act on the install the list names, in a worker too.
-export const useListedInstall = () => { delete process.env[NAMED]; };
+// update, doctor, setup, start and restart act on the install the list names, in a worker too, and what they start outlives the worker:
+// it gets neither folder. Where NAMED is unset, a CEDARLOOM_SKILLS_DIR is the user's own and stays.
+export function useListedInstall() {
+  if (process.env[NAMED]) delete process.env['CEDARLOOM_SKILLS_DIR'];
+  delete process.env[NAMED];
+}
 // The install at folder: undefined for a folder that is no CedarLoom plugin, never the listed one in its place.
 function namedInstall(folder: string): Install | undefined {
   const release = isAbsolute(folder) ? readJson(join(folder, 'release.json')) : undefined;
@@ -263,6 +267,8 @@ export function notInstalled(agent: PluginAgent): string {
 // when its version differs from this command's: the command runs the plugin's scripts by path, and those paths move between versions.
 export function pluginFolder(agent = pluginAgent()): string {
   const install = installOf(agent);
+  // No update moves the plugin a running worker was started with.
+  if (agent === 'claude' && process.env[NAMED] && !(install && (install.version === VERSION || mismatchAllowed))) throw new Error(`cedarloom ${VERSION} does not run ${install ? `${PLUGIN} ${install.version}, the plugin` : `the plugin folder`} this worker was started with; a new worker gets the installed version`);
   if (!install) throw new Error(notInstalled(agent));
   if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(install.version)}`);
   return install.folder;

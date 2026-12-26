@@ -216,7 +216,7 @@ A settings file's `env` reaches every process Claude Code starts, hooks and MCP 
 - A start that pins a variable over a project's value says so once, by name and file, never with a value: in `worker.log` (plain), `launch.log` (terminal) or on stderr (Orca).
 - The settings also set `CEDARLOOM_WORKER=1`, by which the guard refuses the worker's file tools a change of the `env` of a settings file, a job's own included ([guard](../plugins/github.md)).
 
-A worker on an `--account` also gets `CEDARLOOM_PLUGIN_DIR` and `CEDARLOOM_SKILLS_DIR`, the folders of the CedarLoom and skills plugins it loads, since its account's profile lists none of your installs: its `cedarloom` commands and the plugin's scripts find both there.
+A worker on an `--account` also gets `CEDARLOOM_PLUGIN_DIR` and `CEDARLOOM_SKILLS_DIR`, the folders of the CedarLoom and skills plugins it loads, since its account's profile lists none of your installs: its `cedarloom` commands and the plugin's scripts find both there. A sandboxed worker gets neither.
 
 So a variable that Claude Code, an MCP server or a hook needs in a worker goes in your user settings or in the environment the worker is started with. `cedarloom bench` starts its Claude Code sessions the same way. Codex, Antigravity, OpenCode and Copilot CLI workers have no such settings.
 

@@ -70,6 +70,27 @@ test('cli: start replaces a running watcher of another version, and refuses besi
   assert.throws(() => process.kill(old, 0), 'the old supervisor ended');
 });
 
+test('cli: start and restart in a worker on another account act on its listed install, and the watcher they start gets no plugin folder of the worker', (t) => {
+  const { home, cli } = setup('{}\n');
+  stopAfter(t, home);
+  const bin = join(home, 'bin'), seen = join(home, 'seen');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "\${CEDARLOOM_PLUGIN_DIR-unset} \${CEDARLOOM_SKILLS_DIR-unset}" >> '${seen}'\necho "[]"\n`, { mode: 0o755 });
+  // No service manager answers, so start runs the supervisor itself.
+  for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CEDARLOOM_PLUGIN_DIR: join(PLUGINS, 'cedarloom') });
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json'), listed = readFileSync(list, 'utf8');
+  writeFileSync(list, listed.replace(/"version":"[^"]+"/, '"version":"0.2.0"'));
+  for (const name of ['start', 'restart']) assert.match(run(name).stderr, /does not run cedarloom 0\.2\.0 in Claude Code/, name);
+  writeFileSync(list, listed);
+  const started = run('start');
+  assert.equal(started.status, 0, started.stderr);
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  // The shell creates the file before it writes the line: wait for a whole line.
+  for (const end = Date.now() + 60_000; Date.now() < end && !(existsSync(seen) && readFileSync(seen, 'utf8').includes('\n'));) Atomics.wait(pause, 0, 0, 100);
+  assert.deepEqual([...new Set(readFileSync(seen, 'utf8').trim().split('\n'))], ['unset unset']);
+});
+
 test('cli: start prints no sandbox warning in an attended mode or under srt', (t) => {
   const started = (user: string) => {
     const { home, cli } = setup(user);

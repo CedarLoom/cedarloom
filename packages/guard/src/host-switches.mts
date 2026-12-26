@@ -50,8 +50,8 @@ const PROJECT = named(SWITCHES.flatMap((s) => s.project));
 const PROJECT_FOLDERS = SWITCHES.flatMap((s) => s.folders);
 const projectSettings = (path: string) => [resolve(path), whole(path)].some((p) => PROJECT.test(diskFold(p)));
 
-// The variables that lead a host to its settings and plugins, or the guard to the owner's config.
-const VARIABLES = ['HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR', ...SWITCHES.flatMap((s) => s.vars)].join('|');
+// The variables that lead a host to its settings and plugins, the guard to the owner's config, or the cedarloom command to its plugin.
+const VARIABLES = ['HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR', 'CEDARLOOM_PLUGIN_DIR', ...SWITCHES.flatMap((s) => s.vars)].join('|');
 // Those that start a host without its hooks, and those that load other code into each program it starts.
 const BARE = SWITCHES.flatMap((s) => s.bare).join('|');
 const LOADERS = 'LD_PRELOAD|LD_AUDIT|LD_LIBRARY_PATH';
