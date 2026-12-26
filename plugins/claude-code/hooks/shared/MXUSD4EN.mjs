@@ -1,0 +1,178 @@
+import {
+  RISKS,
+  SIZES
+} from "./5PRGEJGD.mjs";
+
+// node_modules/@cedarloom/shared/src/prose.mjs
+var token = (kind, value) => `${kind}_${value.replace(/[^\p{L}\p{N}]+/gu, "_")}`;
+var uncommented = (value) => {
+  let out = "", at = 0;
+  for (; ; ) {
+    const open = value.indexOf("<!--", at);
+    const close = open < 0 ? -1 : value.indexOf("-->", open + 4);
+    if (close < 0) return out + value.slice(at);
+    out += `${value.slice(at, open)} `;
+    at = close + 3;
+  }
+};
+var prose = (value) => uncommented(value).replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, " ").replace(/`([^`\n]*)`/g, (_, code) => token("code", code)).replace(/https?:\/\/\S+?(?=[.,;:!?)\]]*(?:\s|$))/g, (url) => token("url", url));
+var words = (value) => prose(value).split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
+var brief = (s) => `"${s.split(/\s+/).slice(0, 8).join(" ")}..."`;
+var shown = (value) => (value.trim().split("\n")[0] ?? "").replace(/[\p{Cc}\p{Cf}]/gu, "?");
+
+// node_modules/@cedarloom/shared/src/issue-text.mjs
+var MAX_WORDS = 200;
+var MAX_DONE = 6;
+var MAX_DONE_L = 8;
+var CHECK = /\bCheck: `([^`\n]*[^`\s][^`\n]*)`/;
+var outsideCode = (body) => uncommentedOutsideSpans(body.replace(/\r\n?/g, "\n").replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, " "));
+var uncommentedOutsideSpans = (text) => {
+  const spans = [];
+  const masked = text.replace(/`[^`\n]*`/g, (span) => `\0${spans.push(span) - 1}\0`);
+  return uncommented(masked).replace(/\u0000(\d+)\u0000/g, (_, i) => spans[Number(i)] ?? "");
+};
+var doneItems = (body) => {
+  const part = /^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^(?![ \t]|[-*+][ \t]|\d+[.)][ \t]|$)|(?![\s\S]))/im.exec(outsideCode(body))?.[1] ?? "";
+  const bullet = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]/;
+  const top = Math.min(...part.split("\n").map((line) => bullet.exec(line)?.[1]?.length ?? Infinity));
+  return part.split("\n").reduce((items, line) => {
+    if (bullet.exec(line)?.[1]?.length === top) items.push(line);
+    else if (items.length) items[items.length - 1] += `
+${line}`;
+    return items;
+  }, []);
+};
+var FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+var MARKER = / {0,3}(?:[-*+]|\d{1,9}[.)])(?: +|$)/y;
+function shownLines(body) {
+  const out = [];
+  const items = [];
+  let fence = null, comment = false;
+  for (const line of body.replace(/\r\n?/g, "\n").replaceAll("	", "    ").split("\n")) {
+    const at = line.search(/\S/);
+    if (at >= 0 && at < (items.at(-1) ?? 0)) {
+      fence = null;
+      comment = false;
+    }
+    while (at >= 0 && at < (items.at(-1) ?? 0)) items.pop();
+    let start = items.at(-1) ?? 0, from = 0;
+    if (comment) {
+      const end = line.indexOf("-->");
+      if (end < 0) continue;
+      comment = false;
+      from = end + 3;
+    } else if (fence === null) {
+      for (MARKER.lastIndex = start; MARKER.test(line); MARKER.lastIndex = start) items.push(start = MARKER.lastIndex);
+    }
+    const [, mark, rest = ""] = FENCE.exec(line.slice(start)) ?? [];
+    if (fence !== null) {
+      if (mark !== void 0 && mark[0] === fence[0] && mark.length >= fence.length && !rest.trim()) fence = null;
+      continue;
+    }
+    if (from === 0 && mark !== void 0 && !(mark[0] === "`" && rest.includes("`"))) {
+      fence = mark;
+      continue;
+    }
+    const plain = line.replace(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g, (span) => " ".repeat(span.length));
+    let text = "";
+    for (; ; ) {
+      const open = plain.indexOf("<!--", from), close = open < 0 ? -1 : plain.indexOf("-->", open + 2);
+      if (close < 0) {
+        comment = open >= 0 && !line.slice(start, open).trim();
+        if (!comment) text += line.slice(from);
+        break;
+      }
+      text += line.slice(from, open);
+      from = close + 3;
+    }
+    out.push(text);
+  }
+  return out;
+}
+var ROW_STATUS = new RegExp("(?:^(?:(?:[-*+\\u2013\\u2014]|\\d+[.)]) )?(?:\\[[ xX]?\\] )?|[|:]| [-\\u2013\\u2014])[^\\p{L}\\p{N}|:.!?;(\\-\\u2013\\u2014]*(?:(not (?:met|checked))(?!\\p{L})|met(?= ?(?:[^\\p{L}\\p{N} ]|$)))|[.!?;(][^\\p{L}\\p{N}|:.!?;(\\-\\u2013\\u2014]*(not (?:met|checked))(?!\\p{L})", "iu");
+var rowLines = (text) => text.replace(/\b(not[*_`]*)[ \t]*\n[ \t>]*(?=[*_`]*(?:met|checked)\b)/gi, "$1 ").split("\n").map((line) => line.replace(/\s+/g, " ").replace(/^[ >]+/, ""));
+var statesStatus = (row) => rowLines(row).some((line) => ROW_STATUS.test(line));
+function heldRows(body) {
+  const rows = [];
+  let level = 0;
+  for (const line of rowLines(shownLines(body).join("\n"))) {
+    const heading = /^#{1,6}(?= )/.exec(line)?.[0].length, status = ROW_STATUS.exec(line);
+    if (/^[#*_ ]*Done when\b/i.test(line)) level = Math.min(level || 7, heading ?? 7);
+    else if (heading !== void 0 ? heading <= level : level === 7 && !status && /^(?:\*\*|__)[^*_]+(?::(?:\*\*|__)|(?:\*\*|__):)/.test(line)) level = 0;
+    if (level && (status?.[1] ?? status?.[2]) !== void 0) rows.push(line.replace(/^(?:(?:[-*+]|\d+[.)]) )?(?:\[[ xX]?\] )?/, "").replace(/\*\*|__/g, "").trim());
+  }
+  return rows;
+}
+var NO_RESPONSE = "_No response_";
+var formFields = (code, name) => [...code.matchAll(new RegExp(String.raw`^#{1,6}[ \t]+${name}[ \t]*\n([\s\S]*?)(?=^#{1,6}[ \t]|(?![\s\S]))`, "gim"))].map((m) => (m[1] ?? "").split("\n").map((line) => line.trim().replace(/^(?:[-*+>]|\d+[.)])[ \t]*/, "")).filter(Boolean)).filter((lines) => !(lines.length === 1 && lines[0] === NO_RESPONSE));
+var size = (body) => {
+  const code = outsideCode(body);
+  return /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(code)?.[1] ?? formFields(code, "Size").find((lines) => lines.length)?.[0] ?? null;
+};
+var goal = (body) => {
+  const code = outsideCode(body);
+  return /^[*_ \t]*Goal[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(code)?.[1] ?? formFields(code, "Goal").find((lines) => lines.length)?.[0] ?? null;
+};
+var risk = (body) => {
+  const code = outsideCode(body);
+  const raw = /^[*_ \t]*Risk[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(code)?.[1] ?? formFields(code, "Risk").find((lines) => lines.length)?.[0];
+  if (raw === void 0) return null;
+  const word = /^[*_`]*([a-z]+)(?=$|[\s(:,*_`-])/i.exec(raw)?.[1]?.toLowerCase();
+  return { level: RISKS.find((level) => level === word) ?? null, raw };
+};
+var doneLines = (body) => doneItems(body).map((item) => (item.split("\n")[0] ?? "").replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, "").replace(/[ \t]*Check:.*$/, "").trim());
+var startsAfter = (body) => {
+  const code = outsideCode(body);
+  const labels = [...code.matchAll(/^(?:[-*_> \t]|\d+[.)])*Starts after[*_]*:[*_ \t]*(.*?)[*_ \t]*$/gim)].map((m) => m[1] ?? "");
+  const fields = formFields(code, "Starts after").filter((lines2) => !lines2.some((line) => /Starts after[*_]*:/i.test(line))).map((lines2) => lines2.join(","));
+  const lines = [...labels, ...fields].map((value) => value.split(",").map((s) => s.trim().replace(/^`(.*)`$/, "$1").trim()).filter(Boolean));
+  const items = lines.flat(), empty = lines.filter((l) => !l.length).length;
+  const times = [], pulls = [], bad = [];
+  for (const item of items) {
+    const at = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?Z$/.test(item) ? Date.parse(item) : NaN;
+    if (!Number.isNaN(at) && new Date(at).toISOString().startsWith(item.slice(0, -1))) times.push({ item, at });
+    else if (/^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d{0,9}$/.test(item)) pulls.push(item);
+    else bad.push(item);
+  }
+  return { times, pulls, bad, empty };
+};
+var ready = (body) => {
+  const problems = [];
+  const text = body.replace(/\r\n?/g, "\n");
+  const code = outsideCode(text);
+  const given = size(text);
+  if (!SIZES.includes(given)) problems.push(`size: ${given === null ? "no Size line" : shown(given)}, not ${SIZES.slice(0, -1).join(", ")} or ${SIZES.at(-1)}`);
+  const after = startsAfter(text);
+  for (const item of after.bad) problems.push(`starts after: ${shown(item)}, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12`);
+  if (after.empty) problems.push("starts after: a line with no item (write its items on the line itself, separated by commas)");
+  const count = words(text).length;
+  if (count > MAX_WORDS) problems.push(`body: ${count} words, over ${MAX_WORDS}`);
+  const done = doneItems(text);
+  const mostDone = given === "L" ? MAX_DONE_L : MAX_DONE;
+  if (done.length < 1 || done.length > mostDone) problems.push(`done: ${done.length} items, not 1 to ${mostDone}${done.length <= mostDone ? "" : given === "L" ? " (cut along independent deliverables or risk classes)" : ` (size L takes up to ${MAX_DONE_L})`}`);
+  done.forEach((item, i) => {
+    if (!CHECK.test(item)) problems.push(`done[${i}]: no Check: with the command in a code span`);
+  });
+  if (code.replace(/`[^`\n]*`/g, " ").includes("<!--")) problems.push("an unclosed HTML comment (<!--) hides the text after it: close it or delete it");
+  for (const line of code.split("\n")) {
+    if (/^\s*(\||#{1,6}(\s|$))/.test(line)) continue;
+    if (/\?[\s*_]*$/.test(prose(line))) problems.push(`open question (decide it before ready): ${shown(brief(line.trim()))}`);
+  }
+  return problems;
+};
+
+export {
+  MAX_WORDS,
+  MAX_DONE,
+  MAX_DONE_L,
+  CHECK,
+  doneItems,
+  statesStatus,
+  heldRows,
+  size,
+  goal,
+  risk,
+  doneLines,
+  startsAfter,
+  ready
+};

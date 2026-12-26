@@ -20,7 +20,7 @@ One example of a setup that works well, after the practice in [LandinHaus/handbo
 
 ## Read
 
-**GitHub:** `node <this skill's folder>/scripts/forge.mts <owner/repo | owner> [--json]` reads everything above that the API shows, read only, and prints each check as `ok`, `change` (with its reason), `note` or `unread`. An `unread` check is one the login cannot see (most security settings show to admins only): report it as unknown and name the permission that would show it, never as set up. An owner audits its organization settings, then each repository that is not archived or a fork. The script reads the workflow files for CodeQL on pull requests and the release action; read them yourself for the required job, `permissions: {}` and SHA pins. A `note` on an environment names the branches that deploy there: say whether that is what the user wants.
+**GitHub:** `node <this skill's folder>/scripts/forge.mjs <owner/repo | owner> [--json]` reads everything above that the API shows, read only, and prints each check as `ok`, `change` (with its reason), `note` or `unread`. An `unread` check is one the login cannot see (most security settings show to admins only): report it as unknown and name the permission that would show it, never as set up. An owner audits its organization settings, then each repository that is not archived or a fork. The script reads the workflow files for CodeQL on pull requests and the release action; read them yourself for the required job, `permissions: {}` and SHA pins. A `note` on an environment names the branches that deploy there: say whether that is what the user wants.
 
 **Other forges**, with their CLIs, where the user has them:
 

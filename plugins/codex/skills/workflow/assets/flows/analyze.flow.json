@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin/analyze",
+  "name": "Analyze",
+  "description": "Reads this machine's mishap log, its measures and jobs of the last 7 days and its health checks, and drafts up to 3 issues for the causes a change to the repository would fix. It changes nothing: a done run's drafts are filed as issues for the owner to plan.",
+  "entry": "collect",
+  "steps": [
+    {
+      "id": "collect",
+      "stage": "Collect",
+      "kind": "script",
+      "writeAccess": "read-only",
+      "script": "mishap-data",
+      "transitions": {
+        "ok": "analyze",
+        "rejected": "done",
+        "fail": "failed"
+      }
+    },
+    {
+      "id": "analyze",
+      "stage": "Analyze",
+      "kind": "instruction",
+      "writeAccess": "read-only",
+      "role": "analyze",
+      "modelRole": "analyze",
+      "text": "Find the causes in the data file {{steps.collect.output}} that cost the most, and draft an issue for the ones a change to this repository, {{repo}}, would fix. The file holds this machine's mishap causes, the measures and the jobs of its last 7 days, and its health checks. Read the repository's files to find where each cause can be fixed. The watcher files each draft as an issue for the owner to plan: write nothing to the tracker yourself (no issue, comment, label or edit).\n\n- At most 3 drafts, one per cause, each naming the `slug` of one cause of the file's mishap list. The watcher files none beyond the first 3, and none for another slug.\n- Each draft is a ready spec of the `goal` kind: a Goal, a Why with its evidence (the cause's Seen count and dates, and the measures or job rows that show its cost), 1 to 6 Done when items (1 to 8 at size L) each with `Check:` and its command in a code span, and a Size of S, M or L; no open question. Where the `cedarloom` command is installed, check each body with `cedarloom ready-check <file>`, the file in your temporary folder outside the worktree: the watcher adds a last line to the body, `Mishap cause:` and the slug in a code span, and files only a body that passes with it.\n- Each draft is public: it names no local path, account, login, session id or secret, and no repository other than {{repo}}. Write each login in backticks, never as a mention. Describe a cause in your own words; quote no text of the file.\n- Draft nothing for a pull request or a change of config: an issue only.\n- In the result file, beside `summary`, add `\"drafts\"`: `[{\"slug\": \"<cause>\", \"title\": \"<one line>\", \"body\": \"<the spec, in Markdown>\"}]`. With no cause worth an issue, `drafts` is empty and the summary says why. Put a reason only when you could not analyze.",
+      "transitions": {
+        "ok": "done",
+        "fail": "failed"
+      }
+    },
+    {
+      "id": "done",
+      "kind": "end",
+      "writeAccess": "read-only",
+      "outcome": "done"
+    },
+    {
+      "id": "failed",
+      "kind": "end",
+      "writeAccess": "read-only",
+      "outcome": "failed"
+    }
+  ]
+}

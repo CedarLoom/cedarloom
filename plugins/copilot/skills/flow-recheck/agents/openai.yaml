@@ -1,0 +1,5 @@
+interface:
+  display_name: "Flow: recheck"
+  short_description: "The recheck step of a flow run"
+policy:
+  allow_implicit_invocation: false

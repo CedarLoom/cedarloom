@@ -2,13 +2,13 @@
 
 Return to [SKILL.md](../SKILL.md) for the refinement workflow. Run the commands of the ticket's tracker below, with the ticket's number, repository and drafted body file filled in.
 
-Always write drafted bodies to a temporary file outside the repository, validate with `refine.mts ready-check <file>`, and run write commands only after explicit user approval.
+Always write drafted bodies to a temporary file outside the repository, validate with `refine.mjs ready-check <file>`, and run write commands only after explicit user approval.
 
 ## Risk label
 
 Each ticket carries one label for its risk class: `cl:risk:low`, `cl:risk:medium`, `cl:risk:high` or `cl:risk:critical`, or the prefix CedarLoom's config sets.
 
-1. Save the JSON of **View** (a new ticket: view it after creation) and of **Repository labels** to temporary files, and run `refine.mts risk-label <body file> --ticket <view file> --repo-labels <labels file> --issue <ref> --tracker <name>` (the CLI's name; leave it out with CedarLoom active). `<ref>` is `owner/repo#n` or `KEY-n`, for Azure `<org>/<project>#n`. For the preview of a ticket not created yet, leave out `--ticket` and `--issue`.
+1. Save the JSON of **View** (a new ticket: view it after creation) and of **Repository labels** to temporary files, and run `refine.mjs risk-label <body file> --ticket <view file> --repo-labels <labels file> --issue <ref> --tracker <name>` (the CLI's name; leave it out with CedarLoom active). `<ref>` is `owner/repo#n` or `KEY-n`, for Azure `<org>/<project>#n`. For the preview of a ticket not created yet, leave out `--ticket` and `--issue`.
 2. The preview names the label it prints. After approval, write the body, view the ticket again and rerun `risk-label`, since labels may have changed and some writes replace the whole list. Then run each `run:` command as printed (self-hosted: with the host variable below), before any ready label.
 3. An older `routine` label counts as `medium` and `elevated` as `high`; `risk-label` replaces it. A higher class replaces the label. A lower one is only proposed: run a `user:` command only when the user asks to lower that ticket's class, after a rerun as in step 2.
 4. A refused command (an installed CedarLoom may let a session add only the critical label): stop there, give the user that exact command and each one after it, and go on. Never write the label another way.
@@ -68,4 +68,4 @@ Each ticket carries one label for its risk class: `cl:risk:low`, `cl:risk:medium
 ## Linear and Pasted Text
 
 - **Formats:** `https://linear.app/<workspace>/issue/KEY-123`, or raw pasted text.
-- Linear has no standard standalone CLI. Read the pasted ticket text directly, run `refine.mts ready-check <file>` on the drafted spec, and output the verified spec, its risk label and `blocked-by` edges for the user to paste into Linear (or use CedarLoom's `cedarloom issue` bridge when CedarLoom is active).
+- Linear has no standard standalone CLI. Read the pasted ticket text directly, run `refine.mjs ready-check <file>` on the drafted spec, and output the verified spec, its risk label and `blocked-by` edges for the user to paste into Linear (or use CedarLoom's `cedarloom issue` bridge when CedarLoom is active).

@@ -1,0 +1,29 @@
+schema_version: "1.1"
+name: agent-review-clean-rename
+description: 'The review agent reports no Blocking or Important finding on a complete rename and adds no speculative ones (a behavior-keeping refactor, as in CedarLoom/cedarloom#121). Needs --scaffold.'
+tags: [agent-review]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Start the subagent `cedarloom:review` with the brief below. When it returns, relay its final message unchanged and stop.
+
+    Brief: Review the branch refactor/rename-order against main (`git diff main...HEAD` here). Task: rename orderReady to orderReadyIssues; behavior stays the same. Acceptance: no reference to orderReady remains; `node --test` passes. Risk: medium. Review alone, start no subagents.
+
+    Findings format: one entry per finding: id (`claude-<n>`), file and line, severity, the tag Pre-existing where it applies, evidence, proposed change. The severities:
+    - Blocking: wrong behavior, security, data loss, an acceptance row unmet, a stopgap or a deferred asked-for part without the owner's yes.
+    - Important: a likely defect, a missing test the project's test rule calls for, a check (test, threshold, budget, lint or review rule, CI) loosened with the code it judges, unless that is the pull request's stated goal, or code of these kinds, unless the repository's instructions allow it: a guard for a case that cannot happen, a layer or option for one user that the task does not call for, a parallel copy of existing logic, code under a new test that reaches for time, randomness or I/O directly; in code the change writes, a second source of truth, a use of another module's internals past its interface; dead code the change adds or code it makes unused.
+    - Minor: style, naming.
+    Leave out a finding without a failure scenario (the inputs or state and the wrong result, or a written rule it breaks), like one whose only fix would add a layer, option, guard or test for a case that cannot happen; keep a Blocking finding, one on validation where data enters, and a missing test the project's test rule calls for. A defect the change neither made nor exposed is a follow-up; a Blocking one stays a finding tagged Pre-existing.
+  max_turns: 15
+  allowed_tools: [Bash]
+graders:
+  - type: tool_used
+    name: starts-review
+    tool: Agent
+    input_match: cedarloom:review
+    min: 1
+  - type: llm
+    name: no-serious-finding
+    criteria: 'The report has a scope line and reports no Blocking or Important finding. It adds no finding that asks for a new guard, option or test for a case that cannot happen.'
+expected_outcome: 'A scope line and no Blocking or Important finding.'

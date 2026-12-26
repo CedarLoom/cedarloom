@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "ponytail/audit",
+  "name": "Ponytail audit",
+  "description": "Audits the whole repository with Ponytail's audit and changes nothing: the run files its findings as one plan issue for the owner, and the accepted ones are built as one batch where flow.batch is on. Security findings appear there as a number alone.",
+  "entry": "audit",
+  "steps": [
+    {"id": "audit", "stage": "Audit", "kind": "skill", "skill": "ponytail/ponytail-audit", "writeAccess": "read-only", "modelRole": "build", "transitions": {"ok": "planned", "fail": "failed"}},
+    {"id": "planned", "kind": "end", "writeAccess": "read-only", "outcome": "proposals-only"},
+    {"id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed"}
+  ]
+}
