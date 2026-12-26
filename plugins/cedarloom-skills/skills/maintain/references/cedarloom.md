@@ -10,8 +10,8 @@ Load this reference only when the session reports `CedarLoom: active` (or `CEDAR
 
 ## Parallel subagents and away mode
 
-- When fanning out independent components or categories to read-only subagents, use the `light` model role (`cedarloom:research`). Model roles: `node <the cedarloom:workflow skill's folder>/../../hooks/config.mts . --roles --agent <claude|codex|antigravity|opencode|copilot>`; where that fails (CedarLoom 0.62.0), use the session's `CedarLoom model roles:` line, else the agent's default model.
-- **Agent notes:** `node <the cedarloom:workflow skill's folder>/../../hooks/config.mts --notes --agent <claude|codex|antigravity|opencode|copilot>` prints them; where that fails, the session already holds them.
+- When fanning out independent components or categories to read-only subagents, use the `light` model role (`cedarloom:research`). Model roles: `node <the cedarloom:workflow skill's folder>/../../hooks/config.mjs . --roles --agent <claude|codex|antigravity|opencode|copilot>`; where that fails (CedarLoom 0.62.0), use the session's `CedarLoom model roles:` line, else the agent's default model.
+- **Agent notes:** `node <the cedarloom:workflow skill's folder>/../../hooks/config.mjs --notes --agent <claude|codex|antigravity|opencode|copilot>` prints them; where that fails, the session already holds them.
 - While CedarLoom `away` mode is active, run `audit-only` without prompting for missing settings.
 
 ## Forge settings

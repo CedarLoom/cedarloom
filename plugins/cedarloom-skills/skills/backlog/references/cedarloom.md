@@ -1,6 +1,6 @@
 # CedarLoom Integration
 
-Load this reference only when CedarLoom is active (`CedarLoom: active` in session context, `CEDARLOOM_ACTIVE=1`, or `backlog.mts mode --json` reports `"mode": "cedarloom"`). Standalone runs skip every rule below and follow [SKILL.md](../SKILL.md) alone.
+Load this reference only when CedarLoom is active (`CedarLoom: active` in session context, `CEDARLOOM_ACTIVE=1`, or `backlog.mjs mode --json` reports `"mode": "cedarloom"`). Standalone runs skip every rule below and follow [SKILL.md](../SKILL.md) alone.
 
 ## Backlog CLI Bridge (`cedarloom backlog`)
 

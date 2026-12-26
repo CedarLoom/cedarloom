@@ -1,0 +1,18 @@
+// node_modules/@cedarloom/shared/src/state.mjs
+import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
+var stateFolder = (env = process.env) => {
+  const own = env["CEDARLOOM_STATE_DIR"];
+  if (own && isAbsolute(own)) return resolve(own);
+  const set = env["XDG_STATE_HOME"];
+  return join(set && isAbsolute(set) ? set : join(env["HOME"] || homedir(), ".local", "state"), "cedarloom");
+};
+var configHome = (env = process.env) => env["XDG_CONFIG_HOME"] && isAbsolute(env["XDG_CONFIG_HOME"]) ? env["XDG_CONFIG_HOME"] : join(env["HOME"] || homedir(), ".config");
+var userFolder = (env = process.env) => join(configHome(env), "cedarloom");
+
+export {
+  stateFolder,
+  configHome,
+  userFolder
+};
