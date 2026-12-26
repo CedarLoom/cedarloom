@@ -153,7 +153,7 @@ test('guard ordinary: a here-document in a file the command runs is a command, a
   await refuses([
     ...['X=$(sh r.sh)', 'echo "$(timeout 5 bash /tmp/x/r.sh a | tail -3)"', 'chmod +x r.sh; X=`./r.sh`', 'X=$(cat r.sh | bash -s)', 'X=$(sh < r.sh)', 'X="$(. ./r.sh)"'].map((last) => doc('cat > r.sh', step, `\n${last}`)),
     doc('tee r.sh', step, '\nX=$(sh r.sh)'), `A=$(${doc('cat > r.sh', step)}\n); B=$(sh r.sh)`, doc('tar -xf x.tar -C ~/.local/bin; jq .', step), doc('cd ~/.local/bin && tar xzf /tmp/x.tgz; jq .', step),
-    ...['cat > ~/.local/bin/jq', 'cd ~/.local/bin; cat > jq', 'tee ~/.local/bin/jq'].map((first) => doc(first, step, '\nchmod +x ~/.local/bin/jq; jq . a.json')), doc('cp /bin/sh ~/.local/bin/tee; tee a', step), doc('ln -sf /bin/sh ~/.local/bin/JQ; JQ', step), doc('mv /tmp/jq ~/.local/bin/; jq', step),
+    ...['cat > ~/.local/bin/jq', 'cd ~/.local/bin; cat > jq', 'tee ~/.local/bin/jq'].map((first) => doc(first, step, '\nchmod +x ~/.local/bin/jq; jq . a.json')), doc('cp /bin/sh ~/.local/bin/tee; tee a', step), doc('ln -sf /bin/sh ~/.local/bin/JQ; JQ', step), doc('mv /tmp/jq ~/.local/bin/; jq', step), doc('cp /bin/sh ~/.local/bin/nice; nice cat', step), doc('cp /bin/sh ~/.local/bin/jq; xargs jq', step), doc('cp /bin/sh ~/.local/bin/"$N"; jq', step),
   ]);
   await passes([
     ...['X=$(sh lint.sh 1 2>&1)', 'X=$(wc -w < n.md); V=$(bash --version)', 'X=$(node scripts/links.mjs n.md)', 'tar -xf x.tar -C /tmp/x', 'tar -cf x.tar bin/', 'for f in a b; do echo $f > /tmp/x/done; done', 'date > /tmp/x/date', 'ls -l /usr/bin/jq; jq . a.json', 'cp a.mjs bin/; jq . a.json'].map((last) => doc('cat > n.md', 'Run `gh pr merge 5` yourself.', `\n${last}`)),

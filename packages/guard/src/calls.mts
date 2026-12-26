@@ -319,14 +319,17 @@ function runsWritten(): boolean {
   const names = (words: string[]) => words.map(program).filter((file) => !/^(?:\d*|-.*|null)$/.test(file));
   const files = new Set(names([...written, ...raw.flatMap((words) => words.slice(words.findIndex((w) => program(w) === 'tee') + 1 || words.length))]));
   const calls = raw.map((words) => unwrap(words)).filter((run) => typeof run !== 'string').map((run) => run.map(shown));
-  const programs = new Set(calls.map(([head = '']) => (head.includes('/') ? '' : program(head))));
+  // The names the command runs, its wrappers among them; a file whose name the shell fills in or matches may be any of them.
+  const leads = raw.flatMap((words) => { const run = unwrap(words); return typeof run === 'string' ? words : [...words.slice(0, Math.max(0, words.length - run.length)), run[0] ?? '']; });
+  const programs = new Set(leads.filter((w) => !w.includes('/')).map(program));
+  const runs = (words: string[]) => names(words).some((file) => programs.has(file) || /[$`{*?[]/.test(file));
   // In a bin folder a file without a folder is one of its programs, and so is any other word of a call that names the folder itself.
   const moved = calls.some(([head = '', ...args]) => /^(?:cd|pushd)$/.test(head) && args.some((w) => BIN.test(w)));
-  if (names(written.filter((to) => IN_BIN.test(to) || (moved && !to.includes('/')))).some((file) => programs.has(file))) return true;
+  if (runs(written.filter((to) => IN_BIN.test(to) || (moved && !to.includes('/'))))) return true;
   return calls.some((words) => {
     const [head = '', ...args] = words, name = program(head), into = moved || args.some((w) => BIN.test(w));
     if (name === 'tar' && into && args.some((w, k) => (k ? /^-\w*x|^--(?:extract|get)$/ : /^-?\w*x|^--(?:extract|get)$/).test(w))) return true;
-    if (!reads(words) && names(into ? args : args.filter((w) => IN_BIN.test(w))).some((file) => programs.has(file))) return true;
+    if (!reads(words) && runs(into ? args : args.filter((w) => IN_BIN.test(w)))) return true;
     if (SHELLS.has(name) && files.size && args.every((w) => /^[-+](?!-(?:version|help)$)/.test(w))) return true;
     return SHELLS.has(name) || head === '.' || head === 'source' ? args.some((w) => files.has(program(w))) : head.includes('/') && files.has(name);
   });
