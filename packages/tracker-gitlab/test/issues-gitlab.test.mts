@@ -204,6 +204,21 @@ test('gitlab issues: one closed as a duplicate says so, and a blocker in another
   },
 ));
 
+test('gitlab issues under a subpath: GITLAB_SUBFOLDER leads the API path, and an issue\'s address names its project without it', () => {
+  const issue = (web_url: string) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ ...JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body, web_url }) });
+  for (const [host, sub, origin] of [
+    ['https://example.com:8443', 'gitlab', 'https://example.com:8443'],
+    ['https://example.com/gitlab', undefined, 'https://example.com'],
+  ] as const) withEnv({ GITLAB_HOST: host, GITLAB_SUBFOLDER: sub, GITLAB_TOKEN: 'glpat-test' }, () => {
+    // The second project's group has the subpath's name.
+    for (const repo of ['group/project', 'gitlab/project']) {
+      const { run, calls } = replay([issue(`${origin}/gitlab/${repo}/-/work_items/1`), unedited]);
+      assert.equal(gitlabIssues(run).read(repo, 1).repo, repo);
+      assert.equal(calls[0]!.url, `${origin}/gitlab/api/v4/projects/${encodeURIComponent(repo)}/issues/1`);
+    }
+  });
+});
+
 test('gitlab inventory and solved', () => withEnv(
   { GITLAB_HOST: 'https://gitlab.example.com', GITLAB_TOKEN: 'glpat-test' },
   () => {

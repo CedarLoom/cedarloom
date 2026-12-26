@@ -98,7 +98,9 @@ const gitlab = async ({ url, token }: Host): Promise<Project> => {
   if (protocol === 'http:') execFileSync('glab', ['config', 'set', 'api_protocol', 'http', '--host', host], { stdio: 'pipe' });
   const call = caller(`${url}/api/v4`, { 'PRIVATE-TOKEN': token });
   const other = `cl-live-${randomBytes(4).toString('hex')}`;
-  const { version, enterprise } = await call<{ version: string; enterprise: boolean }>('GET', '/metadata');
+  const { version, enterprise, plan } = await call<{ version: string; enterprise: boolean; plan?: string | null }>('GET', '/metadata');
+  // An Enterprise Edition without a license has the plan free. GitLab says the plan since 19.6; an older one counts as licensed.
+  const premium = plan === undefined ? enterprise : plan === 'premium' || plan === 'ultimate';
   const { id: otherId } = await call<{ id: number }>('POST', '/users', { username: other, name: other, email: `${other}@example.invalid`, force_random_password: true, skip_confirmation: true });
   let at = '';
   const remove = async () => {
@@ -130,7 +132,7 @@ const gitlab = async ({ url, token }: Host): Promise<Project> => {
     };
     const idOf = async (login: string) => (await call<[{ id: number }]>('GET', `/users?username=${login}`))[0].id;
     return {
-      repo, other, version: `${version} ${enterprise ? 'Enterprise' : 'Community'} Edition`, lacks: enterprise ? [] : PREMIUM, remove,
+      repo, other, version: `${version} ${enterprise ? 'Enterprise' : 'Community'} Edition`, lacks: premium ? [] : PREMIUM, remove,
       assign: async (issue, login) => { await call('PUT', `${at}/issues/${issue}`, { assignee_ids: [await idOf(login)] }); },
       forge: {
         commit: (branch, files) => change(branch, `Write ${Object.keys(files).join(', ')}`, Object.entries(files).map(([file_path, content]) => ({ action: 'create', file_path, content }))),
