@@ -46,9 +46,7 @@ gh issue edit 4 --add-label cl:risk:high
 
 You should see the link of the issue, and the label on its page. If a ticket has two risk labels, the higher one counts.
 
-In the Implement flow, the class picks the model that builds the ticket. It adds no review: that is step 3 or 4.
-
-The flow with review sets no label. If you use step 3 or 4, label each ticket yourself. A ticket without a label then counts as `high`.
+In the Implement flow, the class picks the model that builds the ticket. It adds no review: that is step 3 or 4. In step 3 and 4 too, a ticket without a risk label is triaged first, and the triage sets the label.
 
 ## Step 3: Turn on reviews for all tickets
 
@@ -111,7 +109,7 @@ git switch main
 git pull
 ```
 
-Now a ticket labelled `cl:risk:low` or `cl:risk:medium` is built without a review, and every other ticket gets one.
+Now a low or medium ticket is built without a review, and a high or critical one gets one. The class comes from your label, or from the triage.
 
 A rule can also ask for a label of yours. With `"when":{"labels":["review"]}`, only tickets with the label `review` get a review. More rules: [`flow.select`](/reference/watcher/config#flowselect).
 
@@ -130,7 +128,7 @@ gh pr create --fill
 
 Merge the pull request on GitHub, then run `git switch main` and `git pull` again. From then on, a change to `trails.json` counts as critical, and even if you let the watcher merge, it leaves this one to you.
 
-If you know that a ticket changes such a file, label it `cl:risk:critical` before you mark it ready. Take a ticket labelled `cl:risk:medium`, with the rule of step 4. If its build changes `trails.json`, the review steps for critical work are missing. The run then stops, and the ticket comes back to you.
+If you know that a ticket changes such a file, label it `cl:risk:critical` before you mark it ready. With the rule of step 4, it then gets the reviews. A ticket labelled `cl:risk:medium` whose build changes `trails.json` counts as critical from then on, but gets no review. Where a lower model built it, the critical model builds it once more, and the merge is left to you.
 
 ## If it does not work
 
