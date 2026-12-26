@@ -114,14 +114,19 @@ const JOBS = {
 // The jobs the merge queue runs whatever the change.
 const QUEUE_ALWAYS = new Set(['cli', 'srt']);
 
+/** Whether these changed files reach the paths of a job of JOBS. */
+export function jobReaches(job, changed) {
+  const prefixes = JOBS[job]();
+  return changed.some((f) => prefixes.some((p) => f.startsWith(p)));
+}
+
 /** Each job of JOBS: whether it runs for this event and these changed files. */
 export function decide(event, changed) {
-  return Object.fromEntries(Object.entries(JOBS).map(([job, paths]) => {
+  return Object.fromEntries(Object.keys(JOBS).map((job) => {
     if (event === 'schedule') return [job, job !== 'macos'];
     if (event === 'merge_group' && job === 'macos') return [job, false];
     if (event === 'merge_group' && QUEUE_ALWAYS.has(job)) return [job, true];
-    const prefixes = paths();
-    return [job, changed.some((f) => prefixes.some((p) => f.startsWith(p)))];
+    return [job, jobReaches(job, changed)];
   }));
 }
 
