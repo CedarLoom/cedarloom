@@ -39,14 +39,14 @@ function initRepo() {
 
 test('cli backlog and proposals: parse valid forms and reject invalid arguments', async () => {
   await parses([
-    [['backlog', '--help'], { name: 'help' }],
+    [['backlog', '--help'], { name: 'backlog help' }],
     [['backlog', 'fetch', 'acme/app'], { name: 'backlog', args: ['fetch', 'acme/app'] }],
     [['backlog', 'fetch', 'acme/app', '--state', 'all', '--trusted-only'], { name: 'backlog', args: ['fetch', 'acme/app', '--state', 'all', '--trusted-only'] }],
     [['backlog', 'apply', '--plan', 'plan.json'], { name: 'backlog', args: ['apply', '--plan', resolve('plan.json')] }],
     [['backlog', 'apply', '--plan', 'plan.json', '--apply'], { name: 'backlog', args: ['apply', '--plan', resolve('plan.json'), '--apply'] }],
     [['backlog', 'propose', 'proposals.json'], { name: 'backlog', args: ['propose', resolve('proposals.json')] }],
     [['backlog', 'propose', 'proposals.json', '--dry-run'], { name: 'backlog', args: ['propose', resolve('proposals.json'), '--dry-run'] }],
-    [['proposals', '--help'], { name: 'help' }],
+    [['proposals', '--help'], { name: 'proposals help' }],
     [['proposals', 'list'], { name: 'proposals', args: ['list'] }],
     [['proposals', 'list', '--status', 'all', '--repo', 'acme/app', '--origin', 'backlog', '--json'], { name: 'proposals', args: ['list', '--status', 'all', '--repo', 'acme/app', '--origin', 'backlog', '--json'] }],
     [['proposals', 'file', 'abcdef012345', '--json'], { name: 'proposals', args: ['file', 'abcdef012345', '--json'] }],

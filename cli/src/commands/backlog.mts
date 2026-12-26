@@ -38,7 +38,6 @@ export default command({
                                    preview the approved actions of a backlog plan, or apply them with --apply when the ledger sets plan-and-apply
   backlog propose <file> [--dry-run]
                                    record backlog proposals locally in proposals.jsonl, skipping suppressed fingerprints and creating zero tracker issues` },
-  helps: true,
   parse: backlogArgs,
   run: (c) => forward(pluginScript('packages/watcher/src/backlog.mts'), c.args),
 });

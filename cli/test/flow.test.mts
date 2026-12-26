@@ -37,7 +37,7 @@ test('cli flow: parses each subcommand, a file as an absolute path, and refuses 
     [['flow', 'save', 't.flow.json', '--expect', 'none', '--json'], { name: 'flow', args: ['save', resolve('t.flow.json'), '--expect', 'none', '--json'] }],
     [['flow', 'save', '-', '--expect', 'none', '--json'], { name: 'flow', args: ['save', '-', '--expect', 'none', '--json'] }],
     [['flow', 'delete', 'triage', '--expect', HASH, '--scope', 'user', '--json'], { name: 'flow', args: ['delete', 'triage', '--expect', HASH, '--scope', 'user', '--json'] }],
-    [['flow', '--help'], { name: 'help' }],
+    [['flow', '--help'], { name: 'flow help' }],
   ], [['flow'], ['flow', 'list', 'x'], ['flow', 'list', '-'], ['flow', 'catalog', 'x'], ['flow', 'catalog', '--scope', 'user'], ['flow', 'show'], ['flow', 'show', '-'], ['flow', 'resolve', '-'], ['flow', 'save', 't.json'], ['flow', 'save', 't.json', '--expect', '-'], ['flow', 'preview', 't.json', '--expect', 'none'], ['flow', 'show', 'a', '--scope', 'user'], ['flow', 'list', '--yaml'], ['flow', 'run'], ['flow', 'validate', ''], ['flow', 'validate', '-', '-'], ['flow', 'delete', 'triage'], ['flow', 'delete', '-', '--expect', HASH], ['flow', 'delete', '../x', '--expect', HASH]]);
 });
 

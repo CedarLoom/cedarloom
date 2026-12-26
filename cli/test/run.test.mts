@@ -14,7 +14,7 @@ test('cli run: parses show, list and artifact and refuses anything else', async 
     [['run', 'list'], { name: 'run', args: ['list'] }],
     [['run', 'list', '--since', '1h', '--json'], { name: 'run', args: ['list', '--since', '1h', '--json'] }],
     [['run', 'artifact', 'j1', 'art-1'], { name: 'run', args: ['artifact', 'j1', 'art-1'] }],
-    [['run', '--help'], { name: 'help' }],
+    [['run', '--help'], { name: 'run help' }],
   ], [['run'], ['run', 'show'], ['run', 'show', '--json'], ['run', 'show', 'j1', '--yaml'], ['run', 'show', 'j1', '--json', '--json'], ['run', 'list', '--since'], ['run', 'list', '--json', '--json'], ['run', 'list', '--since', '1h', '--since', '2h'], ['run', 'list', 'j1'], ['run', 'artifact', 'j1'], ['run', 'artifact', 'j1', 'a', 'b'], ['run', 'artifact', '--json', 'a']]);
 });
 
