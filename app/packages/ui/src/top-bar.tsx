@@ -134,7 +134,7 @@ export const TopBar = ({
   <section className="top-bar" aria-label={text('ui.top')}>
     <WatcherHint client={client} watched={watched} />
     <FullBanner client={client} />
-    <FreeButton client={client} />
+    <FreeButton client={client} watched={watched} />
     <button
       type="button"
       className="top-palette"

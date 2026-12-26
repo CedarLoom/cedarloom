@@ -466,11 +466,9 @@ const countsOf = ({
 export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick | undefined }): ReactNode => {
   const attention = useAttention(client, true);
   const resolves = picked === 'dismissed';
-  // Failed tasks and a stopped watcher stand under Problems in the top bar, not here.
-  const rowsOf = (layout: AttentionLayout): InboxRow[] =>
-    inboxRows(layout, attention.reads).filter(({ item }) => !isWayProblem(item));
-  const listedAll = rowsOf(attention.listed);
-  const dismissedAll = rowsOf(attention.resolved);
+  // Failed tasks and a stopped watcher stand under Problems in the top bar; only Dismissed has them, to restore them.
+  const listedAll = inboxRows(attention.listed, attention.reads).filter(({ item }) => !isWayProblem(item));
+  const dismissedAll = inboxRows(attention.resolved, attention.reads);
   const journal = useInboxJournal(client);
   const answers = useSentAnswers();
   const asked = useAsks(client, { attention, listed: listedAll, dismissed: dismissedAll }, journal);

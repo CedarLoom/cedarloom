@@ -101,7 +101,7 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
 
 const DRAWER_LINKS = [
   'Home',
-  'Inbox',
+  'Inbox 2',
   'Board',
   'Pull requests',
   'Tasks',
@@ -173,8 +173,9 @@ test('a view whose script does not load shows an alert in the shell that takes t
 });
 
 // The machine at 1440 px with a ticket that can start and one the watcher holds, on a view without a card of its own.
-const freeView = async (page: Page): Promise<void> => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+const freeView = async (page: Page, workMode = 'build'): Promise<void> => {
+  // Within the poll limit of the last poll, so the watcher runs.
+  await page.clock.install({ time: new Date('2026-11-19T06:00:00.000Z') });
   await page.setViewportSize({ width: 1440, height: 900 });
   await viewWith(
     page,
@@ -182,6 +183,8 @@ const freeView = async (page: Page): Promise<void> => {
       ...machine,
       ...dashboards,
       'GET /api/accounts': () => [200, limitedUsage],
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/app', workMode }], findings: [] }],
+      'GET /api/setup': () => [200, { checks: [] }],
       // A ticket that can start, and one the watcher holds.
       'GET /api/queue': () => [
         200,
@@ -214,6 +217,13 @@ test.describe('in UTC', () => {
     await accessibleInBoth(page);
     await pane.getByRole('button', { name: 'Close' }).press('Enter');
     await expect(pane).toHaveCount(0);
+  });
+
+  test('no ticket starts now while every project only watches', async ({ page }) => {
+    await freeView(page, 'watch');
+    const ready = page.getByRole('listitem').filter({ hasText: 'Ready ticket' });
+    await expect(ready).toContainText('Paused');
+    await expect(ready).not.toContainText('Starts now');
   });
 
   test('the column at rest shows what is free and what could start, and a phone opens it by its button', async ({

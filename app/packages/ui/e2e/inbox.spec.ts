@@ -212,7 +212,7 @@ for (const width of [1000, 1100, 1200, 1280, 1400]) {
   });
 }
 
-test('attention: Mark seen keeps a card in its slot and takes it off the bell, Dismiss takes it off the list, and Dismissed restores it', async ({
+test('attention: Mark seen keeps a card in its slot and takes it off the count, Dismiss takes it off the list, and Dismissed restores it', async ({
   page,
 }) => {
   const store = await dashboardsMarked(page, { 'GET /api/overview': () => [200, endedOverview] }, '/inbox');
@@ -307,6 +307,7 @@ test('a failed task and a stopped watcher stand under Problems at the top and no
   await page.keyboard.press('p');
   await expect(page.getByRole('complementary', { name: 'Problems: 2 of 2' })).toBeVisible();
   await accessibleInBoth(page);
+  await fitsEverywhere(page);
 });
 
 test('the inbox shows the newest four warning and error lines of the log and links to the Logs tab of Health', async ({
@@ -422,6 +423,37 @@ test('the critical approval stands first and alone asks a second time, with its 
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(rows.last()).toContainText('Approved');
   expect(sent.at(-1)).toEqual({ repo: 'acme/app', pr: 15, head: HEAD, decision: 'approve' });
+});
+
+test('an approval opened by its key stays while a more urgent one arrives, and a failed read counts as unknown', async ({
+  page,
+}) => {
+  let runs = [gateRun(15, 'high', '2026-11-19T03:00:00.000Z')];
+  let fails = false;
+  const params = { command: 'cedarloom runs --json', exitCode: 2, message: 'broken journal' };
+  const { sent } = await waiting(page, {
+    'GET /api/journal': () => (fails ? [502, { code: 'command.failed', params }] : [200, { runs, findings: [] }]),
+  });
+  const approvals = page.locator('.way[data-way="approvals"]');
+  await expect(approvals).toHaveText(/^Approvals 1, 0 critical/);
+  await page.keyboard.press('n');
+  const pane = page.locator('.side-pane');
+  await expect(pane.getByRole('heading', { name: 'Approvals: 1 of 1' })).toBeVisible();
+  runs = [...runs, gateRun(14, 'critical', '2026-11-19T05:00:00.000Z')];
+  await page.clock.runFor(61_000);
+  await expect(approvals).toHaveText(/^Approvals 2, 1 critical/);
+  await expect(pane.getByRole('heading', { name: 'Approvals: 2 of 2' })).toBeVisible();
+  await pane.getByRole('button', { name: 'Approve' }).click();
+  // The answered card gives way to the critical one, which asks a second time.
+  await expect(pane.locator('.inbox-card-kind')).toHaveText('Critical approval');
+  expect(sent).toEqual([{ repo: 'acme/app', pr: 15, head: HEAD, decision: 'approve' }]);
+  await page.clock.runFor(1000);
+  await pane.getByRole('button', { name: 'Approve' }).click();
+  await expect(pane).toContainText(HEAD);
+  expect(sent).toHaveLength(1);
+  fails = true;
+  await page.reload();
+  await expect(approvals).toHaveText(/^Approvals –, – critical/);
 });
 
 test('an approval of no known risk asks like a critical one, and a refusal shows its reason on the card', async ({

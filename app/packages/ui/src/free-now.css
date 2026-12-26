@@ -16,6 +16,11 @@
   margin-right: 21.75rem;
 }
 
+/* An opened card takes the column's place, no more of the page. */
+body:has(.free-column) .side-pane {
+  width: 21.75rem;
+}
+
 .free-parts {
   display: flex;
   flex-direction: column;
@@ -44,4 +49,11 @@
 
 .free-row meter {
   width: 100%;
+}
+
+/* About as high as what comes. */
+.free-loading {
+  min-height: 3.5rem;
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-caption-font-size);
 }

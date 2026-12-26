@@ -653,7 +653,7 @@ const Shell = (): ReactNode => {
               onOpenPalette={palette.open}
             />
           )}
-          {opened.client !== null && <FreeColumn client={opened.client} />}
+          {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
           <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} />
         </div>
         <ShellPalette client={opened.client} watched={opened.watched} palette={palette} />

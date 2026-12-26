@@ -254,7 +254,7 @@ const failuresOf = (asked: readonly Asked<unknown>[]): Map<string, (() => void)[
 export interface Attention extends Marks<Finding> {
   answers: ReturnType<typeof useAttentionAnswers>;
   reads: AttentionReads;
-  /** The new items, for the bell and the badge. */
+  /** The new items, for the badge. */
   layout: AttentionLayout;
   /** The new and seen items, for the Inbox. */
   listed: AttentionLayout;

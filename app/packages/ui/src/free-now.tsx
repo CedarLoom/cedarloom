@@ -1,21 +1,25 @@
 import './free-now.css';
-import type { Resources, WatcherRuns } from '@cedarloom/core';
+import type { AccountUsage, Resources, WatcherRuns } from '@cedarloom/core';
 import { Anchor, Button, Text, Title } from '@mantine/core';
 import { Link, useLocation } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { accountText, noWindows } from './account-text.ts';
 import type { Api } from './api.ts';
 import { SidePane } from './frame.tsx';
-import { dataOf, useAnswer } from './load.tsx';
+import { type Asked, dataOf, failureOf, useAnswer } from './load.tsx';
 import { useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
-import { queueRows } from './queue-table.ts';
+import { useOverview } from './overview-read.ts';
+import { type QueueRow, queueRows } from './queue-table.ts';
+import { useInScope } from './repo-scope.tsx';
 import { ItemLink, itemOf } from './starts.tsx';
 import { percentText } from './task-format.ts';
 import { useAccounts } from './use-accounts.ts';
 import { Resets, UsageBar } from './usage-lines.tsx';
 import { usageText, useUsageShows } from './usage-shows.tsx';
+import { useWatcherLight, watcherWord } from './use-watcher.ts';
 import { vendorUsage } from './vendor-usage.ts';
+import type { WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
 
 const REFRESH_MS = 60_000;
@@ -34,22 +38,41 @@ const limitKey = ({ state, by }: Gate): string => {
   return by === 'alone' ? 'alone' : 'ok';
 };
 
-const Part = ({ title, children }: { title: string; children: ReactNode }): ReactNode => (
+// A part, and why a read it rests on failed.
+const Part = ({
+  title,
+  asked,
+  children,
+}: {
+  title: string;
+  asked: readonly Asked<unknown>[];
+  children: ReactNode;
+}): ReactNode => (
   <section>
     <Title order={3} size="h5">
       {title}
     </Title>
+    {[...new Set(asked.map(({ answered }) => failureOf(answered)))].map(
+      (failure) =>
+        failure !== null && (
+          <Text key={failure} size="xs" c="var(--cl-danger-text)">
+            {failure}
+          </Text>
+        ),
+    )}
     {children}
   </section>
 );
 
 // How many agents run of how many may at once, and why no more do.
 const Agents = ({ client }: { client: Api }): ReactNode => {
-  const runs = dataOf(useAnswer<WatcherRuns>(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS).answered);
-  const overview = dataOf(useAnswer(['overview'], () => client.GET('/api/overview')).answered);
+  const runsRead = useAnswer<WatcherRuns>(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS);
+  const overviewRead = useAnswer(['overview'], () => client.GET('/api/overview'));
+  const runs = dataOf(runsRead.answered);
+  const overview = dataOf(overviewRead.answered);
   const host = runs?.running === true ? runs.scopes.find(({ name }) => name === 'host') : undefined;
   const line = (): string => {
-    if (runs === null) return text('ui.loading');
+    if (runs === null) return runsRead.answered === null ? text('ui.loading') : '–';
     if (host === undefined) return text('ui.free.stopped');
     const { workers, room } = host;
     const more = room == null ? null : room.limit - workers;
@@ -60,7 +83,7 @@ const Agents = ({ client }: { client: Api }): ReactNode => {
   const max = overview?.health.maxWorkers;
   const cap = typeof max === 'number' ? max : host?.room?.limit;
   return (
-    <Part title={text('ui.free.agents')}>
+    <Part title={text('ui.free.agents')} asked={[runsRead, overviewRead]}>
       <Text size="sm" fw={600}>
         {host === undefined || cap === undefined ? '–' : text('ui.free.of', { running: host.workers, cap })}
       </Text>
@@ -72,10 +95,12 @@ const Agents = ({ client }: { client: Api }): ReactNode => {
 };
 
 const Computer = ({ client }: { client: Api }): ReactNode => {
-  const read = dataOf(useAnswer(['resources'], () => client.GET('/api/resources'), REFRESH_MS).answered);
+  const asked = useAnswer(['resources'], () => client.GET('/api/resources'), REFRESH_MS);
+  const read = dataOf(asked.answered);
   const gates = read?.gates ?? [];
   return (
-    <Part title={text('ui.free.computer')}>
+    <Part title={text('ui.free.computer')} asked={[asked]}>
+      {asked.answered === null && <div className="free-loading">{text('ui.loading')}</div>}
       {ORDER.flatMap((id) => gates.filter((gate) => gate.id === id)).map((gate) => (
         <div key={gate.id}>
           <div className="free-row">
@@ -97,46 +122,54 @@ const Computer = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-// Each account by its window with the least left, of 5 hours and 7 days.
+// An account by its window with the least left, of 5 hours and 7 days.
+const AccountRow = ({ account }: { account: AccountUsage }): ReactNode => {
+  const shows = useUsageShows();
+  const { agent, windows } = account;
+  const [tight] = windows.toSorted((a, b) => b.pct - a.pct);
+  return (
+    <div className="free-row">
+      <span>{`${agent} ${accountText(account)}`}</span>
+      {tight === undefined ? (
+        <Text size="xs" c="dimmed" className="free-wide">
+          {noWindows(account)}
+        </Text>
+      ) : (
+        <>
+          <UsageBar
+            label={text('ui.usage.meter', { agent, account: accountText(account), window: tight.window })}
+            meter={tight}
+          />
+          <b>{usageText(tight.pct, shows)}</b>
+          <Text size="xs" c="dimmed" className="free-wide">
+            <Resets at={tight.resetsAt} />
+          </Text>
+        </>
+      )}
+    </div>
+  );
+};
+
 const Usage = ({ client }: { client: Api }): ReactNode => {
   const now = useNow();
   const shows = useUsageShows();
-  const usage = dataOf(useAccounts(client).answered);
-  const thresholds = dataOf(useAnswer(['thresholds'], () => client.GET('/api/thresholds')).answered);
+  const usageRead = useAccounts(client);
+  const thresholdsRead = useAnswer(['thresholds'], () => client.GET('/api/thresholds'));
+  const usage = dataOf(usageRead.answered);
+  const thresholds = dataOf(thresholdsRead.answered);
   const vendors = usage === null || thresholds === null ? [] : vendorUsage(usage, thresholds.usageNearPoints, now);
   return (
-    <Part title={text('ui.free.usage', { shows })}>
+    <Part title={text('ui.free.usage', { shows })} asked={[usageRead, thresholdsRead]}>
+      {(usageRead.answered === null || thresholdsRead.answered === null) && (
+        <div className="free-loading">{text('ui.loading')}</div>
+      )}
       {vendors
         .flatMap(({ accounts }) => accounts)
-        .map((account) => {
-          const name = `${account.agent} ${accountText(account)}`;
-          const [tight] = account.windows.toSorted((a, b) => b.pct - a.pct);
-          return (
-            <div key={`${name} ${account.group ?? ''}`} className="free-row">
-              <span>{name}</span>
-              {tight === undefined ? (
-                <Text size="xs" c="dimmed" className="free-wide">
-                  {noWindows(account)}
-                </Text>
-              ) : (
-                <>
-                  <UsageBar
-                    label={text('ui.usage.meter', {
-                      agent: account.agent,
-                      account: accountText(account),
-                      window: tight.window,
-                    })}
-                    meter={tight}
-                  />
-                  <b>{usageText(tight.pct, shows)}</b>
-                  <Text size="xs" c="dimmed" className="free-wide">
-                    <Resets at={tight.resetsAt} />
-                  </Text>
-                </>
-              )}
-            </div>
-          );
-        })}
+        // An account switched off takes no start unless it is the active one.
+        .filter(({ active, disabled }) => active || !disabled)
+        .map((account) => (
+          <AccountRow key={`${account.agent} ${accountText(account)}`} account={account} />
+        ))}
       <Anchor renderRoot={(props) => <Link to="/cost" search={{ tab: 'usage' }} {...props} />} size="sm">
         {text('ui.free.more', { of: 'usage' })}
       </Anchor>
@@ -144,24 +177,36 @@ const Usage = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-const Next = ({ client }: { client: Api }): ReactNode => {
+// The order is that of the last poll, so a ticket it started is left out once its task runs, and starts now only while the
+// watcher polls and may start work.
+const Next = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const now = useNow();
-  const queue = dataOf(useAnswer(['queue'], () => client.GET('/api/queue')).answered);
+  const inScope = useInScope();
+  const queueRead = useAnswer(['queue'], () => client.GET('/api/queue'));
+  const queue = dataOf(queueRead.answered);
+  const running = dataOf(useOverview(client).answered)?.inProgress ?? [];
   const runs = dataOf(useAnswer<WatcherRuns>(['runs'], null).answered);
-  const rows = queue === null ? [] : queueRows(queue.starts, {}, now).slice(0, NEXT);
-  const state = (row: (typeof rows)[number]): string => {
-    if (runs?.running !== true) return text('ui.free.stopped');
-    return row.state === 'started'
-      ? text('ui.free.now')
-      : text('ui.queue.state', { state: row.state.replaceAll('-', '_') });
+  const light = useWatcherLight(watched, now);
+  const runsAlready = ({ repo, number }: QueueRow): boolean =>
+    running.some((job) => job.repo === repo && job.numbers.some((one) => one === number));
+  const rows = queueRows(queue?.starts ?? [], {}, now)
+    .filter((row) => inScope(row.repo) && !(row.state === 'started' && runsAlready(row)))
+    .slice(0, NEXT);
+  const state = (row: QueueRow): string => {
+    if (runs?.running === false) return text('ui.free.stopped');
+    if (row.state !== 'started') return text('ui.queue.state', { state: row.state.replaceAll('-', '_') });
+    if (light === null) return text('ui.loading');
+    return light === 'running' ? text('ui.free.now') : watcherWord(light, runs);
   };
   return (
-    <Part title={text('ui.free.next')}>
-      {rows.length === 0 ? (
+    <Part title={text('ui.free.next')} asked={[queueRead]}>
+      {queueRead.answered === null && <div className="free-loading">{text('ui.loading')}</div>}
+      {queue !== null && rows.length === 0 && (
         <Text size="sm" c="dimmed">
-          {queue === null ? text('ui.loading') : text('ui.empty')}
+          {text('ui.empty')}
         </Text>
-      ) : (
+      )}
+      {rows.length > 0 && (
         <ul className="free-next">
           {rows.map((row) => (
             <li key={`${row.issue ?? itemOf(row)} ${String(row.position)}`}>
@@ -180,17 +225,22 @@ const Next = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-const FreeNow = ({ client }: { client: Api }): ReactNode => (
+interface FreeProps {
+  client: Api;
+  watched: WatchedRepos;
+}
+
+const FreeNow = ({ client, watched }: FreeProps): ReactNode => (
   <div className="free-parts">
     <Agents client={client} />
     <Computer client={client} />
     <Usage client={client} />
-    <Next client={client} />
+    <Next client={client} watched={watched} />
   </div>
 );
 
 /** The side column at rest, on a wide window: what is free and what could start next. The Inbox has its card there. */
-export const FreeColumn = ({ client }: { client: Api }): ReactNode => {
+export const FreeColumn = ({ client, watched }: FreeProps): ReactNode => {
   const beside = useMediaQuery(BESIDE);
   const inbox = useLocation({ select: ({ pathname }) => pathname === '/inbox' });
   if (!beside || inbox) return null;
@@ -199,13 +249,13 @@ export const FreeColumn = ({ client }: { client: Api }): ReactNode => {
       <Title order={2} size="h4">
         {text('ui.free')}
       </Title>
-      <FreeNow client={client} />
+      <FreeNow client={client} watched={watched} />
     </aside>
   );
 };
 
 /** On a narrower window, the button that opens that column. */
-export const FreeButton = ({ client }: { client: Api }): ReactNode => {
+export const FreeButton = ({ client, watched }: FreeProps): ReactNode => {
   const beside = useMediaQuery(BESIDE);
   const [open, setOpen] = useState(false);
   if (beside) return null;
@@ -216,7 +266,7 @@ export const FreeButton = ({ client }: { client: Api }): ReactNode => {
       </Button>
       {open && (
         <SidePane title={text('ui.free')} onClose={() => setOpen(false)} foot={null}>
-          <FreeNow client={client} />
+          <FreeNow client={client} watched={watched} />
         </SidePane>
       )}
     </>
