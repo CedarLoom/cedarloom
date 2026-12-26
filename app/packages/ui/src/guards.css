@@ -41,6 +41,11 @@
   overflow-y: auto;
 }
 
+/* A message of two lines starts where one of a single line does. */
+.guards-said > .feedback-line {
+  align-items: flex-start;
+}
+
 /* Under the choice of an action, as high for each of them. */
 .guard-how {
   min-height: 2.4rem;
