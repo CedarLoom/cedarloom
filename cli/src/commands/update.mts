@@ -44,7 +44,7 @@ async function updateSteps(step: Step) {
   if (process.env[RESTART] !== undefined) {
     delete process.env[RESTART];
     Object.assign(step, { at: 'restarting the watcher', next: 'cedarloom status, then cedarloom start' });
-    if (endAfterPoll()) start(false);
+    if (endAfterPoll('update')) start(false);
     return;
   }
   // The version a command that installed this one hands on: this run then moves only the plugins, to that version.
@@ -129,7 +129,7 @@ async function updateSteps(step: Step) {
   if (built.length) console.log(`From ${VERSION} on, a watched repository without a work mode is in mode fix: the watcher works on its open pull requests, red default branch and security alerts; its ready and queued issues, your own triggers and scheduled runs wait. Without a mode: ${built.join(', ')}\nTo have it build again: cedarloom mode <owner | owner/repo> build`);
   Object.assign(step, { at: 'ending the watcher', next: 'cedarloom stop, then cedarloom update' });
   if (running && PLUGIN_AGENTS[active].inPlace === true) {
-    if (endAfterPoll()) step.ended = true;
+    if (endAfterPoll('update')) step.ended = true;
     else running = false;
   }
   let claudeDriftedFile: string | undefined;
