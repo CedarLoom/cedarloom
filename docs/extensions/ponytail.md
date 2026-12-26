@@ -6,6 +6,7 @@ Gives workers the Ponytail agent plugin, the watcher the flows Ponytail review a
 
 - **View `boards`** (`/x/ponytail/boards`): a page of cards, described in [The boards page](#the-boards-page).
 - **Command `boards`**: prints the page's cards as schema-checked JSON. It sets `repos`, so CedarLoom passes it the watched repositories and their clones. The view refreshes every hour, as dating each shortcut takes seconds, so a card may be up to two hours old.
+- **Commands `skill-ponytail`, `skill-ponytail-audit` and `skill-ponytail-review`**: each prints that skill of the pinned package as JSON, one string per line. The flows' workers run them with `cedarloom ext run`.
 - **Action `open-board`**: opens the local board with the system's opener (`open` on macOS, `xdg-open` elsewhere), after you confirm it.
 - **Setting `board-folder`**: the folder that holds `board.html`, as an absolute path or `~/...`; default `~/.config/ponytail/band`.
 - **Flows `ponytail/review` and `ponytail/audit`**: off until you pick them, described in [The flows](#the-flows).
@@ -27,7 +28,7 @@ The page offers Open board on macOS only: CedarLoom runs extension code without 
 
 ## The flows
 
-Nothing starts either flow until your own config names it, also with the extension on. Both need [the pinned package](#the-pinned-package): their skills tell a worker to print Ponytail's skill from it, and a worker that cannot, as in a sandbox that hides the plugin's folder or the package, ends its step with the reason.
+Nothing starts either flow until your own config names it, also with the extension on. Both need [the pinned package](#the-pinned-package): their skills tell a worker to print Ponytail's skill from it with `cedarloom ext run`, and a worker that cannot, as in a sandbox that hides the plugin's folder or the package, ends its step with the reason.
 
 ### Ponytail review
 
@@ -61,9 +62,9 @@ Nothing starts either flow until your own config names it, also with the extensi
 
 ## The pinned package
 
-The agent plugin and the flows use the pinned `@dietrichgebert/ponytail` version (`5.4.0`), which they find through `PONYTAIL_PACKAGE_DIR`, a `node_modules` folder above the plugin, `NODE_PATH`, or the local plugin cache. Install that version where one of them reaches it; without it, each hook and each step of the flows stops with a message that names the version.
+The agent plugin and the flows use the pinned `@dietrichgebert/ponytail` version (`5.4.0`), which they find through `PONYTAIL_PACKAGE_DIR`, a `node_modules` folder above the plugin, `NODE_PATH`, or the local plugin cache. Install that version where one of them reaches it. The flows' commands get no `PONYTAIL_PACKAGE_DIR`, `NODE_PATH` or `CLAUDE_CONFIG_DIR`, as [`ext run`](../cli/ext.md#cedarloom-ext-run-id-command---commit-sha---row-json---input-json---confirm---json) passes none on: they find the package in a `node_modules` folder above the plugin or in the plugin cache in `~/.claude`. Without it, each hook and each step of the flows stops with a message that names the version.
 
-A folder that reports version `5.4.0` counts only when the files its hooks load and the skills the flows use are byte for byte those of that release, by the SHA-256 hashes in `plugin/hooks/resolve.mts`, and no symlink leads to one of them; else it is skipped with a message that names it and the file that differs. A plugin cache copy can hold newer files under the same version number: install the release with `npm install @dietrichgebert/ponytail@5.4.0` and set `PONYTAIL_PACKAGE_DIR` to its folder.
+A folder that reports version `5.4.0` counts only when the files its hooks load and the skills the flows use are byte for byte those of that release, by the SHA-256 hashes in `plugin/hooks/resolve.mts`, and no symlink leads to one of them; else it is skipped with a message that names it and the file that differs. A plugin cache copy can hold newer files under the same version number: install the release in your home folder with `npm install --prefix ~ @dietrichgebert/ponytail@5.4.0`, which the hooks and the flows find where the plugin's folder lies in your home folder. For the hooks alone, install it anywhere and set `PONYTAIL_PACKAGE_DIR` to its folder.
 
 ## The board folder
 

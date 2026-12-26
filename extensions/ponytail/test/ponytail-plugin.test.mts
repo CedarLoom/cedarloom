@@ -169,7 +169,7 @@ await test('skill prints a skill of the pinned release, and nothing of a planted
   withTempDir((dir) => {
     const bin = fileURLToPath(new URL('../bin/ponytail.mts', import.meta.url));
     const skill = (script: string, name: string, env: Record<string, string> = {}) => spawnSync(process.execPath, [script, 'skill', name], { encoding: 'utf8', input: '', env: { PATH: process.env['PATH'] ?? '', HOME: dir, ...env } });
-    for (const name of ['ponytail', 'ponytail-review', 'ponytail-audit']) assert.match(skill(bin, name).stdout, new RegExp(`^---\nname: ${name}\n`));
+    for (const name of ['ponytail', 'ponytail-review', 'ponytail-audit']) assert.deepEqual((JSON.parse(skill(bin, name).stdout) as { lines: string[] }).lines.slice(0, 2), ['---', `name: ${name}`]);
     assert.deepEqual([skill(bin, '../hooks').status, skill(bin, 'ponytail-debt').stdout], [1, '']);
     // A copy of the extension with no node_modules above it, so only the planted folder is found.
     cpSync(join(PLUGIN, '..'), join(dir, 'ext'), { recursive: true });
