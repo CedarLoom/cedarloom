@@ -1,7 +1,7 @@
 // The issue events of the trigger event catalog (packages/contracts/src/trigger-events.mts) as an issue provider other than GitHub's reads them, through
 // its own issue operations: the issues updated after the cursor (updatedSince), each one's history (events) and comments, and its issue
 // list for the state events, which also GitHub's provider takes (carriers). A provider names in supportedEvents those its history gives.
-// shortcut: one history or comment read per updated issue (GitLab: its label, state and system note lists), of the UPDATED newest (Gitea and Forgejo by creation, as they list them);
+// shortcut: one history or comment read per updated issue (GitLab: its label, state and system note lists), of the UPDATED newest updated;
 // read them in bulk where the API offers it (Jira's bulk changelog) once a tracker updates more issues between two polls.
 import { after, anyOf, type EventFilter, type EventMatch, type EventReader, type TriggerEvent } from '@cedarloom/contracts/trigger-events';
 import type { IssueProvider, UpdatedIssue } from '@cedarloom/contracts/tracker';
@@ -27,7 +27,7 @@ const HISTORY: Partial<Record<TriggerEvent, string>> = {
   'issue.unlabeled': 'unlabeled', 'issue.assigned': 'assigned', 'issue.closed': 'closed', 'issue.reopened': 'reopened', 'issue.status-changed': 'moved',
 };
 
-// The issues updated after since, the newest UPDATED of them, pull requests left out before the cut.
+// The issues updated after since, the UPDATED newest updated of them, pull requests left out before the cut.
 const updated = (issues: IssueProvider, repo: string, since: string): UpdatedIssue[] =>
   issues.updatedSince(repo, since, 100).filter((i) => !i.pullRequest).slice(0, UPDATED);
 

@@ -1,7 +1,10 @@
-// The links of a Gitea or Forgejo repository, without the provider's code: no call reaches the API here.
+// The links of a Gitea or Forgejo repository, without the provider's code. One call reaches the API here: a Forgejo run's page is
+// numbered apart from the run.
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { giteaBase, type GiteaFlavor, giteaOrigin, isGiteaName } from '@cedarloom/contracts/origins';
 import type { Page, RepositoryLinks } from '@cedarloom/contracts/tracker';
+import { httpClient, httpRunner } from '@cedarloom/providers/tracker/http';
+import { giteaAccess, positiveId, repoPath } from './api.mts';
 
 const pagePath = (page: Page): string => {
   switch (page.kind) {
@@ -16,9 +19,21 @@ const pagePath = (page: Page): string => {
   }
 };
 
+// The page of a Forgejo run, by the address the run names; where the run cannot be read, the list of runs, never another run's page.
+const forgejoRunPage = (repo: string, id: number): string => {
+  const own = `${giteaBase('forgejo').base}/${repo}/actions`;
+  try {
+    const { html_url } = httpClient(httpRunner(), giteaAccess('forgejo')).get<{ html_url?: string }>(`/repos/${repoPath(repo)}/actions/runs/${positiveId(id, 'run id')}`);
+    const page = /\/actions\/runs\/([1-9]\d*)$/.exec(html_url ?? '')?.[1];
+    return page === undefined ? own : `${own}/runs/${page}`;
+  } catch {
+    return own;
+  }
+};
+
 function makeLinks(flavor: GiteaFlavor): RepositoryLinks {
   return {
-    webUrl: (repo, page) => `${giteaBase(flavor).base}/${repo}/${pagePath(page)}`,
+    webUrl: (repo, page) => (flavor === 'forgejo' && page.kind === 'run' ? forgejoRunPage(repo, page.number) : `${giteaBase(flavor).base}/${repo}/${pagePath(page)}`),
     cloneUrl: (repo) => `${giteaBase(flavor).base}/${repo}.git`,
     origin: () => giteaBase(flavor).url.origin,
     closingLine: (repo, n) => `Closes ${repo}#${n}`,
@@ -34,7 +49,8 @@ function makeLinks(flavor: GiteaFlavor): RepositoryLinks {
       const [, repo = '', kind, n, run] = /^([^/?#]+\/[^/?#]+)\/(?:(issues|pulls)\/([1-9][0-9]{0,15})$|actions\/runs\/([1-9][0-9]{0,15})(?:\/|$))/.exec(rest) ?? [];
       if (!run && (parsed.search || parsed.hash)) return undefined;
       const number = Number(n ?? run);
-      if (!isGiteaName(repo) || !Number.isSafeInteger(number)) return undefined;
+      // A Forgejo run's page does not name the run's id.
+      if (!isGiteaName(repo) || !Number.isSafeInteger(number) || (run && flavor === 'forgejo')) return undefined;
       return { repo, kind: run ? 'run' : kind === 'pulls' ? 'pullRequest' : 'issue', number };
     },
   };
