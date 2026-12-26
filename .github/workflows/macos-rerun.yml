@@ -5,7 +5,7 @@ name: macOS rerun
 # Mac, nor does one of a fork. It only repeats jobs of the same run on the same commit, so `check` still needs each of them to pass.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] runs the default branch's script alone, and reads the run through the API
-    workflows: [CI]
+    workflows: [CI, Base change]
     types: [completed]
 
 permissions: {}

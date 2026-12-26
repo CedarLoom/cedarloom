@@ -21,7 +21,7 @@ This repository follows the [LandinHaus handbook](https://github.com/LandinHaus/
 
 - Tests of the plugin and the CLI run on `node:test`, not Vitest.
 - Oxlint's complexity limits are off for `packages/`, the plugin, the CLI and `.github/scripts/`; the app keeps them.
-- `ci.yml` runs on `edited`, for a change of base branch.
+- `base-change.yml` runs `ci.yml` on `edited`, for a change of base branch.
 
 ## Tests
 

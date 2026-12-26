@@ -9,6 +9,8 @@ const gate = job('check', 'failure');
 
 test('macos-rerun: only a run that failed for lack of a Mac alone runs again', () => {
   assert.equal(lacksMac([...green, noMac, gate]), true);
+  // A run of base-change.yml.
+  assert.equal(lacksMac([...[...green, noMac, gate].map((j) => ({ ...j, name: `ci / ${j.name}` })), gate]), true);
   assert.equal(lacksMac([...green, gate]), false);
   assert.equal(lacksMac([...green, noMac, job('cli', 'failure'), gate]), false);
   assert.equal(lacksMac([...green, noMac, job('plugin-tests-macos (3)', 'failure'), gate]), false);

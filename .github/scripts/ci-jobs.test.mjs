@@ -1,4 +1,4 @@
-// Which jobs of ci.yml run, and whether the required check `check` is reported and passes: evaluates the `if`, `name` and `env` of its
+// Which jobs of ci.yml and base-change.yml run, and whether the required check `check` is reported and passes: evaluates the `if`, `name` and `env` of its
 // jobs and runs the skip list of `check`, as GitHub does.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -19,9 +19,9 @@ function value(source, scope) {
 }
 
 // A run of ci.yml. reached: the outputs of `changes` that are true; failed: jobs that fail; cancelled: jobs GitHub cancels.
-function run({ event = 'pull_request', draft = false, branch = 'topic', reached = [], light = false, failed = [], cancelled = [], action = 'synchronize', changes }) {
+function run({ event = 'pull_request', draft = false, branch = 'topic', reached = [], light = false, failed = [], cancelled = [] }) {
   const pull = event === 'pull_request';
-  const github = { event_name: event, head_ref: pull ? branch : '', event: pull ? { action, changes, pull_request: { draft } } : {} };
+  const github = { event_name: event, head_ref: pull ? branch : '', event: pull ? { action: 'synchronize', pull_request: { draft } } : {} };
   const outputs = { changes: { specs: reached.includes('app') ? 'all' : 'none' }, 'release-pr': { light: String(light) } };
   for (const k of ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'macos', 'site']) outputs.changes[k] = String(reached.includes(k));
   const results = {};
@@ -77,11 +77,10 @@ test('ci.yml: a draft runs the static checks and the tests its change reaches, w
 });
 
 test('ci.yml: marking a draft ready starts the full run after the draft run, and a push cancels the run before it', () => {
-  assert.deepEqual(on.pull_request.types, ['opened', 'reopened', 'synchronize', 'ready_for_review', 'converted_to_draft', 'edited']);
+  // `edited` is not among them: a run of this workflow that skips every job, as an edit of the text starts it, blocks a green pull request.
+  assert.deepEqual(on.pull_request.types, ['opened', 'reopened', 'synchronize', 'ready_for_review', 'converted_to_draft']);
   // One group per event and branch, the draft state no part of it.
-  const group = (action, changes) => value(concurrency.group.split('-${{').at(-1).replace(/^/, '${{'), { github: { run_id: 7, event: { action, changes } } });
-  assert.match(concurrency.group, /^\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name \}\}-\$\{\{ github\.head_ref \|\| github\.ref \}\}-/);
-  assert.deepEqual([group('synchronize'), group('edited', { base: {} }), group('edited', { title: {} })], ['', '', 7]);
+  assert.equal(concurrency.group, '${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}');
   for (const [event_name, action, cancels] of [['pull_request', 'synchronize', true], ['pull_request', 'converted_to_draft', true], ['pull_request', 'ready_for_review', false], ['merge_group', 'checks_requested', false]])
     assert.equal(value(concurrency['cancel-in-progress'], { github: { event_name, event: { action } } }), cancels, action);
   assert.deepEqual(jobsOf(run({})), ['plugin-tests']);
@@ -110,13 +109,18 @@ test('ci.yml: `check` judges every job but CodeQL, which has its own rule, and b
 
 test('ci.yml: no job has the key `check`, which a skipped job may show under', () => assert.equal(jobs.check, undefined));
 
-test('ci.yml: a changed base starts the full run of a ready pull request and the draft run of a draft, a changed title or text nothing', () => {
-  const base = { action: 'edited', changes: { base: { ref: { from: 'topic-below' } } }, reached: everything };
-  const ready = run(base), draft = run({ ...base, draft: true });
-  assert.deepEqual([jobsOf(ready), ready.check], [[...linux, 'plugin-tests-macos'].sort(), true]);
-  assert.deepEqual([jobsOf(draft), draft.check], [drafted, 'not reported']);
-  for (const isDraft of [false, true]) for (const branch of ['topic', 'release-please--main'])
-    assert.deepEqual(run({ action: 'edited', changes: { body: { from: '' } }, reached: everything, draft: isDraft, branch }), { ran: [], check: 'not reported' });
+test('base-change.yml: a changed base runs ci.yml in place of a run on the old base and reports `check`, a changed title or text nothing', () => {
+  const change = parse(readFileSync(new URL('../workflows/base-change.yml', import.meta.url), 'utf8'));
+  assert.equal(change.jobs.ci.uses, './.github/workflows/ci.yml');
+  const edit = (changes, draft) => {
+    const scope = { github: { run_id: 7, head_ref: 'topic', event: { changes, pull_request: { draft } } }, cancelled: () => false, format: (f, x) => f.replace('{0}', x) };
+    const { ci, required } = change.jobs;
+    return [ci.if, ci.concurrency.group, required.if, required.name].map((x, i) => (i % 2 ? value(x, scope) : Boolean(value(x, scope))));
+  };
+  const base = { base: { ref: { from: 'topic-below' } } }, text = { body: { from: '' } };
+  assert.deepEqual(edit(base, false), [true, 'CI-pull_request-topic', true, 'check']);
+  assert.deepEqual(edit(base, true), [true, 'CI-pull_request-topic', false, 'draft, title or text edit']);
+  for (const draft of [false, true]) assert.deepEqual(edit(text, draft), [false, 7, false, 'draft, title or text edit']);
 });
 
 test('ci.yml: macOS takes every plugin test on the release pull request, one job of the tests that need a Mac elsewhere', () => {
