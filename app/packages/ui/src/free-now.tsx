@@ -1,6 +1,6 @@
 import './free-now.css';
 import type { Resources, WatcherRuns } from '@cedarloom/core';
-import { Anchor, Button, Progress, Text, Title } from '@mantine/core';
+import { Anchor, Button, Text, Title } from '@mantine/core';
 import { Link, useLocation } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { accountText, noWindows } from './account-text.ts';
@@ -56,10 +56,13 @@ const Agents = ({ client }: { client: Api }): ReactNode => {
     if (more === null) return text('ui.top.now', { workers, waiting: 0 });
     return more > 0 ? text('ui.machine.room', { more }) : text('ui.top.why', { limitedBy: room?.limitedBy ?? '' });
   };
+  // A cap of `auto` counts as the room the last start check found.
+  const max = overview?.health.maxWorkers;
+  const cap = typeof max === 'number' ? max : host?.room?.limit;
   return (
     <Part title={text('ui.free.agents')}>
       <Text size="sm" fw={600}>
-        {overview === null ? '–' : text('ui.free.of', { running: host?.workers ?? 0, cap: overview.health.maxWorkers })}
+        {host === undefined || cap === undefined ? '–' : text('ui.free.of', { running: host.workers, cap })}
       </Text>
       <Text size="sm" c="dimmed">
         {line()}
@@ -77,7 +80,7 @@ const Computer = ({ client }: { client: Api }): ReactNode => {
         <div key={gate.id}>
           <div className="free-row">
             <span>{text('ui.machine.gate', { id: gate.id })}</span>
-            <Progress value={100 - gate.percent} aria-label={text('ui.machine.gate', { id: gate.id })} />
+            <meter max={100} value={100 - gate.percent} aria-label={text('ui.machine.gate', { id: gate.id })} />
             <b>{percentText(Math.max(0, 100 - gate.percent) / 100)}</b>
           </div>
           {gate.state !== 'ok' && (

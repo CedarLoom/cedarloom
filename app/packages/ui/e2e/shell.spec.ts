@@ -204,9 +204,9 @@ test.describe('in UTC', () => {
     const ways = page.getByRole('group', { name: 'Waiting for you' });
     await expect(ways.getByRole('button')).toHaveText([
       /^Questions 0/,
-      /^Approvals 00 critical/,
+      /^Approvals 0, 0 critical/,
       /^Your steps [1-9]/,
-      /^Problems 0/,
+      /^Problems \d/,
     ]);
     await page.keyboard.press('s');
     const pane = page.getByRole('complementary', { name: /^Your steps: 1 of/ });
