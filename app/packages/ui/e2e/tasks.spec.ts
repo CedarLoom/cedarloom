@@ -556,7 +556,8 @@ for (const [locale, open] of [
               const edge = box.getBoundingClientRect().right;
               return [box, ...box.querySelectorAll('*')].flatMap((one) => {
                 const { right, height } = one.getBoundingClientRect();
-                const cut = right > edge + 1 || (one.matches('button, input') && one.scrollWidth > one.clientWidth);
+                // One pixel is rounding: Firefox rounds the two widths of a button of fractional width apart.
+                const cut = right > edge + 1 || (one.matches('button, input') && one.scrollWidth > one.clientWidth + 1);
                 return cut || (one.matches('button, input') && height < least) ? [one.outerHTML.slice(0, 120)] : [];
               });
             },
