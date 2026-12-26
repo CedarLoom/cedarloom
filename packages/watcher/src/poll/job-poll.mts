@@ -1,5 +1,6 @@
 // The poll of the watcher's jobs: each job's status, its limits and what holds its slot, then its end.
 import { isAbsolute } from 'node:path';
+import { notice } from '@cedarloom/contracts/notify';
 import type { Status } from '@cedarloom/contracts/session';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
@@ -8,7 +9,7 @@ import { measure as usageOf } from '@cedarloom/shared/metrics';
 import { parseQuestion, QUESTION } from '@cedarloom/shared/question';
 import { loginAt } from '../branch-rules.mts';
 import { applied, capOf, overrides } from '../caps.mts';
-import { isTaken, COMMIT, homeOf, type Job, labelsOf, live, log, message, missingJob, ownerLift, syncCancelled, writeJobs } from '../common.mts';
+import { isTaken, COMMIT, homeOf, type Job, labelsOf, live, log, message, missingJob, ownerLift, pending, syncCancelled, writeJobs } from '../common.mts';
 import { labelTimes, limitEnd, setAside, stalled, texts, wait } from '../ends.mts';
 import { linkOf } from '../records/takes.mts';
 import { ciWaited, ended, endWaits, GONE, provider, spent, timesOf } from '../starts.mts';
@@ -174,7 +175,10 @@ function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unre
   // An agent that refused the worker's work, as its permission mode for its account, gets no start until the watcher restarts.
   if (s.refused) {
     job.refused = true;
-    if (job.agent) memory.refused.set(job.agent, { why: escaped(s.reason ?? 'refused its work'), at: null });
+    if (job.agent) {
+      if (memory.refused.get(job.agent)?.at !== null) pending.push(notice('agent held', `CedarLoom starts no worker on ${job.agent} until the watcher restarts: ${job.agent} refused a worker's work. Check its permission mode and its account, then run cedarloom stop and cedarloom start.`));
+      memory.refused.set(job.agent, { why: escaped(s.reason ?? 'refused its work'), at: null });
+    }
   }
   // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
   // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.
