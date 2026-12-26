@@ -13,6 +13,7 @@ mkdirSync(bin);
 // #7 has no review at its head, #8 one of the watcher's login. #9's checks are red, and #10's head moves once it is approved, as
 // #11's does, whose approval cannot be dismissed. #12 has auto-merge on, and GitHub refuses an approval of #13.
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
 echo "$*" >> '${calls}'
 view() { [ "$1" = 12 ] && auto='{"enabledAt":"2026-12-08T00:00:00Z"}' || auto=null; echo '{"number":'"$1"',"state":"OPEN","title":"x","author":{"login":"app/loom"},"body":"","headRefName":"feat/x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"BLOCKED","reviewDecision":"REVIEW_REQUIRED","autoMergeRequest":'"$auto"',"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}'; }
 case "$*" in
