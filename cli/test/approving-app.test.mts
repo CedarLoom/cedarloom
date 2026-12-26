@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { AppRights } from '@cedarloom/contracts/session';
 import { offerApproval, tooMany } from '../src/approving-app.mts';
 
-const rule = { names: ['main: one approval, which a push drops'], change: { method: 'POST', path: 'repos/o/r/rulesets', body: { name: 'approval' } } };
+const rule = { names: ['main: one approval by a code owner, which a push drops'], change: { method: 'POST', path: 'repos/o/r/rulesets', body: { name: 'approval' } } };
 const app = { client: 'Iv1', key: { file: '/k.pem' } };
 const RIGHTS = { contents: 'write', metadata: 'read', pull_requests: 'write' };
 // offerApproval with the answers given in turn: the config edits and rule changes it made, in order, and what it said.

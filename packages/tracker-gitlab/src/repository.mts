@@ -607,6 +607,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       });
     },
     approvePullRequest: () => { throw new Error('the watcher approves no merge request of GitLab'); },
+    dismissApprovals: () => { throw new Error('the watcher approves no merge request of GitLab'); },
     reviewPullRequest(repo, n, _head, body, comments) { this.commentPullRequest(repo, n, asOneComment(body, comments)); },
     replyInThread: (repo, n, comment, body) => {
       const thread = discussions(repo, n).find((d) => d.notes.some((c) => String(c.id) === String(comment)));

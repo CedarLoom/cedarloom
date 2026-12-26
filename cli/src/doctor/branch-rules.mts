@@ -83,6 +83,7 @@ function approvalGap(branch: string, rules: BranchRules | undefined): string | n
   if (!rules) return `not read whether ${branch} asks for an approval`;
   if (!rules.approvals) return `${branch} asks for no approval, so an agent's token can merge there and the watcher approves nothing`;
   if (!rules.staleApprovals) return `${branch} keeps an approval over a push ("Dismiss stale pull request approvals when new commits are pushed" is off), so the watcher approves nothing there`;
+  if (!rules.codeOwners) return `${branch} asks for no code owner's review ("Require review from Code Owners" is off), so an approval by any account with write access counts there`;
   return rules.approvals > 1 ? `${branch} asks for ${rules.approvals} approvals, and the watcher gives none where it takes more than one` : null;
 }
 // By repository, a line for each kind of security alert that is off or cannot be read. One list holds every read, so few processes make them.

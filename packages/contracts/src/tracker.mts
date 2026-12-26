@@ -102,7 +102,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   linearHistory: { level: 'host', note: 'no linear history rule (unverified)', source: api },
   mergeMethods: RULES_LATER("the repository's allowed merge styles"),
   staleApprovals: RULES_LATER('the setting that dismisses stale approvals'),
-  approvePullRequest: NO_APPROVAL,
+  ...NO_APPROVAL,
   lastPushApproval: { level: 'host', note: 'stale approvals can be dismissed on a push, which is no approval after the last push (unverified)', source: api },
   resolvedThreads: { level: 'host', note: 'no rule requires resolved review threads (unverified)', source: api },
   commitPattern: { level: 'host', note: 'no commit message rule (unverified)', source: api },
@@ -121,7 +121,8 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
 
 const WIP_TITLE = { level: 'emulated', note: 'the title prefix `WIP:`; a server whose own prefixes lack it refuses' } as const;
 // The owner's approval beside an agent's needs two accounts, which CedarLoom sets up on GitHub alone.
-const NO_APPROVAL = { level: 'none', note: 'the watcher approves on GitHub alone, where a GitHub App opens the pull request' } as const;
+const APPROVES_ON_GITHUB = { level: 'none', note: 'the watcher approves on GitHub alone, where a GitHub App opens the pull request' } as const;
+const NO_APPROVAL = { approvePullRequest: APPROVES_ON_GITHUB, dismissApprovals: APPROVES_ON_GITHUB };
 const ONE_COMMENT = { level: 'emulated', note: "one comment holds the review's text and its line comments" } as const;
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
 // of its CLI, the trigger events it reports and the matrix rows it does not support natively.
@@ -144,7 +145,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeMethods: RULES_LATER("the project's merge method and squash option"),
     lastPushApproval: RULES_LATER('the approval setting that removes approvals on a push'),
     staleApprovals: RULES_LATER('the approval setting that removes approvals on a push'),
-    approvePullRequest: NO_APPROVAL,
+    ...NO_APPROVAL,
     pathLimits: RULES_LATER("the push rule's file name pattern and largest file"),
     bypass: { level: 'host', note: 'protected branches name who may push and merge; no rule has a bypass list' },
     rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
@@ -192,7 +193,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     repositorySettings: NO_SETTINGS,
     ruleOffer: { level: 'emulated', note: 'a new branch policy each for comment resolution, one reviewer and the build of a pipeline the owner picks; the branch permissions are left to the owner', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/policy/configurations/create?view=azure-devops-rest-7.1' },
     staleApprovals: RULES_LATER('the policy setting that resets votes on a push'),
-    approvePullRequest: NO_APPROVAL,
+    ...NO_APPROVAL,
     identity: NO_IDENTITY,
     latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
     mergeQueue: { level: 'host', note: 'no merge queue' },
@@ -553,8 +554,10 @@ export type RepositoryProvider = RepositoryLinks & {
   // Submits one review of head on pull request n that neither approves nor asks for changes: body as its text and each of comments on its
   // line of head's side of the diff. A host without such a review gets one comment that holds them all.
   reviewPullRequest(repo: string, n: number, head: string, body: string, comments: LineComment[]): void;
-  // Approves head on pull request n with body as the review's text. False where the head had moved by then: that approval is dismissed.
-  approvePullRequest(repo: string, n: number, head: string, body: string): boolean;
+  // Approves head on pull request n with body as the review's text. False where the head had moved by then: that approval is dismissed; null where that failed.
+  approvePullRequest(repo: string, n: number, head: string, body: string): boolean | null;
+  // Dismisses each approval login gave pull request n in an agent's text, never a person's, of any head but keep, and returns their heads.
+  dismissApprovals(repo: string, n: number, login: string, keep: string | null): string[];
   // Its unresolved review threads, each by its opening comment; a reply in a comment's thread, returning the reply's link; and a
   // thread's resolve. repo null: the current folder's repository.
   unresolvedThreads(repo: string | null, n: number | string): Thread[];

@@ -129,6 +129,7 @@ export const azureWrites = (api: AzureApi) => {
     },
 
     approvePullRequest: () => { throw new Error('the watcher approves no pull request of Azure DevOps'); },
+    dismissApprovals: () => { throw new Error('the watcher approves no pull request of Azure DevOps'); },
     reviewPullRequest(repo, n, _head, body, comments) { this.commentPullRequest!(repo, n, asOneComment(body, comments)); },
     replyInThread: (repo, n, comment, body) => {
       const resolved = repo ?? originFromCwd();

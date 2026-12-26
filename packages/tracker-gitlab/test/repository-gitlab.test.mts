@@ -212,6 +212,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   assert.equal(callOp('mergeStack', 'o/r', 133, SHA), 'merged');
   assert.throws(() => callOp('stackPullRequest', 'o/r', 133, 134), /not on the branch of an open !133/);
   assert.throws(() => callOp('approvePullRequest', 'o/r', 133, SHA, ''), /approves no merge request/);
+  assert.throws(() => callOp('dismissApprovals', 'o/r', 133, 'me', null), /approves no merge request/);
   for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => callOp(op, []), /reads no p/, op);
   callOp('disableAutoMerge', 'o/r', 133);
   callOp('enqueuePullRequest', 'o/r', 133, SHA);

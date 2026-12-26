@@ -156,7 +156,7 @@ What you do by hand:
 5. Leave the ruleset's bypass list empty: whoever is on it merges without an approval.
 6. Run [`cedarloom doctor`](../cli/doctor.md). It names an App it cannot read or that is not installed, rights past the two it needs, a missing rule, workers without a sandbox and a plan without branch rules.
 
-[Your approval](../watcher/follow-ups.md#your-approval) lists what the watcher approves and what it leaves to you. It never changes a rule or your config by itself. To stop it, set `approve` to `false` and delete the ruleset.
+While `approve` is on, the [guard](../plugins/github.md#guard) refuses an approving review by a session. [Your approval](../watcher/follow-ups.md#your-approval) lists what the watcher approves, when it takes an approval back and what it leaves to you. It never changes a rule or your config by itself. To stop it, set `approve` to `false` and delete the ruleset.
 
 ## Set them up
 

@@ -250,6 +250,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   callOp('uploadPullRequestImages', 'acme/app', 12, fileURLToPath(import.meta.url), []);
   for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => callOp(op, 'acme/app', 12, 13), /no stacked pull requests/, op);
   assert.throws(() => callOp('approvePullRequest', 'acme/app', 12, SHA, ''), /approves no pull request/);
+  assert.throws(() => callOp('dismissApprovals', 'acme/app', 12, 'me', null), /approves no pull request/);
   for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => callOp(op, []), /reads no p/, op);
   callOp('disableAutoMerge', 'acme/app', 12);
   assert.equal(callOp('pullRequestChecks', '12', 'acme/app').length, 2);

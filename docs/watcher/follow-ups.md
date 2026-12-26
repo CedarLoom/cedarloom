@@ -281,7 +281,9 @@ With `workers.tokens.github.app.approve` set ([Sandbox](../providers/sandbox.md#
 
 - It approves only a pull request the App opened, that is no draft and comes from no fork, where the base asks for exactly one approval and drops it on a push. It approves none where a rule asks for a team's review, or where your login approved that head or asked for changes there before.
 - The approval names the head commit. The watcher reads the head again after it, and dismisses the approval where a push came in between. A new push needs a new approval, judged from the start.
+- An auto-merge that is on is turned off before the approval, so a later poll judges the merge.
 - A later poll merges the head once GitHub counts the approval, after the same checks.
+- A poll that holds the pull request, as for `cl:needs-human`, a draft, a red default branch, a pending check or requested changes, dismisses the watcher's own approvals, one of an older head too. An approval you gave stays. One that waits for GitHub alone, as in its merge queue, keeps the approval of its head. A dismissal that fails is logged and tried again on each poll.
 - The watcher asks nobody for the review it gives itself. Its approval is an agent's text: it passes no `review` gate of a flow run and takes back no objection of yours.
 - An approval GitHub refuses gets `cl:needs-human`, with the reason in the log.
 

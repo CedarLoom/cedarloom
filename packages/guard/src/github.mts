@@ -6,14 +6,14 @@ import { resolve } from 'node:path';
 import { removalOkFor } from '@cedarloom/config/hook-settings';
 import { gitProgram, program as onPath } from '@cedarloom/shared/git';
 import { type ApiRequest, filledLabel, optionValues, ownerLabel, ownersRead, positionals, readyLabel, riskLabelIn, token } from '@cedarloom/config/guard-calls';
-import { FILLED, filledWrite, headerMethods, heldEdit, withOverride, held } from '@cedarloom/config/guard-names';
+import { approvalsHeld, FILLED, filledWrite, headerMethods, heldEdit, withOverride, held } from '@cedarloom/config/guard-names';
 import { commandIn, commands, mutationIn, mutations, pathOf, type Patterns, routeIn, routes } from '@cedarloom/config/guard-patterns';
 import { type RuleId, RULES, type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 import { lookup } from './lookups.mts';
 
 // What each rule says, by its id (packages/guard/src/texts.mts).
 export const TEXTS: RuleTexts<'github'> = {
-  'github-merge': { ...SHARED.merge, match: 'gh pr merge, the merge and dismissal routes of the API and their GraphQL mutations', examples: { refused: ['gh pr merge 5 --squash'], passes: ['gh pr view 5'] } },
+  'github-merge': { ...SHARED.merge, match: 'gh pr merge, the merge and dismissal routes of the API and their GraphQL mutations; with workers.tokens.github.app.approve on, also an approving review', examples: { refused: ['gh pr merge 5 --squash'], passes: ['gh pr view 5'] } },
   'github-release': { ...SHARED.release, match: 'gh release create, edit, delete and upload, and the API writes of a release or a tag', examples: { refused: ['gh release create v1'], passes: ['gh release view v1'] } },
   'github-dispatch': { ...SHARED.dispatch, match: 'gh workflow run and the dispatches routes, but a run dispatchWorkflows lists', examples: { refused: ['gh workflow run ci.yml'], passes: ['gh run rerun 5'], when: 'dispatchWorkflows does not list the workflow' } },
   'github-admin': { description: 'a GitHub admin operation', reason: SHARED.ownerDoes, match: 'Changes of repositories, organizations, secrets, variables, rulesets, branch protection, webhooks, keys and access', examples: { refused: ['gh repo archive o/r --yes'], passes: ['gh repo view o/r'] } },
@@ -62,6 +62,8 @@ export const PATTERNS = {
   'github-token': commands('gh auth token', 'gh auth login', 'gh auth refresh', 'gh auth logout', 'gh auth switch', 'gh auth git-credential'),
 } satisfies Patterns<'github'>;
 
+const REVIEWS = routes('repos/*/*/pulls/*/reviews', 'repos/*/*/pulls/*/reviews/*/events');
+
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
 const MUTATION = /\bmutation\b/;
@@ -78,9 +80,12 @@ const LABEL_MUTATIONS = /\b(addLabelsToLabelable|updateLabel|labelIds|removeLabe
 // update or delete names its ref by id, so any counts.
 const REF_MUTATIONS = /\b(create|update|delete)Refs?\b/;
 const REF_BY_ID = /\b(update|delete)Refs?\b/;
-type Mutations = { mutation: boolean; label: boolean; removal: boolean; body: boolean; release: boolean };
+// A review that approves, or whose event the text does not show; one without an event stays a draft.
+const REVIEW_MUTATION = /\b(add|submit)PullRequestReview\b/;
+const approvesIn = (text: string) => REVIEW_MUTATION.test(text) && (/\bAPPROVE\b/.test(text) || (/\bevent\b/.test(text) && !/\bevent["']?\s*[:=]\s*["']?(COMMENT|REQUEST_CHANGES)\b/.test(text)));
+type Mutations = { mutation: boolean; approval: boolean; label: boolean; removal: boolean; body: boolean; release: boolean };
 const mutationsOf = (text: string): Mutations => ({
-  mutation: MUTATION.test(text), label: LABEL_MUTATIONS.test(text),
+  mutation: MUTATION.test(text), approval: approvesIn(text), label: LABEL_MUTATIONS.test(text),
   removal: (CLOSE_MUTATION.test(text) && CLOSE_REASONS.test(text)) || DELETE_MUTATION.test(text), body: BODY_MUTATION.test(text) && BODY_FIELD.test(text),
   release: REF_MUTATIONS.test(text) && (REF_BY_ID.test(text) || /refs\/tags\//i.test(text) || !/refs\/heads\//i.test(text)),
 });
@@ -235,6 +240,7 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
     const whole = mutationsOf(command);
     const mutation = whole.mutation || own.mutation;
     if (mutationIn(PATTERNS['github-merge'], [sentText, command]) && held('github-merge')) return 'github-merge';
+    if (approvalsHeld() && mutation && (whole.approval || own.approval) && held('github-merge')) return 'github-merge';
     if (mutationIn(PATTERNS['github-admin'], [sentText, command]) && held('github-admin')) return 'github-admin';
     const label = mutation && (whole.label || own.label);
     if (label && held('github-owner-label')) return 'github-owner-label';
@@ -287,6 +293,8 @@ function routeCategory({ method, endpoint, fields, input, unread, own: sentText,
   if (first === 'labels' && second !== undefined && (input || ownerLabel(renames)) && held('github-owner-label')) return 'github-owner-label';
   if (first === 'labels' && second !== undefined && (input || readyLabel(renames)) && held('github-ready')) return 'github-ready';
   if ((routeIn(PATTERNS['github-merge'], method, path) || (first === 'pulls' && parts.includes('dismissals'))) && held('github-merge')) return 'github-merge';
+  // A new review, or the submit of a draft one: one whose event is not read may approve.
+  if (approvalsHeld() && routeIn(REVIEWS, method, path) && (input || fields.some((f) => /^event=/.test(f) && !/^event=(comment|request_changes)$/i.test(f))) && held('github-merge')) return 'github-merge';
   // A release names its tag in tag_name where it is created; another write of one, and a body from --input, name none.
   if ((first === 'releases' && second !== 'generate-notes') && held('github-release', parts.length === 4 && method === 'POST' && !input ? plainTag(fieldValue(fields, 'tag_name')) : undefined)) return 'github-release';
   if (first === 'git' && (second === 'refs' || second === 'tags')) {
@@ -353,6 +361,9 @@ function editHeld(sub: string | undefined, rest: string[], pull = false) {
   return sub === 'edit' && texts.length + files.length > 0 && heldEdit({ pull, refs: rest, texts, files });
 }
 
+// Whether a gh pr review call approves, or names neither other kind, which gh then asks for. -a may stand bundled behind -c and -r.
+const approvesReview = (rest: string[]) => rest.some((a) => /^(--approve(=|$)|-[cr]*a)/.test(a)) || !rest.some((a) => /^(--(comment|request-changes)(=|$)|-[cr])/.test(a));
+
 // The rule of one reading of a gh call, or null.
 function judge({ words, help, rest }: ReturnType<typeof positionals>, command: string, allow: boolean) {
   const [group, sub, third] = words;
@@ -362,6 +373,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (group === 'issue') return issueCategory(sub, rest, allow);
   const matches = (id: keyof typeof PATTERNS) => commandIn(PATTERNS[id], ['gh', ...words]);
   if (matches('github-merge') && held('github-merge')) return 'github-merge';
+  if (group === 'pr' && sub === 'review' && approvalsHeld() && approvesReview(rest) && held('github-merge')) return 'github-merge';
   if (group === 'pr' && addsOwnerLabel(sub, rest) && held('github-owner-label')) return 'github-owner-label';
   if (group === 'pr') editHeld(sub, rest, true);
   if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name')) && held('github-owner-label')) return 'github-owner-label';

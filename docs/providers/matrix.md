@@ -17,11 +17,11 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 121 | 104 | 92 | 87 | 90 |
+| native | 122 | 104 | 92 | 87 | 90 |
 | emulated | 4 | 9 | 5 | 8 | 9 |
 | host lacks | 0 | 4 | 17 | 23 | 18 |
 | not built | 0 | 5 | 8 | 4 | 5 |
-| n/a | 0 | 3 | 3 | 3 | 3 |
+| n/a | 0 | 4 | 4 | 4 | 4 |
 
 ### Repository operations
 
@@ -55,6 +55,7 @@ Each cell says how the provider supports the row:
 | `defaultBranchHead` | native | native | native | native | native |
 | `dequeuePullRequest` | native | native | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | host lacks | host lacks |
 | `disableAutoMerge` | native | native | native | native | native |
+| `dismissApprovals` | native | n/a | n/a | n/a | n/a |
 | `editPullRequestBody` | native | native | native | native | native |
 | `enqueuePullRequest` | native | native | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | host lacks | host lacks |
 | `folderFiles` | native | native | native | native | native |
@@ -131,6 +132,7 @@ Each cell says how the provider supports the row:
 - `comparedFiles` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, paths and status without patches, a rename as a file added and one removed.
 - `dequeuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `dequeuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
+- `dismissApprovals` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the watcher approves on GitHub alone, where a GitHub App opens the pull request.
 - `enqueuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `enqueuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `identity` on GitHub: emulated, GitHub does not say whether a fine-grained or app token may push.

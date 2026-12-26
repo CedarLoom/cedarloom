@@ -118,7 +118,11 @@ export function merge(repo: string, n: number, head: string, judged: { body: str
   const approving = approves && now.mergeStateStatus === 'BLOCKED' && now.reviewDecision === 'REVIEW_REQUIRED';
   if (checks.some((c) => c.state !== 'green') || !(approving || mergeable(now.mergeStateStatus, own.bots) || (queue && now.mergeStateStatus === 'BEHIND'))) return 'not merged: the checks changed';
   if (taken()) return 'skip: taken';
-  if (approving) return approve(repo, n, head);
+  if (approving) {
+    // GitHub would merge by an auto-merge as soon as the approval stands, without the judgement of a later poll.
+    if (now.autoMerge) repositoryOf(repo).disableAutoMerge(repo, n);
+    return approve(repo, n, head);
+  }
   let failed = '', refusal = '';
   // The head the queue entry holds, null for none.
   let queued: string | null = null;

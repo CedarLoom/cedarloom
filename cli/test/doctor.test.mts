@@ -520,7 +520,7 @@ test('cli: doctor warns of a required check that is bound to no app, and names i
 });
 
 test('cli: doctor names what keeps an approval by the owner\'s App from holding, and nothing of it where the config does not ask for one', () => {
-  const rules = { approvals: 1, staleApprovals: true }, met = { branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], unbound: [], optional: [], checked: true, refs: {}, changed: null };
+  const rules = { approvals: 1, staleApprovals: true, codeOwners: true }, met = { branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], unbound: [], optional: [], checked: true, refs: {}, changed: null };
   const answers = { 'o/asks': { ...met, rules }, 'o/open': { ...met, rules: { ...rules, approvals: 0 } }, 'o/keeps': { ...met, rules: { ...rules, staleApprovals: false } }, 'o/free': { why: 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' } };
   const check = (approve: boolean) => {
     const { home, cli } = setup(JSON.stringify({ watch: { repos: Object.fromEntries(Object.keys(answers).map((repo) => [repo, {}])) }, workers: { tokens: { github: { app: { client: 'Iv23liEXAMPLE', key: { file: '/none/key.pem' }, ...(approve ? { approve } : {}) } } } } }));

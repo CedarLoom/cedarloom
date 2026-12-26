@@ -180,7 +180,7 @@ function read(repo: string, parts: ReturnType<typeof partsOf>, withOffers: boole
   // Only an administrator sets a rule.
   const byHand = HOSTS[host]?.byHand;
   const offers = !withOffers ? {} : { offers: [...(provider.repository(repo).admin ? offersOf(provider, repo, lacks, target) : lacks.map(({ name }): Offer => ({ names: [name], why: 'this login is no administrator of the repository' }))), ...(byHand ? [byHand] : [])] };
-  const asked = rules.approvals > 0 && rules.staleApprovals, one = `${branch}: one approval, which a push drops`;
+  const asked = rules.approvals > 0 && rules.staleApprovals && rules.codeOwners, one = `${branch}: one approval by a code owner, which a push drops`;
   const approval = !withOffers || host !== 'github' || asked ? {} : { approval: provider.repository(repo).admin ? offersOf(provider, repo, [{ rule: 'approval', name: one }], target)[0] : { names: [one], why: 'this login is no administrator of the repository' } satisfies Offer };
   return { ...found, ...approval, unread: [...found.unread, ...gaps.unread], identity: gaps.missing, ...(creation && 'why' in creation ? { creation: creation.why } : {}), ...offers, pages: { rules: provider.webUrl(repo, { kind: 'rules' }), settings: provider.webUrl(repo, { kind: 'settings' }) }, changed, rules, learned };
 }

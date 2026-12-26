@@ -7,8 +7,8 @@ import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { executable } from '@cedarloom/shared/git';
 import { GITHUB_NAME, githubHost, githubOrigin, onGithub } from '@cedarloom/contracts/origins';
 import { keep, RATE_LIMIT } from '@cedarloom/config/policy';
-import { validLogin } from '@cedarloom/shared/precheck';
-import { AGENT_LINE } from '@cedarloom/shared/thread';
+import { authorLogin, validLogin } from '@cedarloom/shared/precheck';
+import { AGENT_LINE, byAgent } from '@cedarloom/shared/thread';
 import { attributed, CHANGED, NODE } from './editors.mts';
 import { pageReads, projectFacts } from './page-reads.mts';
 import { type Command, readsAhead, unchanged } from './read-ahead.mts';
@@ -424,6 +424,7 @@ export const github = (run: Run): RepositoryProvider => {
   const nodeId = (repo: string, n: number) => gh('pr', 'view', String(n), '-R', repo, '--json', 'id', '--jq', '.id').trim();
   const texts = <T,>(path: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, path, jq) : parsed<T>(gh('api', path, '--paginate', '--jq', jq)));
   const posts = <T extends Post,>(path: string, jq: string, cached: boolean) => attributed(gh, texts<Omit<T, 'editors'> & { node: string; edited: boolean }>(path, jq, cached)) as unknown as T[];
+  const dismiss = (repo: string, n: number, id: number | string, why: string) => { gh('api', '-X', 'PUT', `${TEXTS(repo, n, 'reviews')}/${id}/dismissals`, '-f', `message=${why}`, '-f', 'event=DISMISS', '--silent'); };
   const provider: RepositoryProvider = {
     ...githubLinks,
     login: () => gh('api', 'user', '--jq', '.login').trim(),
@@ -592,13 +593,16 @@ export const github = (run: Run): RepositoryProvider => {
     approvePullRequest: (repo, n, head, body) => {
       const at = `repos/${repo}/pulls/${n}`;
       const id = run(['api', '-X', 'POST', `${at}/reviews`, '--input', '-', '--jq', '.id'], JSON.stringify({ commit_id: head, event: 'APPROVE', body })).trim();
-      const dismiss = () => { gh('api', '-X', 'PUT', `${at}/reviews/${id}/dismissals`, '-f', 'message=The head is not the approved one', '-f', 'event=DISMISS', '--silent'); };
-      let now: string;
-      try { now = gh('api', at, '--jq', '.head.sha').trim(); } catch (e) { dismiss(); throw e; }
+      let now = '', unread: unknown;
+      try { now = gh('api', at, '--jq', '.head.sha').trim(); } catch (e) { unread = e; }
       if (now === head) return true;
-      dismiss();
+      try { dismiss(repo, n, id, 'The head is not the approved one'); } catch { return null; }
+      if (unread) throw unread;
       return false;
     },
+    dismissApprovals: (repo, n, login, keep) => conditional<{ id: number; head: string; author: string | null; body: string }>(run, TEXTS(repo, n, 'reviews'), '.[] | select(.state == "APPROVED") | {id, head: .commit_id, author: .user.login, body: (.body // "")}')
+      .filter((r) => authorLogin(r.author) === authorLogin(login) && byAgent(r.body) && r.head !== keep)
+      .map((r) => { dismiss(repo, n, r.id, 'CedarLoom may not merge this now'); return r.head; }),
     replyInThread: (repo, n, comment, body) => run(['api', '-X', 'POST', `repos/${repo ?? HERE}/pulls/${n}/comments/${comment}/replies`, '--input', '-', '--jq', '.html_url'], JSON.stringify({ body })).trim(),
     resolveThread: (id) => { graphql(RESOLVE, { id }); },
 
