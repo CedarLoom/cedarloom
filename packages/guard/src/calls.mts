@@ -1,7 +1,7 @@
 // The calls a shell command makes, each as the words the judges read: behind wrappers, in sh -c, eval, substitutions, git aliases and
 // package runners.
 import { CLI_FILES, CLI_PACKAGE, FILLED, OVER, program, RUNNERS, SCRIPT_EXTENSIONS, scriptCommand, shown, SPLIT } from '@cedarloom/config/guard-names';
-import { charge, commands, forgetRedirects, GIT_VALUES, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
+import { charge, commands, data, forgetRedirects, GIT_VALUES, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
 import { shellTexts } from './shell-text.mts';
 import { filled, IN_FOLDER, option, RUN_FILL, unwrap, type Valued } from './unwrap.mts';
 
@@ -297,18 +297,33 @@ function arithmetic(sub: Sub): Sub[] {
   return /^[\w\s()+*/%<>=!&|^~?:,-]*$/.test(sum) && !/[\w)]\s+[\w(]|\w\(/.test(sum) ? inner : [sub];
 }
 
-// skip: a here-document body may read as data.
-function guardLine(line: string, depth: number, skip: boolean): string[][] {
+// skip: a here-document body may read as data; scripts: it reads as commands too.
+function guardLine(line: string, depth: number, skip: boolean, scripts = false): string[][] {
   // Past the depth limit the line cannot be read: refuse it, since its calls may be any judge's.
   if (depth > 6) throw OVER;
   // A call refused in any shell's reading is refused, and a substitution reads its bodies as data only where every reading lets it.
   const found: Sub[] = [];
   // bash and zsh drop a backslash-newline outside single quotes before they expand, so $\<newline>( is $(: a second reading drops them all.
   const lines = line.includes('\\\n') ? [line, line.replaceAll('\\\n', '')] : [line];
-  const calls = lines.flatMap((text) => READINGS.flatMap((shell) => commands(text, found, shell, skip))).flatMap((words) => guarded(words, depth));
+  const calls = lines.flatMap((text) => READINGS.flatMap((shell) => commands(text, found, shell, skip, scripts))).flatMap((words) => guarded(words, depth));
   const subs = new Map<string, boolean>();
   for (const sub of found.flatMap(arithmetic)) subs.set(sub.text, (subs.get(sub.text) ?? true) && sub.skip);
-  return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
+  return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free, scripts))];
+}
+
+// Whether the command read may run a file it writes where the line around a here-document does not show it: a substitution gives the file to a
+// shell, whose input may be the file too, or runs it by its path, or tar unpacks into a bin folder, whose programs run by their name alone.
+function runsWritten(): boolean {
+  const files = new Set([...written, ...raw.flatMap((words) => (words.some((w) => program(w) === 'tee') ? words : []))].map(program).filter((file) => !/^(?:\d*|-.*|null|tee)$/.test(file)));
+  const bin = (words: string[]) => words.some((w) => /(?:^|[/=]|^-\w*C)\.?bin\/*$/.test(shown(w)));
+  return raw.some((words) => {
+    const run = unwrap(words);
+    if (typeof run === 'string') return false;
+    const [head = '', ...args] = run, name = program(head);
+    if (name === 'tar') return args.some((w, k) => (k ? /^-\w*x|^--(?:extract|get)$/ : /^-?\w*x|^--(?:extract|get)$/).test(w)) && raw.some((c) => /^(?:tar|cd|pushd)$/.test(program(c[0] ?? '')) && bin(c));
+    if (SHELLS.has(name) && files.size && args.every((w) => /^[-+](?!-(?:version|help)$)/.test(w))) return true;
+    return SHELLS.has(name) || head === '.' || head === 'source' ? args.some((w) => files.has(program(w))) : head.includes('/') && files.has(name);
+  });
 }
 
 /** The folders the options before each git push of a tool command start it in, in turn: [] for one they leave where the shell stands. */
@@ -319,9 +334,13 @@ export function pushedIn(command: string): string[][] {
 }
 /** The calls of a tool command, each word with the SPLIT marks, its simple commands as written (raw), and the targets of its redirections (written: those it may write); throws OVER where it is too long or nested too deep to read. */
 export function readCalls(command: string): { calls: string[][]; raw: string[][]; redirects: string[]; written: string[] } {
-  forgetRedirects();
-  raw = [];
-  return { calls: guardLine(command, 0, true), raw, redirects, written };
+  const read = (scripts: boolean) => {
+    forgetRedirects();
+    raw = [];
+    return guardLine(command, 0, true, scripts);
+  };
+  const calls = read(false);
+  return { calls: data && runsWritten() ? read(true) : calls, raw, redirects, written };
 }
 /** The calls of a command whose text every shell splits alike, at its blanks (its words), as readCalls gives them, but each once. */
 export function plainCalls(words: string[]): ReturnType<typeof readCalls> {

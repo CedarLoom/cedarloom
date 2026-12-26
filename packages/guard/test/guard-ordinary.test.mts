@@ -148,6 +148,17 @@ test('guard ordinary: a command that only reads the CedarLoom config, or names c
   ]);
 });
 
+test('guard ordinary: a here-document in a file the command runs is a command, also inside a substitution', async () => {
+  const step = 'gh pr merge 5';
+  await refuses([
+    ...['X=$(sh r.sh)', 'echo "$(timeout 5 bash /tmp/x/r.sh a | tail -3)"', 'chmod +x r.sh; X=`./r.sh`', 'X=$(cat r.sh | bash -s)', 'X=$(sh < r.sh)', 'X="$(. ./r.sh)"'].map((last) => doc('cat > r.sh', step, `\n${last}`)),
+    doc('tee r.sh', step, '\nX=$(sh r.sh)'), `A=$(${doc('cat > r.sh', step)}\n); B=$(sh r.sh)`, doc('tar -xf x.tar -C ~/.local/bin; jq .', step), doc('cd ~/.local/bin && tar xzf /tmp/x.tgz; jq .', step),
+  ]);
+  await passes([
+    ...['X=$(sh lint.sh 1 2>&1)', 'X=$(wc -w < n.md); V=$(bash --version)', 'X=$(node scripts/links.mjs n.md)', 'tar -xf x.tar -C /tmp/x', 'tar -cf x.tar bin/'].map((last) => doc('cat > n.md', 'Run `gh pr merge 5` yourself.', `\n${last}`)),
+  ]);
+});
+
 test('guard ordinary: the owner steps in the log stay refused', async () => {
   await refuses([
     'gh pr merge 129 -R o/r --squash 2>&1 | tail -3', 'gh pr comment 72 -R o/r --body "@dependabot rebase" | tail -1; gh pr merge 73 -R o/r --squash --auto', 'gh repo edit o/r --visibility private --accept-visibility-change-consequences 2>&1 | tail -1',
