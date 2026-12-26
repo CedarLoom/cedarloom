@@ -106,8 +106,8 @@ interface CardProps {
   onEdit: (row: TriggerRow, sets: TriggerSets | null) => void;
   onDuplicate: (row: TriggerRow) => void;
   onChanged: () => void;
-  // Shows a result above the list, where the card it is about may be gone.
-  onNotice: (notice: Feedback) => void;
+  // Shows the result of a delete above the list and moves the focus to it, as the card it is about may be gone.
+  onDeleted: (notice: Feedback) => void;
 }
 
 const dryRunFeedback = (d: { wouldRun: boolean; readyChecks: number; reasons: string[] }): Feedback => ({
@@ -117,10 +117,39 @@ const dryRunFeedback = (d: { wouldRun: boolean; readyChecks: number; reasons: st
     : text('ui.triggers.test-blocked', { reasons: d.reasons.join('; ') }),
 });
 
-const useCardActions = ({ client, clone, scope, row, onChanged, onNotice }: CardProps) => {
+// A trigger's delete, and why its one-step flow was `kept`, null where it was not.
+const deletedFeedback = (name: string, layer: ConfigScope, kept: string | null): Feedback => {
+  const deleted = text('ui.triggers.deleted', { name, layer });
+  return kept === null ? { tone: 'ok', message: deleted } : { tone: 'bad', message: `${deleted} ${kept}` };
+};
+
+// The confirm step of a card: `ask` opens it from a button, which gets the focus back once the step is over and it takes one again.
+const useConfirming = (busy: boolean) => {
+  const [confirming, setConfirming] = useState<'delete' | 'run' | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (confirming !== null || busy) return;
+    opener.current?.focus();
+    opener.current = null;
+  }, [confirming, busy]);
+  return {
+    confirming,
+    ask: (step: 'delete' | 'run', from: HTMLButtonElement): void => {
+      opener.current = from;
+      setConfirming(step);
+    },
+    close: (): void => setConfirming(null),
+    /** Leaves the focus where it goes next. */
+    forget: (): void => {
+      opener.current = null;
+    },
+  };
+};
+
+const useCardActions = ({ client, clone, scope, row, onChanged, onDeleted }: CardProps) => {
   const [busy, setBusy] = useState<'toggle' | 'test' | 'run' | 'delete' | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const [confirming, setConfirming] = useState<'delete' | 'run' | null>(null);
+  const { confirming, ask, close, forget } = useConfirming(busy !== null);
   const runToggle = async (enabled: boolean): Promise<void> => {
     setBusy('toggle');
     setFeedback(null);
@@ -146,7 +175,7 @@ const useCardActions = ({ client, clone, scope, row, onChanged, onNotice }: Card
     setFeedback(null);
     const res = await runTrigger(client, clone, row.name);
     setBusy(null);
-    setConfirming(null);
+    close();
     setFeedback(feedbackOf(res, startedFeedback));
     if (res.ok) onChanged();
   };
@@ -159,15 +188,14 @@ const useCardActions = ({ client, clone, scope, row, onChanged, onNotice }: Card
     const res = await removeTrigger(client, clone, row.name, row.layer);
     const kept = res.ok && withStep ? await deleteStep(client, clone, row.flow) : null;
     setBusy(null);
-    setConfirming(null);
-    if (kept !== null) onNotice({ tone: 'bad', message: kept });
-    const { layer } = row;
-    setFeedback(
-      feedbackOf(res, () => ({ tone: 'ok', message: text('ui.triggers.deleted', { name: row.name, layer }) })),
-    );
-    if (res.ok) onChanged();
+    if (res.ok) forget();
+    close();
+    setFeedback(feedbackOf(res, () => null));
+    if (!res.ok) return;
+    onDeleted(deletedFeedback(row.name, row.layer, kept));
+    onChanged();
   };
-  return { busy, feedback, confirming, setConfirming, runToggle, runDry, runNow, runDelete };
+  return { busy, feedback, confirming, ask, close, runToggle, runDry, runNow, runDelete };
 };
 
 const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
@@ -221,7 +249,7 @@ const DryRunButtons = ({
         size="compact-xs"
         variant="default"
         disabled={!hasClone || actions.busy !== null || actions.confirming !== null}
-        onClick={() => actions.setConfirming('run')}
+        onClick={(event) => actions.ask('run', event.currentTarget)}
       >
         {text('ui.triggers.action.run')}
       </Button>
@@ -286,7 +314,7 @@ const DeleteButton = ({
     variant="default"
     color="red"
     disabled={actions.busy !== null || actions.confirming !== null || !(hasClone || row.layer === 'user')}
-    onClick={() => actions.setConfirming('delete')}
+    onClick={(event) => actions.ask('delete', event.currentTarget)}
   >
     {text('ui.triggers.action.delete')}
   </Button>
@@ -360,7 +388,7 @@ const DeleteConfirm = ({
       sending={actions.busy === 'delete'}
       confirmLabel={text('ui.triggers.action.delete')}
       onConfirm={() => void actions.runDelete(withStep)}
-      onCancel={() => actions.setConfirming(null)}
+      onCancel={actions.close}
     >
       {own && (
         <Checkbox
@@ -382,7 +410,7 @@ const RunConfirm = ({ row, actions }: { row: TriggerRow; actions: ReturnType<typ
     sending={actions.busy === 'run'}
     confirmLabel={text('ui.triggers.action.run')}
     onConfirm={() => void actions.runNow()}
-    onCancel={() => actions.setConfirming(null)}
+    onCancel={actions.close}
   >
     {null}
   </ConfirmBox>
@@ -600,7 +628,7 @@ const TriggersListBody = ({
   onEdit,
   onDuplicate,
   onChanged,
-  onNotice,
+  onDeleted,
 }: Omit<CardProps, 'row' | 'sets'> & {
   data: TriggerList;
   flow: string | undefined;
@@ -633,7 +661,7 @@ const TriggersListBody = ({
           onEdit={onEdit}
           onDuplicate={onDuplicate}
           onChanged={onChanged}
-          onNotice={onNotice}
+          onDeleted={onDeleted}
         />
       ))}
     </Stack>
@@ -692,11 +720,29 @@ const useSets = (client: Api, clone: string | undefined) => {
   return { setsOf, failed: failureOf(answered) };
 };
 
+// The result shown above the list, and `tell`, which shows one and moves the focus to it.
+const useNotice = () => {
+  const [notice, setNotice] = useState<Feedback>(null);
+  const line = useRef<HTMLDivElement>(null);
+  return {
+    setNotice,
+    tell: (next: Feedback): void => {
+      setNotice(next);
+      line.current?.focus();
+    },
+    shown: (
+      <div ref={line} tabIndex={-1}>
+        <FeedbackLine feedback={notice} />
+      </div>
+    ),
+  };
+};
+
 /** Declarative flow triggers view (`/triggers`), supporting `?flow=<id>` filtering and CRUD/test/run actions. */
 export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode => {
   const [scope, setScope] = useState<ConfigScope>('user');
   const effectiveScope: ConfigScope = search.clone === undefined ? 'user' : scope;
-  const [notice, setNotice] = useState<Feedback>(null);
+  const { setNotice, tell, shown } = useNotice();
   const editor = useTriggerEditor(client, search.clone, setNotice);
   // Asked for before the form opens, so the form shows its fields at once.
   useEvents({ client, clone: search.clone });
@@ -706,7 +752,7 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
       <TriggersToolbar watched={watched} search={search} onAdd={() => editor.openNew(search.flow, effectiveScope)} />
       <ScopePick repo={search.clone ?? null} scope={effectiveScope} pick={setScope} label={text('ui.agents.scopes')} />
       {failed !== null && <Failed message={failed} focus={false} />}
-      <FeedbackLine feedback={notice} />
+      {shown}
       <Load
         queryKey={[...triggersQueryKey(search.clone)]}
         request={() => client.GET('/api/triggers', { params: { query: cloneQuery(search.clone) } })}
@@ -722,7 +768,7 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
             onEdit={(row, sets) => editor.openEdit({ row, sets }, effectiveScope)}
             onDuplicate={(row) => editor.openDuplicate(row, effectiveScope)}
             onChanged={editor.refresh}
-            onNotice={setNotice}
+            onDeleted={tell}
           />
         )}
       </Load>
