@@ -202,7 +202,7 @@ if (sub === 'capabilities') {
   assert.match(wrongCapRes.stderr, /has capability notify, not session/);
   assert.equal(existsSync(wrongCapMarker), false);
 
-  // 6. Tampered working tree, mismatched approvedCommit, alternates, core.worktree decoy, and symlinked store all fail closed without spawning.
+  // 6. A tampered working tree fails closed without spawning; ext run has the other cases of the same check (packages/extensions/test).
   rmSync(probeFile, { force: true });
   const extDir = join(store, 'cloud-ext');
   const origFile = readFileSync(join(extDir, 'bin', 'provider.mjs'), 'utf8');
@@ -210,48 +210,6 @@ if (sub === 'capabilities') {
   assert.equal(run(ref, 'status', 'ext-job-1').status, 2);
   assert.equal(existsSync(probeFile), false);
   writeFileSync(join(extDir, 'bin', 'provider.mjs'), origFile);
-
-  const recordsFile = join(store, 'extensions.json');
-  const origRecords = readFileSync(recordsFile, 'utf8');
-  const mutatedRecords = JSON.parse(origRecords);
-  mutatedRecords['cloud-ext'].approvedCommit = '0'.repeat(40);
-  writeFileSync(recordsFile, `${JSON.stringify(mutatedRecords, null, 2)}\n`);
-  const commitRes = run(ref, 'status', 'ext-job-1');
-  assert.equal(commitRes.status, 2);
-  assert.equal(commitRes.stdout, '');
-  assert.match(commitRes.stderr, /does not match approved commit|is not approved at commit/);
-  assert.equal(existsSync(probeFile), false);
-  writeFileSync(recordsFile, origRecords);
-
-  const altFile = join(extDir, '.git', 'objects', 'info', 'alternates');
-  mkdirSync(join(extDir, '.git', 'objects', 'info'), { recursive: true });
-  writeFileSync(altFile, '/tmp/other\n');
-  const altRes = run(ref, 'status', 'ext-job-1');
-  assert.equal(altRes.status, 2);
-  assert.match(altRes.stderr, /alternates file is not allowed/);
-  assert.equal(existsSync(probeFile), false);
-  rmSync(altFile);
-
-  const decoy = join(root, 'decoy');
-  mkdirSync(join(decoy, 'bin'), { recursive: true });
-  writeFileSync(join(decoy, 'cedarloom-extension.json'), readFileSync(join(extDir, 'cedarloom-extension.json'), 'utf8'));
-  writeFileSync(join(decoy, 'bin', 'provider.mjs'), origFile);
-  writeFileSync(join(decoy, 'bin', 'run.sh'), readFileSync(join(extDir, 'bin', 'run.sh'), 'utf8'));
-  chmodSync(join(decoy, 'bin', 'run.sh'), 0o755);
-  execFileSync('git', ['-C', extDir, 'config', 'core.worktree', decoy]);
-  const wtRes = run(ref, 'status', 'ext-job-1');
-  assert.equal(wtRes.status, 2);
-  assert.match(wtRes.stderr, /git directory or worktree does not match/);
-  assert.equal(existsSync(probeFile), false);
-  execFileSync('git', ['-C', extDir, 'config', '--unset', 'core.worktree']);
-
-  const linkState = join(root, 'link-state');
-  mkdirSync(join(linkState, 'cedarloom'), { recursive: true });
-  symlinkSync(store, join(linkState, 'cedarloom', 'extensions'));
-  const linkStoreRes = spawnSync(process.execPath, [SCRIPT, ref, 'status', 'ext-job-1'], { env: { ...env, XDG_STATE_HOME: linkState }, encoding: 'utf8' });
-  assert.equal(linkStoreRes.status, 2);
-  assert.match(linkStoreRes.stderr, /must be a directory, not a symbolic link/);
-  assert.equal(existsSync(probeFile), false);
 
   // 7. Timeout and output cap enforcement via runExtensionProvider.
   const limitRef = installSessionProvider(`const sub = process.argv[3];
