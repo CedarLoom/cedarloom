@@ -108,7 +108,7 @@ const GROUPS = {
     ['Agent files', [node('.github/scripts/agent-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],
-    // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, and every docs page is linked.
+    // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, the CLI's commands the flow templates name too, and every docs page is linked.
     ['Docs', [node(...testEnv, '.github/scripts/docs-check.test.mjs'), node('.github/scripts/docs-check.mjs')]],
     // Every manifest in the extension docs passes the contract the code applies, and the example extension runs against it.
     ['Extension docs', [node(...testEnv, '.github/scripts/extension-docs.test.mjs')]],

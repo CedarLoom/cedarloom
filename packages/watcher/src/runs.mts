@@ -74,10 +74,10 @@ export function fileHealthIssues(cfg: Config, memory: Memory): string {
   for (const e of plan.edit) tracker.edit(repo, e.number, { body: e.body });
   return [`${plan.create.length} filed`, `${plan.edit.length} updated`, ...plan.skipped.map((s) => `${s.id} not filed: ${s.why}`)].join(', ');
 }
-// Files the drafts of flow run run in repo as a plan issue of kind, or adds them to the open one (schedules.mts fileRunPlan), and says
+// Files the drafts of run, a run of the flow template flow, in repo as a plan issue, or adds them to the open one (schedules.mts fileRunPlan), and says
 // what it filed; an added item is the owner's step. A filing that fails throws.
-export function filedPlan(repo: string, kind: string, run: string, drafts: unknown[]): string {
-  const out = fileRunPlan({ repo, kind, run, drafts, gh: budget, now: new Date() });
+export function filedPlan(repo: string, flow: string, run: string, drafts: unknown[]): string {
+  const out = fileRunPlan({ repo, flow, run, drafts, gh: budget, now: new Date() });
   // An added item labels the plan issue needs-human (plan.mts).
   const plan = out.added.length && out.plan ? repositoryOf(repo).parseWebUrl(out.plan) : undefined;
   if (plan?.kind === 'issue') ownerStep('needs-human', repo, plan.number, 'issue');

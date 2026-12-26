@@ -39,6 +39,10 @@ test('writeAccess unchanged: a read-only step that leaves HEAD and the tree alon
   unlinkSync(join(dir, 'gone\ufffd.txt'));
   const before = snapshotWorktree(dir);
   verifyWriteAccess(dir, 'read-only', before);
+  // A script writes a tracked file again with the bytes it has.
+  utimesSync(join(dir, 'a.txt'), new Date(0), new Date(0));
+  writeFileSync(join(dir, 'a.txt'), 'a\n');
+  verifyWriteAccess(dir, 'read-only', before);
   mkdirSync(join(dir, '.cedarloom'));
   writeFileSync(join(dir, '.cedarloom', 'verdicts.jsonl'), '{}\n');
   // A push elsewhere sets the branch's remote; a gate elsewhere excludes its scratch folder.
@@ -50,6 +54,7 @@ test('writeAccess unchanged: a read-only step that leaves HEAD and the tree alon
 type Repo = ReturnType<typeof repo>;
 // An act on a repository that a read-only step must not do, with the path the error names, and what comes before the step.
 type Case = [string | null, (r: Repo) => void, ((r: Repo) => void)?];
+const OLD = new Date('2020-01-01T00:00:00Z');
 const validName = ({ dir }: Pick<Repo, 'dir'>) => writeFileSync(join(dir, 'new', 'valid\ufffd.txt'), 'v\n');
 const oddName = Buffer.concat([Buffer.from('new/valid'), Buffer.from([0xff]), Buffer.from('.txt')]);
 
@@ -67,6 +72,19 @@ test('writeAccess violation: a moved HEAD, an edit tracked, staged, flagged or o
     [null, ({ dir, git }) => { git('config', 'core.fileMode', 'false'); chmodSync(join(dir, 'a.txt'), 0o755); }],
     // A mode git ignores, set before the step, on a clean tracked file.
     ['a.txt', ({ dir }) => chmodSync(join(dir, 'a.txt'), 0o755), ({ git }) => git('config', 'core.fileMode', 'false')],
+    // Times and size as before, so git's stat data, told to trust them, hides the edit from status.
+    ['a.txt', ({ dir }) => { writeFileSync(join(dir, 'a.txt'), 'x\n'); utimesSync(join(dir, 'a.txt'), OLD, OLD); }, ({ dir, git }) => {
+      git('config', 'core.trustctime', 'false');
+      utimesSync(join(dir, 'a.txt'), OLD, OLD);
+      git('add', 'a.txt');
+    }],
+    // An ident text of the same length, which git stores as the commit's.
+    ['id.txt', ({ dir }) => writeFileSync(join(dir, 'id.txt'), '$Id: 2$\n'), ({ dir, git }) => {
+      writeFileSync(join(dir, '.gitattributes'), 'id.txt ident\n');
+      writeFileSync(join(dir, 'id.txt'), '$Id: 1$\n');
+      git('add', '.gitattributes', 'id.txt');
+      git('commit', '-q', '-m', 'ident');
+    }],
     [null, ({ git }) => git('add', '-N', 'new/u.txt')],
     ['new/u.txt', ({ dir }) => writeFileSync(join(dir, 'new', 'u.txt'), 'v\n')],
     // A name that starts with U+FEFF, which a decoder dropping a byte order mark would read as another name.

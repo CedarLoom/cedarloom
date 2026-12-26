@@ -74,6 +74,15 @@ test('a heading option the usage text of its command lacks fails with its line',
   assert.match(r.out, /docs\/cli\/stop\.md:3: `cedarloom stop --all`/);
 });
 
+test('a command or option a flow template names and the usage text lacks fails with its line', () => {
+  const flow = (text) => ({ 'plugins/p/flows/a.flow.json': JSON.stringify({ id: 'a', text }, null, 2) });
+  assert.equal(check(flow('Where `cedarloom` is there, run `cedarloom merge on <r>`, then `cedarloom stop`.')).status, 0);
+  const r = check(flow('Run `cedarloom propose <file>` and `cedarloom stop --all`.'));
+  assert.equal(r.status, 1);
+  assert.match(r.out, /a\.flow\.json:3: `cedarloom propose` /);
+  assert.match(r.out, /a\.flow\.json:3: `cedarloom stop --all` /);
+});
+
 test('a docs page no other page links fails with its file and line', () => {
   const r = check({ 'docs/lost.md': '# Lost\n' });
   assert.equal(r.status, 1);
