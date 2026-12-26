@@ -3,7 +3,7 @@ description: Node.js, the tools of ci/tools (pnpm, the dev container CLI, esbuil
 inputs:
   node-version:
     description: The Node.js version; the default is the one every job runs but the plugin tests on the README's floor.
-    default: 26.13.0
+    default: 26.15.1
   cache:
     description: Keep the pnpm store in the cache. A job of release.yml passes 'false', since a cache another run wrote must not reach what a release ships.
     default: 'true'
