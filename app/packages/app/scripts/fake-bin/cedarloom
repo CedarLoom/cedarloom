@@ -252,9 +252,12 @@ const gate = () =>
 // answer <owner/repo#n> <letter> --question <id>: answered with that letter, whatever the task and question.
 const isAnswer =
   args.length === 5 && args[0] === 'answer' && ['A', 'B', 'C', 'D'].includes(args[2]) && args[3] === '--question';
+// cancel <owner/repo#n> --job <id>: cancelled, whatever the task and job.
+const isCancel = args.length === 4 && args[0] === 'cancel' && args[2] === '--job';
 const answer =
   answers[args.join(' ')] ??
   (isAnswer ? () => `${args[1]}: answered ${args[2]} (option ${args[2]})\n` : undefined) ??
+  (isCancel ? () => `${args[1]}: job ${args[3]} cancelled\n` : undefined) ??
   (isGate ? gate : undefined) ??
   (isTriggerToggle ? triggerToggle : undefined) ??
   (isTriggerCheck ? triggerCheck : undefined) ??

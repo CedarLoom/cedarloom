@@ -98,7 +98,8 @@ const failingBind = (code: string, syscall = 'listen') =>
     return this;
   });
 
-// What the app answers to a change of a setting, to an unknown write and to a guard test, which changes nothing.
+// What the app answers to a change of a setting, to an unknown write, to the stop of a job and to a guard test, which changes nothing,
+// and whether its session says that it only reads.
 const replies = async (env: AppIo['env']) => {
   const { io, out } = appIo(['--no-open', '--json']);
   const result = await start({ ...io, env });
@@ -117,15 +118,22 @@ const replies = async (env: AppIo['env']) => {
   const write = await send('POST', '/api/settings', setting);
   const unknown = await send('DELETE', '/api/none');
   const test = await send('POST', '/api/guard/test', { command: 'ls' });
-  return [write, unknown, test];
+  const stop = await send('POST', '/api/watcher/stop', { task: 'acme/app#1', job: 'w-1' });
+  const session = await fetch(new URL('/api/session', url), { headers: { cookie } });
+  const { readOnly } = JSON.parse(await session.text());
+  return { writes: [write, unknown, stop], test, readOnly };
 };
 
 describe('start in an agent session', () => {
   it('refuses every write where an agent session started it, and still answers what only reads', async () => {
     const refused = [403, 'session.agent'];
     const answered = expect.not.arrayContaining(['session.agent']);
-    expect(await replies({ CLAUDE_CODE_CHILD_SESSION: '1' })).toEqual([refused, refused, answered]);
-    expect(await replies({})).toEqual([answered, answered, answered]);
+    expect(await replies({ CLAUDE_CODE_CHILD_SESSION: '1' })).toEqual({
+      writes: [refused, refused, refused],
+      test: answered,
+      readOnly: true,
+    });
+    expect(await replies({})).toEqual({ writes: [answered, answered, answered], test: answered, readOnly: false });
   });
 });
 
@@ -144,7 +152,7 @@ describe('start', () => {
       headers: { 'content-type': 'application/json' },
       body: '{"token":"secret-0"}',
     });
-    expect([reply.status, await reply.json()]).toEqual([200, { csrf: 'secret-2' }]);
+    expect([reply.status, await reply.json()]).toEqual([200, { csrf: 'secret-2', readOnly: false }]);
     expect(await raw(port, 'GET /api/session HTTP/1.1\r\nConnection: close\r\n\r\n')).toMatch(
       /^HTTP\/1\.1 421 [^]*\r\n\r\n\{"code":"session\.host","params":\{\}\}$/,
     );
