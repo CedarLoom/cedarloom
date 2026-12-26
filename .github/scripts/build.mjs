@@ -1,7 +1,7 @@
 // The plugin build (docs/development.md#host-bundles): the plugin part of the generated release ref in <out>: one plugin per host in
 // <out>/plugins/<host>/ with a marketplace file per host that names it, from plugins/cedarloom, the packages in packages/ it imports and
-// the lockfile. esbuild turns each .mts module into a .mjs at the same path, unbundled: modules find their own files by
-// import.meta.url, which bundling would move. Each bundle holds the shared code, the files of its own host and none of another's
+// the lockfile. esbuild turns each .mts module into a .mjs at the same path, unbundled but for the hooks (bundleHooks): modules find
+// their own files by import.meta.url, which bundling moves. Each bundle holds the shared code, the files of its own host and none of another's
 // (files in packages/hosts), the host files agent-files.mjs generates, each workspace package and npm package (plugin-bundle.mjs, with
 // their license texts) in node_modules, LICENSE, THIRD_PARTY_LICENSES.md and a README. Source maps go to <out>/sourcemaps/<host>/,
 // outside every bundle and the ref, so no agent loads them. Script paths in skill texts, hook maps and code name the .mjs files.
@@ -9,7 +9,7 @@
 // each runs without CedarLoom and without a node_modules folder.
 // Usage: node .github/scripts/build.mjs [--out <empty or missing folder>]; without --out it replaces dist.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -108,6 +108,36 @@ function copyFiles({ from, paths, to, made = new Map() }) {
   }
 }
 
+// The hooks a host starts on a tool call, a prompt or a session start. Loading their 150 modules one by one took a fifth of a guarded
+// call's time, so they are bundled in place, with the code they share in hooks/shared/. The guard shares none with the others: a change of
+// another hook leaves its files as they are, so a lock's copy of them stays current (packages/guard/src/lock.mts).
+const HOOKS = [['guard/guard'], ['ask/ask', 'config', 'monitor', 'working-rules']];
+// Bundles the hooks of the built plugin in dir, with their source maps in maps. A module that finds files by its own path gets the one it
+// has unbundled, counted from the hooks folder; the npm packages stay the files plugin-bundle.mjs wrote.
+async function bundleHooks(built, maps, names) {
+  // esbuild names each module by its real path.
+  const dir = realpathSync(built), hooks = join(dir, 'hooks');
+  const result = await esbuildOf().build({
+    entryPoints: names.map((hook) => join(hooks, `${hook}.mjs`)), outbase: hooks, outdir: hooks, outExtension: { '.js': '.mjs' }, chunkNames: 'shared/[hash]', absWorkingDir: dir,
+    bundle: true, splitting: true, platform: 'node', format: 'esm', target: 'node22', sourcemap: 'external', legalComments: 'eof', write: false, logLevel: 'silent',
+    plugins: [{
+      name: 'hooks', setup: (b) => {
+        b.onResolve({ filter: /^[^./]/ }, ({ kind, path }) => (kind === 'entry-point' || path.startsWith('@cedarloom/') ? null : { path, external: true }));
+        b.onLoad({ filter: /\.mjs$/ }, ({ path }) => {
+          const own = `import.meta.url.slice(0, import.meta.url.lastIndexOf('/hooks/') + 1) + ${JSON.stringify(relative(dir, path).split('\\').join('/'))}`;
+          const text = readFileSync(path, 'utf8');
+          return text.includes('import.meta.url') ? { contents: `const ownUrl = ${own}; ${text.replace(/^#!.*/, '').replaceAll('import.meta.url', 'ownUrl')}` } : null;
+        });
+      },
+    }],
+  });
+  for (const file of result.outputFiles) {
+    const target = file.path.endsWith('.map') ? join(maps, relative(dir, file.path)) : file.path;
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, file.contents);
+  }
+}
+
 /** Builds every host's bundle into out; returns, per host, the files it wrote. */
 export async function build({ out = DIST } = {}) {
   if (out === DIST) rmSync(DIST, { recursive: true, force: true });
@@ -128,6 +158,7 @@ export async function build({ out = DIST } = {}) {
     // Of the files as this bundle holds them.
     writeFileSync(join(dir, PACKAGES, 'extensions/src/built-in.json'), digests((id) => join(dir, PACKAGES, `extension-${id}`)));
     copyVendored(vendored, join(dir, 'node_modules'));
+    for (const names of HOOKS) await bundleHooks(dir, maps, names);
     copyFileSync(join(root, 'LICENSE'), join(dir, 'LICENSE'));
     writeFileSync(join(dir, 'THIRD_PARTY_LICENSES.md'), thirdParty(vendored));
     writeFileSync(join(dir, 'README.md'), readme(host));
@@ -257,6 +288,8 @@ export function bundleProblems(dir, host) {
     if (tier !== undefined && !ANTIGRAVITY_TIERS.includes(tier)) problems.push(`${path}: ${tier} is no model tier of Antigravity, which skips the agent`);
     for (const name of new Set(leftovers(text))) problems.push(`${path}: names ${name}, a source script no bundle holds`);
     const missing = (target) => !existsSync(target) || !statSync(target).isFile();
+    // The modules in it are checked at their own paths.
+    if (path.startsWith('hooks/shared/')) continue;
     if (path.endsWith('.mjs')) {
       for (const [, , ref] of text.matchAll(RELATIVE)) if (missing(join(dir, posix.dirname(path), ref))) problems.push(`${path}: names ${ref}, which the bundle lacks`);
     } else {

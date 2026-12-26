@@ -111,6 +111,16 @@ test('a bundle runs its hooks, its session provider and its packages from its ow
   }
 });
 
+test('a guard whose bundled code is gone refuses the call', () => {
+  const dir = join(out, 'planted-guard');
+  cpSync(join(out, 'plugins/claude-code'), dir, { recursive: true });
+  rmSync(join(dir, 'hooks/shared'), { recursive: true });
+  const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: out, hook_event_name: 'PreToolUse', session_id: 's' });
+  const run = spawnSync(process.execPath, [join(dir, 'hooks/guard/guard.mjs')], { input, env: { PATH: process.env.PATH, HOME: out, XDG_STATE_HOME: join(out, 'state') }, encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /"permissionDecision":"deny".*\[guard-error\]/);
+});
+
 test('the built-in extensions run from a bundle only while the user config turns them on, an action only as granted, and not with a changed file', () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'host-bundles-built-in-')));
   try {
