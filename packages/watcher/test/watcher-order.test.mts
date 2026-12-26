@@ -420,6 +420,25 @@ test('watcher new steps: the runs a round begins get their first workers once ad
   } finally { console.log = log; rmSync(join(root, 'issues-hi.json')); }
 });
 
+test('watcher new steps: a run whose pull request opened as it advanced holds its slot no more, so its next step takes the one worker', async () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'off' } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:high'], '2026-11-02T00:00:00Z')}]`);
+  rmSync(join(dir, 'runs'), { recursive: true, force: true });
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const log = console.log;
+  console.log = () => {};
+  logAt('info');
+  try {
+    const round = cycle(memory());
+    const { runId } = listRuns().runs[0]!;
+    await advanceFlowRun(runId);
+    appendEvent(runId, { event: 'pr.pushed', pr: 6, headSha: 'e'.repeat(40) });
+    round.startNewSteps();
+    assert.deepEqual((JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) as Job[]).map((j) => j.issue), [2]);
+  } finally { console.log = log; rmSync(join(root, 'issues-hi.json')); }
+});
+
 test('watcher ready read: a repository whose pull request left the open list has its ready issues read in that round, another not before they are due', () => {
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 4, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'build', path: join(root, 'lo') } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');

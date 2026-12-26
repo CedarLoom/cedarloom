@@ -160,7 +160,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       },
       // Each target in a side worktree of its own, made at the run worktree's head as the target starts and kept until the run ends.
       createWorkspace: (step, _target, index, _branch, occurrence) => targetTree(runId, step.id, occurrence, index),
-      // A target waits for its worker, which queueFlowSteps starts in its worktree (queueFlowSteps). Its worktree is made before its start
+      // A target waits for its worker, which queueFlowSteps starts in its worktree. Its worktree is made before its start
       // is recorded, so never while its worker may run; one that cannot be made fails the target.
       runFanOutTarget: (ctx) => {
         const place: Place = { branchPath: [...ctx.branchPath], target: ctx.index }, now = reduceRun(runId, readJournal(runId).events);

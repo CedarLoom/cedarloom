@@ -119,6 +119,7 @@ function readRuns(poll: Poll, listedRepos: Listed) {
   // Unread run slots would let ready issues start past the limits, so no ready or queued issue is read until the next read period.
   try { holdRunSlots(poll, listedRepos); } catch (e) {
     poll.asked = false;
+    poll.slotsUnread = true;
     poll.queued.clear();
     for (const [repo] of listedRepos) poll.issuesRead.set(repo.toLowerCase(), Date.now());
     poll.issuesRead.set(QUEUE_READ, Date.now());
@@ -198,13 +199,15 @@ function queueSteps(poll: Poll, repos: Listed) {
 // Starts the workers of the steps that became ready after the poll's starts, as its flow runs advanced: by the same order and checks,
 // from what the poll read of the repositories. What a command may have changed since is read again. Gives the scopes and workers after them.
 function startNewSteps(poll: Poll, listedRepos: Listed, repos: Listed) {
-  poll.jobs = readJobs().jobs;
-  poll.takes = readActiveTakes();
-  poll.caps = readCaps();
   poll.starts = [];
   // A run the poll started counts by its slot and then its worker, no longer as its one claim.
   poll.claimed = false;
   try {
+    poll.jobs = readJobs().jobs;
+    poll.takes = readActiveTakes();
+    poll.caps = readCaps();
+    // A run that ended or opened its pull request as it advanced holds its slot no more, which holdRunSlots gives the others again.
+    for (const slot of poll.runFiles.keys()) if (!poll.jobs.some((j) => !j.handled && live(j) === slot)) poll.running.delete(slot);
     holdRunSlots(poll, listedRepos);
     queueSteps(poll, repos);
     startAll(poll);
@@ -301,5 +304,5 @@ export function cycle(memory: Memory) {
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
-  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), scopes: scopesNow(poll), machine: host.machine, workers: workersByAgent(poll), startNewSteps: () => startNewSteps(poll, listedRepos, repos) };
+  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), scopes: scopesNow(poll), machine: host.machine, startNewSteps: () => startNewSteps(poll, listedRepos, repos) };
 }
