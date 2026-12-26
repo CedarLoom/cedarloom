@@ -246,7 +246,12 @@ const Head = ({ rule, held, control, change, reset, deleted }: HeadProps & { res
 type PartProps = { rule: Rule; held: Held; write: RuleWrite; change: ChangeRule };
 
 // What the owner sets of a built-in rule beside its switch. A row of the actions setting decides the action of some.
-const BuiltIn = ({ rule: { row, ships }, held: { isRead, entry, action, isOff }, write, change }: PartProps): ReactNode => (
+const BuiltIn = ({
+  rule: { row, ships },
+  held: { isRead, entry, action, isOff },
+  write,
+  change,
+}: PartProps): ReactNode => (
   <>
     {row === null && (
       <GuardAction
