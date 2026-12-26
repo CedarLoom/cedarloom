@@ -1,0 +1,40 @@
+name: Live providers
+
+# The contract of the Gitea and Forgejo providers against both hosts in containers of the job, with a user and a token the job makes
+# itself (.github/scripts/live-hosts.mjs, docs/providers/index.md#live-contract-suite). The job summary lists what passed and what failed.
+# Not a job of ci.yml's weekly run: a run by hand of ci.yml would run all its jobs and report the required check `check`.
+on:
+  workflow_dispatch:
+  # Monday 06:07, after ci.yml's weekly run.
+  schedule:
+    - cron: '7 6 * * 1'
+      timezone: Europe/Berlin
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    if: github.repository == 'CedarLoom/cedarloom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - run: node .github/scripts/live-hosts.mjs docker
+
+  # A failed weekly run keeps one open issue, as ci.yml's does.
+  failure-issue:
+    needs: contract
+    if: ${{ !cancelled() && github.event_name == 'schedule' && github.repository == 'CedarLoom/cedarloom' }}
+    permissions: { issues: write }
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
+    with:
+      failed: ${{ needs.contract.result == 'failure' }}
