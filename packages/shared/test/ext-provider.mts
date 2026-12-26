@@ -95,3 +95,11 @@ export function installSessionProvider(scriptSource: string, opts: Options = {})
 
   return `${id}/${provider}`;
 }
+
+// Adds an approved extension whose agent plugin fails its check, as its folder is not there; the function it returns takes it out again.
+export function breakPlugins(env: NodeJS.ProcessEnv = process.env): () => void {
+  const file = join(stateFolder(env), 'extensions', 'extensions.json'), before = readFileSync(file, 'utf8'), commit = 'e'.repeat(40);
+  const manifest = { id: 'acme', version: '1.0.0', description: 'Test.', agentPlugins: [{ name: 'acme', path: 'plugin' }] };
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(before), acme: { source: 'https://github.com/acme/ext', commit, approved: true, approvedCommit: commit, manifest } }));
+  return () => writeFileSync(file, before);
+}

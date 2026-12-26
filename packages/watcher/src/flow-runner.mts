@@ -44,7 +44,7 @@ import { flowStepEnded, recordStart } from './runs/step-ends.mts';
 import { recordRead, writeTicket } from './runs/ticket.mts';
 import { atStep, failsAt, forgeHolds, topStep } from './runs/trust.mts';
 import { runTriage } from './runs/triage.mts';
-import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
+import { admitted, capabilitiesOf, endWaits, faulted, HostFault, pluginArgs, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 
 export { alertsOf, type FlowHooks, flowWorktree, openFlowRuns, RERUN_ASKED } from './runs/facts.mts';
 export { startFlowRun } from './runs/start.mts';
@@ -346,7 +346,8 @@ function retireFlowJobs(poll: Poll) {
 // worktrees start beside each other, each under the worker cap. Its StartState is recorded first. A step
 // whose worker ended without its end recorded fails, or its run stops where `cedarloom cancel` ended the worker; so does a step whose
 // worker cannot start: its brief or candidates cannot be made, or its start fails other than by an agent's refusal (exit 3, which tries
-// the next candidate), a continue whose old processes may still run (exit 4) or a take.
+// the next candidate), a continue whose old processes may still run (exit 4), a take or a
+// fault of the computer (HostFault).
 export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][], hooks: FlowHooks) {
   let pending: (AgentStep & { asked?: Job })[] = [];
   for (const state of openFlowRuns()) {
@@ -415,8 +416,8 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         failStep(p, `its worker did not start: ${why}`);
         hold(`${what} failed: its worker did not start: ${why}`, null);
       };
-      // A failed git of an extension's store says nothing of the step, which waits for the next poll.
-      const failed = (e: unknown) => (e instanceof GitFailed ? hold(`${what} waits for its worker: ${message(e)}`) : fail(message(e)));
+      // A failed git of an extension's store or a fault of the computer says nothing of the step, which waits for the next poll.
+      const failed = (e: unknown) => (e instanceof HostFault ? hold(`${what} waits for its worker: ${faulted(poll, e)}`) : e instanceof GitFailed ? hold(`${what} waits for its worker: ${message(e)}`) : fail(message(e)));
       // The repository's config as its default branch sets it: a watch entry's clone is the owner's checkout, whose config no run reads.
       let cfg: Resolved;
       try { cfg = defaultConfig(poll, repo); } catch (e) { return hold(`${what} waits for its worker: ${repo}'s config was not read: ${message(e)}`); }
@@ -444,7 +445,9 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         const caps = capabilitiesOf(sessionOf(poll.cfg.watch, repo, poll.cfg.session), room.candidate.agent);
         hands = asked ? asked.flow?.handOff !== undefined : !caps.worktree;
         canRead = caps.read === true;
-      } catch (e) { return fail(message(e)); }
+        // Asked before the step's start is recorded and its hand-off branch pushed, as startWorker asks again.
+        pluginArgs(caps);
+      } catch (e) { return failed(e); }
       if (hands && tree !== flowWorktree(runId)) return fail(`its session provider takes no worktree its caller made for ${room.candidate.agent}, which ${place.target === undefined ? 'a parallel branch' : 'a fanOut target'} needs`);
       // A top-level step asks its owner where a reply continues it (resumeOnReply, as answered reads it); the cycle takes its question
       // as one only then (flow.asks). An outside tracker's issue takes none, as its comments by the watcher's own account there are not
@@ -485,7 +488,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       } catch (e) {
         // A hand-off branch no worker took goes again.
         if (pushed) dropHandOff(state, handOffBranch(runId));
-        if (e instanceof GitFailed) return failed(e);
+        if (e instanceof GitFailed || e instanceof HostFault) return failed(e);
         if (message(e) === 'skip: taken') return hold('skip: taken');
         if ((e as { status?: unknown }).status === 3) return hold(`not started, tried again on the next candidate: ${message(e)}`, null);
         // Exit 4: a process the asked worker left may still run: it keeps its slot, and the next poll tries again.

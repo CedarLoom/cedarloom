@@ -4238,6 +4238,7 @@
         "select",
         {
           "ceiling": ["worker limit"],
+          "fault": ["a fault on this computer"],
           "memory": ["memory"],
           "cpu": ["processor"],
           "load": ["processor load"],
@@ -5020,6 +5021,7 @@
         "select",
         {
           "ceiling": ["As many tasks run as may run at once"],
+          "fault": ["No task can start because of a fault on this computer"],
           "memory": ["The computer is short of memory"],
           "cpu": ["The computer is busy"],
           "load": ["The computer is busy"],

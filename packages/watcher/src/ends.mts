@@ -27,7 +27,7 @@ import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type 
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
-import { accountArgs, admitted, capabilitiesOf, ended, endWaits, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
+import { accountArgs, admitted, capabilitiesOf, ended, endWaits, faulted, HostFault, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
 import type { Limit } from '@cedarloom/contracts/session';
 import { sameRepo } from '@cedarloom/shared/repository';
 
@@ -419,8 +419,9 @@ export function continueLimited(poll: Poll) {
         continue;
       }
       // Exit 4: a process the old worker left may still run in its worktree; the job waits for the next poll.
-      if ((e as { status?: unknown }).status === 4) {
-        note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${message(e)}`, 'warn');
+      // So it does after a fault of the computer.
+      if (e instanceof HostFault || (e as { status?: unknown }).status === 4) {
+        note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${e instanceof HostFault ? faulted(poll, e) : message(e)}`, 'warn');
         continue;
       }
       // Its failed end replaces the limit end.

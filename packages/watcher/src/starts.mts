@@ -222,6 +222,20 @@ function withOpen(build: Build, cfg: Config): Candidate[] {
   const at = after < 0 ? build.candidates.length : after;
   return [...build.candidates.slice(0, at), { agent: 'opencode', model: row.model }, ...build.candidates.slice(at)];
 }
+// A failure of this computer, which says nothing of the ticket or step whose start it stops: the start waits, and a later poll tries again.
+export class HostFault extends Error {}
+// The reason of e, which holds a start; `status` gives it as what limits the host.
+export function faulted(poll: Poll, e: HostFault): string {
+  poll.machine.room = { limit: 0, limitedBy: 'fault', reason: e.message, other: null, at: Date.now() };
+  return e.message;
+}
+// Why no worker of agent starts through session now (HostFault), asked before a run of a ticket begins; else null.
+function faultOf(poll: Poll, session: string, agent: Agent): string | null {
+  try { pluginArgs(capabilitiesOf(session, agent)); return null; } catch (e) {
+    if (e instanceof HostFault) return faulted(poll, e);
+    throw e;
+  }
+}
 export function hostRoom(poll: Poll, role: Role) {
   const { build, risk = role.critical ? 'critical' : 'high', noModelServer = false, fix = false, critical = false, retry = false, judge = false, override = false } = role;
   const alone = critical || retry;
@@ -287,6 +301,9 @@ export function hostRoom(poll: Poll, role: Role) {
     return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `${override ? `the model override (${candidates.map(described).join(' or ')}) waits for usage room, with no fallback: ` : ''}no agent starts: ${why.length ? why.join(', ') : skipWhy || 'every candidate is at its usage limit'}`, candidate: null, room: null, role };
   }
   const decision = local(poll, measured, order);
+  // A role without a session is checked at its start alone (startWorker), which knows the repository's.
+  const fault = decision.candidate && !judge && role.session !== undefined ? faultOf(poll, role.session, decision.candidate.agent) : null;
+  if (fault !== null) return { limit: 0, fits: false, limitedBy: 'fault' as const, line: fault, candidate: null, room: null, role };
   return { ...decision, room: decision.candidate ? roomOf(measured.usage, decision.candidate) : null, role, usage: measured.usage };
 }
 // The running workers on each agent. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull
@@ -350,7 +367,7 @@ export function capabilitiesOf(name: string, agent: Agent): Capabilities {
     capabilities.set(k, caps);
     return caps;
   } catch (e) {
-    throw new Error(`session provider ${escaped(name)} did not answer capabilities for ${agent}: ${message(e)}`);
+    throw new HostFault(`session provider ${escaped(name)} did not answer capabilities for ${agent}: ${message(e)}`);
   }
 }
 // The worker options of a start or continue: --permission-mode only when the provider's capabilities allow it.
@@ -358,7 +375,8 @@ export const workerArgs = (candidate: AnyCandidate, mode: string, caps: Capabili
 // The --plugins option of a start or continue: verified agent plugin folders from approved extensions, or none where capabilities disallow it.
 export function pluginArgs(caps: Capabilities): string[] {
   if (!caps.plugins) return [];
-  const dirs = approvedAgentPlugins();
+  let dirs: string[];
+  try { dirs = approvedAgentPlugins(); } catch (e) { throw new HostFault(`the agent plugins of the extensions were not loaded: ${message(e)}`); }
   return dirs.length ? ['--plugins', JSON.stringify(dirs)] : [];
 }
 // The sandbox a job of provider runs in for the config's sandbox, as its --sandbox option names it (sandboxArgs), else none.

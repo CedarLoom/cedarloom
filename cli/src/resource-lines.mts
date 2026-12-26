@@ -1,7 +1,7 @@
 // What CedarLoom uses on this machine, as the watcher script reads it, in lines.
 import type { Scope } from '@cedarloom/shared/order';
 import type { Room } from '@cedarloom/watcher/capacity';
-import { gib } from './values.mts';
+import { gib, printable } from './values.mts';
 
 // The watcher script's resources: the plugin's packages/watcher/src/resources.mts Resources; the CLI imports no plugin code.
 export type Use = { rssBytes: number; cpuPercent: number; processes: number };
@@ -26,6 +26,6 @@ export type Limits = (Scope & { room?: Room | null })[];
 export function roomLine(limits: Limits): string | null {
   const host = limits.find((l) => l.name === 'host');
   if (!host?.room) return null;
-  const { limit, limitedBy } = host.room;
-  return `${host.workers} working, room for ${Math.max(0, limit - host.workers)} more. Limit: ${limitedBy === 'busy' ? 'processor busy, one worker may run' : limitedBy}`;
+  const { limit, limitedBy, reason } = host.room;
+  return `${host.workers} working, room for ${Math.max(0, limit - host.workers)} more. Limit: ${limitedBy === 'busy' ? 'processor busy, one worker may run' : limitedBy === 'fault' ? printable(reason) : limitedBy}`;
 }
