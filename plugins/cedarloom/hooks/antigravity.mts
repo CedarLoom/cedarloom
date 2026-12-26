@@ -7,33 +7,12 @@
 // deny itself. At session start a failure, or an agent folder that does not exist, also reaches the session as a warning.
 // --away runs the away command, which Antigravity has no prompt-expansion hook for, through the question switch's own hook logic,
 // and prints its line.
-import { once } from 'node:events';
 import { statSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
-import { Worker } from 'node:worker_threads';
+import { endNow, hung, runScript } from './script-thread.mts';
 
 const isFolder = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 const inject = (context: string) => process.stdout.write(JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] }));
-// A hook script's run with input in folder: its stdout parsed, its stderr passed on; a failure throws. It runs on a thread of this
-// process, which a script that never ends does not block, so the call is refused in time.
-let hung = false;
-async function runScript(script: string, args: string[], input: object, folder: string) {
-  process.chdir(folder);
-  // The config loader reads no input, and input a thread leaves unread keeps it running.
-  const worker = new Worker(new URL(`../${script}`, import.meta.url), { argv: args, stdin: script !== 'hooks/config.mts', stdout: true, stderr: true });
-  worker.stderr.pipe(process.stderr, { end: false });
-  worker.stdin?.end(JSON.stringify(input));
-  const limit = AbortSignal.timeout(25_000);
-  try {
-    const [out, [status]] = await Promise.all([text(worker.stdout), once(worker, 'exit', { signal: limit })]);
-    if (status !== 0) throw new Error(`it exited with ${status}`);
-    return out.trim() ? JSON.parse(out) : {};
-  } catch (error) {
-    hung = limit.aborted;
-    throw hung ? new Error('it did not end within 25 seconds') : error;
-  }
-}
-
 const [script, ...args] = process.argv.slice(2);
 let event = '';
 if (script === '--away') {
@@ -88,5 +67,4 @@ if (script === '--away') {
     process.stdout.write(JSON.stringify({ decision: 'deny', reason: `${failed}, so the call is refused.` }));
   }
 }
-// An exit waits for a thread that waits for a child process; the answer is written, so another program ends this process at once.
-if (hung) process.execve!('/bin/sh', ['sh', '-c', `exit ${process.exitCode ?? 0}`]);
+if (hung) endNow();

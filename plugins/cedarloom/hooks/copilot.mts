@@ -9,26 +9,12 @@
 // CEDARLOOM_SHELL_FOLDER=kept (packages/guard/src/owner-files.mts lostFolder), and a refusal that may rest on it says how to name the folder.
 // --away runs the away command, which Copilot has no prompt-expansion hook for, through the question switch's own hook logic, and prints
 // its line.
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { text } from 'node:stream/consumers';
-import { fileURLToPath } from 'node:url';
+import { endNow, runScript } from './script-thread.mts';
 
 const LIMIT = 25_000;
-type Output = { systemMessage?: string; hookSpecificOutput?: { additionalContext?: string; permissionDecision?: string; permissionDecisionReason?: string } };
-
-// A process of its own per script: one that blocks this process, as on a git call, would stop the LIMIT timer too, and Copilot lets a call through when its hook times out.
-// A hook script's run with input in folder: its stdout parsed, its stderr passed on; a failure throws.
-async function runScript(script: string, args: string[], input: object, folder: string): Promise<Output> {
-  const child = spawn(process.execPath, [fileURLToPath(new URL(`../${script}`, import.meta.url)), ...args], { cwd: folder, env: { ...process.env, CEDARLOOM_SHELL_FOLDER: 'kept' }, stdio: 'pipe', windowsHide: true });
-  child.stderr.pipe(process.stderr, { end: false });
-  // A script that reads no input closes it early.
-  child.stdin.on('error', () => {});
-  child.stdin.end(JSON.stringify(input));
-  const [out, [status]] = await Promise.all([text(child.stdout), once(child, 'close')]);
-  if (status !== 0) throw new Error(`it exited with ${status}`);
-  return out.trim() ? JSON.parse(out) as Output : {};
-}
+// What a script gets besides its input: Copilot's shell keeps its folder.
+const KEPT = { CEDARLOOM_SHELL_FOLDER: 'kept' };
 
 const PATCH = '*** Begin Patch';
 // The tool call as the scripts read it. toolArgs is an object or its JSON text, and for apply_patch also the patch itself. A call that
@@ -60,7 +46,7 @@ if (first === '--away') {
   try {
     // A person types the skill's command, so the input reads as attended, as Copilot's question switch reads every session.
     const input = { hook_event_name: 'UserPromptExpansion', command_name: 'cedarloom:away', command_args: [script, ...args].join(' ').trim(), cwd: process.cwd(), permission_mode: 'default' };
-    const line = (await runScript('hooks/ask/ask.mts', ['--agent', 'copilot'], input, process.cwd())).hookSpecificOutput?.additionalContext;
+    const line = (await runScript('hooks/ask/ask.mts', ['--agent', 'copilot'], input, process.cwd(), KEPT)).hookSpecificOutput?.additionalContext;
     process.stdout.write(`${line ?? 'The away command changed nothing: the away feature is off.'}\n`);
   } catch (error) {
     process.stderr.write(`cedarloom: the away command failed (${(error as Error).message}); nothing changed.\n`);
@@ -73,7 +59,7 @@ if (first === '--away') {
     process.stderr.write(`${failed}\n`);
     process.stdout.write(JSON.stringify(event === 'preToolUse' ? { permissionDecision: 'deny', permissionDecisionReason: failed } : { additionalContext: failed }));
     // Not the end of a script that still runs, or of input that never ends.
-    process.exit(0);
+    endNow();
   };
   setTimeout(() => fail(`it did not end within ${LIMIT / 1000} seconds`), LIMIT).unref();
   try {
@@ -90,7 +76,7 @@ if (first === '--away') {
         ...(event === 'subagentStart' ? { agent_type: input.agentName } : {}),
         // No input field tells an unattended run apart, so the question switch reads every session as one a person answers in.
         ...(event === 'preToolUse' ? { ...toolCall(input.toolName, input.toolArgs), permission_mode: 'default' } : {}),
-      }, input.cwd);
+      }, input.cwd, KEPT);
       const { additionalContext, permissionDecision, permissionDecisionReason } = out.hookSpecificOutput ?? {};
       // A warning meant for the user only, never the model, goes to the hook log.
       if (out.systemMessage) process.stderr.write(`${out.systemMessage}\n`);

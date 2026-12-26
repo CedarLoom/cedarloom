@@ -27,7 +27,8 @@ test('copilot adapter: a refusal is passed on with and without a rule id, and sa
   const home = mkdtempSync(join(tmpdir(), 'copilot-refusal-')), hook = join(home, 'hook.mjs');
   const script = relative(fileURLToPath(new URL('..', import.meta.url)), hook);
   const answered = (reason: string | undefined, toolName = 'bash') => {
-    writeFileSync(hook, `console.log(${JSON.stringify(JSON.stringify({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: reason } }))});`);
+    // It reads its input, as each script does: input left unread keeps its thread running.
+    writeFileSync(hook, `process.stdin.resume(); console.log(${JSON.stringify(JSON.stringify({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: reason } }))});`);
     const run = spawnSync(process.execPath, [ADAPTER, 'preToolUse', script], { cwd: home, encoding: 'utf8', input: JSON.stringify({ sessionId: 's', cwd: home, toolName, toolArgs: { command: 'x', path: 'x' } }) });
     const { permissionDecision, permissionDecisionReason } = JSON.parse(run.stdout) as Record<string, string>;
     assert.equal(permissionDecision, 'deny', reason);
