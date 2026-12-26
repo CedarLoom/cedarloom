@@ -170,6 +170,7 @@ export {
 export {
   CapChange,
   HoldChange,
+  JobStop,
   AttentionMark,
   AttentionMarks,
   MarkAction,

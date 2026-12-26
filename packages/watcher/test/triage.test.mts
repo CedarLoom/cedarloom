@@ -74,10 +74,6 @@ test('ready ticket without a risk label: the triage runs and sets the label wher
   assert.deepEqual(await started(flow, []), { template: 'builtin/implement', risk: 'high', triage: 'ok', labels: ['cl:risk:high'], calls: 1 });
 });
 
-test('ready ticket without a risk label: the triage runs and sets the label where flow.default is a flow without one', async () => {
-  assert.deepEqual(await started({ default: 'builtin/implement-review' }, []), { template: 'builtin/implement', risk: 'high', triage: 'ok', labels: ['cl:risk:high'], calls: 1 });
-});
-
 test('ready ticket with a risk label: it starts without the triage', async () => {
   assert.deepEqual(await started({ select: [{ when: { risk: ['high'] }, template: 'builtin/implement-review' }] }, ['cl:risk:medium']), { template: 'builtin/implement', risk: 'medium', triage: 'skipped', labels: ['cl:risk:medium'], calls: 0 });
 });

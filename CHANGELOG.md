@@ -1,5 +1,63 @@
 # Changelog
 
+## [0.68.0](https://github.com/CedarLoom/cedarloom/compare/v0.67.0...v0.68.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **flow:** the code review and the security review run at the same time, and one fix gets the findings of both ([#3229](https://github.com/CedarLoom/cedarloom/issues/3229))
+
+### Features
+
+* **app:** each state has one shape and word on every page, and all text is at least 12 px ([#3291](https://github.com/CedarLoom/cedarloom/issues/3291)) ([bcb1603](https://github.com/CedarLoom/cedarloom/commit/bcb16032fd11d408df1ffb5ec8d35cdfcad19488))
+* **app:** the Inbox answers questions, approvals and your steps in one list, each with its proof ([#3301](https://github.com/CedarLoom/cedarloom/issues/3301)) ([a8da0a2](https://github.com/CedarLoom/cedarloom/commit/a8da0a29e3fca785a5170e8b6ffc1a5653aefb65))
+* **cli:** cedarloom restart starts the watcher again without stopping its workers ([#3247](https://github.com/CedarLoom/cedarloom/issues/3247)) ([581bd18](https://github.com/CedarLoom/cedarloom/commit/581bd1898a9a372406cd53247d5e92c8de769af4))
+* **cli:** setup offers each missing host rule and sets it only after your yes ([#3246](https://github.com/CedarLoom/cedarloom/issues/3246)) ([9148e86](https://github.com/CedarLoom/cedarloom/commit/9148e86a761aec7ecf4bc49f9a58425a88ff8bb1))
+* **cli:** setup offers the missing rules on Azure DevOps, and a refused push tells the next worker its rule ([#3296](https://github.com/CedarLoom/cedarloom/issues/3296)) ([b0ada73](https://github.com/CedarLoom/cedarloom/commit/b0ada732e35f9c50babba04bf2c2a757092dc3c1))
+* **cli:** the command uses the only agent that has the plugin, and the first commands name the next step ([#3234](https://github.com/CedarLoom/cedarloom/issues/3234)) ([c1ab47a](https://github.com/CedarLoom/cedarloom/commit/c1ab47aca8b0c00eb16e6536bd35de2bc892fcec))
+* **flow:** the code review and the security review run at the same time, and one fix gets the findings of both ([#3229](https://github.com/CedarLoom/cedarloom/issues/3229)) ([131bcb3](https://github.com/CedarLoom/cedarloom/commit/131bcb38ca24041b488515e6d0f318397404fb6a))
+* **guard:** the guard judges MCP tools that write files or run commands ([#3287](https://github.com/CedarLoom/cedarloom/issues/3287)) ([82280ef](https://github.com/CedarLoom/cedarloom/commit/82280ef242a283d83459d333b8540ba2f4294aef))
+* **providers:** GitLab merge requests stack, and each part lands after the one below it ([#3245](https://github.com/CedarLoom/cedarloom/issues/3245)) ([69cc6d0](https://github.com/CedarLoom/cedarloom/commit/69cc6d04c37458491768c0dd211fc246f2da670c))
+
+
+### Bug fixes
+
+* **bench:** a flow run that ends escalated on open findings names the review that left them ([#3280](https://github.com/CedarLoom/cedarloom/issues/3280)) ([4a3fb8a](https://github.com/CedarLoom/cedarloom/commit/4a3fb8a47c627fe60b1bcac84efe695c3c1a998d))
+* **cli:** a command whose reader closes the pipe ends quietly ([#3288](https://github.com/CedarLoom/cedarloom/issues/3288)) ([d3676a0](https://github.com/CedarLoom/cedarloom/commit/d3676a0bd62925b4d24050429bdd403f44ac8684))
+* **cli:** a wrong command line and &lt;command&gt; --help show that command alone ([#3235](https://github.com/CedarLoom/cedarloom/issues/3235)) ([103f43f](https://github.com/CedarLoom/cedarloom/commit/103f43fa68bc0c009578cf0b9aea67fcce04be70))
+* **cli:** an update leaves its warnings and exit status in the watcher's log, and says when no watcher runs ([#3241](https://github.com/CedarLoom/cedarloom/issues/3241)) ([cf60069](https://github.com/CedarLoom/cedarloom/commit/cf6006935950a139a63d799dd28e7e38be8689a1))
+* **cli:** the help lists score --unscored and several tasks ([#3232](https://github.com/CedarLoom/cedarloom/issues/3232)) ([3358c7d](https://github.com/CedarLoom/cedarloom/commit/3358c7d871234dbe3598c42117ea92001bfb98db))
+* **cswap:** one account with an unstarted 5-hour window no longer hides every account's usage ([#3300](https://github.com/CedarLoom/cedarloom/issues/3300)) ([e48637b](https://github.com/CedarLoom/cedarloom/commit/e48637b11de0ba8edeffba6db3f85504c9c23114))
+* **flow:** a build keeps its end when its worker leaves an invalid shared draft ([#3309](https://github.com/CedarLoom/cedarloom/issues/3309)) ([c04f45e](https://github.com/CedarLoom/cedarloom/commit/c04f45e45c04ca61be97b7045459e4ec04d9030e))
+* **guard:** a command that writes an HTML page and opens it is no longer refused ([#3282](https://github.com/CedarLoom/cedarloom/issues/3282)) ([8f126c5](https://github.com/CedarLoom/cedarloom/commit/8f126c5eebc575cc69d491db63824ffc5dd136b9))
+* **guard:** a here-document is read by what the whole command does with it ([#3244](https://github.com/CedarLoom/cedarloom/issues/3244)) ([a5d19be](https://github.com/CedarLoom/cedarloom/commit/a5d19be61ad7bb583b65caeb771b6bef31521f98))
+* **guard:** a logged removal, text edit or ready label says when it waits for your answer ([#3286](https://github.com/CedarLoom/cedarloom/issues/3286)) ([426267f](https://github.com/CedarLoom/cedarloom/commit/426267f38e7ff742a15d7844c7a03ded88e611aa))
+* **guard:** fewer harmless commands are refused, and a refusal says how to write the command ([#3242](https://github.com/CedarLoom/cedarloom/issues/3242)) ([4f8baf3](https://github.com/CedarLoom/cedarloom/commit/4f8baf34294224755b863f4684ef6982ba263dbd))
+* **guard:** guard list and guard test no longer print lifts, which was always empty ([#3283](https://github.com/CedarLoom/cedarloom/issues/3283)) ([69d93b7](https://github.com/CedarLoom/cedarloom/commit/69d93b73ab7428803ee38506a58fc8600b9602a1))
+* **ponytail:** the flows' skills print the pinned skill with cedarloom ext run ([#3271](https://github.com/CedarLoom/cedarloom/issues/3271)) ([205c93d](https://github.com/CedarLoom/cedarloom/commit/205c93d23938ee6ab63a40755eff5b691cf8c3b5))
+* **providers:** Gitea and Forgejo pass a live contract suite ([#3293](https://github.com/CedarLoom/cedarloom/issues/3293)) ([83c82c3](https://github.com/CedarLoom/cedarloom/commit/83c82c3d4709c7ea4635c191658efe686df549ca))
+* the app and health share one state folder, and the flow schema refuses what the program refuses ([#3308](https://github.com/CedarLoom/cedarloom/issues/3308)) ([7cc10e9](https://github.com/CedarLoom/cedarloom/commit/7cc10e9858199e7b8d34f7e23abd5060bd30c3d2))
+* **watcher:** a draft the watcher made more than 90 days ago stays its own, so it becomes ready again ([#3294](https://github.com/CedarLoom/cedarloom/issues/3294)) ([fb97575](https://github.com/CedarLoom/cedarloom/commit/fb975750cce4e5ef271b61c2fc3a1585fbe1a301))
+* **watcher:** a stacked run opens its pull request also once the one below it merged ([#3311](https://github.com/CedarLoom/cedarloom/issues/3311)) ([1c1a455](https://github.com/CedarLoom/cedarloom/commit/1c1a45516cb9bf590832e44b8f87d7a9ac378332))
+* **watcher:** an agent whose workers end without a result sends a notice and takes one ticket an hour ([#3240](https://github.com/CedarLoom/cedarloom/issues/3240)) ([86fe87f](https://github.com/CedarLoom/cedarloom/commit/86fe87fdb651e8bd103c7a977b81410b58b7f5b0))
+* **watcher:** in the work mode watch the watcher leaves its own draft a draft ([#3295](https://github.com/CedarLoom/cedarloom/issues/3295)) ([45f462a](https://github.com/CedarLoom/cedarloom/commit/45f462aae220afca6f0f17b8476372024330c423))
+* **watcher:** polls that fail show in status and send a notice ([#3239](https://github.com/CedarLoom/cedarloom/issues/3239)) ([5d4dd5b](https://github.com/CedarLoom/cedarloom/commit/5d4dd5b62c7d800fd6b7e61a4ac91aaa8c250c40))
+* **watcher:** the watcher starts again after every end, also on a full disk and after a Node.js update ([#3238](https://github.com/CedarLoom/cedarloom/issues/3238)) ([6e1ffb2](https://github.com/CedarLoom/cedarloom/commit/6e1ffb2f867264ed98b82943f3fbdbb8caf0a6a1))
+
+
+### Performance
+
+* **app:** the overview, the owner steps and the projects wait for fewer reads ([#3281](https://github.com/CedarLoom/cedarloom/issues/3281)) ([0e68e25](https://github.com/CedarLoom/cedarloom/commit/0e68e25c245c79bb592eaac3edbb5921206c7249))
+
+
+### Documentation
+
+* **app:** the design of the app and how to read it ([#3258](https://github.com/CedarLoom/cedarloom/issues/3258)) ([72ddeab](https://github.com/CedarLoom/cedarloom/commit/72ddeabef71b98142d7dadcce3ae51c23e87342a))
+* **site:** pick a flow, a risk level and an autonomy level, and see who acts ([#3299](https://github.com/CedarLoom/cedarloom/issues/3299)) ([a39ba47](https://github.com/CedarLoom/cedarloom/commit/a39ba47a9e85f92823b73d795a071c44f43d3218))
+* the autonomy.actions setting is named in full, so it can be found and set ([#3285](https://github.com/CedarLoom/cedarloom/issues/3285)) ([033664a](https://github.com/CedarLoom/cedarloom/commit/033664abfa99a8ec08c970303a44025a1c47d856))
+* the first steps install the command, and uninstall stops the watcher first ([#3236](https://github.com/CedarLoom/cedarloom/issues/3236)) ([b12abca](https://github.com/CedarLoom/cedarloom/commit/b12abcae289b85ee5e5ebc43d88bdd6f7007f3a1))
+* the guides say what the watcher and the reviews do ([#3233](https://github.com/CedarLoom/cedarloom/issues/3233)) ([80eb6cd](https://github.com/CedarLoom/cedarloom/commit/80eb6cd810275655dfa462f95451e0647b8b0315))
+
 ## [0.67.0](https://github.com/CedarLoom/cedarloom/compare/v0.66.0...v0.67.0) (2026-12-26)
 
 

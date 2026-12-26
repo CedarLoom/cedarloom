@@ -32,7 +32,7 @@ import { usePaletteActions } from './palette-actions.tsx';
 import { usePaletteEntities } from './palette-entities.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { reportMetrics } from './client-metrics.ts';
-import { ClientContext } from './client-context.ts';
+import { ClientContext, ReadOnlyContext } from './client-context.ts';
 import { APP_REPO_URL, bugReportInfo, detectOs, issueUrl, releaseNotesUrl } from './github-page.ts';
 import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Shown, useAnswer } from './load.tsx';
@@ -163,7 +163,7 @@ const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
 // A phone's width, where the navigation and the filter move into a drawer.
 const NARROW = '(max-width: 48em)';
 
-export type Session = () => Promise<Answer<{ csrf: string }>>;
+export type Session = () => Promise<Answer<{ csrf: string; readOnly: boolean }>>;
 
 const WatchedContext = createContext<WatchedRepos | null>(null);
 export const useWatched = (): WatchedRepos => {
@@ -200,14 +200,16 @@ const useSession = (session: Session) => {
 // The views of an open session, which share its client and the watched repositories.
 const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): ReactNode => (
   <Shown {...opened}>
-    {() => (
+    {({ readOnly }) => (
       <ClientContext value={client}>
-        <WatchedContext value={watched}>
-          {client !== null && <CliCompatBanner client={client} />}
-          <PageTabs>
-            <Outlet />
-          </PageTabs>
-        </WatchedContext>
+        <ReadOnlyContext value={readOnly}>
+          <WatchedContext value={watched}>
+            {client !== null && <CliCompatBanner client={client} />}
+            <PageTabs>
+              <Outlet />
+            </PageTabs>
+          </WatchedContext>
+        </ReadOnlyContext>
       </ClientContext>
     )}
   </Shown>

@@ -9,7 +9,6 @@ import { CLI, NOW, TIDE } from './showcase-tasks.ts';
 
 // A measurement, not a check of speed: what a user's main tasks cost in steps and time, each from Home by the shortest
 // way a user finds. It writes tasks-<agents>.json and fails only where a task can no longer be done.
-// The app cannot stop one agent, so the nearest task is measured: lower what the agent may still use.
 
 const served = appServer();
 test.beforeAll(() => {
@@ -106,7 +105,7 @@ const answersOf = (agents: number): Answers => {
     'POST /api/bench/compare': () => [200, recordedRead('bench-compare.json')],
     'POST /api/gate': () => [200, { output: 'approved' }],
     'POST /api/answer': () => [200, { output: 'answered A' }],
-    'POST /api/watcher/cap': () => [200, { output: 'cap set' }],
+    'POST /api/watcher/stop': () => [200, { output: 'job cancelled' }],
     'POST /api/watcher/mode': () => [200, { output: 'mode set' }],
     'POST /api/queue/move': () => [200, read['GET /api/queue']],
     'POST /api/settings': () => [200, settings],
@@ -158,15 +157,14 @@ const TASKS: Task[] = [
     },
   },
   {
-    name: 'lower what one agent may use',
-    sends: '/api/watcher/cap',
+    name: 'stop one agent',
+    sends: '/api/watcher/stop',
     run: async (user, page) => {
       await user.click(viewLink(page, 'Board'));
       await user.click(main(page).getByRole('button', { name: /survey-cli, Working/ }));
       const panel = main(page).getByRole('complementary');
-      await user.click(panel.getByRole('button', { name: `Change cap of ${STUCK}` }));
-      await user.type(panel.getByLabel('Tokens cap'), '2000000');
-      await user.press('Enter');
+      await user.click(panel.getByRole('button', { name: `Stop the agent of ${STUCK}` }));
+      await user.click(page.getByRole('dialog').getByRole('button', { name: 'Stop it' }));
     },
   },
   {
