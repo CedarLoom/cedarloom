@@ -136,13 +136,19 @@ export const watchConfigs = (
 ): (() => void) => {
   let stopProjects: (() => void) | undefined;
   let stopped = false;
-  const follow = (): void =>
+  let reads = 0;
+  const follow = (): void => {
+    const read = ++reads;
     void clones().then((roots) => {
-      if (stopped) return;
-      stopProjects?.();
+      // An older read may end after a newer one.
+      if (stopped || read !== reads) return;
+      // The old watch ends last, so a file in both lists keeps the state it was last seen in.
+      const stopOld = stopProjects;
       const files = roots.map((root) => join(root, 'cedarloom.json'));
       stopProjects = watchFiles(files, changed, every);
+      stopOld?.();
     }, failed);
+  };
   const stopUser = watchFiles(
     [userConfig],
     () => {
