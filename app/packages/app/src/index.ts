@@ -14,7 +14,6 @@ import {
   readConfigFile,
   spawnIn,
   startIn,
-  stateDir,
   userConfigFile,
 } from '@cedarloom/use-cases';
 import { z } from 'zod';
@@ -141,7 +140,7 @@ export const run = (manifest: { version: string }): void => {
   const io: AppIo = {
     argv: process.argv.slice(2),
     env: process.env,
-    stateDir: stateDir({ env: process.env, platform: process.platform, home, cwd: home }),
+    stateDir: cedarloom,
     uiDir: fileURLToPath(new URL('../dist/ui', import.meta.url)),
     clock: { now: () => new Date() },
     version: manifest.version,

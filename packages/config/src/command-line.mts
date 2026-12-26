@@ -237,6 +237,7 @@ function main() {
     console.log(`flow.points.${name}: ${steps.length ? steps.join('; ') : 'none'}`);
   }
   console.log(`guard.rules: ${list(Object.entries(result.guard.rules).map(([id, { enabled, action, reason, layers }]) => `${id} ${[enabled === undefined ? [] : `${enabled ? 'on' : 'off'} (${layers.enabled})`, action === undefined ? [] : `${action} (${layers.action})`, reason === undefined ? [] : `reason ${JSON.stringify(shown(reason))} (${layers.reason})`].flat().join(', ')}`).concat(result.guard.own.map(({ id, enabled, action, layer }) => `${id} ${enabled ? action : 'off'} (${layer})`)))}`);
+  console.log(`guard.tools: ${list(result.guard.tools.map(({ tool, command, folder, path, reads, layer }) => `${shown(tool)} ${reads ? 'only reads' : Object.entries({ command, folder, path }).flatMap(([key, inputs]) => (inputs ? [`${key} ${inputs.join(' ')}`] : [])).join(', ')} (${layer})`))}`);
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
   console.log(`gate: minutes ${result.gate.minutes}`);

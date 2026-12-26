@@ -22,6 +22,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `guard-path` | general | A new or changed `PATH` in the `env` of Claude Code's settings, the user's or a project's | none, locked | `write { "env": { "PATH": "/tmp/bin" } } to .claude/settings.json` |
 | `guard-shell` | general | A write, a move or a removal of `.zshenv` or its compiled `.zshenv.zwc` in the home folder, the folder `ZDOTDIR` names or one the shell fills in | none, locked | `echo "export A=1" >> ~/.zshenv` |
 | `owner-files` | general | A write of the watcher's overrides.json, caps.json, unsandboxed.json or host.json, the user's flow templates, a rules file or the extension store | none | `rm ~/.local/state/cedarloom/watcher/overrides.json` |
+| `mcp-unclassified` | general | A call of an MCP tool that no table names and whose name and inputs show no command, no file it writes and no read. As it ships, the rule lets the call pass and the action log names the tool | none needed, it passes as shipped | `mcp__notes__sync {"id":5}` |
 | `git-alias-unread` | git | A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases | none | `git -c "alias.p=$ALIAS" p` |
 | `git-credentials` | git | git credential fill, and the get of a credential helper | none | `git credential fill` |
 | `git-tag-push` | git | A git push that names a tag or sends all tags, by its words or by the settings of the repository | `autonomy.actions.release` | `git push origin --tags` |
@@ -212,6 +213,73 @@ What the guard cannot see is what a program or a script writes or starts by itse
 - **Time.** The guard limits the work of own rules on one call. A call past the limit, as a very long one with many rules of many wildcards, is refused (`guard-error`).
 - **Who changes it.** You do: the guard refuses a session's change as for every setting of `guard`.
 
+## MCP tools
+
+An MCP server may offer tools that run commands or write files under names of its own. The guard judges such a call before it runs, on every agent ([which tools each agent's hook sees](index.md#hooks-per-agent)): the command an input holds as a command of the shell tool, and the file an input names as a write of the file tool. The rules, their ids, what they do and their reasons are the same, your [own rules](#add-a-rule) included.
+
+What a tool does comes from three places, and all that is found counts:
+
+1. **The table of known tools** below, by the tool's name on any server.
+2. **Your entries** in `guard.tools`.
+3. **The names**, for every tool but one you call reading: an input such as `command` or `cmd` holds a command, one such as `outputPath` a file the tool writes, and with a word such as `write`, `edit`, `move` or `delete` in the tool's name, so does `path` or `file`. A path beside a `repo` or `project_id` is a file on a server and is left out.
+
+A tool that shows neither and has a word such as `get`, `list`, `read` or `search` in its name, and none that changes or runs something, only reads: its calls pass and ask nobody. Any other tool is unclassified.
+
+<!-- generated:guard-tools -->
+| Server | Tools | Command | Folder | Files it writes |
+| --- | --- | --- | --- | --- |
+| Filesystem (modelcontextprotocol/servers) | `write_file`, `edit_file`, `create_directory` | - | - | `path` |
+| Filesystem (modelcontextprotocol/servers) | `move_file` | - | - | `source`, `destination` |
+| Filesystem (modelcontextprotocol/servers) | `directory_tree`, `search_files` | only reads | - | - |
+| Desktop Commander | `start_process`, `execute_command` | `command` | - | - |
+| Desktop Commander | `interact_with_process` | `input` | - | - |
+| Desktop Commander | `edit_block` | - | - | `file_path` |
+| Desktop Commander | `write_pdf` | - | - | `path`, `outputPath` |
+| Serena | `execute_shell_command` | `command` | `cwd` | - |
+| Serena | `create_text_file`, `replace_content`, `replace_in_files`, `delete_lines`, `replace_lines`, `replace_symbol_body`, `insert_after_symbol`, `insert_before_symbol`, `rename_symbol` | - | - | `relative_path` |
+| JetBrains IDEs | `execute_terminal_command` | `command` | `projectPath` | - |
+| JetBrains IDEs | `create_new_file`, `replace_text_in_file` | - | - | `pathInProject` |
+| mcp-server-commands | `run_process`, `runprocess` | `command_line`, `argv` | `cwd` | - |
+| mcp-shell-server | `shell_execute` | `command` | `directory` | - |
+| Claude Code (claude mcp serve) | `bash` | `command` | - | - |
+| Claude Code (claude mcp serve) | `write`, `edit` | - | - | `file_path` |
+| Claude Code (claude mcp serve) | `notebookedit` | - | - | `notebook_path` |
+<!-- /generated:guard-tools -->
+
+- **An unclassified tool** meets the rule `mcp-unclassified`, which lets the call pass as it ships, and the [action log](../monitor.md#action-log) names the tool. Most such tools act on a service of their own, which no rule of the guard is about, and a refusal would stop every one of them. For the strict answer, set `guard.rules.mcp-unclassified.action` to `ask` or `refuse`; each layer may.
+- **The folder.** An MCP server runs in a folder of its own, which no hook names. Where no input gives the absolute folder of a command, the guard reads a relative path as one that may lead to a file it guards: start such a command with `cd <absolute folder> &&`. A relative path of a file counts from the session's folder.
+- **A host's settings file.** The guard knows the file an MCP tool writes, not its text, so it refuses each write of a host's settings (`guard-switch`): use the agent's own file tool.
+- **Not seen.** What a tool does beyond its input: a script it holds, or a write on a tracker through an API of its own, such as a merge by a GitHub server.
+
+### Add a tool
+
+`guard.tools` names a tool by its name, or by `<server>/<tool>` for that server alone. In a terminal of your own, or in the file:
+
+```json
+{
+  "guard": {
+    "tools": {
+      "deploy_box/run_remote": { "command": ["program", "args"], "folder": ["root"] },
+      "store_note": { "path": ["target.file"] },
+      "sync_notes": { "reads": true }
+    }
+  }
+}
+```
+
+| Field | Values | What it does |
+| --- | --- | --- |
+| `command` | input names | They hold a shell command. Several make one command line, in their order; a list is read as its words |
+| `folder` | input names | They hold the folder the command runs in; the first absolute one counts |
+| `path` | input names | They hold a file or folder the tool writes, moves or removes |
+| `reads` | `true` | The tool changes nothing, so its calls pass. Not beside the other fields |
+
+A `.` leads to a field inside an input, through lists too: `files.path`. An input that holds something else than text refuses the call (`guard-error`).
+
+- **Entries only add.** Those of every layer hold together with the known tools and the names of the inputs, so none hides an input another shows. Only the top level of the user config sets `reads`, and on a machine with a [lock](#lock-the-guard) only the [locked settings](#locked-settings). A project config may add a `command`, a `folder` or a `path`; its `folder` counts only where nothing else shows the command.
+- **Try it.** `cedarloom guard test --tool mcp__<server>__<tool> '<input as JSON>'` prints the answer and the rule, and runs nothing.
+- **Who changes it.** You do: the guard refuses a session's change as for every setting of `guard`. An entry in the locked settings holds even where the user config drops its own.
+
 ## Lock the guard
 
 Without a lock, `features.guard: false` in the user config switches the guard off. With the lock an administrator sets, no setting of the user or a project does: the agent runs a second guard hook from settings and code only the administrator can write. The lock works for Claude Code and Codex on Linux. OpenCode, Antigravity and Copilot CLI have none, and a worker in a container runs outside the lock of its host.
@@ -231,7 +299,7 @@ Without a lock, `features.guard: false` in the user config switches the guard of
 - **Node.js.** The lock needs a Node.js only an administrator can write, such as one of the system's packages in `/usr/bin`. Where there is none, the command prints how to install one into `/etc/cedarloom`.
 - **Environment.** Node.js starts with an empty environment and loads code from the locked copy alone. The session's variables reach the guard as data, so it knows which host `gh` asks. It asks the `gh` and `git` on the session's `PATH`, so what it looks up, such as a label with your consent, is as safe as the folders there. An agent may not set `PATH` in the `env` of Claude Code's settings (`guard-path`). The home folder comes from the system's user database. `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `CEDARLOOM_STATE_DIR` count only as `guard.sh` sets them; the command prints them in where they are set.
 - **Start of the hook.** Claude Code's locked settings empty `LD_PRELOAD`, `LD_AUDIT` and `LD_LIBRARY_PATH` for the session and its commands; a command that needs one sets it itself. Codex has no such setting and starts a hook through the user's shell, so its lock also depends on what that shell reads: the environment Codex starts in, and for zsh the start file `.zshenv`. An agent may not change that file (`guard-shell`); your own changes to it still count. The guard refuses a session that starts an agent with a variable that changes this, and `cedarloom doctor` tries the hook through the same shell.
-- **Update.** `cedarloom update` does not touch the copy. `cedarloom doctor` compares the guard's code in both and asks for an update only where it differs.
+- **Update.** `cedarloom update` does not touch the copy. `cedarloom doctor` compares the guard's code in both and asks for an update only where it differs. Where a release changes the agents' files too, it says that one is not as `cedarloom guard lock` prints it: until an administrator writes the new one, the lock holds for the calls the old one names.
 - **Policy from elsewhere.** Claude Code reads one source of managed settings. Where an organization sets its policy from the server or by device management, Claude Code ignores the file: add the hook to that policy. `cedarloom doctor` does not see this.
 
 What a broken file does:
@@ -239,7 +307,7 @@ What a broken file does:
 | File | Effect |
 | --- | --- |
 | `guard.json` missing, broken, a link, with a key, a rule or a value it may not hold, or open to a change by the session's user | The guard stays on, with every rule |
-| `guard.sh`, the copy or Node.js missing or broken | Every shell and file call of the agent is refused |
+| `guard.sh`, the copy or Node.js missing or broken | Every shell, file and MCP call of the agent is refused |
 | Claude Code's file is no JSON | Claude Code does not start |
 | The user may not read Claude Code's file | Claude Code warns and runs without the lock |
 | Codex's file is no TOML, or the user may not read it | Codex does not start |
@@ -248,7 +316,7 @@ What a broken file does:
 
 ### Locked settings
 
-`/etc/cedarloom/guard.json` holds `features.guard` and `guard.rules` in the form of the user config. This one keeps the guard on and switches one rule off:
+`/etc/cedarloom/guard.json` holds `features.guard`, `guard.rules` and `guard.tools` in the form of the user config. This one keeps the guard on and switches one rule off:
 
 ```json
 {
@@ -257,9 +325,9 @@ What a broken file does:
 }
 ```
 
-- **Effect.** What the file sets of a rule (`enabled`, `action`, `reason`) holds on this machine, whatever `guard.rules` of another config says. Every rule it does not name is on, with its own reason: beside a lock, `guard.rules` in the user config or a project config changes no built-in rule. [Own rules](#add-a-rule) of this file and of every config hold, as each only refuses or asks more.
+- **Effect.** What the file sets of a rule (`enabled`, `action`, `reason`) holds on this machine, whatever `guard.rules` of another config says. Every rule it does not name is on, with its own reason: beside a lock, `guard.rules` in the user config or a project config changes no built-in rule. [Own rules](#add-a-rule) and [MCP tools](#add-a-tool) of this file and of every config hold, as each only refuses or asks more; that a tool only reads, this file alone says.
 - **Every agent.** The plugin's own guard follows the file too, so it gives the same answer as the lock and logs it. So does the guard of an agent that has no lock, which `features.guard: false` in the user config still switches off. The checks inside `cedarloom issue new`, `issue edit`, `issue split`, `answer` and `proposals file` are off only where `guard.json` says so too. A worker in a container does not see the file and follows the user config. With `mode` set to `away`, Claude Code's lock refuses the calls of a rule set to `ask` also once you are back, as it reads the setting alone; the action log then holds a question nobody saw.
-- **A mistake.** A key other than these two, an id no rule has, an entry for a locked rule, an `action` for a rule whose row in `autonomy.actions` decides, a value of the wrong kind, a link in place of the file or its folder, or one the session's user can change leaves the whole file out: the guard is on, with every rule. `cedarloom guard list`, `cedarloom doctor` and `cedarloom status` name the first mistake.
+- **A mistake.** A key other than these, an id no rule has, an entry for a locked rule, an `action` for a rule whose row in `autonomy.actions` decides, a value of the wrong kind, a link in place of the file or its folder, or one the session's user can change leaves the whole file out: the guard is on, with every rule. `cedarloom guard list`, `cedarloom doctor` and `cedarloom status` name the first mistake.
 - **Who writes it.** An administrator, in a terminal outside every agent session. No command of CedarLoom writes it, and the guard refuses a session's change (`guard-files`). A change holds from the next call. Where `cedarloom doctor` says the copy holds other guard code, follow the update steps first: another version may refuse what the file holds.
 - **NixOS.** `environment.etc` makes links by default: give the entry of `guard.json` a `mode`, such as `"0644"`, and NixOS writes a file.
 - **Where it shows.** `cedarloom guard list` and `guard test` name the file for each rule it switches off or sets to `ask` or `allow`, as the layer `lock` in `--json`. `cedarloom doctor` and `cedarloom status` name it with these rules.

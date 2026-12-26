@@ -37,7 +37,10 @@ function toolCall(name: unknown, given: unknown): { tool_name: string; tool_inpu
       return { tool_name: name, tool_input: { command: patches.join('\n') } };
     }
     case 'ask_user': return { tool_name: 'AskUserQuestion', tool_input: fields };
-    default: throw new Error(`the tool ${String(name)} is unknown`);
+    default:
+      // An MCP tool is <server>-<tool>, and its server's name may hold a hyphen too.
+      if (typeof name === 'string' && name.includes('-')) return { tool_name: `mcp__${name}`, tool_input: args as object };
+      throw new Error(`the tool ${String(name)} is unknown`);
   }
 }
 

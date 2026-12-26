@@ -398,8 +398,10 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
       answers = answersIn(state, round, (handed && handedFiles(job)) || step.tree, headSha);
     } catch (e) { [transition, reason] = ['fail', message(e)]; }
   }
-  // Commit an updated shared draft only when a top-level sequential step succeeded; an invalid draft fails the step and leaves the prior draft intact.
+  // Commit an updated shared draft only when a top-level sequential step succeeded; an invalid draft leaves the prior draft intact. It fails
+  // a step that leaves nothing else, as the draft is its work; one that writes the worktree or reviews keeps its end, which names the file.
   const draftDir = handed ? handedFiles(job) : step.tree;
+  let unread = false;
   if (!broken && transition !== 'fail' && writesDraft(at) && draftDir !== null) {
     try {
       const startArt = state.artifacts.find((a) => a.name === startName(step.step.id, at, occurrence));
@@ -410,11 +412,14 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
         recordJson(runId, `draft-${id}-${occurrence}.json`, RUN_DRAFT, job.flow.step, parsed);
       }
     } catch (e) {
-      [transition, reason] = ['fail', `its ${FLOW_DRAFT} is invalid: ${message(e).split('\n')[0] ?? ''}`];
+      const why = `its ${FLOW_DRAFT} is invalid: ${message(e).split('\n')[0] ?? ''}`;
+      unread = step.step.writeAccess === 'workspace' || REVIEWS.has(step.step.role ?? '');
+      if (unread) reason = [reason, `${why}, so the run keeps the draft it had`].filter(Boolean).join('; ');
+      else [transition, reason] = ['fail', why];
     }
   }
-  // A failed step (whose worktree is not broken) restores the shared draft as it was before that step without touching .git/info/exclude.
-  if (!broken && transition === 'fail') {
+  // A failed step (whose worktree is not broken), and one whose draft was not taken, restores the shared draft as it was before that step without touching .git/info/exclude.
+  if (!broken && (transition === 'fail' || unread)) {
     try { seedDraft(step.tree, runDraft(state), false); } catch (e) { log(`${state.repo} flow run ${runId} step ${id}: ${FLOW_DRAFT} not restored: ${message(e)}`, 'warn'); }
   }
   // What a round of the review loop found or answered is recorded before the step's end, so an end recorded twice records it again.

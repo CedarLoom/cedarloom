@@ -140,9 +140,11 @@ test('ci.yml: the e2e report takes a machine on a pull request only for a failed
   assert.deepEqual([queue.ran.includes('app-e2e-report'), queue.check], [true, false]);
 });
 
-test('ci.yml: a pull request runs the plugin tests on the newest Node.js, the release pull request and the merge queue on both', () => {
+test('ci.yml: a pull request runs the plugin tests on the newest Node.js, the release pull request and the merge queue on both, and the queue waits for no other job', () => {
   const nodes = (event_name, head_ref) => [...value(jobs['plugin-tests'].strategy.matrix.node, { github: { event_name, head_ref }, fromJSON: JSON.parse, startsWith: (a, b) => a.startsWith(b) })];
-  assert.deepEqual([nodes('pull_request', 'topic'), nodes('pull_request', 'release-please--main'), nodes('merge_group', ''), nodes('schedule', '')], [['26.15.1'], ['26.15.1', '22.18.0'], ['26.15.1', '22.18.0'], ['26.15.1', '22.18.0']]);
+  assert.deepEqual([nodes('pull_request', 'topic'), nodes('pull_request', 'release-please--main'), jobs['plugin-tests-queue'].strategy.matrix.node, nodes('schedule', '')], [['26.15.1'], ['26.15.1', '22.18.0'], ['26.15.1', '22.18.0'], ['26.15.1', '22.18.0']]);
+  assert.equal(jobs['plugin-tests-queue'].needs, undefined);
+  for (const id of ['plugin-tests-queue', 'cli']) assert.equal(run({ event: 'merge_group', reached: ['cli', 'srt'], failed: [id] }).check, false, id);
 });
 
 test('ci.yml: a red `static` keeps a pull request off the Macs, never the release pull request', () => {
@@ -152,7 +154,7 @@ test('ci.yml: a red `static` keeps a pull request off the Macs, never the releas
 
 test('ci.yml: the merge queue, the weekly run and the release pull request run their full sets', () => {
   const queue = run({ event: 'merge_group', reached: ['cli', 'srt'] });
-  assert.deepEqual([jobsOf(queue), queue.check], [['cli', 'plugin-tests', 'srt-linux'], true]);
+  assert.deepEqual([jobsOf(queue), queue.check], [['cli', 'plugin-tests-queue', 'srt-linux'], true]);
   const weekly = run({ event: 'schedule', reached: everything.filter((k) => k !== 'macos') });
   assert.deepEqual([jobsOf(weekly), weekly.check], [[...linux, 'app-e2e-report', 'app-platforms', 'failure-issue'].sort(), true]);
   const release = run({ branch: 'release-please--main', light: true });

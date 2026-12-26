@@ -1,11 +1,11 @@
 // The locked settings of the guard (docs/plugins/guard.md#lock-the-guard): guard.json in the folder only an administrator writes. It holds
-// features.guard and guard.rules in the form of the user config, and is checked as that one is.
+// features.guard, guard.rules and guard.tools in the form of the user config, and is checked as that one is.
 import { accessSync, constants, existsSync, lstatSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { readJson } from './files.mts';
 import { settingErrors } from './layers.mts';
-import { type GuardSettings, ownExampleErrors, ownRules, rulesOf } from './settings-guard.mts';
+import { type GuardSettings, guardTools, ownExampleErrors, ownRules, rulesOf } from './settings-guard.mts';
 import { entries, isObject, shown, unknownKeys } from './values.mts';
 
 /** This machine's locked settings file, undefined where no administrator set up a lock. The folder alone counts, so a lock with a fault loosens nothing. */
@@ -46,5 +46,5 @@ export const guardOn = (set: boolean, file: string | undefined): boolean => set 
 /** What this machine's locked settings set of the guard's rules, for a reader whose config is refused. */
 export function lockedRules(): GuardSettings['guard'] {
   const file = lockFile(), layers = file === undefined ? [] : [{ layer: 'lock' as const, settings: lockedSettings(file).settings }];
-  return { rules: rulesOf(layers), own: ownRules(layers) };
+  return { rules: rulesOf(layers), own: ownRules(layers), tools: guardTools(layers) };
 }

@@ -1,4 +1,4 @@
-// PreToolUse guard for Bash, Monitor and PowerShell: refuses the calls that are the owner's to make on the repository and issue hosts
+// PreToolUse guard for the shell and file tools and MCP tools: refuses the calls that are the owner's to make on the repository and issue hosts
 // (admin settings, merges outside the merge path, releases, host tokens, removals without the owner's consent, owner labels). It reads
 // the shell command into calls and gives each to the judge of its program: one per host CLI (gh in github.mts, glab in gitlab.mts, gt,
 // fj and tea in gitea.mts, az in azure.mts, acli in jira.mts), git's for the calls that print the stored credentials, the cedarloom
@@ -7,7 +7,8 @@
 // cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the
 // feature guard is off, and under an administrator's lock only where the locked settings switch it off too. A rule of guard.rules that asks
 // gives the host a question where a person answers it (attended.mts unasked), and refuses everywhere else. The own rules of the config
-// (own-rules.mts) are judged after all of these, so none lifts a rule of the guard.
+// (own-rules.mts) are judged after all of these, so none lifts a rule of the guard. The command and the files an MCP tool's input names
+// (mcp-tools.mts) are judged as those of the shell and the file tool.
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookConfig } from '@cedarloom/config/hook-config';
@@ -19,7 +20,7 @@ import { logBodyEdit, logRemoval } from '@cedarloom/config/removal-log';
 import { ownerLabels } from '@cedarloom/config/guard-calls';
 import { DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
 import { guardOn } from '@cedarloom/config/guard-lock';
-import { holding, OVER, watchedBy, watcherApproves } from '@cedarloom/config/guard-names';
+import { held, holding, OVER, watchedBy, watcherApproves } from '@cedarloom/config/guard-names';
 import { escaped } from '@cedarloom/shared/child';
 import { logActions } from './action-log.mts';
 import { unasked } from './attended.mts';
@@ -29,9 +30,10 @@ import { unmarked } from './comment.mts';
 import { consented, dispatchAllowed, runGh } from './github.mts';
 import { switchedByFile } from './host-switches.mts';
 import { PROBE } from './locked.mts';
+import { isMcp, readMcp } from './mcp-tools.mts';
 import { actions, logged, type Met, removalTarget } from './logged.mts';
 import { shellTool } from './git-push.mts';
-import { disk, writesOwnerFile, writeTargets } from './owner-files.mts';
+import { disk, home, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { ownHits } from './own-rules.mts';
 import { type Added, readyCall, readyTargets } from './ready-call.mts';
 import { refusal } from './refusal.mts';
@@ -68,6 +70,10 @@ const failed = (error: unknown): Pick<Decision, 'refused' | 'question' | 'met'> 
 const refusalText = ({ text, what }: Refused, { answer, reason }: RuleHolds, stopped: string | null) =>
   `${reason === null ? text : `CedarLoom guard refused ${what}. The owner says: "${reason}"`}${stopped ? ` The rule is set to ${answer}, but ${stopped}.` : ''}`;
 
+// The rules a command may meet for the folder it starts in alone, and what a session does where an MCP tool names none.
+const PLACED = new Set<RuleId>(['git-push-unread', 'guard-files', 'guard-switch', 'guard-shell', 'owner-files']);
+const HOW_PLACED = ' The MCP tool does not name the folder its command starts in, so the guard cannot tell where a relative path leads: if the command works on other files, start it with cd and the absolute path of their folder.';
+
 /**
  * Judges a tool call, the hook's input, and writes nothing: runGuard logs what it finds, guard test shows it. everyRule: as if every rule
  * refused, whatever is set. asked: whether a question reaches someone, for guard test, which knows no session.
@@ -77,19 +83,27 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
   const argv = options.argv ?? [];
   const { values: { agent } } = parseArgs({ args: argv, options: { agent: { type: 'string', default: DEFAULT_AGENT } }, strict: false });
   const unseen = !Object.entries(HOSTS).some(([name, host]) => name === agent && host.hooks.folder);
-  const env = options.env ?? process.env;
+  let env = options.env ?? process.env;
+  const kept = process.env['CEDARLOOM_SHELL_FOLDER'];
   const decision: Decision = { refused: null, question: null, met: [], removals: [], edited: [], readied: [], calls: [], line: null, source: { tool: 'unread', paths: [] }, origin: () => undefined };
   try {
     const input = JSON.parse(typeof rawInput === 'function' ? await rawInput() : rawInput);
     // Codex's apply_patch carries its patch in command, which is no shell command.
-    const command = input?.tool_name === 'apply_patch' ? undefined : input?.tool_input?.command;
     if (input?.session_id === PROBE) decision.source = null;
-    else {
-      if (typeof command === 'string') decision.line = command;
-      if (typeof input?.tool_name === 'string') decision.source!.tool = input.tool_name;
+    else if (typeof input?.tool_name === 'string') decision.source!.tool = input.tool_name;
+    const mcp = isMcp(input?.tool_name) ? readMcp(input.tool_name, input.tool_input, 'warning' in loaded ? [] : loaded.settings.tools) : null;
+    const command = mcp ? mcp.command : input?.tool_name === 'apply_patch' ? undefined : input?.tool_input?.command;
+    if (decision.source && typeof command === 'string') decision.line = command;
+    // An MCP server runs in a folder of its own, so a command without one starts where the guard cannot tell, as in a shell that keeps its folder.
+    const unplaced = mcp?.command !== undefined && mcp.folder === undefined;
+    if (mcp) {
+      // The check of a push reads the environment of the process.
+      process.env['CEDARLOOM_SHELL_FOLDER'] = unplaced ? 'kept' : '';
+      env = { ...env, CEDARLOOM_SHELL_FOLDER: unplaced ? 'kept' : '' };
     }
-    const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
-    const folder = resolve(typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', ...[input?.tool_input?.workdir, input?.tool_input?.cwd].filter((f) => typeof f === 'string'));
+    const named = mcp ? [mcp.folder?.replace(/^~(?=\/|$)/, home(env))] : [input?.tool_input?.workdir, input?.tool_input?.cwd];
+    const folders = [input?.cwd, ...named];
+    const folder = resolve(typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', ...named.filter((f) => typeof f === 'string'));
     // Read once, a failure too, as each call of a command may ask for it and each reading runs git.
     let origin: { repo: string | undefined } | undefined;
     const originRepo = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };
@@ -106,9 +120,16 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     // Agents give a hook 30 seconds or more, and one lookup may take 10.
     const until = Date.now() + 15_000, olds = new Map<string, Old>();
     // A dispatch the settings allow is its one call.
-    const dispatch = typeof command === 'string' && !('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', env));
-    let targets: string[] = [];
+    const dispatch = typeof command === 'string' && !('warning' in loaded || (mcp ? unplaced : unseen) || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', env));
+    let targets: string[] = mcp?.paths ?? [];
+    if (mcp && decision.source) decision.source.paths = targets;
     const judge = async (): Promise<Partial<Decision> & { refused: Refused | null }> => {
+      if (mcp?.paths.length) {
+        const keys = disk();
+        // The tool's text is none the guard knows, so a write of a host's settings counts as one it cannot read.
+        const rule = writesOwnerFile(targets, folder, env, keys, mcp.tree) ?? targets.map((path) => switchedByFile('Write', { file_path: path }, folder, env, keys, mcp.tree)).find((one) => one !== null);
+        if (rule) return { refused: refuse(rule) };
+      }
       if (dispatch) return { refused: null, calls: [command.trim().split(/ +/)] };
       if (typeof command === 'string') {
         const ready = (words: string[], added: Added) => {
@@ -121,6 +142,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
         freshBudget();
         return refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), ready, decision.calls, (text, read) => unmarked(text, read, folder, 'warning' in loaded ? () => true : loaded.settings.watches, decision.origin, env), env, folder, until, olds);
       }
+      if (mcp) return { refused: mcp.unclassified && held('mcp-unclassified') ? refuse('mcp-unclassified', input.tool_name) : null };
       const tool = input?.tool_input;
       targets = tool !== null && typeof tool === 'object' ? writeTargets(input?.tool_name, tool) : [];
       if (decision.source) decision.source.paths = targets;
@@ -146,12 +168,13 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
       const met: Met = { rule, answer, layer: row && !('warning' in loaded) ? loaded.settings.actionLayers[row] : holds.layer, calls };
       const passable = !past.has(rule) && (answer === 'ask' || answer === 'allow');
       const stopped = !passable ? null : Date.now() > until ? 'the time for the rest of the check is over' : answer === 'ask' ? unanswered(rule, calls) : null;
-      if (!passable || stopped !== null) return Object.assign(decision, { refused: { ...refused, text: refusalText(refused, holds, stopped) }, met: [met] });
+      if (!passable || stopped !== null) return Object.assign(decision, { refused: { ...refused, text: refusalText(refused, holds, stopped) + (unplaced && PLACED.has(rule) ? HOW_PLACED : '') }, met: [met] });
       past.add(rule);
       decision.met.push(met);
       if (answer === 'ask') questions.push(`It asks before ${escaped(what ?? '')}.${reason === null ? '' : ` The owner's reason: "${reason}"`} [${rule}]`);
     }
-    const own = 'warning' in loaded || options.everyRule ? [] : ownHits(loaded.settings.own.filter(({ enabled }) => enabled), typeof command === 'string' ? { command } : { paths: targets }, folder, env);
+    const judged = [...(typeof command === 'string' ? [{ command }] : []), ...(targets.length || typeof command !== 'string' ? [{ paths: targets }] : [])];
+    const own = 'warning' in loaded || options.everyRule ? [] : judged.flatMap((call) => ownHits(loaded.settings.own.filter(({ enabled }) => enabled), call, folder, env));
     const metBy = ({ rule: { id, action, layer }, calls }: (typeof own)[number]): Met => ({ rule: id, answer: action, layer, calls });
     // One that refuses wins over those that ask, of which one nobody can answer refuses too.
     const refusing = own.find(({ rule }) => rule.action === 'refuse'), stopped = refusing || !own.length ? null : unanswerable(), hit = refusing ?? (stopped === null ? undefined : own[0]);
@@ -163,6 +186,9 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
     if (questions.length) decision.question = `CedarLoom guard: your yes lets the whole call run. ${questions.join(' ')}`;
   } catch (error) {
     Object.assign(decision, failed(error));
+  } finally {
+    if (kept === undefined) delete process.env['CEDARLOOM_SHELL_FOLDER'];
+    else process.env['CEDARLOOM_SHELL_FOLDER'] = kept;
   }
   return decision;
 }
