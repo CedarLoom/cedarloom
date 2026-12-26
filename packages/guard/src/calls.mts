@@ -4,7 +4,7 @@ import { CLI_FILES, CLI_PACKAGE, FILLED, OVER, program, RUNNERS, SCRIPT_EXTENSIO
 import { charge, commands, data, forgetRedirects, GIT_VALUES, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
 import { reads } from './reads.mts';
 import { shellTexts } from './shell-text.mts';
-import { filled, IN_FOLDER, option, RUN_FILL, unwrap, type Valued } from './unwrap.mts';
+import { filled, IN_FOLDER, KEYWORDS, option, RUN_FILL, unwrap, type Valued } from './unwrap.mts';
 import { withArguments } from './arguments.mts';
 
 // Programs that run their words as a command line.
@@ -318,6 +318,8 @@ function guardLine(line: string, depth: number, skip: boolean, scripts = false):
 const BIN = /(?:^|[/=]|^-\w*C)\.?bin\/*$/, IN_BIN = /(?:^|[/=])\.?bin\/[^/]+$/;
 // A program put, or made one, in a folder the shell fills in, which may be a bin folder.
 const PUTS = new Set(['chmod', 'cp', 'install', 'ln', 'mv']), IN_FILLED = /[$`].*\/[\w.-]+$/;
+// What every shell runs itself: a file of that name runs where another word stands before the name alone.
+const BUILTINS = new Set(['cd', 'echo', 'false', 'kill', 'printf', 'pwd', 'test', 'true']);
 // A path open shows in the browser: no option, URL, pattern or substitution, and no unquoted word the shell may split.
 const PAGE = /^(?!-)(?:[^:#?*[\]{}`$()\0\u0001]|\$\w|\$\{\w+\})+\.html$/i;
 function runsWritten(): boolean {
@@ -328,6 +330,7 @@ function runsWritten(): boolean {
   // The names the command runs, its wrappers among them; a file whose name the shell fills in or matches may be any of them.
   const leads = raw.flatMap((words) => { const run = unwrap(words); return typeof run === 'string' ? words : [...words.slice(0, Math.max(0, words.length - run.length)), run[0] ?? '']; });
   const programs = new Set(leads.filter((w) => !w.includes('/')).map(program));
+  const builtin = (file: string) => BUILTINS.has(file) && raw.every((words) => !words.slice(words.findIndex((w) => !KEYWORDS.has(w)) + 1).includes(file));
   const runs = (words: string[]) => names(words).some((file) => programs.has(file) || /[$`{*?[]/.test(file));
   // In a bin folder a file without a folder is one of its programs, and so is any other word of a call that names the folder itself.
   const moved = calls.some(([head = '', ...args]) => /^(?:cd|pushd)$/.test(head) && args.some((w) => BIN.test(w)));
@@ -340,7 +343,7 @@ function runsWritten(): boolean {
     const [head = '', ...args] = words, name = program(head), into = moved || args.some((w) => BIN.test(w));
     if (name === 'tar' && into && args.some((w, k) => (k ? /^-\w*x|^--(?:extract|get)$/ : /^-?\w*x|^--(?:extract|get)$/).test(w))) return true;
     if (!reads(words) && runs(into ? args : args.filter((w) => IN_BIN.test(w)))) return true;
-    if (PUTS.has(name) && runs(args.slice(-1).filter((w) => IN_FILLED.test(w)))) return true;
+    if (PUTS.has(name) && runs(args.slice(-1).filter((w) => IN_FILLED.test(w) && !builtin(program(w))))) return true;
     if (SHELLS.has(name) && args.every((w) => /^[-+](?!-(?:version|help)$)/.test(w))) return true;
     return SHELLS.has(name) || head === '.' || head === 'source' ? args.some((w) => files.has(program(w))) : head.includes('/') && files.has(name);
   });
