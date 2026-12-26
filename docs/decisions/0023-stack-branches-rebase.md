@@ -12,7 +12,7 @@
   - It pushes with `--force-with-lease` pinned to the head the run read, and the run records the result as its own push, as it does a worker's. A running follow-up worker or a moved head stops it until the next poll.
   - A conflict changes and pushes nothing and fails the run, which leaves the pull request to the owner. So does a lower part closed without merging.
 - Only a pull request the watcher opened for a flow run is a part: a stack never links, rebases or merges a person's pull request.
-- The watcher links and merges stacks with GitHub's REST endpoints for stacks and the asynchronous merge, not with the `gh stack` extension, which needs a clone as its working directory and an installed extension.
+- The watcher links and merges stacks with GitHub's REST endpoints for stacks and the asynchronous merge, not with the `gh stack` extension, which needs a clone as its working directory and an installed extension. On GitLab, which stacks merge requests by their target branches, it uses the merge request and merge train endpoints, not the experimental `glab stack`, which works from a clone.
 
 ## Consequences
 

@@ -8,6 +8,7 @@ import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { SEVERITIES } from '@cedarloom/shared/order';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep, StoppedJob } from '@cedarloom/contracts/tracker';
 import { asOneComment, type Editor, mayBeNamed, noRules, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { gitlabRuleChanges } from './rule-changes.mts';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { httpError, uploadImages } from '@cedarloom/providers/tracker/http';
 
@@ -24,7 +25,7 @@ type PushRule = { reject_unsigned_commits?: boolean; commit_message_regex?: stri
 type MergeRequest = {
   iid: number; state: string; title: string; description: string | null; web_url: string; author: User | null; source_branch: string; target_branch: string; source_project_id: number | null; target_project_id: number;
   labels: string[]; draft: boolean; sha: string | null; has_conflicts: boolean; detailed_merge_status: string; auto_merge?: boolean; merge_when_pipeline_succeeds?: boolean; created_at: string; updated_at: string; closed_at: string | null; merged_at: string | null;
-  merge_commit_sha: string | null; squash_commit_sha: string | null; changes_count?: string | null;
+  merge_commit_sha: string | null; squash_commit_sha: string | null; changes_count?: string | null; force_remove_source_branch?: boolean | null;
 };
 type Commit = { id: string; message: string; committed_date: string | null; author_email: string | null; parent_ids: string[]; status?: string | null };
 type Pipeline = { id: number; status: string; source: string; ref: string; sha: string; name?: string | null; web_url: string; created_at: string; updated_at: string };
@@ -260,6 +261,9 @@ export const gitlab = (run: Run): RepositoryProvider => {
     return checks;
   };
   const opened = (repo: string, limit?: number) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&order_by=created_at&sort=desc&with_merge_status_recheck=true`, limit);
+  // Has GitLab delete mr's source branch as it merges, by a merge or a train: only then does it retarget the merge requests on that branch
+  // (https://docs.gitlab.com/user/project/merge_requests/#update-merge-requests-when-target-branch-merges). Returns mr as it is after.
+  const removesBranch = (repo: string, mr: MergeRequest) => (mr.force_remove_source_branch === true ? mr : send<MergeRequest>('PUT', mrAt(repo, mr.iid), { remove_source_branch: true }));
   const diffs = (repo: string, n: number, limit?: number) => all<Diff>(`${mrAt(repo, n)}/diffs`, limit);
 
   // The repository whose commit a pipeline ran: a merge request's pipeline runs in the target project, also for a fork's head.
@@ -333,6 +337,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       return { admin: level(p) >= MAINTAINER, defaultBranch: p.default_branch ?? '' };
     },
     repositorySettings: (repo) => ({ mergeNeedsPipeline: project(repo).only_allow_merge_if_pipeline_succeeds ?? null }),
+    ...gitlabRuleChanges({ at, send, protectedNames: (repo) => protectedBranches(repo).map((b) => b.name) }),
     // An internal project counts as public: every signed-in user of the instance reads it.
     isPublic: (repo) => project(repo).visibility !== 'private',
     // Protected branches and tags, which no one bypasses; one that lets a role push is no pull_request rule. A protected tag's create
@@ -470,10 +475,33 @@ export const gitlab = (run: Run): RepositoryProvider => {
       if (typeof url !== 'string' || !/^\/uploads\/[0-9a-f]+\/[\w.-]+$/.test(url)) throw new Error('the address of the upload is no upload of the project');
       return url;
     }, (body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); }),
-    stackPullRequest: () => { throw new Error('the GitLab provider builds no stacked merge requests'); },
+    // GitLab stacks a merge request on the open one whose source branch it targets
+    // (https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/), so no call links the two: the lower one is set to
+    // take its branch along as it merges. One that merged before, with its branch kept, retargets nothing more: n is retargeted here.
+    stackPullRequest: (repo, below, n) => {
+      const lower = mergeRequest(repo, below), part = mergeRequest(repo, n);
+      if (lower.state === 'merged' && part.target_branch === lower.target_branch) return;
+      if (lower.state === 'closed' || cross(lower) || part.target_branch !== lower.source_branch) throw new Error(`merge request !${n} into ${part.target_branch} is not on the branch of an open !${below}`);
+      const now = lower.state === 'merged' ? lower : removesBranch(repo, lower);
+      if (now.state === 'merged') send('PUT', mrAt(repo, n), { target_branch: now.target_branch });
+    },
     pageReads: () => { throw new Error('the GitLab provider reads no page data in one call'); },
     projectFacts: () => { throw new Error('the GitLab provider reads no project facts'); },
-    mergeStack: () => { throw new Error('the GitLab provider merges no stacked merge requests'); },
+    // GitLab merges a stack from the bottom up, one merge request at a time: only the bottom one targets the default branch. A project with
+    // merge trains takes it into the train. A train that gives no entry at head throws; the caller then turns its auto-merge off, which
+    // takes it out.
+    mergeStack: (repo, n, head) => {
+      const { default_branch: landing, merge_trains_enabled: train } = project(repo), mr = mergeRequest(repo, n);
+      if (mr.target_branch !== landing) throw new Error(`merge request !${n} goes into ${mr.target_branch}, not the default branch: the one below it merges first`);
+      if (all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&target_branch=${encodeURIComponent(mr.source_branch)}`, 1).length) removesBranch(repo, mr);
+      if (train !== true) {
+        provider.mergePullRequest(repo, n, head);
+        return 'merged';
+      }
+      const entry = provider.enqueuePullRequest(repo, n, head);
+      if (entry !== head) throw new Error(entry === null ? 'the merge train gave no entry' : `its head was ${entry} after it joined the merge train, not ${head}`);
+      return 'queued';
+    },
     // sha pins the head; auto_merge is never sent, so GitLab merges now or refuses.
     mergePullRequest: (repo, n, head) => { send('PUT', `${mrAt(repo, n)}/merge`, { sha: head, squash: true }); },
     // A merge train (GitLab's merge queue, Premium: https://docs.gitlab.com/api/merge_trains/): the project has one, the merge request is

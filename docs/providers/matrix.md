@@ -17,10 +17,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 118 | 100 | 92 | 89 | 89 |
-| emulated | 2 | 9 | 3 | 4 | 8 |
+| native | 119 | 104 | 93 | 90 | 89 |
+| emulated | 4 | 9 | 4 | 5 | 8 |
 | host lacks | 0 | 4 | 17 | 22 | 18 |
-| not built | 0 | 5 | 6 | 3 | 3 |
+| not built | 0 | 4 | 7 | 4 | 6 |
 | n/a | 0 | 2 | 2 | 2 | 2 |
 
 ### Repository operations
@@ -33,6 +33,7 @@ Each cell says how the provider supports the row:
 | `alertTool` | native | host lacks | host lacks | host lacks | host lacks |
 | `alertUpdates` | native | host lacks | host lacks | host lacks | host lacks |
 | `alerts` | native | native | host lacks | host lacks | native |
+| `applyRuleChange` | native | native | native | native | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 | `blobText` | native | native | native | native | native |
 | `branchHead` | native | native | native | native | native |
 | `branchRules` | native | native | native | native | native |
@@ -58,13 +59,14 @@ Each cell says how the provider supports the row:
 | `folderFiles` | native | native | native | native | native |
 | `headFiles` | native | native | native | native | native |
 | `headRuns` | native | native | native | native | native |
+| `identity` | emulated | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 | `isPublic` | native | native | native | native | native |
 | `jobLog` | native | native | native | host lacks | native |
 | `latestRelease` | native | native | native | native | host lacks |
 | `login` | native | native | native | native | native |
 | `mergePullRequest` | native | native | native | native | native |
 | `mergeQueue` | native | native | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | host lacks | host lacks |
-| `mergeStack` | native | not built ([#2691](https://github.com/CedarLoom/cedarloom/issues/2691)) | host lacks | host lacks | host lacks |
+| `mergeStack` | native | native | host lacks | host lacks | host lacks |
 | `openPullRequestList` | native | native | native | native | native |
 | `openPullRequests` | native | native | native | native | native |
 | `ownerAccount` | native | native | native | native | native |
@@ -97,11 +99,12 @@ Each cell says how the provider supports the row:
 | `reviewPullRequest` | native | emulated | emulated | emulated | emulated |
 | `reviewersAt` | native | native | native | native | native |
 | `reviews` | native | native | native | native | native |
+| `ruleOffer` | emulated | emulated | emulated | emulated | not built ([#2575](https://github.com/CedarLoom/cedarloom/issues/2575)) |
 | `rulesets` | native | native | native | native | native |
 | `runHeadRepository` | native | native | native | native | native |
 | `runJobs` | native | native | native | host lacks | native |
 | `setPullRequestDraft` | native | emulated | emulated | emulated | native |
-| `stackPullRequest` | native | not built ([#2691](https://github.com/CedarLoom/cedarloom/issues/2691)) | host lacks | host lacks | host lacks |
+| `stackPullRequest` | native | native | host lacks | host lacks | host lacks |
 | `stoppedJobs` | native | emulated | host lacks | host lacks | emulated |
 | `teamMembers` | native | native | native | native | native |
 | `teamSlug` | native | native | native | native | emulated |
@@ -121,17 +124,19 @@ Each cell says how the provider supports the row:
 - `alertUpdates` on GitLab, Azure DevOps: host lacks, its alerts, as read, name no patched version, so no fix run waits for a tool that opens one.
 - `alertUpdates` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
 - `alerts` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
+- `applyRuleChange` on Azure DevOps: not built, no change is offered, so none is sent, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - `commitVerifications` on Azure DevOps: host lacks, no commit signature verification; each commit reads unverified (unverified).
 - `dequeuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `dequeuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `enqueuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `enqueuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
+- `identity` on GitHub: emulated, GitHub does not say whether a fine-grained or app token may push.
+- `identity` on GitLab, Gitea, Forgejo, Azure DevOps: not built, the token's rights and the account's signing keys, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - `jobLog` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that reads a job log; 16 and later have one.
 - `latestRelease` on Azure DevOps: host lacks, Azure Repos has no releases.
 - `mergeQueue` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `mergeQueue` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
-- `mergeStack` on GitLab ([docs](https://docs.gitlab.com/ci/pipelines/merge_trains/)): not built, a merge train takes the merge requests of a stack in order (Premium), [#2691](https://github.com/CedarLoom/cedarloom/issues/2691).
-- `mergeStack` on Gitea, Forgejo, Azure DevOps: host lacks, no stack feature.
+- `mergeStack` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/complete-pull-requests?view=azure-devops)): host lacks, no stack feature.
 - `pageReads` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the commands that show its data make each call alone.
 - `projectFacts` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the Projects page shows them of GitHub alone.
 - `pullRequestDraftedAt` on Azure DevOps: emulated, the text of the pull request's system thread (unverified).
@@ -142,13 +147,16 @@ Each cell says how the provider supports the row:
 - `repositorySettings` on GitLab: emulated, Pipelines must succeed alone.
 - `repositorySettings` on Gitea, Forgejo, Azure DevOps: host lacks, none of the settings doctor compares is read here.
 - `reviewPullRequest` on GitLab, Gitea, Forgejo, Azure DevOps: emulated, one comment holds the review's text and its line comments.
+- `ruleOffer` on GitHub: emulated, an environment's branches, the organization's issue deletion and a ruleset's bypass list are left to the owner.
+- `ruleOffer` on GitLab ([docs](https://docs.gitlab.com/api/protected_branches/)): emulated, protection of an unprotected default branch and of the release tags, no force push, and Pipelines must succeed.
+- `ruleOffer` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, the rules of the default branch alone.
+- `ruleOffer` on Azure DevOps: not built, branch policies, of which build validation needs a pipeline the owner picks, [#2575](https://github.com/CedarLoom/cedarloom/issues/2575).
 - `runJobs` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that lists a run's jobs; 16 lists them without steps, so a failed one is one failed step, and 17 gives each failed job's steps.
 - `setPullRequestDraft` on GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/drafts/)): emulated, the title prefix `Draft:`.
 - `setPullRequestDraft` on Gitea, Forgejo: emulated, the title prefix `WIP:`; a server whose own prefixes lack it refuses.
-- `stackPullRequest` on GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/)): not built, a merge request that targets another one's source branch is a stack, which glab stack (an experiment) manages, [#2691](https://github.com/CedarLoom/cedarloom/issues/2691).
-- `stackPullRequest` on Gitea: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges (unverified).
-- `stackPullRequest` on Forgejo: host lacks, no stack feature: a pull request on another one's branch retargets once that one merges.
-- `stackPullRequest` on Azure DevOps: host lacks, no stack feature: the target branch of a pull request changes by hand.
+- `stackPullRequest` on Gitea ([docs](https://github.com/go-gitea/gitea/blob/main/services/pull/pull.go)): host lacks, no stack feature: once a branch is deleted, the server retargets the pull requests on it to the default branch or closes them, by its setting `RETARGET_CHILDREN_ON_MERGE`, which the API does not show.
+- `stackPullRequest` on Forgejo ([docs](https://forgejo.org/docs/latest/admin/config-cheat-sheet/)): host lacks, no stack feature: a merge that deletes its branch retargets the pull requests on it only where the server sets `RETARGET_CHILDREN_ON_MERGE`, which the API does not show.
+- `stackPullRequest` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/pull-requests?view=azure-devops)): host lacks, no stack feature: the target branch of a pull request changes by hand or by the API.
 - `stoppedJobs` on GitLab ([docs](https://docs.gitlab.com/api/jobs/)): emulated, a job's failure_reason; each cancelled job counts as a person's, as the API names nobody.
 - `stoppedJobs` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason.
 - `stoppedJobs` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/pipelines/troubleshooting/troubleshoot-start?view=azure-devops)): emulated, a job's errors that name no parallel job or no matching agent (unverified); no wait for an agent that ran out, nor who cancelled a job.
@@ -180,11 +188,11 @@ Each cell says how the provider supports the row:
 | --- | --- | --- | --- | --- | --- |
 | The guard refuses its owner steps, so the watcher starts workers on it | native | native | native | native | native |
 | A self-hosted instance, through the host variable | native, `GH_HOST` | native, `GITLAB_HOST` | native, `GITEA_HOST` | native, `FORGEJO_HOST` | native, `AZURE_DEVOPS_ORG_URL` |
-| Stacked pull requests merge in order | native | emulated | emulated | emulated | emulated |
+| Stacked pull requests merge in order | native | native | emulated | emulated | emulated |
 | A review bot's threads and comments are told apart | native | native | native | native | native |
 | A worker in the srt sandbox pushes its branch | native | native | native | native | native |
 
-- Stacked pull requests merge in order on GitLab, Gitea, Forgejo, Azure DevOps: emulated, sequential pull requests: the next part starts once the one below merged.
+- Stacked pull requests merge in order on Gitea, Forgejo, Azure DevOps: emulated, sequential pull requests: the next part starts once the one below merged.
 
 ### Repository branch rules
 

@@ -12,6 +12,7 @@ import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { attributed, CHANGED, NODE } from './editors.mts';
 import { pageReads, projectFacts } from './page-reads.mts';
 import { type Command, readsAhead, unchanged } from './read-ahead.mts';
+import { githubRuleChanges } from './rule-changes.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
 import { noRules } from '@cedarloom/contracts/tracker';
 import { NO_BRANCH_YET } from '@cedarloom/contracts/tracker-rules';
@@ -144,8 +145,8 @@ function githubSettings(gh: (...args: string[]) => string, repo: string): Reposi
     }
   };
   const off = shown.admin ? false : null, flag = (path: string, jq: string, missing: false | null = null) => { const value = read(path, jq, missing)?.[0]; return typeof value === 'boolean' ? value : null; };
-  // A plan without a feature leaves it out of the block.
-  const secured = (name: string, feature: string): RepositorySettings => (shown.security === null ? { [name]: null } : shown.security[feature] ? { [name]: shown.security[feature].status === 'enabled' } : {});
+  // GitHub leaves a feature the repository's plan lacks out of the block.
+  const secured = (name: string, feature: string): RepositorySettings => (shown.security === null ? { [name]: null } : { [name]: shown.security[feature] ? shown.security[feature].status === 'enabled' : 'plan' });
   const environments = read(`repos/${repo}/environments?per_page=100`, '.environments[] | .deployment_branch_policy != null', null);
   return {
     immutableReleases: flag(`repos/${repo}/immutable-releases`, '.enabled', off),
@@ -362,7 +363,7 @@ const PR_VIEW = 'number,url,state,title,author,body,headRefName,headRefOid,baseR
 const HERE = '{owner}/{repo}';
 const ownerName = (repo: string) => { const [owner = '', name = ''] = repo.split('/'); return { owner, name }; };
 // A REST ruleset as a Ruleset, and a REST workflow run as a CiRun.
-const RULESET = '{target: (.target // "branch"), active: (.enforcement == "active"), bypassed: (.current_user_can_bypass == "always" or .current_user_can_bypass == "exempt"), include: (.conditions.ref_name.include // []), exclude: (.conditions.ref_name.exclude // []), rules: [.rules[]?.type]}';
+const RULESET = '{target: (.target // "branch"), active: (.enforcement == "active"), bypassed: (.current_user_can_bypass == "always" or .current_user_can_bypass == "exempt"), include: (.conditions.ref_name.include // []), exclude: (.conditions.ref_name.exclude // []), rules: [.rules[]?.type], bypass: (if .bypass_actors == null then null else [.bypass_actors[] | {kind: .actor_type, id: .actor_id}] end)}';
 const RUN = '{id, name, path, workflowId: .workflow_id, event, status, conclusion, attempt: .run_attempt, headSha: .head_sha, headRepository: (.head_repository.full_name // null), createdAt: .created_at, updatedAt: .updated_at, url: .html_url}';
 // Each alert kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.
 const ALERTS: Record<AlertKind, string> = { dependabot: 'dependabot/alerts?state=open', 'code-scanning': 'code-scanning/alerts?state=open', 'secret-scanning': 'secret-scanning/alerts?state=open&hide_secret=true' };
@@ -458,6 +459,7 @@ export const github = (run: Run): RepositoryProvider => {
     }),
     branchRules: (repo, branch, etags) => githubBranchRules((path, jq) => conditional(run, path, jq, false, etags), repo, branch),
     repositorySettings: (repo) => githubSettings(gh, repo),
+    ...githubRuleChanges(run),
     // GitHub answers 404 for a repository without a release.
     latestRelease: (repo) => {
       try { return gh('api', `repos/${repo}/releases/latest`, '--jq', '.tag_name').trim() || null; } catch (error) {

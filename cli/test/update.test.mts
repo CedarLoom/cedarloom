@@ -9,7 +9,7 @@ import { stopAfter } from '../../packages/shared/test/leftovers.mts';
 import { inProgress, type Job } from '../src/jobs.mts';
 import { CLI, codexPlugin, PLUGINS, released, setup, updatingClaude, VERSION } from './fixtures.mts';
 
-test('cli: update names the refused keys of repos entries last, though the config outside them is accepted', () => {
+test('cli: update names the refused keys of repos entries last, though the config outside them is accepted, and leaves them in the watcher log with its exit status and that no watcher runs', () => {
   const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { flow: { triggers: { ready: { enabled: false } } } } } }));
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
   const bin = join(home, 'bin');
@@ -19,6 +19,8 @@ test('cli: update names the refused keys of repos entries last, though the confi
   const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
   assert.equal(out.status, 1, out.stderr);
   assert.match(out.stderr, /repos\["o\/r"\]\.flow\.triggers\.ready\./);
+  const log = readFileSync(join(home, 'state', 'cedarloom', 'watcher', 'watcher.log'), 'utf8');
+  assert.match(log, / begins\n[^]* the watcher is not running, [^]*repos\["o\/r"\]\.flow\.triggers\.ready\.[^]* exits with status 1\n$/);
 });
 
 test('cli: update names a worker that runs or waits for an answer as kept running, not one that stopped or ended', () => {

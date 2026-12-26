@@ -16,7 +16,7 @@ import type { Hosted } from '@cedarloom/contracts/names';
 export const OPERATIONS = {
   repository: {
     reads: ['login', 'viewerPermission', 'ownerRepositories', 'openPullRequests', 'defaultBranch', 'pullRequest', 'pullRequests', 'commitChecks', 'pullRequestFiles', 'runHeadRepository', 'closingIssues', 'projectFacts', 'alerts'],
-    writes: ['mergePullRequest', 'disableAutoMerge', 'commentPullRequest'],
+    writes: ['mergePullRequest', 'disableAutoMerge', 'commentPullRequest', 'applyRuleChange'],
   },
   issues: {
     reads: ['view', 'read', 'list', 'comments', 'labelNames', 'blocking', 'questionRead', 'login'],

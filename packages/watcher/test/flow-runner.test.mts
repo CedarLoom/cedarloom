@@ -312,6 +312,9 @@ function commandTools(folder: string) {
 }
 
 test('flow runner owner command sandbox: in an srt run a command step runs under srt with no token and no network, its exit code maps to its transition, and a read-only one that writes fails', async (t) => {
+  // srt takes only a home that exists; no poll runs here to read the machine through it.
+  mkdirSync(process.env['HOME']!);
+  t.after(() => rmSync(process.env['HOME']!, { recursive: true }));
   const tools = commandTools(join(root, `command-${n}`)), seen = join(root, `seen-${n}`);
   const path = process.env['PATH'], token = process.env['GH_TOKEN'];
   process.env['PATH'] = `${tools.bin}${delimiter}${path}`;
