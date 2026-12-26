@@ -66,7 +66,7 @@ if (n === 1) {
   // The review skill's first command, which reads the step's brief.
   if (n === 2) execFileSync(process.execPath, [process.env.REVIEW_MTS, 'before', 'origin/main', '.cedarloom/brief.md', '--risk', 'high']);
   const found = require('node:path').join(require('node:os').tmpdir(), 'findings-' + process.pid + '.json');
-  writeFileSync(found, JSON.stringify(n === 2 ? [{ id: 'fake-1', severity: 'Important', file: 'done', line: 1, text: 'not done', taken: true }] : []));
+  writeFileSync(found, JSON.stringify(n === 2 || process.env.FAKE_FINDINGS ? [{ id: 'fake-1', severity: 'Important', file: 'done', line: 1, text: 'not done', taken: true }] : []));
   execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'high', '--reviewer', 'review', ...(process.env.FAKE_VOID ? ['--void'] : ['--findings', found])]);
   if (n === 2) writeFileSync('.cedarloom/review-command.md', 'done:1 is not done\n');
 }
@@ -109,6 +109,16 @@ test('bench: a run whose review gave no result names the escalated step beside i
   assert.deepEqual([run!.error, run!.solved, run!.steps!.map((s) => s.step)], [null, true, ['build', 'review']]);
   assert.match(run!.escalated ?? '', /^review: /);
   assert.match(matrix(flows, 'dev', runs), /1\/1 \S+ \d+s 1 escalated$/);
+});
+
+test('bench: a run whose recheck has findings after the last fix round names the recheck as the escalated step', async (t) => {
+  const { repo, suite } = machine('');
+  writeFileSync(join(dirname(repo), 'bin', 'claude'), `#!${process.execPath}\n${FLOW_FAKE}`, { mode: 0o755 });
+  process.env['REVIEW_MTS'] = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/review.mts', import.meta.url));
+  process.env['FAKE_FINDINGS'] = '1';
+  t.after(() => { delete process.env['FAKE_FINDINGS']; });
+  const { runs: [run] } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, flow: 'builtin/implement-review' }] }, { repo, k: 1, log: () => {} });
+  assert.deepEqual([run!.error, run!.solved, run!.steps!.map((s) => s.step), run!.escalated], [null, true, ['build', 'review', 'fix', 'recheck'], 'recheck: findings left open']);
 });
 
 test('bench: a flow run of builtin/implement has its task\'s risk class in place of a ticket\'s label, so it triages no ticket and builds', async () => {
