@@ -130,7 +130,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
       const why = unapproved(runsBehind(poll, repo, pr), (run) => unsandboxed(poll.jobs, run.startedAt ?? ''), repo, pr.number, pr.headRefOid);
       if (why) d = { action: 'wait', reason: why };
     }
-    // Where the questions row does not ask at critical, a run that ended escalated, or failed with a reviewer's last verdict on its head a fail (failsAt), leaves its pull request open without needs-human
+    // Where the questions row does not ask at critical, a run that ended escalated, or failed with a reviewer's last verdict a fail (failsAt: on its head, or on any while none stands there), leaves its pull request open without needs-human
     // (runs/ended.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
     // by the usual rules. Elsewhere its needs-human label holds it.
     // One that ended in its review loop (endedInLoop) is left open there at every level, until its owner takes the label off.

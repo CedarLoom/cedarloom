@@ -147,7 +147,7 @@ function needsHumanHolds(repo: string, pr: number, verdicts: RunState['verdicts'
   const { labelled, unlabelled } = ownerAnswer(repo, pr, label, repoConfig(repo)?.cfg.trustedAuthors ?? [], loginAt(repo, {}));
   return holdsHuman(ownerCleared(verdicts, labelled, unlabelled));
 }
-// A run that ended escalated after its pull request opened, or in its review loop (endedInLoop), or failed with a reviewer's last verdict on its head a fail (failsAt), as after a review of a head a follow-up
+// A run that ended escalated after its pull request opened, or in its review loop (endedInLoop), or failed with a reviewer's last verdict a fail (failsAt: on its head, or on any while none stands there), as after a review of a head a follow-up
 // moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed. So does a run you
 // cancelled, with needs-human at every level, as you stopped it yourself. Where
 // the questions row does not ask at critical it stays open without needs-human, as at the safety stop, with one comment per run; the poll neither merges nor

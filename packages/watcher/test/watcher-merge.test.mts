@@ -1452,7 +1452,7 @@ test('watcher merge: at autonomy full a pull request whose flow run ended escala
 
 test('watcher merge: a failed flow run leaves its pull request to its owner by each reviewer\'s last verdict at the head, in whatever order they finished, at the run\'s end and at each poll', (t) => {
   holdsMain();
-  const head = tip('feat/7-x'), older = git(origin, 'rev-parse', `${head}^`), at = (s: number) => new Date(Date.now() - 60_000 + s * 1000).toISOString();
+  const head = tip('feat/7-x'), older = git(origin, 'rev-parse', `${head}^`), start = Date.now() - 60_000, at = (s: number) => new Date(start + s * 1000).toISOString();
   // The owner took off the label the watcher set after the verdicts.
   const cleared = [{ event: 'labeled', by: 'me', at: at(10) }, { event: 'unlabeled', by: 'o', at: at(20) }].map((e) => JSON.stringify({ ...e, label: 'cl:needs-human' }));
   t.after(() => writeFileSync(labelEventsFile, '0\n'));
@@ -1462,7 +1462,9 @@ test('watcher merge: a failed flow run leaves its pull request to its owner by e
     ['a fail, then a void one of its reviewer', [['b', 'fail'], ['b', 'void']], true],
     ['a fail its reviewer passed since', [['b', 'fail'], ['a', 'pass'], ['b', 'pass']], false],
     ['a void one', [['a', 'pass'], ['b', 'void']], false],
-    ['a fail on an older head', [['a', 'pass'], ['b', 'fail', older]], false],
+    ['a fail on an older head, with a pass at the head', [['a', 'pass'], ['b', 'fail', older]], false],
+    ['a fail on an older head, with no verdict at the head', [['b', 'fail', older]], true],
+    ['a fail on an older head, with a void one at the head', [['b', 'fail', older], ['b', 'void']], true],
     ['a cleared one, then a pass', [['b', 'needs-human'], ['a', 'pass']], false, cleared],
     ['a pass, then a cleared one', [['a', 'pass'], ['b', 'needs-human']], false, cleared],
     ['a fail, then a cleared one of its reviewer', [['b', 'fail'], ['b', 'needs-human']], false, cleared],
