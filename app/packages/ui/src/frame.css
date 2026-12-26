@@ -68,19 +68,29 @@
   display: none;
 }
 
+/* Fixed, not sticky: a page of a fractional height would put it between two pixels, which rounds either way between two
+   screenshots. */
 .status-line {
-  position: sticky;
+  position: fixed;
+  right: var(--removed-body-scroll-bar-size, 0px);
   bottom: 0;
+  left: var(--side);
   z-index: 3;
   display: flex;
   align-items: center;
   gap: var(--cl-space-sm);
   min-height: var(--status-line);
-  /* The top pixel evens out the border, and the words have an even line height: what is centered on a half pixel rounds
-     either way between two screenshots. */
+  /* The top pixel evens out the border, and what stands in the line has an even height, so it is centered on a whole pixel. */
   padding: 1px clamp(1rem, 4vw, 3rem) 0;
   border-top: 1px solid var(--cl-line);
   background: var(--cl-page);
+}
+
+.keys-open kbd {
+  height: 1.125rem;
+  padding-block: 0;
+  border-width: 1px;
+  line-height: 1rem;
 }
 
 /* A fixed width, so no new words move its start. */

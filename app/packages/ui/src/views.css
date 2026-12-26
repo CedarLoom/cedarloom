@@ -7,7 +7,8 @@ html {
 /* The page: the brand, the navigation and the links beside the main content, above it on a phone. */
 .shell {
   display: grid;
-  grid-template-columns: 14.75rem minmax(0, 1fr);
+  --side: 14.75rem;
+  grid-template-columns: var(--side) minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -54,8 +55,9 @@ html {
   height: 1.25rem;
 }
 
-/* Lets the grid column shrink below its content's width; the status line stands at its end. */
+/* Lets the grid column shrink below its content's width; the status line stands over its end. */
 .column {
+  padding-bottom: var(--status-line);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -392,6 +394,7 @@ main:focus {
 /* On a phone one top bar holds the brand and the menu button. */
 @media (max-width: 56.25em) {
   .shell {
+    --side: 0px;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
