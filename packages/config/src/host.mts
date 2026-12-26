@@ -15,15 +15,15 @@ const NUMBERS = {
   'memory.minFreeMiB': [0, 65536, 64, 'Free memory that stops starts', 'The free memory in MiB at or below which no worker starts.'],
   'memory.hardMinFreeMiB': [0, 65536, 16, 'Free memory that pauses follow-ups', 'The free memory in MiB at or below which running follow-ups pause; at most memory.minFreeMiB.'],
   'cpu.holdPct': [10, 100, 85, 'CPU use that stops starts', 'The percent of CPU use above which no worker starts, but one where none runs.'],
-  'cpu.hardPct': [10, 100, 98, 'CPU use that pauses follow-ups', 'The percent of CPU use above which running follow-ups pause and no worker starts; at least cpu.holdPct.'],
+  'cpu.hardPct': [10, 100, 98, 'CPU use that stops every start', 'The percent of CPU use above which no worker starts, even where none runs; at least cpu.holdPct.'],
   'load.holdPerCore': [0.1, 20, 1, 'Load that stops starts', 'The 1-minute load average per core at or above which no worker starts, but one where none runs; read only where the CPU use cannot be.'],
-  'load.hardPerCore': [0.1, 20, 2, 'Load that pauses follow-ups', 'The 1-minute load average per core at or above which running follow-ups pause and no worker starts; at least load.holdPerCore.'],
+  'load.hardPerCore': [0.1, 20, 2, 'Load that stops every start', 'The 1-minute load average per core at or above which no worker starts, even where none runs; at least load.holdPerCore.'],
   'containers.idleMinutes': [1, 10080, 60, 'Minutes until containers stop', 'The minutes a job waits or is set aside after which the containers in its worktree stop.'],
 } as const satisfies Record<string, Field>;
 type NumberKey = keyof typeof NUMBERS;
 const NUMBER_KEYS = Object.keys(NUMBERS) as NumberKey[];
 const inParts = (key: NumberKey) => key.startsWith('load.');
-// Each line that pauses follow-ups against the one that holds starts.
+// Each hard line against the one that holds starts: past memory's, follow-ups pause; past the processor's, not even a lone worker starts.
 const PAIRS: [hard: NumberKey, rule: 'least' | 'most', hold: NumberKey][] = [
   ['memory.hardCompressorPct', 'least', 'memory.compressorPct'], ['memory.hardMinFreeMiB', 'most', 'memory.minFreeMiB'],
   ['cpu.hardPct', 'least', 'cpu.holdPct'], ['load.hardPerCore', 'least', 'load.holdPerCore'],
@@ -103,7 +103,7 @@ export function hostForm(): Schema {
   return object({
     maxWorkers: scoped(named('Most workers on this computer', { anyOf: [{ const: 'auto' }, { type: 'integer', minimum: 1, maximum: MAX_WORKERS }], default: 'auto', description: 'The most workers at once on this machine; auto: one per core. A number in the user config\'s maxWorkers wins over this one.' })),
     memory: section('memory', 'Memory limits', 'The memory kept free beside the workers.'),
-    cpu: section('cpu', 'CPU limits', 'The CPU use above which starts hold and follow-ups pause.'),
+    cpu: section('cpu', 'CPU limits', 'The CPU use above which starts hold.'),
     load: section('load', 'Load limits', 'The load average that decides where the CPU use cannot be read.'),
     containers: section('containers', 'Containers of waiting workers', 'When the containers of a worker that waits stop.'),
     usage: scoped(named('Account usage check', object({ enabled: named('Check account usage', { enum: ['auto', false], default: 'auto', description: 'auto: the watcher reads each agent\'s account usage and holds starts near its usage lines. Off: it does not.' }) }, 'The account usage check.'))),

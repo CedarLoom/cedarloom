@@ -130,5 +130,12 @@ export function threadText(issue: Post, comments: Post[], trusted: (post: Post) 
   const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
   return [...quoted, `Comments left out: ${left}`].join('\n\n');
 }
-// The rules every flow run's step worker follows (instructions/worker.md), filled.
-export const workerRules = (text: string) => text.replaceAll('{devcontainer.mts}', SCRIPT).replaceAll('{branch-check.mts}', BRANCH_CHECK).trimEnd();
+// The rules every flow run's step worker follows (instructions/worker.md), filled. work: the branch its commits go to and that branch's
+// base, quoted for the shell; null for a step that commits nothing, whose rules leave out the branch check.
+export function workerRules(text: string, work: { branch: string; base: string } | null): string {
+  const arg = (name: string) => `'${name.replaceAll("'", "'\\''")}'`;
+  const rules = work === null
+    ? text.split('\n').filter((line) => !line.includes('{branch-check.mts}')).join('\n')
+    : text.replaceAll('{branch-check.mts}', BRANCH_CHECK).replaceAll('{branch}', () => arg(work.branch)).replaceAll('{base}', () => arg(work.base));
+  return rules.replaceAll('{devcontainer.mts}', SCRIPT).trimEnd();
+}

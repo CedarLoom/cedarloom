@@ -119,15 +119,15 @@
             "description": "The percent of CPU use above which no worker starts, but one where none runs."
           },
           "hardPct": {
-            "title": "CPU use that pauses follow-ups",
+            "title": "CPU use that stops every start",
             "type": "integer",
             "minimum": 10,
             "maximum": 100,
             "default": 98,
-            "description": "The percent of CPU use above which running follow-ups pause and no worker starts; at least cpu.holdPct."
+            "description": "The percent of CPU use above which no worker starts, even where none runs; at least cpu.holdPct."
           }
         },
-        "description": "The CPU use above which starts hold and follow-ups pause.",
+        "description": "The CPU use above which starts hold.",
         "x-scopes": ["host"]
       },
       "load": {
@@ -144,12 +144,12 @@
             "description": "The 1-minute load average per core at or above which no worker starts, but one where none runs; read only where the CPU use cannot be."
           },
           "hardPerCore": {
-            "title": "Load that pauses follow-ups",
+            "title": "Load that stops every start",
             "type": "number",
             "minimum": 0.1,
             "maximum": 20,
             "default": 2,
-            "description": "The 1-minute load average per core at or above which running follow-ups pause and no worker starts; at least load.holdPerCore."
+            "description": "The 1-minute load average per core at or above which no worker starts, even where none runs; at least load.holdPerCore."
           }
         },
         "description": "The load average that decides where the CPU use cannot be read.",

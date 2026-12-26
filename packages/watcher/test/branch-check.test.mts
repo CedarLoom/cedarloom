@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +8,8 @@ import { type BranchRules, noRules } from '@cedarloom/contracts/tracker';
 import { gitProgram } from '@cedarloom/shared/git';
 import { hosted } from '@cedarloom/providers/registry';
 import { checkBranch, checkPull } from '../src/branch-check.mts';
+import { WORKER } from '../src/common.mts';
+import { workerRules } from '../src/ready.mts';
 
 const HEAD = 'b'.repeat(40), FIRST = 'a'.repeat(40);
 const pr = { number: 7, isCrossRepository: false, headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', reviewDecision: '' };
@@ -115,6 +117,15 @@ test('branch check: what cannot be judged is a gap, never a rule that is met', (
   assert.deepEqual([strict.violations, strict.unchecked.length], [[], 1]);
   assert.deepEqual(found({ commitPattern: [{ operator: 'regex', pattern: '^feat: .+\\n?$', negate: false }] }, { pullRequestCommits: () => [FIRST] }, none, { ...pr, headRefOid: FIRST }), met);
   assert.match(found({}, {}, { off: [], add: { pathLimits: { paths: ['secrets/[ab].txt'], extensions: [], maxPathLength: null, maxFileSize: null } } }).unchecked.join(), /secrets\/\[ab\]\.txt/);
+});
+
+test('branch check in a brief: the call names the run\'s branch and its base, each one shell word, and a step that commits nothing gets none', () => {
+  const rules = readFileSync(WORKER, 'utf8');
+  const call = /`node "[^"]+branch-check\.mts" (--branch [^`]+)`/.exec(workerRules(rules, { branch: "feat/1-it's-$&", base: 'main' }))?.[1];
+  assert.equal(call, "--branch 'feat/1-it'\\''s-$&' --base 'main'");
+  const none = workerRules(rules, null);
+  assert.doesNotMatch(none, /branch-check|\{\w/);
+  assert.equal(none.split('\n').length, rules.trimEnd().split('\n').length - 1);
 });
 
 test('branch check before a push: the commits origin lacks are held to the rules of both branches', (t) => {
