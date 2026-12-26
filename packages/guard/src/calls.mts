@@ -5,6 +5,7 @@ import { charge, commands, data, forgetRedirects, GIT_VALUES, READINGS, redirect
 import { reads } from './reads.mts';
 import { shellTexts } from './shell-text.mts';
 import { filled, IN_FOLDER, option, RUN_FILL, unwrap, type Valued } from './unwrap.mts';
+import { withArguments } from './arguments.mts';
 
 // Programs that run their words as a command line.
 const EVALS = new Set(['eval', 'iex', 'invoke-expression']);
@@ -306,7 +307,7 @@ function guardLine(line: string, depth: number, skip: boolean, scripts = false):
   const found: Sub[] = [];
   // bash and zsh drop a backslash-newline outside single quotes before they expand, so $\<newline>( is $(: a second reading drops them all.
   const lines = line.includes('\\\n') ? [line, line.replaceAll('\\\n', '')] : [line];
-  const calls = lines.flatMap((text) => READINGS.flatMap((shell) => commands(text, found, shell, skip, scripts))).flatMap((words) => guarded(words, depth));
+  const calls = lines.flatMap((text) => READINGS.flatMap((shell) => withArguments(commands(text, found, shell, skip, scripts)))).flatMap((words) => guarded(words, depth));
   const subs = new Map<string, boolean>();
   for (const sub of found.flatMap(arithmetic)) subs.set(sub.text, (subs.get(sub.text) ?? true) && sub.skip);
   return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free, scripts))];
@@ -315,11 +316,14 @@ function guardLine(line: string, depth: number, skip: boolean, scripts = false):
 // Whether the command read may run a file it writes where the line around a here-document does not show it: a substitution gives the file to a
 // shell, whose input may be the file too, or runs it by its path, or it stands in a bin folder and runs by its name alone, or open may run it.
 const BIN = /(?:^|[/=]|^-\w*C)\.?bin\/*$/, IN_BIN = /(?:^|[/=])\.?bin\/[^/]+$/;
+// A program put, or made one, in a folder the shell fills in, which may be a bin folder.
+const PUTS = new Set(['chmod', 'cp', 'install', 'ln', 'mv']), IN_FILLED = /[$`].*\/[\w.-]+$/;
 // A path open shows in the browser: no option, URL, pattern or substitution, and no unquoted word the shell may split.
 const PAGE = /^(?!-)(?:[^:#?*[\]{}`$()\0\u0001]|\$\w|\$\{\w+\})+\.html$/i;
 function runsWritten(): boolean {
   const names = (words: string[]) => words.map(program).filter((file) => !/^(?:\d*|-.*|null)$/.test(file));
-  const files = new Set(names([...written, ...raw.flatMap((words) => words.slice(words.findIndex((w) => program(w) === 'tee') + 1 || words.length))]));
+  // stdin: a shell in a substitution may read the here-document as its input.
+  const files = new Set(['stdin', ...names([...written, ...raw.flatMap((words) => words.slice(words.findIndex((w) => program(w) === 'tee') + 1 || words.length))])]);
   const calls = raw.map((words) => unwrap(words)).filter((run) => typeof run !== 'string').map((run) => run.map(shown));
   // The names the command runs, its wrappers among them; a file whose name the shell fills in or matches may be any of them.
   const leads = raw.flatMap((words) => { const run = unwrap(words); return typeof run === 'string' ? words : [...words.slice(0, Math.max(0, words.length - run.length)), run[0] ?? '']; });
@@ -336,7 +340,8 @@ function runsWritten(): boolean {
     const [head = '', ...args] = words, name = program(head), into = moved || args.some((w) => BIN.test(w));
     if (name === 'tar' && into && args.some((w, k) => (k ? /^-\w*x|^--(?:extract|get)$/ : /^-?\w*x|^--(?:extract|get)$/).test(w))) return true;
     if (!reads(words) && runs(into ? args : args.filter((w) => IN_BIN.test(w)))) return true;
-    if (SHELLS.has(name) && files.size && args.every((w) => /^[-+](?!-(?:version|help)$)/.test(w))) return true;
+    if (PUTS.has(name) && runs(args.slice(-1).filter((w) => IN_FILLED.test(w)))) return true;
+    if (SHELLS.has(name) && args.every((w) => /^[-+](?!-(?:version|help)$)/.test(w))) return true;
     return SHELLS.has(name) || head === '.' || head === 'source' ? args.some((w) => files.has(program(w))) : head.includes('/') && files.has(name);
   });
 }

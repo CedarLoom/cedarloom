@@ -123,6 +123,12 @@ test('guard push: in a plain line each push is judged as a command of its own in
   assert.match(await decide(start, `git fetch --tags; ${push}; cd ${tagged}`) ?? '', UNSURE);
 });
 
+test('guard push: the words a function or set hands to a push are read in their place', async () => {
+  const start = repository();
+  for (const line of ['p() { git push origin "$1"; }; p refs/tags/v1.0.0', 'p() { git push origin "$@"; }; p --tags', 'p() { local t=$2; git push origin "$t"; }; q() { p a "$1"; }; q refs/tags/v1.0.0', 'set -- refs/tags/v1.0.0; git push origin "$1"']) assert.match(await decide(start, line) ?? '', RELEASE, line);
+  for (const line of ['p() { git push origin "$1"; }; p topic', 'p() { git push origin "$1"; }; q() { echo "$1"; }; q refs/tags/v1.0.0; p topic', 'p() { git commit -m "$1"; shift; git push origin "$@"; }; p "docs: --tags" topic']) assert.equal(await decide(start, line), null, line);
+});
+
 test('guard push: a line that is not plain counts every folder it names', async () => {
   const tagged = repository(), start = repository();
   execFileSync('git', ['-C', tagged, '-c', 'user.name=a', '-c', 'user.email=a@example.com', 'commit', '--quiet', '--allow-empty', '-m', 'a']);

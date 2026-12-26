@@ -2,7 +2,7 @@
 import { PROVIDERS } from '@cedarloom/contracts/session';
 import { CLI_FILES, CLI_PACKAGE, FILLED, OVER, program, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { reads } from './reads.mts';
-import { ASSIGNMENT, filled, RUN_FILL, unwrap } from './unwrap.mts';
+import { ASSIGNMENT, filled, KEYWORDS, option, RUN_FILL, unwrap, type Valued } from './unwrap.mts';
 
 export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 // Programs, builtins and loop words that run no file or text they are given as shell commands: a here-document body fed to one is data,
@@ -33,7 +33,23 @@ function installed(path: string, before: string[][]) {
 const STEERS = /^(?:(?:f|cd|module_)?path|IFS|ENV|HOME|ZDOTDIR|PS4|PROMPT_COMMAND|XDG_\w*|BASH_\w*|LD_\w*|DYLD_\w*|GIT_\w*|NODE_\w*|PYTHON\w*|PERL\w*|AWK\w*|LESS\w*|\w*(?:SHELL|PAGER|EDITOR|VISUAL|BROWSER|OPTS|OPTIONS))\+?=/i;
 // Those of them that steer node or python alone, which run their own code without them too: with a value that runs no command itself.
 const OWN_CODE = /^(?:XDG_|NODE_|PYTHON)\w*\+?=(?:[^$`<>()]|\$\w|\$\{\w+\})*$/;
-const steered = (words: string[], head: string) => words.some((w) => STEERS.test(w) && !(OWN_CODE.test(w) && /^(?:node|python3?)$/.test(head)));
+// export may set any of them where the shell fills in the name.
+const steered = (words: string[], head: string) => words.some((w) => (STEERS.test(w) && !(OWN_CODE.test(w) && /^(?:node|python3?)$/.test(head))) || (head === 'export' && /^[^=]*[$`]/.test(w)));
+// tar's options that take a value, line for one it runs; the compressors, and the checkpoint actions, that run no text they are given.
+const TAR: Valued = {
+  ...Object.fromEntries(['b', 'C', 'f', 'g', 'H', 'K', 'L', 'N', 'T', 'V', 'X', '--checkpoint'].map((name) => [name, 'other'])),
+  ...Object.fromEntries(['F', 'I', '--checkpoint-action', '--info-script', '--new-volume-script', '--rmt-command', '--rsh-command', '--to-command', '--use-compress-program'].map((name) => [name, 'line'])),
+};
+const DISPLAYS = /^(?:bell|dot|echo|sleep|totals|ttyout|wait)\b/;
+const COMPRESSOR = /^(?:\S*\/)?(?:p?bzip2|p?gzip|pigz|p?lzip|lz4|lzma|lzop|p?xz|pixz|p?zstd|zstdmt|brotli)(?: -[\w=-]+)*$/;
+// Whether a tar call runs a program its options name. The letters of a first word without a dash take their values from the words after it, in turn.
+function tarRuns([, first = '', ...rest]: string[]): boolean {
+  const words = /^\w+$/.test(first) ? [...first.split('').flatMap((letter) => (TAR[letter] ? [`-${letter}`, rest.shift() ?? ''] : [])), ...rest] : [first, ...rest];
+  return words.some((word, k) => {
+    const { is, value } = option(word, words[k + 1], TAR);
+    return is === 'line' && !COMPRESSOR.test(value) && !DISPLAYS.test(value);
+  });
+}
 // How a shell reads a redirection: what may stand before its < or > (descriptor digits, {name}, the & of &>), whether & before >
 // starts one, and whether zsh's ! or | after > or >& belongs to the operator.
 type Reading = { prefix: RegExp; amp: boolean; zsh: boolean };
@@ -218,6 +234,17 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
     redirects.push(to);
     if (writing) written.push(to);
   };
+  // test: the word [[ stands open (1), or its ]] was the last word (2).
+  let test = 0;
+  // Whether a command starts at a word without a separator before it: behind a test's ]], and at the { behind a function's name, always or another body.
+  const starts = (to: string) => {
+    const behind = test === 2, first = behind ? undefined : words.find((w) => !KEYWORDS.has(w));
+    if (behind) test = 0;
+    if (quoted) return behind;
+    if (to === '[[' && first === undefined) test = 1;
+    else if (to === ']]' && test === 1) test = 2;
+    return behind || (to === '{' && (first === 'function' || /^(?:always|\})$/.test(words.at(-1) ?? '')));
+  };
   const end = () => {
     if (redirection) {
       writing = word.slice(0, operator).includes('>');
@@ -230,6 +257,7 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
     } else if (word || quoted) {
       const kept = word.includes(CUT) ? word.slice(0, word.indexOf(CUT)) : word;
       while (!cli && seen < words.length) cli = CLI_FILES.has(program(words[seen]!)) || CLI_PACKAGE.test(shown(words[seen++]!));
+      if (!target && starts(kept)) command();
       // Only a query field (query=, HTTPie's query:=) or a JSON body's query member ("query") carries the mark: the judges read it there alone.
       if (!target) words.push((filled && (/query:?=|"query"/.test(kept) || cli) ? kept + FILLED : kept) + (split ? SPLIT : ''));
       else if (delimiter) heredoc(word, strip);
@@ -246,6 +274,10 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
   const cut = () => {
     end();
     target = false;
+    command();
+  };
+  // The command of the words read so far.
+  const command = () => {
     if (words.length) {
       // Any other command may run a body or redefine a program: an assignment that steers one (PATH=.), a wrapper option whose value this reading
       // may take for the program (nice -n takes a number), a program by path (./cat) or another keyword.
@@ -259,8 +291,10 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
       if (typeof run !== 'string') {
         const sub = run.findIndex((w, k) => k > 0 && !w.startsWith('-') && !GIT_VALUES.has(run[k - 1]!));
         if (program(head) === 'git' && run.slice(0, sub < 0 ? undefined : sub).some((w) => w.startsWith('-c') || w.startsWith('--config-env'))) code = true;
-        if (program(head) === 'find' && run.some((w) => /^-(?:exec|ok)/.test(w))) code = true;
-        if (['npx', 'pnpm', 'npm', 'uv', 'uvx'].includes(program(head)) && run.some((w) => SHELLS.has(program(w)) || /^(?:-c|--call|--shell-mode)/.test(w))) code = true;
+        // set gives its words to a later call, as "$1".
+        if (['find', 'set'].includes(program(head)) && run.some((w) => /^-(?:exec|ok)/.test(w))) code = true;
+        if (['npx', 'pnpm', 'npm', 'uv', 'uvx', 'set'].includes(program(head)) && run.some((w) => SHELLS.has(program(w)) || /^(?:-c|--call|--shell-mode)/.test(w))) code = true;
+        if (program(head) === 'tar' && tarRuns(run)) code = true;
       }
       out.push(words);
     }

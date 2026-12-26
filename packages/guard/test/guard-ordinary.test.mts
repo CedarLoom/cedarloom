@@ -202,6 +202,19 @@ test('guard ordinary: a here-document beside a variable of one node or python ca
   ]);
 });
 
+test('guard ordinary: a here-document is read by what a call takes from a variable, an option or a substitution', async () => {
+  const step = 'gh pr merge 5', runs = (last: string) => doc('cat > x.mjs', step, `\n${last}`);
+  await refuses([
+    runs('set -- -exec; find . "$1" sh {} +'), doc('X="$(sh)" node a', step), doc('N=PATH; export "$N=."; jq .', step), doc('ln -s /bin/sh "$D/jq"; jq .', step), runs('tar -xf a.tar --to-command=sh'), doc('tar xIf sh a.tar', step),
+  ]);
+  await passes(['set -euo pipefail; set -- a; echo "$1"', 'X=$(git rev-parse HEAD) node a.mjs', 'export A="$B"; jq . a', 'cp a.json "$D/a.json"; jq . a', 'tar -I "zstd -T0" -xf a.tar.zst', 'tar xIf zstd a.tar.zst'].map(runs));
+});
+
+test('guard ordinary: a command is read where it starts without a separator', async () => {
+  await refuses(['if [[ -n a && b ]] { gh pr merge 5 }', 'while [[ a ]] do gh pr merge 5; done', 'function f { gh pr merge 5; }; f', '{ :; } always { gh pr merge 5; }', doc('if [[ a ]] { sh }', 'gh pr merge 5')]);
+  await passes(['if [[ -n a && b ]] { gh pr view 5 }', 'function f { gh pr view 5; }; f', '[[ "]]" == x ]] && echo gh pr merge 5', doc('[[ -n a ]]; cat', 'gh pr merge 5')]);
+});
+
 test('guard ordinary: the owner steps in the log stay refused', async () => {
   await refuses([
     'gh pr merge 129 -R o/r --squash 2>&1 | tail -3', 'gh pr comment 72 -R o/r --body "@dependabot rebase" | tail -1; gh pr merge 73 -R o/r --squash --auto', 'gh repo edit o/r --visibility private --accept-visibility-change-consequences 2>&1 | tail -1',
