@@ -50,7 +50,7 @@ The live sandbox tests in `packages/providers/test/sandbox.test.mts` run on macO
 
 - REUSE. `actionlint` and `zizmor` run in the shared `gates.yml` (a checkout keeps its credentials only with a `zizmor: ignore[artipacked]` reason).
 - No em dash or emoji in text files (lockfiles, PNG files and changelogs apart).
-- No `2.1.x` version other than `2.1.345`, the Claude Code minimum in the README's Requirements, written into `check.mjs` (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows and the `static` pin apart).
+- No `2.1.x` version other than `2.1.345`, the Claude Code minimum in the README's Requirements, written into `check.mjs` (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows, the `static` pin and the container sandbox's pin in `container.mts` apart).
 - The `static` pin of Claude Code and every version of its major in the README equal `claudeCode` in `plugins/cedarloom/release.json` (`claude-code-version.mjs`).
 - No agent's command prefix (`/cedarloom:`, `/cedarloom-skills:`, `$cedarloom:`, `$cedarloom-skills:`, `@cedarloom-`, `@cedarloom-skills-`), tool or built-in command in the shared `instructions/` (the agents' sources included), `skills/` and `hooks/` files of a plugin and the guard sources of `packages/`, the agent hook files apart ([Agents](plugins/index.md#agents)).
 - No other agent's command prefix, tool or built-in command in the text an agent loads: its session-start hook output on the defaults, its notes, agents and native rules (`.github/scripts/agent-text.mjs`, whose `NAMES` both checks read).

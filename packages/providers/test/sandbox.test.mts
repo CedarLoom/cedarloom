@@ -1725,11 +1725,11 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   const vars = readFileSync(join(dir, 'home', 'env.txt'), 'utf8');
   assert.match(vars, new RegExp(`^CLAUDE_CODE_OAUTH_TOKEN=${TOKENS.claude}$`, 'm'));
   assert.match(vars, new RegExp(`^GH_TOKEN=${TOKENS.github}$`, 'm'));
-  assert.match(vars, /^PATH=\/cedarloom-tools\/claude-2\.1\.345-x64:\/cedarloom-tools\/gh-2\.108\.0-x64\/bin:\/cedarloom-tools\/node-24\.24\.0-x64\/bin:/m);
+  assert.match(vars, /^PATH=\/cedarloom-tools\/claude-2\.1\.357-x64:\/cedarloom-tools\/gh-2\.108\.0-x64\/bin:\/cedarloom-tools\/node-24\.24\.0-x64\/bin:/m);
   assert.match(vars, new RegExp(`^CEDARLOOM_SANDBOX=${engine}$`, 'm'));
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8')), { id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' });
   // The worker settings pin the environment in the container, not the host's.
-  assert.match(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).env.PATH, /^\/cedarloom-tools\/claude-2\.1\.345-x64:/);
+  assert.match(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).env.PATH, /^\/cedarloom-tools\/claude-2\.1\.357-x64:/);
 
   // A project's value over a token or git config the run sets is refused at the start, not once the job runs.
   for (const name of ['GH_TOKEN', 'GIT_CONFIG_VALUE_0']) {
