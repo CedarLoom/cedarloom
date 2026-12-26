@@ -506,3 +506,9 @@ test('cli: doctor warns of a required check that is bound to no app, and names i
   assert.deepEqual([checks['ruleset:o/bound'].status, checks['ruleset:o/loose'].status], ['pass', 'warn']);
   assert.equal(checks['ruleset:o/loose'].text, 'o/loose: main has the host rules CedarLoom relies on. required, but bound to no app, so any app or commit status may report it: test, lint');
 });
+
+test('cli: doctor notes that no project is watched, and fails nothing for the watcher then', () => {
+  const { cli } = setup('{}');
+  const watcher = JSON.parse(cli('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'watcher');
+  assert.deepEqual([watcher.status, watcher.text], ['advice', 'no project is watched; to watch one: cedarloom watch add <owner/repo> <path>']);
+});

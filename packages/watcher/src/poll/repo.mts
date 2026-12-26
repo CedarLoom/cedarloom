@@ -50,8 +50,8 @@ export type RepoPoll = Pick<RepoRead, 'base' | 'defaultHead' | 'codeowners' | 'p
   updated: boolean;
   mergedNumbers: Set<number>;
 };
-// What is due of repo, with prs open pull requests: its alerts and its ready issues (`poll` reads those at once; the next read is 10
-// minutes after it), and its issues in the owner's queue. A repository with none of these, no open pull request and a default branch
+// What is due of repo, with prs open pull requests: its alerts, every 10 minutes, its ready issues (`poll`, and a merged or closed pull request, reads
+// these alone at once; the next read is 10 minutes after it), and its issues in the owner's queue. A repository with none of these, no open pull request and a default branch
 // not red at its last read needs no config this poll: nothing reads it.
 export function dueOf(repo: string, poll: Poll, prs: number) {
   const at = repo.toLowerCase();
@@ -61,7 +61,7 @@ export function dueOf(repo: string, poll: Poll, prs: number) {
   return { alertsDue, issuesDue, queued, configRead: prs > 0 || alertsDue || issuesDue || poll.red.has(at) || queued.length > 0 };
 }
 // The most open pull requests read of a repository, the newest.
-const MOST = 200;
+export const MOST = 200;
 // Whether repo has more open pull requests than prs, by this poll's count of them; a full list without a count may lack some.
 export const listCut = (repo: string, prs: Pr[], poll: Poll) => prs.length === MOST && poll.open?.get(repo.toLowerCase()) !== MOST;
 // The open pull requests of repo, oldest first.

@@ -75,6 +75,18 @@ test('health checks: an empty state reads unknown, never an error', () => {
   assert.deepEqual([by['watcher-alive'], by['watcher-poll-age'], by['cpu-busy'], by['leftover-containers']], ['fail', 'unknown', 'unknown', 'unknown']);
 });
 
+test('health merges per day: unknown until a task of the record is older than 24 hours', () => {
+  const folder = join(mkdtempSync(join(tmpdir(), 'health-')), 'watcher');
+  mkdirSync(folder);
+  const merges = (hours: number) => {
+    writeFileSync(join(folder, 'tasks.jsonl'), `${JSON.stringify({ event: 'claimed', at: ago(hours), repo: REPO, issue: 1, pr: null })}\n`);
+    const c = health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.find((x) => x.id === 'merges-per-day')!;
+    return [c.status, c.value];
+  };
+  assert.deepEqual(merges(1), ['unknown', null]);
+  assert.deepEqual(merges(25), ['warn', `${REPO}#1: 0`]);
+});
+
 test('health jobs: a run that a merge, a close, a new head or a person ended did not fail; one without a result, at a cap or stalled did', () => {
   const texts = ['its pull request merged while it ran', 'its pull request closed while it ran', 'its head moved to 8b6ced8b1bd6bf48da1c5321a9b5c6f2b9389a77', 'a session works on its branch', 'cancelled by cedarloom cancel', 'stopped by cedarloom stop'];
   const folder = state();

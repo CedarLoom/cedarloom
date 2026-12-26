@@ -165,8 +165,8 @@ A notice goes out only: answers are given on the ticket ([0024](../decisions/002
 |---|---|
 | `title` | `CedarLoom` |
 | `body` | the text every place shows |
-| `kind` | `needs-human`, `owner merge`, `red default branch` or `step failed` for an [owner step](#owner-steps), else `machine incident`, `machine recovery`, `watcher ends` (it keeps ending), `polls fail` (three in a row failed), `agent held` (its workers ended without a result, or it refused their work), `guard failure`, `new action kind` or `test` |
-| `repo`, `number` | the issue or pull request, for an owner step |
+| `kind` | `needs-human`, `owner merge`, `red default branch`, `step failed` or `run failed` for an [owner step](#owner-steps), else `machine incident`, `machine recovery`, `watcher ends` (it keeps ending), `polls fail` (three in a row failed), `agent held` (its workers ended without a result, or it refused their work), `guard failure`, `new action kind` or `test` |
+| `repo`, `number` | the issue or pull request, for an owner step; no `number` for a failed run of neither |
 | `url` | its link; absent for an issue of an [outside tracker](start-order.md#outside-trackers-experimental) |
 
 `cedarloom notify test` sends one notice of kind `test` to every place that is set up (the desktop notifier where installed, `notify.ntfy`, `notify.command` and each of `notify.providers`), prints `<place>: sent` or `<place>: not sent: <why>` for each, and exits 1 when one failed or none is set up.
@@ -219,8 +219,9 @@ The watcher sends one notice, after the poll, through the same notifications as 
 - **owner merge**: it holds a green pull request for your merge, as its files are on the [sensitive paths](follow-ups.md#sensitive-paths), it weakens tests or [the merge itself waits for you](follow-ups.md#merges-that-wait).
 - **red default branch**: it holds a fix of a red default branch for your merge.
 - **step failed**: its step on a pull request fails with an error, other than one the next poll handles: a default branch that moved during the poll, or GitHub calls paused after a rate limit.
+- **run failed**: a flow run, of an issue, a pull request, a trigger or a red default branch, ends failed or escalated without asking you, as at an [`autonomy.level`](config.md#levels-and-actions) that decides it. It adds no label, and the log warns of it. A run that asks labels `cl:needs-human` instead.
 
-A notice holds the step's kind, `owner/repo#n` and its GitHub link ([The notice](#the-notice)), and no other repository text. Each step notifies once per pull request or issue: `notices.json` in the state folder remembers it for 90 days. It holds the notice until it is sent, so one that a stop of the watcher cut off goes out after the first poll of the next start. The notice of a new unclassified kind in the [action log](../monitor.md#action-log) also holds up to three command shapes: its subcommand words and option names, with no value or operand.
+A notice holds the step's kind, `owner/repo#n` and its GitHub link (a failed run of no issue or pull request its run id instead) ([The notice](#the-notice)), and no other repository text. Each step notifies once per pull request or issue until it is settled: the issue or pull request is closed or loses `cl:needs-human`, or the pull request of a failed step closes or merges, and the next step of that kind notifies again. A gate notifies once each time it opens, and a failed run once. `notices.json` in the state folder remembers what was sent for 90 days at most. It holds the notice until it is sent, so one that a stop of the watcher cut off goes out after the first poll of the next start. The notice of a new unclassified kind in the [action log](../monitor.md#action-log) also holds up to three command shapes: its subcommand words and option names, with no value or operand.
 
 A poll that fails as a whole gets a notice too, once, at the third in a row: a state file or the user config that cannot be read, or no repository read, as after the sign-in to the host expired or without a network. A state file that is not valid JSON is named with the step it needs: repair it or move it away. `cedarloom status` shows the reason from the first failed poll on, and the watcher polls on, so it goes on by itself once the cause is gone. A pause of the GitHub calls for the rate limit counts as no failure.
 

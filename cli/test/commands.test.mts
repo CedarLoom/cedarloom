@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLI, parses, setup } from './fixtures.mts';
+import { CLI, fakeHost, parses, setup } from './fixtures.mts';
 
 test('cedarloom: its arguments, and the wrong ones refused', async () => {
   await parses([
@@ -50,4 +50,20 @@ test('cli: a command whose reader closes the pipe ends quietly, whether it, a sc
     const [status] = await once(child, 'close');
     assert.deepEqual([status, stderr], [0, ''], args.join(' '));
   }
+});
+
+test('cli: a script of the plugin finishes its work after the reader closes the pipe, and its failure stays the exit status', async () => {
+  const { home, env } = setup('{}');
+  fakeHost(home, () => undefined);
+  // In the place of the script kaizen forwards to: more output than a pipe holds, then its work, then a failure.
+  const monitor = join(home, 'host', 'packages', 'monitor'), done = join(home, 'done');
+  rmSync(monitor);
+  mkdirSync(join(monitor, 'src'), { recursive: true });
+  writeFileSync(join(monitor, 'src', 'improve.mts'), `import { writeFileSync } from 'node:fs';
+process.stdout.write('a line\\n'.repeat(500_000), () => { writeFileSync(${JSON.stringify(done)}, 'done'); process.exitCode = 3; });
+`);
+  const child = spawn(process.execPath, [CLI, 'kaizen', 'improve', 'rank'], { cwd: home, env, stdio: ['ignore', 'pipe', 'ignore'] });
+  child.stdout.destroy();
+  const [status] = await once(child, 'close');
+  assert.deepEqual([status, readFileSync(done, 'utf8')], [3, 'done']);
 });

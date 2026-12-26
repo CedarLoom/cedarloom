@@ -3,9 +3,11 @@ import { createInterface } from 'node:readline/promises';
 import { exactly, repoArg, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { write } from '../config-write.mts';
+import { mergeWaits, mergeWaitsText } from '../merge-waiting.mts';
 import { takenByMerge } from '../open-pulls.mts';
-import { host, labelsFor } from '../plugin.mts';
+import { host, labelsFor, repoConfigOf } from '../plugin.mts';
 import { forget, prOf } from '../pulls.mts';
+import { cedarloomFiles } from '../repositories.mts';
 import { forMergeCommand, openSteps, TODO_KINDS } from '../steps.mts';
 import { warn } from '../values.mts';
 
@@ -113,6 +115,17 @@ async function mergeSteps() {
   if (!done) process.exitCode = 1;
 }
 
+// merge on: writes it and says where every merge there still waits for the owner. A default branch not read counts as one without a
+// cedarloom.json, which could only make more merges wait. The setting is written by then, so a failed read is no failure.
+async function mergeSwitch(c: { name: 'merge'; on: boolean; repo: string }) {
+  write(c);
+  if (!c.on) return;
+  try {
+    const file = (await cedarloomFiles([c.repo])).get(c.repo);
+    if (mergeWaits(await repoConfigOf(c.repo, typeof file === 'string' ? file : null))) console.log(mergeWaitsText([c.repo]));
+  } catch (e) { console.error(`warning: not read whether merges in ${c.repo} wait for you: ${(e as Error).message}`); }
+}
+
 type Merge = { name: 'merge'; on: boolean; repo: string } | { name: 'merge steps' };
 export default command({
   help: { order: 230, text: `  merge on | off <owner/repo>      let the watcher merge there, or not
@@ -125,6 +138,6 @@ export default command({
     exactly(args, 2, 'merge');
     return { name: 'merge', on: on === 'on', repo: repoArg(repo) };
   },
-  run: (c) => (c.name === 'merge' ? write(c) : mergeSteps()),
+  run: (c) => (c.name === 'merge' ? mergeSwitch(c) : mergeSteps()),
   action: (c) => (c.name === 'merge' ? { command: `merge ${c.on ? 'on' : 'off'}`, target: c.repo } : undefined),
 });

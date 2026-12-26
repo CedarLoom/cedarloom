@@ -134,13 +134,15 @@ export function health(src: Sources = defaults()): Health {
     const isFailed = (j: Task['jobs'][number]) => j.outcome !== null && !continued(j.outcome) && !['merged', 'closed', 'question'].includes(j.outcome) && !settled(j);
     const failed = jobs.filter(isFailed);
     const share = jobs.length ? failed.length / jobs.length : null;
-    const idle = started && !merged.length ? 'warn' : 'ok';
+    // A record whose tasks all started within the last day has had no day to merge in.
+    const young = !tasks?.some((t) => Date.parse(t.start) <= now - DAY);
+    const idle = young ? 'unknown' : started && !merged.length ? 'warn' : 'ok';
     const slow = over(merged.length ? hours : null, LIMITS.readyToMergeHours);
     const reworked = over(roundsPerTask, LIMITS.followUpRounds);
     const failing = over(share, LIMITS.failedShare);
     const worstFailed = top(week.filter((t) => t.jobs.some(isFailed)), (t) => t.jobs.filter(isFailed).length);
     return [
-      one('merges-per-day', 'throughput', idle, named(idle, week.filter((t) => !endedInQueue(t)).map(ref)[0], round(merged.length / 7)), '> 0 with work started', 'cedarloom tasks --since 7d'),
+      one('merges-per-day', 'throughput', idle, young ? null : named(idle, week.filter((t) => !endedInQueue(t)).map(ref)[0], round(merged.length / 7)), '> 0 with work started', 'cedarloom tasks --since 7d'),
       one('ready-to-merge-hours', 'throughput', slow, named(slow, merged.length ? ref(top(merged, (t) => hoursToMerge(t) ?? 0)!) : undefined, merged.length ? round(hours) : null), `${LIMITS.readyToMergeHours[0]} hours`, 'cedarloom tasks --since 7d'),
       one('follow-up-rounds', 'throughput', reworked, named(reworked, merged.length ? ref(top(merged, rounds)!) : undefined, roundsPerTask === null ? null : round(roundsPerTask)), `${LIMITS.followUpRounds[0]} per merged task`, 'cedarloom tasks --since 7d'),
       one('failed-runs', 'throughput', failing, named(failing, worstFailed && ref(worstFailed), failed.length), `${LIMITS.failedShare[0] * 100}% of ${jobs.length} runs`, 'cedarloom tasks --since 7d'),

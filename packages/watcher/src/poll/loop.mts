@@ -159,7 +159,7 @@ export async function run(level: LogLevel) {
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
-      const { cfg, repos, handled, unread, scopes, machine, workers } = cycle(memory);
+      const { cfg, repos, handled, unread, scopes, machine, startNewSteps } = cycle(memory);
       // With no repository read, as after the host's sign-in expired, the poll did nothing, though it ended. A pause for a rate limit ends by itself.
       if (repos.length && unread.length === repos.length && !budget.paused()) self.failed = `no repository was read: ${memory.seen.get(repos[0]![0]) ?? 'see the log'}`; else delete self.failed;
       self.scopes = scopes;
@@ -169,6 +169,10 @@ export async function run(level: LogLevel) {
       // Their scripts run beside this process, each stopped at its own time limit, so a timer gives the sign.
       const beating = setInterval(memory.beat, BEAT_GAP);
       try { await advanceFlowRuns({ ...flowHooks, appBot: resolveAppBot(memory), untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn')); } finally { clearInterval(beating); }
+      // A step that became ready now starts in this round, not the next.
+      const after = startNewSteps();
+      self.scopes = after.scopes;
+      try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       // Between them, a disk at or below the floor under which no worker starts gets one, at most one an hour.
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
@@ -187,7 +191,7 @@ export async function run(level: LogLevel) {
         } catch (e) { log(`cleanup: records older than watch.logDays not deleted: ${message(e)}`, 'warn'); }
       }
       endIfAsked();
-      for (const failed of pollUsage(DIR, cfg.agents, workers, (agents) => readAccounts(agents, accountsMap(cfg.accounts)))) log(`usage reading: ${failed}`, 'warn');
+      for (const failed of pollUsage(DIR, cfg.agents, after.workers, (agents) => readAccounts(agents, accountsMap(cfg.accounts)))) log(`usage reading: ${failed}`, 'warn');
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       try { pending.push(...actionNotices().map((body) => notice('new action kind', body))); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
       try { pending.push(...guardFailures().map((body) => notice('guard failure', body))); } catch (e) { log(`guard check: ${message(e)}`, 'warn'); }

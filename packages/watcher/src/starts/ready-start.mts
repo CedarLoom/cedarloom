@@ -196,7 +196,7 @@ type Started = { runId: string; template: string; continues: boolean };
 function startRun({ l: { repo, home, clone, base, cfg, poll, inside, ref }, issue, files }: ReadyStart, retry: boolean, item: Item, batched: Fresh['batched'], { freshRisk, models }: { freshRisk: Risk; models: RunModels }, { branch, into, parent }: Placed, hold: HoldStart): Started | null {
   const n = issue.number;
   // The template of the implement trigger's flow, else the one flow.select or flow.default picks, and the triage before either for an issue without a risk label (pickReadyFlow): the issue starts a
-  // flow run of it (flow-runner.mts), whose agent steps' workers start on later polls. Where its branch is on origin, the run continues it from its head: only a login with
+  // flow run of it (flow-runner.mts), whose agent steps' workers start once the run advanced. Where its branch is on origin, the run continues it from its head: only a login with
   // write access to the repository, or the watcher, pushes a branch there.
   const labels = item.labels.map((l) => l.name);
   let picked: Selected;
@@ -226,7 +226,7 @@ function claimRun({ l: { repo, home, poll, inside, names, ready, ref, board }, c
   if (run.status === 'ended') return hold(`not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
   // The run holds its build's slot from its start (holdRunSlots): later starts of this poll count it.
   poll.running.add(branchKey(repo, branch));
-  // Its worker starts on a later poll, so no further issue takes a busy computer's one start this poll.
+  // Its worker starts once the run advanced, so no further issue takes a busy computer's one start this poll.
   poll.claimed = true;
   poll.runFiles.set(branchKey(repo, branch), files);
   // Task records hold the repository's own issues only, as a build's do.

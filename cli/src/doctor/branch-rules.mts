@@ -5,6 +5,7 @@ import { PLAN_WITHOUT_RULES } from '@cedarloom/contracts/tracker-rules';
 import { escaped } from '@cedarloom/shared/child';
 import { modeOf } from '@cedarloom/shared/order';
 import { type Check, type CheckModule, line } from '../doctor.mts';
+import { mergeWaits, mergeWaitsText } from '../merge-waiting.mts';
 import { configsOf, entryNames, hostEach, pluginScript, type Resolved, userFile } from '../plugin.mts';
 import { started } from '../process.mts';
 import { scriptGate } from '../pulls.mts';
@@ -106,13 +107,13 @@ async function checks(resolved: Resolved): Promise<Check[]> {
   };
   const [rules, rest] = await Promise.all([hostRules(repos), others()]);
   // One line for all: merge is on, and the merge row asks at every risk, so each merge waits for the owner.
-  const waiting = rest.flatMap(({ repo, config }) => (!(config instanceof Error) && config.merge && config.answers['merge']?.['low'] === 'ask' ? [repo] : []));
+  const waiting = rest.flatMap(({ repo, config }) => (!(config instanceof Error) && mergeWaits(config) ? [repo] : []));
   // The issue hosts whose own rule on deleting work items no read here shows.
   const trackers = new Set([resolved, ...rest.map(({ config }) => config)].flatMap((c) => (c instanceof Error ? [] : [c.providers?.['issues'], ...Object.values(c.issueMap ?? {}).map((t) => t.issues)])));
   const deletion = Object.entries(TRACKER_RULES).filter(([name]) => trackers.has(name)).map(([name, text]): Check => ({ id: `issue-rules:${name}`, status: 'advice', text }));
   return [
     ...deletion,
-    ...(waiting.length ? [{ id: 'merge-level', status: 'advice' as const, text: escaped(`merge is on for ${waiting.join(', ')}, but every merge there waits for you. To let the watcher merge up to medium risk: cedarloom config set autonomy.actions.merge '{"low":"notify","medium":"notify","high":"ask","critical":"ask"}'`) }] : []),
+    ...(waiting.length ? [{ id: 'merge-level', status: 'advice' as const, text: mergeWaitsText(waiting) }] : []),
     ...rest.flatMap(({ repo, config, read }) => [...check(repo, resolved, sections, config, rules.get(repo) ?? { why: 'no answer' }), ...read]),
   ];
 }

@@ -114,3 +114,106 @@ test('notify test: every configured place gets the test notice as one object, an
   assert.deepEqual([run.status, run.stdout], [1, 'command: not sent: exit 3\n']);
   assert.deepEqual(JSON.parse(readFileSync(got, 'utf8')), { title: 'CedarLoom', body: 'CedarLoom test notice', kind: 'test' });
 });
+
+// gh for o/w: the issues open with needs-human and the open pull requests as open.json lists them; issue and pull request comments and
+// label calls succeed, and it lists no comment.
+const open = join(root, 'open.json');
+function fakeGh() {
+  const bin = join(root, 'gh-bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
+const { readFileSync } = require('node:fs');
+const args = process.argv.slice(2), line = args.join(' ');
+const held = () => JSON.parse(readFileSync(${JSON.stringify(open)}, 'utf8'));
+if (line === 'api user --jq .login') console.log('me');
+else if (args[0] === 'issue' && args[1] === 'list') console.log(JSON.stringify(held().issues.map((number) => ({ number, title: 't', body: '', url: '', state: 'OPEN', labels: [{ name: 'cl:needs-human' }] }))));
+else if (args[0] === 'pr' && args[1] === 'list') console.log(JSON.stringify(held().pulls.map((p) => ({ number: p.number, labels: p.labels.map((name) => ({ name })), statusCheckRollup: [], author: { login: 'me' } }))));
+else if (line.includes('defaultBranchRef')) console.log(JSON.stringify({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: '1'.repeat(40), statusCheckRollup: { state: 'SUCCESS' } } }, ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['f' + i, null])) } } }));
+else if (args[0] === 'api' && args[1] === 'graphql') console.log(JSON.stringify({ data: { repository: { issue: { state: 'OPEN', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }));
+else if (args[0] === 'pr' && args[1] === 'view') console.log(JSON.stringify({ number: 8, state: 'OPEN', headRefName: 'b', headRefOid: 'a'.repeat(40), labels: [], statusCheckRollup: [], author: { login: 'me' } }));
+else if (line.includes('matching-refs') || line.includes('/comments')) process.stdout.write('');
+`, { mode: 0o755 });
+  process.env['PATH'] = `${bin}:${process.env['PATH']}`;
+}
+
+test('watcher run failed without asking: one notice and one warn line for a run of an issue, of a pull request, of a trigger and of a red default branch, a second run of the same issue again, the same run never twice', async (t) => {
+  fakeGh();
+  writeFileSync(open, JSON.stringify({ issues: [], pulls: [] }));
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/w': {} } }, autonomy: { level: 'full' } }));
+  const warned: string[] = [];
+  const { flowEnded } = await import('../src/issues.mts');
+  const { pending, logAt } = await import('../src/common.mts');
+  const { unsentSteps, stepSent } = await import('../src/unsent-steps.mts');
+  const { appendEvent, readJournal, recordArtifact, reduceRun } = await import('@cedarloom/flow/journal');
+  const { START } = await import('../src/runs/facts.mts');
+  logAt('warn', (line) => warned.push(line));
+  t.after(() => logAt('info'));
+  pending.splice(0);
+  for (const [id] of unsentSteps()) stepSent(id);
+  const end = (runId: string, more: { issue: number | null; trigger?: string; pr?: number; red?: string }) => {
+    const { issue, trigger, pr, red } = more;
+    appendEvent(runId, { event: 'run.started', repo: 'o/w', template: 'builtin/implement-review', risk: 'medium', issue, pr: null, branch: 'feat/x', taskKeys: issue === null ? [] : [`o/w#${issue}`], ...(trigger ? { trigger, dedupKey: runId } : {}) });
+    if (red) {
+      const sourcePath = join(root, 'red-start.json');
+      writeFileSync(sourcePath, JSON.stringify({ red: { oid: red } }));
+      recordArtifact(runId, { sourcePath, name: START, kind: 'run-start' });
+    }
+    if (pr) appendEvent(runId, { event: 'pr.pushed', pr, headSha: 'a'.repeat(40) });
+    appendEvent(runId, { event: 'run.ended', outcome: pr ? 'escalated' : 'failed', reason: 'a step failed' });
+    return reduceRun(runId, readJournal(runId).events);
+  };
+  const sent = () => unsentSteps().map(([id, n]) => { stepSent(id); return [n.kind, n.body]; });
+
+  const first = end('flow-failed-1', { issue: 7 });
+  flowEnded(first);
+  flowEnded(end('flow-failed-2', { issue: null, trigger: 'nightly', pr: 8 }));
+  flowEnded(end('flow-failed-3', { issue: 9, trigger: 'alerted' }));
+  flowEnded(end('flow-failed-5', { issue: null, red: 'b'.repeat(40) }));
+  assert.deepEqual(sent(), [
+    ['run failed', 'CedarLoom run failed: o/w#7 https://github.com/o/w/issues/7'],
+    ['run failed', 'CedarLoom run failed: o/w#8 https://github.com/o/w/pull/8'],
+    ['run failed', 'CedarLoom run failed: o/w#9 https://github.com/o/w/issues/9'],
+    ['run failed', 'CedarLoom run failed: o/w flow run flow-failed-5'],
+  ]);
+  assert.deepEqual(warned.filter((l) => l.includes('without asking')).map((l) => /(o\/w(?:#\d+)?): flow run (\S+)/.exec(l)?.slice(1)), [['o/w#7', 'flow-failed-1'], ['o/w#8', 'flow-failed-2'], ['o/w#9', 'flow-failed-3'], ['o/w', 'flow-failed-5']]);
+
+  flowEnded(first, true);
+  flowEnded(end('flow-failed-4', { issue: 7 }));
+  assert.deepEqual(sent(), [['run failed', 'CedarLoom run failed: o/w#7 https://github.com/o/w/issues/7']]);
+});
+
+test('watcher owner step settled: told again once the label is gone or the pull request merged or closed, and not while it holds', async () => {
+  fakeGh();
+  const { ownerStep } = await import('../src/common.mts');
+  const { settleSteps, unsentSteps, stepSent } = await import('../src/unsent-steps.mts');
+  for (const [id] of unsentSteps()) stepSent(id);
+  const again = () => {
+    ownerStep('needs-human', 'o/w', 11, 'issue');
+    ownerStep('owner merge', 'o/w', 12, 'pull request');
+    ownerStep('step failed', 'o/w', 13, 'pull request');
+    return unsentSteps().map(([id]) => { stepSent(id); return id; });
+  };
+  assert.deepEqual(again(), ['needs-human o/w#11', 'owner merge o/w#12', 'step failed o/w#13']);
+
+  writeFileSync(open, JSON.stringify({ issues: [11], pulls: [{ number: 12, labels: ['cl:needs-human'] }, { number: 13, labels: [] }] }));
+  settleSteps({ seen: new Map() });
+  assert.deepEqual(again(), []);
+
+  // 11 lost its label, 12 merged, 13 closed.
+  writeFileSync(open, JSON.stringify({ issues: [], pulls: [] }));
+  settleSteps({ seen: new Map() });
+  assert.deepEqual(again(), ['needs-human o/w#11', 'owner merge o/w#12', 'step failed o/w#13']);
+});
+
+test('watcher ready check: a ticket that fails it is a step for the owner with the first problem, until its text passes', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const { readySteps } = await import('../src/select/ready-issues.mts');
+  const { notes } = await import('../src/common.mts');
+  const poll = { seen: new Map<string, string>() };
+  const steps = () => [...notes.values()].filter((n) => n.hold === 'owner' && n.key.startsWith('o/w#')).map((n) => [n.key, n.text]);
+  readySteps('o/w', [{ number: 21, problems: ['size: no Size line, not S, M or L', 'done: 0 items, not 1 to 6'] }], () => true, poll);
+  assert.deepEqual(steps(), [['o/w#21 ticket', 'waits for you at https://github.com/o/w/issues/21: its body fails the ready check: size: no Size line, not S, M or L']]);
+  readySteps('o/w', [], () => true, poll);
+  assert.deepEqual(steps(), []);
+});

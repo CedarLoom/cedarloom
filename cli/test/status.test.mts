@@ -131,8 +131,9 @@ test('cli: status says how many more agents fit and what limits them, and nothin
     assert.equal(out.status, 0, out.stderr);
     return out.stdout.split('\n').filter((l) => l.includes('room for'));
   };
-  assert.deepEqual(lines({ limit: 5, limitedBy: 'memory', reason: 'memory: x', other: null }), ['2 working, room for 3 more. Limit: memory']);
+  assert.deepEqual(lines({ limit: 5, limitedBy: 'memory', reason: 'memory: x', other: null }), ['2 working, room for 3 more']);
   assert.deepEqual(lines({ limit: 0, limitedBy: 'fault', reason: 'ponytail is damaged', other: null }), ['2 working, room for 0 more. Limit: ponytail is damaged']);
+  assert.deepEqual(lines({ limit: 2, limitedBy: 'memory', reason: 'memory: x', other: null }), ['2 working, room for 0 more. Limit: memory']);
   assert.deepEqual(lines(null), []);
 });
 

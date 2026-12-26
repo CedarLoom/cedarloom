@@ -2860,7 +2860,6 @@
           "overlap": ["Changes files a running worker changes"],
           "red_branch": ["Waits for a red default branch"],
           "rate_limit": ["GitHub rate limit"],
-          "paused": ["Held by the work mode"],
           "conflict_follow_up": ["A conflict follow-up runs"],
           "machine": ["Machine memory, processor, load or disk"],
           "usage": ["Usage room"],
@@ -4300,20 +4299,30 @@
       ["working"],
       " working, room for ",
       ["more"],
-      " more. Limit: ",
+      " more",
       [
-        "limitedBy",
-        "select",
+        "more",
+        "plural",
         {
-          "ceiling": ["worker limit"],
-          "fault": ["a fault on this computer"],
-          "memory": ["memory"],
-          "cpu": ["processor"],
-          "load": ["processor load"],
-          "busy": ["processor busy, one worker may run"],
-          "disk": ["disk space"],
-          "account": ["agent account"],
-          "other": ["agent usage"]
+          "0": [
+            ". Limit: ",
+            [
+              "limitedBy",
+              "select",
+              {
+                "ceiling": ["worker limit"],
+                "fault": ["a fault on this computer"],
+                "memory": ["memory"],
+                "cpu": ["processor"],
+                "load": ["processor load"],
+                "busy": ["processor busy, one worker may run"],
+                "disk": ["disk space"],
+                "account": ["agent account"],
+                "other": ["agent usage"]
+              }
+            ]
+          ],
+          "other": []
         }
       ]
     ],

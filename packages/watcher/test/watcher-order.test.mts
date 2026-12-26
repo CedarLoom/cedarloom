@@ -80,7 +80,7 @@ process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
-const { appendEvent, listRuns } = await import('@cedarloom/flow/journal');
+const { acquireClaim, appendEvent, listRuns } = await import('@cedarloom/flow/journal');
 const { advanceFlowRun, alertsOf } = await import('../src/flow-runner.mts');
 // An open draft of o/lo by me on branch headRefName, as gh pr list gives it.
 const pr = (number: number, headRefName: string) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
@@ -354,4 +354,86 @@ test('watcher retry: an issue with the watcher\'s retry comment waits alone for 
     run();
     assert.deepEqual(await buildAgents(), [[3, 'antigravity']]);
   } finally { for (const f of ['issues-hi.json', 'comments-hi-2.json']) rmSync(join(root, f)); rmSync(join(dir, 'limits.json')); }
+});
+
+test('watcher new steps: the runs a round begins get their first workers once advanced, no more than the room allows, and no held step is taken twice', async () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi'), priority: 'high' }, 'o/lo': { workMode: 'off' } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'issues-hi.json'), `[${[2, 3, 4].map((n) => issue(n, ['cl:risk:high'], `2026-11-0${n}T00:00:00Z`)).join(',')}]`);
+  rmSync(join(dir, 'runs'), { recursive: true, force: true });
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const jobs = () => (JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) as Job[]).map((j) => [j.repo, j.issue]);
+  const log = console.log;
+  console.log = () => {};
+  logAt('info');
+  try {
+    const round = cycle(memory());
+    assert.deepEqual(jobs(), []);
+    for (const r of listRuns().runs) await advanceFlowRun(r.runId);
+    round.startNewSteps();
+    assert.deepEqual(jobs().sort((a, b) => Number(a[1]) - Number(b[1])), [['o/hi', 2], ['o/hi', 3]]);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'order.json'), 'utf8')).map((r: { class: string }) => r.class).filter((c: string) => c === 'flow'), ['flow', 'flow']);
+    round.startNewSteps();
+    assert.equal(jobs().length, 2);
+  } finally { console.log = log; rmSync(join(root, 'issues-hi.json')); }
+});
+
+test('watcher new steps: a run whose pull request opened as it advanced holds its slot no more, so its next step takes the one worker', async () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'off' } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:high'], '2026-11-02T00:00:00Z')}]`);
+  rmSync(join(dir, 'runs'), { recursive: true, force: true });
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const log = console.log;
+  console.log = () => {};
+  logAt('info');
+  try {
+    const round = cycle(memory());
+    const { runId } = listRuns().runs[0]!;
+    await advanceFlowRun(runId);
+    appendEvent(runId, { event: 'pr.pushed', pr: 6, headSha: 'e'.repeat(40) });
+    round.startNewSteps();
+    assert.deepEqual((JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) as Job[]).map((j) => j.issue), [2]);
+  } finally { console.log = log; rmSync(join(root, 'issues-hi.json')); }
+});
+
+test('watcher new steps: a take that lands after the poll marked its jobs holds the run\'s new step', async () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'off' } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:high'], '2026-11-02T00:00:00Z')}]`);
+  rmSync(join(dir, 'runs'), { recursive: true, force: true });
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const log = console.log;
+  console.log = () => {};
+  logAt('info');
+  try {
+    const round = cycle(memory());
+    const { runId, branch } = listRuns().runs[0]!;
+    await advanceFlowRun(runId);
+    // The worker of another branch of the run, which the owner takes.
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'beside', sessionProvider: provider, repo: 'o/hi', issue: 2, branch, started: new Date().toISOString(), agent: 'claude', flow: { run: runId, step: 'beside', occurrence: 1, kind: 'build' } }]));
+    const { generation } = acquireClaim('beside.take', { holder: 'owner', taskKeys: ['o/hi#2'], repo: 'o/hi', issue: 2, branch: branch!, jobId: 'beside' });
+    appendEvent('beside.take', { event: 'claim.taken', generation });
+    round.startNewSteps();
+    assert.deepEqual((JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) as Job[]).map((j) => [j.job, typeof j.takenAt]), [['beside', 'string']]);
+  } finally { console.log = log; rmSync(join(root, 'issues-hi.json')); }
+});
+
+test('watcher ready read: a repository whose pull request left the open list has its ready issues read in that round, another not before they are due', () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 4, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'build', path: join(root, 'lo') } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
+  const mem = memory();
+  const readNow = () => {
+    writeFileSync(join(dir, 'ready.json'), '{}');
+    run([], false, mem);
+    return Object.keys(JSON.parse(readFileSync(join(dir, 'ready.json'), 'utf8')));
+  };
+  try {
+    assert.deepEqual(readNow().sort(), ['o/hi', 'o/lo']);
+    assert.deepEqual(readNow(), []);
+    rmSync(join(root, 'prs-lo.json'));
+    assert.deepEqual(readNow(), ['o/lo']);
+    assert.deepEqual(readNow(), []);
+  } finally { rmSync(join(root, 'prs-lo.json'), { force: true }); }
 });
