@@ -10021,6 +10021,7 @@
                   }
                 },
                 "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "ships": { "type": "string", "enum": ["refuse", "ask", "allow"] },
                 "row": { "type": ["string", "null"] },
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
@@ -10116,6 +10117,7 @@
                 "kind",
                 "match",
                 "action",
+                "ships",
                 "row",
                 "reason",
                 "logs",
@@ -10177,6 +10179,7 @@
                   }
                 },
                 "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "ships": { "type": "string", "enum": ["refuse", "ask", "allow"] },
                 "row": { "type": ["string", "null"] },
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
@@ -10249,6 +10252,7 @@
                 "kind",
                 "match",
                 "action",
+                "ships",
                 "row",
                 "reason",
                 "logs",
@@ -21367,6 +21371,7 @@
                   }
                 },
                 "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "ships": { "type": "string", "enum": ["refuse", "ask", "allow"] },
                 "row": { "type": ["string", "null"] },
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
@@ -21469,6 +21474,7 @@
                 "kind",
                 "match",
                 "action",
+                "ships",
                 "row",
                 "reason",
                 "logs",
@@ -21533,6 +21539,7 @@
                   }
                 },
                 "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "ships": { "type": "string", "enum": ["refuse", "ask", "allow"] },
                 "row": { "type": ["string", "null"] },
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
@@ -21610,6 +21617,7 @@
                 "kind",
                 "match",
                 "action",
+                "ships",
                 "row",
                 "reason",
                 "logs",

@@ -31,6 +31,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.",
       "logs": null,
@@ -59,6 +60,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Write the program, its command and each option literally, as quoted words: no unquoted $ or backtick, xargs, find -exec, parallel, gh alias or curl or wget config file. A quoted \"$value\" passes as an option's value or in a read (view, list).",
       "logs": null,
@@ -92,6 +94,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Write the path and method literally, without a shell variable or a backtick; a $ the path itself holds, such as Azure DevOps workitems/$Bug, as %24.",
       "logs": null,
@@ -120,6 +123,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -148,6 +152,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "End the text with an empty line and the line `<!-- cedarloom: agent -->`, and post it from a file named by its absolute path (gh: `--body-file <path>`). Only a comment the user dictated goes without the line: put `CEDARLOOM_DICTATED=1` before the command, and the watcher takes it for their own words.",
       "logs": null,
@@ -176,6 +181,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The refusal names the error.",
       "logs": null,
@@ -204,6 +210,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Ask the owner: they change the config with `cedarloom config set` or `cedarloom model set` in a terminal, or in the app, and the lock by the steps `cedarloom guard lock` prints.",
       "logs": null,
@@ -246,6 +253,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this in a terminal of their own. Change any other setting of that file with the file edit tool, and start an agent with its own settings and home folder.",
       "logs": null,
@@ -286,6 +294,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner can make this change themselves.",
       "logs": null,
@@ -324,6 +333,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner can make this change themselves. Write out the path of a `.zshenv` in another folder.",
       "logs": null,
@@ -352,6 +362,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Ask the owner.",
       "logs": null,
@@ -380,6 +391,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -408,6 +420,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -436,6 +449,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "release",
       "reason": "Ask the owner: they release or tag themselves, or set autonomy.actions.release to notify or allow in the user config.",
       "logs": null,
@@ -464,6 +478,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "release",
       "reason": "The guard cannot tell whether this is a branch or a tag; push it as one command of its own, from inside the repository. If that is refused too, ask the owner to push it.",
       "logs": null,
@@ -492,6 +507,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner runs `cedarloom merge` or `cedarloom gate` in a terminal, or decides in the app: tell them which pull requests wait for it.",
       "logs": null,
@@ -520,6 +536,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Ask the owner: give them that command in full, to run in a terminal in the same folder, or they change it in the app. A project config change (`--scope project`) goes in a pull request.",
       "logs": null,
@@ -548,6 +565,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner changes settings in the app: tell them what to change. To look at the app, start it with `cedarloom-app --no-open` alone: an app that a session starts only reads.",
       "logs": null,
@@ -576,6 +594,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Ask the owner: give them that command in full, to run in a terminal in the same folder, or they change it in the app. A project config change (`--scope project`) goes in a pull request.",
       "logs": null,
@@ -604,6 +623,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "configEdits",
       "reason": "Give the owner the `cedarloom config set` command to run, or put a project setting in a pull request (`--scope project`); the owner sets autonomy.actions.configEdits to notify or allow in the user config to let sessions write it.",
       "logs": null,
@@ -632,6 +652,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner sets a model override with `cedarloom model set` or in the app: tell them which task needs which model and why.",
       "logs": null,
@@ -660,6 +681,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner runs `cedarloom ext approve <id>`, `cedarloom ext grant <id> <action>` or `cedarloom ext run <id> <action> --confirm` themselves after reviewing the extension.",
       "logs": null,
@@ -688,6 +710,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Run its command or action with `cedarloom ext run <id> <action>`; `cedarloom ext list` names them. Where that refuses an action without a grant, ask the owner: they run it with --confirm, or grant it with `cedarloom ext grant <id> <action>`.",
       "logs": null,
@@ -716,6 +739,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "ready",
       "reason": "Ask the owner: they add the ready label, or set autonomy.actions.ready to notify or allow in the user config for the issue's risk class (its highest risk label, critical without one), its repository and its labels; a new issue counts as critical.",
       "logs": null,
@@ -744,6 +768,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
       "logs": null,
@@ -772,6 +797,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Make the call with the host's own CLI, which the guard reads, or leave it to the owner.",
       "logs": null,
@@ -800,6 +826,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Write the plan in a call of its own, then apply it in the next, alone and by its literal absolute path.",
       "logs": null,
@@ -858,6 +885,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -913,6 +941,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "release",
       "reason": "Ask the owner: they release or tag themselves, or set autonomy.actions.release to notify or allow in the user config.",
       "logs": null,
@@ -941,6 +970,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "dispatch",
       "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set autonomy.actions.dispatch to notify or allow in the user config.",
       "logs": null,
@@ -1218,6 +1248,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -1264,6 +1295,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -1292,6 +1324,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Ask the owner: they close it on GitHub, or add their consent label (the removalOk label of the CedarLoom config) to the issue; then `gh issue close <n> -R <owner/repo> --reason \"not planned\"` (or `--duplicate-of <m>`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.",
       "logs": null,
@@ -1320,6 +1353,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Name the issue and the text so the guard reads both: `gh issue edit <n> -R <owner/repo> --body-file <absolute path>`, the file written in an earlier call. Any other edit needs the owner's consent label (removalOk) on the issue.",
       "logs": "Any other edit of an issue's or a pull request's text passes, with what it changes",
@@ -1348,6 +1382,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
       "logs": null,
@@ -1376,6 +1411,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "ready",
       "reason": "Ask the owner: they add the ready label, or set autonomy.actions.ready to notify or allow in the user config for the issue's risk class (its highest risk label, critical without one), its repository and its labels; a new issue counts as critical.",
       "logs": null,
@@ -1456,6 +1492,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -1508,6 +1545,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "release",
       "reason": "Ask the owner: they release or tag themselves, or set autonomy.actions.release to notify or allow in the user config.",
       "logs": null,
@@ -1569,6 +1607,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "dispatch",
       "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set autonomy.actions.dispatch to notify or allow in the user config.",
       "logs": null,
@@ -1822,6 +1861,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -1943,6 +1983,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.",
       "logs": null,
@@ -1971,6 +2012,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Ask the owner: they do it on GitLab, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
@@ -1999,6 +2041,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Ask the owner: they edit it on GitLab, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
@@ -2027,6 +2070,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
       "logs": null,
@@ -2055,6 +2099,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.",
       "logs": null,
@@ -2098,6 +2143,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -2180,6 +2226,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "release",
       "reason": "Ask the owner: they release or tag themselves, or set autonomy.actions.release to notify or allow in the user config.",
       "logs": null,
@@ -2220,6 +2267,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "dispatch",
       "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set autonomy.actions.dispatch to notify or allow in the user config.",
       "logs": null,
@@ -2524,6 +2572,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -2582,6 +2631,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -2616,6 +2666,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Ask the owner: they do it on Gitea or Forgejo, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
@@ -2644,6 +2695,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Edit it with `cedarloom issue edit <owner/repo#n> --body-file <file>`, which reads the old text and logs what changes.",
       "logs": null,
@@ -2672,6 +2724,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
       "logs": null,
@@ -2700,6 +2753,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -2743,6 +2797,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "release",
       "reason": "Ask the owner: they release or tag themselves, or set autonomy.actions.release to notify or allow in the user config.",
       "logs": null,
@@ -2784,6 +2839,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "dispatch",
       "reason": "Ask the owner: they start the run themselves, list the workflow in dispatchWorkflows, or set autonomy.actions.dispatch to notify or allow in the user config.",
       "logs": null,
@@ -3062,6 +3118,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -3123,6 +3180,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -3151,6 +3209,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Ask the owner: they do it on Azure DevOps, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
@@ -3179,6 +3238,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Ask the owner: they edit it on Azure DevOps, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
@@ -3207,6 +3267,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
       "logs": null,
@@ -3235,6 +3296,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Give the values literally, without @file, $ or a backtick.",
       "logs": null,
@@ -3362,6 +3424,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -3390,6 +3453,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -3418,6 +3482,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Ask the owner: they do it on Jira, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
@@ -3446,6 +3511,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Ask the owner: they edit it on Jira, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
@@ -3474,6 +3540,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too. `cedarloom issue edit <KEY-n> --add-label <name>` adds a label and keeps the others.",
       "logs": null,
@@ -3505,6 +3572,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
@@ -3541,6 +3609,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Ask the owner: they do it on Linear, or the owner sets autonomy.actions.removals to notify or allow in the user config.",
       "logs": null,
@@ -3571,6 +3640,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": "removals",
       "reason": "Edit it with `cedarloom issue edit <KEY-n> --body-file <file>`, which reads the old text and logs what changes.",
       "logs": null,
@@ -3612,6 +3682,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model, effort and vendor prefixes, and lowers a task's risk class: a session may add a risk label, of which the highest counts, and remove none. A new issue's labels go in `gh issue create --label` or `-f 'labels[]=<name>'` fields: a body from `--input` or a labels field from a file may hide one, so it is refused too.",
       "logs": null,

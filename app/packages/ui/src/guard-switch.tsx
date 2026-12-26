@@ -187,9 +187,9 @@ const OwnReason = ({
 };
 
 // What the user config holds for the rule and what that comes to; nothing of it before the settings are read.
-const heldOf = ({ id, row, state, action: does }: Rule, read: SettingsRead | null) => {
+const heldOf = ({ id, row, state, action: does, ships }: Rule, read: SettingsRead | null) => {
   const entry = read === null ? undefined : entryAt(read, id);
-  const action = ACTIONS.find((one) => one === valueAt(entry, ['action'])) ?? 'refuse';
+  const action = ACTIONS.find((one) => one === valueAt(entry, ['action'])) ?? ships;
   const isOff = valueAt(entry, ['enabled']) === false;
   // The setting that decides the rule lets its calls pass, which no switch here changes.
   const isPassed = row !== null && does === 'allow' && state !== 'off';
@@ -200,7 +200,7 @@ const heldOf = ({ id, row, state, action: does }: Rule, read: SettingsRead | nul
     action,
     isOff,
     isPassed,
-    isOn: read === null ? state !== 'off' : !isOff && !isPassed && action !== 'allow',
+    isOn: read === null ? state !== 'off' : !isOff && !isPassed && (action !== 'allow' || ships === 'allow'),
   };
 };
 type Held = ReturnType<typeof heldOf>;
@@ -246,7 +246,7 @@ const Head = ({ rule, held, control, change, reset, deleted }: HeadProps & { res
 type PartProps = { rule: Rule; held: Held; write: RuleWrite; change: ChangeRule };
 
 // What the owner sets of a built-in rule beside its switch. A row of the actions setting decides the action of some.
-const BuiltIn = ({ rule: { row }, held: { isRead, entry, action, isOff }, write, change }: PartProps): ReactNode => (
+const BuiltIn = ({ rule: { row, ships }, held: { isRead, entry, action, isOff }, write, change }: PartProps): ReactNode => (
   <>
     {row === null && (
       <GuardAction
@@ -255,7 +255,7 @@ const BuiltIn = ({ rule: { row }, held: { isRead, entry, action, isOff }, write,
         disabled={!isRead || isOff}
         choose={(next) =>
           change(
-            { ...fieldChange(entry, 'action', next === 'refuse' ? null : next), change: 'action' },
+            { ...fieldChange(entry, 'action', next === ships ? null : next), change: 'action' },
             next !== 'refuse' && ACTIONS.indexOf(next) > ACTIONS.indexOf(action) ? next : null,
           )
         }

@@ -30,6 +30,8 @@ export const GuardRule = z.object({
   kind: z.enum(['pattern', 'check', 'both']),
   match: z.array(Match),
   action: z.enum(['refuse', 'ask', 'allow']),
+  // What the guard does with a match while no setting says so.
+  ships: z.enum(['refuse', 'ask', 'allow']),
   // The row of the actions setting that decides the action; null where none does.
   row: z.string().nullable(),
   reason: z.string(),

@@ -70,6 +70,10 @@ const failed = (error: unknown): Pick<Decision, 'refused' | 'question' | 'met'> 
 const refusalText = ({ text, what }: Refused, { answer, reason }: RuleHolds, stopped: string | null) =>
   `${reason === null ? text : `CedarLoom guard refused ${what}. The owner says: "${reason}"`}${stopped ? ` The rule is set to ${answer}, but ${stopped}.` : ''}`;
 
+// The rules a command may meet for the folder it starts in alone, and what a session does where an MCP tool names none.
+const PLACED = new Set<RuleId>(['git-push-unread', 'guard-files', 'guard-switch', 'guard-shell', 'owner-files']);
+const HOW_PLACED = ' The MCP tool does not name the folder its command starts in, so the guard cannot tell where a relative path leads: if the command works on other files, start it with cd and the absolute path of their folder.';
+
 /**
  * Judges a tool call, the hook's input, and writes nothing: runGuard logs what it finds, guard test shows it. everyRule: as if every rule
  * refused, whatever is set. asked: whether a question reaches someone, for guard test, which knows no session.
@@ -163,7 +167,7 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
       const met: Met = { rule, answer, layer: row && !('warning' in loaded) ? loaded.settings.actionLayers[row] : holds.layer, calls };
       const passable = !past.has(rule) && (answer === 'ask' || answer === 'allow');
       const stopped = !passable ? null : Date.now() > until ? 'the time for the rest of the check is over' : answer === 'ask' ? unanswered(rule, calls) : null;
-      if (!passable || stopped !== null) return Object.assign(decision, { refused: { ...refused, text: refusalText(refused, holds, stopped) }, met: [met] });
+      if (!passable || stopped !== null) return Object.assign(decision, { refused: { ...refused, text: refusalText(refused, holds, stopped) + (unplaced && PLACED.has(rule) ? HOW_PLACED : '') }, met: [met] });
       past.add(rule);
       decision.met.push(met);
       if (answer === 'ask') questions.push(`It asks before ${escaped(what ?? '')}.${reason === null ? '' : ` The owner's reason: "${reason}"`} [${rule}]`);

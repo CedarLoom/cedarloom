@@ -48,6 +48,7 @@
         }
       ],
       "action": "refuse",
+      "ships": "refuse",
       "row": null,
       "reason": "The owner does this themselves.",
       "logs": null,
