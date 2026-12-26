@@ -40,7 +40,7 @@ try {
   });
   if (unsafe.status !== 404) throw new Error(`POST /api/history/revert with the CSRF header answered ${unsafe.status}`);
   // unsupported_method expects 405 with Allow; the server answers every method it does not route with 404 api.not-found.
-  const checks = ['--checks', 'all', '--exclude-checks', 'unsupported_method'];
+  const checks = ['--checks', 'all', '--exclude-checks', 'unsupported_method', '--workers', '4'];
   const headers = ['-H', `Cookie: ${cookie}`, '-H', `x-cedarloom-csrf: ${csrf}`, '-H', `Host: 127.0.0.1:${port}`];
   const config = ['--config-file', path('schemathesis.toml')];
   const run = spawn('schemathesis', [...config, 'run', path('../openapi.json'), '--url', base, ...headers, ...checks], {
