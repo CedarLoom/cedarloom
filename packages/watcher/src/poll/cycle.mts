@@ -4,8 +4,9 @@ import type { Status } from '@cedarloom/contracts/session';
 import { effectiveClaimKeys, listRuns, releaseClaim } from '@cedarloom/flow/journal';
 import { budget, calls } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
+import { loginAt } from '../branch-rules.mts';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
-import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log, type Memory, message, note, notes, ownRepository, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
+import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log, type Memory, message, note, notes, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
 import { endUnpolled } from '../dequeue.mts';
 import { continueLimited, uncapped } from '../ends.mts';
 import { queueFlowSteps } from '../flow-runner.mts';
@@ -134,10 +135,8 @@ function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed): { un
   for (const [repo, path] of readAhead(poll, listedRepos)) {
     memory.beat?.();
     try {
-      // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
-      memory.self ||= ownRepository().login();
-      if (!memory.self) throw new Error('gh names no login');
-      pollRepo(repo, path, { ...poll, self: memory.self });
+      // The watcher's login at the repository's provider; without it no repository there is polled, while the workers above are still handled.
+      pollRepo(repo, path, { ...poll, self: loginAt(repo, memory) });
       poll.seen.delete(repo);
       if (poll.configs.has(repo.toLowerCase())) readRepos.add(repo.toLowerCase());
     } catch (e) {
@@ -238,6 +237,7 @@ export function cycle(memory: Memory) {
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
   // Kept in memory before the poll copies it, else a map the poll makes ends with it.
+  memory.logins ??= new Map();
   memory.enqueued ??= new Map();
   memory.metRules ??= new Map();
   memory.stale ??= new Map();
@@ -247,7 +247,7 @@ export function cycle(memory: Memory) {
   memory.unobjected ??= new Map();
   memory.undrafted ??= new Map();
   memory.stopped ??= new Map();
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), logins: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
   readRuns(poll, listedRepos);
   // The repositories whose poll failed, which the change probe keeps reading, and those of them the last poll logged no such error for.
   const { unread, newlyFailed } = pollRepositories(poll, memory, listedRepos);
@@ -269,9 +269,7 @@ export function cycle(memory: Memory) {
   memory.beat?.();
   // After the starts, so none waits for what is only shown.
   let answers: Map<string, HostAnswers> | undefined, own: HostAnswers | undefined;
-  // The first poll read the login after it copied memory.
-  const self = memory.self ?? '';
-  try { answers = pageAnswers(repos.map(([repo]) => repo), { ...poll, self }); own = ownAnswers(self, memory.heads); } catch (e) { note(poll, 'pages', `their data not read: ${message(e)}`, 'warn'); }
+  try { answers = pageAnswers(repos.map(([repo]) => repo), poll); own = ownAnswers(memory); } catch (e) { note(poll, 'pages', `their data not read: ${message(e)}`, 'warn'); }
   // An entry is as old as its list, which the default branches' read before the first turn may have given.
   for (const [repo, entry] of poll.pulls) entry.polled = memory.heads?.get(repo)?.at ?? entry.polled;
   writePulls(cfg, repos, poll.pulls, memory.discovered, answers, own);

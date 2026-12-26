@@ -6,8 +6,9 @@ import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { measure as usageOf } from '@cedarloom/shared/metrics';
 import { parseQuestion, QUESTION } from '@cedarloom/shared/question';
+import { loginAt } from '../branch-rules.mts';
 import { applied, capOf, overrides } from '../caps.mts';
-import { isTaken, COMMIT, homeOf, type Job, labelsOf, live, log, message, missingJob, ownerLift, ownRepository, syncCancelled, writeJobs } from '../common.mts';
+import { isTaken, COMMIT, homeOf, type Job, labelsOf, live, log, message, missingJob, ownerLift, syncCancelled, writeJobs } from '../common.mts';
 import { labelTimes, limitEnd, setAside, stalled, texts, wait } from '../ends.mts';
 import { linkOf } from '../records/takes.mts';
 import { ciWaited, ended, endWaits, GONE, provider, spent, timesOf } from '../starts.mts';
@@ -244,9 +245,8 @@ function goesOn(p: JobsPoll, job: Job, s: Status, now: number): boolean {
   // Someone answered a waiting worker where it runs: the needs-human its question set goes, as a reply would lift it.
   if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
     if (cfg.resumeOnReply) {
-      memory.self ||= ownRepository().login();
       const last = labelTimes(job.repo, job.pr);
-      if (labelComment(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', labelsOf(job.repo).needsHuman), unlabelled: last('unlabeled', labelsOf(job.repo).needsHuman) }, QUESTION)) {
+      if (labelComment(texts(job.repo, job.pr), loginAt(job.repo, memory), { labelled: last('labeled', labelsOf(job.repo).needsHuman), unlabelled: last('unlabeled', labelsOf(job.repo).needsHuman) }, QUESTION)) {
         ownerLift(job.repo, job.pr, 'pull request');
         log(`${job.repo}#${job.pr}: worker ${job.job} was answered where it runs and is ${s.status}, ${labelsOf(job.repo).needsHuman} removed`);
       }

@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { NAMES } from '@cedarloom/shared/metrics';
 import { applied, capOf, type Caps, keysOf, next as nextCap, parse as parseCaps, VALUE } from '../caps.mts';
-import { CAPS, edited, labelsOf, message, ownRepository, readJobs, unlabel, writeJson } from '../common.mts';
+import { loginAt } from '../branch-rules.mts';
+import { CAPS, edited, labelsOf, message, readJobs, unlabel, writeJson } from '../common.mts';
 import { labelTimes, texts } from '../ends.mts';
 import { entryOf } from '../queue.mts';
 import { capStopped } from '../watch.mts';
@@ -44,7 +45,7 @@ export function capCommand(target: string, value: string) {
   if (job.capped === undefined || job.pr === undefined) return out;
   if (!job.handled) return { ...out, needsOwner: `not removed: the watcher still ends the stopped job; once its ${labelsOf(job.repo).needsHuman} is on, remove it yourself` };
   try {
-    const self = ownRepository().login();
+    const self = loginAt(job.repo, {});
     const last = labelTimes(job.repo, job.pr);
     if (!capStopped(texts(job.repo, job.pr), self, { labelled: last('labeled', labelsOf(job.repo).needsHuman), unlabelled: last('unlabeled', labelsOf(job.repo).needsHuman) }, job.started)) return { ...out, needsOwner: 'kept: it is off, or a reason other than the cap stop set it' };
     unlabel(job.repo, job.pr, 'pull request');

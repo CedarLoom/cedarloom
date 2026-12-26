@@ -6,6 +6,7 @@ import { REPOSITORY } from '@cedarloom/hosts/host';
 import { answerKey, type HostAnswers, type PageAsk, type PageRead } from '@cedarloom/contracts/tracker';
 import { openQuestion } from '@cedarloom/shared/question';
 import { checkedPull } from '../branch-check.mts';
+import { loginAt } from '../branch-rules.mts';
 import { HOUR, labelsOf, log, message, namesOf, note, notes, ownRepository, type Poll, readJson, READY, repositoryOf, sameLabel, trackerOf } from '../common.mts';
 import type { Pr } from './pull-request.mts';
 import { readPulls } from './pulls.mts';
@@ -45,7 +46,7 @@ const HEAD_KEY = (repo: string) => answerKey('repository', 'defaultBranch', [rep
 const FACTS_KEY = (repo: string) => answerKey('repository', 'projectFacts', [[repo]]);
 
 function reading(repo: string, poll: Poll, stored: ReturnType<typeof readPulls>, ready: Parameters<typeof shownItems>[2]): Reading {
-  const names = labelsOf(repo), login = poll.self ?? '';
+  const names = labelsOf(repo), login = loginAt(repo, poll);
   const at = new Date().toISOString();
   const pulls = poll.pulls.get(repo.toLowerCase())!.prs;
   const head = poll.heads?.get(repo.toLowerCase());
@@ -152,12 +153,13 @@ export function pageAnswers(repos: string[], poll: Poll): Map<string, HostAnswer
   for (const r of all) if (!found.has(r.repo.toLowerCase())) found.set(r.repo.toLowerCase(), r.before);
   return found;
 }
-// The watcher's login, known to hold as the host last gave the default branch of a repository, and CedarLoom's latest release, read once an
+// The watcher's login at the user config's provider, known to hold as the host last gave the default branch of a repository, and CedarLoom's latest release, read once an
 // hour: no repository's entry holds them.
-export function ownAnswers(login: string, heads: Poll['heads']): HostAnswers {
+export function ownAnswers({ heads, logins }: Pick<Poll, 'heads' | 'logins'>): HostAnswers {
   const now = new Date().toISOString(), before = readPulls().own, own = ownRepository().origin();
   const signedIn = answerKey('repository', 'login', []);
-  const at = [...(heads ?? [])].find(([repo]) => { try { return repositoryOf(repo).origin() === own; } catch { return false; } })?.[1].at;
+  const [repo, head] = [...(heads ?? [])].find(([repo]) => { try { return repositoryOf(repo).origin() === own; } catch { return false; } }) ?? [];
+  const at = head?.at, login = repo && logins?.get(namesOf(repo).repository);
   const answers: HostAnswers = login && at ? { [signedIn]: { at, value: login } } : before[signedIn] ? { [signedIn]: before[signedIn] } : {};
   const key = answerKey('page', 'release', []), last = before[key];
   if (last && Date.parse(now) - Date.parse(last.at) < HOUR) return { ...answers, [key]: last };

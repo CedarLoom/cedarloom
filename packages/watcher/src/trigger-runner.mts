@@ -24,6 +24,7 @@ import { type Config, homeOf, key, labelsOf, log, message, note, type Poll, repo
 import { FlowValidationError } from '@cedarloom/config/flow';
 import { endHolds } from './runs/trust.mts';
 import { unsandboxed } from './run-journal.mts';
+import { issueLoginAt } from './branch-rules.mts';
 import { headOf } from './ends.mts';
 import { issueTrust, UNTRUSTED } from './issue-trust.mts';
 import { flowHooks } from './runs/ended.mts';
@@ -308,7 +309,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     // A default run trigger's due time starts nothing where nothing changed since the pair's last start: no merge to the default branch,
     // and for backlog no issue change either. Its time passes.
     if (spec.trigger === 'schedule' && pair !== null && shared !== null && tip !== null && mergesSince(tip.history, shared.head) === 0
-      && (pair !== 'backlog' || !io.changed(repo, shared.at, poll.self ?? '', cfg.providers.issues === 'github' ? poll.appBot ?? null : null))) {
+      && (pair !== 'backlog' || !io.changed(repo, shared.at, issueLoginAt(repo, poll), cfg.providers.issues === 'github' ? poll.appBot ?? null : null))) {
       pass(m, at, `nothing changed since its last run at ${shared.at}: no merge${pair === 'backlog' ? ' and no issue change' : ''}`, 'info');
       continue;
     }

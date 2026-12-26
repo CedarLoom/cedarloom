@@ -13,7 +13,8 @@ import { choiceIn, QUESTION, quote } from '@cedarloom/shared/question';
 import type { Answer, Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
-import { type Config, labelsOf, log, message, namesOf, ownerLabel, ownerLift, ownRepository, repositoryOf, trackerOf } from '../common.mts';
+import { issueLoginAt } from '../branch-rules.mts';
+import { type Config, labelsOf, log, message, namesOf, ownerLabel, ownerLift, repositoryOf, trackerOf } from '../common.mts';
 import { appBotOf, type IssueTrust, issueTrust } from '../issue-trust.mts';
 import { questionComment } from '../merge/comments.mts';
 import { refOf } from '../queue.mts';
@@ -224,10 +225,10 @@ const postDecisionQuestion = (runId: string, repo: string, issue: number, prompt
 };
 
 // The newest question the watcher asked on issue n of repo, of those that are asks, null where none is there or its text no longer counts, and
-// the replies to it that do (issue-trust.mts answers). known: the watcher's login on the repository's host, where it was read.
+// the replies to it that do (issue-trust.mts answers). known: the watcher's logins, where they were read.
 const unheard = new Set<string>();
-export function questionOn(repo: string, n: number, cfg: Pick<Config, 'trustedAuthors' | 'providers'>, known: { self?: string | null }, asks: (t: Text) => boolean = () => true): { question: Text; replies: Text[] } | null {
-  const self = authorLogin(cfg.providers.issues === cfg.providers.repository ? known.self ||= ownRepository().login() : trackerOf(repo).login(repo));
+export function questionOn(repo: string, n: number, cfg: Pick<Config, 'trustedAuthors' | 'providers'>, known: Parameters<typeof issueLoginAt>[1], asks: (t: Text) => boolean = () => true): { question: Text; replies: Text[] } | null {
+  const self = authorLogin(issueLoginAt(repo, known));
   const trust = issueTrust({ repo, home: repo, cfg, writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
   const posts: Text[] = trackerOf(repo).comments(repo, n, false).map((c) => ({ ...c, kind: 'comment', body: c.body ?? '' }));
   const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION) && asks(t)).at(-1);

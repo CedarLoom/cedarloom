@@ -23,7 +23,8 @@ import { type Event, type WaitCause } from '@cedarloom/shared/task-record';
 import { currentWords, TOOK } from './merge/comments.mts';
 import { capStopped } from './watch.mts';
 import { type Text } from './records/pull-request.mts';
-import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { loginAt } from './branch-rules.mts';
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
@@ -509,10 +510,9 @@ export function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
         log(`${at}: added by ${login}, the usage caps of its task are lifted`);
       } else if (!owner.unlimited) continue;
       if (job.capped === undefined || job.pr === undefined || !job.handled) continue;
-      memory.self ||= ownRepository().login();
       const last = labelTimes(job.repo, job.pr);
       const { needsHuman } = labelsOf(job.repo);
-      if (capStopped(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', needsHuman), unlabelled: last('unlabeled', needsHuman) }, job.started)) {
+      if (capStopped(texts(job.repo, job.pr), loginAt(job.repo, memory), { labelled: last('labeled', needsHuman), unlabelled: last('unlabeled', needsHuman) }, job.started)) {
         unlabel(job.repo, job.pr, 'pull request');
         // Noted, as this key holds the pull request's own line: the poll then writes that line again, also where its text stayed the same.
         note(memory, `${job.repo}#${job.pr}`, `${needsHuman} of its cap stop removed for ${uncap}`);
