@@ -8,7 +8,7 @@ import { Tokens } from './board-matrix.tsx';
 import { ageText } from './factory-map.ts';
 import { text } from './message.ts';
 import { RiskMeaning } from './risk-meaning.tsx';
-import { silenceText } from './silence-text.ts';
+import { silenceText, unknownOutput } from './silence-text.ts';
 
 // A task's state on the board: blocked while an open issue blocks it, stuck while its agent is silent, else its board state.
 const liveState = (task: MatrixTask): string => {
@@ -135,7 +135,7 @@ const workOf = (task: MatrixTask): string[] => {
   const flow = task.run?.template ?? null;
   return [
     ...(task.agent === null || age === null ? [] : [text('ui.task.live.worker', { agent: task.agent, age })]),
-    ...(task.silence === 'unknown' ? [text('ui.factory.output-unknown')] : []),
+    ...unknownOutput(task),
     ...(flow === null ? [] : [text('ui.task.live.flow', { flow, step: task.run?.step ?? 'null' })]),
     ...chainLines(task.run),
   ];

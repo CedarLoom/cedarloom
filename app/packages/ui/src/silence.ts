@@ -12,7 +12,10 @@ const silenceOf = (job: Watched['inProgress'][number], watched: boolean, now: nu
   return Number.isNaN(at) ? 'unknown' : Math.max(0, now - at);
 };
 
-const rank = (silence: Silence): number => (silence === null ? -2 : silence === 'unknown' ? -1 : silence);
+const rank = (silence: Silence): number => {
+  if (silence === null) return -2;
+  return silence === 'unknown' ? -1 : silence;
+};
 
 /** The silence of `jobs` at `now`: the longest one, so an agent at work hides no hanging one beside it. */
 export const longestSilence = (

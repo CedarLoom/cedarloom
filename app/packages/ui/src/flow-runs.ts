@@ -22,10 +22,9 @@ export const withStuck = (
 ): FlowRun[] =>
   runs.map((run) => {
     // An outside tracker's issue is no number of the repository.
-    const numbers = [run.tracker === null ? run.issue : null, run.pr];
+    const numbers = new Set([run.tracker === null ? run.issue : null, run.pr]);
     const jobs = (overview?.inProgress ?? []).filter(
-      (job) =>
-        job.repo.toLowerCase() === run.repo?.toLowerCase() && job.numbers.some((number) => numbers.includes(number)),
+      (job) => job.repo.toLowerCase() === run.repo?.toLowerCase() && job.numbers.some((number) => numbers.has(number)),
     );
     return { ...run, stuck: overview !== null && isStuck(longestSilence(overview, jobs, now), stuckMinutes) };
   });

@@ -6,3 +6,7 @@ export const silenceText = ({ stuck, silence }: Pick<FactoryTask, 'stuck' | 'sil
   stuck && typeof silence === 'number'
     ? text('ui.factory.stuck', { minutes: String(Math.floor(silence / 60_000)) })
     : null;
+
+/** The line that says a running task's last output is unknown; none for another. */
+export const unknownOutput = ({ silence }: Pick<FactoryTask, 'silence'>): string[] =>
+  silence === 'unknown' ? [text('ui.factory.output-unknown')] : [];
