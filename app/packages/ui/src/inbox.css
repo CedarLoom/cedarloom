@@ -2,14 +2,8 @@
 .inbox {
   display: grid;
   grid-template-columns: 12rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   align-items: start;
-  gap: var(--cl-space-lg);
-}
-
-/* Each grid in the rail holds its column to the rail's width: an auto column grows to its longest entry, under the list. */
-.inbox-rail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: var(--cl-space-lg);
 }
 
@@ -33,6 +27,8 @@
 }
 
 .inbox-rows {
+  grid-row: 1 / span 2;
+  grid-column: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--cl-space-lg);
@@ -140,7 +136,60 @@
 @media (max-width: 48em) {
   .inbox {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
   }
+
+  .inbox-rows {
+    grid-row: auto;
+    grid-column: auto;
+  }
+
+  /* Side by side, so what waits starts on the first screen. */
+  .inbox-groups ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .inbox-groups .inbox-count {
+    min-width: 2ch;
+  }
+}
+
+/* Without room for the columns each row stacks as a card, its cells under their labels; the head keeps only its sort. */
+@media (max-width: 74.99em) {
+  .inbox-table thead th:not(:has(.listing-sort)) {
+    display: none;
+  }
+
+  .inbox-table thead th:nth-child(n) {
+    width: auto;
+  }
+
+  .inbox-table :is(tr, tbody) {
+    display: block;
+  }
+
+  .inbox-table td {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--cl-space-xs);
+    justify-items: start;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .inbox-table td::before {
+    color: var(--cl-ink-2);
+    content: attr(data-label);
+  }
+
+  .inbox-table td > * {
+    grid-column: 2;
+  }
+}
+
+.inbox-table .attention-marks {
+  flex-wrap: wrap;
 }
 
 .inbox-actions {
@@ -148,4 +197,207 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cl-space-xs);
+}
+
+/* What waits for an answer: the list, and beside it the open card. Both keep one height, so no answer moves what follows. */
+.inbox-asks {
+  display: grid;
+  gap: var(--cl-space-md);
+  min-width: 0;
+}
+
+.inbox-ask-list {
+  align-content: start;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+  list-style: none;
+}
+
+.inbox-ask {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: var(--cl-space-xs);
+  padding-inline-start: var(--cl-space-sm);
+}
+
+.inbox-ask + .inbox-ask {
+  border-top: 1px solid var(--cl-line);
+}
+
+.inbox-ask-pick {
+  padding-top: var(--cl-space-sm);
+}
+
+.inbox-ask-open {
+  display: grid;
+  gap: var(--cl-space-2xs);
+  min-width: 0;
+  padding: var(--cl-space-sm);
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+}
+
+.inbox-ask-open[aria-current="true"] {
+  background: var(--cl-raised);
+  box-shadow: inset 2px 0 0 var(--cl-accent);
+}
+
+.inbox-ask-open:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: -2px;
+}
+
+.inbox-ask-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.inbox-ask-line {
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-small-font-size);
+  overflow-wrap: anywhere;
+}
+
+.inbox-ask-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--cl-space-xs);
+}
+
+.inbox-card-parts {
+  display: grid;
+  grid-template-rows: minmax(8rem, 1fr);
+  grid-auto-rows: auto;
+  gap: var(--cl-space-sm);
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 0 var(--cl-space-sm);
+  overflow-y: auto;
+  border: 0;
+}
+
+.inbox-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-sm);
+  min-height: 0;
+  padding: var(--cl-space-md);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--cl-line);
+}
+
+.inbox-card-body > * {
+  flex-shrink: 0;
+}
+
+.inbox-card-title:focus {
+  outline: none;
+}
+
+.inbox-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cl-space-2xs) var(--cl-space-md);
+}
+
+.inbox-card-parts > :not(.inbox-card-body) {
+  margin: 0 var(--cl-space-md);
+}
+
+.inbox-facts {
+  display: grid;
+  gap: var(--cl-space-xs);
+  margin: 0;
+  font-size: var(--cl-type-small-font-size);
+}
+
+.inbox-facts > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--cl-space-xs);
+}
+
+.inbox-facts dt {
+  color: var(--cl-ink-2);
+}
+
+.inbox-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--cl-space-xs);
+  align-items: center;
+  margin: 0;
+}
+
+/* An option holds a whole sentence, so it wraps instead of being cut. */
+.inbox-option.mantine-Button-root {
+  height: auto;
+  min-height: 2rem;
+  padding-block: var(--cl-space-xs);
+}
+
+.inbox-option .mantine-Button-label {
+  height: auto;
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
+}
+
+.inbox-card-parts .mantine-Button-root {
+  min-height: 1.5rem;
+}
+
+@media (min-width: 75em) {
+  .inbox-asks {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+    grid-template-rows: 34rem;
+  }
+
+  .inbox-ask-list {
+    overflow-y: auto;
+  }
+
+  .inbox-card {
+    min-width: 0;
+    border: 1px solid var(--cl-line);
+    border-radius: var(--cl-radius-md);
+  }
+}
+
+/* The sheet of a narrow window starts at its edge and holds the card to its foot. */
+.inbox-sheet .mantine-Drawer-inner {
+  inset-inline-start: 0;
+}
+
+.inbox-sheet .mantine-Drawer-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.inbox-sheet .mantine-Drawer-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+
+/* Its title already says what the card is. */
+.inbox-sheet .inbox-card-kind {
+  display: none;
+}
+
+@media (max-width: 56.25em) {
+  .inbox-card-parts .mantine-Button-root {
+    min-height: 2.5rem;
+  }
 }

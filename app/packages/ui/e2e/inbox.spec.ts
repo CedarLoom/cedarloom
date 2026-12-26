@@ -1,4 +1,6 @@
+import { PullView } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { z } from 'zod';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -6,12 +8,18 @@ import {
   viewWith,
   machine,
   dashboards,
+  accessible,
   accessibleInBoth,
   inBothSchemes,
   endedOverview,
+  fits,
+  fitsEverywhere,
   marksStore,
+  recordedRead,
+  unmoved,
   withLogLines,
   boxOf,
+  placesOf,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -87,15 +95,16 @@ test('the inbox keeps the proposals link hidden while none wait, and shows it wh
   );
 });
 
-test('the inbox lists each group by owner and repository with counts as filters, and j and k move along its rows', async ({
-  page,
-}) => {
+test('the inbox lists what waits for you with counts as filters, and j and k move along its rows', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   await viewWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/inbox');
   const panel = page.getByRole('main');
   const groups = panel.getByRole('navigation', { name: 'Groups' }).getByRole('link');
   await expect(groups).toHaveText([
     'Everything 8',
+    'Questions 0',
+    'Approvals 0',
+    'Your steps 6',
     'Problems 2',
     'Issues needing you 6',
     'Log warnings and errors',
@@ -110,53 +119,29 @@ test('the inbox lists each group by owner and repository with counts as filters,
   await expect(repos.getByRole('link', { name: 'app 6' })).toHaveCount(0);
   await repos.getByRole('button', { name: 'acme 6' }).click();
   await expect(repos.getByRole('link', { name: 'app 6' })).toBeVisible();
-  await groups.nth(2).click();
-  await expect(page).toHaveURL(new URL('/inbox?group=owner-issue', target.url).href);
-  const table = panel.getByRole('table');
-  await expect(table.locator('tbody tr')).toHaveText([
-    'acme 6acme on GitHub',
-    'app6',
-    'Plan: split the catalogapp#1–nonePlanOpen on GitHubMark seenNewDismissRestore',
-    'Issue 2app#2–noneNeeds youOpen on GitHubMark seenNewDismissRestore',
-    'Issue 3app#3–noneNeeds youOpen on GitHubMark seenNewDismissRestore',
-    'Issue 4app#4–noneNeeds youOpen on GitHubMark seenNewDismissRestore',
-    'Issue 5app#5–noneNeeds youOpen on GitHubMark seenNewDismissRestore',
-    'Issue 6app#6–noneNeeds youOpen on GitHubMark seenNewDismissRestore',
+  await groups.nth(3).click();
+  await expect(page).toHaveURL(new URL('/inbox?group=steps', target.url).href);
+  await expect(panel.locator('.problem-card')).toHaveCount(0);
+  await expect(panel.getByText('cedarloom todo --script owner-steps.sh')).toBeVisible();
+  const rows = panel.locator('.inbox-ask');
+  await expect(rows).toHaveText([
+    'Plan: split the catalogPlanacme/app#1Waits for you',
+    'Issue 2Needs youacme/app#2Waits for you',
+    'Issue 3Needs youacme/app#3Waits for you',
+    'Issue 4Needs youacme/app#4Waits for you',
+    'Issue 5Needs youacme/app#5Waits for you',
+    'Issue 6Needs youacme/app#6Waits for you',
   ]);
-  await expect(table.getByRole('link', { name: 'app', exact: true })).toHaveAttribute(
+  await page.keyboard.press('j');
+  await page.keyboard.press('j');
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('heading', { name: 'Issue 2' })).toBeFocused();
+  await expect(panel.getByRole('link', { name: 'acme/app#2' })).toHaveAttribute(
     'href',
-    'https://github.com/acme/app',
+    'https://github.com/acme/app/issues/2',
   );
-  await expect(table.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute('href', 'https://github.com/acme');
-  await page.keyboard.press('j');
-  await page.keyboard.press('j');
-  await expect(table.locator('[data-inbox-row]').nth(1)).toBeFocused();
-  await page.keyboard.press('k');
-  await expect(table.locator('[data-inbox-row]').first()).toBeFocused();
   await accessibleInBoth(page);
-  // The owner's header folds its rows.
-  await table.getByRole('button', { name: 'acme 6' }).click();
-  await expect(table.locator('tbody tr')).toHaveCount(1);
-});
-
-test('the inbox table fits a 1280 px window with every column in view and no sideways scroll', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await viewWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/inbox');
-  const table = page.getByRole('main').getByRole('table');
-  await expect(table.locator('[data-inbox-row]').first()).toBeVisible();
-  const { scrolls, past } = await table.evaluate((el) => {
-    const box = el.closest('.mantine-ScrollArea-viewport') ?? el;
-    return { scrolls: box.scrollWidth > box.clientWidth, past: el.getBoundingClientRect().right - window.innerWidth };
-  });
-  // The age and state keep what they show whole inside their columns.
-  const cut = await table
-    .locator('td:nth-child(4), td:nth-child(5)')
-    .evaluateAll((cells) =>
-      cells.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent),
-    );
-  expect(cut).toEqual([]);
-  expect(scrolls).toBe(false);
-  expect(past).toBeLessThanOrEqual(0);
 });
 
 // A failed check of `cedarloom health`.
@@ -216,7 +201,7 @@ for (const width of [1000, 1100, 1200, 1280, 1400]) {
     const { over, past } = await page.locator('.inbox').evaluate((inbox) => {
       const left = inbox.querySelector('.inbox-rows')?.getBoundingClientRect().left ?? 0;
       return {
-        over: [...inbox.querySelectorAll('.inbox-rail :is(a, button, span)')]
+        over: [...inbox.querySelectorAll(':is(.inbox-groups, .owner-repo-list) :is(a, button, span)')]
           .filter((one) => one.getBoundingClientRect().right > left)
           .map((one) => one.textContent),
         past: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -274,9 +259,9 @@ test('attention: the Inbox marks every new item seen and dismisses the picked on
   const panel = page.getByRole('main');
   const dismiss = panel.getByRole('button', { name: 'Dismiss selected (0)' });
   await expect(dismiss).toBeDisabled();
-  const table = panel.getByRole('table');
-  const tableBefore = await boxOf(table);
-  const pick = (title: string) => table.getByRole('row').filter({ hasText: title }).getByRole('checkbox');
+  const list = panel.locator('.inbox-ask-list');
+  const listBefore = await boxOf(list);
+  const pick = (title: string) => list.getByRole('listitem').filter({ hasText: title }).getByRole('checkbox');
   await pick('Issue 2').check();
   await pick('Issue 3').check();
   await panel.getByRole('button', { name: 'Dismiss selected (2)' }).click();
@@ -291,7 +276,7 @@ test('attention: the Inbox marks every new item seen and dismisses the picked on
     },
   ]);
   // The dismissed rows keep their slots until the Inbox opens again.
-  expect(await boxOf(table)).toEqual(tableBefore);
+  expect(await boxOf(list)).toEqual(listBefore);
   await expect(
     panel.getByRole('navigation', { name: 'Groups' }).getByRole('link', { name: 'Dismissed 2' }),
   ).toBeVisible();
@@ -314,53 +299,243 @@ test('the inbox shows the newest four warning and error lines of the log and lin
   await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
 });
 
-test('a critical owner gate asks before it approves, sends the head it named, and shows a refusal in its row', async ({
-  page,
-}) => {
-  const head = '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d';
-  const reason = 'acme/app#14: its gate is on an older head';
-  const run = {
-    runId: 'flow-acme-app-12',
-    repo: 'acme/app',
-    tracker: null,
-    issue: 12,
-    pr: 14,
-    risk: 'critical',
-    step: null,
-    gates: { owner: { kind: 'owner', status: 'open', headSha: head, openedAt: '2026-11-19T05:00:00.000Z' } },
-  };
-  const posted: unknown[] = [];
+// The commit each gate holds, and one its pull request got later.
+const HEAD = '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d';
+const NEWER = `f1${HEAD.slice(2)}`;
+
+// A run with an open owner gate on pull request `pr` of acme/app.
+const gateRun = (pr: number, risk: string | null, openedAt: string) => ({
+  runId: `flow-${String(pr)}`,
+  repo: 'acme/app',
+  tracker: null,
+  issue: null,
+  pr,
+  risk,
+  step: null,
+  gates: { owner: { kind: 'owner', status: 'open', headSha: HEAD, openedAt } },
+});
+
+const askedStep = {
+  kind: 'owner-issue',
+  target: 'acme/docs#9',
+  reason: 'labeled cl:needs-decision: Pick the first day of the week',
+  page: 'https://github.com/acme/docs/issues/9',
+  question: {
+    id: 'IC_kwDOA1b2',
+    options: [
+      { letter: 'A', label: 'Keep Sunday', recommended: true },
+      { letter: 'B', label: 'Start on Monday' },
+    ],
+  },
+};
+const plainStep = {
+  kind: 'merge',
+  target: 'acme/site#12',
+  reason: 'green and clean',
+  command: ['gh', 'pr', 'merge', '12'],
+};
+
+// The Inbox with a high and a critical approval, a question and a step, whose answers it takes; what it was sent, and
+// the pull requests merged since.
+const waiting = async (page: Page, over: Answers = {}, path = '/inbox') => {
+  const runs = [gateRun(15, 'high', '2026-11-19T03:00:00.000Z'), gateRun(14, 'critical', '2026-11-19T05:00:00.000Z')];
+  const decided = new Set<number>();
+  const merged = new Set<number>();
+  const sent: unknown[] = [];
+  let answered = false;
+  const { question: _question, ...answeredStep } = askedStep;
+  const pull = PullView.parse(recordedRead('pr.json'));
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   await viewWith(
     page,
     {
       ...machine,
       ...dashboards,
-      'GET /api/journal': () => [
-        200,
-        { runs: [run, { ...run, runId: 'unrated', issue: 13, pr: 15, risk: null }], findings: [] },
-      ],
+      'GET /api/journal': () => [200, { runs: runs.filter(({ pr }) => !decided.has(pr)), findings: [] }],
+      'GET /api/todo': () => [200, { steps: [plainStep, answered ? answeredStep : askedStep], findings: [] }],
+      'GET /api/pulls/view': (request) => {
+        const number = Number(new URL(request.url()).searchParams.get('ref')?.split('#')[1]);
+        const status = merged.has(number) ? 'merged' : 'open';
+        return [200, { ...pull, repo: 'acme/app', number, head: HEAD, status, findings: [] }];
+      },
       'POST /api/gate': (request) => {
-        posted.push(request.postDataJSON());
-        const params = { command: 'cedarloom gate approve acme/app#14 --json', exitCode: 2, message: reason };
-        return [502, { code: 'command.failed', params }];
+        const body = z.looseObject({ pr: z.int() }).parse(request.postDataJSON());
+        sent.push(body);
+        decided.add(body.pr);
+        return [200, { output: '' }];
+      },
+      'POST /api/answer': (request) => {
+        sent.push(request.postDataJSON());
+        answered = true;
+        return [200, { output: 'acme/docs#9: answered B (Start on Monday)\n' }];
+      },
+      ...over,
+    },
+    path,
+  );
+  await expect(page.locator('.inbox-ask').first()).toBeVisible();
+  return { sent, merged, rows: page.locator('.inbox-ask'), card: page.locator('.inbox-card') };
+};
+
+test('the critical approval stands first and alone asks a second time, with its full commit, before it is sent', async ({
+  page,
+}) => {
+  const { sent, rows, card } = await waiting(page);
+  await expect(rows).toHaveText([/Critical approval/, /Question/, /Merge ready/, /Approval/]);
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await expect(card).toContainText(HEAD);
+  expect(sent).toEqual([]);
+  await card.getByRole('button', { name: 'Cancel' }).click();
+  await expect(card.getByRole('button', { name: 'Approve' })).toBeFocused();
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await card.getByRole('button', { name: 'Yes, merge it' }).click();
+  await expect(rows.first()).toContainText('Approved');
+  expect(sent).toEqual([{ repo: 'acme/app', pr: 14, head: HEAD, decision: 'approve' }]);
+  await rows.last().getByRole('button').click();
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await expect(rows.last()).toContainText('Approved');
+  expect(sent.at(-1)).toEqual({ repo: 'acme/app', pr: 15, head: HEAD, decision: 'approve' });
+});
+
+test('an approval of no known risk asks like a critical one, and a refusal shows its reason on the card', async ({
+  page,
+}) => {
+  const reason = 'acme/app#16: its gate is on an older head';
+  const { rows, card } = await waiting(page, {
+    'GET /api/journal': () => [200, { runs: [gateRun(16, null, '2026-11-19T05:00:00.000Z')], findings: [] }],
+    'POST /api/gate': () => {
+      const params = { command: 'cedarloom gate approve acme/app#16 --json', exitCode: 2, message: reason };
+      return [502, { code: 'command.failed', params }];
+    },
+  });
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await expect(card).toContainText(HEAD);
+  await card.getByRole('button', { name: 'Yes, merge it' }).click();
+  await expect(card.getByRole('alert')).toContainText(reason);
+  await expect(rows.first()).not.toContainText('Approved');
+  await accessible(page);
+});
+
+test('an approval shows its proof and leaves out each line without data and the checks of another commit', async ({
+  page,
+}) => {
+  const span = { start: '2026-11-19T04:00:00.000Z', end: '2026-11-19T04:10:00.000Z' };
+  let pull = PullView.parse({
+    ...PullView.parse(recordedRead('pr.json')),
+    head: HEAD,
+    status: 'open',
+    reviews: [{ ...span, findings: { blocking: 0, important: 1, minor: 2 } }],
+    task: { issue: 1, tracker: null, title: null, outcome: null, score: null, cost_usd: 2.31 },
+  });
+  const { card } = await waiting(page, { 'GET /api/pulls/view': () => [200, { ...pull, findings: [] }] });
+  const facts = card.locator('dt');
+  await expect(facts).toHaveText(['Risk', 'Commit', 'Checks', 'Review', 'Cost so far']);
+  await expect(card).toContainText('$2.31');
+  pull = { ...pull, head: NEWER, reviews: [], task: null };
+  await page.reload();
+  await expect(card.getByRole('note')).toContainText(NEWER.slice(0, 7));
+  await expect(facts).toHaveText(['Risk', 'Commit']);
+});
+
+test('an approved change says Approved until its pull request is merged, moves nothing and offers no way back', async ({
+  page,
+}) => {
+  const { merged, rows, card } = await waiting(page);
+  await expect(card.locator('dt')).toContainText(['Commit', 'Checks']);
+  await unmoved(page, () => card.getByRole('button', { name: 'Approve' }).click());
+  await unmoved(page, async () => {
+    await card.getByRole('button', { name: 'Yes, merge it' }).click();
+    await expect(rows.first()).toContainText('Approved');
+  });
+  await expect(rows.first()).not.toContainText('Merged');
+  merged.add(14);
+  await page.clock.runFor(61_000);
+  await expect(rows.first()).toContainText('Merged');
+  await expect(page.getByRole('main').getByRole('button', { name: /revert/i })).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
+});
+
+test('the card after an answer takes no press for half a second', async ({ page }) => {
+  const { sent, rows, card } = await waiting(page);
+  await page.clock.pauseAt(new Date('2026-11-19T06:11:00.000Z'));
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await page.clock.runFor(500);
+  await card.getByRole('button', { name: 'Yes, merge it' }).click();
+  await expect(card.getByRole('heading')).toBeFocused();
+  const options = card.getByRole('group', { name: 'Answer options for acme/docs#9' });
+  const monday = options.getByRole('button', { name: 'B: Start on Monday' });
+  await page.clock.runFor(400);
+  await expect(monday).toBeDisabled();
+  await page.clock.runFor(100);
+  await expect(monday).toBeEnabled();
+  const again = page.waitForResponse(/\/api\/todo$/);
+  await monday.click();
+  await again;
+  await page.clock.runFor(100);
+  // The step without its question keeps the row it was answered in, so nothing in it moves.
+  await expect(rows.nth(1)).toHaveText(/Question.*Answered/);
+  expect(sent.at(-1)).toEqual({ target: 'acme/docs#9', letter: 'B', question: 'IC_kwDOA1b2' });
+});
+
+test('a question shows why its answer was refused and takes one to the newer question', async ({ page }) => {
+  const newer = { id: 'IC_kwDOA1c3', options: [{ letter: 'A', label: 'Start on Monday' }] };
+  const command = 'cedarloom answer acme/docs#9 A --question IC_kwDOA1b2';
+  let step: object = askedStep;
+  const { card } = await waiting(
+    page,
+    {
+      'GET /api/todo': () => [200, { steps: [step], findings: [] }],
+      'POST /api/answer': () => {
+        step = { ...askedStep, question: newer };
+        return [502, { code: 'command.failed', params: { command, exitCode: 1, message: 'a newer question exists' } }];
       },
     },
-    '/inbox',
+    '/inbox?group=questions',
   );
-  const row = page.getByRole('main').getByRole('row').filter({ hasText: 'acme/app#14' });
-  await row.getByRole('button', { name: 'Approve' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText(head);
-  expect(posted).toEqual([]);
-  await dialog.getByRole('button', { name: 'Approve' }).click();
-  await expect(row.getByRole('alert')).toContainText(reason);
-  // A gate of no known risk asks first too.
-  await page
-    .getByRole('main')
-    .getByRole('row')
-    .filter({ hasText: 'acme/app#15' })
-    .getByRole('button', { name: 'Reject' })
-    .click();
-  await expect(dialog).toContainText('acme/app#15');
-  expect(posted).toEqual([{ repo: 'acme/app', pr: 14, head, decision: 'approve' }]);
+  await card.getByRole('button', { name: 'A: Keep Sunday (recommended)' }).click();
+  await expect(card.getByText(`${command} stopped with exit code 1: a newer question exists`)).toBeVisible();
+  await expect(card.getByRole('button', { name: 'A: Start on Monday' })).toBeEnabled();
+  await accessible(page);
+});
+
+test('the steps of local files show first and keep their places when their questions arrive', async ({ page }) => {
+  const github = Promise.withResolvers<void>();
+  const { question: _question, ...local } = askedStep;
+  const all = [{ ...plainStep, target: 'acme/site#13' }, askedStep, plainStep];
+  const { rows, card } = await waiting(page, {
+    'GET /api/journal': () => [200, { runs: [], findings: [] }],
+    'GET /api/todo': async () => github.promise.then(() => [200, { steps: all, findings: [] }, { age: '0' }]),
+    'GET /api/todo/rows': () => [200, { steps: [plainStep, local], findings: [] }],
+  });
+  await expect(rows).toHaveCount(2);
+  const before = await placesOf(rows);
+  github.resolve();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(2)).toContainText('acme/site#13');
+  expect((await placesOf(rows)).slice(0, 2)).toEqual(before);
+  await rows.filter({ hasText: 'acme/docs#9' }).getByRole('button').click();
+  await expect(card.getByRole('button', { name: 'B: Start on Monday' })).toBeVisible();
+});
+
+test('the inbox fits every width in English and German, its card in a sheet on a narrow window', async ({ page }) => {
+  const { sent, rows } = await waiting(page);
+  await accessibleInBoth(page);
+  await fitsEverywhere(page);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await rows.first().getByRole('button').focus();
+  await page.keyboard.press('Enter');
+  const sheet = page.getByRole('dialog', { name: 'Critical approval' });
+  await sheet.getByRole('button', { name: 'Approve' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toContainText(HEAD);
+  await fits(page);
+  await accessibleInBoth(page);
+  const confirm = sheet.getByRole('button', { name: 'Yes, merge it' });
+  await expect(confirm).toBeEnabled();
+  await confirm.focus();
+  await page.keyboard.press('Enter');
+  await expect(sheet).toHaveCount(0);
+  await expect(rows.first()).toContainText('Approved');
+  await expect(rows.first().getByRole('button')).toBeFocused();
+  expect(sent).toHaveLength(1);
 });

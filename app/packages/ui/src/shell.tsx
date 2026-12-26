@@ -22,7 +22,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react';
 import { type Api, api, staleCsrf } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
@@ -37,6 +36,7 @@ import { ClientContext } from './client-context.ts';
 import { APP_REPO_URL, bugReportInfo, detectOs, issueUrl, releaseNotesUrl } from './github-page.ts';
 import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Shown, useAnswer } from './load.tsx';
+import { useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type Page, PAGE_GROUPS, PAGES, PageTabs, PLACES, usePage } from './pages.tsx';
@@ -162,12 +162,6 @@ const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
 
 // A phone's width, where the navigation and the filter move into a drawer.
 const NARROW = '(max-width: 48em)';
-const narrowChanges = (changed: () => void): (() => void) => {
-  const query = window.matchMedia(NARROW);
-  query.addEventListener('change', changed);
-  return () => query.removeEventListener('change', changed);
-};
-const useNarrow = (): boolean => useSyncExternalStore(narrowChanges, () => window.matchMedia(NARROW).matches);
 
 export type Session = () => Promise<Answer<{ csrf: string }>>;
 
@@ -576,7 +570,7 @@ const Shell = (): ReactNode => {
   const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
   const { filtered, main, title, Toolbar } = useShellRoute();
   const [offer, setOffer] = useState<Offer | null>(null);
-  const narrow = useNarrow();
+  const narrow = useMediaQuery(NARROW);
   const extensions = useExtensionLinks(opened.client);
   const footer = useFooterLinks(opened.watched);
   const palette = usePaletteControl(extensions, footer);
