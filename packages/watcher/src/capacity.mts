@@ -1,4 +1,4 @@
-// How many workers this machine takes now (the watcher's worker cap, docs/watcher/start-order.md#worker-cap): measures each agent session's process tree and the machine's free memory, compressor, swap, CPU use (the load average where CPU use cannot be read) and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. Past a hard machine-wide threshold, followUpThrottle() pauses running follow-ups until the readings recover. At a job's end, and once it has waited containers.idleMinutes (idleJobs), it stops the containers the job started (endContainers), so they take no memory from the next workers.
+// How many workers this machine takes now (the watcher's worker cap, docs/watcher/start-order.md#worker-cap): measures each agent session's process tree and the machine's free memory, compressor, swap, CPU use (the load average where CPU use cannot be read) and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. Past a hard memory threshold, followUpThrottle() pauses running follow-ups until the memory readings recover. At a job's end, and once it has waited containers.idleMinutes (idleJobs), it stops the containers the job started (endContainers), so they take no memory from the next workers.
 import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import { availableParallelism, cpus, freemem, homedir, loadavg, totalmem } from 'node:os';
@@ -195,7 +195,7 @@ const mayRunAlone = (m: Machine, config: HostConfig, active: number, pending: nu
 // The free disk a start leaves, in bytes.
 export const DISK_FLOOR = 20 * 2 ** 30;
 // How near a resource is to holding new starts: its use and the use from which it holds them, in percent of the whole, and whether it
-// holds them now (hold) or also pauses running follow-ups (hard), as admit and followUpThrottle decide it. by names what holds it, or
+// holds them now (hold) or, memory alone, also pauses running follow-ups (hard), as admit and followUpThrottle decide it. by names what holds it, or
 // what is nearest to it: its use, a memory condition, or alone, a busy processor that still takes one worker.
 export type Gate = { id: 'cpu' | 'memory' | 'disk'; percent: number; limit: number; state: 'ok' | 'hold' | 'hard'; by: 'use' | 'compressor' | 'free' | 'pressure' | 'swap' | 'room' | 'alone' };
 // What a start check weighs beside the readings: the workers at work, whether a follow-up is paused, the memory a new worker takes, the
@@ -206,14 +206,11 @@ export type Starts = { active: number; paused: boolean; estimate: number; pendin
 export function gatesOf(m: Machine, diskTotal: number, config: HostConfig, starts: Starts | null = null, now = Date.now()): Gate[] {
   type Ranked = Gate & { near: number };
   const gate = (id: Gate['id'], percent: number, limit: number, state: Gate['state'], by: Gate['by'] = 'use', near = percent / limit): Ranked => ({ id, percent, limit, state, by, near });
-  // A paused follow-up resumes only once no hold line is passed, so until then the resource past one stays red.
-  const stateOf = (hard: boolean, hold: boolean, keepsPaused: boolean): Gate['state'] => (hard || (keepsPaused && starts?.paused) ? 'hard' : hold ? 'hold' : 'ok');
-
   const cpuPercent = m.cpu === null ? (m.load / m.cores) * 100 : m.cpu * 100;
   const cpuLimit = m.cpu === null ? config.holdLoadPerCore * 100 : config.holdCpuPct;
   const busy = cpuOver(m, config.holdCpuPct, config.holdLoadPerCore).length > 0;
-  const alone = busy && starts !== null && !starts.paused && mayRunAlone(m, config, starts.active, starts.pending);
-  const cpu = gate('cpu', cpuPercent, cpuLimit, stateOf(cpuOver(m, config.hardCpuPct, config.hardLoadPerCore).length > 0, busy && !alone, busy), alone ? 'alone' : 'use');
+  const alone = busy && starts !== null && mayRunAlone(m, config, starts.active, starts.pending);
+  const cpu = gate('cpu', cpuPercent, cpuLimit, busy && !alone ? 'hold' : 'ok', alone ? 'alone' : 'use');
 
   const used = (1 - m.available / m.total) * 100, usedLimit = 100 - config.reservePct;
   const compressed = m.compressor === null ? 0 : m.compressor / ((config.compressorPct / 100) * m.total);
@@ -226,8 +223,10 @@ export function gatesOf(m: Machine, diskTotal: number, config: HostConfig, start
     ['room', starts !== null && memoryRoom(m, config, starts) === 0],
   ];
   const held = holds.find(([, holding]) => holding)?.[0];
-  const hard = [...pressed(m), ...memoryOver(m, config.hardCompressorPct, config.hardMinFreeMiB)].length > 0;
-  const memory = gate('memory', used, usedLimit, stateOf(hard, held !== undefined, memoryOver(m, config.compressorPct, config.minFreeMiB).length > 0),
+  // A paused follow-up resumes only once memory passes no hold line, so until then memory stays red.
+  const hard = [...pressed(m), ...memoryOver(m, config.hardCompressorPct, config.hardMinFreeMiB)].length > 0
+    || (starts?.paused === true && memoryOver(m, config.compressorPct, config.minFreeMiB).length > 0);
+  const memory = gate('memory', used, usedLimit, hard ? 'hard' : held !== undefined ? 'hold' : 'ok',
     held ?? (compressed > used / usedLimit ? 'compressor' : 'use'), Math.max(used / usedLimit, compressed));
 
   const disk = gate('disk', (1 - m.diskFree / diskTotal) * 100, Math.max(0, 1 - DISK_FLOOR / diskTotal) * 100, m.diskFree <= DISK_FLOOR ? 'hold' : 'ok');
@@ -376,30 +375,24 @@ export function machineOf(r: Readings): Machine {
   throw new Error(`no readings on ${r.platform}`);
 }
 
-// Whether running follow-ups pause past a hard machine-wide threshold, or paused follow-ups resume once every reading recovers below
-// the start-hold thresholds (hysteresis between hard and hold prevents flapping). Pure. Unreadable machine: pauses none and resumes the
-// paused ones, since nothing would tell when to.
+// Whether running follow-ups pause past a hard memory threshold, or paused follow-ups resume once the memory readings recover below
+// the start-hold thresholds (hysteresis between hard and hold prevents flapping). A busy processor pauses none: a paused worker only
+// finishes later. Pure. Unreadable machine: pauses none and resumes the paused ones, since nothing would tell when to.
 export function followUpThrottle(machine: Machine | null, config: HostConfig | null, followUps: { job: string; paused?: boolean }[]): { action: 'pause' | 'resume' | 'none'; jobs: string[]; reason: string | null } {
   if (!machine) {
     const jobs = followUps.filter((f) => f.paused).map((f) => f.job);
     return jobs.length ? { action: 'resume', jobs, reason: 'machine unreadable' } : { action: 'none', jobs: [], reason: null };
   }
   const cfg = config ?? HOST_DEFAULTS;
-  const hard = [
-    ...pressed(machine),
-    ...memoryOver(machine, cfg.hardCompressorPct, cfg.hardMinFreeMiB),
-    ...cpuOver(machine, cfg.hardCpuPct, cfg.hardLoadPerCore),
-  ];
+  const hard = [...pressed(machine), ...memoryOver(machine, cfg.hardCompressorPct, cfg.hardMinFreeMiB)];
   if (hard.length) {
     const jobs = followUps.filter((f) => !f.paused).map((f) => f.job);
     return { action: jobs.length ? 'pause' : 'none', jobs, reason: hard.join(', ') };
   }
-  const recovered = !memoryOver(machine, cfg.compressorPct, cfg.minFreeMiB).length
-    && !cpuOver(machine, cfg.holdCpuPct, cfg.holdLoadPerCore).length;
-  if (recovered) {
+  if (!memoryOver(machine, cfg.compressorPct, cfg.minFreeMiB).length) {
     const jobs = followUps.filter((f) => f.paused).map((f) => f.job);
     if (!jobs.length) return { action: 'none', jobs: [], reason: null };
-    const summary = [`free ${gib(machine.free)}`, ...(machine.compressor === null ? [] : [`compressor ${gib(machine.compressor)}`]), ...(machine.cpu === null ? [] : [`cpu ${pct(machine.cpu)} busy`]), `load ${machine.load.toFixed(1)} of ${machine.cores} cores`].join(', ');
+    const summary = [`free ${gib(machine.free)}`, ...(machine.compressor === null ? [] : [`compressor ${gib(machine.compressor)}`])].join(', ');
     return { action: 'resume', jobs, reason: summary };
   }
   return { action: 'none', jobs: [], reason: null };

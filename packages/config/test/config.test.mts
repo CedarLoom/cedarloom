@@ -1654,19 +1654,27 @@ void test('config: known models and efforts per agent print in config show --jso
   }
 });
 
-void test('config: --hook emits the line CedarLoom: active across all agents and writes CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE on claude only', () => {
+void test('config: --hook emits the line CedarLoom: active across all agents and writes the session\'s shell lines once to CLAUDE_ENV_FILE on claude only', () => {
   const at = setup({ user: { features: { away: false } } });
   for (const agent of ['claude', 'codex', 'antigravity', 'opencode']) {
     const envFile = join(at.project, `${agent}.env`);
-    const run = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', agent], {
-      encoding: 'utf8',
-      env: { ...process.env, ...at.env, PATH: '', CLAUDE_ENV_FILE: envFile },
-    });
-    assert.equal(run.status, 0, run.stderr);
-    const out = JSON.parse(run.stdout);
-    assert.equal(out.hookSpecificOutput.additionalContext, 'CedarLoom: active');
-    if (agent === 'claude') assert.equal(readFileSync(envFile, 'utf8'), 'export CEDARLOOM_ACTIVE=1\n');
+    // A session that resumes runs the hook again on the same file.
+    for (let start = 0; start < 2; start += 1) {
+      const run = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', agent], {
+        encoding: 'utf8',
+        env: { ...process.env, ...at.env, PATH: '', CLAUDE_ENV_FILE: envFile },
+      });
+      assert.equal(run.status, 0, run.stderr);
+      const out = JSON.parse(run.stdout);
+      assert.equal(out.hookSpecificOutput.additionalContext, 'CedarLoom: active');
+    }
+    if (agent === 'claude') assert.equal(readFileSync(envFile, 'utf8'), 'export CEDARLOOM_ACTIVE=1\nif [ -n "${ZSH_VERSION:-}" ]; then setopt no_nomatch; fi\n');
     else assert.equal(existsSync(envFile), false);
+  }
+  // In each shell this machine has, a pattern without a match reaches the program as it is.
+  for (const shell of ['/bin/sh', '/bin/bash', '/bin/zsh'].filter((path) => existsSync(path))) {
+    const seen = spawnSync(shell, ['-c', '. "$0" && printf %s --include=*.none', join(at.project, 'claude.env')], { cwd: at.project, encoding: 'utf8', env: {} });
+    assert.deepEqual([seen.stdout, seen.stderr, seen.status], ['--include=*.none', '', 0], shell);
   }
   // An unwritable CLAUDE_ENV_FILE warns via systemMessage instead of failing SessionStart.
   const badEnv = join(at.project, 'no-such-dir', 'claude.env');
