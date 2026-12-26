@@ -421,6 +421,18 @@ test('objection: an answer without a push leaves the draft, and a change request
   assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
 });
 
+test('objection: in the work mode watch the watcher\'s own draft stays one though its objections are settled', () => {
+  const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const parsed = JSON.parse(before);
+  parsed.watch.repos['o/a'].workMode = 'watch';
+  writeFileSync(config, JSON.stringify(parsed));
+  try {
+    record(HEADS[10]);
+    const { lines, gh } = poll([10], { state: 'DRAFT', draft: made() });
+    assert.deepEqual(drafting(gh), [], lines.join('\n'));
+  } finally { writeFileSync(config, before); }
+});
+
 test('objection: a draft a person made is left alone, also where the watcher made an earlier one, and one a person made ready stays ready', () => {
   const settledNow = { asks: true, state: 'DRAFT', comments: [ANSWERED] };
   for (const [set, draft] of [[() => rmSync(DRAFTS, { force: true }), true], [() => record(OLD), new Date().toISOString()], [() => record(OLD, { ready: made() }), made()]] as const) {
