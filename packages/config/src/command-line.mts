@@ -160,7 +160,6 @@ function main() {
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   for (const e of result.errors) console.error(`error: ${e}`);
-  for (const s of result.skipped) console.error(`warning: ${s}`);
   if (roles) {
     for (const { shown: text } of warnings) console.error(text);
     return console.log(`${modelLine(result, name as Agent)}\n${gatesLine(result.flow)}`);

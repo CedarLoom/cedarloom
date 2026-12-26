@@ -307,13 +307,8 @@ const reviewerKey = (r: Reviewer, agents: Agent[], grades: Grades) =>
 const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades) =>
   ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
-// The error's text for a list whose every candidate is skipped (skipped-candidates.mts).
-export const HOLDS = 'every candidate is skipped, so CedarLoom starts no work on this list until it names another model';
-const HOLDS_UNSIZED = 'every candidate without a size is skipped, so CedarLoom starts only work of the sizes this list still names, and no critical work or retry';
-
-// The roles over the layers; errors: the values left out, as Resolved's (resolve.mts); emptied: the lists whose every candidate is
-// skipped, each by its layer's entry of files.
-export function resolveRoles({ found, user }: Layers, files: Partial<Record<Layer, string>>): { settings: RoleSettings; errors: string[]; emptied: string[] } {
+// The roles over the layers; errors: the values left out, as Resolved's (resolve.mts).
+export function resolveRoles({ found, user }: Layers): { settings: RoleSettings; errors: string[] } {
   const agents = (user['agents'] as Agent[] | undefined) ?? [DEFAULT_AGENT];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
   // A checked grade or candidate list as resolved: a grade names its rows on each agent; a reviewer's candidate gets its agent's run line;
@@ -466,20 +461,7 @@ export function resolveRoles({ found, user }: Layers, files: Partial<Record<Laye
   }
   models.levels = { build: buildLevels, review: reviewLevels, verify: resolvedVerify };
   models.fableFallback = fableFallback;
-  // A checked list names a candidate, so an empty one lost them all to served(): its own work holds, as no default model steps in, and
-  // a reviewer without one leaves the reviewers, as it would review on the agent's default model. Where only the project config's reviewers
-  // are left, none is: a repository adds reviewers to the owner's and never reviews alone.
-  const isEmpty = (r: Reviewer) => 'candidates' in r && !r.candidates.length;
-  const roles: [string, Reviewer][] = [
-    ...(['build', 'review', 'verify'] as const).flatMap((role) => RISKS.flatMap((risk) => [models.levels![role][risk]].flat().map((r): [string, Reviewer] => [`${role}${r.byRisk ? `.${risk}` : ''}`, r]))),
-    ...LIST_ROLES.filter((r) => r !== 'build').map((r): [string, Reviewer] => [r, models[r]!]),
-  ];
-  const emptied = [...new Set(roles.flatMap(([key, r]) => (isEmpty(r) ? [`${files[r.layer]}: models.${key}: ${'sized' in r && r.sized?.length ? HOLDS_UNSIZED : HOLDS}`] : [])))];
-  for (const risk of RISKS) {
-    const left = reviewLevels[risk].filter((r) => !isEmpty(r));
-    reviewLevels[risk] = left.length < reviewLevels[risk].length && left.every((r) => r.layer === 'project') ? [] : left;
-  }
-  return { settings: { agents, grades, models: { ...models, review: reviewLevels.critical } as RoleSettings['models'], verifier: candidate(verifier) }, errors: keptStricter, emptied };
+  return { settings: { agents, grades, models: { ...models, review: reviewLevels.critical } as RoleSettings['models'], verifier: candidate(verifier) }, errors: keptStricter };
 }
 
 const MONITOR_TITLES: Record<(typeof MONITOR_ROLES)[number], string> = { judge: 'Model that grades jobs', improve: 'Model for Kaizen', analyze: 'Model for weekly analysis', triage: 'Model that sorts issues' };

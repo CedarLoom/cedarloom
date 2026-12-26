@@ -69,9 +69,3 @@ test('review before: a failing step leaves the brief to the reviewers at medium 
   assert.equal(critical.status, 2, critical.stdout);
   assert.doesNotMatch(critical.stdout, /^brief:/m);
 });
-
-test('review before: models.review whose every candidate the loader skipped stops the review before it starts', () => {
-  const { status, stdout, stderr } = before([], 'medium', { review: [[{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }]] });
-  assert.equal(status, 2, stdout);
-  assert.match(stderr, /models\.review names no reviewer of medium work/);
-});

@@ -19,7 +19,7 @@ A command that needs the plugin while it is not installed names the agent, its i
 
 ## JSON contract
 
-The `--json` documents promised to readers outside this repository form one contract with a version, `{"major", "minor"}`, which `cedarloom capabilities --json` prints as `contract`. `cli/contract/contract.json` holds the version, `cli/contract/documents.json` the promised documents:
+The `--json` documents promised to readers outside this repository form one contract with a version, `{"major", "minor"}`, which `cedarloom capabilities --json` prints as `contract`. `cli/contract/contract.json` holds the version, `cli/contract/documents.json` the documents the version covers:
 
 | Document | Command | Read by |
 | --- | --- | --- |
@@ -33,11 +33,18 @@ The `--json` documents promised to readers outside this repository form one cont
 | `attention` | `cedarloom attention list --json` | the Orca panel, scripts |
 | `error` | any command with `--json` that fails ([Errors](#errors)) | every reader |
 
-Every other `--json` document is read by the app (`app/`) alone, which reads only a cedarloom command at its own version, and changes without a new contract version.
+Promised beside them:
 
-`cli/contract/` holds a JSON Schema per document, promised or not, whose `title` names its command. The npm package ships the folder, and the site serves it at `https://cedarloom.github.io/cedarloom/schema/cli/`. A schema lists the fields its readers read; a document may hold more. `cli/contract/providers/` holds the schemas of what CedarLoom passes to and accepts from an extension's provider of each capability, written from `packages/providers/src/<capability>/extension.schema.json` by `node .github/scripts/provider-contract.mjs`; any change of one beyond annotations raises the major, since it binds both sides. The same script writes `bench-export.schema.json`, the schema of the file `cedarloom bench export` writes, from `packages/bench/src/export.schema.json`; that file carries its own `schemaVersion`, which any change of its fields raises.
+- The document of `cedarloom export --json` (`export.schema.json`) and the file `cedarloom bench export` writes (`bench-export.schema.json`). Each carries a schema version of its own (`schema_version` and `schemaVersion`), and the contract version does not cover them.
+- What CedarLoom passes to and accepts from an extension's provider of each capability (`providers/<capability>.schema.json`), which the contract version covers.
 
-The app's zod readers are the source of the schemas: `pnpm --dir app run contract` ([app/packages/use-cases/scripts/contract.ts](../app/packages/use-cases/scripts/contract.ts)) writes each schema of a document the app reads from the JSON Schema of each reader's input, `allOf` of them where several readers parse one document. The readers of `<document>.schema.json` are listed in `<document>.ts` in [app/packages/core/src/contract](../app/packages/core/src/contract/), or in [app/packages/use-cases/src/contract](../app/packages/use-cases/src/contract/) where the reader lives there. A new document adds that file, its schema file with `$schema`, `$id` and `title`, and its row in `.github/scripts/contract.test.mjs`; a document an outside reader takes is added to `documents.json` and the table above. A part whose `$comment` says it is kept by hand holds the fields only readers outside this repository read, and a document the app does not read is kept by hand whole. The app's check fails when a committed schema differs from what the script writes.
+Every other `--json` document is read by the app (`app/`) alone, which reads only a cedarloom command at its own version. It has no published schema and changes without a new contract version.
+
+`cli/contract/` holds a JSON Schema of each promised document, whose `title` names its command. The npm package ships the folder, and the site serves it at `https://cedarloom.github.io/cedarloom/schema/cli/`. A schema lists the fields its readers read; a document may hold more. The schemas in `cli/contract/providers/` are written from `packages/providers/src/<capability>/extension.schema.json` by `node .github/scripts/provider-contract.mjs`; any change of one beyond annotations raises the major, since it binds both sides. The same script writes `bench-export.schema.json` from `packages/bench/src/export.schema.json`; any change of that file's fields raises its `schemaVersion`.
+
+The app's zod readers say what each document holds. The readers of a document are listed in `<document>.ts` in [app/packages/core/src/contract](../app/packages/core/src/contract/), or in [app/packages/use-cases/src/contract](../app/packages/use-cases/src/contract/) where the reader lives there. `.github/scripts/contract.test.mjs` runs each command and checks its document against those readers, so a field the app needs and the command drops fails there. `pnpm --dir app run contract` ([app/packages/use-cases/scripts/contract.ts](../app/packages/use-cases/scripts/contract.ts)) writes the schemas of the documents in `documents.json` and of `export` from the JSON Schema of each reader's input, `allOf` of them where several readers parse one document.
+
+A new document adds its file of readers and its row in `.github/scripts/contract.test.mjs`. A document an outside reader takes also adds its schema file with `$schema`, `$id` and `title`, its name in `documents.json` and its row in the table above. A part whose `$comment` says it is kept by hand holds the fields only readers outside this repository read, and a promised document the app does not read is kept by hand whole. The app's check fails when a committed schema differs from what the script writes.
 
 The version follows the promised documents and the provider schemas:
 

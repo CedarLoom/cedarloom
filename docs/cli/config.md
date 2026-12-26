@@ -13,7 +13,7 @@ The config for the current folder, as the loader resolves it: the files it read,
 - `agentModels` gives each supported agent's known `models`, valid `efforts`, and accepted model or effort patterns.
 - It asks the program of each other agent the config names for its model list, and refuses a model that list lacks. `--local` starts none of them: it checks no model against a list, and `agentModels` gives the known ones.
 - `host` gives this machine's limits, the watcher's [`host.json`](https://cedarloom.github.io/cedarloom/settings#hostjson): its `file`, each key in `settings` by its dotted path, with its `value` and its `layer` (`host` where the file sets it, else `default`), and in `error` why the watcher refuses the file (`null` when it does not), with which `settings` is empty and no worker starts.
-- It also names the repository of the local layer in `repo`, and in `skipped` the model candidates the loader skips, one line per config file with their keys, which also goes to stderr as a warning.
+- It also names the repository of the local layer in `repo`.
 
 ## `cedarloom config compare`
 

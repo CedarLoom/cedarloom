@@ -1413,7 +1413,6 @@
           "disk": ["Freier Speicherplatz"],
           "claude_code": ["Version von Claude Code"],
           "config": ["Ihre Einstellungen"],
-          "skipped_candidates": ["Ausgelassene Modelle"],
           "usage_lines": ["Nutzungsgrenzen"],
           "otel": ["Telemetrie"],
           "agents": ["Verwendete Agenten"],

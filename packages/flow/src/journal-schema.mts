@@ -45,7 +45,7 @@ export const isNonNegInt = (v: unknown): v is number => typeof v === 'number' &&
 const isFindingId = (v: unknown): v is string => typeof v === 'string' && FINDING_ID.test(v);
 const isRisk = (v: unknown): v is Risk => typeof v === 'string' && (RISKS as readonly string[]).includes(v);
 export const isSafeBasename = (s: unknown): s is string => typeof s === 'string' && SAFE_BASENAME.test(s) && s !== '.' && s !== '..';
-// An artifact's id follows a run id's pattern, which the app's artifact query takes (cli/contract/run-show.schema.json).
+// An artifact's id follows a run id's pattern, which the app's artifact query takes.
 export const isArtifactId = (s: unknown): s is string => typeof s === 'string' && RUN_ID.test(s);
 
 // Strict ISO-8601 timestamp check rejecting calendar rollovers (e.g. 2026-02-30) and 24:00:00 rollover.

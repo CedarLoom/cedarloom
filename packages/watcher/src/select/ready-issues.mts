@@ -1,8 +1,7 @@
 // The ready issues of one tracker: which may start, in which batch, stack or hold, and the flow run each starts (issues.mts pollIssues).
 import { createHash } from 'node:crypto';
-import { buildFor } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
-import { size, startsAfter } from '@cedarloom/shared/issue-text';
+import { startsAfter } from '@cedarloom/shared/issue-text';
 import { areasOf, scopeRoom, sessionOf } from '@cedarloom/shared/order';
 import { belowHigh, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -52,9 +51,8 @@ function readyRoom(l: ReadyList): Limit | null {
     pools: poll.serverPools,
     busy: busyServers(poll),
   }).eligible;
-  // A models.build that names no candidate at all waits for no room: each issue's start holds it alone.
-  const cap = (allCandidates.length ? admitted : hostRoom)(poll, { build: { ...flatBuild, candidates: allCandidates }, session: sessionOf(cfg.watch, repo, cfg.session) });
-  const room = allCandidates.length ? Math.max(cap.limit - slotsTaken(poll), serverFree ? 1 : 0) : Infinity;
+  const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates }, session: sessionOf(cfg.watch, repo, cfg.session) });
+  const room = Math.max(cap.limit - slotsTaken(poll), serverFree ? 1 : 0);
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
     if (queued.length) poll.issuesRead.delete(QUEUE_READ);
@@ -106,12 +104,6 @@ function readCandidates({ repo, home, base, head, prs, cfg, poll, inside, names,
 }
 // Why an issue starts on the first build candidate alone, else null.
 const alone = (l: ReadyList, i: ListedIssue) => (retried(l, i) ? 'a retry' : taskRisk(l.home, i.labels.map((l) => l.name)) === 'critical' ? 'critical work' : null);
-// The risk class of an issue whose build list names no candidate, which waits alone too unless it has a model override; else null.
-function emptied(l: ReadyList, i: ListedIssue): Risk | null {
-  const risk = taskRisk(l.home, i.labels.map((l) => l.name));
-  const level = l.cfg.models.levels?.build[risk] ?? l.cfg.models.build;
-  return level.candidates.length || (alone(l, i) === null && buildFor(level, size(i.body)).candidates.length) || overrideOf(l, i) ? null : risk;
-}
 // Whether the flow flowOf names for an issue triages a ticket itself (a triage step): its body then needs no ready form. One whose flow
 // cannot be picked keeps the ready check.
 function triagesOf({ repo, clone, base, cfg, home, issues }: ReadyList, flowOf: (risk: Risk, labels: string[], at: ReturnType<typeof pickAt>) => string) {
@@ -154,14 +146,13 @@ function heldAlone(l: ReadyList, { candidates }: Candidates, options: PickOption
   const criticalRoom = issues.some((i) => free(i) && alone(l, i) === 'critical work') ? hostRoom(poll, { build: criticalBuild, risk: 'critical', critical: true }) : null;
   const retryRoom = issues.some((i) => free(i) && alone(l, i) === 'a retry') ? hostRoom(poll, { build, retry: true }) : null;
   const waitsAlone = (i: ListedIssue) => { const kind = alone(l, i); return kind !== null && (kind === 'critical work' ? criticalRoom : retryRoom)?.fits === false; };
-  const aloneCandidates = candidates.filter((c) => { const i = issues.find((i) => i.number === c.number); return i !== undefined && free(i) && (emptied(l, i) !== null || waitsAlone(i)); });
+  const aloneCandidates = candidates.filter((c) => { const i = issues.find((i) => i.number === c.number); return i !== undefined && free(i) && waitsAlone(i); });
   const held = aloneCandidates.length
     ? pick(aloneCandidates, { ...options, room: Infinity, areaRoom: options.areaRoom.map((a) => ({ ...a, room: a.room < 1 ? 0 : Infinity })) }).picked
     : [];
   for (const i of issues.filter((i) => held.includes(i.number))) {
     poll.issuesRead.delete(i.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-    const none = emptied(l, i);
-    waits(i, tier(i), none ? `models.build names no candidate for ${none} work` : `${alone(l, i)} waits for ${alone(l, i) === 'critical work' ? 'the first build candidate or one within the bench margin' : 'the first build candidate'}: ${(alone(l, i) === 'critical work' ? criticalRoom : retryRoom)?.line}`);
+    waits(i, tier(i), `${alone(l, i)} waits for ${alone(l, i) === 'critical work' ? 'the first build candidate or one within the bench margin' : 'the first build candidate'}: ${(alone(l, i) === 'critical work' ? criticalRoom : retryRoom)?.line}`);
   }
   return held;
 }
@@ -177,7 +168,7 @@ function planBatches(l: ReadyList, { areas, batchOn, stacked, candidates }: Cand
   };
   const batchTriages = triagesOf(l, (risk) => cfg.flow.batch.flow[risk as keyof typeof cfg.flow.batch.flow]);
   const planned: Planned[] = batchOn ? (() => {
-    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || emptied(l, i) !== null || untriaged(i) || retried(l, i) || overrideOf(l, i) || unbatched.has(ref(i.number))).map((i) => i.number));
+    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || untriaged(i) || retried(l, i) || overrideOf(l, i) || unbatched.has(ref(i.number))).map((i) => i.number));
     const eligible = new Set(pick(candidates.map((c) => ({ ...c, blockers: [] })), { ...options, formless: (n) => options.formless(n) && batchTriages(n), room: Infinity, areas: [], areaRoom: [] }).picked);
     let groups: number[][] = [];
     try { groups = handGroups(repo); } catch (e) { note(poll, 'batches', `groups started by hand not read: ${message(e)}`, 'warn'); }

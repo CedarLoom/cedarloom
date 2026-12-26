@@ -13,7 +13,6 @@ import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/shared/git';
 import { candidatesOf, GRADES, type Grades, gradeTable, rowsOf } from './settings-roles.mts';
-import { served } from './skipped-candidates.mts';
 import { entries, type Env, type Found, inCode, isObject, keyed, named, pattern, Refused, type Schema } from './values.mts';
 
 const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', copilot: 'Copilot CLI' };
@@ -87,17 +86,6 @@ export function modelServerErrors(servers: unknown): string[] {
 export const resolveModels = (user: Record<string, unknown>): ModelSettings => ({
   modelServers: Object.fromEntries(entries((user['modelServers'] as Record<string, string> | undefined) ?? {})) as Record<string, string>,
 });
-
-// The key paths of the candidates served() skips in a user config, its owners and repos sections included.
-export function skippedIn(user: Record<string, unknown>, modelServers: Record<string, string>): string[] {
-  const skipped: string[] = [];
-  const sections = (['owners', 'repos'] as const).flatMap((map) => entries((user[map] ?? {}) as Record<string, unknown>).map(([name, section]) => ({ at: `${map}[${JSON.stringify(name)}].`, section: section as Record<string, unknown> })));
-  for (const { at, section } of [{ at: '', section: user }, ...sections]) {
-    served(section['models'], `${at}models`, modelServers, skipped);
-    served((section['flow'] as { triggers?: unknown } | undefined)?.triggers, `${at}flow.triggers`, modelServers, skipped);
-  }
-  return skipped;
-}
 
 export const modelForms = (): Record<string, Schema> => ({
   modelServers: named('Extension model servers', inCode('a key that is no provider id is named by a text of its own', keyed(MODEL_SERVER_ID, pattern(EXTENSION_PROVIDER, 'A model server of an approved extension, <extension id>/<provider>.'), 'The model servers of approved extensions by the OpenCode provider id whose candidates run on them: a low or medium job\'s candidate <provider id>/<model> starts its server.'))),

@@ -206,15 +206,15 @@ test('scoring batch checks every judge agent: the user config and each repositor
   assert.deepEqual(graded(score({ env: m.env, agents: ['claude'], since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
 });
 
-test('a repository whose judge candidates the loader all skipped leaves its jobs ungraded, and the scoring pass goes on', () => {
-  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/app': { models: { judge: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.6-27B-FP8' }] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
+test('a repository whose judge candidates run on no agent that judges leaves its jobs ungraded, and the scoring pass goes on', () => {
+  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/app': { models: { judge: [{ agent: 'opencode', model: 'openai/gpt-x' }] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
   const lines: string[] = [];
   assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: first, now, log: (l) => lines.push(l) })), [['job-o', 'verbosity', 'concise']]);
   assert.equal(lines.filter((l) => l.startsWith('job-a: not graded: models.judge names no candidate')).length, 1);
 });
 
 test('a dry run without a judge plans the script scorers the scoring pass records, at no tokens, and leaves out the rubric ones', () => {
-  const m = machine({ models: { judge: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.6-27B-FP8' }] }, features: { judge: true }, scoring: { sample: 100, scorers: ['tests-run', 'verbosity'] } }, [ended('job-a', ['s-clean'])]);
+  const m = machine({ models: { judge: [{ agent: 'opencode', model: 'openai/gpt-x' }] }, features: { judge: true }, scoring: { sample: 100, scorers: ['tests-run', 'verbosity'] } }, [ended('job-a', ['s-clean'])]);
   const plan: { job: string | null; scorers: string[]; tokens: number }[] = [];
   score({ env: m.env, since: SINCE, plan, now, log: () => {} });
   assert.deepEqual(plan, [{ job: 'job-a', scorers: ['tests-run'], tokens: 0 }]);

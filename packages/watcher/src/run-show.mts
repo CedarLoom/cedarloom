@@ -142,7 +142,7 @@ function summary(s: RunState): string[] {
   ];
 }
 
-// The JSON contract (cli/contract/run-list.schema.json, run-show.schema.json) requires UTC Z timestamps, while the journal accepts numeric offsets.
+// The JSON contract (cli/contract/run-list.schema.json) and the app's reader of run show require UTC Z timestamps, while the journal accepts numeric offsets.
 const utc = (at: string) => (at.endsWith('Z') ? at : new Date(at).toISOString());
 const utcOpt = (at: string | null) => (at === null ? null : utc(at));
 

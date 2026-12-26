@@ -1,5 +1,5 @@
-// The CLI's JSON contract (cli/README.md#json-contract): each --json document the CLI prints on a test state fits its schema in
-// cli/contract/, and every schema there is checked here. The state holds a merged, a failed and an open task, a running job with its run journal, a recorded artifact and its pull request's owner gate, a choice,
+// The CLI's JSON contract (cli/README.md#json-contract): each --json document the CLI prints on a test state fits the app's readers of
+// it and, where it is promised, its schema in cli/contract/; every reader and every schema there is checked here. The state holds a merged, a failed and an open task, a running job with its run journal, a recorded artifact and its pull request's owner gate, a choice,
 // two proposals and log lines, written in the watcher's formats, and a broken user flow template; GitHub answers through a faked provider, a fake gh and a git that fetches nothing into the watcher's clone. Each command runs in a clone of
 // acme/widget.
 import assert from 'node:assert/strict';
@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
+import { contractReaders, inputSchema } from '../../app/packages/use-cases/scripts/contract-readers.ts';
 import { fakeHost, fakeHostRules, released, setup } from '../../cli/test/fixtures.mts';
 import { noRules } from '../../packages/contracts/src/tracker.mts';
 import { installSessionProvider } from '../../packages/shared/test/ext-provider.mts';
@@ -17,9 +18,18 @@ import { installSessionProvider } from '../../packages/shared/test/ext-provider.
 const CONTRACT = new URL('../../cli/contract/', import.meta.url);
 const ajv = new Ajv2020({ allErrors: true });
 addFormats(ajv);
-// Compiled once: two rows may share a schema.
-const compiled = new Map();
-const schema = (name) => compiled.get(name) ?? compiled.set(name, ajv.compile(JSON.parse(readFileSync(new URL(`${name}.schema.json`, CONTRACT), 'utf8')))).get(name);
+const promised = readdirSync(CONTRACT).filter((f) => f.endsWith('.schema.json')).map((f) => f.slice(0, -'.schema.json'.length));
+// The schemas of each document: the published one, and the input of each reader, which refuses a value the reader itself replaces with
+// its fallback (zod's catch). Compiled once: two rows may share a document.
+const compiled = new Map([...new Set([...promised, ...contractReaders.keys()])].map((name) => [name, [
+  ...(promised.includes(name) ? [JSON.parse(readFileSync(new URL(`${name}.schema.json`, CONTRACT), 'utf8'))] : []),
+  ...(contractReaders.get(name) ?? []).map(inputSchema),
+].map((schema) => ajv.compile(schema))]));
+// What keeps a document from its schemas and its readers; empty where it fits them all.
+const misfits = (name, document) => [
+  ...compiled.get(name).filter((fits) => !fits(document)).map((fits) => ajv.errorsText(fits.errors)),
+  ...(contractReaders.get(name) ?? []).flatMap((reader) => reader.safeParse(document).error?.message ?? []),
+];
 
 // Times within the last day, so every window of a day or more holds them.
 const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
@@ -172,7 +182,7 @@ const { host } = fakeHost(home, (capability, operation, repo, args, data) => {
   return { login: 'me', pullRequest: pr, commitChecks: [{ name: 'ci', workflow: null, state: 'completed', conclusion: 'SUCCESS', runId: null, startedAt: '', completedAt: '', url: '' }], pullRequestFiles: [], comments: [] }[operation];
 });
 
-// Each schema with the command line whose document it describes, and its exit status: 1 where a GitHub read fails offline and the
+// Each document with the command line that prints it, and its exit status: 1 where a GitHub read fails offline and the
 // command prints the rest (todo, overview, status), or a check fails (doctor, and flow list with an invalid template), or the command
 // itself fails (error).
 /** @type {[string, () => string[], number?][]} */
@@ -276,34 +286,32 @@ test("contract: the app's config-schema.json fixture is what config schema --jso
   assert.deepEqual(JSON.parse(readFileSync(fixture, 'utf8')), JSON.parse(cli('config', 'schema', '--json').stdout));
 });
 
-test('contract: every schema in cli/contract/ has a document checked here', () => {
-  const schemas = readdirSync(CONTRACT).filter((f) => f.endsWith('.schema.json')).map((f) => f.slice(0, -'.schema.json'.length));
-  assert.deepEqual(new Set(DOCUMENTS.map(([name]) => name)), new Set(schemas));
+test('contract: every schema in cli/contract/ and every document the app reads is checked here', () => {
+  assert.deepEqual(new Set(DOCUMENTS.map(([name]) => name)), new Set(compiled.keys()));
   // A promised document without a schema would leave the version check nothing to compare.
-  assert.deepEqual(JSON.parse(readFileSync(new URL('documents.json', CONTRACT), 'utf8')).filter((name) => !schemas.includes(name)), []);
+  assert.deepEqual(JSON.parse(readFileSync(new URL('documents.json', CONTRACT), 'utf8')).filter((name) => !promised.includes(name)), []);
 });
 
 for (const [name, args, status = 0] of DOCUMENTS) {
-  test(`contract: ${name} fits its schema`, () => {
+  test(`contract: ${name} fits its readers`, () => {
     const argv = args();
     const out = cli(...argv);
     assert.equal(out.status, status, `cedarloom ${argv.join(' ')}: ${out.stderr}`);
     assert.notEqual(out.stdout, '', `cedarloom ${argv.join(' ')} printed nothing: ${out.stderr}`);
-    const fits = schema(name);
-    assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
+    assert.deepEqual(misfits(name, JSON.parse(out.stdout)), [], `cedarloom ${argv.join(' ')}`);
     // An unreadable journal still fits, with no run, gate or verdict in it to check.
     if (name === 'accounts-since') assert.deepEqual(JSON.parse(out.stdout).agents.find((h) => h.agent === 'claude').accounts.map((a) => a.id), ['1']);
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'medium', 'build', []], ['flow-30', 'medium', null, [`owner-${head}`]]]);
-    // A valid and an invalid template both fit: the schema takes either entry.
+    // A valid and an invalid template both fit: the reader takes either entry.
     if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);
     if (name === 'run-log') assert.deepEqual(JSON.parse(out.stdout), { runId: 'b3', step: 'build', text: '{"text":"token [redacted]"}\n', next: 70 });
     if (name === 'run-show') {
       const { state } = JSON.parse(out.stdout);
       assert.deepEqual([state.verdicts.length, state.artifacts.map((a) => [a.id, a.step])], [1, [['art-b3-result', 'build']]]);
-      // The schema holds the artifacts readers read: one whose bytes are text fails it.
-      assert.equal(fits({ state: { ...state, artifacts: state.artifacts.map((a) => ({ ...a, bytes: String(a.bytes) })) } }), false);
+      // The reader takes the artifacts' own shape: one whose bytes are text fails it.
+      assert.notDeepEqual(misfits(name, { state: { ...state, artifacts: state.artifacts.map((a) => ({ ...a, bytes: String(a.bytes) })) } }), []);
       // An id follows the run id pattern the app's artifact query takes: one that starts with '-' fails it.
-      assert.equal(fits({ state: { ...state, artifacts: state.artifacts.map((a) => ({ ...a, id: '-a' })) } }), false);
+      assert.notDeepEqual(misfits(name, { state: { ...state, artifacts: state.artifacts.map((a) => ({ ...a, id: '-a' })) } }), []);
     }
   });
 }
