@@ -18,7 +18,7 @@ type AppSource = { app: GithubApp };
 export type TokenSource = Secret | AppSource;
 const APP_CLIENT = /^Iv[0-9A-Za-z.]{2,64}$/;
 const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
-const GITHUB_TOKEN_RULE = `${SECRET_RULE}, or { "app": { "client": "<GitHub App client ID>", "key": <file or command> } }`;
+const GITHUB_TOKEN_RULE = `${SECRET_RULE}, or { "app": { "client": "<GitHub App client ID>", "key": <file or command>, "approve": <true or false, optional> } }`;
 
 export type SessionSettings = {
   pluginAgent: string;
@@ -37,6 +37,12 @@ export type SessionSettings = {
   worktreesBesideClone: boolean;
 };
 export const SESSION_EFFECTS: Record<string, Effect[]> = Object.fromEntries(['workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand'].map((key) => [key, ['security']]));
+
+// The GitHub App under which the owner lets the watcher approve (workers.tokens.github.app.approve), null without one or on another host.
+export function approvingApp({ workers, providers }: { workers: SessionSettings['workers']; providers: { repository: string } }): GithubApp | null {
+  const source = workers.tokens['github'];
+  return providers.repository === 'github' && source && 'app' in source && source.app.approve === true ? source.app : null;
+}
 
 // Why sandbox cannot hold the workers of session (unset: plain), or null where it can: every sandbox holds the plain provider's, and
 // srt the terminal provider's on Linux only, where bubblewrap gives the worker a terminal of its own; on macOS it would need srt's
@@ -101,13 +107,15 @@ const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf
   exactly({ file: pattern(ABSOLUTE, 'The absolute path of a file only you can read.') }),
   exactly({ command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that prints the secret.' } }),
 ], description });
+// approve alone may be left out.
+const APP_FORM: Schema = { ...exactly({ client: pattern(APP_CLIENT, 'The GitHub App client ID.'), key: secretSchema('The GitHub App RSA private key.'), approve: bool('true lets the watcher open a flow run\'s pull request as the App and approve it under your login once it may merge it, where the branch asks for one approval.', false) }, 'A GitHub App that mints short-lived repository-scoped tokens.'), required: ['client', 'key'] };
 export const SESSION_FORM: Schema = ruled(refusal('session', undefined)!.replace(/^session: /, ''), { anyOf: [{ enum: [...PROVIDERS] }, pattern(EXTENSION_PROVIDER, 'A session provider of an approved extension, <extension id>/<provider>.')], description: 'Where the watcher runs a worker\'s session.' });
 export const sessionForms = (d: SessionSettings): Record<string, Schema> => ({
   pluginAgent: named('Agent for plugin installs', { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' }),
   workerPermissionMode: named('Claude worker permissions', { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' }),
   workers: named('Sandboxed worker credentials', fields({
     tokens: named('Code and issue tokens', fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, named(`${TOKEN_TITLES[name]} token`, name === 'github'
-      ? ruled(GITHUB_TOKEN_RULE, { anyOf: [secretSchema('A sandboxed worker\'s token for the github provider, narrowed to the watched repositories.'), exactly({ app: exactly({ client: pattern(APP_CLIENT, 'The GitHub App client ID.'), key: secretSchema('The GitHub App RSA private key.') }, 'A GitHub App that mints short-lived repository-scoped tokens.') }, 'A GitHub App credential.')], description: 'A sandboxed worker\'s GitHub token source: a secret file/command or a GitHub App { app: { client, key } }.' })
+      ? ruled(GITHUB_TOKEN_RULE, { anyOf: [secretSchema('A sandboxed worker\'s token for the github provider, narrowed to the watched repositories.'), exactly({ app: APP_FORM }, 'A GitHub App credential.')], description: 'A sandboxed worker\'s GitHub token source: a secret file/command or a GitHub App { app: { client, key, approve } }.' })
       : secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`))])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.')),
     ...Object.fromEntries(SECRETS.map((key) => [key, named(SECRET_TITLES[key], secretSchema(SECRET_DESCRIPTIONS[key]))])),
   }, 'The credentials of a sandboxed worker.')),

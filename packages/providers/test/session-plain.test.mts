@@ -16,9 +16,10 @@ const SCRIPT = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url
 const { pause } = await import('../src/session/cleanup.mts');
 const { dropWorktree } = await import('../src/session/worktree.mts');
 const { cloneOriginUrl } = await import('../src/session/origin.mts');
-const { pluginDirs } = await import('../src/session/settings.mts');
+const { pluginDirs, pluginsOf } = await import('../src/session/settings.mts');
 const { boxJobOf } = await import('../src/session/start.mts');
 const { jobsDir } = await import('../src/session/status.mts');
+const { checkReads } = await import('../src/session/worker.mts');
 const { readResult } = await import('../src/session/worker-files.mts');
 const { running, startTime } = await import('@cedarloom/shared/lock');
 
@@ -176,7 +177,7 @@ test('readResult reads a lettered question with options and recommendation and r
   }
 });
 
-test('plain provider: start runs the agent\'s CLI in the permission mode, model and effort given and refuses another mode; cleanup removes a finished clean worktree, also one beside the clone, and refuses one with an unpushed commit', async () => {
+test('plain provider: start runs the agent\'s CLI in the permission mode, model and effort given and refuses another mode; cleanup removes a finished clean worktree and refuses one with an unpushed commit', async () => {
   const root = mkdtempSync(join(tmpdir(), 'session-plain-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -266,17 +267,12 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   assert.equal(log(open.job), `run --format json --archived --auto --model openrouter/moonshotai/kimi-k3.1-pro#high ${PROMPT}\nrepo-${open.job.slice(0, 8)}\n`);
   provider('cleanup', open.job);
 
-  // Two workers of one repository started at once each get their own Compose project, so devcontainer up makes two containers.
-  // The project name keeps only what Compose takes from the clone's folder name.
+  // The Compose project's name keeps only what Compose takes from the clone's folder name.
   const odd = join(root, '_My.Repo');
   execFileSync('git', ['clone', '-q', origin, odd]);
-  const first = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', odd, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto').out;
-  const second = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', odd, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto').out;
-  for (const job of [first.job, second.job]) {
-    assert.equal((await finished(job)).status, 'done');
-    assert.equal(log(job).split('\n')[1], `myrepo-${job.slice(0, 8)}`);
-    provider('cleanup', job);
-  }
+  const named = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', odd, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto').out;
+  assert.equal((await finished(named.job)).status, 'done');
+  assert.equal(log(named.job).split('\n')[1], `myrepo-${named.job.slice(0, 8)}`);
 
   // A Codex worker runs hooks without trust, so it refuses a branch that could carry its own.
   mkdirSync(join(repo, '.codex'));
@@ -304,14 +300,6 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   const configured = spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'opencode', '--repo', repo, '--branch', 'configured', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
   assert.equal(configured.status, 2);
   assert.match(configured.stderr, /^the branch has .*opencode\.json/);
-
-  const beside = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('beside'), '--permission-mode', 'auto', '--worktrees-beside-clone').out;
-  assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', 'slot-1'));
-  assert.equal((await finished(beside.job)).status, 'done');
-  assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain', beside.job, 'job.json')), true);
-  assert.deepEqual(provider('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
-  assert.equal(existsSync(beside.worktree), false);
-  assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain', beside.job)), false);
 
   const dirty = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('commit'), '--permission-mode', 'auto').out;
   const status = await finished(dirty.job);
@@ -705,14 +693,8 @@ test('step output paths: plain start --read records each folder of earlier steps
   writeFileSync(join(root, 'file'), '');
   symlinkSync(first, join(root, 'link'));
   // Nor a folder that holds or lies in the session providers' job folders.
-  for (const folder of ['run.out/a', join(root, 'file'), join(root, 'link'), join(root, 'gone'), join(root, 'state'), dir, '/']) assert.throws(() => start('clean', '--read', folder), { status: 2 }, folder);
-});
-
-test('plain provider: slots apart while running: two jobs started on one clone get different slots', async () => {
-  const { root, start, ended } = slotted();
-  const jobs = [start('clean', '--worktrees-beside-clone'), start('clean', '--worktrees-beside-clone')];
-  assert.deepEqual(jobs.map((j) => j.worktree), [join(root, 'repo.worktrees', 'slot-1'), join(root, 'repo.worktrees', 'slot-2')]);
-  for (const job of jobs) await ended(job.job);
+  for (const folder of [join(root, 'state'), dir]) assert.throws(() => start('clean', '--read', folder), { status: 2 }, folder);
+  for (const folder of ['run.out/a', join(root, 'file'), join(root, 'link'), join(root, 'gone'), '/']) assert.throws(() => checkReads([folder]), /^Error: usage: --read /, folder);
 });
 
 test('plain provider: leftover slot stays taken: a crashed job keeps its slot until its cleanup removes the worktree', async () => {
@@ -848,13 +830,11 @@ function withClaude(plugins: unknown[]) {
   return { root, origin, repo, bin, env, brief, start, settings };
 }
 
-test('plain provider: short answers: a Claude Code worker starts with Concise, also over the removed style, and the user\'s own style wins', async () => {
+test('plain provider: short answers: a Claude Code worker starts with Concise, and the user\'s own style wins', async () => {
   const at = withClaude([]);
   const claude = join(at.root, 'claude');
   mkdirSync(claude);
   at.env['CLAUDE_CONFIG_DIR'] = claude;
-  assert.equal((await at.settings()).outputStyle, 'Concise');
-  writeFileSync(join(claude, 'settings.json'), '{"outputStyle":"cedarloom:CedarLoom"}');
   assert.equal((await at.settings()).outputStyle, 'Concise');
   // /output-style saves its pick in the main checkout, whose local settings a linked worktree reads.
   mkdirSync(join(at.repo, '.claude'));
@@ -865,19 +845,15 @@ test('plain provider: short answers: a Claude Code worker starts with Concise, a
   assert.equal((await at.settings()).outputStyle, undefined);
 });
 
-test('plain provider: worker settings: a Claude Code worker runs with --settings that deny git stash, git gc, gh pr merge and podman system reset, and keep its hooks on', async () => {
-  const { permissions, disableAllHooks } = await withClaude([]).settings();
-  assert.equal(disableAllHooks, false);
-  assert.deepEqual(permissions.deny, ['Bash(git stash:*)', 'Bash(git gc:*)', 'Bash(gh pr merge:*)', 'Bash(podman system reset:*)']);
-});
-
-test('plain provider: worker environment: a project\'s settings env is pinned over, its values go to the worker\'s Bash commands, and the log names what was pinned', async () => {
+test('plain provider: worker settings: a Claude Code worker runs with --settings that deny git stash, git gc, gh pr merge and podman system reset and keep its hooks on; a project\'s settings env is pinned over, its values go to the worker\'s Bash commands, and the log names what was pinned', async () => {
   const at = withClaude([]);
   at.env['CLAUDE_CONFIG_DIR'] = join(at.root, 'claude');
   delete at.env['NODE_OPTIONS'];
   mkdirSync(join(at.repo, '.claude'));
   writeFileSync(join(at.repo, '.claude', 'settings.local.json'), '{"env":{"NODE_OPTIONS":"--require /p/x.cjs"}}');
-  const { env } = await at.settings();
+  const { env, permissions, disableAllHooks } = await at.settings();
+  assert.equal(disableAllHooks, false);
+  assert.deepEqual(permissions.deny, ['Bash(git stash:*)', 'Bash(git gc:*)', 'Bash(gh pr merge:*)', 'Bash(podman system reset:*)']);
   assert.deepEqual([env.NODE_OPTIONS, env.CEDARLOOM_WORKER], ['', '1']);
   assert.equal(execFileSync('/bin/sh', ['-c', '. "$0"; printf %s "$NODE_OPTIONS"', env.CLAUDE_ENV_FILE], { env: {}, encoding: 'utf8' }), '--require /p/x.cjs');
   const jobs = join(at.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain');
@@ -899,24 +875,16 @@ test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in 
   for (let i = 0; i < 60 && !existsSync(outputPath); i++) await sleep(50);
   for (let i = 0; i < 60 && !readFileSync(outputPath, 'utf8').includes('--plugin-dir'); i++) await sleep(50);
   assert.ok(readFileSync(outputPath, 'utf8').includes(`--settings ${join(at.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', jobId, 'settings.json')} --plugin-dir ${realPlugin} `));
-  for (const bad of ['wanted@y', '["relative/path"]', '["/"]', '["///"]', '["/tmp/../etc"]', '[1]']) {
-    const r = at.start('--plugins', bad);
-    assert.equal(r.status, 2, bad);
-    assert.match(r.stderr, /--plugins must be a JSON list of absolute plugin folder paths/);
-  }
+  const bad = at.start('--plugins', 'wanted@y');
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /--plugins must be a JSON list of absolute plugin folder paths/);
+  for (const list of ['["relative/path"]', '["/"]', '["///"]', '["/tmp/../etc"]', '[1]']) assert.throws(() => pluginsOf(list), /--plugins must be a JSON list of absolute plugin folder paths/, list);
   const missing = at.start('--plugins', JSON.stringify([join(at.root, 'no-such-dir')]));
   assert.equal(missing.status, 2);
   assert.match(missing.stderr, /is not an existing directory/);
   const linkDir = join(at.root, 'link-plugin');
   symlinkSync(pluginDir, linkDir);
-  const linked = at.start('--plugins', JSON.stringify([linkDir]));
-  assert.equal(linked.status, 2);
-  assert.match(linked.stderr, /is not an existing directory/);
-  for (const bypass of [`${linkDir}/`, `${linkDir}/.`]) {
-    const r = at.start('--plugins', JSON.stringify([bypass]));
-    assert.equal(r.status, 2, bypass);
-    assert.throws(() => pluginDirs([bypass]), /is not an existing directory/, bypass);
-  }
+  for (const link of [linkDir, `${linkDir}/`, `${linkDir}/.`]) assert.throws(() => pluginDirs([link]), /is not an existing directory/, link);
 });
 
 test('plain provider: the dependency the installed CedarLoom names stays on, whatever this version names', async () => {

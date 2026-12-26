@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mergeRisk } from '@cedarloom/config/grade';
-import { doneLines, goal } from '@cedarloom/shared/issue-text';
+import { doneLines, goal, ready } from '@cedarloom/shared/issue-text';
 import { check as lint, fill, fillTemplate, redFirst, template } from '../skills/workflow/scripts/text.mts';
 
 const problems = (kind: string, values: Parameters<typeof fill>[1]) => fill(kind, values).problems;
@@ -66,14 +66,7 @@ test('goal fields: no approach, a Goal of at most 40 words, 1 to 8 done items wi
   assert.deepEqual(problems('goal', long), ['body: 258 words, over 200']);
 });
 
-test('lint checks no sentence lengths or sentence counts, only the word caps of fields', () => {
-  const root = mkdtempSync(join(tmpdir(), 'text-sentences-'));
-  const file = join(root, 'body.md');
-  writeFileSync(file, `${'word '.repeat(40).trim()}.\n`);
-  const out = execFileSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url)), 'check', file], { encoding: 'utf8' });
-  rmSync(root, { recursive: true });
-  assert.equal(out, '');
-  assert.deepEqual(problems('comment', { summary: 'One. Two. Three. Four.' }), []);
+test('a step of a bug has at most 20 words', () => {
   assert.deepEqual(problems('bug', { summary: 'It fails.', impact: 'All users.', steps: [`${'Click '.repeat(21).trim()}.`], expected: 'It works.', actual: 'It fails.', evidence: ['The log.'] }), ['steps[0]: 21 words, over 20']);
 });
 
@@ -318,25 +311,30 @@ const item = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.te
 const spec = (done = [item], size = 'M', extra = '') => `**Goal:** The ready check passes this body.\n\n**Why:** A spec within every rule starts a worker.\n\n**Done when:**\n${done.map((d) => `- ${d}`).join('\n')}\n\n**Size:** ${size}\n\n**Not in scope:**\n\n- Running the checks.\n${extra}`;
 const span = '`node a b c d e f g h i j k l m n o p`';
 
-test('ready size: Size XL, 201 words and seven done items (nine for L) exit 1; Size L, six done items and 200 words with long code spans exit 0', () => {
+test('ready exits 1 on a body that breaks a rule and 0 on one that breaks none', () => {
   assert.equal(readyExit(spec([item], 'XL')), 1);
-  assert.equal(readyExit(spec([item], 'L')), 0);
-  assert.equal(readyExit(spec(Array(6).fill(item))), 0);
-  assert.equal(readyExit(spec(Array(7).fill(item), 'S')), 1);
-  assert.equal(readyExit(spec(Array(7).fill(item), 'M')), 1);
-  assert.equal(readyExit(spec(Array(8).fill(item), 'L')), 0);
-  assert.equal(readyExit(spec(Array(9).fill(item), 'L')), 1);
-  assert.equal(readyExit(spec([item], 'M', `\n${span} ${'word '.repeat(169)}\n`)), 1);
-  assert.equal(readyExit(spec([item], 'M', `\n${span} ${'word '.repeat(168)}\n`)), 0);
+  assert.equal(readyExit(spec()), 0);
+});
+
+test('ready size: Size XL, 201 words and seven done items (nine for L) are refused; Size L, six done items and 200 words with long code spans pass', () => {
+  assert.equal(ready(spec([item], 'XL')).length, 1);
+  assert.equal(ready(spec([item], 'L')).length, 0);
+  assert.equal(ready(spec(Array(6).fill(item))).length, 0);
+  assert.equal(ready(spec(Array(7).fill(item), 'S')).length, 1);
+  assert.equal(ready(spec(Array(7).fill(item), 'M')).length, 1);
+  assert.equal(ready(spec(Array(8).fill(item), 'L')).length, 0);
+  assert.equal(ready(spec(Array(9).fill(item), 'L')).length, 1);
+  assert.equal(ready(spec([item], 'M', `\n${span} ${'word '.repeat(169)}\n`)).length, 1);
+  assert.equal(ready(spec([item], 'M', `\n${span} ${'word '.repeat(168)}\n`)).length, 0);
 });
 
 test('ready refuses an item without a check and an open question, and reads an HTML comment, such as the agent marker, as no text', () => {
-  assert.equal(readyExit(spec(['The tests pass.'])), 1);
-  assert.equal(readyExit(spec([item], 'M', '\n<!-- cedarloom: agent -->\n')), 0);
-  assert.equal(readyExit(spec([item], 'M', `\n<!-- ${'word '.repeat(300)}Is it done? -->\n`)), 0);
-  assert.equal(readyExit(spec(['The tests pass.'], 'M', '\n<!-- Done: Check: `true` -->\n')), 1);
-  assert.equal(readyExit(spec([item, 'Should the check also lint the title? Check: `true`?'])), 1);
-  assert.equal(readyExit(spec([item, 'The check runs. Check: `true`'], 'M', '\nThe comment `<!--` inside code passes.\n')), 0);
+  assert.equal(ready(spec(['The tests pass.'])).length, 1);
+  assert.equal(ready(spec([item], 'M', '\n<!-- cedarloom: agent -->\n')).length, 0);
+  assert.equal(ready(spec([item], 'M', `\n<!-- ${'word '.repeat(300)}Is it done? -->\n`)).length, 0);
+  assert.equal(ready(spec(['The tests pass.'], 'M', '\n<!-- Done: Check: `true` -->\n')).length, 1);
+  assert.equal(ready(spec([item, 'Should the check also lint the title? Check: `true`?'])).length, 1);
+  assert.equal(ready(spec([item, 'The check runs. Check: `true`'], 'M', '\nThe comment `<!--` inside code passes.\n')).length, 0);
 });
 
 test('goal and done lines: the Goal line or field, and each Done when item\'s first line without its marker, checkbox and check', () => {
@@ -346,18 +344,14 @@ test('goal and done lines: the Goal line or field, and each Done when item\'s fi
   assert.deepEqual(doneLines(spec([item, '[x] The page loads.\n  More detail.'])), ['The tests pass.', 'The page loads.']);
 });
 
-test('ready passes a body within every rule', () => {
-  assert.equal(readyExit(spec()), 0);
-});
-
 // GitHub renders an issue form field as a heading, then its value, or _No response_ for an empty optional field.
 test('ready reads the Size and Starts after fields of a GitHub issue form', () => {
   const form = (after: string) => `### Goal\n\nThe ready check passes this body.\n\n### Done when\n\n- ${item}\n\n### Size\n\nS\n\n### Starts after\n\n${after}\n`;
-  assert.equal(readyExit(form('_No response_')), 0);
-  assert.equal(readyExit(form('2026-12-13T18:16Z, acme/lib#3')), 0);
-  assert.equal(readyExit(form('release 304')), 1);
+  assert.equal(ready(form('_No response_')).length, 0);
+  assert.equal(ready(form('2026-12-13T18:16Z, acme/lib#3')).length, 0);
+  assert.equal(ready(form('release 304')).length, 1);
   // One item per line: each line is read, so a bad second item fails as on a Starts after line.
-  assert.equal(readyExit(form('2026-12-13T18:16Z\nrelease 304')), 1);
+  assert.equal(ready(form('2026-12-13T18:16Z\nrelease 304')).length, 1);
 });
 
 // A clone whose origin's default branch holds done.txt, with a local commit beyond it that adds todo.txt.

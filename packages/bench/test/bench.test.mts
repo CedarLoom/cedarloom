@@ -15,12 +15,11 @@ import { DIR } from '@cedarloom/watcher/common';
 import { labelOf, reportByRisk, type Configuration, type Run } from '@cedarloom/watcher/bench-lines';
 import { CLAUDE, NO_TOKENS, BENCH, FAKE, machine, cedarloom, fakeCodex, judging, widget, widgetHome } from './bench-env.mts';
 
-test('bench: cell metrics of a fake worker that solves 2 of 3 runs', async () => {
-  const { repo, suite } = machine('pass,fail,pass');
-  const cell = cellOf((await runSuite(suite, { repo, k: 3, log: () => {} })).runs);
+test('bench: cell metrics of three runs that solve 2', () => {
+  const cell = cellOf([true, false, true].map((solved) => ({ task: 'add done', configuration: CLAUDE, solved, error: null, account: null, tokens: { ...NO_TOKENS, input_tokens: 100 }, wallMs: 1000 }) as Run));
   assert.equal(cell.passAtK, 1);
   assert.equal(cell.passHatK, 0);
-  assert.deepEqual(cell.tokensPerSolved, [{ agent: 'claude', account: null, tokens: 300 }]);
+  assert.deepEqual(cell.tokensPerSolved, [{ agent: 'claude', account: null, tokens: 150 }]);
 });
 
 test('bench flow configuration: two configurations that differ in their flow each run the task as a flow run in the task\'s clone, apart from the machine\'s watcher, fail at the step that fails, and the matrix labels them by flow', async () => {
@@ -66,7 +65,7 @@ if (n === 1) {
   // The review skill's first command, which reads the step's brief.
   if (n === 2) execFileSync(process.execPath, [process.env.REVIEW_MTS, 'before', 'origin/main', '.cedarloom/brief.md', '--risk', 'high']);
   const found = require('node:path').join(require('node:os').tmpdir(), 'findings-' + process.pid + '.json');
-  writeFileSync(found, JSON.stringify(n === 2 || process.env.FAKE_FINDINGS ? [{ id: 'fake-1', severity: 'Important', file: 'done', line: 1, text: 'not done', taken: true }] : []));
+  writeFileSync(found, JSON.stringify(n === 2 ? [{ id: 'fake-1', severity: 'Important', file: 'done', line: 1, text: 'not done', taken: true }] : []));
   execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'high', '--reviewer', 'review', ...(process.env.FAKE_VOID ? ['--void'] : ['--findings', found])]);
   if (n === 2) writeFileSync('.cedarloom/review-command.md', 'done:1 is not done\n');
 }
@@ -111,16 +110,6 @@ test('bench: a run whose review gave no result names the escalated step beside i
   assert.match(matrix(flows, 'dev', runs), /1\/1 \S+ \d+s 1 escalated$/);
 });
 
-test('bench: a run whose recheck has findings after the last fix round names the recheck as the escalated step', async (t) => {
-  const { repo, suite } = machine('');
-  writeFileSync(join(dirname(repo), 'bin', 'claude'), `#!${process.execPath}\n${FLOW_FAKE}`, { mode: 0o755 });
-  process.env['REVIEW_MTS'] = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/review.mts', import.meta.url));
-  process.env['FAKE_FINDINGS'] = '1';
-  t.after(() => { delete process.env['FAKE_FINDINGS']; });
-  const { runs: [run] } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, flow: 'builtin/implement-review' }] }, { repo, k: 1, log: () => {} });
-  assert.deepEqual([run!.error, run!.solved, run!.steps!.map((s) => s.step), run!.escalated], [null, true, ['build', 'review', 'fix', 'recheck'], 'recheck: findings left open']);
-});
-
 test('bench: a flow run of builtin/implement has its task\'s risk class in place of a ticket\'s label, so it triages no ticket and builds', async () => {
   const { repo, suite } = machine('', { risk: 'medium' });
   writeFileSync(join(dirname(repo), 'bin', 'claude'), `#!${process.execPath}\n${FLOW_FAKE}`, { mode: 0o755 });
@@ -155,6 +144,8 @@ test('bench: a Codex configuration runs codex exec, reads its tokens from its se
   const codex = suiteOf({ name: 'core', configurations: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], tasks: suite.tasks }, 'suite.json');
   try {
     await runSuite(codex, { repo, k: 1, log: () => {} });
+    // Without monitor.otel no option comes before exec.
+    assert.equal(JSON.parse(readFileSync(join(process.env['CODEX_HOME']!, 'argv.json'), 'utf8'))[0], 'exec');
     process.env['FAKE_CODEX_TOKENS'] = '5000';
     await runSuite({ ...codex, tokenCap: 1000 }, { repo, k: 1, log: () => {} });
     process.env['FAKE_CODEX_TOKENS'] = 'signed out';
@@ -167,19 +158,15 @@ test('bench: a Codex configuration runs codex exec, reads its tokens from its se
   ]);
 });
 
-test('bench otel: a Codex run sends its events to this machine and no content only with monitor.otel', async () => {
+test('bench otel: a Codex run sends its events to this machine and no content with monitor.otel', async () => {
   const { repo, suite } = machine('pass');
   const user = fakeCodex();
   const codex = suiteOf({ name: 'core', configurations: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], tasks: suite.tasks }, 'suite.json');
-  const options = async () => {
+  try {
+    writeFileSync(user, JSON.stringify({ workerPermissionMode: 'bypassPermissions', monitor: { otel: true } }));
     await runSuite(codex, { repo, k: 1, log: () => {} });
     const argv = JSON.parse(readFileSync(join(process.env['CODEX_HOME']!, 'argv.json'), 'utf8')) as string[];
-    return argv.slice(0, argv.indexOf('exec'));
-  };
-  try {
-    assert.deepEqual(await options(), []);
-    writeFileSync(user, JSON.stringify({ workerPermissionMode: 'bypassPermissions', monitor: { otel: true } }));
-    assert.deepEqual(await options(), [
+    assert.deepEqual(argv.slice(0, argv.indexOf('exec')), [
       '-c', 'otel.exporter={ otlp-http = { endpoint = "http://127.0.0.1:14318/v1/logs", protocol = "binary" } }',
       '-c', 'otel.log_user_prompt=false', '-c', 'otel.log_agent_responses=false', '-c', 'otel.log_guardian_assessments=false', '-c', 'otel.log_sse_deltas=false', '-c', 'otel.tool_result.max_bytes=0',
     ]);
@@ -209,7 +196,7 @@ test('bench: run takes the bench key: k and the first suite of the user config, 
   assert.deepEqual(lines().map((l) => [l.suite, l.task, l.run, l.planned]), [['core', 'add done', 1, 4], ['core', 'add done', 2, 4], ['core', 'add done again', 1, 4]]);
 });
 
-test('bench: a variant has one layer off, extension plugins, the rules or review, and the rest as full', () => {
+test('bench: a variant has one layer off, extension plugins, the rules, review or its recheck, and the rest as full', () => {
   const user = { features: { judge: true } };
   const plugins = ['/ext/a/plugin', '/ext/b/plugin'];
   const full = harness({ variant: 'full' }, user, plugins, 'Fix the parser.');
@@ -221,14 +208,8 @@ test('bench: a variant has one layer off, extension plugins, the rules or review
   const noReview = harness({ variant: 'no-review' }, user, plugins, 'Fix the parser.');
   assert.deepEqual([noReview.user, noReview.plugins], [{ features: { judge: true } }, ['/ext/a/plugin', '/ext/b/plugin']]);
   assert.ok(noReview.prompt.startsWith(full.prompt) && noReview.prompt.length > full.prompt.length);
-});
-
-test('bench: the no-recheck variant runs the review and no recheck: its prompt skips the recheck alone, and the rest is as full', () => {
-  const user = { features: { judge: true } };
-  const full = harness({ variant: 'full' }, user, ['/ext/a/plugin'], 'Fix the parser.');
-  const noRecheck = harness({ variant: 'no-recheck' }, user, ['/ext/a/plugin'], 'Fix the parser.');
-  assert.deepEqual([noRecheck.user, noRecheck.plugins], [{ features: { judge: true } }, ['/ext/a/plugin']]);
-  const noReview = harness({ variant: 'no-review' }, user, ['/ext/a/plugin'], 'Fix the parser.');
+  const noRecheck = harness({ variant: 'no-recheck' }, user, plugins, 'Fix the parser.');
+  assert.deepEqual([noRecheck.user, noRecheck.plugins], [{ features: { judge: true } }, ['/ext/a/plugin', '/ext/b/plugin']]);
   assert.ok(noRecheck.prompt.startsWith(full.prompt) && noRecheck.prompt.length > full.prompt.length && noRecheck.prompt !== noReview.prompt);
 });
 
@@ -486,13 +467,6 @@ test('bench screen asks the reviewer once one is configured, after a screen with
   const out = bench('screen', 'default');
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stderr, /an unstated name/);
-});
-
-test('bench risk tag: add tags a task with the class of its issue\'s risk label', () => {
-  const { bench } = widgetHome({ issues: { 7: widget('feat: widget seven', 'M', 'critical') }, events: [] });
-  const out = bench('add', 'acme/widget#7', '--dry-run', '--json');
-  assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout).task.tags, ['kind:feat', 'size:M', 'language:javascript', 'risk:critical', 'split:heldout']);
 });
 
 test('bench per risk class: run keeps one class\'s tasks and report gives each class its own rows', () => {

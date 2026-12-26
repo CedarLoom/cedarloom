@@ -333,7 +333,7 @@
   },
   "mode": "here",
   "merge": true,
-  "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
+  "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5, "stuckMinutes": 30 },
   "answers": {
     "questions": { "low": "ask", "medium": "ask", "high": "ask", "critical": "ask" },
     "merge": { "low": "ask", "medium": "ask", "high": "ask", "critical": "ask" },

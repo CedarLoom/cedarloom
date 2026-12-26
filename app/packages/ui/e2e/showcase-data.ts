@@ -125,7 +125,12 @@ export const ANSWERS: Record<string, unknown> = {
       { id: 'watcher', status: 'pass', text: 'watcher running' },
     ],
   }),
-  'GET /api/thresholds': AttentionThresholds.parse({ stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }),
+  'GET /api/thresholds': AttentionThresholds.parse({
+    stalePollMinutes: 10,
+    failedTaskHours: 24,
+    usageNearPoints: 5,
+    stuckMinutes: 30,
+  }),
   'GET /api/attention': AttentionMarks.parse({ marks: [] }),
   'GET /api/resources': Resources.parse(resources),
   'GET /api/accounts': UsageResult.parse(usage),

@@ -48,12 +48,14 @@ export const ListedJobs = z.array(
     job: z.string(),
     sessionProvider: z.string(),
     repo: z.string(),
+    run: WatcherOverview.shape.inProgress.element.shape.run,
     started: z.string(),
     status: z.string(),
     issue: z.int().optional(),
     pr: z.int().optional(),
     followUp: z.literal(true).optional(),
     metrics: WatcherOverview.shape.inProgress.element.shape.metrics,
+    lastOutput: WatcherOverview.shape.inProgress.element.shape.lastOutput,
   }),
 );
 
@@ -66,6 +68,7 @@ const kindOf = ({ followUp }: ListedJob): string => (followUp ? 'follow-up' : 'w
 const overviewRow = (job: ListedJob): InProgress => ({
   kind: kindOf(job),
   repo: job.repo,
+  ...(job.run !== undefined && { run: job.run }),
   numbers: [job.issue, job.pr].flatMap((n) => (n !== undefined && n > 0 ? [n] : [])),
   titles: [],
   sessionProvider: job.sessionProvider,
@@ -73,6 +76,7 @@ const overviewRow = (job: ListedJob): InProgress => ({
   status: job.status,
   job: job.job,
   metrics: job.metrics,
+  lastOutput: job.lastOutput,
 });
 
 /**

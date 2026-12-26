@@ -6,7 +6,8 @@
 // and filter settings and the info/attributes file, which decide what git reports, and the state of each path: for one git status lists
 // or ls-files flags assume-unchanged or skip-worktree, the hash of its bytes, its mode, its link target or, for a folder (an untracked
 // repository), the hash of all it holds; for any other tracked path its lstat (mode, size, inode, mtime and ctime), as a write or
-// chmod moves its ctime even where git's settings hide the change from status. Ignored files, such as .cedarloom/verdicts.jsonl, which
+// chmod moves its ctime even where git's settings hide the change from status. Where the times alone moved, as after a script wrote a
+// file again, the file counts as changed unless its bytes are the commit's (filesOffHead). Ignored files, such as .cedarloom/verdicts.jsonl, which
 // .git/info/exclude holds, are the step's scratch space: they never enter a commit, and a path listed before that a new ignore rule hides
 // counts as changed. The bytes are read here, not from git's diff output, which hookFreeGit gives as UTF-8 text: two different edits of
 // a file that is not UTF-8 would read the same there, and a path whose name is not UTF-8 fails the snapshot.
@@ -148,38 +149,46 @@ function excludeLines(file: string, box: string | null): string[] | string {
 // (git status and diff trust them). Its conversions (ident, eol, working-tree-encoding) come from HEAD's own attributes, not from a
 // .gitattributes file the worker left in the worktree (info/attributes and core.autocrlf, in the git folder, gitFolderState guards). Untracked files and gitlinks are no content of HEAD's tree.
 // shortcut: git hashes every tracked file, within 10 minutes; a repository too big for it fails the step, as it would a checkout.
-export function filesOffHead(worktree: string): string[] {
+// raw: with no conversion of HEAD's attributes or core.autocrlf, so a file counts as differing where its bytes are not those HEAD stores,
+// though git would store the same for it (another ident text or line end).
+export function filesOffHead(worktree: string, raw = false): string[] {
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-index-'));
   try {
     const git = hookFreeGit(worktree, undefined, 10 * 60_000, { GIT_INDEX_FILE: join(dir, 'index'), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.quotePath', GIT_CONFIG_VALUE_0: 'true' });
     git('read-tree', '--no-sparse-checkout', 'HEAD');
-    return lines(git('--attr-source=HEAD', '-c', `core.attributesFile=${devNull}`, 'diff', '--name-only', '--ignore-submodules=all', 'HEAD')).map(unquoted);
+    // The empty tree holds no attributes; its ID depends on the repository's hash.
+    const attributes = raw ? ['-c', 'core.autocrlf=false', `--attr-source=${git('hash-object', '-t', 'tree', devNull).trim()}`] : ['--attr-source=HEAD'];
+    return lines(git(...attributes, '-c', `core.attributesFile=${devNull}`, 'diff', '--name-only', '--ignore-submodules=all', 'HEAD')).map(unquoted);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-// What differs between two snapshots, each item a line.
-function differences(before: WorktreeSnapshot, after: WorktreeSnapshot): string[] {
+// A statState without its times, or null for a state of another kind.
+const untimed = (state: string | undefined) => /^( stat \S+ \S+ \S+) \S+ \S+$/.exec(state ?? '')?.[1] ?? null;
+
+// What differs between two snapshots of worktree, the second just taken, each item a line. A tracked file whose times alone differ is
+// left out where it holds HEAD's bytes, which the first snapshot's git status found it to hold.
+function differences(worktree: string, before: WorktreeSnapshot, after: WorktreeSnapshot): string[] {
   const found: string[] = [];
   if (after.head !== before.head) found.push(`HEAD moved from ${before.head} to ${after.head}`);
   if (after.ref !== before.ref) found.push(`HEAD moved from ${before.ref} to ${after.ref}`);
   if (after.index !== before.index) found.push('the index changed');
   if (after.rules !== before.rules) found.push('the git core or filter settings or info/attributes changed');
-  for (const path of [...new Set([...Object.keys(before.paths), ...Object.keys(after.paths)])].sort()) {
-    if (before.paths[path] !== after.paths[path]) found.push(`${path} changed`);
-  }
-  return found;
+  const changed = [...new Set([...Object.keys(before.paths), ...Object.keys(after.paths)])].sort().filter((path) => before.paths[path] !== after.paths[path]);
+  const touched = new Set(changed.filter((path) => { const state = untimed(before.paths[path]); return state !== null && state === untimed(after.paths[path]); }));
+  // Git reads every tracked file for this, so only where a file was touched.
+  const off = new Set(touched.size ? filesOffHead(worktree, true) : []);
+  return [...found, ...changed.filter((path) => !touched.has(path) || off.has(path)).map((path) => `${path} changed`)];
 }
 
 // Throws FlowAccessError when a read-only step left the worktree other than before had it, or its state cannot be read; a workspace
 // step may change it.
 export function verifyWriteAccess(worktree: string, writeAccess: WriteAccess, before: WorktreeSnapshot): void {
   if (writeAccess !== 'read-only') return;
-  let after: WorktreeSnapshot;
-  try { after = snapshotWorktree(worktree); } catch (e) {
+  let found: string[];
+  try { found = differences(worktree, before, snapshotWorktree(worktree)); } catch (e) {
     // git's reason is on its stderr; Node's message starts with the command line.
     const reason = String((e as { stderr?: unknown }).stderr ?? '').split('\n').find((l) => l.trim()) ?? (e as Error).message.split('\n')[0];
     throw new FlowAccessError(`read-only step: the worktree ${worktree} cannot be read, so it counts as changed: ${reason}`);
   }
-  const found = differences(before, after);
   if (found.length) throw new FlowAccessError(`read-only step changed the worktree ${worktree}: ${found.join('; ')}`);
 }

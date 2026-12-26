@@ -152,7 +152,7 @@ const TASKS: Task[] = [
     name: 'find the stuck task and see why',
     run: async (user, page) => {
       await user.click(main(page).getByRole('button', { name: 'Stuck', exact: true }));
-      await user.click(main(page).getByRole('button', { name: `${STUCK}, Working` }));
+      await user.click(main(page).getByRole('button', { name: `${STUCK}, Stuck` }));
       await user.see(page.getByRole('log').getByText('still waiting after'));
     },
   },
@@ -274,7 +274,7 @@ const measure = async (context: BrowserContext, answers: Answers, task: Task, ag
       body: `event: log\ndata: ${JSON.stringify({ step: 'build', text: `${LOG.join('\n')}\n`, next: 1 })}\n\nevent: end\ndata: {}\n\n`,
     }),
   );
-  await expect(main(page).getByRole('button', { name: `${STUCK}, Working` })).toBeVisible();
+  await expect(main(page).getByRole('button', { name: `${STUCK}, Stuck` })).toBeVisible();
   const posted: string[] = [];
   page.on('request', (request) => {
     if (request.method() === 'POST') posted.push(new URL(request.url()).pathname);

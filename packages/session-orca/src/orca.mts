@@ -10,8 +10,8 @@ import { agent } from '@cedarloom/hosts/agent/contract';
 import { HOSTS, workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
 import { MAX_RESET_MS } from '@cedarloom/hosts/agent/usage';
 import { ENV_FILE, envOf, pinEnv, quoted, settingsOf } from '@cedarloom/providers/session/pinned-env';
-import { capabilitiesAgent, checkReads, continuedBrief, forgetWorktree, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, workerEnv, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
-import { BRIEF, clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, SCREENSHOTS, writeBrief, type Result } from '@cedarloom/providers/session/worker-files';
+import { capabilitiesAgent, checkReads, continuedBrief, forgetWorktree, git, inside, mergeArg, mergeInto, NUDGE, otherHolder, realOr, refuseUnloaded, stateDir, transcriptTime, workerEnv, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
+import { BRIEF, clearRun, FLOW_DRAFT, PR_FIELDS, readBrief, readResult, RESULT, SCREENSHOTS, setAside, writeBrief, type Result } from '@cedarloom/providers/session/worker-files';
 import { createdSince, jobContainers, removeContainers } from '@cedarloom/providers/session/containers';
 import { JOB_ID } from '@cedarloom/providers/session/process';
 import { requireProgram } from '@cedarloom/shared/lock';
@@ -21,11 +21,11 @@ import { REVIEW_ANSWER, VERDICTS } from '@cedarloom/config/verdict';
 import { GATE_LOG, GATE_RUN, POINT_FILES } from '@cedarloom/shared/run-files';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
-// nudged: nudge sent the worker its one nudge.
+// nudged: nudge sent the worker its one nudge. launched: right before Orca launched its agent (ms).
 // given: the worktree is its caller's (start --worktree), when the job took it (ISO): cleanup closes the worker's terminal, removes the
 // containers created since and keeps the worktree. settings: the job wrote the worker settings there, which cleanup removes. reads: the
 // folders of earlier flow steps' outputs (start --read), which the worker settings open to Claude Code and continue opens again.
-type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; agent?: Agent; stopped: boolean; nudged?: boolean; given?: string; settings?: true; reads?: string[] };
+type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; agent?: Agent; stopped: boolean; launched?: number; nudged?: boolean; given?: string; settings?: true; reads?: string[] };
 type Launch = { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } };
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string; lastOutputAt?: number };
 
@@ -94,6 +94,7 @@ const SAFE_ARG = /^[A-Za-z0-9._:-]+$/;
 // Reads the bottom non-empty lines of the worker's rendered terminal screen through Orca and matches the agent provider's shared
 // usage-limit patterns. Uses the terminal's last output timestamp when valid so relative waits and clock times do not drift on later polls.
 const MAX_EPOCH = 8.64e15 - MAX_RESET_MS;
+const outputAt = ({ lastOutputAt: at }: Terminal): number | null => (typeof at === 'number' && Number.isFinite(at) && at > 0 && at <= MAX_EPOCH ? at : null);
 const TERMINAL_TAIL_LINES = 20;
 function terminalLimit(job: Job, terminal: Terminal): Limit | null {
   if (!job.agent) return null;
@@ -113,7 +114,7 @@ function terminalLimit(job: Job, terminal: Terminal): Limit | null {
   const start = nonEmpty[Math.max(0, nonEmpty.length - TERMINAL_TAIL_LINES)];
   const end = nonEmpty.at(-1);
   const output = start === undefined || end === undefined ? '' : strings.slice(start, end + 1).join('\n');
-  const at = typeof terminal.lastOutputAt === 'number' && Number.isFinite(terminal.lastOutputAt) && terminal.lastOutputAt > 0 && terminal.lastOutputAt <= MAX_EPOCH ? terminal.lastOutputAt : Date.now();
+  const at = outputAt(terminal) ?? Date.now();
   const limit = reader(output, at);
   return limit ? { agent: job.agent, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } : null;
 }
@@ -140,11 +141,17 @@ function jobStatus(job: Job): Status {
   const sid = matching.findLast((a) => typeof a.orcaSessionId === 'string' && a.orcaSessionId)?.orcaSessionId;
   const session: SessionLink | null = sid && terminal?.handle ? { id: sid, open: `orca terminal switch --terminal ${SAFE_ARG.test(terminal.handle) ? terminal.handle : quoted(terminal.handle)}` } : null;
   const out = (status: Status['status'], result: Result | null, reason?: string) => ({ job: job.job, status, worktree: job.worktree, branch: job.branch, result, session, ...(reason === undefined ? {} : { reason }) });
+  // The transcripts first: a terminal also counts what a waiting agent repaints, such as its spinner, as output. One
+  // from before the launch is an earlier run's in the same worktree.
+  const running = (): Status => {
+    const written = job.agent ? transcriptTime(job.agent, job.worktree) : null, at = terminal ? outputAt(terminal) : null;
+    return { ...out('running', null), lastOutput: written !== null && Date.parse(written) >= (job.launched ?? 0) ? written : at === null ? null : new Date(at).toISOString() };
+  };
   if (states.some((s) => s === 'blocked' || s === 'waiting')) return out('needs-you', null, 'Orca shows an approval or a question in the worker');
   // A state Orca adds later counts as running, so cleanup never removes a worker it cannot read.
-  if (states.some((s) => s !== 'done')) return out('running', null);
+  if (states.some((s) => s !== 'done')) return running();
   const alive = Boolean(terminal?.agentIdentity);
-  if (!states.length && alive) return out('running', null);
+  if (!states.length && alive) return running();
   let result: Result | null;
   try {
     result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
@@ -238,11 +245,12 @@ function launch(job: Job, worker: Worker, brief: string) {
   const { agent: name, model, effort } = worker;
   const flag = `--prompt=${agent(name).prompt(brief)}`, size = Buffer.byteLength(flag);
   if (size > MAX_ARGUMENT) throw new Error(`brief-too-long: Orca takes a brief as one argument of at most ${MAX_ARGUMENT} bytes, and this one has ${size}`);
+  const launched = Date.now();
   const { outcome, receipt, prompt } = orca<Launch>('agent', 'launch', `--worktree=id:${job.worktreeId}`, `--agent=${name}`,
     ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', flag);
   // A terminal, so that stop can close it; Orca may fall back from a chat, never to one.
   if (outcome?.kind !== 'terminal' || !outcome.paneKey) throw new Error(`Orca started no terminal agent: ${receipt?.detail ?? 'its reply has no outcome'}`);
-  writeJob({ ...job, paneKey: outcome.paneKey });
+  writeJob({ ...job, paneKey: outcome.paneKey, launched });
   if (prompt?.outcome !== 'handed-to-terminal' && prompt?.outcome !== 'journaled') throw new Error(`Orca did not hand the brief to the worker: ${prompt?.outcome ?? 'no prompt outcome'}`);
 }
 
@@ -402,14 +410,13 @@ function continueJob(id: string, argv: string[]) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // From here on, a failure takes the new job's folder with it.
   let before: Set<string> | undefined;
+  let aside: ReturnType<typeof setAside> | undefined;
   try {
     if (HOSTS[worker.agent].workerSettings) writeSettings(old.worktree, dir, old.reads, claim);
     const open = workerTerminal(old);
     if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
-    // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.
-    let folder = false;
-    try { folder = lstatSync(join(old.worktree, '.cedarloom')).isDirectory(); } catch { /* none */ }
-    if (folder) for (const file of [BRIEF, RESULT, REVIEW_ANSWER]) rmSync(join(old.worktree, file), { force: true });
+    // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's.
+    aside = setAside(old.worktree);
     writeBrief(old.worktree, brief);
     const record: Job = { ...old, job, agent: worker.agent, paneKey: '', stopped: false, nudged: false };
     before = new Set(terminalsOf(old).map(paneOf));
@@ -423,13 +430,17 @@ function continueJob(id: string, argv: string[]) {
       if (before) for (const t of terminalsOf(old)) if (t.agentIdentity && !before.has(paneOf(t))) orca('terminal', 'close', `--terminal=${t.handle}`);
     } catch (undo) {
       throw new Error(`${(e as Error).message}; closing the agent it started failed too (${(undo as Error).message}): close the agent's terminal in ${old.worktree} in Orca by hand`);
+    } finally {
+      // After the replacement's terminal closed, so its agent writes over none of them.
+      aside?.restore();
     }
     throw e;
   }
-  // The new run is out and its id must reach the caller: a folder that stays is reported, not thrown.
+  // The new run is out and its id must reach the caller: a file or folder that stays is reported, not thrown.
+  const kept = aside.drop();
   let left: string | undefined;
   try { rmSync(join(jobsDir(), id), { recursive: true, force: true }); } catch (e) { left = (e as Error).message; }
-  return { job, worktree: old.worktree, branch: old.branch, ...(left === undefined ? {} : { left }) };
+  return { job, worktree: old.worktree, branch: old.branch, ...(kept.length ? { aside: kept.join('; ') } : {}), ...(left === undefined ? {} : { left }) };
 }
 
 const status = (id: string): Status => jobStatus(readJob(id));

@@ -10,6 +10,7 @@ import { memory } from './poll-memory.mts';
 import { fileURLToPath } from 'node:url';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
+import { startTime } from '@cedarloom/shared/lock';
 import { capsOf, stallOf } from '@cedarloom/shared/metrics';
 import type { Event } from '@cedarloom/shared/task-record';
 
@@ -251,6 +252,51 @@ test('watcher: time cap stop: a worker past its active minutes stops as capped w
   const git = (...a: string[]) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' }).stdout.trim();
   assert.deepEqual([git('rev-parse', 'HEAD'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'committed\nuncommitted\n']);
   assert.equal(script('cap', 'o/r#7', 'x2').json.metrics.minutes.cap, 180);
+});
+
+test('watcher: last output: a running Claude Code worker of the plain provider has the time of its last transcript write, not of its empty output file; one from before its launch or of another worktree is none, as is one beside a status not read or before the first poll of a restarted watcher', (t) => {
+  // The transcripts are looked for beside the home folder's too, which must exist.
+  mkdirSync(join(root, 'home'));
+  // A watcher of this process that started and ended its last poll then.
+  const watching = (started: string, polled: string) => {
+    writeFileSync(join(dir, 'watcher.json'), JSON.stringify({ pid: process.pid, started: startTime(process.pid), at: started }));
+    writeFileSync(join(dir, 'poll.json'), JSON.stringify({ at: polled }));
+  };
+  watching(minutesAgo(60), minutesAgo(0));
+  t.after(() => { for (const path of [join(root, 'home'), join(dir, 'watcher.json'), join(dir, 'poll.json')]) rmSync(path, { recursive: true }); });
+  const written = (minutes: number, folderOf = (cwd: string) => cwd) => {
+    const id = randomUUID();
+    const folder = join(root, 'state', 'cedarloom', 'session', 'plain', id), cwd = join(root, 'w', id);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'job.json'), JSON.stringify({ job: id, pid: process.pid, started: startTime(process.pid), repo: root, worktree: cwd, gitDir: root, branch: 'feat/7-x', agent: 'claude', sandbox: 'none' }));
+    writeFileSync(join(folder, 'output.jsonl'), '');
+    const transcripts = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+    mkdirSync(transcripts, { recursive: true });
+    const file = join(transcripts, 's.jsonl'), at = new Date(minutesAgo(minutes));
+    // Whole seconds: utimesSync takes seconds as a floating number, which can lose a millisecond.
+    at.setMilliseconds(0);
+    writeFileSync(file, `${JSON.stringify({ type: 'user', cwd: folderOf(cwd) })}\n`);
+    utimesSync(file, at, at);
+    poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', launched: minutesAgo(50), started: minutesAgo(30), agent: 'claude' }]);
+    return [script('list').json[0].status, script('list').json[0].lastOutput, at.toISOString()];
+  };
+  const [status, last, at] = written(40);
+  assert.deepEqual([status, last], ['running', at]);
+  assert.deepEqual(written(55).slice(0, 2), ['running', null]);
+  // Another worktree whose path gives the same transcript folder.
+  assert.deepEqual(written(40, (cwd) => cwd.replaceAll('-', '_')).slice(0, 2), ['running', null]);
+  // The watcher started again and has ended no poll yet.
+  written(40);
+  watching(minutesAgo(1), minutesAgo(2));
+  assert.deepEqual([script('list').json[0].status, script('list').json[0].lastOutput], ['running', null]);
+  watching(minutesAgo(60), minutesAgo(0));
+  // Its status cannot be read: the time an earlier poll read goes.
+  written(40);
+  const [job] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) as Job[];
+  assert.ok(job?.lastOutput);
+  writeFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job.job, 'job.json'), '{');
+  poll();
+  assert.deepEqual([script('list').json[0].status, script('list').json[0].lastOutput], ['running', null]);
 });
 
 // The folder of an ended srt job of the plain provider: its sweep fails where the job's home folder is missing, and has nothing to end without srt.json.

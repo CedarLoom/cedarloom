@@ -16,6 +16,8 @@ const clean = {
   'docs/guide.md': '# Guide\n\n```sh\nnode tools/gone.mjs\n```\n',
 };
 
+const flow = (text) => JSON.stringify({ id: 'a', text }, null, 2);
+
 // Runs the check in a fresh git repository holding the files, with `changes` over the clean set (null removes a file).
 function check(changes = {}) {
   const root = mkdtempSync(join(tmpdir(), 'docs-check-'));
@@ -34,11 +36,12 @@ function check(changes = {}) {
   }
 }
 
-test('a clean tree passes: a path with a line, fragment or closing punctuation, one from its skill root, and a page a GitHub link names', () => {
+test('a clean tree passes: a path with a line, fragment or closing punctuation, one from its skill root, a command a flow template names, and a page a GitHub link names', () => {
   const r = check({
     'docs/guide.md': '# Guide\n\n`cli/src/commands.mts:3` `docs/cli/start.md#cedarloom-start` `cli/src/commands.mts:3-9.`\n\nSee [s](../plugins/p/skills/s/SKILL.md).\n',
     'README.md': 'See https://github.com/CedarLoom/cedarloom/blob/main/docs/guide.md.\n',
     'plugins/p/skills/s/SKILL.md': '# S\n', 'plugins/p/skills/s/scripts/run.mts': '', 'plugins/p/skills/s/references/r.md': 'Run `scripts/run.mts`.\n',
+    'plugins/p/flows/a.flow.json': flow('Where `cedarloom` is there, run `cedarloom merge on <r>`, then `cedarloom stop`.'),
   });
   assert.equal(r.status, 0, r.out);
 });
@@ -51,10 +54,12 @@ test('each stale path, command, option and unlinked page fails with its file and
     'plugins/p/skills/s/SKILL.md': '# S\n', 'plugins/p/skills/s/scripts/run.mts': '', 'plugins/p/skills/s/references/r.md': 'Run `scripts/gone.mts`.\n',
     'docs/cli/stop.md': '# cedarloom stop\n\n## `cedarloom stop` and `cedarloom stop --all`\n\n## `cedarloom gone`\n',
     'docs/lost.md': '# Lost\n',
+    'plugins/p/flows/a.flow.json': flow('Run `cedarloom propose <file>` and `cedarloom stop --all`.'),
   });
   assert.equal(r.status, 1);
   for (const finding of [
     /docs\/guide\.md:3: `cli\/src\/old\.mts` /, /docs\/guide\.md:4: `cli\/old\.md` /, /docs\/ci\.md:1: .*\.github\/old\.mjs/, /references\/r\.md:1: .*scripts\/gone\.mts/,
     /docs\/cli\/status\.md:1: .*cedarloom status/, /docs\/cli\/stop\.md:5: .*cedarloom gone/, /docs\/cli\/stop\.md:3: `cedarloom stop --all`/, /docs\/lost\.md:1:/,
+    /a\.flow\.json:3: `cedarloom propose` /, /a\.flow\.json:3: `cedarloom stop --all` /,
   ]) assert.match(r.out, finding);
 });

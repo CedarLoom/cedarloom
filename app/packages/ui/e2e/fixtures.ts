@@ -174,6 +174,7 @@ export const overview = {
       status: 'running',
       job: 'coordinator-acme-app-12',
       metrics: {},
+      lastOutput: '2026-11-19T05:57:00.000Z',
     },
   ],
   pullRequests: [
@@ -328,7 +329,10 @@ export const dashboards: Answers = {
   'GET /api/queue': () => [200, queue],
   'GET /api/setup': () => [200, setup],
   'GET /api/tasks': () => [200, { tasks: [] }],
-  'GET /api/thresholds': () => [200, { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }],
+  'GET /api/thresholds': () => [
+    200,
+    { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, stuckMinutes: 30 },
+  ],
   'GET /api/watcher/runs': () => [200, watcherRuns],
 };
 

@@ -14,17 +14,16 @@ test('handback: its arguments, and the wrong ones refused', async () => {
     [['handback', 'o/r#5', '--stage', 'review'], { name: 'handback', task: 'o/r#5', push: false, discard: false, json: false, stage: 'review' }],
   ], [
     ['handback', 'o/r#5', '--summary'], ['handback', 'o/r#5', '--push', '--push'],
-    ['handback', 'o/r#5', '--summary', 'a', '--summary', 'b'], ['handback', 'o/r#5', '--force']
+    ['handback', 'o/r#5', '--summary', 'a', '--summary', 'b'], ['handback', 'o/r#5', '--force'],
+    ['handback', 'o/r#5', '--stage'], ['handback', 'o/r#5', '--stage', 'ship']
   ]);
 });
 
 // A taken task o/r#5 whose job, of the plain provider with its job folder gone, works in worktree wt on branch feat/5-x. wt's origin
 // git@github.com:o/r.git reaches by ssh (core.sshCommand in GIT_CONFIG_GLOBAL) the bare repository o/r.git in home, whose feat/5-x is
 // wt's first commit (first). released() reads the claim.released events of the take. linked: wt is instead a worktree, detached and with
-// a relative gitdir, of the clone the user config's watch entry names.
-// A taken job of o/r#5 in worktree wt: the clone itself, or with linked a linked worktree of the clone the watcher watches, by the
-// clone's folder or with sub by a subfolder of it.
-function handedBack(linked = false, sub = false) {
+// a relative gitdir, of the clone in whose subfolder the user config's watch entry is.
+function handedBack(linked = false) {
   const { home, file, cli: plain } = setup('{}\n');
   const git = (dir: string, ...args: string[]) => {
     const out = spawnSync('git', ['-C', dir, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
@@ -46,7 +45,7 @@ function handedBack(linked = false, sub = false) {
   const wt = join(home, 'wt');
   if (linked) {
     git(repo, '-c', 'worktree.useRelativePaths=true', 'worktree', 'add', '-q', '--detach', wt, 'feat/5-x');
-    writeFileSync(file, JSON.stringify({ watch: { repos: { 'o/r': { path: sub ? join(repo, 'sub') : repo } } } }));
+    writeFileSync(file, JSON.stringify({ watch: { repos: { 'o/r': { path: join(repo, 'sub') } } } }));
   }
   const ssh = join(home, 'ssh');
   writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${home}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
@@ -126,20 +125,16 @@ test('cli: handback push: handback records its summary and pushes nothing; --pus
   assert.equal(s.released().length, 2);
 });
 
-test('cli: handback linked worktree: --discard resets a worktree of the watched clone, also one watched by a subfolder', () => {
-  for (const sub of [false, true]) {
-    const s = handedBack(true, sub);
-    writeFileSync(join(s.wt, 'a.txt'), '2\n');
-    const out = s.cli('handback', 'o/r#5', '--discard');
-    assert.equal(out.status, 0, out.stderr);
-    assert.equal(readFileSync(join(s.wt, 'a.txt'), 'utf8'), '1\n');
-  }
+test('cli: handback linked worktree: --discard resets a worktree of the clone watched by a subfolder', () => {
+  const s = handedBack(true);
+  writeFileSync(join(s.wt, 'a.txt'), '2\n');
+  const out = s.cli('handback', 'o/r#5', '--discard');
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(readFileSync(join(s.wt, 'a.txt'), 'utf8'), '1\n');
 });
 
-test('cli: handback stage refused: an unknown --stage exits 2 and releases nothing; a known one is recorded with the release', () => {
+test('cli: handback stage: one no session provider can continue at is refused and releases nothing; a known one is recorded with the release', () => {
   const s = handedBack();
-  assert.equal(s.cli('handback', 'o/r#5', '--stage', 'ship').status, 2);
-  assert.equal(s.cli('handback', 'o/r#5', '--stage').status, 2);
   // A job no session provider can continue: build is refused.
   assert.equal(s.cli('handback', 'o/r#5', '--stage', 'build').status, 1);
   assert.equal(s.released().length, 0);

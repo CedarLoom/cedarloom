@@ -20,6 +20,7 @@ test('config: its arguments, and the wrong ones refused', async () => {
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
     [['config', 'set', 'repos.o/site.rules.extra', '"/home/me/rules.md"'], { name: 'config set', scope: 'user', key: ['repos', 'o/site', 'rules', 'extra'], value: '/home/me/rules.md' }],
     [['config', 'set', 'watch.owners.CedarLoom.repos.CedarLoom/cedarloom.github.io.priority', 'high'], { name: 'config set', scope: 'user', key: ['watch', 'owners', 'CedarLoom', 'repos', 'CedarLoom/cedarloom.github.io', 'priority'], value: 'high' }],
+    [['config', 'set', 'watch.repos.o/site.autonomy.actions.removals', 'ask'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site', 'autonomy', 'actions', 'removals'], value: 'ask' }],
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     // An owner with a dot, as GitLab allows; one with a key of a section among its parts names no repository, as for the guard.
     [['config', 'set', 'repos.jane.doe/app.merge', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'jane.doe/app', 'merge'], value: true }],
@@ -280,19 +281,6 @@ test('cli: config compare finds an OpenCode install by its plugins entry, turned
   assert.equal(state('features.guard'), 'match');
 });
 
-test('cli: config compare names a user grade row as the fix of a default role, and a user reviewer list by its candidates', () => {
-  const { home, cli } = setup(JSON.stringify({ grades: { claude: { standard: { model: 'fable', effort: 'high' } } }, models: { review: [[{ agent: 'claude', model: 'sonnet', effort: 'high' }]] } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
-  assert.equal(out.status, 0, out.stderr);
-  const row = (key: string) => JSON.parse(out.stdout).rows.find((r: { agent: string; key: string }) => r.agent === 'claude-code' && r.key === key);
-  assert.deepEqual(row('models.build.medium'), { agent: 'claude-code', key: 'models.build.medium', suggested: 'sonnet medium', actual: 'fable medium', state: 'differs', fix: 'cedarloom config set grades.claude.standard null', set: { scope: 'user', key: 'grades.claude.standard', value: null } });
-  assert.equal(row('models.review').actual, 'claude sonnet high');
-  assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
-  assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
-});
-
 test('cli: config show and config compare name each level a per-level model map sets', () => {
   const { home, cli } = setup(JSON.stringify({ models: { build: { medium: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, review: { medium: [{ command: 'my-review' }] } } }));
   const bin = join(home, 'bin');
@@ -344,7 +332,9 @@ test('cli: config compare structured set covers CedarLoom rows and omits matchin
   const row = (key: string) => rows.find((r: { agent: string; key: string }) => r.agent === 'claude-code' && r.key === key);
   assert.deepEqual(row('features.guard').set, { scope: 'user', key: 'features.guard', value: true });
   assert.equal(row('features.guard').fix, 'cedarloom config set features.guard true');
-  assert.deepEqual(row('models.build.medium').set, { scope: 'user', key: 'grades.claude.standard', value: null });
+  // A user grade row is the fix of a default role, and a user reviewer list reads by its candidates.
+  assert.deepEqual(row('models.build.medium'), { agent: 'claude-code', key: 'models.build.medium', suggested: 'sonnet medium', actual: 'fable medium', state: 'differs', fix: 'cedarloom config set grades.claude.standard null', set: { scope: 'user', key: 'grades.claude.standard', value: null } });
+  assert.equal(row('models.review').actual, 'claude sonnet high');
   assert.deepEqual(row('models.light').set, { scope: 'user', key: 'models.light', value: null });
   assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
   // Matching, verifier, and vendor rows omit `set`.

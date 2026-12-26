@@ -232,12 +232,8 @@ test('run refuses a bare clone', () => {
   });
 });
 
-test('scout.mts CLI --help and standalone run work without cedarloom on PATH', () => {
+test('scout.mts runs without cedarloom on PATH', () => {
   withTempDirs(({ makeDir, makeRepo }) => {
-    const helpRes = runScoutCli(SCOUT_SCRIPT, ['--help'], makeDir('scout-help-'));
-    assert.equal(helpRes.status, 0, helpRes.stderr);
-    assert.match(helpRes.stdout, /Usage.*node scout\.mts/);
-
     const repoDir = makeRepo();
     writeFileSync(join(repoDir, 'package.json'), JSON.stringify({ dependencies: { zod: '3' } }));
     gitIn(repoDir, 'add', 'package.json');

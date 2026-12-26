@@ -1,13 +1,14 @@
 // A GitHub App's short-lived credentials, minted on the host from the App's client ID and RSA private key: an installation token
-// limited to one repository (mintAppToken), for a sandboxed worker of the plain session provider, and the
-// App's bot login (appLogin), which the watcher counts as the owner's workers. The key, the JWT and the token never reach an argument,
-// a variable or an error. Usage: node app.mts mint|login, with the input as JSON on stdin; prints the answer as JSON (appSync).
+// limited to one repository (mintAppToken), for a sandboxed worker of the plain session provider, the
+// App's bot login (appLogin), which the watcher counts as the owner's workers, and its rights with where it is installed (appRights). The key, the JWT and the token never reach an argument,
+// a variable or an error. Usage: node app.mts mint|login|rights, with the input as JSON on stdin; prints the answer as JSON (appSync).
 import { execFile, execFileSync } from 'node:child_process';
 import { createPrivateKey, sign } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { assertSafeUrl } from '../http.mts';
+import type { AppRights } from '@cedarloom/contracts/session';
 import { watcherEnv } from '@cedarloom/shared/child';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -109,17 +110,34 @@ async function appLogin({ client, privateKeyPem, api, signal }: { client: string
   return `${slug.toLowerCase()}[bot]`;
 }
 
+const rightsOf = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(typeof data['permissions'] === 'object' && data['permissions'] !== null ? data['permissions'] : {}).map(([name, level]) => [name, String(level)]));
+async function appRights({ client, privateKeyPem, api, repos }: { client: string; privateKeyPem: string; api: string; repos: string[] }): Promise<AppRights> {
+  const jwt = appJwt(client, privateKeyPem), login = await appLogin({ client, privateKeyPem, api });
+  const permissions = rightsOf(await appRequest(jwt, api, 'app lookup', '/app', 200)), found: AppRights['repos'] = {};
+  for (const repo of repos) {
+    try {
+      const at = await appRequest(jwt, api, 'installation lookup', `/repos/${repo}/installation`, 200);
+      found[repo] = { permissions: rightsOf(at), all: at['repository_selection'] === 'all' };
+    } catch (e) {
+      if (!(e as Error).message.endsWith('answered HTTP 404')) throw e;
+      found[repo] = null;
+    }
+  }
+  return { login, permissions, repos: found };
+}
+
 type MintInput = { client: string; privateKeyPem: string; api: string; ownerRepo: string; permissions: AppPermissions };
 // The JSON a child run of this script printed: a parse error quotes its input, which may hold the token.
 const answer = (out: string): unknown => { try { return JSON.parse(out) as unknown; } catch { throw new Error('the GitHub App call answered no JSON'); } };
 const childError = (stderr: unknown) => new Error(String(stderr ?? '').trim().split('\n')[0] || 'the GitHub App call failed');
 const late = (ms: number) => new Error(`the GitHub App call ran past ${Math.ceil(ms / 1000)} seconds`);
 
-// mintAppToken or appLogin for a synchronous caller: this script as a child, the input on its stdin, for ms at most. Throws with the
+// mintAppToken, appLogin or appRights for a synchronous caller: this script as a child, the input on its stdin, for ms at most. Throws with the
 // child's error line, which names no secret.
 export function appSync(kind: 'mint', input: MintInput, ms: number): { token: string; expiresAt: number };
 export function appSync(kind: 'login', input: { client: string; privateKeyPem: string; api: string }, ms: number): string;
-export function appSync(kind: 'mint' | 'login', input: object, ms: number): unknown {
+export function appSync(kind: 'rights', input: { client: string; privateKeyPem: string; api: string; repos: string[] }, ms: number): AppRights;
+export function appSync(kind: 'mint' | 'login' | 'rights', input: object, ms: number): unknown {
   if (ms <= 0) throw new Error('no time was left for the GitHub App call');
   let out: string;
   try {
@@ -168,16 +186,22 @@ export function appInput(raw: unknown, kind: 'mint' | 'login'): MintInput {
   return { ...base, ownerRepo: str('ownerRepo', OWNER_REPO), permissions: { contents, ...(pulls ? { pull_requests: pulls } : {}) } };
 }
 
+function repositoriesOf(raw: unknown): string[] {
+  const repos = (raw as { repos?: unknown }).repos;
+  if (!Array.isArray(repos) || !repos.every((r): r is string => typeof r === 'string' && OWNER_REPO.test(r))) throw new Error('the GitHub App input has no valid repos');
+  return repos;
+}
+
 if (isMain()) {
   const kind = process.argv[2];
   try {
-    if (kind !== 'mint' && kind !== 'login') throw new Error('usage: app.mts mint|login, with the input as JSON on stdin');
+    if (kind !== 'mint' && kind !== 'login' && kind !== 'rights') throw new Error('usage: app.mts mint|login|rights, with the input as JSON on stdin');
     // stdin is a pipe from the parent, not a file: read it as a stream.
     // A JSON.parse error quotes its input, which holds the key.
     let raw: unknown;
     try { raw = JSON.parse(await text(process.stdin)); } catch { throw new Error('the GitHub App input is no JSON'); }
-    const input = appInput(raw, kind);
-    process.stdout.write(JSON.stringify(kind === 'mint' ? await mintAppToken(input) : await appLogin(input)));
+    const input = appInput(raw, kind === 'mint' ? 'mint' : 'login');
+    process.stdout.write(JSON.stringify(kind === 'mint' ? await mintAppToken(input) : kind === 'login' ? await appLogin(input) : await appRights({ ...input, repos: repositoriesOf(raw) })));
   } catch (e) {
     console.error(String((e as Error).message).split('\n')[0]);
     process.exitCode = 2;

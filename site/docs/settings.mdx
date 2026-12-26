@@ -53,7 +53,7 @@ Each model role is a grade (`frontier`, `standard` or `fast`), which runs that g
 
 Every key this page does not list goes in your user config, never in this file, and so do `rules` (your user config or its `repos` section) and `autonomy.level` `"full"` or a name of `autonomy.levels`. `cedarloom config schema --json` prints each key with the scopes that take it (`x-scopes`: `user`, `owner`, `local`, `project`).
 
-`app` holds the thresholds of the app's Home, which its Settings view edits: `app.stalePollMinutes` (default 10), the minutes without a sign of life from the watcher after which its last poll, or the round that still runs, shows red; `app.failedTaskHours` (default 24), the hours within which a task that gave up shows red; and `app.usageNearPoints` (default 5), the points below its usage line within which an account shows amber. Each is a whole number of 1 or more ([Watcher config](../../docs/watcher/config.md#keys)).
+`app` holds the thresholds of the app, which its Settings view edits: `app.stalePollMinutes` (default 10), the minutes without a sign of life from the watcher after which its last poll, or the round that still runs, shows red; `app.failedTaskHours` (default 24), the hours within which a task that gave up shows red; `app.usageNearPoints` (default 5), the points below its usage line within which an account shows amber; and `app.stuckMinutes` (default 30), the minutes without output from its agent after which a running task shows as stuck. Without an output time, as from a [session provider](../../docs/providers/session.md#command) that gives none or while the watcher is stopped, its last output shows as unknown instead. Each is a whole number of 1 or more ([Watcher config](../../docs/watcher/config.md#keys)).
 
 In depth: [Watcher config](../../docs/watcher/config.md#keys)
 
@@ -146,7 +146,7 @@ The memory the capacity check keeps free beside the workers.
 
 **Type** object · **Default** per field
 
-The share of every core's time spent busy, over the last minute or more, above which starts hold and running follow-ups pause.
+The share of every core's time spent busy, over the last minute or more, above which starts hold.
 
 ```json
 {
@@ -169,7 +169,7 @@ The share of every core's time spent busy, over the last minute or more, above w
     <dt id="host-cpu-hardPct"><HostTitle path="cpu.hardPct" /> <code>cpu.hardPct</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 10 to 100 (at least <code>cpu.holdPct</code>) · <strong>Default</strong> <code>98</code></p>
-      <p>The percent of CPU use above which running follow-ups pause until readings recover, and no worker starts even when none runs. <code>100</code> pauses none.</p>
+      <p>The percent of CPU use above which no worker starts, even when none runs. With <code>100</code>, CPU use never stops that one.</p>
     </dd>
   </div>
 </dl>
@@ -178,7 +178,7 @@ The share of every core's time spent busy, over the last minute or more, above w
 
 **Type** object · **Default** per field
 
-The 1-minute load average per core at which starts hold and running follow-ups pause, only where the CPU use cannot be read: the load average also counts waiting threads, I/O wait and VM threads, so it overstates a busy Mac's CPU use, and Windows reports none.
+The 1-minute load average per core at which starts hold, only where the CPU use cannot be read: the load average also counts waiting threads, I/O wait and VM threads, so it overstates a busy Mac's CPU use, and Windows reports none.
 
 ```json
 {
@@ -201,7 +201,7 @@ The 1-minute load average per core at which starts hold and running follow-ups p
     <dt id="host-load-hardPerCore"><HostTitle path="load.hardPerCore" /> <code>load.hardPerCore</code></dt>
     <dd>
       <p><strong>Type</strong> number · <strong>Allowed</strong> 0.1 to 20 (at least <code>load.holdPerCore</code>) · <strong>Default</strong> <code>2</code></p>
-      <p>The 1-minute load average per core at or above which running follow-ups pause until readings recover, and no worker starts even when none runs.</p>
+      <p>The 1-minute load average per core at or above which no worker starts, even when none runs.</p>
     </dd>
   </div>
 </dl>

@@ -549,7 +549,7 @@
   "containerEngine": "podman",
   "worktreesBesideClone": false,
   "sessionHours": 2,
-  "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
+  "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5, "stuckMinutes": 30 },
   "resumeOnReply": true,
   "stacks": true,
   "priority": null,

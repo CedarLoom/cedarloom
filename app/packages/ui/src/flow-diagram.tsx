@@ -24,7 +24,6 @@ import { isBoxOpen, useOpened } from './flow-parts.tsx';
 import { type FlowRun, marksOf, takenLines } from './flow-runs.ts';
 import { allowedOutcomes, checksForStep, type FlowCheck, type FlowStep, transitionsOf } from './flow-step.ts';
 import { text } from './message.ts';
-import { useNow } from './when.tsx';
 
 interface DiagramProps {
   name: string;
@@ -73,7 +72,6 @@ const ariaLabels = () => ({
 const toNodes = (
   p: DiagramProps,
   layout: FlowLayout,
-  now: number,
   setOpen: (place: string, open: boolean) => void,
 ): CanvasNode[] => [
   ...layout.stages.map(
@@ -93,13 +91,13 @@ const toNodes = (
       data: { stage, running: stage.steps.reduce((sum, id) => sum + (p.runsMap.get(id)?.length ?? 0), 0) },
     }),
   ),
-  ...layout.steps.map((card) => toCard(p, card, now, () => setOpen(card.step.id, card.box === null))),
+  ...layout.steps.map((card) => toCard(p, card, () => setOpen(card.step.id, card.box === null))),
 ];
 
-const toCard = (p: DiagramProps, card: PlacedStep, now: number, onToggle: () => void): StepCardNode => {
+const toCard = (p: DiagramProps, card: PlacedStep, onToggle: () => void): StepCardNode => {
   const { id, kind } = card.step;
   const stepChecks = checksForStep(p.checks, card.step);
-  const marks = marksOf(p.runsMap.get(id) ?? [], now);
+  const marks = marksOf(p.runsMap.get(id) ?? []);
   return {
     id,
     type: 'step',
@@ -555,7 +553,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
     avail === 0 ? Number.POSITIVE_INFINITY : avail - 2 * PAGE_PAD,
   );
   const ev = useCanvasEvents(p, layout.edges);
-  const nodes = toNodes(p, layout, useNow(), setOpen);
+  const nodes = toNodes(p, layout, setOpen);
   const taken = takenLines(p.steps, p.runsMap);
   const view = { focus: ev.hovered ?? selectedStep, selectedEdge: ev.selectedEdge, taken };
   const edges = toEdges(layout.edges, view, !p.readOnly);

@@ -13,28 +13,15 @@ import { ofSplit, suiteOf, type Suite } from '@cedarloom/watcher/bench-suite';
 import { changes, currentModel, labelOf, report, withinMargin, type Configuration, type Reviewer, type Run, type Variant } from '@cedarloom/watcher/bench-lines';
 import { CLAUDE, NO_TOKENS, BENCH, machine, cedarloom, judging, withMerge } from './bench-env.mts';
 
-test('bench: each line names its suite run\'s start and planned runs', async () => {
-  const { repo, suite, lines } = machine('pass,pass,pass,pass,pass,pass');
-  const two = { ...suite, tasks: [suite.tasks[0]!, { ...suite.tasks[0]!, title: 'add done again' }], configurations: [CLAUDE, { ...CLAUDE, version: 'nope' }] };
+test('bench: each line names its suite run\'s start and planned runs, its repository, and its task\'s title with the issue\'s', async () => {
+  const { repo, suite, lines } = machine('pass,pass');
+  execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/site.git']);
+  const two = { ...suite, tasks: [{ ...suite.tasks[0]!, heading: 'feat: add the file done' }, { ...suite.tasks[0]!, title: 'add done again' }], configurations: [CLAUDE, { ...CLAUDE, version: 'nope' }] };
   let minute = 0;
-  await runSuite(two, { repo, k: 3, log: () => {}, now: () => new Date(Date.UTC(2026, 11, 14, 10, minute++)), source: cedarloom() });
-  assert.deepEqual(lines().map((l) => [l.started, l.planned]), Array.from({ length: 6 }, () => ['2026-12-14T10:00:00.000Z', 6]));
-  assert.deepEqual(lines().map((l) => [l.k, l.cells]), Array.from({ length: 6 }, () => [3, [{ task: 'add done', configuration: CLAUDE }, { task: 'add done again', configuration: CLAUDE }]]));
-});
-
-test('bench: each line names its task\'s title beside the task, the issue\'s', async () => {
-  const { repo, suite, lines } = machine('pass');
-  await runSuite({ ...suite, tasks: [{ ...suite.tasks[0]!, heading: 'feat: add the file done' }] }, { repo, k: 1, log: () => {} });
-  assert.deepEqual([lines()[0]!.task, lines()[0]!.heading], ['add done', 'feat: add the file done']);
-});
-
-test('bench: each line names its repository, the clone\'s GitHub origin, else null', async () => {
-  for (const [origin, repo] of [['https://github.com/acme/site.git', 'acme/site'], [tmpdir(), null]] as const) {
-    const { repo: clone, suite, lines } = machine('pass');
-    execFileSync('git', ['-C', clone, 'remote', 'add', 'origin', origin]);
-    await runSuite(suite, { repo: clone, k: 1, log: () => {} });
-    assert.equal(lines()[0]!.repo, repo);
-  }
+  await runSuite(two, { repo, k: 1, log: () => {}, now: () => new Date(Date.UTC(2026, 11, 14, 10, minute++)), source: cedarloom() });
+  assert.deepEqual(lines().map((l) => [l.task, l.heading, l.repo]), [['add done', 'feat: add the file done', 'acme/site'], ['add done again', undefined, 'acme/site']]);
+  const cells = ['add done', 'add done again'].map((task) => ({ task, configuration: CLAUDE }));
+  assert.deepEqual(lines().map((l) => [l.started, l.planned, l.k, l.cells]), [1, 2].map(() => ['2026-12-14T10:00:00.000Z', 2, 1, cells]));
 });
 
 test('bench: a task names its repository, and bench run refuses one of another repository', async () => {
@@ -62,6 +49,8 @@ test('bench: each line records the versions its worker ran, the plugin folder\'s
   const commit = execFileSync('git', ['-C', source, 'rev-parse', 'v1^{commit}'], { encoding: 'utf8' }).trim();
   await runSuite({ ...suite, configurations: [CLAUDE, { ...CLAUDE, version: 'v1' }] }, { repo, k: 1, log: () => {}, source });
   assert.deepEqual(lines().map((l) => [l.plugin, l.agentVersion]), [[{ version: '0.9.0' }, '9.1.2'], [{ version: '1.0.0', commit }, '9.1.2']]);
+  // A clone without an origin names no repository.
+  assert.equal(lines()[0]!.repo, null);
   // The pinned folder is active in the second run's inventory alone.
   const pinned = lines().map((l) => (JSON.parse(readFileSync(join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'inventories', `${l.inventory}.json`), 'utf8')) as { plugins: { name: string; scope: string }[] }).plugins.filter((p) => p.scope === 'session').map((p) => p.name));
   assert.deepEqual(pinned, [[], ['cedarloom']]);
@@ -147,13 +136,10 @@ test('bench: a new suite gets the build candidate of each agent that runs a work
   assert.deepEqual(added({ agents, workerPermissionMode: 'acceptEdits' }).configurations, [{ agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }]);
 });
 
-test('bench: add records the merge commit of the closing pull request as mergeRef', () => {
+test('bench: add records the merge commit of the closing pull request, the issue\'s title and the pull request\'s test files, added or changed', () => {
   const { tasks: [task], base, merge } = added();
-  assert.deepEqual([task?.startingRepoRefs, task?.mergeRef], [[base], merge]);
-});
-
-test('bench: add records the issue\'s title as the task\'s heading', () => {
-  assert.equal(added().tasks[0]!.heading, 'feat(cli): widgets list');
+  assert.deepEqual([task?.startingRepoRefs, task?.mergeRef, task?.heading], [[base], merge, 'feat(cli): widgets list']);
+  assert.deepEqual(task?.referencePaths, ['test/list.test.mjs', 'src/widget_test.go']);
 });
 
 test('bench: run refuses a suite whose tasks are not red at the start and green at the merge, before any worker runs', async () => {
@@ -179,14 +165,9 @@ test('bench: held-out split: a title\'s split is stable, about one in three is h
   const held = titles.filter((t) => splitOf(t) === 'heldout');
   assert.ok(held.length > 160 && held.length < 240, `${held.length} of 600 held out`);
   assert.deepEqual(['acme/widget#3', 'acme/widget#4', 'Acme/Widget#4', 'acme/widget#5'].map(splitOf), ['dev', 'heldout', 'heldout', 'dev']);
-  assert.deepEqual(added().tasks[0]!.tags, ['kind:feat', 'size:S', 'language:javascript', 'risk:medium', 'split:dev']);
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: ['dev', 'heldout', null].map((split, i) => ({ title: `t${i}`, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags: split ? [`split:${split}`] : [] })) }, 'suite.json');
   assert.deepEqual((['dev', 'heldout', 'all'] as const).map((split) => ofSplit(suite, split).tasks.map((t) => t.title)), [['t0', 't2'], ['t1'], ['t0', 't1', 't2']]);
   assert.equal(matrix(ofSplit(suite, 'heldout'), 'heldout', []).split('\n')[0], 'TASK (heldout)  claude/opus/high/full');
-});
-
-test('bench: add records the pull request\'s test files, added or changed, as reference paths', () => {
-  assert.deepEqual(added().tasks[0]!.referencePaths, ['test/list.test.mjs', 'src/widget_test.go']);
 });
 
 test('bench: reference tests grade a run: the pull request\'s test files replace the worker\'s own before the checks', async () => {

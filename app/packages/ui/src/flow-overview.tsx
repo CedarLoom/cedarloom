@@ -8,7 +8,6 @@ import { stagesOf, type StepWay, waysOf } from './flow-stages.ts';
 import { type FlowStep, stepName } from './flow-step.ts';
 import { MoreTasks, readTasks, TaskPlace } from './flow-tasks.tsx';
 import { text } from './message.ts';
-import { useNow } from './when.tsx';
 
 interface OverviewProps {
   name: string;
@@ -102,7 +101,6 @@ const OverviewBox = (p: CardProps & { open: boolean; onToggle: () => void }): Re
  * back to an earlier step or past the next ones is a label that names its target. A click on a step opens it in the view Steps.
  */
 export const FlowOverview = ({ name, steps, entry, selectedId, runsMap, onOpen }: OverviewProps): ReactNode => {
-  const now = useNow();
   const { opened, setOpen } = useOpened();
   const stages = stagesOf(steps, entry);
   const ways = waysOf(stages.flatMap((stage) => stage.steps));
@@ -128,7 +126,7 @@ export const FlowOverview = ({ name, steps, entry, selectedId, runsMap, onOpen }
                 place: step.id,
                 selectedId,
                 ways: ways.get(step.id) ?? [],
-                tasks: tasksOf(runsMap.get(step.id) ?? [], now),
+                tasks: tasksOf(runsMap.get(step.id) ?? []),
                 onOpen,
               };
               const open = isBoxOpen(step, step.id, opened, selectedId);

@@ -39,7 +39,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `cedarloom-owner-label` | cedarloom | cedarloom issue edit, issue split and backlog apply that add an owner's label or remove a risk label | none | `cedarloom issue edit o/r#5 --add-label cl:uncapped` |
 | `cedarloom-host-call` | cedarloom | A writing operation of the cedarloom command's host call script | none | `node packages/providers/src/call.mts issues addLabel < calls.json` |
 | `cedarloom-plan-unread` | cedarloom | cedarloom backlog apply --apply of a plan that is missing, or that the same command may change | none | `cedarloom backlog apply --plan missing.json --apply` |
-| `github-merge` | github | gh pr merge, the merge and dismissal routes of the API and their GraphQL mutations | none | `gh pr merge 5 --squash` |
+| `github-merge` | github | gh pr merge, the merge and dismissal routes of the API and their GraphQL mutations; with workers.tokens.github.app.approve on, also an approving review | none | `gh pr merge 5 --squash` |
 | `github-release` | github | gh release create, edit, delete and upload, and the API writes of a release or a tag | `autonomy.actions.release` | `gh release create v1` |
 | `github-dispatch` | github | gh workflow run and the dispatches routes, but a run dispatchWorkflows lists | `autonomy.actions.dispatch` | `gh workflow run ci.yml` |
 | `github-admin` | github | Changes of repositories, organizations, secrets, variables, rulesets, branch protection, webhooks, keys and access | none | `gh repo archive o/r --yes` |

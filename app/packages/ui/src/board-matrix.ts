@@ -374,6 +374,7 @@ interface MatrixOptions {
   queue: Queued;
   tasks?: readonly Task[] | null;
   journal?: Journal | null;
+  stuckMinutes: number | null;
   now: number;
   keep?: (ref: string) => boolean;
 }
@@ -393,6 +394,7 @@ export const boardMatrix = (overview: Watched, options: MatrixOptions): BoardMat
     queue: options.queue,
     tasks: options.tasks ?? null,
     journal: options.journal ?? null,
+    stuckMinutes: options.stuckMinutes,
     now: options.now,
   })
     .filter(({ repo }) => keep(repo))

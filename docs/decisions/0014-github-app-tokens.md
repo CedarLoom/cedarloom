@@ -1,6 +1,6 @@
 # 0014: GitHub App tokens for sandboxed workers
 
-This record amends [0001](0001-plugin-and-cli-only.md), which rejects a GitHub App. That rejection still holds for the watcher and for unsandboxed workers.
+This record amends [0001](0001-plugin-and-cli-only.md), which rejects a GitHub App. That rejection still holds for unsandboxed workers and for what the watcher reads, pushes, approves and merges, which stays under your login.
 
 ## Context
 
@@ -16,6 +16,7 @@ A worker in a sandbox (`srt`, `podman` or `docker`) reaches none of your own cre
 - The key stays in the memory of the host's `start`, `run` and watcher processes. It never enters the sandbox, a job file, an argument or a log.
 - The token still reaches the worker in `GH_TOKEN`, as a fine-grained one does. As a process keeps its environment for life, the worker's `gh` is a script of the job that reads the current token from a file the host renews, which the worker reads and cannot write.
 - The watcher counts the App's bot, `<slug>[bot]` from `GET /app` with the configured client ID, as the owner's workers.
+- `approve` in the App's config is a second opt-in, off by default. With it, the watcher opens a flow run's pull request with a token of the App, limited to Contents read and Pull requests write, and approves it under the owner's login where it would merge it. GitHub then holds two identities apart: the App, which agents have, and the owner, whose login no sandboxed worker reaches. The push stays the owner's, as the App has no right to change workflows.
 
 ## Consequences
 
@@ -23,6 +24,7 @@ A worker in a sandbox (`srt`, `podman` or `docker`) reaches none of your own cre
 - The App key is broader than any token: it mints tokens for every repository the App is installed on. Install the App only on the watched repositories.
 - A worker cannot change `.github/workflows`, as the token asks for no Workflows permission.
 - A start that cannot mint, as when GitHub is down, refuses the worker.
+- With `approve`, a branch rule can ask for an approval that no agent's token can give to the App's own pull requests. The owner's own pull requests then need another account. The rule does not ask that the last push be approved by someone else, as the watcher pushes under the owner's login.
 
 ## Rejected options
 

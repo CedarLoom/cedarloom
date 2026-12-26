@@ -1,6 +1,6 @@
 // The record of a plain job and what its status prints: whether it runs, its result, why it failed and the session it can be opened in.
 import { execFileSync } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTAINER_SANDBOXES } from '@cedarloom/contracts/sandbox';
 import type { SessionLink, Status } from '@cedarloom/contracts/session';
@@ -11,7 +11,7 @@ import { othersInGroup, signalGroup } from '@cedarloom/shared/process-group';
 import { quoted } from './pinned-env.mts';
 import { readJob } from './process.mts';
 import { srt } from '../sandbox/registry.mts';
-import { git, stateDir } from './worker.mts';
+import { git, stateDir, transcriptTime } from './worker.mts';
 import { readResult, RESULT, type Result } from './worker-files.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the account it runs on with its accounts provider, where it runs on one;
@@ -89,6 +89,15 @@ export function endLeft(id: string, job: Job) {
   srt.end?.(dir);
 }
 
+// When the running worker's agent last put anything out: the last write of output.jsonl for an agent that streams it, else of its
+// transcripts, as output.jsonl stays empty until the run of an agent that prints once at its end; null for neither.
+function lastOutputOf(id: string, job: Job): string | null {
+  if ('script' in job) return null;
+  if (!agent(job.agent).streams) return transcriptTime(job.agent, job.worktree);
+  const output = statSync(join(jobsDir(), id, 'output.jsonl'), { throwIfNoEntry: false });
+  return output?.size ? output.mtime.toISOString() : null;
+}
+
 // A worker job's status names its session link, its sandbox and the repository it started from.
 export function status(id: string): Status {
   const job = readJob<Job>(jobsDir(), id);
@@ -99,7 +108,7 @@ export function status(id: string): Status {
 
 function statusOf(id: string, job: Job): Status {
   // A run that only waits for the processes its CLI left (endLingering) reports the result; cleanup and continue still refuse it.
-  if (running(job) && !existsSync(join(jobsDir(), id, GRACE))) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
+  if (running(job) && !existsSync(join(jobsDir(), id, GRACE))) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, lastOutput: lastOutputOf(id, job) };
   endLeft(id, job);
   // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
   // of the commands it runs in the worktree.

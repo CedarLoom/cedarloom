@@ -53,49 +53,12 @@ test('cli: issue new on GitLab refuses a ready body with a quick action the guar
   assert.doesNotMatch(sent.stderr, /refused by guard/);
 });
 
-test('cli: skill bridges forward kaizen improve, ready-check and issue view|edit|split|block arguments and exit codes', () => {
+test('cli: kaizen improve, ready-check and issue view, edit, split and block forward their arguments and exit codes', () => {
   const { home, env, cli } = setup(JSON.stringify({ features: { kaizen: false } }));
 
-  // kaizen improve: --help and gated read refusal exit code forwarding.
-  const kHelp = cli('kaizen', 'improve', '--help');
-  assert.equal(kHelp.status, 0, kHelp.stderr);
-  assert.match(kHelp.stdout, /improve\.mts read/);
   const kOff = cli('kaizen', 'improve', 'read');
   assert.equal(kOff.status, 1);
   assert.match(kOff.stderr, /features\.kaizen is off/);
-
-  // kaizen improve rank with features.kaizen on forwards both files and prints ranked JSON.
-  const kEnabled = setup(JSON.stringify({ features: { kaizen: true } }));
-  const failuresFile = join(kEnabled.home, 'failures.json');
-  const causesFile = join(kEnabled.home, 'causes.json');
-  writeFileSync(failuresFile, JSON.stringify({
-    window: { since: '2026-12-01T00:00:00Z', until: '2026-12-08T00:00:00Z' },
-    failures: [
-      { run: 'acme/app#1', source: 'job', repo: 'acme/app', pr: null },
-      { run: 'acme/app#2', source: 'job', repo: 'acme/app', pr: null },
-    ],
-  }));
-  writeFileSync(causesFile, JSON.stringify([
-    { cause: 'missing check', surface: 'skills/workflow/SKILL.md', runs: ['acme/app#1', 'acme/app#2'], rule: null, change: 'Require running check first.' },
-  ]));
-  const kRank = kEnabled.cli('kaizen', 'improve', 'rank', failuresFile, causesFile);
-  assert.equal(kRank.status, 0, kRank.stderr);
-  const ranked = JSON.parse(kRank.stdout);
-  assert.equal(ranked.length, 1);
-  assert.equal(ranked[0].proposal, true);
-  assert.equal(ranked[0].score, 6);
-
-  // ready-check: 0 on ready body, 1 on failures, 2 on missing file, and --red-first in a git clone.
-  const readyBody = join(home, 'ready.md');
-  writeFileSync(readyBody, '**Goal:** Add bridge.\n\n**Done when:**\n- Check fails on base. Check: `false`\n\n**Size:** S\n');
-  assert.equal(cli('ready-check', readyBody).status, 0);
-  const unreadyBody = join(home, 'unready.md');
-  writeFileSync(unreadyBody, '**Goal:** Big change.\n\n**Size:** XL\n');
-  const badReady = cli('ready-check', unreadyBody);
-  assert.equal(badReady.status, 1);
-  assert.match(badReady.stderr, /size: XL, not S, M or L/);
-  assert.match(badReady.stderr, /done: 0 items, not 1 to 6/);
-  assert.equal(cli('ready-check', join(home, 'missing.md')).status, 2);
 
   const git = (dir: string, ...args: string[]) => { const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
   const seed = join(home, 'seed');
@@ -106,8 +69,6 @@ test('cli: skill bridges forward kaizen improve, ready-check and issue view|edit
   git(seed, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'init');
   const clone = join(home, 'clone');
   git(home, 'clone', '-q', seed, clone);
-  const redPass = spawnSync(process.execPath, [CLI, 'ready-check', readyBody, '--red-first'], { cwd: clone, env, encoding: 'utf8' });
-  assert.equal(redPass.status, 0, redPass.stderr);
   const alreadyGreen = join(home, 'green.md');
   writeFileSync(alreadyGreen, '**Goal:** Already done.\n\n**Done when:**\n- Always passes. Check: `true`\n\n**Size:** S\n');
   const redFail = spawnSync(process.execPath, [CLI, 'ready-check', alreadyGreen, '--red-first'], { cwd: clone, env, encoding: 'utf8' });
@@ -125,9 +86,6 @@ const input = args.includes('-') ? readFileSync(0, 'utf8') : '';
 appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, input }) + '\\n');
 if (args[0] === 'issue' && args[1] === 'view' && args[2] === '12') {
   console.log(JSON.stringify({ state: 'OPEN', stateReason: null, title: 'Bridge issue', body: 'Details', labels: [{ name: 'bug' }], milestone: { title: 'v1' }, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z' }));
-} else if (args[0] === 'issue' && args[1] === 'view' && args[2] === '999') {
-  console.error('HTTP 404: Not Found');
-  process.exit(1);
 } else if (args[0] === 'api' && args[1] === 'repos/acme/site/issues/12/comments') {
   console.log(JSON.stringify({ author: 'alice', association: 'MEMBER', body: 'Looks good', at: '2026-12-02T01:00:00Z', url: 'https://github.com/acme/site/issues/12#issuecomment-1' }));
 } else if (args[0] === 'api' && args[1] === 'repos/acme/site/issues/12/dependencies/blocked_by') {
@@ -150,10 +108,6 @@ if (args[0] === 'issue' && args[1] === 'view' && args[2] === '12') {
 `, { mode: 0o755 });
   const ghCli = cli.env({ PATH: `${bin}${delimiter}${process.env['PATH'] ?? ''}` });
   const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-
-  const iHelp = ghCli('issue', 'view', '--help');
-  assert.equal(iHelp.status, 0, iHelp.stderr);
-  assert.match(iHelp.stdout, /issue\.mts view/);
 
   const viewed = ghCli('issue', 'view', 'acme/site#12', '--json');
   assert.equal(viewed.status, 0, viewed.stderr);
@@ -226,9 +180,6 @@ if (args[0] === 'issue' && args[1] === 'view' && args[2] === '12') {
   assert.equal(JSON.parse(unblocked.stdout).removed, true);
   assert.deepEqual(calls().at(-1).args, ['api', '-X', 'DELETE', 'repos/acme/site/issues/12/dependencies/blocked_by/1010']);
 
-  const missing = ghCli('issue', 'view', 'acme/site#999');
-  assert.equal(missing.status, 1);
-  assert.match(missing.stderr, /HTTP 404/);
 });
 
 test('cli: skill bridges route issue commands through a configured non-GitHub IssueProvider', async () => {

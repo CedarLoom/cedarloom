@@ -8,7 +8,7 @@ import { type Level, LEVELS, logLines, readLog } from '@cedarloom/shared/log';
 import { CAPS as DEFAULT_CAPS, type Metric, onOf } from '@cedarloom/shared/metrics';
 import { readMachine } from '../capacity.mts';
 import { applied, capOf, type Caps } from '../caps.mts';
-import { cloneDir, DIR, HOUR, isClone, isTaken, isUp, type Job, lead, loader, message, readDisk, readJobs, readJson, rememberAll, RESOURCES, watchEntries, type Watcher, WATCHER } from '../common.mts';
+import { cloneDir, DIR, HOUR, isClone, isTaken, isUp, type Job, lead, loader, message, POLL_STATE, readDisk, readJobs, readJson, rememberAll, RESOURCES, watchEntries, type Watcher, WATCHER } from '../common.mts';
 import { waitsOn } from '../ends.mts';
 import { memory } from '../memory-use.mts';
 import { heldFiles, type OwnerLists } from '../merge/hold.mts';
@@ -103,20 +103,23 @@ export function metricsOn(): Metric[] {
 const statusOf = (j: Job, jobs: Job[], takes: ReturnType<typeof readActiveTakes>) =>
   takenOf(takes, j, jobs) !== null || isTaken(j) ? 'taken' : j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running';
 
-// The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its agent, model and effort, its metrics (metricsOf), its active
-// time and waits until now (timesOf), its last progress (null: none read) and its worktree as its provider last reported it, at its start or in a status (null: none yet).
+// The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with the flow run whose step it runs (run, absent for none), its agent, model and effort, its metrics (metricsOf), its active
+// time and waits until now (timesOf), its last progress (null: none read), its agent's last output (null: its provider named none, the last poll could not read its status, or no poll of the watcher process that runs has ended) and its worktree as its provider last reported it, at its start or in a status (null: none yet).
 export function list() {
   const { jobs } = readJobs();
   const now = Date.now();
   const caps = readCaps((line) => console.error(line));
   const takes = readActiveTakes((line) => console.error(line));
   const on = metricsOn();
+  // Before the first poll of the watcher process that runs has ended, an output time is an earlier process's reading, which says nothing of the time since.
+  const w = readJson<Watcher | null>(WATCHER, null);
+  const polled = isUp(w) && w.at !== undefined && (readJson<{ at?: string } | null>(POLL_STATE, null)?.at ?? '') >= w.at;
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
-    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }),
+    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.flow ? { run: j.flow.run } : {}),
     ...(j.conflict ? { conflict: true } : {}), ...(j.review ? { review: true } : {}), ...(j.agent ? { agent: j.agent } : {}), ...(j.model ? { model: j.model } : {}), ...(j.effort ? { effort: j.effort } : {}),
     status: statusOf(j, jobs, takes),
-    metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, worktree: j.worktree ?? null, session: j.session ?? null,
+    metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, lastOutput: (polled ? j.lastOutput : null) ?? null, worktree: j.worktree ?? null, session: j.session ?? null,
   }));
 }
 

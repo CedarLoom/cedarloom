@@ -34,7 +34,7 @@ export function pollDue(r: RepoPoll) {
     if (!issuesDue || !triggerState(cfg, role).on || !inActiveHours(trigger, new Date())) continue;
     try { pollLabelRuns(role, repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} ${role} issues`, message(e), 'error'); }
   }
-  // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
+  // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll` and after a merged or closed pull request.
   // The owner's queued issues on every poll, with the default trigger implement on or off; the labelled ones when their read is due, while
   // implement is on and within its activeHours.
   const ready = cfg.flow.triggers['implement']!;

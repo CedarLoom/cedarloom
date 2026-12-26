@@ -15,6 +15,7 @@ import type { Violation } from './branch-check.mts';
 import type { Kind } from './choices.mts';
 import type { Lost } from './starts/lost-runner.mts';
 import { CAP_MORE, CAP_STOP, CONFLICT, COUNT, currentWords, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, fenced, FINDINGS, gaveUpTo, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, RULES_BROKEN, RULES_LEFT, STARTED, stop, stopComment, THREADS_LEFT, UNLISTED, UNSIGNED, WORKER } from './merge/comments.mts';
+import type { Approvable } from './merge/approve.mts';
 import { type Release, releaseOf } from './merge/release.mts';
 import type { RuleCheck, RulePart } from './merge/rule-check.mts';
 import { authorOf, type Decision, hasLabel, isOwnAuthor, type NeedsOwner, type Pr, type Text, type Trust } from './records/pull-request.mts';
@@ -322,7 +323,8 @@ export function decide(pr: Pr, c: Context): Decision {
 // What decide and changesAsked read of a pull request (decide).
 // rules: how it stands to a part of its base's branch rules (rule-check.mts ruleCheck); headSeen: when the watcher first saw its head;
 // lastEnd: when the last of its head's checks and workflow runs ended (runs/checks-gate.mts lastEnd).
-type Context = { threads: () => Thread[]; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; unpushed?: 'done' | 'cut' | undefined; answers: Answers; risk: Risk; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
+// approves: the watcher may give the approval its base asks for, and pr stands as approved (approve.mts).
+type Context = { threads: () => Thread[]; approves?: Approvable | null; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; unpushed?: 'done' | 'cut' | undefined; answers: Answers; risk: Risk; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
 // The trusted text no session and no follow-up has answered (requested), and what it is read from: the follow-ups that ran, less those
 // whose worker ended quickly, and whose text counts.
 function unanswered(c: Context) {
@@ -395,8 +397,8 @@ function unanswered(c: Context) {
 export const asksChanges = (t: Text) => t.kind === 'review comment' || t.state === 'CHANGES_REQUESTED';
 // Whether a trusted text after since (ms) that no follow-up has answered asks for changes.
 export const changesAsked = (c: Context, since: number) => [unanswered(c)].flatMap((u) => [...u.requested(), ...u.edited()]).some((t) => Date.parse(t.at) > since && asksChanges(t));
-// Whether the author of t, one of texts, approved the pull request after it.
-export const approvedSince = (t: Text, texts: Text[]) => texts.some((x) => x.kind === 'review' && x.state === 'APPROVED' && authorLogin(x.author) === authorLogin(t.author) && Date.parse(x.at) > Date.parse(t.at));
+// Whether the author of t, one of texts, approved the pull request after it; the watcher's approval under their login does not count.
+export const approvedSince = (t: Text, texts: Text[]) => texts.some((x) => x.kind === 'review' && x.state === 'APPROVED' && !byAgent(x.body) && authorLogin(x.author) === authorLogin(t.author) && Date.parse(x.at) > Date.parse(t.at));
 // The objections to a pull request (merge/objection.mts): the texts that ask for changes, that no follow-up or session has answered and
 // whose author has not approved it since. A bot's count only where trustedAuthors names it: reviewBots names those whose findings get fixed.
 export function objections(c: Context): Text[] {
@@ -493,7 +495,7 @@ function decided(pr: Pr, c: Context): Decision {
   const reviewed = !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
   // A host lists a pull request's first commits only: where it blocks with all else met, a later one may lack its signature, which the
   // worker's own check reads.
-  const unlisted = mergeState === 'BLOCKED' && commits !== null && !commits.violations.length && reviewed && !unready.length && commits.unchecked.some((u) => u.startsWith('signedCommits')) && !c.rules('gate', false).violations.length;
+  const unlisted = mergeState === 'BLOCKED' && !c.approves && commits !== null && !commits.violations.length && reviewed && !unready.length && commits.unchecked.some((u) => u.startsWith('signedCommits')) && !c.rules('gate', false).violations.length;
   const broken: Violation[] = unlisted ? [{ rule: 'signedCommits', at: UNLISTED, text: 'not read here, and one may lack its signature', by: 'worker' }] : commits?.violations ?? [];
   const others = [...new Set(broken.map((v) => v.rule))].filter((rule) => rule !== 'signedCommits');
   const reasons = [
@@ -597,7 +599,7 @@ function decided(pr: Pr, c: Context): Decision {
   const left = rulesBy && Date.parse(c.needsOwner.labelled ?? '') - Date.parse(rulesBy.at) < 60_000 ? rulesBy : null;
   // Open threads hold a label that lifts with a wait, uncached, so their resolution alone lifts it.
   const hold = (reason: string): Decision => lifts || left ? { action: 'wait', reason } : { action: 'skip', reason };
-  const threads = read ? allThreads().filter((t) => blocked || (t.bot && listed(t.author))) : [];
+  const threads = read ? allThreads().filter((t) => (blocked && c.approves?.threads !== false) || (t.bot && listed(t.author))) : [];
   if (threads.length) {
     // A worker answers a review bot's thread only: an app in reviewBots. Any other thread is the
     // owner's to resolve.
@@ -664,7 +666,8 @@ function decided(pr: Pr, c: Context): Decision {
     const theirs = gate.violations.filter(owners);
     if (theirs.length && pr.baseRefName === c.defaultBranch) return toOwner(theirs);
     const unmet = [...(!reviewed ? [pr.reviewDecision === 'CHANGES_REQUESTED' ? 'a review asks for changes' : 'a required review is missing'] : []), ...(gate.violations.length ? [listedRules(gate.violations)] : []), ...new Set([...commits?.unchecked ?? [], ...gate.unchecked].map((u) => `not checked: ${u}`))];
-    return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}${unmet.length ? `: ${unmet.join('; ')}` : ''}${required.length ? `: the base branch requires the review bot check(s) ${required.join(', ')}, which CedarLoom does not wait on; take them out of its required checks` : ''}` };
+    // An outdated branch is the merge step's, which merges the base in before it approves.
+    if (!c.approves || required.length || gate.violations.some((v) => v.rule !== 'upToDate')) return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}${unmet.length ? `: ${unmet.join('; ')}` : ''}${required.length ? `: the base branch requires the review bot check(s) ${required.join(', ')}, which CedarLoom does not wait on; take them out of its required checks` : ''}` };
   }
   if (pr.baseRefName !== c.defaultBranch) return { action: 'wait', reason: `its base is not ${c.defaultBranch}` };
   const red = isRed(c.defaultHead);
@@ -709,5 +712,5 @@ function decided(pr: Pr, c: Context): Decision {
     return { action: 'review', reason: `no valid verdicts at ${head}: ${recheck ? `a recheck of ${recheck.files.join(', ')}` : 'a full review'}`, head, recheck, findings: recheck ? findingsAt(recheck.since) : [] };
   }
   const passed = checks.length ? 'CI green' : 'no checks';
-  return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, ...(fix ? { fix } : {}) };
+  return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, ...(fix ? { fix } : {}), ...(c.approves ? { approves: true as const } : {}) };
 }

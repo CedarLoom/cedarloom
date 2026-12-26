@@ -90,9 +90,17 @@ const treeFile = join(root, 'tree');
 // #10's comments as the watcher's --jq filter prints them: their count, then one JSON line each; none by default.
 const issueComments = join(root, 'issue-comments');
 writeFileSync(issueComments, '0\n');
+// #10's label events as the watcher's --jq filter prints them, in the same form; none by default.
+const labelEventsFile = join(root, 'label-events');
+writeFileSync(labelEventsFile, '0\n');
 // #10's unresolved review threads as the watcher's --jq filter prints them, one JSON line each; none by default.
 const threadsFile = join(root, 'threads');
 writeFileSync(threadsFile, '');
+// #10's approvals as the watcher's --jq filter prints them, their count first; whether GitHub refuses to dismiss one; and #10's merge state,
+// BLOCKED where main asks for an approval #10 lacks.
+const approvalsFile = join(root, 'approvals'), refuseFile = join(root, 'refuse'), standingFile = join(root, 'standing');
+writeFileSync(approvalsFile, '0\n');
+writeFileSync(standingFile, 'CLEAN\n');
 // The labels of #10 as a read of it gives them, its list's until the label is taken off.
 const labelsFile = join(root, 'labels.json');
 writeFileSync(labelsFile, '[]');
@@ -146,6 +154,11 @@ case "$*" in
   "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
   "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   "api repos/o/a/git/ref/heads/main --jq .object.sha") read -r base < '${baseFile}'; echo "$base" ;;
+  "api -X PUT repos/o/a/pulls/10/reviews/"*) [ ! -e '${refuseFile}' ] || exit 1 ;;
+  "api -X POST repos/o/a/pulls/10/reviews "*) echo 55 ;;
+  "api -i repos/o/a/pulls/10/reviews?"*APPROVED*) printf 'HTTP/2.0 200 OK\\n\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${approvalsFile}' ;;
+  "api -i repos/o/a/rules/branches/main?"*) read -r standing < '${standingFile}'; printf 'HTTP/2.0 200 OK\\n\\n1\\n'; [ "$standing" = CLEAN ] || echo '{"type":"pull_request","parameters":{"required_approving_review_count":1,"dismiss_stale_reviews_on_push":true}}' ;;
+  "api repos/o/a/pulls/10 --jq .head.sha") echo "$head" ;;
   "api repos/o/a/pulls/10 --jq"*) echo "$head"; echo ${MERGE} ;;
   "api repos/o/a/commits/${MERGE} --jq"*) echo ${MAIN}; echo "$head" ;;
   "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${compared}' ;;
@@ -154,7 +167,7 @@ case "$*" in
   "pr view 21 -R o/a --json number,"*) printf '%s\\n' '{"number":21,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/21-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"${recent}","mergedAt":"${recent}","mergeCommit":null}' ;;
   "pr view 20 -R o/a --json number,"*) printf '%s\\n' '{"number":20,"state":"OPEN","author":{"login":"me"},"body":"","headRefName":"feat/20-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   "pr view 22 -R o/a --json number,"*) printf '%s\\n' '{"number":22,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/22-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"2020-01-02T00:00:00Z","mergedAt":"2020-01-02T00:00:00Z","mergeCommit":null}' ;;
-  "pr view 10 -R o/a --json number,"*) state=OPEN; read -r labels < '${labelsFile}'; grep -q '^api -X DELETE repos/o/a/issues/10/labels/' '${calls}' && labels='[]'; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; read -r body < '${bodyFile}'; printf '%s\\n' '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":'"$body"',"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":'"$labels"',"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  "pr view 10 -R o/a --json number,"*) state=OPEN; read -r standing < '${standingFile}'; [ "$standing" = CLEAN ] && decision= || decision=REVIEW_REQUIRED; read -r labels < '${labelsFile}'; grep -q '^api -X DELETE repos/o/a/issues/10/labels/' '${calls}' && labels='[]'; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; read -r body < '${bodyFile}'; printf '%s\\n' '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":'"$body"',"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":'"$labels"',"mergeStateStatus":"'"$standing"'","reviewDecision":"'"$decision"'","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   *"-f name=a -f oid=${MAIN}"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${mainChecks}' ;;
   *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
   "api repos/o/a/actions/runs/31 "*) echo o/a ;;
@@ -165,6 +178,7 @@ case "$*" in
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
   "api -i repos/o/a/pulls/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/a/issues/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${issueComments}' ;;
+  "api -i repos/o/a/issues/10/events?"*) printf 'HTTP/2.0 200 OK\\n\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${labelEventsFile}' ;;
   *reviewThreads*"-f name=a -F n=10"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${threadsFile}' ;;
   *) ;;
 esac
@@ -181,6 +195,7 @@ const { cycle } = await import('../src/poll/cycle.mts');
 const { gateCommand } = await import('../src/commands/gate.mts');
 const { notes, ownerLabel, ownerLift, writeJobs } = await import('../src/common.mts');
 const { merge } = await import('../src/poll.mts');
+const { flowEnded } = await import('../src/issues.mts');
 const { RELEASE_PROVIDERS } = await import('../src/merge/release.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
 // The record of a head a flow run's gates judged to stand (runs/checks-gate.mts restand), at which the poll merges the run's pull request.
@@ -437,13 +452,13 @@ test('watcher reviews: a single owner cl:needs-human pull request gets no commen
 type Gate = {
   files?: string; tree?: string; base?: string; conclusion?: string; m?: Memory | undefined; config?: object; grade?: Grade | undefined; author?: string;
   labels?: { name: string }[] | undefined; threads?: object[]; built?: boolean | Risk | undefined;
-  conflict?: boolean;
+  conflict?: boolean; blocked?: boolean;
 };
 // One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
 // m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0. config: keys added to the user config.
 // Each pull request without a build job gets an ended medium one, which no review gate holds (merge/review-gate.mts reviewGate).
-const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [], threads = [], built = true, conflict = false }: Gate = {}) => {
+const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [], threads = [], built = true, conflict = false, blocked = false }: Gate = {}) => {
   const head = tip('feat/7-x'), user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads: Record<number, [string, string]> = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true, ...config }));
@@ -453,8 +468,9 @@ const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAI
   writeFileSync(baseFile, base);
   writeFileSync(threadsFile, threads.map((t) => JSON.stringify(t)).join('\n') + (threads.length ? '\n' : ''));
   merging(grade);
-  writeFileSync(prs, JSON.stringify(numbers.map((number: number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: author }, headRefName: heads[number]![1], headRefOid: heads[number]![0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels, mergeable: conflict ? 'CONFLICTING' : 'MERGEABLE', mergeStateStatus: conflict ? 'DIRTY' : 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
+  writeFileSync(prs, JSON.stringify(numbers.map((number: number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: author }, headRefName: heads[number]![1], headRefOid: heads[number]![0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels, mergeable: conflict ? 'CONFLICTING' : 'MERGEABLE', mergeStateStatus: conflict ? 'DIRTY' : blocked ? 'BLOCKED' : 'CLEAN', reviewDecision: blocked ? 'REVIEW_REQUIRED' : '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
   writeFileSync(labelsFile, `${JSON.stringify(labels)}\n`);
+  writeFileSync(standingFile, blocked ? 'BLOCKED\n' : 'CLEAN\n');
   writeFileSync(calls, '');
   const jobsFile = join(dir, 'jobs.json');
   const jobs = JSON.parse(readFileSync(jobsFile, 'utf8'));
@@ -557,6 +573,44 @@ test('watcher merge: a merge follows the merge row at its task\'s risk: the stri
   // An issue's class above the pull request's own counts.
   const raised = gate([10], { files: A_TXT, config: atLevel('medium'), grade: { closing: '[{"repo":"o/a","number":5}]', labels: ['cl:risk:high'] } });
   assert.ok(raised.lines.includes(asksAt('high')), raised.lines.join('\n'));
+});
+
+// A poll of #10 as the owner's GitHub App opened it, with the approval by the watcher on; the App's login is read already.
+const APP = { client: 'Iv23liEXAMPLE', key: { file: '/none/key.pem' } };
+const byApp = (over: Gate, { config = {}, approve = true }: { config?: object; approve?: boolean } = {}) => {
+  const m = memory();
+  m.green.set('o/a#10', { head: tip('feat/7-x'), since: 0 });
+  m.appBotCache = { key: `${APP.client}\0github.com\0${JSON.stringify(APP.key)}`, login: 'loom[bot]', at: Date.now() };
+  return gate([10], { m, author: 'app/loom', files: A_TXT, ...over, config: { workers: { tokens: { github: { app: { ...APP, approve } } } }, ...config } });
+};
+
+test('watcher approval: a merge that asks the owner, by the merge row or an owner path, gets no approval', (t) => {
+  holdsMain();
+  // The rules of main kept by other tests ask for no approval, and those of this one hold for no other.
+  const forget = () => rmSync(join(dir, 'branch-rules.json'), { force: true });
+  forget();
+  t.after(forget);
+  const run = (over: Gate, config: object = {}) => { const { lines, gh } = byApp({ blocked: true, ...over }, { config }); return [lines.find((l) => l.startsWith('o/a#10: ')), gh.filter((c) => c.startsWith('api -X POST repos/o/a/pulls/10/reviews ')).length]; };
+  assert.deepEqual(run({}), [`o/a#10: approved ${tip('feat/7-x')}, merges on a later poll`, 1]);
+  assert.deepEqual(run({}, atLevel('low')), [asksAt('medium'), 0]);
+  assert.deepEqual(run({ files: WORKFLOW }), ['o/a#10: not merged, labelled cl:needs-human: sensitive paths .github/workflows/ci.yml', 0]);
+});
+
+test('watcher approval: a poll that holds the pull request takes back the watcher\'s approvals, one of an older head too, never a person\'s, and tries a failed one again', (t) => {
+  const head = tip('feat/7-x'), text = 'CedarLoom approves.\n\n<!-- cedarloom: agent -->';
+  const given = [{ id: 1, head, author: 'me', body: text }, { id: 2, head: 'c'.repeat(40), author: 'me', body: text }, { id: 3, head, author: 'me', body: 'Good.' }, { id: 4, head, author: 'other', body: text }];
+  writeFileSync(approvalsFile, `4\n${given.map((g) => JSON.stringify(g)).join('\n')}\n`);
+  t.after(() => { writeFileSync(approvalsFile, '0\n'); rmSync(refuseFile, { force: true }); });
+  const held: Gate = { labels: [{ name: 'cl:needs-human' }] };
+  const taken = ({ gh }: ReturnType<typeof gate>) => gh.flatMap((c) => /^api -X PUT repos\/o\/a\/pulls\/10\/reviews\/(\d+)\/dismissals /.exec(c)?.[1] ?? []);
+  writeFileSync(refuseFile, '');
+  assert.match(byApp(held).lines.join('\n'), /o\/a#10 approval: may still stand, as it was not taken back, tried again on the next poll/);
+  rmSync(refuseFile);
+  assert.deepEqual(taken(byApp(held)), ['1', '2']);
+  // Pending checks hold it too. One that waits for the host alone keeps the approval of its head.
+  assert.deepEqual(taken(byApp({ conclusion: '' })), ['1', '2']);
+  assert.deepEqual(taken(byApp({ blocked: true })), ['2']);
+  assert.deepEqual(taken(byApp(held, { approve: false })), []);
 });
 
 test('watcher merge: a pull request whose merge waits gets one comment and the label, no second comment at a later poll or head, and nothing more while the label is on', () => {
@@ -1443,6 +1497,43 @@ test('watcher merge: at autonomy full a pull request whose flow run ended escala
   assert.deepEqual([gh.filter((c) => c.startsWith('pr merge')), gh.filter((c) => c.includes('labels[]=cl:needs-human'))], [[], []], lines.join('\n'));
   const below = gate([10], { files: A_TXT, built: false });
   assert.equal(below.gh.filter((c) => c.startsWith('pr merge')).length, 1, below.lines.join('\n'));
+});
+
+test('watcher merge: a failed flow run leaves its pull request to its owner by each reviewer\'s last verdict at the head, in whatever order they finished, at the run\'s end and at each poll', (t) => {
+  holdsMain();
+  const head = tip('feat/7-x'), older = git(origin, 'rev-parse', `${head}^`), start = Date.now() - 60_000, at = (s: number) => new Date(start + s * 1000).toISOString();
+  // The owner took off the label the watcher set after the verdicts.
+  const cleared = [{ event: 'labeled', by: 'me', at: at(10) }, { event: 'unlabeled', by: 'o', at: at(20) }].map((e) => JSON.stringify({ ...e, label: 'cl:needs-human' }));
+  t.after(() => writeFileSync(labelEventsFile, '0\n'));
+  const rows: [string, [reviewer: string, verdict: 'pass' | 'fail' | 'needs-human' | 'void', on?: string][], boolean, string[]?][] = [
+    ['a pass, then a fail', [['a', 'pass'], ['b', 'fail']], true],
+    ['a fail, then a pass', [['b', 'fail'], ['a', 'pass']], true],
+    ['a fail, then a void one of its reviewer', [['b', 'fail'], ['b', 'void']], true],
+    ['a fail its reviewer passed since', [['b', 'fail'], ['a', 'pass'], ['b', 'pass']], false],
+    ['a void one', [['a', 'pass'], ['b', 'void']], false],
+    ['a fail on an older head, with a pass at the head', [['a', 'pass'], ['b', 'fail', older]], false],
+    ['a fail on an older head, with no verdict at the head', [['b', 'fail', older]], true],
+    ['a fail on an older head, with a void one at the head', [['b', 'fail', older], ['b', 'void']], true],
+    ['a cleared one, then a pass', [['b', 'needs-human'], ['a', 'pass']], false, cleared],
+    ['a pass, then a cleared one', [['a', 'pass'], ['b', 'needs-human']], false, cleared],
+    ['a fail, then a cleared one of its reviewer', [['b', 'fail'], ['b', 'needs-human']], false, cleared],
+  ];
+  for (const [i, [name, verdicts, held, events = []]] of rows.entries()) {
+    const runId = `flow-order-${i}`;
+    t.after(() => rmSync(runDir(runId), { recursive: true, force: true }));
+    writeFileSync(labelEventsFile, `${[events.length, ...events].join('\n')}\n`);
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement', risk: 'medium', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [], trigger: 'mend', dedupKey: runId }, { at: at(0) });
+    recordStart(runId);
+    appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head }, { at: at(0) });
+    for (const [n, [reviewer, verdict, on = head]] of verdicts.entries()) appendEvent(runId, { event: 'verdict.recorded', step: 'review', reviewer, verdict, ...(verdict === 'needs-human' ? { reason: 'no rule for it' } : {}), treeSha: git(origin, 'rev-parse', `${on}^{tree}`), baseSha: MAIN, headSha: on, ruleHash: ruleHashOf('medium', FLOW.gates.medium) }, { at: at(1 + n) });
+    appendEvent(runId, { event: 'run.ended', outcome: 'failed', reason: 'a step failed' }, { at: at(5) });
+    writeFileSync(calls, '');
+    flowEnded(reduceRun(runId, readJournal(runId).events));
+    assert.equal(readFileSync(calls, 'utf8').includes('issues/10/labels -f labels[]=cl:needs-human'), held, `end: ${name}`);
+    const { lines, gh } = gate([10], { files: A_TXT, config: atLevel('full'), built: false });
+    assert.deepEqual([gh.some((c) => c.startsWith('pr merge')), lines.includes(`o/a#10: skip: its flow run ${runId} ended failed at this head, left open without asking`)], [!held, held], `poll: ${name}\n${lines.join('\n')}`);
+    rmSync(runDir(runId), { recursive: true, force: true });
+  }
 });
 
 test('watcher merge: a pull request whose flow run was cancelled in its review loop does not merge at the head the run pushed', (t) => {

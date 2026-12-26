@@ -8,14 +8,18 @@ import { Tokens } from './board-matrix.tsx';
 import { ageText } from './factory-map.ts';
 import { text } from './message.ts';
 import { RiskMeaning } from './risk-meaning.tsx';
+import { silenceText, unknownOutput } from './silence-text.ts';
 
-// A task's state on the board: blocked while an open issue blocks it, else its board state.
-const liveState = (task: MatrixTask): string => (task.blockers.length > 0 ? 'blocked' : task.state);
+// A task's state on the board: blocked while an open issue blocks it, stuck while its agent is silent, else its board state.
+const liveState = (task: MatrixTask): string => {
+  if (task.blockers.length > 0) return 'blocked';
+  return task.stuck ? 'stuck' : task.state;
+};
 
 // A task's board state as a badge.
 const LiveBadge = ({ task }: { task: MatrixTask }): ReactNode => (
   <StatusBadge kind="live" status={liveState(task)}>
-    {text('ui.task.live.state', { state: liveState(task) })}
+    {silenceText(task) ?? text('ui.task.live.state', { state: liveState(task) })}
   </StatusBadge>
 );
 
@@ -131,6 +135,7 @@ const workOf = (task: MatrixTask): string[] => {
   const flow = task.run?.template ?? null;
   return [
     ...(task.agent === null || age === null ? [] : [text('ui.task.live.worker', { agent: task.agent, age })]),
+    ...unknownOutput(task),
     ...(flow === null ? [] : [text('ui.task.live.flow', { flow, step: task.run?.step ?? 'null' })]),
     ...chainLines(task.run),
   ];

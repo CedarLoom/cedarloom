@@ -22,13 +22,12 @@ function start(script: string, args: string[], stdout: 'pipe' | 'inherit') {
 // document. signals: those that stop this command stop the script too.
 export async function forward(script: string, args: string[], signals: NodeJS.Signals[] = []): Promise<void> {
   const { child, ended } = start(script, args, args.includes('--json') || !process.stdout.isTTY ? 'pipe' : 'inherit');
-  let printed = false, unread = false;
+  let printed = false;
   child.stdout?.on('data', () => { printed = true; }).pipe(process.stdout, { end: false });
-  // A closed pipe, the one error cedarloom.mts lets pass: nobody reads what the script still prints, so it ends.
-  process.stdout.on('error', () => { unread = true; child.kill(); });
+  // A closed pipe, the one error cedarloom.mts lets pass: the script still does its work, and what it prints from then on is dropped.
+  process.stdout.on('error', () => child.stdout?.resume());
   for (const signal of signals) process.on(signal, () => { child.kill(signal); });
   const { status, error, message } = await ended;
-  if (unread) return;
   if (status !== 0 && (error || message || !printed)) throw new Ended(status, error, message);
   process.exitCode = status;
 }

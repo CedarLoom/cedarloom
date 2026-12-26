@@ -11,10 +11,12 @@ export type Project = {
   remove(): Promise<void>;
 };
 // What the suite needs of a host with repositories. commit: writes new files to branch, made from main where it is new, and gives the
-// commit; review: a review by the other account, with a comment on line 1 of path where one is named; workflow: a CI file named live.yml
+// commit; rewrite: one commit on branch, made from main where it is new, that removes the files of remove and writes each of write, moved
+// from its from where it names one; review: a review by the other account, with a comment on line 1 of path where one is named; workflow: a CI file named live.yml
 // whose one job, wait, a push to branch starts and no runner takes; cancel: ends its run.
 export type Forge = {
   commit(branch: string, files: Record<string, string>): Promise<string>;
+  rewrite(branch: string, remove: string[], write: { path: string; from?: string; text: string }[]): Promise<string>;
   check(sha: string, name: string, state: 'pending' | 'success' | 'failure'): Promise<void>;
   review(pull: number, head: string, state: 'approved' | 'commented', body: string, path?: string): Promise<void>;
   close(pull: number): Promise<void>;
@@ -41,20 +43,27 @@ const gitea = async ({ url, token }: Host): Promise<Project> => {
   const remove = async () => {
     try { if (at) await call('DELETE', at); } finally { await removeOther(); }
   };
+  const base64 = (text: string) => Buffer.from(text).toString('base64');
   try {
     const { full_name: repo } = await call<{ full_name: string }>('POST', '/user/repos', { name: other, auto_init: true, default_branch: 'main' });
     at = `/repos/${repo}`;
     await call('PUT', `${at}/collaborators/${other}`, { permission: 'write' });
+    // One commit of the contents API on branch, which it makes from main where the branch is new.
+    const changeFiles = async (branch: string, files: { path: string }[], message: string) => {
+      const branches = await call<{ name: string }[]>('GET', `${at}/branches`);
+      const on = branches.some((b) => b.name === branch) ? { branch } : { branch: 'main', new_branch: branch };
+      return (await call<{ commit: { sha: string } }>('POST', `${at}/contents`, { ...on, message, files })).commit.sha;
+    };
+    const blobOf = async (path: string, branch: string) => (await call<{ sha: string }>('GET', `${at}/contents/${path}?ref=${branch}`).catch(() => call<{ sha: string }>('GET', `${at}/contents/${path}`))).sha;
     return {
       repo, other, version, remove,
       assign: (issue, login) => call('PATCH', `${at}/issues/${issue}`, { assignees: [login] }),
       forge: {
-        commit: async (branch, files) => {
-          const branches = await call<{ name: string }[]>('GET', `${at}/branches`);
-          const on = branches.some((b) => b.name === branch) ? { branch } : { branch: 'main', new_branch: branch };
-          const changes = Object.entries(files).map(([path, text]) => ({ operation: 'create', path, content: Buffer.from(text).toString('base64') }));
-          return (await call<{ commit: { sha: string } }>('POST', `${at}/contents`, { ...on, message: `Write ${Object.keys(files).join(', ')}`, files: changes })).commit.sha;
-        },
+        commit: (branch, files) => changeFiles(branch, Object.entries(files).map(([path, text]) => ({ operation: 'create', path, content: base64(text) })), `Write ${Object.keys(files).join(', ')}`),
+        rewrite: async (branch, remove, write) => changeFiles(branch, [
+          ...await Promise.all(remove.map(async (path) => ({ operation: 'delete', path, sha: await blobOf(path, branch) }))),
+          ...await Promise.all(write.map(async ({ path, from, text }) => ({ operation: 'update', path, content: base64(text), sha: await blobOf(from ?? path, branch), ...(from === undefined ? {} : { from_path: from }) }))),
+        ], 'Rewrite files'),
         check: (sha, context, state) => call('POST', `${at}/statuses/${sha}`, { context, state }),
         review: (pull, commit_id, state, body, path) => call('POST', `${at}/pulls/${pull}/reviews`, {
           commit_id, event: state === 'approved' ? 'APPROVED' : 'COMMENT', body, comments: path === undefined ? [] : [{ path, new_position: 1, body: `${body}, on a line` }],

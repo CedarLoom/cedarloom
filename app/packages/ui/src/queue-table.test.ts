@@ -76,6 +76,7 @@ const SAMPLE_CONTEXT: QueueContext = {
         status: 'running',
         job: 'job-20',
         metrics: {},
+        lastOutput: null,
       },
     ],
   },

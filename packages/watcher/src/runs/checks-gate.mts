@@ -11,6 +11,7 @@ import type { Check, CiRun } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { byAgent } from '@cedarloom/shared/thread';
 import { keptBranchRules } from '../branch-rules.mts';
 import { headChecks, labelsOf, message, readJobs, repoConfig, repositoryOf, sameLabel } from '../common.mts';
 import { readyAt } from '../merge/objection.mts';
@@ -20,19 +21,19 @@ import { withoutBots } from '../watch.mts';
 import { reviewStanding, verifyHead } from './changes.mts';
 import { flowWorktree, HEAD_JUDGED, isFlowRun, lastPush, mergeHead, type Pushed, read, rethrowGit, runSandbox, runStart, Unread } from './facts.mts';
 import { runPlan } from './plan.mts';
-import { runGit } from './push.mts';
+import { openedByApp, runGit } from './push.mts';
 
 // How long a head may lack a check its base branch requires, or report none, after its push and the end of its last check and workflow run (lastEnd).
 const FIRST_CHECK_MS = 10 * 60_000;
 
 // The run's pull request as the forge has it, the watcher's login, the default branch a stacked run's pull request goes to once the part below
-// it merged, where that branch's rules apply to it, and whether the pull request is the run's: by that login, from its branch, into its base.
+// it merged, where that branch's rules apply to it, and whether the pull request is the run's: by that login or, where the App opens them, by the App's bot, from its branch, into its base.
 function pullOf(state: RunState, push: Pushed) {
   const repo = state.repo ?? '', { baseBranch, stack } = runStart(state), provider = repositoryOf(repo);
   const pr = read(`pull request #${push.pr}`, () => provider.pullRequest(repo, push.pr));
   const login = read('the login', () => provider.login());
   const landing = stack !== null ? repoConfig(repo)?.base ?? null : null;
-  const ours = pr.author?.login === login && pr.headRefName === state.branch && !pr.isCrossRepository && (pr.baseRefName === baseBranch || (landing !== null && pr.baseRefName === landing));
+  const ours = (pr.author?.login === login || openedByApp(repo, pr.author?.login)) && pr.headRefName === state.branch && !pr.isCrossRepository && (pr.baseRefName === baseBranch || (landing !== null && pr.baseRefName === landing));
   return { pr, login, landing, ours };
 }
 
@@ -78,11 +79,12 @@ function checksAt(state: RunState, push: Pick<Pushed, 'headSha' | 'at'>, { numbe
 }
 
 // The newest approval or change request of head on pull request n, submitted after since, by a login with write access to repo; null for none.
+// The watcher's own approval (merge/approve.mts), an agent's text under the owner's login, is no decision of a person.
 function decidedAt(repo: string, n: number, head: string, since: string): 'approved' | 'rejected' | null {
   const provider = repositoryOf(repo);
   const newest = read(`the reviews of #${n}`, () => {
     const on = new Set(provider.reviewersAt(repo, n, head));
-    return provider.reviews(repo, n, true).filter((r) => r.author !== null && on.has(r.author) && Date.parse(r.at) > Date.parse(since) && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'))
+    return provider.reviews(repo, n, true).filter((r) => r.author !== null && on.has(r.author) && !(r.state === 'APPROVED' && byAgent(r.body)) && Date.parse(r.at) > Date.parse(since) && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).findLast((r) => ['admin', 'write'].includes(provider.permission(repo, r.author!)));
   });
   return newest ? (newest.state === 'APPROVED' ? 'approved' : 'rejected') : null;

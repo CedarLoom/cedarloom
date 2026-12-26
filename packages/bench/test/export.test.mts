@@ -66,17 +66,21 @@ function planted(base: Run, { path, key }: Place, text: string): unknown {
 // Free text in these leaves the line readable, so the file is written with it in place.
 const TAKEN = ['repo', 'suite', 'task', 'heading', 'configuration.settings.rules.extra', 'plugin.version', 'agentVersion', 'account', 'size', 'language', 'judge.reason', 'judge.by', 'defects.0.text', 'spend.0.model', 'trial', 'content', 'risk', 'error'];
 
+const at = ({ path, key }: Place) => `${path.join('.')}${key ? ' as a key' : ''}`;
+// PINNED adds only the places LINE lacks.
+const IN_LINE = new Set(places(LINE).map(at));
+const BASES: [Run, Place[]][] = [[LINE, places(LINE)], [PINNED, places(PINNED).filter((place) => !IN_LINE.has(at(place)))]];
+
 for (const [kind, text] of Object.entries(FORBIDDEN)) {
   test(`bench export: no field of a run carries this into the file: ${kind}`, () => {
     const written = new Set<string>();
-    for (const base of [LINE, PINNED]) for (const place of places(base)) {
+    for (const [base, held] of BASES) for (const place of held) {
       for (const titles of NO_TITLE.includes(kind) ? [false, true] : [false]) {
-        const at = place.path.join('.');
         let file;
         // The second line keeps the run where the first is refused.
-        try { file = exportOf(recorded([planted(base, place, text), { ...LINE, at: NEXT }]), ID, nobody, titles); } catch (e) { assert.equal((e as Error).message.includes(text), false, `the error on ${at}`); continue; }
-        assert.equal(JSON.stringify(file).includes(text), false, `${at}${place.key ? ' as a key' : ''}`);
-        if (!place.key && file.tries.length === 2) written.add(at);
+        try { file = exportOf(recorded([planted(base, place, text), { ...LINE, at: NEXT }]), ID, nobody, titles); } catch (e) { assert.equal((e as Error).message.includes(text), false, `the error on ${at(place)}`); continue; }
+        assert.equal(JSON.stringify(file).includes(text), false, at(place));
+        if (!place.key && file.tries.length === 2) written.add(at(place));
       }
     }
     assert.deepEqual(TAKEN.filter((at) => !written.has(at)), []);
