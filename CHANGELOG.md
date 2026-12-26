@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.67.0](https://github.com/CedarLoom/cedarloom/compare/v0.66.0...v0.67.0) (2026-12-26)
+
+
+### Features
+
+* **app:** an own guard rule is added, edited and deleted in a form ([#3207](https://github.com/CedarLoom/cedarloom/issues/3207)) ([356f398](https://github.com/CedarLoom/cedarloom/commit/356f3983ca3050db775a1f761ad88d28abfc9c93))
+* **app:** no setting is a text box of JSON ([#3199](https://github.com/CedarLoom/cedarloom/issues/3199)) ([b1a0b20](https://github.com/CedarLoom/cedarloom/commit/b1a0b203b3a50f07478d1e00acd1bff618624c92))
+* **app:** the Guards tab shows the rule texts and the branch rules ([#3182](https://github.com/CedarLoom/cedarloom/issues/3182)) ([c3b2dd2](https://github.com/CedarLoom/cedarloom/commit/c3b2dd203569ee110f585313ccec94e69fad3335))
+* **app:** the pages of a project and an organization show the guard's rules that hold there ([#3181](https://github.com/CedarLoom/cedarloom/issues/3181)) ([7054a96](https://github.com/CedarLoom/cedarloom/commit/7054a96815465323e04d8c2fe9ce7c6fe251b1eb))
+* **guard:** own rules that refuse or ask ([#3192](https://github.com/CedarLoom/cedarloom/issues/3192)) ([eef509b](https://github.com/CedarLoom/cedarloom/commit/eef509be0dec4c2689ed817082525a93bc0f5d58))
+* **watcher:** each review flow step reads one small skill, or by choice runs the agent's own review command ([#3039](https://github.com/CedarLoom/cedarloom/issues/3039)) ([02f8575](https://github.com/CedarLoom/cedarloom/commit/02f857559f68ec8b2f61736f5d236344c5f09cd6))
+
+
+### Bug fixes
+
+* **app:** a file whose name holds a character of the Windows command line opens ([#3214](https://github.com/CedarLoom/cedarloom/issues/3214)) ([31072d0](https://github.com/CedarLoom/cedarloom/commit/31072d0c847e356cda845d0a2a2fc510a1e3019d))
+* **app:** a new stop of the watcher shows again, and pages are fresh after a fix, a mode change or a revert ([#3215](https://github.com/CedarLoom/cedarloom/issues/3215)) ([98f202d](https://github.com/CedarLoom/cedarloom/commit/98f202d266769f4e0596dfa524211090bdfb4d25))
+* **app:** an open replay takes in new decisions, and replays run one at a time ([#3204](https://github.com/CedarLoom/cedarloom/issues/3204)) ([c00fccf](https://github.com/CedarLoom/cedarloom/commit/c00fccfd6942749420a8ab6db6fdfc4090bd5f1c))
+* **app:** an unsaved flow is lost only after a question, and Undo works right after a removal ([#3224](https://github.com/CedarLoom/cedarloom/issues/3224)) ([5868ef9](https://github.com/CedarLoom/cedarloom/commit/5868ef9200cf39cd94665a57fa38d1b4a3169391))
+* **app:** the focus stays on the trigger card after a confirm, and a delete says so above the list ([#3226](https://github.com/CedarLoom/cedarloom/issues/3226)) ([c832eee](https://github.com/CedarLoom/cedarloom/commit/c832eee26c87d7836e9cee0f3b591a0adc62f593))
+* **cli:** merge and todo judge a review bot's check as the watcher does ([#3218](https://github.com/CedarLoom/cedarloom/issues/3218)) ([0d45a6b](https://github.com/CedarLoom/cedarloom/commit/0d45a6ba71b419b00eccc3ea2723190430231eda))
+* **cli:** watch remove, answer and config set name the right repository ([#3223](https://github.com/CedarLoom/cedarloom/issues/3223)) ([c51bda5](https://github.com/CedarLoom/cedarloom/commit/c51bda53ad7114263d771f62738a465af3d697b9))
+* **config:** an old level name is refused with its new one, and one table shows and tests what each level does ([#3203](https://github.com/CedarLoom/cedarloom/issues/3203)) ([5e11291](https://github.com/CedarLoom/cedarloom/commit/5e11291655e703a0b8f134ad564f62585a5e0017))
+* **extensions:** several workers run at the same time with a built-in extension on ([#3227](https://github.com/CedarLoom/cedarloom/issues/3227)) ([8bbb829](https://github.com/CedarLoom/cedarloom/commit/8bbb829ee7f7690f4e1aac55507416daec117478))
+* **guard:** asking cedarloom for help passes, and doctor tests the hooks with a locked rule ([#3217](https://github.com/CedarLoom/cedarloom/issues/3217)) ([5a51c96](https://github.com/CedarLoom/cedarloom/commit/5a51c9695351e2e45fb6b71c17ee688eaa8b7091))
+* **guard:** scripts of a command, three runners and very long calls are read ([#3206](https://github.com/CedarLoom/cedarloom/issues/3206)) ([36dead5](https://github.com/CedarLoom/cedarloom/commit/36dead5b846125f38fa0a9da1d01ae9934fad1ce))
+* one shared function escapes issue texts, and second-opinion copies no Antigravity settings ([#3221](https://github.com/CedarLoom/cedarloom/issues/3221)) ([25bc9d9](https://github.com/CedarLoom/cedarloom/commit/25bc9d93dcab35f91ca0dbd21394832badde1df0))
+* **skills:** backlog reads whole Jira and Gitea lists, and token-budget refuses unknown options ([#3216](https://github.com/CedarLoom/cedarloom/issues/3216)) ([8d37496](https://github.com/CedarLoom/cedarloom/commit/8d374964e5772628a43711d1aae8bf9327b5bac7))
+* **watcher:** a fault of the computer holds a start and ends no ticket ([#3230](https://github.com/CedarLoom/cedarloom/issues/3230)) ([a910a1f](https://github.com/CedarLoom/cedarloom/commit/a910a1f1e41eadc4594728bbefa2f8d7f4954ea3))
+* **watcher:** cl:uncapped lifts the cap of an issue whose worker stopped at it, and unread CI runs no longer start a fix at once ([#3219](https://github.com/CedarLoom/cedarloom/issues/3219)) ([57ac13e](https://github.com/CedarLoom/cedarloom/commit/57ac13ea1f48bbba89de307ad2f7a284ac7f8644))
+* **watcher:** each repository is polled with the login of its own provider ([#3225](https://github.com/CedarLoom/cedarloom/issues/3225)) ([7d20f22](https://github.com/CedarLoom/cedarloom/commit/7d20f22a5e423134e1edfb8938e4ab17fc024ce8))
+
+
+### Performance
+
+* **build:** the plugin's hooks are bundled, so a guarded call loads 18 modules in place of 148 ([#3208](https://github.com/CedarLoom/cedarloom/issues/3208)) ([ae2cc46](https://github.com/CedarLoom/cedarloom/commit/ae2cc465fdbcd6719c5f564fea1f8d164a953a8f))
+* **plugin:** the Copilot adapter starts Node.js once per call ([#3210](https://github.com/CedarLoom/cedarloom/issues/3210)) ([9b9cb2a](https://github.com/CedarLoom/cedarloom/commit/9b9cb2a16ac67634b57907c7f6f9d3f6c9b874f4))
+* **watcher:** the first poll after a start makes 66 GitHub calls in place of 113 ([#3213](https://github.com/CedarLoom/cedarloom/issues/3213)) ([ad1bc3a](https://github.com/CedarLoom/cedarloom/commit/ad1bc3ac244adadcbb73a02786ef50eac05ef919))
+
+
+### Documentation
+
+* **contracts:** comments name files outside the folder by their path from the root ([#3220](https://github.com/CedarLoom/cedarloom/issues/3220)) ([aa2a65e](https://github.com/CedarLoom/cedarloom/commit/aa2a65e33377af145c6fc079c9479d3f6853407d))
+
 ## [0.66.0](https://github.com/CedarLoom/cedarloom/compare/v0.65.0...v0.66.0) (2026-12-25)
 
 

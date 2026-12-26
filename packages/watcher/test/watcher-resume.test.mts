@@ -45,7 +45,8 @@ esac
 `, { mode: 0o755 });
 linkGit(bin);
 process.env['PATH'] = bin;
-Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
+// A home that does not exist: the host check cannot read the machine and allows 2, whatever this machine's memory and load.
+Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
 
 const providerScript = installSessionProvider(`import { existsSync, writeFileSync } from 'node:fs';
 const [cmd, id] = process.argv.slice(2);

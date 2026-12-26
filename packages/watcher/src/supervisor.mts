@@ -4,8 +4,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { parsed } from '@cedarloom/shared/log';
 
 const MINUTE = 60_000;
-// The restarts within WINDOW after which the supervisor gives up.
-const LIMIT = 5, WINDOW = 60 * MINUTE;
+// The restarts within WINDOW after which the supervisor tells the owner, and the longest wait before a restart.
+const LIMIT = 5, WINDOW = 60 * MINUTE, LONGEST = 10 * MINUTE;
 
 // A time span as the end lines name it.
 export const took = (ms: number) => { const s = Math.round(ms / 1000); return s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`; };
@@ -18,6 +18,10 @@ const PLANNED = /^planned \(([^)]+)\)$/;
 // Planned stop reasons recorded in watcher.log before exit.
 export const PLANNED_REASONS = ['stop', 'update', 'restart', 'handover', 'shutdown'] as const;
 export type PlannedReason = (typeof PLANNED_REASONS)[number];
+
+// The path to start this Node.js by: Homebrew deletes a version's folder (Cellar/<formula>/<version>) when it installs the next one,
+// and its opt/<formula> always leads to the installed one.
+export const lasting = (node: string) => node.replace(/\/Cellar\/([^/]+)\/[^/]+\//, '/opt/$1/');
 
 type WatcherRun = { start: string; end: string | null; cause: string | null; planned: boolean | null };
 
@@ -49,15 +53,17 @@ export function runsOf(text: string, now: number, running: boolean): WatcherRun[
 }
 
 // Runs file with args and returns stop, which ends the child with SIGTERM and restarts nothing after it, and done, which resolves once
-// the supervisor ends: null on stop, its give-up line after LIMIT restarts within WINDOW. The wait before a restart starts at first
-// and doubles with each restart within WINDOW. Each end line ends with what alive gives at the end, as the workers still alive.
-export function supervise(file: string, args: string[], log: (line: string) => void, first = 10_000, alive = () => '') {
+// the supervisor ends after stop. The wait before a restart starts at first and doubles with each restart within WINDOW, up to
+// LONGEST. Each end line ends with what alive gives at the end, as the workers still alive. often gets one line at the first end after
+// LIMIT restarts within WINDOW, and again only once a WINDOW passed without an end.
+export function supervise(file: string, args: string[], log: (line: string) => void, first = 10_000, alive = () => '', often: (line: string) => void = () => {}) {
   const restarts: number[] = [];
+  let told = false;
   let stopping = false;
   let child: ChildProcess | null = null;
   let timer: NodeJS.Timeout | undefined;
-  let finish: (line: string | null) => void = () => {};
-  const done = new Promise<string | null>((resolve) => { finish = resolve; });
+  let finish: () => void = () => {};
+  const done = new Promise<void>((resolve) => { finish = resolve; });
   const launch = () => {
     const at = Date.now();
     const c = spawn(file, args, { stdio: 'inherit', windowsHide: true });
@@ -67,19 +73,17 @@ export function supervise(file: string, args: string[], log: (line: string) => v
       if (over) return;
       over = true;
       child = null;
-      if (stopping) return finish(null);
+      if (stopping) return finish();
       const now = Date.now();
       while (restarts.length && now - (restarts[0] ?? 0) >= WINDOW) restarts.shift();
-      const line = `watcher ended: ${how} after ${took(now - at)}${alive()}`;
-      if (restarts.length >= LIMIT) {
-        log(line);
-        const gaveUp = `watcher not restarted: it ended ${LIMIT + 1} times within an hour; find the cause in the end lines above, then run cedarloom start`;
-        log(gaveUp);
-        return finish(gaveUp);
+      if (!restarts.length) told = false;
+      const wait = Math.min(first * 2 ** restarts.length, LONGEST);
+      log(`watcher ended: ${how} after ${took(now - at)}${alive()}, restart in ${took(wait)}`);
+      if (restarts.length >= LIMIT && !told) {
+        told = true;
+        often(`the watcher ended ${restarts.length + 1} times within an hour, the last time with ${how}; it is started again until it stays up. Its log says why: cedarloom logs --level error`);
       }
-      const wait = first * 2 ** restarts.length;
       restarts.push(now);
-      log(`${line}, restart in ${took(wait)}`);
       timer = setTimeout(launch, wait);
     };
     c.on('exit', (code, signal) => ended(signal ? `signal ${signal}` : `exit code ${code}`));
@@ -91,7 +95,7 @@ export function supervise(file: string, args: string[], log: (line: string) => v
     if (stopping) return;
     stopping = true;
     clearTimeout(timer);
-    if (child) child.kill('SIGTERM'); else finish(null);
+    if (child) child.kill('SIGTERM'); else finish();
   };
   return { stop, done };
 }

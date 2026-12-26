@@ -249,7 +249,7 @@ export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLow
 // (packages/shared/src/lock.mts): the other side waits up to 10 seconds, so neither loses the other's change.
 export const edited = <T,>(file: string, fn: () => T): T => withLock(`${file}.lock`, fn, 10_000);
 export const writeJson = (file: string, value: unknown) => writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
-export const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
+export const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e instanceof SyntaxError ? new Error(`${file}: ${e.message}; repair it or move it away`) : e; } };
 // Called before a worker start, a merge and a push, until the next step's sign of life (loop.mts): `stop` gives such a step more time before it
 // kills the watcher. A mark that cannot be written stops no step.
 export const uncut = () => { try { writeJson(UNCUT, { pid: process.pid }); } catch { /* the step runs unmarked */ } };
@@ -741,11 +741,11 @@ export function watchedClones(): { repo: string; clone: string }[] {
   });
 }
 // The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; ended: the log line of its end, or the
-// watcher runs, as ISO (at); level: the log level start gave them; version: the plugin version they run; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; beat: its newest sign of life (loop.mts); ended: the log line of its end, or
-// the supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow); machine: the
+// watcher runs, as ISO (at); level: the log level start gave them; version: the plugin version they run; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; beat: its newest sign of life (loop.mts); ended: the log line of its
+// end; scopes: each scope's use against its limits after its last poll (scopesNow); machine: the
 // machine-wide memory, compressor, load and disk readings after its last poll.
 export type Proc = { pid: number; started: string; at?: string };
-export type Watcher = Partial<Proc> & { level?: LogLevel; version?: string; polled?: string; began?: string; beat?: string; ended?: string; supervisor?: Proc; scopes?: Scope[]; machine?: Machine | null };
+export type Watcher = Partial<Proc> & { level?: LogLevel; version?: string; polled?: string; began?: string; beat?: string; ended?: string; failed?: string; supervisor?: Proc; scopes?: Scope[]; machine?: Machine | null };
 // One that exited is not up while it waits to be reaped, which nothing does in a container without an init.
 export const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid, { excludeExited: true }) === p.started;
 // The process a running watcher is stopped through: its supervisor, which also waits to restart it, else, once that was killed, the
