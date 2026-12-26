@@ -172,7 +172,7 @@ const routeTree = root.addChildren([
     getParentRoute: () => root,
     path: '/board',
     validateSearch: (search: Record<string, unknown>): { tab?: BoardTab } => ({
-      tab: search['tab'] === 'queue' || search['tab'] === 'steps' ? search['tab'] : undefined,
+      tab: search['tab'] === 'queue' ? 'queue' : undefined,
     }),
   }).lazy(() =>
     import('./board-tabs.tsx').then(({ BoardTabs }) =>

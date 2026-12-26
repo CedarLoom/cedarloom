@@ -306,7 +306,7 @@ it('board matrix: renders a row per repository, all five state columns, legend t
   expect(data.doneOlder).toBe(1);
   expect(data.slots).toEqual({ workers: 2, max: 5 });
   expect(data.next?.url).toBe('https://github.com/acme/app/issues/25');
-  expect(boardRefs(overview, queue, [])).toContain('acme/cedarloom');
+  expect(boardRefs(overview, queue)).toContain('acme/cedarloom');
 
   const html = await renderBoard({ overview, queue, todo: { steps: [], reads: [], findings: [] } });
   expect(html).toContain('role="table"');

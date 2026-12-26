@@ -332,9 +332,9 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
  */
 export const useAttentionCount = (client: Api): { count: number; problems: number; complete: boolean } => {
   const { answers, reads, layout } = useAttention(client, false);
-  const { open } = useInboxJournal(client, true);
+  const { gates } = useInboxJournal(client);
   return {
-    count: layout.groups.reduce((sum, { rows }) => sum + rows.length, layout.problems.length) + open,
+    count: layout.groups.reduce((sum, { rows }) => sum + rows.length, layout.problems.length) + gates.length,
     problems: layout.problems.length,
     complete: !anyFailed(answers) && !Object.values(reads).includes(null),
   };

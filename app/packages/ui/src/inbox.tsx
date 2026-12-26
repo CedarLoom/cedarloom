@@ -8,8 +8,13 @@ import { type Attention, AttentionFailures, ItemText, Problems, useAttention } f
 import type { AttentionLayout } from './attention-groups.ts';
 import { BulkMarks, MarkButtons, PickBox, type Picked, usePicked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
+import { WithFindings } from './findings.tsx';
 import { pageOf, shortRepoOf } from './github-page.ts';
+import { type Ask, asksOf, isStepRow, picksAsk, rowsOfSteps } from './inbox-asks.ts';
+import { useSentAnswers } from './inbox-answers.ts';
+import { InboxDecisions } from './inbox-decisions.tsx';
 import {
+  ASK_PICKS,
   byAge,
   byOwner,
   type InboxGroup,
@@ -20,10 +25,13 @@ import {
   ownerRepoGroups,
 } from './inbox-rows.ts';
 import { LatestLogLines } from './latest-logs.tsx';
-import { InboxGates, useInboxJournal } from './inbox-gates.tsx';
+import { CopyLine } from './copy-line.tsx';
+import { useInboxJournal } from './inbox-gates.tsx';
+import { dataOf, FailedAnswer, useRowsFirst } from './load.tsx';
 import { Empty, HeaderCell, None } from './listing.tsx';
 import { text } from './message.ts';
 import { OwnerHeader, OwnerRepoList, useClosedOwners } from './owner-list.tsx';
+import { useOverview } from './overview-read.ts';
 import { ProposalsWaiting } from './proposals-waiting.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { RowAction } from './row-action.tsx';
@@ -35,10 +43,13 @@ import { When } from './when.tsx';
 
 const COLUMNS = ['pick', 'what', 'repo', 'age', 'state', 'action'] as const;
 
+const OWN_GROUPS: ReadonlySet<InboxPick> = new Set([...ASK_PICKS, 'problems', 'logs', 'dismissed']);
 const groupText = (group: InboxPick): string =>
-  group === 'problems' || group === 'logs' || group === 'dismissed'
+  OWN_GROUPS.has(group)
     ? text('ui.inbox.group', { group })
     : text('ui.attention.group', { kind: group.replaceAll('-', '_') });
+
+const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
 // A GitHub page, opened beside the app.
 const External = ({ href, children }: { href: string; children: ReactNode }): ReactNode => (
@@ -58,10 +69,10 @@ interface RowsOf {
 // action and marks.
 const Row = ({ row, of: { attention, picked, client } }: { row: InboxRow; of: RowsOf }): ReactNode => (
   <Table.Tr data-inbox-row tabIndex={-1}>
-    <Table.Td>
+    <Table.Td data-label={text('ui.column', { column: 'pick' })}>
       <PickBox marks={attention} item={row.item} picked={picked} />
     </Table.Td>
-    <Table.Td>
+    <Table.Td data-label={text('ui.column', { column: 'what' })}>
       {row.row?.title == null ? <ItemText item={row.item} /> : row.row.title}
       {row.row?.detail != null && (
         <Text size="xs" c="dimmed" lineClamp={1} title={row.row.detail}>
@@ -69,7 +80,7 @@ const Row = ({ row, of: { attention, picked, client } }: { row: InboxRow; of: Ro
         </Text>
       )}
     </Table.Td>
-    <Table.Td>
+    <Table.Td data-label={text('ui.column', { column: 'repo' })}>
       {row.repo === null ? (
         <None />
       ) : (
@@ -86,15 +97,17 @@ const Row = ({ row, of: { attention, picked, client } }: { row: InboxRow; of: Ro
         </Anchor>
       )}
     </Table.Td>
-    <Table.Td>{row.time === null ? <None /> : <When time={row.time} />}</Table.Td>
-    <Table.Td>
+    <Table.Td data-label={text('ui.column', { column: 'age' })}>
+      {row.time === null ? <None /> : <When time={row.time} />}
+    </Table.Td>
+    <Table.Td data-label={text('ui.column', { column: 'state' })}>
       {row.row !== null && (
         <StatusBadge kind="attention" status={row.row.pill}>
           {text('ui.attention.pill', { pill: row.row.pill.replaceAll('-', '_') })}
         </StatusBadge>
       )}
     </Table.Td>
-    <Table.Td>
+    <Table.Td data-label={text('ui.column', { column: 'action' })}>
       <div className="inbox-actions">
         <RowAction client={client} fix={attentionFix(row.item, attention.reads)} />
         <MarkButtons marks={attention} item={row.item} />
@@ -156,7 +169,7 @@ const GroupTable = ({
   const { closed, toggle } = useClosedOwners();
   const ungrouped = keyedRows(rows.filter(({ repo }) => repo === null).toSorted(byAge(order)));
   return (
-    <Table.ScrollContainer minWidth={640}>
+    <Table.ScrollContainer minWidth={0}>
       <Table className="inbox-table">
         <Head order={order} reorder={reorder} />
         <Table.Tbody>
@@ -223,7 +236,10 @@ const GroupList = ({
             aria-current={picked === group ? 'page' : undefined}
           >
             <span>{group === undefined ? text('ui.inbox.all') : groupText(group)}</span>{' '}
-            <span className="inbox-count">{count === null ? '' : String(count)}</span>
+            {/* A new box for each number, as one of another width would move in its own. */}
+            <span key={count} className="inbox-count">
+              {count === null ? '' : String(count)}
+            </span>
           </Link>
         </li>
       ))}
@@ -245,14 +261,15 @@ const nextRow = (rows: readonly HTMLElement[], key: string): HTMLElement | undef
 const plainKey = (event: KeyboardEvent): boolean =>
   !typingIn(event.target) && !event.altKey && !event.ctrlKey && !event.metaKey;
 
-// j and k move the focus down and up the rows, Enter on a row opens its first link.
+// j and k move the focus down and up the rows, Enter on a row opens its card or its first link.
 const useRowKeys = (): RefObject<HTMLDivElement | null> => {
   const area = useRef<HTMLDivElement>(null);
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
     if (!plainKey(event) || area.current === null || document.querySelector('[aria-modal="true"]') !== null) return;
     const rows = [...area.current.querySelectorAll<HTMLElement>('[data-inbox-row]')];
     const focused = rows.find((row) => row === document.activeElement);
-    const next = event.key === 'Enter' ? focused?.querySelector('a') : nextRow(rows, event.key);
+    const next =
+      event.key === 'Enter' ? focused?.querySelector<HTMLElement>('.inbox-ask-open, a') : nextRow(rows, event.key);
     if (next === undefined || next === null) return;
     event.preventDefault();
     if (event.key === 'Enter') next.click();
@@ -286,7 +303,7 @@ const noneOf = (picked: InboxPick | undefined): string => {
   return picked === 'dismissed' ? picked : 'group';
 };
 
-// The loader until the Inbox's reads arrive, then that nothing waits where nothing shows.
+// The loader below what shows until the Inbox's reads arrive, then that nothing waits where nothing shows.
 const Waiting = ({
   loading,
   shown,
@@ -302,49 +319,16 @@ const Waiting = ({
     picked !== 'logs' && shown === 0 && <Empty>{text('ui.inbox.none', { picked: noneOf(picked) })}</Empty>
   );
 
-// The shown groups' sections, the problems as cards on top, the log's warnings where asked.
-interface GroupsProps {
-  attention: Attention;
-  layout: AttentionLayout;
-  rows: readonly InboxRow[];
-  picked: InboxPick | undefined;
-  client: Api;
-  journal: ReturnType<typeof useInboxJournal>;
-  keep: (repo: string | null) => boolean;
-}
-
-const Groups = ({ attention, layout, rows, picked, client, journal, keep }: GroupsProps): ReactNode => {
+// The problems as cards, then each other group's rows in a table.
+const Sections = ({ problems, groups, of }: ReturnType<typeof shownOf> & { of: RowsOf }): ReactNode => {
   const [order, setOrder] = useState<InboxOrder>('oldest');
   const reorder = (): void => setOrder(order === 'oldest' ? 'newest' : 'oldest');
-  const area = useRowKeys();
-  const pick = usePicked();
-  const of = { attention, picked: pick, client };
-  const { problems, groups } = shownOf(layout, journal.held ? [] : rows, picked);
-  const gated = journal.gated(keep);
-  const shown = problems.length + groups.length + Number(gated);
   return (
-    <div className="inbox-rows" ref={area}>
-      {picked !== 'dismissed' && <ProposalsWaiting client={client} />}
-      {gated && <InboxGates client={client} answered={journal.answered} keep={keep} />}
-      {picked !== 'logs' && (
-        <BulkMarks
-          marks={attention}
-          items={[...problems, ...groups.flatMap(({ kept }) => kept.map(({ item }) => item))]}
-          picked={pick}
-          approves={false}
-          resolved={picked === 'dismissed'}
-        />
-      )}
-      <Waiting loading={attention.loading || journal.held} shown={shown} picked={picked} />
+    <>
       {problems.length > 0 && (
         <Section title={groupText('problems')}>
-          <Problems items={problems} attention={attention} client={client} picked={pick} />
+          <Problems items={problems} {...of} />
         </Section>
-      )}
-      {groups.length > 0 && (
-        <Text size="sm" c="dimmed">
-          {text('ui.inbox.keys')}
-        </Text>
       )}
       {groups.map(({ kind, kept }) => (
         <section key={kind} aria-labelledby={`inbox-${kind}`}>
@@ -357,53 +341,202 @@ const Groups = ({ attention, layout, rows, picked, client, journal, keep }: Grou
           <GroupTable rows={kept} order={order} reorder={reorder} of={of} />
         </section>
       ))}
+    </>
+  );
+};
+
+// The command that writes the steps as one script.
+const StepsScript = (): ReactNode => (
+  <div>
+    <Text size="sm">{text('ui.steps.script')}</Text>
+    <CopyLine line={SCRIPT} />
+  </div>
+);
+
+// How the keyboard moves along the rows, where there are any.
+const KeysHint = ({ shows }: { shows: boolean }): ReactNode =>
+  shows && (
+    <Text size="sm" c="dimmed">
+      {text('ui.inbox.keys')}
+    </Text>
+  );
+
+// What a read could not read, where anything.
+const Unread = ({ findings }: { findings: readonly Finding[] }): ReactNode =>
+  findings.length > 0 && <WithFindings findings={findings}>{null}</WithFindings>;
+
+// The items the bulk marks take, in the order they show.
+const itemsOf = (asks: readonly Ask[], problems: readonly Finding[], groups: ReturnType<typeof shownOf>['groups']) => [
+  ...asks.flatMap(({ row }) => (row === null ? [] : [row.item])),
+  ...problems,
+  ...groups.flatMap(({ kept }) => kept.map(({ item }) => item)),
+];
+
+// The bulk marks over what shows; the log's lines take none.
+const Bulk = ({
+  marks,
+  items,
+  pick,
+  picked,
+}: {
+  marks: Attention;
+  items: readonly Finding[];
+  pick: ReturnType<typeof usePicked>;
+  picked: InboxPick | undefined;
+}): ReactNode =>
+  picked !== 'logs' && (
+    <BulkMarks marks={marks} items={items} picked={pick} approves={false} resolved={picked === 'dismissed'} />
+  );
+
+interface GroupsProps {
+  attention: Attention;
+  layout: AttentionLayout;
+  rows: readonly InboxRow[];
+  /** What waits for the owner's answer that the filter shows, null until the reads it rests on answered. */
+  asks: readonly Ask[] | null;
+  answers: ReturnType<typeof useSentAnswers>;
+  picked: InboxPick | undefined;
+  client: Api;
+  journal: ReturnType<typeof useInboxJournal>;
+  /** What `cedarloom todo` could not read. */
+  findings: readonly Finding[];
+  keep: (repo: string | null) => boolean;
+}
+
+// What asks for the owner first, then the problems as cards, the other groups' sections and the log's warnings where asked.
+const Groups = (props: GroupsProps): ReactNode => {
+  const { attention, layout, asks, answers, picked, client, journal, keep } = props;
+  const area = useRowKeys();
+  const pick = usePicked();
+  // The rows below wait for the asks above them, so those never push them down.
+  const { problems, groups } = shownOf(layout, asks === null ? [] : props.rows, picked);
+  const kept = asks?.filter(({ repo }) => keep(repo)) ?? [];
+  return (
+    <div className="inbox-rows" ref={area}>
+      {picked !== 'dismissed' && <ProposalsWaiting client={client} />}
+      <Bulk marks={attention} items={itemsOf(kept, problems, groups)} pick={pick} picked={picked} />
+      <FailedAnswer {...journal} />
+      {asks !== null && (
+        <InboxDecisions client={client} asks={asks} keep={keep} answers={answers} attention={attention} picked={pick} />
+      )}
+      <KeysHint shows={kept.length + groups.length > 0} />
+      {picked === 'steps' && <StepsScript />}
+      <Sections problems={problems} groups={groups} of={{ attention, picked: pick, client }} />
+      <Waiting
+        loading={attention.loading || asks === null}
+        shown={kept.length + problems.length + groups.length}
+        picked={picked}
+      />
       {(picked === undefined || picked === 'logs') && <LatestLogLines client={client} />}
+      <Unread findings={[...journal.findings, ...props.findings]} />
       <AttentionFailures asked={Object.values(attention.answers)} />
     </div>
   );
 };
 
+// What waits for the owner's answer among the attention rows and the open gates, the dismissed steps apart, and what todo
+// could not read; `read` once the journal, the marks, the steps and the pull requests are, of the last two the rows this
+// machine's files give.
+const useAsks = (
+  client: Api,
+  {
+    attention,
+    listed,
+    dismissed,
+  }: { attention: Attention; listed: readonly InboxRow[]; dismissed: readonly InboxRow[] },
+  journal: ReturnType<typeof useInboxJournal>,
+) => {
+  const overviewRead = useOverview(client);
+  const todoRead = useRowsFirst(['todo'], {
+    request: () => client.GET('/api/todo'),
+    rows: () => client.GET('/api/todo/rows'),
+    some: ({ steps }) => steps.length > 0,
+  });
+  const todo = dataOf(todoRead.answered);
+  const overview = dataOf(overviewRead.answered);
+  // Until GitHub is read the attention list holds no step, so this machine's rows stand in for it.
+  const early =
+    attention.reads.steps === null && todo !== null
+      ? Map.groupBy(rowsOfSteps(todo, { ...attention.reads, overview, steps: todo }), ({ item }) =>
+          attention.stateOf(item) === 'resolved' ? 'dismissed' : 'listed',
+        )
+      : new Map<string, InboxRow[]>();
+  const source = { steps: todo?.steps ?? [], overview };
+  return {
+    read: [journal, attention.answers.marks, overviewRead, todoRead].every(({ answered }) => answered !== null),
+    findings: todo?.findings ?? [],
+    listed: asksOf(journal.gates, [...listed, ...(early.get('listed') ?? [])], source),
+    dismissed: asksOf([], [...dismissed, ...(early.get('dismissed') ?? [])], source),
+  };
+};
+
+// Each filter with how many entries it shows, those answered here left out; `waiting` is null until the asks are read.
+const countsOf = ({
+  listed,
+  waiting,
+  kinds,
+  dismissed,
+}: {
+  listed: readonly InboxRow[];
+  waiting: readonly Ask[] | null;
+  kinds: readonly InboxGroup[];
+  dismissed: number;
+}): (readonly [InboxPick | undefined, number | null])[] => {
+  const count = (group: InboxGroup): number => listed.filter((row) => row.group === group).length;
+  return [
+    [undefined, listed.filter((row) => !isStepRow(row)).length + (waiting?.length ?? 0)],
+    ...ASK_PICKS.map((pick) => [pick, waiting?.filter((ask) => picksAsk(pick, ask)).length ?? null] as const),
+    ['problems', count('problems')],
+    ...kinds.map((kind) => [kind, count(kind)] as const),
+    ['logs', null],
+    ['dismissed', dismissed],
+  ];
+};
+
 /**
  * Everything that waits for the owner in the repositories the filter keeps: the groups with their counts as filters, then
- * the problems and a table per group, by owner and repository, oldest first; the dismissed items on their own.
+ * what asks for an answer, the critical approvals first, the problems and a table per other group, by owner and repository,
+ * oldest first; the dismissed items on their own.
  */
 export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick | undefined }): ReactNode => {
   const attention = useAttention(client, true);
   const resolves = picked === 'dismissed';
   const listedAll = inboxRows(attention.listed, attention.reads);
   const dismissedAll = inboxRows(attention.resolved, attention.reads);
-  const journal = useInboxJournal(client, picked === undefined);
+  const journal = useInboxJournal(client);
+  const answers = useSentAnswers();
+  const asked = useAsks(client, { attention, listed: listedAll, dismissed: dismissedAll }, journal);
+  const asks = (resolves ? asked.dismissed : asked.listed).filter((ask) => picksAsk(picked, ask));
   return (
-    <Scoped refs={[...listedAll, ...dismissedAll].map(({ repo }) => repo).concat(journal.repos)}>
+    <Scoped refs={[...listedAll, ...dismissedAll, ...asked.listed].map(({ repo }) => repo)}>
       {(keep) => {
         const listed = listedAll.filter(({ repo }) => keep(repo));
         const dismissed = dismissedAll.filter(({ repo }) => keep(repo));
         const rows = resolves ? dismissed : listed;
-        const count = (group: InboxGroup): number => listed.filter((row) => row.group === group).length;
         return (
           <div className="inbox">
-            <div className="inbox-rail">
-              <GroupList
-                picked={picked}
-                counts={[
-                  [undefined, listed.length],
-                  ['problems', count('problems')],
-                  ...attention.listed.groups.map(({ kind }) => [kind, count(kind)] as const),
-                  ['logs', null],
-                  ['dismissed', dismissed.filter(({ item }) => attention.stateOf(item) === 'resolved').length],
-                ]}
-              />
-              <OwnerRepoList owners={ownerRepoGroups(rows)} />
-            </div>
+            <GroupList
+              picked={picked}
+              counts={countsOf({
+                listed,
+                waiting: asked.read ? asked.listed.filter((ask) => keep(ask.repo) && !answers.isDone(ask)) : null,
+                kinds: attention.listed.groups.map(({ kind }) => kind),
+                dismissed: dismissed.filter(({ item }) => attention.stateOf(item) === 'resolved').length,
+              })}
+            />
             <Groups
               attention={attention}
               layout={resolves ? attention.resolved : attention.listed}
-              rows={rows}
+              rows={rows.filter((row) => !isStepRow(row))}
+              asks={asked.read ? asks : null}
+              answers={answers}
               picked={picked}
               client={client}
               journal={journal}
+              findings={asked.findings}
               keep={keep}
             />
+            <OwnerRepoList owners={ownerRepoGroups(rows)} />
           </div>
         );
       }}

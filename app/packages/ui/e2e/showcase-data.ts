@@ -20,6 +20,7 @@ import {
   ProposalList,
   ProjectSettings,
   ProjectStates,
+  PullView,
   Resources,
   RubricScores,
   RunListResult,
@@ -93,6 +94,20 @@ const REPO_STATUS = {
   clone: { branch: 'main', behind: 0, ahead: 0, dirty: false },
 };
 
+// The pull request the open owner gate holds, at the gate's commit, with its checks passed and one review.
+const recordedPull = PullView.parse(recordedRead('pr.json'));
+const heldPull = PullView.parse({
+  ...recordedPull,
+  repo: APP,
+  number: 89,
+  title: 'Show the week number in the readings date picker',
+  head: GATE_HEAD,
+  status: 'open',
+  runs: recordedPull.runs.map((run) => Object.assign({}, run, { state: 'completed', conclusion: 'SUCCESS' })),
+  reviews: [{ start: minutesBefore(70), end: minutesBefore(58), findings: { blocking: 0, important: 0, minor: 1 } }],
+  task: { issue: 86, tracker: null, title: null, outcome: null, score: null, cost_usd: 2.31 },
+});
+
 /** Each answer of the app's API, by method and path, that the showcase views ask for. */
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase' },
@@ -160,6 +175,7 @@ export const ANSWERS: Record<string, unknown> = {
     ],
     findings: [],
   }),
+  'GET /api/pulls/view': { ...heldPull, findings: [] },
   'GET /api/cost': MergeCosts.parse({ ...mergeCosts, repos: flow.repos }),
   'GET /api/metrics': Flow.parse(flow),
   'GET /api/scores': RubricScores.parse(scores),

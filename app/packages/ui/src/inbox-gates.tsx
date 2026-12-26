@@ -1,11 +1,12 @@
-import { Anchor, Button, Code, Group, Modal, Stack, Text } from '@mantine/core';
+import { Anchor, Button, Code, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
+import { ConfirmBox } from './confirm-box.tsx';
 import { WithFindings } from './findings.tsx';
 import { pageOf } from './github-page.ts';
 import { Listing } from './listing.tsx';
-import { type Answered, dataOf, Failed, failureOf, useAnswer } from './load.tsx';
+import { type Answered, dataOf, Failed, failureOf, focusedInPlace, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { accepted, useRequest } from './request.ts';
@@ -13,10 +14,10 @@ import { Section } from './section.tsx';
 import { When } from './when.tsx';
 
 type Run = components['schemas']['RunList']['runs'][number];
-type Decision = components['schemas']['GateDecisionInput']['decision'];
+export type Decision = components['schemas']['GateDecisionInput']['decision'];
 
 /** The open owner gate of a pull request at the head it holds. */
-interface OpenGate {
+export interface OpenGate {
   repo: string;
   pr: number;
   risk: Run['risk'];
@@ -27,7 +28,7 @@ interface OpenGate {
 
 const DECISIONS: readonly Decision[] = ['approve', 'reject'];
 
-const keyOf = ({ repo, pr, head }: OpenGate): string => `${repo}#${String(pr)} ${head}`;
+const keyOf = (gate: OpenGate): string => `${gateTask(gate)} ${gate.head}`;
 
 const at = (time: string): number => Date.parse(time);
 
@@ -69,97 +70,128 @@ const openGates = (runs: readonly Run[]): OpenGate[] => {
   return [...shown.values()].toSorted((a, b) => at(a.openedAt) - at(b.openedAt));
 };
 
-// Whether a decision on a gate of `risk` asks first: a critical gate does, and one of no known risk.
-const asksFirst = (risk: Run['risk']): boolean => risk === null || risk === 'critical';
+/** Whether a gate of `risk` stands first and asks a second time: a critical one, and one of no known risk, which may be critical. */
+export const isCritical = (risk: Run['risk']): boolean => risk === null || risk === 'critical';
 
-/** The question a decision asks first: the pull request and the full head it approves or rejects. */
-const GateQuestion = ({ gate, decision }: { gate: OpenGate; decision: Decision }): ReactNode => (
-  <Stack gap="xs">
-    <Text size="sm">{text('ui.gates.ask', { decision, task: `${gate.repo}#${String(gate.pr)}` })}</Text>
-    <Code block>{gate.head}</Code>
-  </Stack>
-);
+/** The key of the pull request a gate holds, as owner/repo#n. */
+export const gateTask = ({ repo, pr }: OpenGate): string => `${repo}#${String(pr)}`;
 
-// The dialog of a decision that asks first: the pull request and head, then the decision or Cancel.
-const Confirm = ({
+/** Sends the decision on `gate` at the head it holds. */
+export const sendDecision = async (client: Api, gate: OpenGate, decision: Decision): Promise<Decision> => {
+  const { repo, pr, head } = gate;
+  accepted(await client.POST('/api/gate', { body: { repo, pr, head, decision } }));
+  return decision;
+};
+
+const SETTLE_MS = 500;
+
+/** False for the first half second, so a second press meant for what stood here before does nothing; true at once with `now`. */
+export const useSettled = (now = false): boolean => {
+  const [settled, setSettled] = useState(now);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return settled;
+};
+
+// The question before a critical merge: the pull request and the full commit.
+const MergeQuestion = ({
   gate,
-  decision,
+  sending,
   send,
   cancel,
 }: {
   gate: OpenGate;
-  decision: Decision;
+  sending: boolean;
   send: () => void;
   cancel: () => void;
 }): ReactNode => (
-  <Modal
-    opened
-    onClose={cancel}
-    title={text('ui.gates.confirm-title', { decision })}
-    closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
+  <ConfirmBox
+    label={text('ui.gates.confirm-title')}
+    prompt={text('ui.gates.ask', { task: gateTask(gate) })}
+    sending={sending}
+    disabled={!useSettled()}
+    inPlace
+    confirmLabel={text('ui.gates.confirm')}
+    onConfirm={send}
+    onCancel={cancel}
   >
-    <Stack gap="md">
-      <GateQuestion gate={gate} decision={decision} />
-      <Group gap="xs" justify="flex-end">
-        <Button size="xs" color={decision === 'reject' ? 'red' : undefined} onClick={send}>
-          {text('ui.gates.act', { decision })}
-        </Button>
-        <Button size="xs" variant="default" onClick={cancel}>
-          {text('ui.feature.cancel')}
-        </Button>
-      </Group>
-    </Stack>
-  </Modal>
+    <Code className="gate-head">{gate.head}</Code>
+  </ConfirmBox>
 );
 
-// Approve and Reject of one gate, the dialog of a press that asks first, and what became of the last press: made, or
-// why cedarloom refused it. An answer reads the journal again.
-const Actions = ({ client, gate }: { client: Api; gate: OpenGate }): ReactNode => {
-  const [asking, setAsking] = useState<Decision | null>(null);
-  const queries = useQueryClient();
-  const deciding = useRequest(async (decision: Decision) => {
-    const { repo, pr, head } = gate;
-    accepted(await client.POST('/api/gate', { body: { repo, pr, head, decision } }));
-    return decision;
-  });
-  const send = async (decision: Decision): Promise<void> => {
-    setAsking(null);
-    if (await deciding.send(decision)) await queries.invalidateQueries({ queryKey: ['journal'] });
-  };
+/**
+ * Approve and Reject of a gate; approving a critical one asks first, in their place. `sending` is the decision on its way,
+ * `decided` keeps both off once one was taken.
+ */
+export const GateButtons = ({
+  gate,
+  sending,
+  decided,
+  decide,
+}: {
+  gate: OpenGate;
+  sending: Decision | null;
+  decided: boolean;
+  decide: (decision: Decision) => Promise<unknown>;
+}): ReactNode => {
+  // `back` once the question closed, so Approve takes the focus the question had.
+  const [asking, setAsking] = useState<'no' | 'yes' | 'back'>('no');
+  if (asking === 'yes' && !decided) {
+    return (
+      <MergeQuestion
+        gate={gate}
+        sending={sending !== null}
+        send={() => void decide('approve').finally(() => setAsking('no'))}
+        cancel={() => setAsking('back')}
+      />
+    );
+  }
   const press = (decision: Decision): void => {
-    if (!asksFirst(gate.risk)) {
-      void send(decision);
-      return;
-    }
-    deciding.reset();
-    setAsking(decision);
+    if (decision === 'approve' && isCritical(gate.risk)) setAsking('yes');
+    else void decide(decision);
   };
-  const sending = deciding.sending ? deciding.variables : null;
+  return (
+    <Group gap="xs">
+      {DECISIONS.map((decision) => (
+        <Button
+          key={decision}
+          size="xs"
+          variant={decision === 'approve' ? 'filled' : 'default'}
+          loading={sending === decision}
+          disabled={sending !== null || decided}
+          onClick={() => press(decision)}
+          ref={asking === 'back' && decision === 'approve' ? focusedInPlace : undefined}
+        >
+          {text('ui.gates.act', { decision })}
+        </Button>
+      ))}
+    </Group>
+  );
+};
+
+// The buttons of one gate and what became of the last press: made, or why cedarloom refused it. An answer reads the
+// journal again.
+const Actions = ({ client, gate }: { client: Api; gate: OpenGate }): ReactNode => {
+  const queries = useQueryClient();
+  const deciding = useRequest((decision: Decision) => sendDecision(client, gate, decision));
   return (
     <Stack gap={4}>
-      <Group gap="xs" wrap="nowrap">
-        {DECISIONS.map((decision) => (
-          <Button
-            key={decision}
-            size="xs"
-            variant={decision === 'approve' ? 'filled' : 'default'}
-            loading={sending === decision}
-            disabled={deciding.sending || deciding.data !== undefined}
-            onClick={() => press(decision)}
-          >
-            {text('ui.gates.act', { decision })}
-          </Button>
-        ))}
-      </Group>
+      <GateButtons
+        gate={gate}
+        sending={deciding.sending ? (deciding.variables ?? null) : null}
+        decided={deciding.data !== undefined}
+        decide={async (decision) => {
+          if (await deciding.send(decision)) await queries.invalidateQueries({ queryKey: ['journal'] });
+        }}
+      />
       {deciding.error !== null && (
         <Text size="xs" c="var(--cl-danger-text)" role="alert">
           {deciding.error}
         </Text>
       )}
       {deciding.data !== undefined && <Text size="xs">{text('ui.gates.decided', { decision: deciding.data })}</Text>}
-      {asking !== null && (
-        <Confirm gate={gate} decision={asking} send={() => void send(asking)} cancel={() => setAsking(null)} />
-      )}
     </Stack>
   );
 };
@@ -172,7 +204,7 @@ const GateTable = ({ client, gates }: { client: Api; gates: readonly OpenGate[] 
     rows={gates.map((gate): [string, ...ReactNode[]] => [
       keyOf(gate),
       <Anchor key="task" href={pageOf(gate.repo, gate.pr)} target="_blank" rel="noreferrer" size="sm">
-        {`${gate.repo}#${String(gate.pr)}`}
+        {gateTask(gate)}
       </Anchor>,
       <Code key="head" title={gate.head}>
         {gate.head.slice(0, 7)}
@@ -186,30 +218,21 @@ const GateTable = ({ client, gates }: { client: Api; gates: readonly OpenGate[] 
 
 const REFRESH_MS = 60_000;
 
-/**
- * The run journal, read while `shows`: where the Inbox shows its gates, its rows are `held` until the journal arrives,
- * so the gates never push them down; `repos` names each open owner gate's repository, `open` counts them, and `gated`
- * is true while a kept gate is open, the read failed, or it returned findings.
- */
-export const useInboxJournal = (client: Api, shows: boolean) => {
-  const answered = useAnswer(['journal'], shows ? () => client.GET('/api/journal') : null, REFRESH_MS).answered;
-  const data = shows ? dataOf(answered) : null;
-  const gates = openGates(data?.runs ?? []);
-  const failure = shows ? failureOf(answered) : null;
-  const findings = data?.findings ?? [];
+/** The run journal's open owner gates, the oldest first, with the answer they come from and what it could not read. */
+export const useInboxJournal = (client: Api) => {
+  const { answered, again } = useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS);
+  const data = dataOf(answered);
   return {
     answered,
-    held: shows && answered === null,
-    repos: gates.map(({ repo }) => repo),
-    open: gates.length,
-    gated: (keep: (repo: string | null) => boolean): boolean =>
-      failure !== null || findings.length > 0 || gates.some(({ repo }) => keep(repo)),
+    again,
+    gates: openGates(data?.runs ?? []),
+    findings: data?.findings ?? [],
   };
 };
 
 /**
  * The open owner gates of the watcher's run journal kept by `keep`, each held until the owner approves or rejects the
- * pull request at the head the row shows; a critical gate asks first in a dialog. A failed read says why, and findings
+ * pull request at the head the row shows; approving a critical gate asks first. A failed read says why, and findings
  * from a partial read show below.
  */
 export const InboxGates = ({
