@@ -13,6 +13,9 @@ type RunsOn = true | string | string[] | { lacks: string };
 // The folder of the lock an administrator puts on the guard (docs/plugins/guard.md): the files a host's locked settings run.
 export const LOCK_FOLDER = '/etc/cedarloom';
 
+// What a review command reviews and runs on: the commit the change starts at, the reviewer's model and effort, and the file its answer goes to.
+type ReviewTarget = { base: string; model: string; effort?: string | undefined; answer: string };
+
 export type Host = {
   // The name people read.
   name: string;
@@ -106,6 +109,10 @@ export type Host = {
   // project's own files that hold it too (local, kept out of git, wins over shared, and the main checkout's local over a linked worktree's),
   // own, the value in such a file's text, and gone, a value of it that names nothing any more; null: the CLI documents none a user or start sets.
   shortAnswers: { key: string; value: string; file: string; project?: { local: string; shared: string }; own: (text: string) => string | undefined; gone?: string } | null;
+  // The CLI's own command for a review and for a security review of a change, as a worker's brief says how to run it; null: its
+  // documentation names none a worker can start, so CedarLoom's skill makes the review. against: the ref the command compares with in
+  // place of the change's base. replacedIn: the folders of a repository whose files can replace the command by its name.
+  reviewCommands: Record<'review' | 'securityReview', { how: (on: ReviewTarget) => string; against?: string } | null> & { replacedIn: string[] };
 };
 
 export const REPOSITORY = 'CedarLoom/cedarloom';

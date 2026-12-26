@@ -98,4 +98,10 @@ export const claude = {
     own: (text) => (JSON.parse(text) as { outputStyle?: string } | null)?.outputStyle,
     gone: 'cedarloom:CedarLoom',
   },
+  // https://code.claude.com/docs/en/code-review-local#let-claude-start-the-review and https://code.claude.com/docs/en/commands
+  reviewCommands: {
+    review: { how: ({ base }) => `\`/code-review high ${base}...HEAD\`, started with your Skill tool` },
+    securityReview: { how: () => '`/security-review`, started with your Skill tool', against: 'origin/HEAD' },
+    replacedIn: ['.claude/skills', '.claude/commands'],
+  },
 } satisfies Host;

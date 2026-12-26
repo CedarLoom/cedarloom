@@ -1,5 +1,5 @@
 # Agent notes: Copilot CLI
 
 - Away: `/away [30|30m|2h|until HH:MM]` and `/away off` run the away script, `node <plugin folder>/hooks/copilot.mts --away [<span>|off]`, which writes the machine-wide away state that Claude Code sessions share. Run it only for a typed `/away`. While away, the plugin's hook refuses ask_user and gives the rule as its reason. With the `mode` setting `away`, every Copilot session stays away and `/away off` changes nothing.
-- Review: a reviewer runs no built-in review command here. The workflow's `review.mts run` takes `--agent copilot`.
+- Review: a flow's review step gets its review agent in its brief. A reviewer of your own session runs no built-in review command. The workflow's `review.mts run` takes `--agent copilot`.
 - Agents: the plugin's agents run as `cedarloom-<agent>` subagents.

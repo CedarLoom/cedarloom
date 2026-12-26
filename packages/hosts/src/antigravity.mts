@@ -83,4 +83,6 @@ export const antigravity = {
   lock: null,
   // Its verbosity sets how much of the work the conversation shows, not how the agent writes (https://antigravity.google/docs/cli-settings).
   shortAnswers: null,
+  // https://antigravity.google/docs/cli/reference/ names none.
+  reviewCommands: { review: null, securityReview: null, replacedIn: [] },
 } satisfies Host;

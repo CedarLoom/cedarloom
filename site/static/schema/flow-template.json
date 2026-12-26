@@ -146,6 +146,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "writeAccess", "skill", "transitions"],
+      "if": { "required": ["reviewCommand"] },
+      "then": { "required": ["role"], "properties": { "role": { "enum": ["review", "securityReview"] } } },
       "dependentRequired": { "agent": ["model"], "model": ["agent"], "effort": ["model"] },
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
@@ -161,6 +163,10 @@
           "pattern": "^(?:(?!builtin\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$"
         },
         "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "reviewCommand": {
+          "description": "true: a review or securityReview step uses its agent's own review command where the agent has one; false: the step's skill makes the review. Without it, flow.reviewCommand decides for a step on flow-review or flow-security-review.",
+          "type": "boolean"
+        },
         "modelRole": {
           "description": "The config's model role the step runs on; the step's own agent, model and effort win over it.",
           "type": "string",

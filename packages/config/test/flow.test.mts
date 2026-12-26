@@ -1875,6 +1875,13 @@ void test('flow: refuses cycles, merge without fanOut, writing branches skipping
   assert.equal(validatedDiamonds.steps.length, 108);
 });
 
+void test('flow: reviewCommand: only a review or security review step takes it, as a boolean', () => {
+  const [list, triage, ...ends] = readOnlyTriageTemplate().steps;
+  const check = (step: object) => validateFlowTemplate(readOnlyTriageTemplate({ steps: [list!, { ...triage!, ...step }, ...ends] }), { layer: 'user' });
+  assert.throws(() => check({ reviewCommand: true }), /reviewCommand: only a review or securityReview step takes it/);
+  assert.throws(() => check({ role: 'review', reviewCommand: 'true' }), /reviewCommand: must be true or false/);
+});
+
 void test('flow: a stage names one line on a step of the flow itself, and a changed one keeps the hash an open run holds', () => {
   const staged = (stage: unknown, at = 0) => {
     const t = readOnlyTriageTemplate();

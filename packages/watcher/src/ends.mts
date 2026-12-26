@@ -344,7 +344,9 @@ export function continueLimited(poll: Poll) {
     const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
     // The candidate continue starts the new run on, which a refusal (exit 3) names.
     let c: AnyCandidate | null = null;
-    const role = job.role ?? { build: poll.cfg.models.build };
+    const given = job.role ?? { build: poll.cfg.models.build };
+    // Its brief names its agent's own review command, which no other agent has.
+    const role = job.flow?.reviewCommand ? { ...given, build: { ...given.build, candidates: given.build.candidates.filter((x) => x.agent === job.agent) } } : given;
     try {
       // Every candidate's agent refused: it waits while a refused start's hour runs (expireRefusals); where each refused the work, no agent
       // is left before a restart, and it ends as failed, as a continue that fails.

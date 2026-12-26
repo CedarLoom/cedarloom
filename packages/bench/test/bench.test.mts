@@ -45,7 +45,7 @@ test('bench flow configuration: two configurations that differ in their flow eac
 });
 
 // A fake claude for flow runs: the first session builds (commits done, writes the pull request fields), the second reviews with one
-// Important finding, the third fixes, the fourth rechecks with none; each records its verdict with review.mts and writes a result.
+// Important finding and leaves its review command's answer, the third fixes, the fourth rechecks with none; each records its verdict with review.mts and writes a result.
 const FLOW_FAKE = String.raw`
 const { readFileSync, writeFileSync, mkdirSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
@@ -63,9 +63,12 @@ if (n === 1) {
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'add done']);
   writeFileSync('.cedarloom/pull-request.json', JSON.stringify({ title: 'Add done', fields: { summary: 'Adds done.', changes: [{ before: 'No done.', after: 'done.' }], closes: ['none'], done: [{ status: 'met', item: 'done', evidence: 'test -f done' }], risk: 'Low: one file.', merge: ['Alignment: low - as asked.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - the check fails.'] } }));
 } else if (n !== 3) {
+  // The review skill's first command, which reads the step's brief.
+  if (n === 2) execFileSync(process.execPath, [process.env.REVIEW_MTS, 'before', 'origin/main', '.cedarloom/brief.md', '--risk', 'high']);
   const found = require('node:path').join(require('node:os').tmpdir(), 'findings-' + process.pid + '.json');
   writeFileSync(found, JSON.stringify(n === 2 ? [{ id: 'fake-1', severity: 'Important', file: 'done', line: 1, text: 'not done', taken: true }] : []));
-  execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'high', '--reviewer', 'fake', ...(process.env.FAKE_VOID ? ['--void'] : ['--findings', found])]);
+  execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'high', '--reviewer', 'review', ...(process.env.FAKE_VOID ? ['--void'] : ['--findings', found])]);
+  if (n === 2) writeFileSync('.cedarloom/review-command.md', 'done:1 is not done\n');
 }
 writeFileSync('.cedarloom/result.json', JSON.stringify({ summary: 'session ' + n }));
 process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'bench-' + n, plugins: [{ name: 'cedarloom' }] }) + '\n');

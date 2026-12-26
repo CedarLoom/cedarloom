@@ -1,15 +1,16 @@
 // An agent step's candidates and its worker's brief.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildFor, candidatesAt, type resolveConfig } from '@cedarloom/config/config';
 import { extensionOf, isAgentStep, type MergeFlowStep } from '@cedarloom/config/flow';
 import { classModels, overrideBelow, overrideStep, REVIEWS } from '@cedarloom/config/model-override';
-import { VERDICTS } from '@cedarloom/config/verdict';
+import { REVIEW_ANSWER, VERDICTS } from '@cedarloom/config/verdict';
 import { decisionBriefLines, decisionHeaderLines, decisionPath, listDecisionFilesAt } from '@cedarloom/flow/decisions';
 import type { FlowPlan } from '@cedarloom/flow/flow-plan';
 import { atPlace, type RunState } from '@cedarloom/flow/journal';
 import { DEFAULT_STEP_SKILL, formatSkillBrief, resolveStepSkill, validateSkillName } from '@cedarloom/flow/skill-resolve';
+import { HOSTS } from '@cedarloom/hosts/registry';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
@@ -26,7 +27,7 @@ import { flowOf } from '../run-journal.mts';
 import { decisionIssue, decisionStateOf, owesDecisionRecord, questionOn } from './decisions.mts';
 import { DATA_LINE, dataBlock, DRAFT_BRIEF_MAX, draftBriefLines, runDraft, writesDraft } from './draft.mts';
 import { bodyOf, closingOf, issueHome, issueSize, issuesOf, runSandbox, runStart, TEXT, unbuilt } from './facts.mts';
-import { type AgentStep, mergeTargetsOf, type Place, planStep } from './places.mts';
+import { type AgentStep, mergeTargetsOf, type Place, placeName, planStep } from './places.mts';
 import { authors, instructionOf, runPlan } from './plan.mts';
 import { loopBrief, roundOf } from './review-loop.mts';
 import { baseCommitsOf, fillText } from './scripts.mts';
@@ -98,11 +99,64 @@ export function criticalModels(p: AgentStep, cfg: Resolved): string[] {
   try { return candidatesOf({ ...p, step: { ...p.step, agent: undefined, model: undefined } as AgentStep['step'] }, cfg, 'critical', true).candidates.map((c) => `${c.agent} ${c.model}`); } catch { return []; }
 }
 
+// The skills whose review flow.reviewCommand hands to the agent's own command; a step on any other skill names its command itself.
+const OWN_REVIEWS = ['flow-review', 'flow-security-review'];
+// Whether a command that compares HEAD with ref reads the change since base, no less and no more: a worker sharing the git folder can move
+// the ref onto its own commits, or behind a fix it reverts, and a sandboxed run's repository has no origin/HEAD.
+export function covers(tree: string, ref: string, base: string): boolean {
+  try { return hookFreeGit(tree)('merge-base', ref, 'HEAD').trim() === base; } catch { return false; }
+}
+// Whether the change, or a file a worker left untracked, adds to or changes one of folders, whose files could stand in for the review
+// command: what the base holds there is the repository's own choice, but for a link, whose target these paths do not name.
+// shortcut: an untracked file is looked for in the worktree's top folders alone, as an agent reads a nested one only once it works there.
+function replaced(tree: string, base: string, folders: string[]): boolean {
+  const git = hookFreeGit(tree), at = (path: string) => lstatSync(join(tree, path), { throwIfNoEntry: false }), link = (path: string) => at(path)?.isSymbolicLink() === true;
+  // A link or a file in a folder's place is no folder to read.
+  return folders.some((f) => link(dirname(f)) || at(f)?.isDirectory() === false || (existsSync(join(tree, f)) && readdirSync(join(tree, f)).some((entry) => link(join(f, entry))))
+    || git('diff', '--name-only', base, 'HEAD', '--', `:(glob,icase)**/${f}/**`) !== ''
+    || (existsSync(join(tree, f)) && (git('ls-tree', base, '--', f) === '' || git('ls-files', '--others', '--', f) !== '')));
+}
+// How a review or security review step on candidate c reviews. command: the agent's own review command as the brief words it, and the ref
+// it compares with (against), or null where the step's skill makes the review: the step or flow.reviewCommand says so, the agent has none,
+// the worker's sandbox would hold another one inside it, or the worktree could narrow or replace the command. others: the step's worker, by
+// agent and model, where the config names more reviewers than it, which it then runs too; else null.
+export type ReviewHow = { command: { how: string; against: string | null } | null; others: string | null };
+export function reviewHow({ state, step, tree }: AgentStep, cfg: Resolved, { agent, model, effort }: Candidate): ReviewHow {
+  if (step.kind !== 'skill' || (step.role !== 'review' && step.role !== 'securityReview')) return { command: null, others: null };
+  const { base } = runStart(state), host = HOSTS[agent], own = host.reviewCommands[step.role], reviewers = cfg.models.levels.review[runPlan(state).risk];
+  const others = step.role === 'review' && (reviewers.length > 1 || reviewers.some((r) => 'command' in r)) ? `${agent} ${model}` : null;
+  if (own === null || base === null || !(step.reviewCommand ?? (cfg.flow.reviewCommand && OWN_REVIEWS.includes(step.skill))) || (host.ownSandbox && runSandbox(state) !== 'none')) return { command: null, others };
+  if ((own.against !== undefined && !covers(tree, own.against, base)) || replaced(tree, base, host.reviewCommands.replacedIn)) return { command: null, others };
+  return { command: { how: own.how({ base, model, effort, answer: REVIEW_ANSWER }), against: own.against ?? null }, others };
+}
+
+// How a review step's brief says it reviews: the review command, and the config's other reviewers, whose findings go where verdict says.
+const howLines = ({ command, others }: ReviewHow, verdict: string): string[] => [
+  command === null ? '- Review command: none. Make the pass over the code yourself.' : `- Review command: ${command.how}. Save its answer, word for word, to \`${REVIEW_ANSWER}\` in the worktree: without it the step fails, whatever its verdict.`,
+  ...(others !== null ? [`- The config names more reviewers than you, the one on ${others}: run the others by steps 2 and 3 of \`${join(PLUGIN, 'skills', 'workflow', 'references', 'reviewers.md')}\` on \`.cedarloom/brief.md\`, ${verdict}.`] : []),
+];
+
+// What a review, security review or recheck step's brief adds: the change, how it is reviewed and the call that records the verdict. The
+// reviewer is the step's own name, so no other step's pass stands for its fail; a recheck answers for each reviewer whose latest verdict fails.
+function reviewLines({ state, step, place, occurrence }: AgentStep, how: ReviewHow): string[] {
+  const { base } = runStart(state), scripts = join(PLUGIN, 'skills', 'workflow');
+  if (base === null) throw new Error('the run recorded no base commit');
+  const failing = step.role === 'recheck' ? [...new Map(state.verdicts.filter((v) => v.verdict !== 'void').map((v) => [v.reviewer, v.verdict]))].flatMap(([name, verdict]) => (verdict === 'fail' ? [name] : [])) : [];
+  // Quoted for the shell: a reviewer's name is what its worker recorded.
+  const names = (failing.length ? failing : [placeName(step.id, place)]).map((n) => `'${n.replaceAll("'", "'\\''")}'`);
+  return [
+    `- The change is \`git diff ${base}...HEAD\`: \`${base}\` is the base and ${runPlan(state).risk} the risk class of each call below and in the skill.`,
+    // The run's gates and fix step decided that this recheck runs, also one past fixRounds that a moved head asks for, which review.mts would refuse.
+    ...(step.role === 'recheck' ? [`- Context call: \`node ${join(scripts, 'scripts', 'review.mts')} before ${base} .cedarloom/brief.md --risk ${runPlan(state).risk} --round ${Math.min(occurrence, runPlan(state).gate.fixRounds)} --blocking-fixed\`.`] : howLines(how, 'and record a verdict for each under its own name')),
+    `- Record your verdict on the worktree's head, ${names.length > 1 ? `one call for each of the reviewers ${names.map((n) => `\`${n}\``).join(', ')}` : 'once'}: \`node ${join(scripts, 'scripts', 'review.mts')} verdict ${base} --risk ${runPlan(state).risk} --reviewer ${names.length > 1 ? '<name>' : names[0]}${step.role === 'recheck' ? ` --round ${Math.min(occurrence, 99)}` : ''} --findings <file>\`, or \`--void\` in place of \`--findings\` for a review that gave no result. It goes into \`${VERDICTS}\`: the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`,
+  ];
+}
+
 // The brief of a worker step's worker: the config facts, the issue's trusted thread (threadOf), the step's skill (none for an instruction step) and text, its write
 // access, the result file its end reads, and the rules of every worker (ready.mts workerRules). The skill resolves as the repository's
 // default branch holds it (stepSkill), as a worker of the run can write the worktree's, and comes with its text. hand: the run's hand-off branch (handOffBranch) where the worker starts
 // on it, in a worktree of its provider's, and pushes its commits there.
-export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: string | null, facts: string, questions: boolean, hand: string | null = null, outputs: string | null = null, canRead = true): string {
+export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: string | null, facts: string, questions: boolean, hand: string | null = null, outputs: string | null = null, canRead = true, how: ReviewHow = { command: null, others: null }): string {
   // An instruction step follows its text alone; any other worker step its skill, else the default skill, and its text.
   const skill = step.kind === 'instruction' ? null : stepSkill(step.skill, runStart(state));
   // Read after the plan: an extension approved anew in between ends the run here, before its text reaches a worker.
@@ -154,6 +208,8 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
     ...(step.text ? ['', fillText(step.text, state.runId, state, outputs)] : []),
     ...(step.kind === 'instruction' && step.file !== undefined ? ['', fillText(instructionOf(state, step.file), state.runId, state, outputs)] : []),
     ...(round === undefined ? [] : loopBrief(state, step, round)),
+    // A loop's review records one verdict for all its reviewers (loopBrief); any other skill without a command reviews its own way.
+    ...(round !== undefined && (how.command !== null || (step.kind === 'skill' && OWN_REVIEWS.includes(step.skill))) ? ['', ...howLines(how, 'and take their findings into the one verdict')] : []),
     ...(step.kind === 'merge' ? ['', ...mergeBrief(state, step, place, occurrence)] : []),
     ...(decisionLines.length ? ['', ...decisionLines] : []),
     ...baseCommitLines(state, step),
@@ -165,13 +221,13 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
       : step.kind === 'merge' && step.strategy === 'pick' ? "- Commit nothing and move no branch: the watcher moves the worktree to the commit you pick."
       : hand ? `- Commit your work in the worktree, then push it: \`git push origin HEAD:refs/heads/${hand}\`, a fast-forward, never a force push. The run takes its work from there. Push no other branch and open no pull request: the flow's later steps do.`
       : "- Commit your work in the worktree. Push nothing and open no pull request: the flow's later steps do.",
-    ...(handsOn ? [`- Build alone: take no review, fix or pull request step, which the run's later steps or the watcher take. Last, run the project's changed-files check${skill === null ? '' : " as the skill's pull request step does"}, \`node ${join(PLUGIN, 'skills', 'workflow', 'scripts', 'gate.mts')} --risk ${state.risk} --changed origin/${baseBranch} -- <check command>\`, and fix what your change breaks. A gate your change still fails ends the step with that reason.${flowOf(state.repo ?? '', tree).points.pr.before.length ? '' : ' A check command that cannot run here (a missing tool, a time limit) or fails for another reason does not, where CI checks pull requests: finish the step and name it in the summary. A failed `gate.before` step, which CI need not run, still ends it.'}`] : []),
-    ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, write anew, with every field,'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<the problem it ends and its effect, by the project's commit convention, or the title the task names>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text, the summary starting with the problem and its effect, not a list of edits>}}\`, filled ${skill === null ? '' : "as the skill's pull request step fills them, "}with ${state.repo !== null && state.issue !== null ? `${issuesOf(state).map((n) => `\`${closingOf(state, n)}\``).join(', ')} each as a line of its own, each Done when item of ${state.batch === null ? 'the issue' : 'each issue, in the order the Batch line names them, one row per item,'} met, not met or not checked, with its evidence or the reason${state.batch === null ? ' (where the issue lists none, one row per thing you took done to mean)' : ''},` : 'the task\'s own lines'} and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null || state.batch !== null ? '' : ' --issue <issue body file>'}\` checks them${state.batch === null ? '' : ' without the issue, since the watcher checks the rows against the Done when items of every issue of the batch'}. The watcher fills the template from them in its own clone; fields it refuses fail the step.`,
+    ...(handsOn ? [`- Build alone: take no review, fix or pull request step, which the run's later steps or the watcher take. Last, run the project's changed-files check, \`node ${join(PLUGIN, 'skills', 'workflow', 'scripts', 'gate.mts')} --risk ${state.risk} --changed origin/${baseBranch} -- <check command>\`, and fix what your change breaks. A gate your change still fails ends the step with that reason.${flowOf(state.repo ?? '', tree).points.pr.before.length ? '' : ' A check command that cannot run here (a missing tool, a time limit) or fails for another reason does not, where CI checks pull requests: finish the step and name it in the summary. A failed `gate.before` step, which CI need not run, still ends it.'}`] : []),
+    ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, write anew, with every field,'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<the problem it ends and its effect, by the project's commit convention, or the title the task names>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text, the summary starting with the problem and its effect, not a list of edits>}}\`, filled with ${state.repo !== null && state.issue !== null ? `${issuesOf(state).map((n) => `\`${closingOf(state, n)}\``).join(', ')} each as a line of its own, each Done when item of ${state.batch === null ? 'the issue' : 'each issue, in the order the Batch line names them, one row per item,'} met, not met or not checked, with its evidence or the reason${state.batch === null ? ' (where the issue lists none, one row per thing you took done to mean)' : ''},` : 'the task\'s own lines'} and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null || state.batch !== null ? '' : ' --issue <issue body file>'}\` checks them${state.batch === null ? '' : ' without the issue, since the watcher checks the rows against the Done when items of every issue of the batch'}. The watcher fills the template from them in its own clone; fields it refuses fail the step.`,
       `- Where the change alters what a person sees, save a screenshot of it as a PNG or JPEG file in \`${SCREENSHOTS}\` of the worktree, at most 10 files of at most 5 MB each, named with letters, digits, \`-\` and \`_\`, commit none, and name each in the text's before and after rows as \`![<what it shows>](${SCREENSHOTS}<name>.png)\`: the watcher uploads them with the pull request where its host takes them and writes \`N/A\` with the reason for a file it refuses. Show invented data only, never real names, accounts, tokens or paths of this machine: a picture on a public repository is public, and an upload cannot be undone.`] : []),
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
-    ...(round === undefined && REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),
+    ...(round === undefined && REVIEWS.has(step.role ?? '') ? reviewLines({ state, step, place, occurrence, tree }, how) : []),
     writesDraft(place)
-      ? `- Shared run draft: ${draftInlineOnly ? `read the current draft in the block above and write updates to \`${FLOW_DRAFT}\`` : hand !== null && currentDraft !== null ? `read the current draft at \`${draftReadPath}\` and write updates to \`${FLOW_DRAFT}\`` : `\`${FLOW_DRAFT}\` in the worktree holds the run's shared draft`} (\`{"ticket": {"title", "body", "risk"}, "parts": [{"id", "title", "body", "blockedBy"}], "decisions": ["..."]}\`). Read it for earlier steps' output and update it to pass ticket text, split parts or decisions to later steps; a failed step leaves the previous draft unchanged.`
+      ? `- Shared run draft: ${draftInlineOnly ? `read the current draft in the block above and write updates to \`${FLOW_DRAFT}\`` : hand !== null && currentDraft !== null ? `read the current draft at \`${draftReadPath}\` and write updates to \`${FLOW_DRAFT}\`` : `\`${FLOW_DRAFT}\` in the worktree holds the run's shared draft`} (\`{"ticket": {"title", "body", "risk"}, "parts": [{"id", "title", "body", "blockedBy"}], "decisions": ["..."]}\`). Read it for earlier steps' output and update it to pass ticket text, split parts or decisions to later steps, each key only where you have text for it; a failed step leaves the previous draft unchanged.`
       : `- Shared run draft: ${draftInlineOnly ? 'the block above' : `\`${draftReadPath}\``} holds the run's shared draft as read-only input; parallel branches and fanOut targets do not commit draft updates.`,
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"summary": "<one line: what you did>"${step.kind === 'merge' && step.strategy === 'pick' ? ', "selectedIndex": <the index you pick>' : ''}, "reason": null}\`, with the summary and any other field the step's text above asks for, or a reason and no summary when you could not do the step, which fails it.`,
     ...(asks ? [`- A question only the owner can answer goes in the result file as \`"question"\`: ${QUESTION_SHAPE}; then end. ${questions ? "The run waits at this step, and the owner's reply continues you here with the answer." : 'The run then ends, and its issue goes to the owner with your question.'}`] : []),

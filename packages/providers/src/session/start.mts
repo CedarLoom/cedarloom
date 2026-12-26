@@ -29,6 +29,7 @@ import { readJob, writeJob } from './process.mts';
 import { accountOf, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldCli, workerPlugin } from './settings.mts';
 import { ANY_SESSION, endLeft, jobsDir, tempOf, type Job } from './status.mts';
 import { checkReads, COMMIT, composeProject, continuedBrief, git, inside, mergeArg, refusal, refuseFallback, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
+import { REVIEW_ANSWER } from '@cedarloom/config/verdict';
 import { BRIEF, EXCLUDED, readBrief, RESULT, writeBrief } from './worker-files.mts';
 import { adoptJob, cloned, foreignGit, prepareJob } from './worktree.mts';
 
@@ -324,11 +325,11 @@ export function continueJob(id: string, argv: string[]) {
   try {
     // Only inside a .cedarloom folder: a link there must not send the move elsewhere. writeBrief refuses any other .cedarloom.
     // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's: the old
-    // brief and result move aside, back when the launch fails, and go once it ran. A rename moves a link itself, never its target.
+    // brief and result, and a review command's answer, move aside, back when the launch fails, and go once it ran. A rename moves a link itself, never its target.
     let folder = false;
     try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { /* none: writeBrief makes it */ }
     if (folder) {
-      for (const file of [BRIEF, RESULT]) {
+      for (const file of [BRIEF, RESULT, REVIEW_ANSWER]) {
         try { renameSync(join(worktree, file), join(worktree, `${file}${ASIDE}`)); aside.push(file); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
       }
     }

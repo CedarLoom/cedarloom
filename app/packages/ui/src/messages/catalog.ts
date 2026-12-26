@@ -565,6 +565,9 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.remove-target',
   'ui.flows.edit.remove-transition',
   'ui.flows.edit.removed',
+  'ui.flows.edit.review-command',
+  'ui.flows.edit.review-command-agent',
+  'ui.flows.edit.review-command-skill',
   'ui.flows.edit.save',
   'ui.flows.edit.scope',
   'ui.flows.edit.script',
@@ -1918,6 +1921,9 @@ export interface MessagePlaceholders {
   'ui.flows.edit.remove-target': 'n';
   'ui.flows.edit.remove-transition': 'outcome';
   'ui.flows.edit.removed': never;
+  'ui.flows.edit.review-command': never;
+  'ui.flows.edit.review-command-agent': never;
+  'ui.flows.edit.review-command-skill': never;
   'ui.flows.edit.save': never;
   'ui.flows.edit.scope': never;
   'ui.flows.edit.script': never;

@@ -18,7 +18,7 @@ const configShow = () => {
 };
 const args = process.argv.slice(2);
 const answers = {
-  'capabilities --json': () => JSON.stringify({ version, skills: ['assistant', 'away', 'flows', 'setup', 'triggers', 'workflow'] }),
+  'capabilities --json': () => JSON.stringify({ version, skills: ['assistant', 'away', 'flow-build', 'flow-fix', 'flow-recheck', 'flow-review', 'flow-security-review', 'flows', 'setup', 'triggers', 'workflow'] }),
   'config compare': () => recorded('config-compare.json'),
   'config show --json --local': configShow,
   'config schema --json': () => recorded('config-schema.json'),

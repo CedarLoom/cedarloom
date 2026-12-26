@@ -21,7 +21,7 @@ export type FlowSettings = {
 };
 export const FLOW_SOURCES = [
   'gate.minutes',
-  'flow.followUps', 'flow.recheckShare', 'flow.growth.percent', 'flow.growth.lines', 'flow.default', 'flow.batch.enabled', 'flow.batch.flow', 'flow.batch.issues', 'flow.batch.softFiles', 'flow.batch.hardFiles', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
+  'flow.followUps', 'flow.recheckShare', 'flow.reviewCommand', 'flow.growth.percent', 'flow.growth.lines', 'flow.default', 'flow.batch.enabled', 'flow.batch.flow', 'flow.batch.issues', 'flow.batch.softFiles', 'flow.batch.hardFiles', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
 ];
 export const FLOW_EFFECTS: Record<string, Effect[]> = { flow: ['security', 'merging'] };
 
@@ -210,6 +210,7 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels,
     followUps: flowValue(['followUps'], FLOW.followUps, onlyLower),
     recheckShare: flowValue(['recheckShare'], FLOW.recheckShare, onlyLower),
     growth: { percent: flowValue(['growth', 'percent'], FLOW.growth.percent, onlyLower), lines: flowValue(['growth', 'lines'], FLOW.growth.lines, onlyLower) },
+    reviewCommand: flowValue(['reviewCommand'], FLOW.reviewCommand, (value, before) => (value === before ? null : `differs from ${String(before)} of the layers before it; only your user or local config changes it`)),
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
     default: defaultFlow,
@@ -228,10 +229,11 @@ export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
       fixRounds: named('Fix rounds after review', whole(RANGE.fixRounds, `The fix rounds after the review of a ${r} change.`, d.flow.gates[r].fixRounds)),
       recheck: named('Review again after fixes', { enum: [...RECHECKS], default: d.flow.gates[r].recheck, description: 'When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment) or always.' }),
       spec: named('Write a spec first', bool('true: a spec with an acceptance table comes first.', d.flow.gates[r].spec)),
-      securityReview: named('Add a security review', bool('true: a Claude reviewer adds the security review command.', d.flow.gates[r].securityReview)),
+      securityReview: named('Add a security review', bool('true: the change also gets a security review.', d.flow.gates[r].securityReview)),
     }, `The gates of a ${r} change.`))])), 'The review gates per risk class.')),
     followUps: named('Follow-ups per pull request', whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps)),
     recheckShare: named('Largest change to recheck', { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review.' }),
+    reviewCommand: named('Review with the agent\'s own command', bool('true: a review or security review step uses its agent\'s own review command where the agent has one; false: CedarLoom\'s skill makes the review. A step\'s own reviewCommand wins.', d.flow.reviewCommand)),
     growth: named('Growth per fix round', fields({
       percent: named('Growth in percent', whole(RANGE.growthPercent, 'A fix round that makes the change larger by more than this percentage, and by more than the lines below, stops and asks whether to keep, split or cut it.', d.flow.growth.percent)),
       lines: named('Growth in lines', whole(RANGE.growthLines, 'A fix round that adds more changed lines than this to the change, and more than the percentage above, stops and asks whether to keep, split or cut it.', d.flow.growth.lines)),

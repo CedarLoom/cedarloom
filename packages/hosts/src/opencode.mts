@@ -81,4 +81,6 @@ export const opencode = {
   // OpenCode itself asks the GPT models it knows to take textVerbosity for low where the user's config sets none, and no start option
   // sets it (packages/opencode/src/provider/transform.ts of its source).
   shortAnswers: null,
+  // https://opencode.ai/docs/commands/ names none.
+  reviewCommands: { review: null, securityReview: null, replacedIn: [] },
 } satisfies Host;

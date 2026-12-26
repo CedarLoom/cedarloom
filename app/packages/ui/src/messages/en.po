@@ -3604,6 +3604,18 @@ msgid "ui.flows.edit.skill"
 msgstr "Skill"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.edit.review-command"
+msgstr "Review by"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.review-command-agent"
+msgstr "The agent's own review command"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.review-command-skill"
+msgstr "CedarLoom's skill"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.edit.model-role"
 msgstr "Model role"
 

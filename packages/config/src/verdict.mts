@@ -10,6 +10,8 @@ import { type Risk } from '@cedarloom/shared/ranks';
 
 // Its path in the checkout, with / as git's exclude files and the session providers name it.
 export const VERDICTS = '.cedarloom/verdicts.jsonl';
+// The answer of the agent's own review command, which a review step's worker saves beside it (packages/watcher/src/runs/step-ends.mts).
+export const REVIEW_ANSWER = '.cedarloom/review-command.md';
 export const VERDICT_VALUES = ['pass', 'fail', 'needs-human', 'void'] as const;
 export type Findings = { blocking: number; important: number; minor: number };
 export const SEVERITIES = ['Blocking', 'Important', 'Minor'] as const;

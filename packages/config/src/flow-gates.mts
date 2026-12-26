@@ -16,6 +16,7 @@ export function labelRisk(labels: readonly string[], prefixes: readonly string[]
 // default: the flow template a run follows when no selection rule picks another (packages/flow/src/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (packages/config/src/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
 // new head may move and still get a recheck of the moved files in place of a review (packages/config/src/verdict.mts freshness).
+// reviewCommand: whether a step on CedarLoom's review skills uses its agent's own review command (packages/hosts/src/host.mts reviewCommands).
 // growth: how much one fix round may add to the change, in percent and in lines, before it asks (skills/workflow/scripts/growth.mts).
 // batch: the watcher's grouping of related ready issues into one flow run and one pull request (packages/watcher/src/batch.mts). enabled: whether it
 // groups; flow: the template or chain id each batch's run follows, per class of the batch (its highest, never critical: a critical issue
@@ -24,12 +25,13 @@ export function labelRisk(labels: readonly string[], prefixes: readonly string[]
 export const BATCH_LABEL = 'cl:batch';
 export const BATCH_RISKS = ['low', 'medium', 'high'] as const;
 export type Batch = { enabled: boolean; flow: Record<(typeof BATCH_RISKS)[number], string>; issues: number; softFiles: number; hardFiles: number };
-export type Flow = { followUps: number; recheckShare: number; growth: { percent: number; lines: number }; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec>; batch: Batch };
+export type Flow = { followUps: number; recheckShare: number; reviewCommand: boolean; growth: { percent: number; lines: number }; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec>; batch: Batch };
 // The template flow.default names, and a batch's flow until a layer names one.
 const DEFAULT_TEMPLATE = 'builtin/implement';
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   recheckShare: 0.25,
+  reviewCommand: false,
   growth: { percent: 50, lines: 100 },
   conflictFollowUps: 3,
   gates: {
