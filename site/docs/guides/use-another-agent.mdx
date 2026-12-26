@@ -47,8 +47,9 @@ You can delete the folder `cedarloom-stable` afterwards. Repeat both steps after
 Google Antigravity (`agy`) installs each plugin's folder from the `stable` branch, and the same command again updates the installed copy:
 
 ```sh
-agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/antigravity
-agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom-skills
+repo=https://github.com/CedarLoom/cedarloom
+agy plugin install "$repo/tree/stable/plugins/antigravity"
+agy plugin install "$repo/tree/stable/plugins/cedarloom-skills"
 ```
 
 ### OpenCode

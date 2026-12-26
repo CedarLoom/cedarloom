@@ -45,7 +45,7 @@ async function refuseUnknown(repo: string) {
 // What watch add says once written: the work mode target starts in, and how to let the watcher build there.
 function startMode(target: string) {
   const doc = userDoc();
-  const watch = { owners: {}, repos: {}, ...(isObject(doc['watch']) ? doc['watch'] : {}) } as Parameters<typeof modeOf>[0];
+  const watch: Parameters<typeof modeOf>[0] = { owners: {}, repos: {}, ...(isObject(doc['watch']) ? doc['watch'] : {}) };
   const owner = !target.includes('/');
   const mode = owner ? Object.entries(watch.owners).find(([name]) => same(name, target))?.[1].workMode ?? 'fix' : modeOf(watch, target);
   const does = {
