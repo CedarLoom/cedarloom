@@ -9,6 +9,7 @@ import { gitProgram } from '@cedarloom/shared/git';
 import { root, gh, status, advanceFlowRun, flowWorktree, startFlowRun, appendEvent, readJournal, readArtifact, recordArtifact, ruleHashOf, watcher, n, clone, https, start, stateOf, drop, poll, jobs } from './flow-runner-env.mts';
 
 const { filesOffHead } = await import('../src/write-access.mts');
+const { pushPullRequest } = await import('../src/runs/push.mts');
 
 test('flow runner checks gate: the gate pushes the run\'s head to its branch, opens its pull request once, waits while its checks run and moves on their result', async () => {
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
@@ -316,6 +317,56 @@ test('flow runner stacked part: once the part below it squash-merged, its gate r
   const conflicted = await stacked(true);
   assert.equal(conflicted.state.outcome, 'failed');
   assert.match(conflicted.state.reason!, /restacking pull request #7 onto #5 conflicts in lower\.txt/);
+});
+
+test('flow runner stacked part whose pull request below left with its branch before the run opened its own: merged, it opens into the default branch, joins no stack and is restacked; closed unmerged, or merged into another branch, the run fails with the reason', async () => {
+  const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // A run stacked on pull request 5, whose branch lower is deleted before the run's first gate reads 5 as over says; merged, a squash gave main its file.
+  const left = async (over: { state: string; baseRefName?: string }) => {
+    const c = clone(), origin = join(root, `origin-${n}`);
+    git(c, 'config', 'user.name', 't');
+    git(c, 'config', 'user.email', 't@t');
+    git(origin, 'checkout', '-q', '-b', 'lower');
+    writeFileSync(join(origin, 'lower.txt'), 'one\n');
+    git(origin, 'add', '.');
+    git(origin, 'commit', '-q', '-m', 'lower');
+    const lowerHead = git(origin, 'rev-parse', 'HEAD');
+    git(origin, 'checkout', '-q', 'main');
+    git(c, 'fetch', '-q', 'origin');
+    const s = start('merged', { clone: c, base: 'lower', stack: 5 });
+    const runId = startFlowRun(s), tree = flowWorktree(runId);
+    writeFileSync(join(tree, 'own.txt'), 'own\n');
+    git(tree, 'add', '.');
+    git(tree, 'commit', '-q', '-m', 'Change own');
+    if (over.state === 'MERGED') {
+      git(origin, 'merge', '-q', '--squash', 'lower');
+      git(origin, 'commit', '-q', '-m', 'lower (#5)');
+    }
+    git(origin, 'update-ref', 'refs/pull/5/head', lowerHead);
+    git(origin, 'branch', '-q', '-D', 'lower');
+    const five = { number: 5, url: 'https://github.com/o/r/pull/5', author: { login: 'me' }, body: '', headRefName: 'lower', headRefOid: lowerHead, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'CLEAN', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: '2026-12-01T00:00:00Z', mergedAt: over.state === 'MERGED' ? '2026-12-01T00:00:00Z' : null, mergeCommit: null, ...over };
+    gh({ origin, branch: s.branch, checks: [], answers: [['pr view 5', five]] });
+    const state = await advanceFlowRun(runId);
+    return { runId, origin, branch: s.branch, state, log: () => readFileSync(join(root, 'gh.log'), 'utf8') };
+  };
+  const merged = await left({ state: 'MERGED' });
+  assert.deepEqual([merged.state.status, merged.state.pr], ['open', 7]);
+  assert.match(merged.log(), /pr create .*--base main /);
+  // The next gate turns take the pull request as the run's own, with its own commit alone on the default branch.
+  assert.equal((await advanceFlowRun(merged.runId)).status, 'open');
+  assert.equal(git(merged.origin, 'log', '--format=%s', `main..${merged.branch}`), 'Change own');
+  // A later push of the run joins no stack either.
+  git(flowWorktree(merged.runId), 'commit', '-q', '--allow-empty', '-m', 'Fix own');
+  pushPullRequest(merged.runId, stateOf(merged.runId));
+  assert.equal(git(merged.origin, 'log', '--format=%s', `main..${merged.branch}`), 'Fix own\nChange own');
+  assert.doesNotMatch(merged.log(), /\/stacks/);
+  drop(merged.runId);
+  for (const [over, reason] of [[{ state: 'CLOSED' }, /#5, closed without merging and its branch lower is gone/], [{ state: 'MERGED', baseRefName: 'next' }, /#5, merged into next, not the default branch/]] as const) {
+    const failed = await left(over);
+    assert.deepEqual([failed.state.outcome, failed.state.pr], ['failed', null]);
+    assert.match(failed.state.reason!, reason);
+    assert.doesNotMatch(failed.log(), /pr create/);
+  }
 });
 
 test('flow runner pull request body: the build step\'s worker gives the title and fields of the run\'s pull request, which the watcher fills into the repository\'s template in its clone and opens the pull request with, and a later text becomes its body once; none, or fields the template check refuses, fail the step, and a worker that reports the issue done writes none', async () => {

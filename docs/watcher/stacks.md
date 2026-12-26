@@ -20,6 +20,8 @@ An issue that stacks is not held by the blocker or the line. One that fails any 
 
 The worker of a stacked issue starts from the head branch of the pull request below, its flow run opens the pull request ready for review on that branch, and the watcher links it into the stack: on GitHub with its stacks endpoint (`POST /repos/<owner>/<repo>/stacks`, or `/stacks/<number>/add`), on GitLab as [below](#gitlab). Each part has its own risk class, checks and, where its flow template reviews, review (the default, `builtin/implement`, runs none), and closes only its own issue (`Closes <owner>/<repo>#<number>`). A link that fails is logged and tried again on the next push: it changes nothing else.
 
+The pull request below may close while the worker still builds. Where it merged, the run opens its pull request into the default branch and links it into no stack; the [restack](#restack) then takes the merged commits out. Where it merged into another branch, or closed unmerged and its branch is gone, the run fails with that reason and opens none.
+
 ## Restack
 
 A part follows the part below it by a rebase, which the part's own flow run makes while it waits at its pull request gate, never by merging ([0023](../decisions/0023-stack-branches-rebase.md)). The watcher's poll rebases nothing, and no worker does:
