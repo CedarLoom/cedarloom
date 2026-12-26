@@ -304,6 +304,8 @@ test('Guards: a rule is added in the form, a refusal shows at its field, and not
     await expect(said).toHaveText('Nothing is saved: the fields marked in red say why.');
     await expect(caught).toHaveAccessibleDescription('The rule does not catch this');
   });
+  // The pane is as high as the window lets it: here the picture holds the whole form.
+  await page.setViewportSize({ width: 1280, height: 1600 });
   await inBothSchemes(page, 'guards-form');
   await fitsPhone(page);
 
