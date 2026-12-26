@@ -2,25 +2,32 @@ import { Stack, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ownerOf } from './github-page.ts';
+import { GuardRules } from './guards.tsx';
 import { Empty } from './listing.tsx';
 import { Shown } from './load.tsx';
 import { text } from './message.ts';
 import { BackToProjects } from './project.tsx';
 import { OwnerSettings } from './project-settings.tsx';
+import type { GuardsSearch, ProjectTab } from './view-search.ts';
+import { ViewTabs } from './view-tabs.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 
-/** The page of an organization or user, `owner`: everything set for all its watched repositories. */
+/** The page of an organization or user, `owner`: everything set for all its watched repositories, and the guard's rules for them. */
 export const OrganizationPage = ({
   client,
   watched,
   owner,
+  tab,
   field,
+  guards,
 }: {
   client: Api;
   watched: WatchedRepos;
   owner: string;
+  tab: ProjectTab;
   /** The settings key the page is searched for. */
   field: string | undefined;
+  guards: GuardsSearch;
 }): ReactNode => (
   <Stack>
     <BackToProjects />
@@ -32,13 +39,23 @@ export const OrganizationPage = ({
         return (
           <Stack>
             <Title order={2}>{ownerOf(first.repo)}</Title>
-            <OwnerSettings
-              key={field}
-              client={client}
-              owner={ownerOf(first.repo)}
-              clone={own.find(({ clone }) => clone !== null)?.repo}
-              field={field}
-              changed={watched.refresh}
+            <ViewTabs
+              tabs={['settings', 'guards']}
+              tab={tab}
+              name={(one) => text('ui.project.tab', { tab: one })}
+              panels={{
+                settings: (
+                  <OwnerSettings
+                    key={field}
+                    client={client}
+                    owner={ownerOf(first.repo)}
+                    clone={own.find(({ clone }) => clone !== null)?.repo}
+                    field={field}
+                    changed={watched.refresh}
+                  />
+                ),
+                guards: <GuardRules client={client} search={guards} place={{ owner: ownerOf(first.repo) }} />,
+              }}
             />
           </Stack>
         );

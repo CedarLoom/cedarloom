@@ -144,6 +144,12 @@ test('guard list and test: a rule that is off, asks, allows or has a reason of t
   assert.deepEqual(model(), ['cedarloom-model', 'allow', 'off', 'user']);
   assert.deepEqual(model('--repo', 'o/r'), ['cedarloom-model', 'refuse', 'on', 'local']);
   assert.deepEqual(model('--repo', 'o/other'), ['cedarloom-model', 'allow', 'off', 'user']);
+  const owned = sandbox({ guard: { rules: off('cedarloom-model') }, owners: { o: { guard: { rules: { 'cedarloom-model': { enabled: true } } } } }, repos: { 'p/r': { guard: { rules: { 'cedarloom-model': { enabled: true } } } } } });
+  const ofOwner = (owner: string) => shown(owned.rules('list', '--owner', owner).rules).find(([id]) => id === 'cedarloom-model');
+  assert.deepEqual(ofOwner('o'), ['cedarloom-model', 'refuse', 'on', 'owner']);
+  assert.deepEqual(ofOwner('p'), ['cedarloom-model', 'allow', 'off', 'user']);
+  writeFileSync(join(owned.home, 'work', 'cedarloom.json'), '{"mode":1}');
+  assert.deepEqual(ofOwner('o'), ['cedarloom-model', 'refuse', 'on', 'owner']);
   const asked = (command: string) => { const { outcome, rule, rules: met } = rules('test', command); return [outcome, rule, shown(met)]; };
   assert.deepEqual(asked('gh pr "$VERB" 5'), ['passes', null, [['shell-unread', 'allow', 'off', 'user']]]);
   const actions = sandbox({ guard: { rules: { 'cedarloom-model': { action: 'ask' }, 'github-admin': { action: 'allow' }, 'github-merge': { reason: 'Mine.' } } } }), listed = actions.rules('list').rules as Record<string, unknown>[];

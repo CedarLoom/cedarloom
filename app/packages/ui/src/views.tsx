@@ -87,8 +87,18 @@ const routeTree = root.addChildren([
       const route = createLazyRoute('/projects/$owner')({
         component: () => {
           const { owner } = route.useParams();
-          const { key } = route.useSearch();
-          return <OrganizationPage key={owner} client={useClient()} watched={useWatched()} owner={owner} field={key} />;
+          const { tab, key, ...guards } = route.useSearch();
+          return (
+            <OrganizationPage
+              key={owner}
+              client={useClient()}
+              watched={useWatched()}
+              owner={owner}
+              tab={tab}
+              field={key}
+              guards={guards}
+            />
+          );
         },
       });
       return route;
@@ -99,10 +109,18 @@ const routeTree = root.addChildren([
       const route = createLazyRoute('/projects/$owner/$repo')({
         component: () => {
           const { owner, repo } = route.useParams();
-          const { tab, key } = route.useSearch();
+          const { tab, key, ...guards } = route.useSearch();
           const name = `${owner}/${repo}`;
           return (
-            <ProjectPage key={name} client={useClient()} watched={useWatched()} repo={name} tab={tab} field={key} />
+            <ProjectPage
+              key={name}
+              client={useClient()}
+              watched={useWatched()}
+              repo={name}
+              tab={tab}
+              field={key}
+              guards={guards}
+            />
           );
         },
       });

@@ -266,6 +266,8 @@ const answer =
   (isExtApprove ? () => `Approved ${args[2]}.\n` : undefined) ??
   (isExtUpdate ? () => `${args[2]}: updated\n` : undefined) ??
   (isExtRemove ? () => `Removed ${args[2]}.\n` : undefined) ??
+  // guard list for a repository or an owner: the recorded rules, whichever it is.
+  (args[0] === 'guard' && args[1] === 'list' && args[2] === '--json' && (args[3] === '--repo' || args[3] === '--owner') ? () => recorded('guard-list.json') : undefined) ??
   // guard test --json -, with the command on stdin, or --path <path>: the recorded answer, whatever the text.
   (args[0] === 'guard' && args[1] === 'test' && args[2] === '--json' && (args[3] === '-' || args[3] === '--path') ? () => recorded('guard-test.json') : undefined) ??
   // project <owner/repo> --json: the recorded settings, whatever the repository.

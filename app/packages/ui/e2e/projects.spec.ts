@@ -1,7 +1,16 @@
 import { ProjectSettings, SettingsRead, settingFields } from '@cedarloom/core';
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { accessibleInBoth, type Answers, fits, target, viewLink, viewWith, fitsPhone } from './fixtures.ts';
+import {
+  accessibleInBoth,
+  type Answers,
+  fits,
+  fitsPhone,
+  recordedRead,
+  target,
+  viewLink,
+  viewWith,
+} from './fixtures.ts';
 import {
   agentsRead,
   extensionFixture,
@@ -340,9 +349,16 @@ test('organization: the actions of autonomy have their table and are written to 
 for (const locale of ['en-US', 'de-DE']) {
   test.describe(`the pages in ${locale}`, () => {
     test.use({ locale });
-    for (const path of ['/projects', '/projects/acme/app', '/projects/acme/app?tab=settings', '/projects/acme']) {
+    for (const path of [
+      '/projects',
+      '/projects/acme/app',
+      '/projects/acme/app?tab=settings',
+      '/projects/acme?tab=guards&rule=github-merge',
+      '/projects/acme',
+    ]) {
       test(`${path} fits a phone, a laptop and a wide screen`, async ({ page }) => {
-        await viewWith(page, pageAnswers().answers, path);
+        const rules: Answers = { 'GET /api/guard': () => [200, recordedRead('guard-list.json')] };
+        await viewWith(page, { ...pageAnswers().answers, ...rules }, path);
         await expect(page.getByRole('main').getByText('acme').first()).toBeVisible();
         await expect(page.getByRole('status')).toHaveCount(0);
         await page.setViewportSize({ width: 360, height: 900 });

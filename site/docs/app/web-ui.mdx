@@ -204,16 +204,17 @@ See what each project needs, and set how CedarLoom works on it.
 
 At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Watch, Fix or Build, which opens the menu that changes it; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do.
 
-A project's name opens its page, `/projects/<owner>/<repo>`, with two tabs:
+A project's name opens its page, `/projects/<owner>/<repo>`, with three tabs:
 
 - **Overview**: how much needs you, runs now, waits in the queue and is open as a pull request, each count opening its list below. Above them the checks of the main branch, the last release with the commits not released yet, and how your local copy stands. History and Cost open filtered to the project.
 - **Settings**: every setting the project may hold, by group, headed by its name with its key beside it as in [Settings](#settings), with its value and where that comes from: set here, the organization, your settings or CedarLoom's default. Change edits it in place, and saves as [Settings](#settings) does, with Undo for the last change. Where the value is set here, a link takes it out again: Use my own setting, Use the organization's setting or Use the default, by what then applies, which the link names when you point at it. One choice above says where a change is saved: for you on this machine, in your own config, or in the repository's `cedarloom.json`, which holds for everyone who works on it once you commit it. A setting the picked place cannot hold says so. A project without a local copy shows only the settings the watcher keeps for it. What runs without asking has the table of [Settings](#settings) here too, on this page and on an organization's: a dot marks the answers set at the picked place, the others show what applies without them, and Reset gives a row back. In the repository, an answer only counts where it asks more than your own settings.
+- **Guards**: every rule of the guard as it holds in the project, with the layer that decides it, in the same list as in [Settings](#settings) but without the count of what a rule refused, which is over the whole machine. You switch a rule off or on in your own rules, so an open rule links there. The test box needs a local copy, whose config it asks about.
 
 ![One project's Overview: its main branch, last release and local copy, the counts of what needs you, runs, waits and is open, and the list of what needs you.](../../../app/docs/screenshots/project-light.png#gh-light-mode-only)![One project's Overview: its main branch, last release and local copy, the counts of what needs you, runs, waits and is open, and the list of what needs you.](../../../app/docs/screenshots/project-dark.png#gh-dark-mode-only)
 
 ![One project's Settings: each setting with its value, where the value comes from and Change.](../../../app/docs/screenshots/project-settings-light.png#gh-light-mode-only)![One project's Settings: each setting with its value, where the value comes from and Change.](../../../app/docs/screenshots/project-settings-dark.png#gh-dark-mode-only)
 
-The link beside an organization's name opens `/projects/<owner>`, the same settings for all its projects on this machine. What a project sets itself goes before them.
+The link beside an organization's name opens `/projects/<owner>`, the same settings for all its projects on this machine. What a project sets itself goes before them. Its **Guards** tab lists the guard's rules as they hold for all its projects.
 
 ![One organization's settings, which hold for all its projects.](../../../app/docs/screenshots/organization-light.png#gh-light-mode-only)![One organization's settings, which hold for all its projects.](../../../app/docs/screenshots/organization-dark.png#gh-dark-mode-only)
 

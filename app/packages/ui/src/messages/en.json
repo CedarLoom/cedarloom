@@ -2645,6 +2645,10 @@
     "ui.guards.unknown": ["The guard has no rule ", ["id"], "."],
     "ui.guards.when": ["The examples hold when: ", ["when"]],
     "ui.guards.write": ["Write to ", ["path"], ": ", ["content"]],
+    "ui.guards.yours": [
+      "You switch a rule off or on in your own rules, for all projects at once. A project or an organization can only make it stricter."
+    ],
+    "ui.guards.yours.open": ["Open it there"],
     "ui.health.cap": [
       ["cap", "select", { "auto": [["used"], " of an automatic cap"], "other": [["used"], " of ", ["cap"]] }]
     ],
@@ -3733,7 +3737,7 @@
     ],
     "ui.project.state": [["state", "select", { "failing": ["Main branch fails"], "other": ["Nothing to do"] }]],
     "ui.project.switch": [["on", "select", { "true": ["On"], "other": ["Off"] }]],
-    "ui.project.tab": [["tab", "select", { "settings": ["Settings"], "other": ["Overview"] }]],
+    "ui.project.tab": [["tab", "select", { "settings": ["Settings"], "guards": ["Guards"], "other": ["Overview"] }]],
     "ui.project.unset": ["Not set"],
     "ui.project.unwatched": ["The watcher does not watch ", ["repo"], ". cedarloom watch add watches it."],
     "ui.project.waiting": [

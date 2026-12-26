@@ -3149,7 +3149,7 @@ msgstr "Alle Projekte"
 
 #. js-lingui-explicit-id
 msgid "ui.project.tab"
-msgstr "{tab, select, settings {Einstellungen} other {Übersicht}}"
+msgstr "{tab, select, settings {Einstellungen} guards {Guards} other {Übersicht}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.unwatched"
@@ -4930,6 +4930,14 @@ msgstr "{all, plural, one {{shown} von # Regel} other {{shown} von # Regeln}}"
 #. js-lingui-explicit-id
 msgid "ui.guards.switch"
 msgstr "Regel ist an"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.yours"
+msgstr "Aus- und eingeschaltet wird eine Regel in Ihren eigenen Regeln, für alle Projekte zugleich. Ein Projekt oder eine Organisation kann sie nur strenger machen."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.yours.open"
+msgstr "Dort öffnen"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.reset"

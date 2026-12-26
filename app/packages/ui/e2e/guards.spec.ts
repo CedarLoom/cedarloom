@@ -1,7 +1,17 @@
 import { GuardList } from '@cedarloom/core';
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { type Answers, boxOf, inBothSchemes, machine, recordedRead, type Reply, target, viewWith } from './fixtures.ts';
+import {
+  accessibleInBoth,
+  type Answers,
+  boxOf,
+  inBothSchemes,
+  machine,
+  recordedRead,
+  type Reply,
+  target,
+  viewWith,
+} from './fixtures.ts';
 import { settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
@@ -266,3 +276,50 @@ test('Guards: a project that keeps a rule on is named beside the switch', async 
   await expect(open).toContainText("The project's config keeps this rule on here");
   await expect(open.getByRole('link', { name: 'acme/app' })).toBeVisible();
 });
+
+for (const [path, query, tested, looks] of [
+  ['/projects/acme/app', '?clone=acme%2Fapp', 1, (page: Page) => inBothSchemes(page, 'guards-project')],
+  ['/projects/acme/site', '?repo=acme%2Fsite', 0, accessibleInBoth],
+  ['/projects/acme', '?owner=acme', 0, accessibleInBoth],
+] as const) {
+  test(`Guards: ${path} shows the rules that hold there without a switch, with the way to your own`, async ({
+    page,
+  }) => {
+    const list = GuardList.parse(recordedRead('guard-list.json'));
+    const byOwner = list.rules.map((one) =>
+      one.id === 'shell-unread' ? Object.assign({}, one, { layer: 'owner' }) : one,
+    );
+    const repos = [
+      { repo: 'acme/app', workMode: 'build', clone: '/work/app' },
+      { repo: 'acme/site', workMode: 'watch', clone: null },
+    ];
+    const asked: string[] = [];
+    await viewWith(
+      page,
+      {
+        ...answers,
+        'GET /api/watcher/repos': () => [200, { repos, findings: [] }],
+        'GET /api/guard': (request) => {
+          asked.push(new URL(request.url()).search);
+          return [200, { ...list, rules: byOwner }];
+        },
+      },
+      `${path}?tab=guards`,
+    );
+    const rules = page.getByRole('region', { name: 'Rules' });
+    const open = page.getByRole('region', { name: 'Open rule' });
+    await rules.getByRole('link', { name: 'shell-unread', exact: true }).click();
+    // The router may name the parameters in another order.
+    await expect(page).toHaveURL(
+      ({ pathname, searchParams }) =>
+        pathname === path && searchParams.get('tab') === 'guards' && searchParams.get('rule') === 'shell-unread',
+    );
+    await expect(rules.getByRole('row', { name: /shell-unread/ })).toContainText('Organization');
+    const own = open.getByRole('link', { name: 'Open it there' });
+    await expect(own).toHaveAttribute('href', '/settings?tab=guards&rule=shell-unread');
+    await expect(open.getByRole('switch')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Test a command or a path' })).toHaveCount(tested);
+    expect(new Set(asked)).toEqual(new Set([query]));
+    await looks(page);
+  });
+}

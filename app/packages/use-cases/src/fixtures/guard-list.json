@@ -207,6 +207,7 @@
       "examples": {
         "refused": [
           "rm ~/.config/cedarloom/cedarloom.json",
+          "find ~/.config/cedarloom -delete",
           {
             "path": "~/.config/cedarloom/cedarloom.json",
             "text": "{}"
@@ -214,6 +215,7 @@
         ],
         "passes": [
           "cat ~/.config/cedarloom/cedarloom.json",
+          "find ~/Downloads -name .DS_Store -delete",
           {
             "path": "~/.config/other/settings.json",
             "text": "{}"
@@ -332,11 +334,11 @@
     {
       "id": "owner-files",
       "provider": "general",
-      "description": "a write of a file only the owner writes (the watcher's overrides.json, caps.json or unsandboxed.json, a file of the user's flow templates, a rules file, or a file of the extension store, whose approvals and grants the owner writes)",
+      "description": "a write of a file only the owner writes (the watcher's overrides.json, caps.json, unsandboxed.json or host.json, a file of the user's flow templates, a rules file, or a file of the extension store, whose approvals and grants the owner writes)",
       "kind": "both",
       "match": [
         {
-          "check": "A write of the watcher's overrides.json, caps.json or unsandboxed.json, the user's flow templates, a rules file or the extension store"
+          "check": "A write of the watcher's overrides.json, caps.json, unsandboxed.json or host.json, the user's flow templates, a rules file or the extension store"
         }
       ],
       "action": "refuse",
@@ -498,7 +500,7 @@
       "kind": "pattern",
       "match": [
         {
-          "check": "cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key or command the shell fills in, which may name one"
+          "check": "cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key, scope or command the shell, xargs, find -exec or parallel fills in, which may name one"
         }
       ],
       "action": "refuse",
@@ -511,6 +513,33 @@
       "examples": {
         "refused": ["cedarloom config set features.guard false"],
         "passes": ["cedarloom config show"],
+        "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
+      }
+    },
+    {
+      "id": "cedarloom-app",
+      "provider": "cedarloom",
+      "description": "a way for a session to change the owner's settings through the app",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "A start of the app outside the session's environment, a write to the app's API and a read of its one-time link"
+        }
+      ],
+      "action": "refuse",
+      "row": null,
+      "reason": "The owner changes settings in the app: tell them what to change. To look at the app, start it with `cedarloom-app --no-open` alone: an app that a session starts only reads.",
+      "logs": null,
+      "lifts": [],
+      "layer": "default",
+      "state": "locked",
+      "examples": {
+        "refused": ["curl -X POST http://127.0.0.1:4000/api/settings -H \"x-cedarloom-csrf: x\"", "sudo cedarloom-app"],
+        "passes": ["cedarloom-app --no-open", "curl http://127.0.0.1:4000/api/config"],
         "when": null
       },
       "refusals": {
@@ -548,7 +577,7 @@
     {
       "id": "cedarloom-config-edit",
       "provider": "cedarloom",
-      "description": "a change of a user or local config setting (cedarloom config set, or triggers enable, disable or remove, outside the project scope)",
+      "description": "a change of a user or local config setting (cedarloom config set, with --scope host this machine's limits, or triggers enable, disable or remove, outside the project scope)",
       "kind": "check",
       "match": [
         {
@@ -656,11 +685,11 @@
     {
       "id": "cedarloom-ready",
       "provider": "cedarloom",
-      "description": "an addition of the ready label, which starts work on an issue",
+      "description": "an addition of the ready label or to the queue, which starts work on an issue",
       "kind": "check",
       "match": [
         {
-          "check": "cedarloom ready, and issue edit, issue split and backlog apply that add the ready label"
+          "check": "cedarloom ready, queue add, and issue edit, issue split and backlog apply that add the ready label"
         }
       ],
       "action": "refuse",
@@ -671,8 +700,8 @@
       "layer": "default",
       "state": "on",
       "examples": {
-        "refused": ["cedarloom ready o/r#5"],
-        "passes": ["cedarloom ready-check issue.md"],
+        "refused": ["cedarloom ready o/r#5", "cedarloom queue add o/r#5"],
+        "passes": ["cedarloom ready-check issue.md", "cedarloom queue remove o/r#5"],
         "when": "autonomy.actions.ready asks"
       },
       "refusals": {

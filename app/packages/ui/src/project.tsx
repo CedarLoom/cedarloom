@@ -4,13 +4,14 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { pageOf } from './github-page.ts';
+import { GuardRules } from './guards.tsx';
 import { Empty } from './listing.tsx';
 import { focused, Shown } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { ProjectOverview } from './project-overview.tsx';
 import { ProjectSettingsTab } from './project-settings.tsx';
-import type { ProjectTab } from './view-search.ts';
+import type { GuardsSearch, ProjectTab } from './view-search.ts';
 import { ViewTabs } from './view-tabs.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { WorkModeControl } from './work-mode.tsx';
@@ -28,14 +29,16 @@ interface PageProps {
   tab: ProjectTab;
   /** The settings key the Settings tab is searched for. */
   field: string | undefined;
+  guards: GuardsSearch;
 }
 
-// The project's name, work mode and link to GitHub over its two tabs.
+// The project's name, work mode and link to GitHub over its tabs.
 const Project = ({
   client,
   watched,
   tab,
   field,
+  guards,
   project: { repo, clone, workMode },
 }: PageProps & { project: components['schemas']['WatchedRepos']['repos'][number] }): ReactNode => (
   <Stack>
@@ -47,7 +50,7 @@ const Project = ({
       </Anchor>
     </Group>
     <ViewTabs
-      tabs={['overview', 'settings']}
+      tabs={['overview', 'settings', 'guards']}
       tab={tab}
       name={(one) => text('ui.project.tab', { tab: one })}
       panels={{
@@ -65,6 +68,7 @@ const Project = ({
             <ExtensionSlotSection client={client} slot="settings.section" contexts={[{ repo }]} />
           </Stack>
         ),
+        guards: <GuardRules client={client} search={guards} place={clone === null ? { repo } : { clone: repo }} />,
       }}
     />
   </Stack>

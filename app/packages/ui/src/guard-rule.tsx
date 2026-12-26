@@ -3,7 +3,7 @@ import { Anchor, Code, List, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { GuardSwitch } from './guard-switch.tsx';
+import { fixedBy, GuardSwitch } from './guard-switch.tsx';
 import { Empty } from './listing.tsx';
 import { text } from './message.ts';
 import type { GuardsSearch } from './view-search.ts';
@@ -12,12 +12,18 @@ import { When } from './when.tsx';
 export type Rule = GuardList['rules'][number];
 type Example = Rule['examples']['refused'][number];
 
-/** The id of a rule, which opens it beside the list and keeps the filters. */
-export const RuleLink = ({ id, search }: { id: string; search: GuardsSearch }): ReactNode => (
+/** What names `rule` in the address: its id, with its place among the own rules of that id where more than one layer gives one. */
+export const nameOf = (rules: readonly Rule[], rule: Rule): string => {
+  const place = rules.filter(({ id }) => id === rule.id).indexOf(rule);
+  return place > 0 ? `${rule.id}:${place + 1}` : rule.id;
+};
+
+/** The id of a rule, which opens the one `name` names, by default by its id, beside the list and keeps the filters. */
+export const RuleLink = ({ id, name = id, search }: { id: string; name?: string; search: GuardsSearch }): ReactNode => (
   <Anchor
     size="sm"
     renderRoot={(props) => (
-      <Link to="/settings" search={{ ...search, tab: 'guards', rule: id }} resetScroll={false} {...props} />
+      <Link to="." search={{ ...search, tab: 'guards', rule: name }} resetScroll={false} {...props} />
     )}
   >
     <Code fz="inherit">{id}</Code>
@@ -79,7 +85,7 @@ const Row = ({ row }: { row: string }): ReactNode => (
   </Part>
 );
 
-const Details = ({ rule }: { rule: Rule }): ReactNode => {
+const Details = ({ rule, counted }: { rule: Rule; counted: boolean }): ReactNode => {
   const { reason, match, logs, row, state, examples, refusals } = rule;
   // The first entry says all of it in words.
   const patterns = match
@@ -105,7 +111,7 @@ const Details = ({ rule }: { rule: Rule }): ReactNode => {
           </List>
         )}
       </Part>
-      {refusals !== null && <Refusals refusals={refusals} />}
+      {counted && refusals !== null && <Refusals refusals={refusals} />}
       <Examples title={text('ui.guards.part', { part: 'refused' })} examples={examples.refused} />
       <Examples title={text('ui.guards.part', { part: 'passes' })} examples={examples.passes} />
       {examples.when !== null && <Text size="sm">{text('ui.guards.when', { when: examples.when })}</Text>}
@@ -115,9 +121,26 @@ const Details = ({ rule }: { rule: Rule }): ReactNode => {
   );
 };
 
-type OpenedProps = { client: Api; guard: GuardList; rule: Rule };
+type OpenedProps = { client: Api; guard: GuardList; rule: Rule; elsewhere: boolean };
 
-const Opened = ({ client, guard, rule }: OpenedProps): ReactNode => (
+// Where the rule is switched, seen from another list than the user's own, or why it is not.
+const Yours = ({ guard, rule }: { guard: GuardList; rule: Rule }): ReactNode => {
+  const by = fixedBy(guard, rule);
+  if (by !== null) return <Text size="sm">{text('ui.guards.fixed', { by })}</Text>;
+  return (
+    <Text size="sm">
+      {text('ui.guards.yours')}{' '}
+      <Anchor
+        size="sm"
+        renderRoot={(props) => <Link to="/settings" search={{ tab: 'guards', rule: rule.id }} {...props} />}
+      >
+        {text('ui.guards.yours.open')}
+      </Anchor>
+    </Text>
+  );
+};
+
+const Opened = ({ client, guard, rule, elsewhere }: OpenedProps): ReactNode => (
   <Stack gap="sm">
     <div>
       <Title order={2} size="h5">
@@ -125,26 +148,33 @@ const Opened = ({ client, guard, rule }: OpenedProps): ReactNode => (
       </Title>
       <Text size="sm">{rule.description}</Text>
     </div>
-    <GuardSwitch
-      client={client}
-      guard={guard}
-      rule={rule}
-      examples={<Examples title={text('ui.guards.off.passes')} examples={rule.examples.refused} />}
-    >
-      <Details rule={rule} />
-    </GuardSwitch>
+    {elsewhere ? (
+      <>
+        <Yours guard={guard} rule={rule} />
+        <Details rule={rule} counted={false} />
+      </>
+    ) : (
+      <GuardSwitch
+        client={client}
+        guard={guard}
+        rule={rule}
+        examples={<Examples title={text('ui.guards.off.passes')} examples={rule.examples.refused} />}
+      >
+        <Details rule={rule} counted />
+      </GuardSwitch>
+    )}
   </Stack>
 );
 
-/** The rule `id` names, with its switch, or that none is picked. */
+/** The rule `id` names, with its switch, or the way to it where the list stands `elsewhere` than in Settings, or that none is picked. */
 export const OpenRule = ({ id, ...shown }: Omit<OpenedProps, 'rule'> & { id: string | undefined }): ReactNode => {
-  const rule = shown.guard.rules.find((one) => one.id === id);
+  const rule = shown.guard.rules.find((one) => nameOf(shown.guard.rules, one) === id);
   return (
     <section className="guards-rule" tabIndex={0} aria-label={text('ui.guards.open')}>
       {rule === undefined ? (
         <Empty>{id === undefined ? text('ui.guards.pick') : text('ui.guards.unknown', { id })}</Empty>
       ) : (
-        <Opened key={rule.id} rule={rule} {...shown} />
+        <Opened key={id} rule={rule} {...shown} />
       )}
     </section>
   );

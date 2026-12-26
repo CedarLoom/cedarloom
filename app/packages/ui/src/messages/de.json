@@ -2781,6 +2781,10 @@
     "ui.guards.unknown": ["Der Guard hat keine Regel ", ["id"], "."],
     "ui.guards.when": ["Die Beispiele gelten, wenn: ", ["when"]],
     "ui.guards.write": ["In ", ["path"], " schreiben: ", ["content"]],
+    "ui.guards.yours": [
+      "Aus- und eingeschaltet wird eine Regel in Ihren eigenen Regeln, für alle Projekte zugleich. Ein Projekt oder eine Organisation kann sie nur strenger machen."
+    ],
+    "ui.guards.yours.open": ["Dort öffnen"],
     "ui.health.cap": [
       [
         "cap",
@@ -3940,7 +3944,9 @@
     ],
     "ui.project.state": [["state", "select", { "failing": ["Hauptbranch schlägt fehl"], "other": ["Nichts zu tun"] }]],
     "ui.project.switch": [["on", "select", { "true": ["An"], "other": ["Aus"] }]],
-    "ui.project.tab": [["tab", "select", { "settings": ["Einstellungen"], "other": ["Übersicht"] }]],
+    "ui.project.tab": [
+      ["tab", "select", { "settings": ["Einstellungen"], "guards": ["Guards"], "other": ["Übersicht"] }]
+    ],
     "ui.project.unset": ["Nicht gesetzt"],
     "ui.project.unwatched": ["Der Watcher beobachtet ", ["repo"], " nicht. cedarloom watch add nimmt es auf."],
     "ui.project.waiting": [

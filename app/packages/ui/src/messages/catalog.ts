@@ -669,6 +669,8 @@ export const MESSAGE_IDS = [
   'ui.guards.unknown',
   'ui.guards.when',
   'ui.guards.write',
+  'ui.guards.yours',
+  'ui.guards.yours.open',
   'ui.health.cap',
   'ui.health.checks',
   'ui.health.folded',
@@ -1959,6 +1961,8 @@ export interface MessagePlaceholders {
   'ui.guards.unknown': 'id';
   'ui.guards.when': 'when';
   'ui.guards.write': 'content' | 'path';
+  'ui.guards.yours': never;
+  'ui.guards.yours.open': never;
   'ui.health.cap': 'cap' | 'used';
   'ui.health.checks': 'failed' | 'warned';
   'ui.health.folded': 'count';
