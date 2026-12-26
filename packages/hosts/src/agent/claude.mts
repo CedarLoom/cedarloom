@@ -1,10 +1,10 @@
 // The agent provider of Claude Code (contract.mts): its worker's command line, its
 // usage-limit end and its signed-in usage reader through Claude Code's get_usage control request.
-import { claude as host } from '../claude.mts';
+import { claude as host, MODELS } from '../claude.mts';
 import { program } from '@cedarloom/shared/git';
 import type { Account, AgentUsage, Window, Windows, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
-import { boundedReset, converse, iso, isObject, lastJson, nextClock, percent, reading, SESSION_ID, text, TEXT_PREFIX, unknown } from './usage.mts';
+import { boundedReset, converse, iso, isObject, lastJson, MONTHS, nextClock, percent, reading, SESSION_ID, text, TEXT_PREFIX, unknown } from './usage.mts';
 
 const flags = ({ mode, model, effort }: Worker) => [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
 
@@ -45,12 +45,22 @@ async function readUsage(): Promise<AgentUsage> {
   return file ? reading('claude', 'claude get_usage', async () => [parseClaudeUsage(await claudeUsage(file))]) : unknown('claude', 'claude get_usage', 'claude is not on PATH');
 }
 
-// Shared usage-limit patterns: "You've hit your [session|weekly|usage|<model>] limit · resets 2pm" (or "3:45pm", "Mon 12:00am"); a
-// spend or credit limit is none. A time zone name after the time other than this machine's gives no reset.
-const LIMIT = /You['’]ve\s+hit\s+your\s+(?:(?:session|weekly|usage|opus|sonnet|haiku|fable)\s+)?limit\b/i;
+// Shared usage-limit patterns: "You've hit your [session|weekly|usage|5-hour|<model>] limit · resets 2pm" (or "3:45pm", "Mon 12:00am",
+// "Dec 21 at 9am"); a spend or credit limit is none. A time zone name after the time other than this machine's gives no reset.
+const LIMIT = new RegExp(`You['’]ve\\s+hit\\s+your\\s+(?:(?:session|weekly|usage|5-hour|${MODELS.join('|')})\\s+)?limit\\b`, 'i');
 const ANCHORED_LIMIT = new RegExp(`^${LIMIT.source}`, 'i');
 const TEXT_LIMIT = new RegExp(`${TEXT_PREFIX}${LIMIT.source}`, 'gi');
-const RESETS = /\bresets\s+(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\s+)?(\d{1,2})(?::(\d{2}))?\s?(am|pm)\b(?:\s*\(([^)]+)\))?/i;
+const RESETS = new RegExp(`\\bresets\\s+(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\\s+|(${MONTHS.join('|')})\\s+(\\d{1,2})\\s+at\\s+)?(\\d{1,2})(?::(\\d{2}))?\\s?(am|pm)\\b(?:\\s*\\(([^)]+)\\))?`, 'i');
+
+// The time a RESETS match names: the next one after at; a date lies in this year, or in the next where this year's has passed.
+function resetTime(m: RegExpExecArray, at: number): number | null {
+  const [, day, month, date, hour, minute = '0', half] = m;
+  const after = (from: number) => nextClock(from, Number(hour), Number(minute), half as string, day);
+  if (month === undefined) return after(at);
+  const on = (year: number) => after(new Date(year, MONTHS.indexOf(month.toLowerCase()), Number(date)).getTime() - 1);
+  const year = new Date(at).getFullYear(), here = on(year);
+  return here !== null && here <= at ? on(year + 1) : here;
+}
 
 function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: number | null } | null {
   let index = -1;
@@ -62,8 +72,8 @@ function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: 
     if (index < 0) return null;
   }
   const m = RESETS.exec(said.slice(index));
-  const local = !m?.[5] || m[5] === Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const parsed = m && local ? nextClock(at, Number(m[2]), Number(m[3] ?? 0), m[4] as string, m[1]) : null;
+  const local = !m?.[7] || m[7] === Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const parsed = m && local ? resetTime(m, at) : null;
   return { resetsAt: boundedReset(parsed, at) };
 }
 
