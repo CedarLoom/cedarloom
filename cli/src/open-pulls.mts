@@ -45,12 +45,20 @@ export const checksState = (checks: PrCheck[]) => (!checks.length ? 'none' : all
 type OpenPr = { number: number; title: string; url: string; headRefName: string; author: { login: string } | null; mergeStateStatus: string; reviewDecision: string; labels: { name: string }[]; checks: PrCheck[]; createdAt?: string | null };
 type Sources = { login: string; names: Map<string, Labels | Error>; polled: PolledPulls | null; owned: Map<string, Owned>; watcher: (key: string) => string | null; local: boolean };
 type OpenLists = ({ count?: number | null; prs: OpenPr[] | null } | null)[];
+// Whether who wrote pr's checks can change its row, where the list read left out who wrote a check outside a workflow: a green one, beside
+// another check that is no bot's, leaves the check state and the bot checks the same, whoever wrote it.
+const needsAuthors = (pr: OpenPr, bots: string[]) => {
+  const isBot = isBotCheck(bots), unnamed = (c: PrCheck) => !c.workflow && !c.by;
+  const unknown = pr.checks.filter(unnamed);
+  return unknown.length > 0 && !(allGreen(unknown) && pr.checks.some((c) => !unnamed(c) && !isBot(c)));
+};
 // The open pull requests of each of repos: the watcher's last poll's, else the host's, which local never asks. A poll that read the lists
-// without who wrote each check cannot tell a review bot's, so where the config names bots the host is asked.
+// without who wrote each check cannot tell a review bot's, so where the config names bots and that can change a row the host is asked.
 async function openLists(repos: string[], polled: PolledPulls | null, local: boolean): Promise<(OpenLists | Error)[]> {
   const buckets = repos.map((repo) => {
     const bucket = local ? polled?.fresh.get(repo.toLowerCase()) : unchanged(polled, repo);
-    return local || !bucket?.reviewBots?.length || !bucket.prs.some((p) => p.checks.some((c) => !c.workflow && !c.by)) ? bucket : undefined;
+    const bots = bucket?.reviewBots ?? [];
+    return local || !bots.length || !bucket!.prs.some((p) => needsAuthors(p, bots)) ? bucket : undefined;
   });
   const missing = repos.filter((_, k) => !buckets[k]);
   const asked = local ? [] : await hostEach<OpenLists>('repository', 'openPullRequests', missing.map((repo) => ({ repo, args: [[{ repo, list: 100 }]] })));

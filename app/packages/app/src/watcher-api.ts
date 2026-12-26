@@ -183,11 +183,15 @@ const projectRoute = (
   const projects = lastAnswer(
     async () => {
       // The answer counts as read now, so the list behind it is a recent one too.
-      const { answer: listed, failure } = await repos(60);
+      const listing = repos(60);
+      const clones = listing.then(({ answer: list }) => {
+        const roots = list.ok ? changeRoots(list.value.repos, rootOf) : [];
+        return new Map(roots.map(({ repo, root }) => [repo, execIn(root)]));
+      });
+      // Both commands run at once, as each takes a good part of a second.
+      const [{ answer: listed, failure }, states] = await Promise.all([listing, projectStates(exec, clones)]);
       if (!listed.ok) return listed;
       if (failure !== null) return { ok: false, refusal: failure };
-      const clones = new Map(changeRoots(listed.value.repos, rootOf).map(({ repo, root }) => [repo, execIn(root)]));
-      const states = await projectStates(exec, clones);
       if (!states.ok) return states;
       return { ok: true, value: { ...states.value, findings: [...listed.value.findings, ...states.value.findings] } };
     },
