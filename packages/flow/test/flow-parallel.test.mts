@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FlowValidationError } from '@cedarloom/config/flow';
-import { executeFlow, WorkerLimiter } from '../src/flow-exec.mts';
+import { executeFlow } from '../src/flow-exec.mts';
+import { WorkerLimiter } from '../src/worker-limiter.mts';
 
 const deferred = () => Promise.withResolvers<void>();
 

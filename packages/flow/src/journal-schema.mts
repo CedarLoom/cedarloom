@@ -374,6 +374,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
     }
     case 'verdict.recorded': {
       if (!isNonEmptyString(raw['step'])) throw new Error('verdict.recorded.step must be non-empty');
+      checkPlace(raw, 'verdict.recorded');
       if (!isNonEmptyString(raw['reviewer'])) throw new Error('verdict.recorded.reviewer must be non-empty');
       if (typeof raw['verdict'] !== 'string' || !(VERDICTS as readonly string[]).includes(raw['verdict'])) throw new Error('verdict.recorded.verdict is invalid');
       if (raw['verdict'] === 'needs-human' ? typeof raw['reason'] !== 'string' || !REVIEWER.test(raw['reason']) : raw['reason'] !== undefined) throw new Error('verdict.recorded.reason is invalid');

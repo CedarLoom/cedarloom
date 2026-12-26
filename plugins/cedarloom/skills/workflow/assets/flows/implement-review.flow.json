@@ -10,14 +10,25 @@
     {"id": "spec", "stage": "Prepare", "kind": "skill", "writeAccess": "read-only", "role": "spec", "modelRole": "build", "skill": "spec", "transitions": {"ok": "build", "fail": "failed"}},
     {"id": "build", "stage": "Build", "kind": "skill", "skill": "flow-build", "writeAccess": "workspace", "role": "build", "modelRole": "build", "transitions": {"ok": "stale", "fail": "failed"}},
     {"id": "stale", "stage": "Build", "kind": "script", "writeAccess": "read-only", "script": "stale-check", "transitions": {"ok": "behavior", "rejected": "already-done", "fail": "failed"}},
-    {"id": "behavior", "stage": "Build", "kind": "script", "writeAccess": "read-only", "script": "behavior-free", "transitions": {"approved": "gate", "ok": "review", "fail": "review"}},
-    {"id": "review", "stage": "Review", "kind": "skill", "skill": "flow-review", "writeAccess": "read-only", "role": "review", "modelRole": "review", "transitions": {"approved": "security", "findings": "security-findings", "fail": "escalated"}},
-    {"id": "security", "stage": "Review", "kind": "skill", "skill": "flow-security-review", "writeAccess": "read-only", "role": "securityReview", "modelRole": "review", "transitions": {"approved": "gate", "findings": "fix", "fail": "escalated"}},
-    {"id": "security-findings", "stage": "Review", "kind": "skill", "skill": "flow-security-review", "writeAccess": "read-only", "role": "securityReview", "modelRole": "review", "transitions": {"approved": "fix", "findings": "fix", "fail": "escalated"}},
+    {"id": "behavior", "stage": "Build", "kind": "script", "writeAccess": "read-only", "script": "behavior-free", "transitions": {"approved": "gate", "ok": "reviews", "fail": "reviews"}},
+    {"id": "reviews", "stage": "Review", "kind": "parallel", "writeAccess": "read-only", "branches": [
+      {"id": "code", "entry": "review", "steps": [
+        {"id": "review", "kind": "skill", "skill": "flow-review", "writeAccess": "read-only", "role": "review", "modelRole": "review", "transitions": {"approved": "code-passed", "findings": "code-found", "fail": "code-failed"}},
+        {"id": "code-passed", "kind": "end", "writeAccess": "read-only", "outcome": "done"},
+        {"id": "code-found", "kind": "end", "writeAccess": "read-only", "outcome": "findings"},
+        {"id": "code-failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed"}
+      ]},
+      {"id": "security", "entry": "security", "steps": [
+        {"id": "security", "kind": "skill", "skill": "flow-security-review", "writeAccess": "read-only", "role": "securityReview", "modelRole": "review", "transitions": {"approved": "security-passed", "findings": "security-found", "fail": "security-failed"}},
+        {"id": "security-passed", "kind": "end", "writeAccess": "read-only", "outcome": "done"},
+        {"id": "security-found", "kind": "end", "writeAccess": "read-only", "outcome": "findings"},
+        {"id": "security-failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed"}
+      ]}
+    ], "transitions": {"ok": "gate", "findings": "fix", "fail": "escalated"}},
     {"id": "fix", "stage": "Review", "kind": "skill", "skill": "flow-fix", "writeAccess": "workspace", "role": "fix", "modelRole": "build", "transitions": {"ok": "recheck", "approved": "gate", "fail": "failed"}},
     {"id": "recheck", "stage": "Review", "kind": "skill", "skill": "flow-recheck", "writeAccess": "read-only", "role": "recheck", "modelRole": "verify", "transitions": {"approved": "gate", "findings": "fix", "escalated": "gate", "fail": "escalated"}},
-    {"id": "gate", "stage": "Merge", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "checks", "transitions": {"approved": "merge", "findings": "recheck", "retry": "review", "rejected": "failed"}},
-    {"id": "merge", "stage": "Merge", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "merged", "transitions": {"approved": "merged", "findings": "recheck", "retry": "review", "rejected": "stopped"}},
+    {"id": "gate", "stage": "Merge", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "checks", "transitions": {"approved": "merge", "findings": "recheck", "retry": "reviews", "rejected": "failed"}},
+    {"id": "merge", "stage": "Merge", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "merged", "transitions": {"approved": "merged", "findings": "recheck", "retry": "reviews", "rejected": "stopped"}},
     {"id": "merged", "kind": "end", "writeAccess": "read-only", "outcome": "merged"},
     {"id": "stopped", "kind": "end", "writeAccess": "read-only", "outcome": "stopped"},
     {"id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed"},

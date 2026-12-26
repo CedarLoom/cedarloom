@@ -140,10 +140,13 @@ test('export: a record it cannot read is named without its path', () => {
   assert.doesNotMatch(out.stderr, LEAK);
 });
 
-test('export: its steps are those of the shipped flows', () => {
+type Step = { id: string; kind: string; branches?: { steps: Step[] }[] };
+test('export: its steps are those of the shipped flows, those of parallel branches too', () => {
   const folder = new URL('plugins/cedarloom/skills/workflow/assets/flows/', ROOT);
-  const shipped = readdirSync(folder).map((f) => JSON.parse(readFileSync(new URL(f, folder), 'utf8')) as { id: string; steps?: { id: string }[]; chain?: string[] });
-  const steps = (id: string): string[] => shipped.filter((f) => f.id === id).flatMap((f) => f.steps?.map((s) => s.id) ?? (f.chain ?? []).flatMap(steps));
+  const shipped = readdirSync(folder).map((f) => JSON.parse(readFileSync(new URL(f, folder), 'utf8')) as { id: string; steps?: Step[]; chain?: string[] });
+  // No run records an end step of a branch.
+  const idsOf = (s: Step): string[] => [s.id, ...(s.branches ?? []).flatMap((b) => b.steps.filter((x) => x.kind !== 'end').flatMap(idsOf))];
+  const steps = (id: string): string[] => shipped.filter((f) => f.id === id).flatMap((f) => f.steps?.flatMap(idsOf) ?? (f.chain ?? []).flatMap(steps));
   assert.deepEqual(FLOW_STEPS, Object.fromEntries(shipped.map((f) => [f.id, steps(f.id)])));
 });
 

@@ -126,7 +126,15 @@ export function maxConcurrentWorkers(template: FlowTemplate): number {
 // verdicts, for a head a follow-up moved past them, once per head (runs/checks-gate.mts restand).
 export const isReReviewEdge = (step: FlowStep, outcome: string, next: FlowStep | undefined): boolean =>
   step.kind === 'gate' && (step.gateKind === 'checks' || step.gateKind === 'merged') &&
-  ((outcome === 'findings' && next?.role === 'recheck') || (outcome === 'retry' && next?.role === 'review'));
+  ((outcome === 'findings' && next?.role === 'recheck') || (outcome === 'retry' && next !== undefined && startsReview(next)));
+// The steps of a template or plan by their places, those of a parallel step's branches after it: a step's id, under a parallel step
+// <parallel>/<branch>/<id>.
+export const placedSteps = (steps: readonly FlowStep[], prefix = ''): { at: string; step: FlowStep }[] =>
+  steps.flatMap((step) => [{ at: `${prefix}${step.id}`, step }, ...(step.kind === 'parallel' ? step.branches.flatMap((b) => placedSteps(b.steps, `${prefix}${step.id}/${b.id}/`)) : [])]);
+export const everyStep = (steps: readonly FlowStep[]): FlowStep[] => placedSteps(steps).map((s) => s.step);
+// Whether step is a review step, or a read-only parallel step with a branch that starts with one.
+export const startsReview = (step: FlowStep): boolean =>
+  step.role === 'review' || (step.kind === 'parallel' && !isWorkspaceWriter(step) && step.branches.some((b) => b.steps.some((s) => s.id === b.entry && startsReview(s))));
 
 // The review loop of a template's steps: its first review step (first, the one with loop), the one fix step its findings lead to, whose ok
 // leads back to it, and the ids of every step on the way from first to fix, both included. Null without a loop.
@@ -151,7 +159,7 @@ export const loopRounds = (loop: FlowLoop, fixRounds: number): number => Math.ma
 // security reviews on one way; each of its review steps ends the run escalated by its escalated transition; and no recheck step stands
 // beside it, as each round reviews the whole change.
 export function verifyLoop(steps: readonly FlowStep[], prefix: string): void {
-  const all = steps.flatMap(function inner(s): FlowStep[] { return s.kind === 'parallel' ? [s, ...s.branches.flatMap((b) => b.steps.flatMap(inner))] : [s]; });
+  const all = everyStep(steps);
   const looped = all.filter((s) => s.kind === 'skill' && s.loop !== undefined);
   if (looped.length === 0) return;
   const refuse = (id: string, why: string) => { throw new FlowValidationError(`${prefix}step ${id}: ${why}`); };
