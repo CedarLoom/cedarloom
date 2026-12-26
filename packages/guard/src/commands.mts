@@ -263,7 +263,7 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
       const head = typeof run === 'string' ? '' : run[0] ?? '';
       if (lead.some((w, k) => w.startsWith('-') && !(head && w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || steered(words, head) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || functions.has(head) || (!head && lead.length))) {
         code = true;
-        if (skip && !SAFE.has(program(head))) beside ||= [head, ...(SHELLS.has(program(head)) ? run.slice(1, 2) : [])].map((w) => shown(w).split('/').pop()).join(' ');
+        if (skip && typeof run !== 'string' && !SAFE.has(program(head))) beside ||= [head, ...(SHELLS.has(program(head)) ? run.slice(1, 2) : [])].map((w) => shown(w).split('/').pop()).join(' ');
       }
       if (typeof run !== 'string') {
         const sub = run.findIndex((w, k) => k > 0 && !w.startsWith('-') && !GIT_VALUES.has(run[k - 1]!));
