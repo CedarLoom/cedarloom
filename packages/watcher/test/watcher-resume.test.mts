@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
 import { memory } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
@@ -18,7 +19,9 @@ writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json
 const HEAD = 'c'.repeat(40);
 const green = [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }];
 const pr = (number: number, over?: object) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${number}-x`, headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: green, updatedAt: '2026-12-09T00:00:00Z', ...over });
-// gh: the open pull requests are those in the file prs; each call is logged.
+// The time so many minutes ago.
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+// gh: the open pull requests are those in the file prs; each call is logged. Pull request 31 got its question 59 minutes ago, then cl:needs-human.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
@@ -34,6 +37,9 @@ case "$*" in
   "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
   "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   "api repos/o/a/commits/${HEAD} "*) echo 2026-12-08T00:00:00Z ;;
+  "api -i repos/o/a/issues/31/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; while IFS= read -r line; do printf '%s\\n' "$line"; done < '${join(root, 'comments-31')}' ;;
+  "api -i repos/o/a/issues/31/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n%s\\n' '{"event":"labeled","label":"cl:needs-human","at":"${ago(58)}"}' ;;
+  "api repos/o/a/collaborators/o/permission") echo '{"permission":"admin"}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -41,10 +47,16 @@ linkGit(bin);
 process.env['PATH'] = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
-const providerScript = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
+const providerScript = installSessionProvider(`import { existsSync, writeFileSync } from 'node:fs';
+const [cmd, id] = process.argv.slice(2);
+if (cmd === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: true, limit: false, link: false, account: false })); process.exit(0); }
+// A worker on pull request 31 that waits for an answer until it is stopped.
+const stopped = ${JSON.stringify(join(root, 'asks-stopped'))};
+if (cmd === 'stop' && id === 'asks') writeFileSync(stopped, '');
+const asks = existsSync(stopped) ? { status: 'stopped', result: null } : { status: 'needs-you', result: null, reason: 'Which port?' };
 // A worker on pull request 30 that took a default in place of a question.
 const took = { status: 'done', result: { pr: 'https://github.com/o/a/pull/30', question: null, default: 'Port 8080.', reason: null, summary: 'Built it.' } };
-console.log(JSON.stringify(cmd === 'status' ? { job: id, ...(id === 'took' ? took : { status: 'running', result: null }) } : { job: id, stopped: true }));
+console.log(JSON.stringify(cmd === 'status' ? { job: id, ...(id === 'took' ? took : id === 'asks' ? asks : { status: 'running', result: null }) } : { job: id, stopped: true }));
 `);
 const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy]));
@@ -77,5 +89,27 @@ test('watcher resume: a default taken is posted on the pull request without cl:n
     assert.doesNotMatch(every, /CedarLoom default taken:/);
     assert.match(every, /pr comment 30 -R o\/a --body-file - << CedarLoom follow-up question: .*Port 8080\./);
     assert.match(every, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
+  } finally { writeFileSync(user, kept); }
+});
+
+test('watcher resume: a worker that waits for an answer ends as stopped once a reply starts the next one', () => {
+  const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
+  const kept = readFileSync(user, 'utf8');
+  const comments = [
+    { author: 'me', association: 'OWNER', body: 'CedarLoom follow-up question:\n\n> Which port?\n\n<!-- cedarloom: agent -->', at: ago(59) },
+    { author: 'o', association: 'OWNER', body: 'Port 8080.', at: ago(5) },
+  ];
+  writeFileSync(join(root, 'comments-31'), comments.map((c) => `${JSON.stringify(c)}\n`).join(''));
+  mkdirSync(join(root, 'a'));
+  initRepo(join(root, 'a'));
+  try {
+    writeFileSync(user, JSON.stringify({ maxWorkers: 3, session: providerScript, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'asks', sessionProvider: providerScript, repo: 'o/a', pr: 31, followUp: true, asked: true, branch: 'feat/31-x', started: ago(120), waited: [{ cause: 'owner', from: ago(59) }] }]));
+    const open = [pr(31, { labels: [{ name: 'cl:needs-human' }] })];
+    const { lines } = run(open);
+    assert.ok(existsSync(join(root, 'asks-stopped')), lines.join('\n'));
+    run(open);
+    const ended = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.event === 'ended' && e.job === 'asks');
+    assert.deepEqual(ended.map((e) => e.outcome), ['stopped']);
   } finally { writeFileSync(user, kept); }
 });

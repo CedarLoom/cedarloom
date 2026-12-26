@@ -16,7 +16,7 @@ import { stepClosed } from '../runs/taken-steps.mts';
 import { labelComment } from '../watch.mts';
 import { cappedStep, endStep, isCappedStep, isIssueStep, issueStep } from './flow-job-ends.mts';
 import { endOutOfTime, endPull } from './job-ends.mts';
-import { gone, hold, inFlow, type JobsPoll, onPull, pastWaits, polledStatus, type PullJob, REGENERATE_MINUTES, regenerates, takeLanded } from './jobs.mts';
+import { gone, hold, inFlow, type JobsPoll, onPull, outcomeOf, pastWaits, polledStatus, type PullJob, REGENERATE_MINUTES, regenerates, takeLanded } from './jobs.mts';
 const { result: RESULT } = workerTools;
 
 // Whether the job is not read this poll: a person has it, or it waits for its usage limit or set aside.
@@ -138,7 +138,7 @@ function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { re
   }
   // Before the count, which can throw: a flow run takes the pushed head as its own (runs/checks-gate.mts followUpOf).
   noteHead(job, s);
-  if (s.status === 'done') counted(job.repo, job.pr, job.regenerate.count, true);
+  if (s.status === 'done' && !job.closed) counted(job.repo, job.pr, job.regenerate.count, true);
   job.handled = true;
   writeJobs(jobs);
   log(`${job.repo}#${job.pr}: conflict follow-up: ${s.status === 'done' ? `${s.result?.summary ?? 'regenerated'}, no worker` : `regenerate job ${job.job} failed: ${job.outOfTime ? `stopped after ${REGENERATE_MINUTES} active minutes` : s.result?.reason ?? s.reason ?? s.status}`}`);
@@ -193,9 +193,12 @@ function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unre
       // Its usage read can take a while: a take meanwhile stops the worker itself, and its job does not end out of time.
       if (takeLanded(p, job)) return null;
       let left: unknown;
+      delete job.halted;
       try {
-        provider(job.sessionProvider, 'stop', job.job);
+        const out = provider(job.sessionProvider, 'stop', job.job) as { containers?: { kept?: unknown[] } };
         delete job.unended;
+        // A container the stop kept may still run the worker.
+        if (!out.containers?.kept?.length) job.halted = new Date().toISOString();
       } catch (e) {
         if (mayRun(e)) job.unended = true;
         if (job.unended) left = e;
@@ -298,6 +301,14 @@ function endJob(p: JobsPoll, job: Job, read: Status, now: number) {
       s = after;
     }
     return endStep(p, job, s);
+  }
+  if (onPull(job) && job.closed) {
+    // Its pull request merged or closed (retireClosed): nothing is posted or labelled there.
+    if (s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
+    ended(job, outcomeOf(job, s), s);
+    job.handled = true;
+    log(`${job.repo}#${job.pr}: worker ${job.job} ${s.status}, its pull request merged or closed`);
+    return;
   }
   if (onPull(job)) return job.outOfTime ? endOutOfTime(job, s) : endPull(p, job, s);
 }

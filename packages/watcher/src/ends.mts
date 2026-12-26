@@ -386,7 +386,7 @@ export function continueLimited(poll: Poll) {
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, sandbox: (job.sandbox ?? 'none') === 'none' ? 'none' : sandboxOf(job.sessionProvider, poll.cfg.sandbox), agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
-      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'unended', 'capped', 'stalled', 'roundGate', 'pauseSpent'] as const) delete next[k];
+      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'unended', 'halted', 'capped', 'stalled', 'roundGate', 'pauseSpent'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (picked) next.account = picked.id;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
@@ -488,10 +488,11 @@ export function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
       const time = Date.parse(added.at);
       const owner = capOf(caps, job, jobs);
       if (!owner || Date.parse(owner.at) < time) {
-        // The task's jobs, each from its start to its end, or on while it is not handled.
+        // The task's jobs, each from its start to its end, or on while it is not handled: up to its stop past a limit (halted), but for one
+        // a person took or whose continue failed, as a session may have run after that stop.
         const keys = keysOf(job, jobs);
         ends ??= readTasks(TASKS);
-        const ran = [...ends.flatMap((e) => (e.event === 'ended' && [e.issue, e.pr].some((n) => n !== null && keys.includes(`${e.repo.toLowerCase()}#${n}`)) ? [[Date.parse(e.start), Date.parse(e.at)]] : [])), ...mine.filter((j) => !j.handled).map((j) => [Date.parse(j.started), Infinity])];
+        const ran = [...ends.flatMap((e) => (e.event === 'ended' && [e.issue, e.pr].some((n) => n !== null && keys.includes(`${e.repo.toLowerCase()}#${n}`)) ? [[Date.parse(e.start), Date.parse(e.at)]] : [])), ...mine.filter((j) => !j.handled).map((j) => [Date.parse(j.started), j.halted !== undefined && !j.stuck && j.takenAt === undefined ? Date.parse(j.halted) : Infinity])];
         if (ran.some(([from = 0, to = 0]) => time >= from && time <= to)) {
           note(memory, at, `ignored: added while a job of its task ran, as a worker could have`, 'warn');
           continue;

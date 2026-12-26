@@ -168,7 +168,7 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
     const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
     queue(poll, { repo, work: 'alert', at, number: first.number, title: `${first.kind} alert${first.fix ? ` in ${first.fix.package}` : ''}` }, (hold) => {
       try {
-        const room = admitted(poll, { build });
+        const room = admitted(poll, { build, risk: ALERT_RISK, critical: true });
         if (!room.fits) return hold(`fix held: ${room.line}`);
         // A scope's limit holds this fix alone: it skips maxOpenPullRequests but takes a worker.
         const limit = scopeHeld(poll, repo, false);
