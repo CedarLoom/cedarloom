@@ -220,7 +220,7 @@ export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | {
 // is exempt from it (bypassed), the refs it covers and leaves out by the provider's patterns, and its rule types. bypass: who is on its
 // bypass list, by kind and id, null where the login may not read it, absent where the host's rulesets have none.
 export type Ruleset = { target: string; active: boolean; bypassed: boolean; include: string[]; exclude: string[]; rules: string[]; bypass?: BypassActor[] | null };
-export type BypassActor = { kind: string; id: number | null };
+type BypassActor = { kind: string; id: number | null };
 
 // The settings of a repository beside its rules that CedarLoom relies on, each whether it is on, null where the login may not read it,
 // 'plan' where the repository's plan does not offer it;

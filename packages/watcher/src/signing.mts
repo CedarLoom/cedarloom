@@ -7,7 +7,7 @@ import type { Identity } from '@cedarloom/contracts/tracker';
 import { hookFreeGit } from '@cedarloom/shared/git';
 
 // A value of the user's own git config, '' where it sets none: read outside any clone, whose own config may differ.
-export function userGit(key: string): string {
+function userGit(key: string): string {
   try { return hookFreeGit(homedir())('config', '--global', '--includes', '--get', key).trim(); } catch { return ''; }
 }
 // The type and key of an SSH public key, without its comment.
