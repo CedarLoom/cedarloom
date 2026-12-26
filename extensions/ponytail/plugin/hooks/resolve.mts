@@ -194,7 +194,7 @@ export function pinnedSkill(name: string, opts: ResolvePackageOptions = {}): str
   const file = `skills/${name}/SKILL.md`;
   if (!Object.hasOwn(RELEASE_SHA256, file)) throw new Error(`no pinned skill ${JSON.stringify(name)}`);
   const found = resolvePonytailPackage(opts);
-  if (found === null) throw new Error(`${PONYTAIL_PACKAGE_NAME} ${PINNED_PONYTAIL_VERSION} was not found: install that version, or set PONYTAIL_PACKAGE_DIR to its folder`);
+  if (found === null) throw new Error(`${PONYTAIL_PACKAGE_NAME} ${PINNED_PONYTAIL_VERSION} was not found: install that version in a node_modules folder above the plugin, as in your home folder`);
   return readFileSync(join(found.root, file), 'utf8');
 }
 

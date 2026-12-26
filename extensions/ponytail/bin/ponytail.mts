@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Entrypoint for `cedarloom ext run ponytail boards` and `open-board`, and of `skill <name>`, which the flows' skills run to print a skill of the
+// Entrypoint for `cedarloom ext run ponytail` with `boards`, `open-board` and `skill-<name>`, which the flows' skills name to print a skill of the
 // pinned release.
 import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -77,7 +77,7 @@ async function openBoard(folder: string): Promise<{ opened: string }> {
 async function main(): Promise<number> {
   const command = process.argv[2] ?? '';
   if (command === 'skill') {
-    process.stdout.write(pinnedSkill(process.argv[3] ?? ''));
+    process.stdout.write(`${JSON.stringify({ lines: pinnedSkill(process.argv[3] ?? '').split('\n') })}\n`);
     return 0;
   }
   if (command !== 'boards' && command !== 'open-board') {
