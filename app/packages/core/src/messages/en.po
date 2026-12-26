@@ -5,7 +5,7 @@ msgstr ""
 
 #. js-lingui-explicit-id
 msgid "node.version-unsupported"
-msgstr "Node.js {found} is running; CedarLoom needs Node.js {required}."
+msgstr "Node.js {found} is running; the CedarLoom app needs Node.js {required}."
 
 #. js-lingui-explicit-id
 msgid "rule-text.unknown"
