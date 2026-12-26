@@ -29,6 +29,8 @@ export const TEXTS: RuleTexts<'cedarloom'> = {
 
 // A name no shell expansion fills in.
 const LITERAL = /^[\w./-]+$/;
+// A command, or a command and its subcommand, with a help flag as its last word: the CLI prints usage and runs nothing.
+const asksHelp = (args: string[]) => (args.length === 2 || args.length === 3) && ['--help', '-h'].includes(args.at(-1)!) && args.slice(0, -1).every((word) => /^[a-z][a-z-]*$/.test(word));
 // The rule of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config) and gate approve |
 // reject records the owner's decision on one; backlog apply is judged by its plan (backlog.mts); cedarloom model set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read;
 // cedarloom ext approve approves outside extension code, ext grant lets the app run an action without asking and ext run --confirm runs
@@ -38,6 +40,7 @@ const LITERAL = /^[\w./-]+$/;
 // enable, disable or remove, outside the project scope is a config edit, which autonomy.actions.configEdits passes. setup --yes and --apply write a watch entry
 // and owner settings in one go, without a question; --plan, and setup without a terminal, write none of them.
 export function cliCategory(args: string[], command: string, allow: boolean) {
+  if (asksHelp(args)) return null;
   if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') && held('cedarloom-merge')) return 'cedarloom-merge';
   if (args[0] === 'gate' && (['approve', 'reject'].includes(args[1] ?? '') || filled(args[1] ?? '')) && held('cedarloom-merge')) return 'cedarloom-merge';
   if (args[0] === 'backlog' && args[1] === 'apply') return backlogCategory(args.slice(2), allow);

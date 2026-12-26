@@ -375,8 +375,9 @@ test('cli: doctor names a default branch without a required check while merge is
   assert.deepEqual(checks, [['merge-level', 'advice'], ['required-check:o/bare', 'warn'], ['alerts:o/bare:dependabot', 'advice'], ['alerts:o/bare:secret-scanning', 'warn'], ['risk-labels:o/held:cl:risk:routine', 'warn']]);
 });
 
-test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {
-  const { home, cli } = setup('{}');
+test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted call through', () => {
+  // The planted call is refused whatever the config sets.
+  const { home, cli } = setup('{ "guard": { "rules": { "github-merge": { "enabled": false } } } }');
   const bin = join(home, 'bin');
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, 'node'));
@@ -411,7 +412,7 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   const broken = hooks();
   assert.equal(broken.status, 'fail');
   assert.match(broken.text, /exited with status 1/);
-  assert.match(broken.text, /let the planted `gh pr merge 1 --squash` through/);
+  assert.match(broken.text, /let the planted `cedarloom config set features\.guard false` through/);
 });
 
 test('cli: doctor checks the Codex hooks only while the user config\'s agents list codex', () => {
@@ -441,7 +442,7 @@ test('cli: doctor runs the Copilot CLI hooks with Copilot\'s input, and fails th
   for (const entry of readdirSync(real)) if (entry !== 'hooks') symlinkSync(join(real, entry), join(plugin, entry));
   for (const entry of readdirSync(join(real, 'hooks'))) if (entry !== 'claude-code.json') symlinkSync(join(real, 'hooks', entry), join(plugin, 'hooks', entry));
   const hooks = () => JSON.parse(cli.env({ PATH: bin, COPILOT_HOME: join(home, 'copilot') })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'hooks:copilot');
-  assert.deepEqual(hooks(), { id: 'hooks:copilot', status: 'pass', text: 'copilot hooks: each ran, the guard refused a planted merge, the startup added the working rules' });
+  assert.deepEqual(hooks(), { id: 'hooks:copilot', status: 'pass', text: 'copilot hooks: each ran, the guard refused a planted change of its settings, the startup added the working rules' });
   writeFileSync(join(home, 'copilot', 'settings.json'), '{ "disableAllHooks": true }');
   assert.equal(hooks().status, 'fail');
 });
