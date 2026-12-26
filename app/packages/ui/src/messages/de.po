@@ -1037,7 +1037,7 @@ msgstr "{choice, select, double {Verdoppeln} lift {Aufheben} other {Setzen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cap.tokens"
-msgstr "Tokens-Limit"
+msgstr "Token-Limit, in Millionen"
 
 #. js-lingui-explicit-id
 msgid "ui.cap.lift-ask"
@@ -5446,3 +5446,35 @@ msgstr "Ihre Benutzerkonfiguration setzt {key} auf {value}; dieser Wert gilt sta
 #. js-lingui-explicit-id
 msgid "ui.settings.host-refused"
 msgstr "Der Watcher lehnt diese Datei ab, daher startet kein Worker: {reason}. Sie wird nicht überschrieben. Korrigieren Sie {file} von Hand, dann erscheinen ihre Einstellungen wieder hier."
+
+#. js-lingui-explicit-id
+msgid "ui.cap.step"
+msgstr "{step, select, less {Token-Limit: weniger} other {Token-Limit: mehr}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.limit-means"
+msgstr "{used, select, null {} other {{used} verbraucht. }}Bei einem Limit von {limit} hält es nach weiteren {more} an."
+
+#. js-lingui-explicit-id
+msgid "ui.cap.limit-low"
+msgstr "{used, select, null {Geben Sie ein Limit ein. Die Schritte beginnen bei {lowest}.} other {{used} verbraucht. Das Limit muss darüber liegen. Die Schritte beginnen bei {lowest}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.stop.ask"
+msgstr "Diesen Agenten beenden?"
+
+#. js-lingui-explicit-id
+msgid "ui.stop.lost"
+msgstr "Sein laufender Schritt an {task} geht verloren und lässt sich nicht zurückholen. Die anderen Agenten arbeiten weiter."
+
+#. js-lingui-explicit-id
+msgid "ui.stop.confirm"
+msgstr "Beenden"
+
+#. js-lingui-explicit-id
+msgid "ui.stop.action"
+msgstr "{done, select, true {Beendet} other {Beenden}}"
+
+#. js-lingui-explicit-id
+msgid "ui.stop.action-task"
+msgstr "{done, select, true {Beendet: der Agent von {task}} other {Beenden: den Agenten von {task}}}"

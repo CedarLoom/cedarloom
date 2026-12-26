@@ -343,6 +343,12 @@ const CapValue = z.union([z.int().min(1).max(999_999_999_999), z.enum(['x2', 'un
 export const CapChange = z.strictObject({ task: IssueRef, value: CapValue });
 export type CapChange = z.infer<typeof CapChange>;
 
+/** A worker's job id as its session provider names it: printable ASCII, never a flag. */
+const JobId = z.string().regex(/^[\x21-\x2C\x2E-\x7E][\x20-\x7E]{0,499}$/);
+/** Stops one job of a task (`cedarloom cancel --job`); the task is the job's first issue or pull request. */
+export const JobStop = z.strictObject({ task: IssueRef, job: JobId });
+export type JobStop = z.infer<typeof JobStop>;
+
 /** Holds an issue's start (`cedarloom hold`) or lifts the hold (`cedarloom release`). */
 export const HoldChange = z.strictObject({ issue: IssueRef, hold: z.boolean() });
 export type HoldChange = z.infer<typeof HoldChange>;

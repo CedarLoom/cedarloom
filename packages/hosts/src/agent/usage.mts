@@ -1,5 +1,5 @@
 // What the agent providers' readers share: each call bounded in time, the checks of a printed reading, a run's last JSON object and
-// a clock time a usage-limit message names.
+// the clock times and month names a usage-limit message holds.
 import { execFile, spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
@@ -99,6 +99,7 @@ export const MAX_RESET_MS = 14 * 86_400_000;
 export const boundedReset = (resetsAt: number | null, at: number): number | null =>
   resetsAt !== null && Number.isFinite(resetsAt) && resetsAt > at && resetsAt <= at + MAX_RESET_MS ? resetsAt : null;
 
+export const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 // The first time after at, in this machine's time zone, that a clock time names (hour 1 to 12, am or pm), on a weekday where given.
 export function nextClock(at: number, hour: number, minute: number, half: string, day?: string): number | null {

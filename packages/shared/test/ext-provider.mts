@@ -1,10 +1,43 @@
 // Test helper that installs an approved extension declaring a session provider into $XDG_STATE_HOME/cedarloom/extensions.
-import { execFileSync } from 'node:child_process';
+import childProcess, { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { validateSchema } from '../../contracts/src/schema.mts';
 import { program } from '../src/git.mts';
 import { stateFolder } from '../src/state.mts';
+
+// The watcher's execFileSync calls of an approved test provider run its script at once and check its answer as the extension bridge does
+// (packages/extensions/src/run.mts), whose own processes cost half a second a call and have their own tests
+// (packages/providers/test/session-run.test.mts). A command a test starts still takes the bridge.
+const BRIDGE = fileURLToPath(new URL('../../providers/src/session/run.mts', import.meta.url));
+const ANSWERS = (JSON.parse(readFileSync(new URL('../../providers/src/session/extension.schema.json', import.meta.url), 'utf8')) as { $defs: Record<string, Record<string, unknown>> }).$defs;
+const direct = new Map<string, string>();
+const real = childProcess.execFileSync as (file: string, args: readonly string[], options?: ExecFileSyncOptions) => string;
+const failed = (status: number, stderr: string) => Object.assign(new Error(`Command failed: ${stderr}`), { status, stdout: '', stderr });
+function runDirect(dir: string, file: string, [, ref, sub = '', ...rest]: readonly string[], options?: ExecFileSyncOptions): string {
+  const schema = ANSWERS[`${sub}.output`];
+  if (!schema) throw failed(2, `a session provider has no subcommand ${sub}`);
+  let out: string, refused = false;
+  try { out = real(file, [join('bin', 'provider.mjs'), sub, ...rest], { ...options, cwd: dir }); } catch (e) {
+    const { status, stdout, stderr } = e as { status: number | null; stdout: string; stderr: string };
+    if (status === 3 && (sub === 'start' || sub === 'continue')) throw failed(3, stderr);
+    refused = status === 1 && sub === 'cleanup';
+    if (!refused) throw failed(2, `extension provider ${ref} failed (exit ${status}): ${stderr}`);
+    out = stdout;
+  }
+  let errors: string[];
+  try { errors = validateSchema(schema, JSON.parse(out)); } catch (e) { errors = [(e as Error).message]; }
+  if (errors.length) throw failed(2, `extension provider ${ref} output failed schema:\n${errors.join('\n')}`);
+  if (refused) throw Object.assign(failed(1, ''), { stdout: out });
+  return out;
+}
+childProcess.execFileSync = ((file: string, args: readonly string[], options?: ExecFileSyncOptions) => {
+  const dir = args?.[0] === BRIDGE ? direct.get(`${stateFolder(process.env)} ${args[1]}`) : undefined;
+  return dir ? runDirect(dir, file, args, options) : real(file, args, options);
+}) as typeof childProcess.execFileSync;
+syncBuiltinESMExports();
 
 const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 
@@ -93,7 +126,10 @@ export function installSessionProvider(scriptSource: string, opts: Options = {})
     writeFileSync(settingsFile, `${JSON.stringify(allSettings, null, 2)}\n`, { mode: 0o600 });
   }
 
-  return `${id}/${provider}`;
+  const ref = `${id}/${provider}`, key = `${stateFolder(env)} ${ref}`;
+  if (approved && capability === 'session' && !settings) direct.set(key, extDir);
+  else direct.delete(key);
+  return ref;
 }
 
 // Adds an approved extension whose agent plugin fails its check, as its folder is not there; the function it returns takes it out again.

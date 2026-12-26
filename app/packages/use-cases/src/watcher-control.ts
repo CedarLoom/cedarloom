@@ -2,6 +2,7 @@ import {
   type CapChange,
   type EntryChange,
   type HoldChange,
+  type JobStop,
   type ModelChange,
   ModelChoices,
   ModelOverrides,
@@ -176,6 +177,10 @@ export const setModel = (exec: Exec, { issue, texts, expect }: ModelChange): Pro
 /** Sets the usage caps of a task's running job and its next jobs with `cedarloom cap`, which wakes the watcher. */
 export const capTask = (exec: Exec, { task, value }: CapChange): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['cap', task, String(value)]);
+
+/** Stops one job of a task with `cedarloom cancel`, which wakes the watcher; it refuses when the task has that job no more. */
+export const stopJob = (exec: Exec, { task, job }: JobStop): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['cancel', task, '--job', job]);
 
 const WatchedClone = z.object({
   repo: RepoName,

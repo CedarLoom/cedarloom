@@ -1391,6 +1391,24 @@
       " aufheben? Seine Jobs verbrauchen dann Tokens ohne Grenze, bis es gemergt oder geschlossen ist."
     ],
     "ui.cap.lift-confirm": [["confirm", "select", { "true": ["Limit aufheben"], "other": ["Limit behalten"] }]],
+    "ui.cap.limit-low": [
+      [
+        "used",
+        "select",
+        {
+          "null": ["Geben Sie ein Limit ein. Die Schritte beginnen bei ", ["lowest"], "."],
+          "other": [["used"], " verbraucht. Das Limit muss darüber liegen. Die Schritte beginnen bei ", ["lowest"], "."]
+        }
+      ]
+    ],
+    "ui.cap.limit-means": [
+      ["used", "select", { "null": [], "other": [["used"], " verbraucht. "] }],
+      "Bei einem Limit von ",
+      ["limit"],
+      " hält es nach weiteren ",
+      ["more"],
+      " an."
+    ],
     "ui.cap.open": [["action", "select", { "approve": ["Mehr Verbrauch freigeben"], "other": ["Limit ändern"] }]],
     "ui.cap.open-task": [
       [
@@ -1399,7 +1417,8 @@
         { "approve": ["Mehr Verbrauch freigeben für ", ["task"]], "other": ["Limit ändern von ", ["task"]] }
       ]
     ],
-    "ui.cap.tokens": ["Tokens-Limit"],
+    "ui.cap.step": [["step", "select", { "less": ["Token-Limit: weniger"], "other": ["Token-Limit: mehr"] }]],
+    "ui.cap.tokens": ["Token-Limit, in Millionen"],
     "ui.chart.week": ["Woche ab ", ["week"]],
     "ui.check.many": [["name"], " in ", ["count"], " Projekten"],
     "ui.check.name": [
@@ -4988,6 +5007,21 @@
     "ui.steps.options": ["Antwortoptionen für ", ["target"]],
     "ui.steps.script": [
       "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
+    ],
+    "ui.stop.action": [["done", "select", { "true": ["Beendet"], "other": ["Beenden"] }]],
+    "ui.stop.action-task": [
+      [
+        "done",
+        "select",
+        { "true": ["Beendet: der Agent von ", ["task"]], "other": ["Beenden: den Agenten von ", ["task"]] }
+      ]
+    ],
+    "ui.stop.ask": ["Diesen Agenten beenden?"],
+    "ui.stop.confirm": ["Beenden"],
+    "ui.stop.lost": [
+      "Sein laufender Schritt an ",
+      ["task"],
+      " geht verloren und lässt sich nicht zurückholen. Die anderen Agenten arbeiten weiter."
     ],
     "ui.task.live.after": ["Nach Flow-Lauf ", ["run"]],
     "ui.task.live.assignees": ["Zugewiesen an ", ["assignees"]],
