@@ -193,6 +193,10 @@ function reapServers({ jobs, running, serverPools: pools }: Poll) {
     if (reaped.action === 'stopped' && key !== id) delete pools[key];
   }
 }
+// Marks the unhandled jobs for the takes read (markTaken), and writes jobs.json where one changed.
+function markTakes(jobs: Job[], takes: Poll['takes']) {
+  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(takes, j, jobs), takenStopped(takes, j, jobs), Date.now(), releaseOf(takes, j))).includes(true)) writeJobs(jobs);
+}
 function queueSteps(poll: Poll, repos: Listed) {
   try { queueFlowSteps(poll, repos, { ...flowHooks, untrusted: (run) => unsandboxed(poll.jobs, run.startedAt ?? '') }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
 }
@@ -205,6 +209,8 @@ function startNewSteps(poll: Poll, listedRepos: Listed, repos: Listed) {
   try {
     poll.jobs = readJobs().jobs;
     poll.takes = readActiveTakes();
+    // A take since the poll marked its jobs is in these takes, so the fence of a start (takeMoved) would not see it.
+    markTakes(poll.jobs, poll.takes);
     poll.caps = readCaps();
     // A run that ended or opened its pull request as it advanced holds its slot no more, which holdRunSlots gives the others again.
     for (const slot of poll.runFiles.keys()) if (!poll.jobs.some((j) => !j.handled && live(j) === slot)) poll.running.delete(slot);
@@ -228,7 +234,7 @@ export function cycle(memory: Memory) {
   uncapped(memory, jobs, caps);
   const takes = readActiveTakes();
   for (const run of takes.runs) if (run.status === 'open' && run.claim.active && run.claim.state === 'taking') finishTake(run, jobs);
-  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(takes, j, jobs), takenStopped(takes, j, jobs), Date.now(), releaseOf(takes, j))).includes(true)) writeJobs(jobs);
+  markTakes(jobs, takes);
   const dropped = new Set<Job>();
   const running = new Set<string>();
   const waiting = new Map<string, Job>();

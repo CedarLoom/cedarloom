@@ -80,7 +80,7 @@ process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
-const { appendEvent, listRuns } = await import('@cedarloom/flow/journal');
+const { acquireClaim, appendEvent, listRuns } = await import('@cedarloom/flow/journal');
 const { advanceFlowRun, alertsOf } = await import('../src/flow-runner.mts');
 // An open draft of o/lo by me on branch headRefName, as gh pr list gives it.
 const pr = (number: number, headRefName: string) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
@@ -436,6 +436,28 @@ test('watcher new steps: a run whose pull request opened as it advanced holds it
     appendEvent(runId, { event: 'pr.pushed', pr: 6, headSha: 'e'.repeat(40) });
     round.startNewSteps();
     assert.deepEqual((JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) as Job[]).map((j) => j.issue), [2]);
+  } finally { console.log = log; rmSync(join(root, 'issues-hi.json')); }
+});
+
+test('watcher new steps: a take that lands after the poll marked its jobs holds the run\'s new step', async () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi') }, 'o/lo': { workMode: 'off' } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:high'], '2026-11-02T00:00:00Z')}]`);
+  rmSync(join(dir, 'runs'), { recursive: true, force: true });
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const log = console.log;
+  console.log = () => {};
+  logAt('info');
+  try {
+    const round = cycle(memory());
+    const { runId, branch } = listRuns().runs[0]!;
+    await advanceFlowRun(runId);
+    // The worker of another branch of the run, which the owner takes.
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'beside', sessionProvider: provider, repo: 'o/hi', issue: 2, branch, started: new Date().toISOString(), agent: 'claude', flow: { run: runId, step: 'beside', occurrence: 1, kind: 'build' } }]));
+    const { generation } = acquireClaim('beside.take', { holder: 'owner', taskKeys: ['o/hi#2'], repo: 'o/hi', issue: 2, branch: branch!, jobId: 'beside' });
+    appendEvent('beside.take', { event: 'claim.taken', generation });
+    round.startNewSteps();
+    assert.deepEqual((JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) as Job[]).map((j) => [j.job, typeof j.takenAt]), [['beside', 'string']]);
   } finally { console.log = log; rmSync(join(root, 'issues-hi.json')); }
 });
 
