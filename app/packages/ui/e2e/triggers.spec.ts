@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { dashboards, inBothSchemes, machine, recordedRead, target, viewWith, type Answers } from './fixtures.ts';
+import {
+  dashboards,
+  fitsPhone,
+  inBothSchemes,
+  machine,
+  recordedRead,
+  target,
+  viewWith,
+  type Answers,
+} from './fixtures.ts';
 import { agentsRead } from './view-fixtures.ts';
 
 const served = appServer();
@@ -111,6 +120,7 @@ test('the Triggers page shows and edits the state and flow of each shipped trigg
   await expect(redMain).toContainText('Quick fix');
   await expect(redMain).toContainText('Set by the local config');
   await inBothSchemes(page, 'triggers');
+  await fitsPhone(page);
   // The CLI starts red-main and alerts by hand for no one.
   const runNow = { name: 'Try it now' };
   await expect(redMain.getByRole('button', runNow)).toHaveCount(0);

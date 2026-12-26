@@ -10,6 +10,7 @@ import {
   inBothSchemes,
   postedPaths,
   openPalette,
+  fitsPhone,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -64,6 +65,7 @@ test('cli compat banner: a CLI at another version offers Update CedarLoom and re
   await expect(alerts.first()).toContainText('0.11.0');
   await expect(alerts.first()).not.toContainText('$.0.');
   await accessibleInBoth(page);
+  await fitsPhone(page);
   await alerts.first().getByRole('button', { name: 'Update CedarLoom' }).click();
   await expect(alerts).toHaveCount(0);
   await expect(page.getByRole('main')).toContainText('0 merged, 0 failed');

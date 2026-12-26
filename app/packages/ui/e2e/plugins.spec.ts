@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, viewWith, machine, accessibleInBoth, postsOf } from './fixtures.ts';
+import { target, viewWith, machine, accessibleInBoth, postsOf, fitsPhone } from './fixtures.ts';
 import { extensionFixture, extensions, featuresOf } from './view-fixtures.ts';
 
 const served = appServer();
@@ -49,6 +49,7 @@ test('plugins page installed: a built-in extension has a switch in place of appr
   await expect(cswap.getByText('https://github.com/acme/old-cswap.git')).toBeVisible();
   await expect(cswap.getByRole('button')).toHaveCount(0);
   await accessibleInBoth(page);
+  await fitsPhone(page);
   const toggle = cswap.getByRole('switch', { name: 'cswap' });
   await expect(toggle).not.toBeChecked();
   await toggle.click({ force: true });

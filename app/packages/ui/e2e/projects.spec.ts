@@ -1,7 +1,7 @@
 import { ProjectSettings, SettingsRead, settingFields } from '@cedarloom/core';
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { accessibleInBoth, type Answers, fits, target, viewLink, viewWith } from './fixtures.ts';
+import { accessibleInBoth, type Answers, fits, target, viewLink, viewWith, fitsPhone } from './fixtures.ts';
 import {
   agentsRead,
   extensionFixture,
@@ -43,6 +43,7 @@ test('projects: each repository shows its work mode, its one state and its open 
     '/projects/acme',
   );
   await accessibleInBoth(page);
+  await fitsPhone(page);
   await acme.getByRole('link', { name: 'app', exact: true }).press('Enter');
   await expect(page).toHaveURL(new URL('/projects/acme/app', target.url).href);
   await expect(page.getByRole('heading', { name: 'acme/app', level: 2 })).toBeVisible();
