@@ -49,7 +49,7 @@ Examples (after the `backlog` command):
 
 Run passes in order and record each result in the ledger as you go ([ledger.md](references/ledger.md)). A decision reopens the clusters it touches.
 
-0. **Baseline:** Read product context (README, architecture, goals and non-goals, roadmap, release policy, supported platforms). Run `bl mode --json` to detect CedarLoom and available tracker CLIs (`gh`, `glab`, `tea`, `fj`, `az`, `acli`). Run `bl fetch <target>` (add `--tracker <name>`, `--state all` at Exhaustive, or `--from <export-file>` for pasted exports) and read the printed inventory path. An interrupted fetch writes `inventory.partial.json` and preserves `inventory.json`; its `failures` narrow what you may claim.
+0. **Baseline:** Read product context (README, architecture, goals and non-goals, roadmap, release policy, supported platforms). Run `bl mode --json` to detect CedarLoom and available tracker CLIs (`gh`, `glab`, `tea`, `az`, `acli`). Run `bl fetch <target>` (add `--tracker <name>`, `--state all` at Exhaustive, or `--from <export-file>` for pasted exports, Forgejo's too: [apply.md](references/apply.md)) and read the printed inventory path. An interrupted fetch writes `inventory.partial.json` and preserves `inventory.json`; its `failures` narrow what you may claim.
 1. **Verify:** Check each issue against code, pull requests and releases: [verify.md](references/verify.md).
 2. **Graph:** Map duplicates, conflicts and dependencies across the whole scope before planning any close: [graph.md](references/graph.md).
 3. **Challenge:** Critique features and ask open product decisions: [challenge.md](references/challenge.md).

@@ -1,6 +1,6 @@
 // Standalone backlog cleanup helper: local ledger, multi-tracker fetch and approved apply, multi-model panel, spec reply parser, ready-check and CedarLoom mode detector.
-// Usage: node backlog.mts fetch <repo-or-target> [--tracker gh|glab|tea|fj|az|acli|pasted] [--state open|closed|all] [--from <file>] [--trusted-only]
-//        node backlog.mts apply --plan <file> [--tracker gh|glab|tea|fj|az|acli|pasted] [--apply]
+// Usage: node backlog.mts fetch <repo-or-target> [--tracker gh|glab|tea|az|acli|pasted] [--state open|closed|all] [--from <file>] [--trusted-only]
+//        node backlog.mts apply --plan <file> [--tracker gh|glab|tea|az|acli|pasted] [--apply]
 //        node backlog.mts panel <verdict file> <verdict file>...
 //        node backlog.mts spec <reply file>
 //        node backlog.mts ready-check <body file> [--json]
@@ -23,7 +23,7 @@ import { shown } from '@cedarloom/shared/prose';
 import { BadInput, printable, readRegularFile, readyCommand } from '../../../lib/ready-check.mts';
 import { crossSpawn } from '../../../lib/start.mts';
 
-const TRACKERS = ['gh', 'glab', 'tea', 'fj', 'az', 'acli', 'pasted'] as const;
+const TRACKERS = ['gh', 'glab', 'tea', 'az', 'acli', 'pasted'] as const;
 const STATES = ['open', 'closed', 'all'] as const;
 const KINDS = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'] as const;
 const REASONS = ['completed', 'not planned', 'duplicate'] as const;
@@ -308,8 +308,11 @@ function extractAdfText(node: unknown): string {
   if (typeof node === 'string') return node;
   if (!isObject(node)) return '';
   if (typeof node['text'] === 'string') return node['text'];
+  if (node['type'] === 'hardBreak') return '\n';
   if (Array.isArray(node['content'])) {
-    return node['content'].map(extractAdfText).filter(Boolean).join('\n');
+    // These hold runs of text, one per format change; every other node holds blocks.
+    const inline = ['paragraph', 'heading', 'codeBlock'].includes(String(node['type']));
+    return node['content'].map(extractAdfText).filter(Boolean).join(inline ? '' : '\n');
   }
   return '';
 }
@@ -359,6 +362,9 @@ function normalizeComments(raw: unknown): { readonly totalCount: number; readonl
   return { totalCount, nodes };
 }
 
+// The closed states of Azure's process templates: a Resolved item still waits for its check.
+const AZURE_CLOSED = ['Closed', 'Done', 'Removed'];
+
 function normalizeState(raw: unknown): 'OPEN' | 'CLOSED' {
   const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
   if (['closed', 'done', 'resolved', 'completed', 'removed', 'cancelled', 'canceled'].includes(s)) return 'CLOSED';
@@ -390,6 +396,9 @@ function extractNumber(raw: Record<string, unknown>, fallbackIndex?: number): { 
   throw new BadInput('issue record lacks a positive integer number, iid, id or KEY-n key');
 }
 
+// The updatedAt of an issue whose record holds no change time.
+const UNDATED = new Date(0).toISOString();
+
 // Normalize a raw tracker or pasted issue object into the ledger's canonical issue shape.
 function normalizeIssue(raw: Record<string, unknown>, fallbackIndex?: number): NormalizedIssue {
   const fields = isObject(raw['fields']) ? raw['fields'] : null;
@@ -397,12 +406,14 @@ function normalizeIssue(raw: Record<string, unknown>, fallbackIndex?: number): N
   const titleVal = raw['title'] ?? fields?.['System.Title'] ?? fields?.['summary'];
   const title = typeof titleVal === 'string' ? titleVal : titleVal === null ? null : '';
   const bodyVal = raw['body'] ?? raw['description'] ?? fields?.['System.Description'] ?? fields?.['description'];
-  const body = typeof bodyVal === 'string' ? bodyVal : bodyVal === null ? null : '';
-  const rawState = raw['state'] ?? fields?.['System.State'] ?? (isObject(fields?.['status']) ? fields['status']['name'] : fields?.['status']);
-  const state = normalizeState(rawState);
+  const body = bodyVal === null ? null : extractAdfText(bodyVal);
+  const azureState = fields?.['System.State'];
+  const state = typeof azureState === 'string'
+    ? AZURE_CLOSED.some((s) => same(s, azureState)) ? 'CLOSED' : 'OPEN'
+    : normalizeState(raw['state'] ?? (isObject(fields?.['status']) ? fields['status']['name'] : fields?.['status']));
   const stateReason = typeof raw['stateReason'] === 'string' ? raw['stateReason'] : raw['stateReason'] === null ? null : undefined;
   const updatedVal = raw['updatedAt'] ?? raw['updated_at'] ?? raw['updated'] ?? fields?.['System.ChangedDate'] ?? fields?.['updated'];
-  const updatedAt = typeof updatedVal === 'string' && updatedVal.trim() !== '' ? updatedVal : new Date(0).toISOString();
+  const updatedAt = typeof updatedVal === 'string' && updatedVal.trim() !== '' ? updatedVal : UNDATED;
   const createdVal = raw['createdAt'] ?? raw['created_at'] ?? raw['created'] ?? fields?.['System.CreatedDate'] ?? fields?.['created'];
   const createdAt = typeof createdVal === 'string' && createdVal.trim() !== '' ? createdVal : undefined;
   const closedVal = raw['closedAt'] ?? raw['closed_at'] ?? fields?.['Microsoft.VSTS.Common.ClosedDate'];
@@ -650,6 +661,13 @@ function fetchGitLab(repo: string, state: IssueStateFilter, run: ToolRunner, now
   return { repo, tracker: 'glab', state, fetchedAt: now().toISOString(), viewerPermission: null, complete, issues, failures };
 }
 
+// Whether each issue has a change time, which apply compares with the live one; else a failure counts those without.
+function allDated(issues: readonly NormalizedIssue[], failures: InventoryFailure[]): boolean {
+  const undated = issues.filter((i) => i.updatedAt === UNDATED).length;
+  if (undated) failures.push({ at: 'issues', error: `${undated} of ${issues.length} issues came without a change time` });
+  return undated === 0;
+}
+
 function fetchGitea(repo: string, state: IssueStateFilter, run: ToolRunner, now: () => Date): InventoryResult {
   const issues: NormalizedIssue[] = [];
   const failures: InventoryFailure[] = [];
@@ -659,7 +677,7 @@ function fetchGitea(repo: string, state: IssueStateFilter, run: ToolRunner, now:
     const at = `page ${page}`;
     let out: string;
     try {
-      out = callTool(run, 'tea', ['issues', 'list', '--repo', repo, '--state', state, '--limit', '100', '--page', String(page), '--output', 'json']);
+      out = callTool(run, 'tea', ['issues', 'list', '--repo', repo, '--state', state, '--fields', 'index,title,state,author,milestone,labels,body,url,created,updated', '--limit', '100', '--page', String(page), '--output', 'json']);
     } catch (e) {
       failures.push({ at, error: firstLine(e) });
       break;
@@ -675,11 +693,11 @@ function fetchGitea(repo: string, state: IssueStateFilter, run: ToolRunner, now:
       failures.push({ at, error: 'expected a JSON array of issues' });
       break;
     }
-    for (const item of parsed) {
-      if (isObject(item)) issues.push(normalizeIssue(item));
-    }
-    if (parsed.length < 100) {
-      complete = true;
+    const found = parsed.filter(isObject).map((item) => normalizeIssue(item)).filter((i) => !issues.some((known) => known.number === i.number));
+    issues.push(...found);
+    // The server caps a page below the limit asked for, so a short page is not the last one.
+    if (found.length === 0) {
+      complete = allDated(issues, failures);
       break;
     }
   }
@@ -687,42 +705,11 @@ function fetchGitea(repo: string, state: IssueStateFilter, run: ToolRunner, now:
   return { repo, tracker: 'tea', state, fetchedAt: now().toISOString(), viewerPermission: null, complete, issues, failures };
 }
 
-function fetchForgejo(repo: string, state: IssueStateFilter, run: ToolRunner, now: () => Date): InventoryResult {
-  const issues: NormalizedIssue[] = [];
-  const failures: InventoryFailure[] = [];
-  let complete = false;
-  let out: string;
-  try {
-    out = callTool(run, 'fj', ['issue', 'list', '--repo', repo, '--state', state, '--json']);
-  } catch (e) {
-    failures.push({ at: 'page 1', error: firstLine(e) });
-    return { repo, tracker: 'fj', state, fetchedAt: now().toISOString(), viewerPermission: null, complete, issues, failures };
-  }
-  try {
-    const parsed: unknown = JSON.parse(out);
-    const list = Array.isArray(parsed) ? parsed : isObject(parsed) && Array.isArray(parsed['issues']) ? parsed['issues'] : null;
-    if (!list) {
-      failures.push({ at: 'page 1', error: 'expected a JSON array of issues' });
-    } else {
-      for (const item of list) {
-        if (isObject(item)) issues.push(normalizeIssue(item));
-      }
-      complete = true;
-    }
-  } catch (e) {
-    failures.push({ at: 'page 1', error: `invalid JSON: ${firstLine(e)}` });
-  }
-  return { repo, tracker: 'fj', state, fetchedAt: now().toISOString(), viewerPermission: null, complete, issues, failures };
-}
-
 function fetchAzure(repo: string, state: IssueStateFilter, run: ToolRunner, now: () => Date): InventoryResult {
   const [org = '', project = ''] = repo.split('/');
   const orgUrl = `https://dev.azure.com/${org}`;
-  const stateClause = state === 'open'
-    ? "AND [System.State] NOT IN ('Closed', 'Done', 'Removed')"
-    : state === 'closed'
-      ? "AND [System.State] IN ('Closed', 'Done')"
-      : '';
+  const closedStates = AZURE_CLOSED.map((s) => `'${s}'`).join(', ');
+  const stateClause = state === 'all' ? '' : `AND [System.State] ${state === 'open' ? 'NOT IN' : 'IN'} (${closedStates})`;
   const wiql = `SELECT [System.Id], [System.Title], [System.State], [System.ChangedDate], [System.Tags], [System.IterationPath], [System.Description] FROM WorkItems WHERE [System.TeamProject] = '${project.replaceAll("'", "''")}' ${stateClause} ORDER BY [System.Id] ASC`.trim();
   const issues: NormalizedIssue[] = [];
   const failures: InventoryFailure[] = [];
@@ -762,7 +749,7 @@ function fetchJira(project: string, state: IssueStateFilter, run: ToolRunner, no
   let complete = false;
   let out: string;
   try {
-    out = callTool(run, 'acli', ['jira', 'workitem', 'search', '--jql', jql, '--json']);
+    out = callTool(run, 'acli', ['jira', 'workitem', 'search', '--jql', jql, '--fields', 'key,summary,status,description,labels,reporter,created,updated', '--paginate', '--json']);
   } catch (e) {
     failures.push({ at: 'search', error: firstLine(e) });
     return { repo: project, tracker: 'acli', state, fetchedAt: now().toISOString(), viewerPermission: null, complete, issues, failures };
@@ -776,7 +763,7 @@ function fetchJira(project: string, state: IssueStateFilter, run: ToolRunner, no
       for (const item of list) {
         if (isObject(item)) issues.push(normalizeIssue(item));
       }
-      complete = true;
+      complete = allDated(issues, failures);
     }
   } catch (e) {
     failures.push({ at: 'search', error: `invalid JSON: ${firstLine(e)}` });
@@ -798,7 +785,6 @@ export function fetchIssues(
     case 'gh': return fetchGitHub(target, state, run, now);
     case 'glab': return fetchGitLab(target, state, run, now);
     case 'tea': return fetchGitea(target, state, run, now);
-    case 'fj': return fetchForgejo(target, state, run, now);
     case 'az': return fetchAzure(target, state, run, now);
     case 'acli': return fetchJira(target, state, run, now);
     case 'pasted': throw new BadInput('pasted tracker requires --from <file> (or - for stdin)');
@@ -951,8 +937,6 @@ function buildCommentCall(plan: Plan, a: Action, text: string, tracker: TrackerK
       return { program: 'glab', args: ['issue', 'note', n, '--repo', plan.repo, '--message', body] };
     case 'tea':
       return { program: 'tea', args: ['comment', n, '--repo', plan.repo, '--', body] };
-    case 'fj':
-      return { program: 'fj', args: ['issue', 'comment', n, '--repo', plan.repo, '--body', body] };
     case 'az': {
       const [org = ''] = plan.repo.split('/');
       return { program: 'az', args: ['boards', 'work-item', 'update', '--id', n, '--org', `https://dev.azure.com/${org}`, '--discussion', body, '--output', 'json'] };
@@ -1090,40 +1074,6 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
             program: 'tea',
             args: ['issues', n, '--repo', plan.repo],
             unsupported: `tea CLI has no native dependency flag; update blocker ${refOf(plan, a, 'tea')} via Gitea REST API or the web UI`,
-          };
-      }
-    }
-
-    case 'fj': {
-      switch (a.kind) {
-        case 'comment':
-          return buildCommentCall(plan, a, a.body ?? '', 'fj');
-        case 'edit':
-          return {
-            program: 'fj',
-            args: [
-              'issue', 'edit', n, '--repo', plan.repo,
-              ...(a.title !== undefined ? ['--title', a.title] : []),
-              ...(a.body !== undefined ? ['--body', a.body] : []),
-            ],
-          };
-        case 'milestone':
-          if (a.milestone === null || a.milestone === undefined) {
-            return { program: 'fj', args: ['issue', 'edit', n, '--repo', plan.repo], unsupported: 'fj CLI has no native flag to clear a milestone; clear it via Forgejo REST API or the web UI' };
-          }
-          return { program: 'fj', args: ['issue', 'edit', n, '--repo', plan.repo, '--milestone', a.milestone] };
-        case 'close':
-          if (a.reason === 'duplicate') {
-            return { program: 'fj', args: ['issue', 'close', n, '--repo', plan.repo], unsupported: 'fj CLI has no native duplicate-close flag; link the canonical issue in a comment and close as not planned or via Forgejo UI' };
-          }
-          return { program: 'fj', args: ['issue', 'close', n, '--repo', plan.repo] };
-        case 'reopen':
-          return { program: 'fj', args: ['issue', 'reopen', n, '--repo', plan.repo] };
-        case 'blocked-by':
-          return {
-            program: 'fj',
-            args: ['issue', 'view', n, '--repo', plan.repo],
-            unsupported: `fj CLI has no native dependency flag; update blocker ${refOf(plan, a, 'fj')} via Forgejo REST API or the web UI`,
           };
       }
     }
@@ -1317,8 +1267,6 @@ function viewIssue(plan: Plan, a: Action, tracker: TrackerKind, run: ToolRunner)
     rawOut = callTool(run, 'glab', ['issue', 'view', n, '--repo', plan.repo, '--comments', '--output', 'json']);
   } else if (tracker === 'tea') {
     rawOut = callTool(run, 'tea', ['issues', n, '--repo', plan.repo, '--comments', '--output', 'json']);
-  } else if (tracker === 'fj') {
-    rawOut = callTool(run, 'fj', ['issue', 'view', n, '--repo', plan.repo, '--json']);
   } else if (tracker === 'az') {
     const [org = ''] = plan.repo.split('/');
     rawOut = callTool(run, 'az', ['boards', 'work-item', 'show', '--id', n, '--org', `https://dev.azure.com/${org}`, '--expand', 'relations', '--output', 'json']);
@@ -1659,7 +1607,7 @@ function ghWriters(repo: string, run: ToolRunner): (login: string) => boolean {
 }
 
 function runCli(argv: readonly string[], cwd: string, print: (s: string) => void): number {
-  const usage = `usage: node backlog.mts fetch <repo-or-target> [--tracker gh|glab|tea|fj|az|acli|pasted] [--state open|closed|all] [--from <file>] [--trusted-only] | apply --plan <file> [--tracker <name>] [--apply] | panel <verdict file> <verdict file>... | spec <reply file> | ready-check <body file> [--json] | ${RISK_LABEL_USAGE} | mode [--json]`;
+  const usage = `usage: node backlog.mts fetch <repo-or-target> [--tracker gh|glab|tea|az|acli|pasted] [--state open|closed|all] [--from <file>] [--trusted-only] | apply --plan <file> [--tracker <name>] [--apply] | panel <verdict file> <verdict file>... | spec <reply file> | ready-check <body file> [--json] | ${RISK_LABEL_USAGE} | mode [--json]`;
   if (argv[0] === 'risk-label') return riskLabelCommand(argv.slice(1), print);
   let parsed;
   try {
