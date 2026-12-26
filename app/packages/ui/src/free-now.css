@@ -47,8 +47,9 @@ body:has(.free-column) .side-pane {
   overflow-wrap: anywhere;
 }
 
-.free-row meter {
+.free-row :is(meter, .usage-bar) {
   width: 100%;
+  min-width: 0;
 }
 
 /* About as high as what comes. */
