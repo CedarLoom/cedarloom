@@ -152,6 +152,7 @@ case "$*" in
   "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${treeFile}' ;;
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
   "pr view 21 -R o/a --json number,"*) printf '%s\\n' '{"number":21,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/21-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"${recent}","mergedAt":"${recent}","mergeCommit":null}' ;;
+  "pr view 20 -R o/a --json number,"*) printf '%s\\n' '{"number":20,"state":"OPEN","author":{"login":"me"},"body":"","headRefName":"feat/20-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   "pr view 22 -R o/a --json number,"*) printf '%s\\n' '{"number":22,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/22-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"2020-01-02T00:00:00Z","mergedAt":"2020-01-02T00:00:00Z","mergeCommit":null}' ;;
   "pr view 10 -R o/a --json number,"*) state=OPEN; read -r labels < '${labelsFile}'; grep -q '^api -X DELETE repos/o/a/issues/10/labels/' '${calls}' && labels='[]'; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; read -r body < '${bodyFile}'; printf '%s\\n' '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":'"$body"',"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":'"$labels"',"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   *"-f name=a -f oid=${MAIN}"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${mainChecks}' ;;
@@ -195,9 +196,9 @@ const recordStart = (runId: string, more: object = {}) => {
   recordArtifact(runId, { sourcePath: file, name: 'start.json', kind: 'run-start' });
 };
 // runId, an open flow run of no issue whose pull request #10 is at head, which its gates judged: it holds #10's owner gate.
-const prRun = (runId: string, head: string) => {
+const prRun = (runId: string, head: string, more: object = {}) => {
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
-  recordStart(runId);
+  recordStart(runId, more);
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   judged(runId, head);
   return runId;
@@ -310,6 +311,13 @@ test('watcher merge: a head that moved since the gate judged it is not merged', 
   const { result, gh } = run('def');
   assert.equal(result, 'not merged: the head moved to def');
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+test('watcher merge: a pull request whose base changed since the gate judged it is not merged', () => {
+  run('abc');
+  writeFileSync(calls, '');
+  assert.equal(merge('o/r', 7, 'abc', JUDGED, 'next', false, () => false), 'not merged: the base changed to main');
+  assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter((c) => c.startsWith('pr merge')), []);
 });
 
 test('watcher merge: a pull request whose text or risk label changed since the gate judged it is not merged', () => {
@@ -1034,6 +1042,16 @@ const redVerdict = (head: string, risk: Risk = 'high') => {
 };
 const mergedLine = (run: { lines: string[] }, end = '') => assert.ok(run.lines.some((l: string) => l.startsWith('o/a#10: merged ') && l.endsWith(end)), run.lines.join('\n'));
 const WAITS_CI = 'o/a#10: not merged, labelled cl:needs-human: the fix of red main, sensitive paths .github/workflows/ci.yml';
+
+test('watcher merge: a stacked part retargeted to the default branch does not merge while the part below it is open', () => {
+  holdsMain();
+  const runId = prRun('flow-stacked-10', tip('feat/7-x'), { stack: 20 });
+  try {
+    const { lines, gh } = gate([10], { files: A_TXT });
+    assert.ok(lines.includes('o/a#10: not merged: the part below it, #20, has not merged'), lines.join('\n'));
+    assert.deepEqual(gh.filter((c) => c.startsWith('pr merge') || c.includes('merge-async')), []);
+  } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
+});
 
 test('watcher merge: on a red main a pull request that passes its failed check merges first, and another author\'s on a sensitive path is labelled as the fix of red main', () => {
   onRedMain(() => {

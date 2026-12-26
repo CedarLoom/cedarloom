@@ -201,7 +201,9 @@ writeFileSync(join(watcher, 'worker-memory.json'), JSON.stringify({
   samples: Array.from({ length: 20 }, (_, i) => ({ pid: i + 1, bytes: 1024, at: seedNow - 60_000 })),
 }));
 // One watcher poll, each with the memory of a watcher just started; the provider's starts, each a line of its arguments.
-export const memory = (): Memory => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+// The labels made, kept over the polls of a file: making them again costs a dozen processes a poll.
+const made = { labelled: new Set<string>(), readyLabelled: new Set<string>() };
+export const memory = (): Memory => ({ ...made, scoped: new Map(), seen: new Map(), green: new Map(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 export const poll = () => {
   const log = console.log;
   console.log = () => {};
@@ -271,8 +273,8 @@ template('checks', 'checks', [
   end('done', 'done'), end('failed', 'failed'),
 ]);
 
-// A run of id whose build's worker commits file holding text in the run's worktree and ends done; gives the run's state after the next advance.
-export async function built(file: string, id = 'guarded', text = 'x\n', untracked: Record<string, string> = {}) {
+// A run of id whose build's worker commits file holding text in the run's worktree and ends done; gives the run's state after the next advance, the run then stopped.
+export async function built(file: string, id = 'guarded', text = 'x\n') {
   const runId = startFlowRun(start(id));
   await advanceFlowRun(runId);
   poll();
@@ -281,10 +283,11 @@ export async function built(file: string, id = 'guarded', text = 'x\n', untracke
   writeFileSync(join(tree, file), text);
   execFileSync(git, ['-C', tree, 'add', file]);
   execFileSync(git, ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build']);
-  for (const [name, body] of Object.entries(untracked)) writeFileSync(join(tree, name), body);
   status(jobs().find((j) => j.flow?.run === runId)!.job, { status: 'done', result: { summary: 'built', reason: null } });
   poll();
-  return advanceFlowRun(runId);
+  const state = await advanceFlowRun(runId);
+  drop(runId);
+  return state;
 }
 
 // The worktree each worker of the run started in, by the step its job names (with its target), as the provider's start log gives it.

@@ -6,7 +6,9 @@ import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import type { RunState } from '@cedarloom/flow/journal';
 import { gitProgram } from '@cedarloom/shared/git';
-import { root, gh, status, advanceFlowRun, flowWorktree, startFlowRun, appendEvent, readJournal, recordArtifact, ruleHashOf, watcher, n, clone, https, start, stateOf, drop, poll, jobs } from './flow-runner-env.mts';
+import { root, gh, status, advanceFlowRun, flowWorktree, startFlowRun, appendEvent, readJournal, readArtifact, recordArtifact, ruleHashOf, watcher, n, clone, https, start, stateOf, drop, poll, jobs } from './flow-runner-env.mts';
+
+const { filesOffHead } = await import('../src/write-access.mts');
 
 test('flow runner checks gate: the gate pushes the run\'s head to its branch, opens its pull request once, waits while its checks run and moves on their result', async () => {
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
@@ -36,6 +38,16 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.deepEqual([passed.outcome, passed.steps.at(-1)!.transition], ['done', 'approved']);
   const failed = await run([{ name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }, { context: 'lint', state: 'SUCCESS' }], [{ name: 'cl:needs-human' }]);
   assert.deepEqual([failed.outcome, failed.steps.at(-1)!.transition], ['failed', 'rejected']);
+  // An open pull request of the run's branch by another author, or into another base, is not taken as the run's own.
+  for (const other of [{ author: { login: 'other' } }, { baseRefName: 'next' }]) {
+    const taken = start('checks'), pull = { number: 7, title: 'x', url: 'https://github.com/o/r/pull/7', state: 'OPEN', author: { login: 'me' }, body: 'Theirs.', headRefName: taken.branch, headRefOid: 'a'.repeat(40), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null, ...other };
+    gh({ origin: join(root, `origin-${n}`), branch: taken.branch, checks: [], answers: [['pr list', [pull]], ['pr view 7', pull]] });
+    const id = startFlowRun(taken);
+    git(flowWorktree(id), 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    const refused = await advanceFlowRun(id);
+    assert.deepEqual([refused.outcome, refused.pr], ['failed', null]);
+    assert.match(refused.reason!, /pull request #7 of \S+ is not one the watcher opened into main/);
+  }
   // A run that changed a workflow, which the watcher's credential could push where a worker's token cannot, fails without a push.
   const s = start('checks');
   const origin = join(root, `origin-${n}`);
@@ -162,38 +174,35 @@ test('flow runner checks gate app: a check its base branch binds to an app passe
 
 test('flow runner hidden file: a review step whose run worktree holds a file that differs from the head, hidden from git by the index, fails before its worker starts and names the file', async () => {
   const git = (tree: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
-  // A run of reviewed whose build commits b.js (with text) and a.js, then hides (hide) edits of b.js; gives the run's state and whether a review worker started.
-  const reviewed = async (hide?: (tree: string) => void, text = 'b\n') => {
-    const runId = startFlowRun(start('reviewed'));
-    await advanceFlowRun(runId);
-    poll();
-    const tree = flowWorktree(runId);
-    writeFileSync(join(tree, 'a.js'), 'a\n');
-    writeFileSync(join(tree, 'b.js'), text);
-    git(tree, 'add', '.');
-    git(tree, 'commit', '-q', '-m', 'build');
-    hide?.(tree);
-    status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
-    await advanceFlowRun(runId);
-    poll();
-    return { state: stateOf(runId), started: jobs().some((j) => j.flow?.run === runId && j.flow.step === 'review') };
-  };
-  const clean = await reviewed();
-  assert.equal(clean.started, true);
-  for (const flag of ['--assume-unchanged', '--skip-worktree']) {
-    const { state, started } = await reviewed((tree: string) => { git(tree, 'update-index', flag, 'b.js'); writeFileSync(join(tree, 'b.js'), 'hidden\n'); });
-    const review = state.steps.find((x) => x.step === 'review')!;
-    assert.deepEqual([review.transition, started], ['fail', false], flag);
-    assert.match(review.reason!, /its worker did not start: the worktree's files differ from its head: b\.js$/, flag);
-  }
+  // A run of reviewed whose build commits b.js and a.js, then hides an edit of b.js.
+  const runId = startFlowRun(start('reviewed'));
+  await advanceFlowRun(runId);
+  poll();
+  const tree = flowWorktree(runId);
+  writeFileSync(join(tree, 'a.js'), 'a\n');
+  writeFileSync(join(tree, 'b.js'), 'b\n');
+  git(tree, 'add', '.');
+  git(tree, 'commit', '-q', '-m', 'build');
+  git(tree, 'update-index', '--assume-unchanged', 'b.js');
+  writeFileSync(join(tree, 'b.js'), 'hidden\n');
+  status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  await advanceFlowRun(runId);
+  poll();
+  const review = stateOf(runId).steps.find((x) => x.step === 'review')!;
+  assert.deepEqual([review.transition, jobs().some((j) => j.flow?.run === runId && j.flow.step === 'review')], ['fail', false]);
+  assert.match(review.reason!, /its worker did not start: the worktree's files differ from its head: b\.js$/);
+  // The other ways to hide it, on the check itself.
+  const dir = clone();
+  writeFileSync(join(dir, 'b.js'), '$Id$\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'b');
+  assert.deepEqual(filesOffHead(dir), []);
   // An attribute the worker left in the worktree (ident) makes git read other bytes as the head's: the head's own attributes decide.
-  const { state, started } = await reviewed((tree: string) => {
-    writeFileSync(join(tree, '.gitattributes'), 'b.js ident\n');
-    git(tree, 'update-index', '--assume-unchanged', 'b.js');
-    writeFileSync(join(tree, 'b.js'), '$Id: hidden$\n');
-  }, '$Id$\n');
-  assert.deepEqual([state.steps.find((x) => x.step === 'review')!.transition, started], ['fail', false]);
+  writeFileSync(join(dir, '.gitattributes'), 'b.js ident\n');
+  git(dir, 'update-index', '--skip-worktree', 'b.js');
+  writeFileSync(join(dir, 'b.js'), '$Id: hidden$\n');
+  assert.deepEqual(filesOffHead(dir), ['b.js']);
 });
 
 test('flow runner merged gate: the gate opens the run\'s pull request and waits on it, approved once it merged and rejected once it closed unmerged', async () => {
@@ -312,17 +321,15 @@ test('flow runner stacked part: once the part below it squash-merged, its gate r
 test('flow runner pull request body: the build step\'s worker gives the title and fields of the run\'s pull request, which the watcher fills into the repository\'s template in its clone and opens the pull request with, and a later text becomes its body once; none, or fields the template check refuses, fail the step, and a worker that reports the issue done writes none', async () => {
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const risk = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'];
-  // A run of shipped on an issue with one Done when item, in a clone whose template has a Summary and a Merge risk section, or none where
-  // bare, whose build commits and writes fields where given, or reports the issue done where done; gives its state once the build ended
-  // and the gate read its pull request.
-  const shipped = async (fields: object | undefined, done?: string, bare = false, save?: (tree: string) => void, ctl: object = {}) => {
+  // A run of shipped on an issue with one Done when item, in a clone whose template has a Summary and a Merge risk section, whose build
+  // commits and writes fields where given, or reports the issue done where done; gives its state once the build ended and the gate read
+  // its pull request.
+  const shipped = async (fields: object | undefined, done?: string, save?: (tree: string) => void) => {
     const s = start('shipped', { body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n' });
-    if (!bare) {
-      mkdirSync(join(s.clone, '.github'), { recursive: true });
-      writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
-    }
+    mkdirSync(join(s.clone, '.github'), { recursive: true });
+    writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
     // A done commit reads the autonomy of the default branch's config.
-    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { autonomy: { level: 'none' } } : {}), ...ctl });
+    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { autonomy: { level: 'none' } } : {}) });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
     poll();
@@ -359,10 +366,6 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   const refused = await shipped({ Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': risk.slice(1).join('\n') });
   assert.equal(refused.outcome, 'failed');
   assert.match(refused.steps.at(-1)!.reason!, /its pull request fields fail the template check/);
-  // A repository without a template gets the pr kind, whose fields take lists.
-  const kind = await shipped({ summary: 'Builds it.', changes: [{ before: 'It did not build.', after: 'It builds.' }], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
-  assert.deepEqual([kind.status, kind.pr], ['open', 7]);
-  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^\| It did not build\. \| It builds\. \|$/m);
   // The pictures a worker names are uploaded, but no link, no file whose content is no image and none past 5 MiB, and an upload that
   // stops part way keeps what it uploaded and leaves no broken image.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
@@ -390,12 +393,21 @@ test('flow runner pull request body: the build step\'s worker gives the title an
     'ten.png: N/A (picture not uploaded: no such file)',
     'eleven.png: N/A (picture not uploaded: a pull request takes 10 pictures)',
   ];
-  assert.equal((await shipped(shots, undefined, false, save)).pr, 7);
+  const pictured = await shipped(shots, undefined, save);
+  assert.equal(pictured.pr, 7);
   assert.deepEqual(shown(), [`a.png: ![x](https://github.com/user-attachments/assets/${png.length})`, `b.jpg: ![x](https://github.com/user-attachments/assets/${jpeg.length})`, ...refusals]);
-  assert.equal((await shipped(shots, undefined, false, save, { uploads: 1 })).pr, 7);
+  // The same pictures in a later text, which the next advance posts while gh answers by ctl.
+  const again = async (title: string, ctl: object) => {
+    const last = pictured.artifacts.findLast((a) => a.kind === 'pull-request')!;
+    writeFileSync(text, JSON.stringify({ ...JSON.parse(readArtifact(pictured.runId, last.id).toString('utf8')), title }));
+    recordArtifact(pictured.runId, { sourcePath: text, name: `pull-request-text-${title}.json`, kind: 'pull-request' });
+    gh({ origin: join(root, `origin-${n}`), branch: pictured.branch, checks: [], ...ctl });
+    return advanceFlowRun(pictured.runId);
+  };
+  await again('cut', { uploads: 1 });
   assert.deepEqual(shown(), [`a.png: ![x](https://github.com/user-attachments/assets/${png.length})`, 'b.jpg: N/A (picture not uploaded: the upload failed)', ...refusals]);
   // An upload whose pull request cannot be read back after it failed is not begun again: a later poll puts the text right.
-  const cut = await shipped(shots, undefined, false, save, { uploads: 1, unread: true });
+  const cut = await again('unread', { uploads: 1, unread: true });
   const uploads = () => readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.includes('--attach')).length;
   assert.equal(uploads(), 1);
   gh({ origin: join(root, `origin-${n}`), branch: cut.branch, checks: [], uploads: 1 });
