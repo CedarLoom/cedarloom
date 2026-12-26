@@ -8,7 +8,6 @@ import { pluginScript } from '../plugin.mts';
 export default command({
   help: { order: 180, text: `  ready-check <file> [--red-first] check an issue body against the ready spec rules (text.mts ready); --red-first also verifies
                                    at least one Check: command fails on origin/HEAD` },
-  helps: true,
   parse(args) {
     const usage = 'ready-check <file> [--red-first]', s = scan(args, { 'red-first': {} }, usage, { max: 1 }), [file] = s.positionals;
     if (!file) throw new Usage(usage);

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { stamp } from '@cedarloom/shared/log';
 import { type Answer, type Autonomy, loosestAsking } from '@cedarloom/shared/ranks';
 import type { Thing } from './config.mts';
+import { WAITS } from './removal-log.mts';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { escaped } from '@cedarloom/shared/child';
 import { redact } from '@cedarloom/shared/redact';
@@ -35,16 +36,17 @@ export function readyDecision(targets: ReadyTarget[], command: string, classOf: 
 
 // Appends the pass to choices.jsonl, and where the answer is allow to watcher.log, in the watcher's state folder whether or not the
 // watcher runs. A failed write throws: the guard then refuses the command, so no pass goes unrecorded.
-export function logReady({ repo, issue, command, answer, level, risk }: ReadyPass, env: NodeJS.ProcessEnv = process.env): void {
+// asked: the guard asked the user about the call, so both lines say that it waits for the answer.
+export function logReady({ repo, issue, command, answer, level, risk }: ReadyPass, env: NodeJS.ProcessEnv = process.env, asked = false): void {
   const dir = join(stateFolder(env), 'watcher');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const at = new Date().toISOString(), task = issue === null ? repo : `${repo}#${issue}`, reason = 'a session added the ready label or queued the issue';
+  const at = new Date().toISOString(), task = issue === null ? repo : `${repo}#${issue}`, waits = asked ? WAITS : '', reason = `${waits}a session ${asked ? 'adds the ready label or queues' : 'added the ready label or queued'} the issue`;
   // pull and row: as the watcher records what it decides (packages/watcher/src/choices.mts Decided).
   const decided = { pull: null, row: { action: 'ready', risk, answer } };
   const add = (line: object) => appendFileSync(join(dir, 'choices.jsonl'), `\n${JSON.stringify(line)}`, { mode: 0o600 });
   if (answer === 'allow') {
-    appendFileSync(join(dir, 'watcher.log'), `${stamp('info', escaped(`${task}: ready label or queue entry passed by autonomy.actions.ready allow: ${redact(command).slice(0, 500)}`))}\n`, { mode: 0o600 });
+    appendFileSync(join(dir, 'watcher.log'), `${stamp('info', escaped(`${task}: ${waits}ready label or queue entry passed by autonomy.actions.ready allow: ${redact(command).slice(0, 500)}`))}\n`, { mode: 0o600 });
     return add({ at, task, reason, ...decided });
   }
-  return add({ at, task, reason, ask: level, asks: loosestAsking(risk), choice: 'the issue may start', url: null, risk, ...decided });
+  return add({ at, task, reason, ask: level, asks: loosestAsking(risk), choice: `${waits}the issue may start`, url: null, risk, ...decided });
 }

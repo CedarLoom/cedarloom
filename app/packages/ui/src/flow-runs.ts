@@ -1,4 +1,4 @@
-import { branchesOf, type FlowStep, transitionsOf } from './flow-step.ts';
+import { type FlowStep, transitionsOf } from './flow-step.ts';
 import type { components } from './openapi.d.ts';
 
 export type FlowRun = components['schemas']['RunList']['runs'][number];
@@ -16,15 +16,17 @@ export const isRunning = (run: FlowRun): boolean => run.status === undefined || 
 const templateRuns = (runs: readonly FlowRun[], templateId: string): FlowRun[] =>
   runs.filter((run) => run.template === templateId && isRunning(run));
 
-const holds = (step: FlowStep, id: string): boolean =>
-  branchesOf(step).some((branch) => branch.steps.some((inner) => inner.id === id || holds(inner, id)));
+// The step of the flow itself a run's step counts for: a branch's step for its outermost parallel step.
+const outerStep = (steps: readonly FlowStep[], ran: { step: string; branchPath?: string[] }): string | undefined => {
+  const id = ran.branchPath?.[0]?.split(':')[0] ?? ran.step;
+  return steps.some((step) => step.id === id) ? id : undefined;
+};
 
-// The step of the flow itself a run is at: the one its agent runs, else the last it started; a branch's step counts for its
-// parallel step.
+// The step of the flow itself a run is at: the one its agent runs, else the last it started.
 const stepOf = (run: FlowRun, steps: readonly FlowStep[]): string | undefined => {
-  const id = run.step ?? run.steps?.at(-1)?.step;
-  if (id === undefined) return undefined;
-  return (steps.find((step) => step.id === id) ?? steps.find((step) => holds(step, id)))?.id;
+  const last = run.step === null ? run.steps?.at(-1) : run.steps?.findLast(({ step }) => step === run.step);
+  const at = last ?? (run.step === null ? undefined : { step: run.step });
+  return at === undefined ? undefined : outerStep(steps, at);
 };
 
 /** Groups the active runs of `templateId` by the step of `steps` they are at. */
@@ -103,7 +105,9 @@ const wayBetween = (byId: ReadonlyMap<string, FlowStep>, from: string, to: strin
 export const takenLines = (steps: readonly FlowStep[], runsMap: ReadonlyMap<string, FlowRun[]>): Set<string> => {
   const byId = new Map(steps.map((step) => [step.id, step]));
   const lines = [...runsMap.values()].flat().flatMap((run) => {
-    const ran = (run.steps ?? []).map(({ step }) => step).filter((id) => byId.has(id));
+    const ran = (run.steps ?? [])
+      .flatMap((step) => outerStep(steps, step) ?? [])
+      .filter((id, index, all) => id !== all[index - 1]);
     return ran.slice(1).flatMap((id, index) => wayBetween(byId, ran[index] ?? '', id));
   });
   return new Set(lines);

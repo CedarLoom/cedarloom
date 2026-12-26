@@ -33,7 +33,7 @@ import { pullRequestGate } from './runs/checks-gate.mts';
 import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
 import { endFlowRun, stopFlowRun, unkept } from './runs/end.mts';
 import { type FlowHooks, flowWorktree, isFlowRun, issueHome, lastPush, openFlowRuns, outputsRoot, read, Unread } from './runs/facts.mts';
-import { type AgentStep, agentStepsOf, branchTree, completedOf, mergeTargets, type Place, placeFields, placeName, placeOf, placeSide, running, samePlace, started, targetTree } from './runs/places.mts';
+import { type AgentStep, agentStepsOf, branchTree, completedOf, mergeTargets, type Place, placeFields, placeName, placeOf, placeSide, planStep, running, samePlace, started, targetTree } from './runs/places.mts';
 import { classUnread, readClass, settlesFirst, settleTicket } from './runs/class.mts';
 import { instructionOf, readsPr, runPlan } from './runs/plan.mts';
 import { dropHandOff, handOff, handOffBranch, holdHandOff, pushPullRequest } from './runs/push.mts';
@@ -385,10 +385,12 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     const at = `${repo} flow run ${runId}`, what = `step ${placeName(step.id, place)}`;
     // A run whose task a person took starts no step worker until the handback.
     if (poll.jobs.some((j) => j.flow?.run === runId && isTaken(j))) { noteHeld(poll, at, `${what} waits for its worker: skip: taken`); continue; }
-    // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed, and in the run's worktree,
-    // where a step may hand off, a hand-off job's processes could still push to the branch the next hand-off pushes over: the step
+    // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed, and where a step may hand off,
+    // an earlier step's hand-off job's processes could still push to the branch the next hand-off pushes over: the step
     // waits, and fails once the run's last step ended LINGER_MS ago, so a job folder its worker made unremovable cannot hold the run.
-    const held = poll.jobs.find((j) => j.flow?.run === runId && (j.worktree === tree || (tree === flowWorktree(runId) && j.flow.handOff !== undefined)) && j !== asked);
+    // One that runs in another branch of the step's parallel step is asked at the start, below.
+    const beside = (j: Job) => !j.handled && place.branchPath.length > 0 && topStep(j.flow!.step, placeOf(j.flow!)) === topStep(step.id, place);
+    const held = poll.jobs.find((j) => j.flow?.run === runId && (j.worktree === tree || (place.target === undefined && j.flow.handOff !== undefined && !beside(j))) && j !== asked);
     if (held) {
       if (Date.now() - lastEnd(state) < LINGER_MS) { noteHeld(poll, at, `${what} waits for its worker: worker ${held.job} of the run is not cleaned up yet`); continue; }
       const why = `its worker did not start: worker ${held.job} of the run was not cleaned up in ${LINGER_MS / 60_000} minutes`;
@@ -439,7 +441,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       const room = resolveRoomBeforeStart(poll, admittedRoom, role);
       if (!room.fits || !room.candidate) return hold(`held: ${room.line}`);
       // A session provider that takes no worktree of its caller's for the step's agent starts its worker on the run's hand-off branch
-      // (handOff), in the run's own worktree alone; a worker continued keeps its asked one's.
+      // (handOff), in the run's own worktree or a parallel branch's alone; a worker continued keeps its asked one's.
       let hands: boolean, canRead: boolean;
       try {
         const caps = capabilitiesOf(sessionOf(poll.cfg.watch, repo, poll.cfg.session), room.candidate.agent);
@@ -448,7 +450,10 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         // Asked before the step's start is recorded and its hand-off branch pushed, as startWorker asks again.
         pluginArgs(caps);
       } catch (e) { return failed(e); }
-      if (hands && tree !== flowWorktree(runId)) return fail(`its session provider takes no worktree its caller made for ${room.candidate.agent}, which ${place.target === undefined ? 'a parallel branch' : 'a fanOut target'} needs`);
+      if (hands && place.target !== undefined) return fail(`its session provider takes no worktree its caller made for ${room.candidate.agent}, which a fanOut target needs`);
+      // The run's steps hand off on one branch: beside a branch that writes they take turns, so no start pushes over a commit.
+      const other = hands ? poll.jobs.find((j) => j.flow?.run === runId && j.flow.handOff !== undefined && beside(j) && j !== asked) : undefined;
+      if (other && planStep(runPlan(state).steps, topStep(step.id, place))?.writeAccess !== 'read-only') return hold(`${what} waits for its worker: worker ${other.job} of another branch runs on the run's hand-off branch`);
       // A top-level step asks its owner where a reply continues it (resumeOnReply, as answered reads it); the cycle takes its question
       // as one only then (flow.asks). An outside tracker's issue takes none, as its comments by the watcher's own account there are not
       // told from others' (ends.mts retryOnce).
@@ -489,7 +494,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         note(poll, at, `${what} ${asked ? `continued worker ${asked.job}, answered, as` : 'started worker'} ${job.job}${effort ? `, ${effort}` : ''}`);
       } catch (e) {
         // A hand-off branch no worker took goes again.
-        if (pushed) dropHandOff(state, handOffBranch(runId));
+        if (pushed && !poll.jobs.some((j) => j.flow?.run === runId && j.flow.handOff)) dropHandOff(state, handOffBranch(runId));
         if (e instanceof GitFailed || e instanceof HostFault) return failed(e);
         if (message(e) === 'skip: taken') return hold('skip: taken');
         if ((e as { status?: unknown }).status === 3) return hold(`not started, tried again on the next candidate: ${message(e)}`, null);
@@ -519,6 +524,7 @@ export function localSteps(runId: string, cfg: Resolved, hooks: FlowHooks): { st
   const state = reduceRun(runId, readJournal(runId).events);
   return agentStepsOf(state).map((p) => {
     const { candidates } = candidatesOf(p, cfg, state.risk ?? 'critical', true, false);
+    if (!existsSync(p.tree)) placeSide(state, p.tree);
     excludeIn(p.tree, EXCLUDED);
     clearRun(p.tree);
     recordStart(p);

@@ -1072,6 +1072,8 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(block.getByRole('textbox')).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
+  // Where the page is scrolled, the sticky top bar can cover part of a select, which axe counts against its size.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await inBothSchemes(page, 'autonomy');
   const merge = { high: 'notify' };
   expect(sent).toEqual([

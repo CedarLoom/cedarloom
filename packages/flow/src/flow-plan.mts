@@ -3,9 +3,10 @@
 // gates.spec, a review step at gates.review 0, a securityReview step without gates.securityReview, a fix step at gates.fixRounds 0, and a
 // recheck step at recheck never or without fix rounds. The fix step of a review loop runs wherever its reviews do, as the loop's rounds
 // count it, not gates.fixRounds. Review 0 also leaves out the security review, fix and recheck, as review.mts refuses
-// them. Each transition to such a step goes to that step's approved target, else its ok target; steps no transition reaches then drop.
+// them. Each transition to such a step goes to that step's approved target, else its ok target; steps no transition reaches then drop, and
+// so do a parallel step's branches with no step left and the parallel step with no branch left.
 // Every kept step must still reach an end, and the plan is checked as 0010's dominance rule asks for that risk class.
-import { type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, loopOf, runHashOf, skipsReview, stepAt, type Points, verifyWriteDominance } from '@cedarloom/config/flow';
+import { BRANCH_SUCCESS_OUTCOMES, type Flow, FLOW, type FlowStep, type FlowTemplate, FlowValidationError, type Gate, effectiveGateFor, placedSteps, loopOf, runHashOf, skipsReview, stepAt, type Points, verifyWriteDominance } from '@cedarloom/config/flow';
 import { type Risk } from '@cedarloom/shared/ranks';
 
 export type FlowPlan = {
@@ -18,11 +19,16 @@ export type FlowPlan = {
   points: Points;
   entry: string;
   steps: FlowStep[];
+  // The ids of the template's steps the plan leaves out, those of its branches too.
+  leftOut: string[];
 };
+
+const placesOf = (steps: readonly FlowStep[]): string[] => placedSteps(steps).map((s) => s.at);
 
 // Whether a step runs in a run of risk under gate; loopFix: the id of the fix step of the template's review loop.
 function runs(step: FlowStep, risk: Risk, gate: Gate, loopFix: string | undefined): boolean {
   if (step.kind === 'script' && step.script === 'behavior-free') return skipsReview(risk, gate);
+  if (step.kind === 'parallel') return step.branches.length > 0;
   if (step.role === 'spec' || (step.kind === 'gate' && step.gateKind === 'spec')) return gate.spec;
   if (step.role === 'review') return gate.review > 0;
   if (step.role === 'securityReview') return gate.securityReview;
@@ -31,18 +37,19 @@ function runs(step: FlowStep, risk: Risk, gate: Gate, loopFix: string | undefine
   return true;
 }
 
-// The plan of template for a run of risk under the config's flow. A template only tightens the config's gates (effectiveGateFor refuses
-// a looser one) and follow-up cap.
-export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): FlowPlan {
-  const own = effectiveGateFor(template, risk, flow);
-  const gate: Gate = own.review === 0 ? { ...own, fixRounds: 0, recheck: 'never', securityReview: false } : own;
-  // The steps as a run of risk follows them, in parallel branches too, as templateAt gives them.
+// The entry and steps of a graph, a template's or a parallel branch's, as a run of risk under gate follows them (stepAt), without the steps
+// it leaves out. A parallel step keeps the branches with a step left to run.
+function graphOf(graph: { entry: string; steps: readonly FlowStep[] }, risk: Risk, gate: Gate, loopFix: string | undefined): { entry: string; steps: FlowStep[] } {
   const at = (s: FlowStep): FlowStep => {
     const step = stepAt(s, risk, gate);
-    return step.kind === 'parallel' ? { ...step, branches: step.branches.map((b) => ({ ...b, steps: b.steps.map(at) })) } : step;
+    if (step.kind !== 'parallel') return step;
+    const branches = step.branches.flatMap((b) => {
+      const kept = graphOf(b, risk, gate, loopFix), first = kept.steps.find((x) => x.id === kept.entry);
+      return kept.entry !== b.entry && first?.kind === 'end' && BRANCH_SUCCESS_OUTCOMES.has(first.outcome) ? [] : [{ ...b, ...kept }];
+    });
+    return { ...step, writeAccess: branches.some((b) => b.steps.some((x) => x.writeAccess === 'workspace')) ? 'workspace' : 'read-only', branches };
   };
-  const byId = new Map(template.steps.map((s) => [s.id, at(s)]));
-  const loopFix = loopOf(template.steps)?.fix.id;
+  const byId = new Map(graph.steps.map((s) => [s.id, at(s)]));
   // The step a transition to id lands on: id itself when it runs, else where it passes the run on.
   const landing = (id: string, seen: string[] = []): string => {
     const step = byId.get(id);
@@ -54,7 +61,7 @@ export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): Flo
     return landing(on, [...seen, id]);
   };
   const kept = [...byId.values()].filter((s) => runs(s, risk, gate, loopFix)).map((s): FlowStep => (s.kind === 'end' ? s : { ...s, transitions: Object.fromEntries(Object.entries(s.transitions).map(([outcome, to]) => [outcome, landing(to)])) }));
-  const entry = landing(template.entry);
+  const entry = landing(graph.entry);
   const reached = new Set([entry]);
   for (const id of reached) {
     const step = kept.find((s) => s.id === id);
@@ -71,6 +78,16 @@ export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): Flo
   }
   const stuck = steps.filter((s) => !ending.has(s.id)).map((s) => s.id);
   if (stuck.length > 0) throw new FlowValidationError(`steps ${stuck.join(', ')} cannot reach an end at ${risk}`);
+  return { entry, steps };
+}
+
+// The plan of template for a run of risk under the config's flow. A template only tightens the config's gates (effectiveGateFor refuses
+// a looser one) and follow-up cap.
+export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): FlowPlan {
+  const own = effectiveGateFor(template, risk, flow);
+  const gate: Gate = own.review === 0 ? { ...own, fixRounds: 0, recheck: 'never', securityReview: false } : own;
+  const loopFix = loopOf(template.steps)?.fix.id;
+  const { entry, steps } = graphOf(template, risk, gate, loopFix), kept = new Set(placesOf(steps));
   verifyWriteDominance({ ...template, gates: undefined, followUps: undefined, entry, steps }, { risk, baseFloor: { followUps: flow.followUps, gates: { ...flow.gates, [risk]: gate } } });
   return {
     template: template.id,
@@ -82,5 +99,6 @@ export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): Flo
     points: flow.points,
     entry,
     steps,
+    leftOut: placesOf(template.steps).filter((at) => !kept.has(at)),
   };
 }

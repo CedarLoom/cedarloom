@@ -32,12 +32,12 @@ import { patternsOf, providerOf, textOf } from './texts.mts';
 
 // A rule as list and test print it. match: what it matches, in words (check) and by each pattern it holds as data, whose fields must
 // all match. action: what the guard does with a match now; ships: what it does while no setting says so; row: the row of the actions setting that decides it. reason: what a refusal
-// tells the session, the owner's own where they set one. logs: what a call it reads and passes leaves in the watcher log. lifts: the rules an allow
-// lifts. layer: the config layer that decides its action, lock for the locked settings. state: off for a rule guard.rules switches off, whose match passes, changed for one
+// tells the session, the owner's own where they set one. logs: what a call it reads and passes leaves in the watcher log.
+// layer: the config layer that decides its action, lock for the locked settings. state: off for a rule guard.rules switches off, whose match passes, changed for one
 // whose action or reason it changes, locked for one no setting may change. examples: calls it refuses and calls it lets pass; when: what must hold for them, or null.
 // origin: the layer that gives an own rule, null for a rule built in.
 // An own rule (guard.rules.custom-<name>) has the provider own; its description and reason are the repository's words where its layer is project, else the owner's.
-type RuleRow = { id: RuleId | OwnId; provider: RuleProvider | 'own'; description: string; kind: 'pattern' | 'check' | 'both'; match: [{ check: string }, ...(Pattern | OwnMatch)[]]; action: RuleAction; ships: RuleAction; row: string | null; reason: string; logs: string | null; lifts: RuleId[]; origin: Layer | 'lock' | null; layer: Layer | 'lock'; state: 'on' | 'off' | 'changed' | 'locked'; examples: { refused: RuleExample[]; passes: RuleExample[]; when: string | null } };
+type RuleRow = { id: RuleId | OwnId; provider: RuleProvider | 'own'; description: string; kind: 'pattern' | 'check' | 'both'; match: [{ check: string }, ...(Pattern | OwnMatch)[]]; action: RuleAction; ships: RuleAction; row: string | null; reason: string; logs: string | null; origin: Layer | 'lock' | null; layer: Layer | 'lock'; state: 'on' | 'off' | 'changed' | 'locked'; examples: { refused: RuleExample[]; passes: RuleExample[]; when: string | null } };
 /** An example in one line. */
 export const exampleText = (example: RuleExample) => (typeof example === 'string' ? example : 'tool' in example ? `${example.tool} ${JSON.stringify(example.input)}` : `write ${example.text && `${example.text} to `}${example.path}`);
 // Whether a row of the actions setting passes a session's call, and the layer that decides that.
@@ -50,12 +50,12 @@ function ruleRow(id: RuleId, decided: Decided, rules: GuardRules): RuleRow {
   const { kind, action: row, locked } = RULES[id], holds = ruleHolds(rules, id), off = holds.answer === 'off', by = row && !off ? decided(row) : null;
   const { description, reason, match, logs, examples: { refused, passes: passing, when } } = textOf(id);
   const action = holds.answer === 'off' || by?.passes ? 'allow' : holds.answer, state = locked ? 'locked' : off ? 'off' : holds.answer !== shippedAnswer(id) || holds.reason !== null ? 'changed' : 'on';
-  return { id, provider: providerOf(id), description, kind, match: [{ check: match }, ...patternsOf(id)], action, ships: shippedAnswer(id), row: row ?? null, reason: holds.reason ?? reason, logs: logs ?? null, lifts: [], origin: null, layer: by?.layer ?? holds.layer, state, examples: { refused, passes: passing, when: [row && `autonomy.actions.${row} asks`, when].filter(Boolean).join(', and ') || null } };
+  return { id, provider: providerOf(id), description, kind, match: [{ check: match }, ...patternsOf(id)], action, ships: shippedAnswer(id), row: row ?? null, reason: holds.reason ?? reason, logs: logs ?? null, origin: null, layer: by?.layer ?? holds.layer, state, examples: { refused, passes: passing, when: [row && `autonomy.actions.${row} asks`, when].filter(Boolean).join(', and ') || null } };
 }
 // The row of an own rule. An example that writes a file names no text.
 function ownRow({ id, enabled, action, origin, layer, description, reason, match, examples }: OwnRule): RuleRow {
   const shown = (list: OwnExample[]) => list.map((example) => (typeof example === 'string' ? example : { path: example.path, text: '' }));
-  return { id, provider: 'own', description, kind: 'pattern', match: [{ check: 'A call that fits one of these entries, in every field the entry names' }, ...match], action: enabled ? action : 'allow', ships: 'refuse', row: null, reason, logs: null, lifts: [], origin, layer, state: enabled ? 'on' : 'off', examples: { refused: shown(examples.refused), passes: shown(examples.passes), when: null } };
+  return { id, provider: 'own', description, kind: 'pattern', match: [{ check: 'A call that fits one of these entries, in every field the entry names' }, ...match], action: enabled ? action : 'allow', ships: 'refuse', row: null, reason, logs: null, origin, layer, state: enabled ? 'on' : 'off', examples: { refused: shown(examples.refused), passes: shown(examples.passes), when: null } };
 }
 /** Every rule, by default as the guard has it without a config, and the own rules. */
 export async function ruleRows(decided: Decided = () => DEFAULT, rules: GuardRules = {}, own: OwnRule[] = []): Promise<RuleRow[]> {

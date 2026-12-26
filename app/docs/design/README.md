@@ -1,0 +1,86 @@
+# Design of the app
+
+[app-design.html](app-design.html) is the design every page of the app is built to: one file with invented data, in English and German, light and dark. Read this page before changing a view. Where the design differs from an older issue, the design holds.
+
+## Open it
+
+Open the file in a browser. It needs no server and loads nothing. "Design preview" at the bottom left changes the state, the number of agents, the colors and the language, and the address keeps them:
+
+`app-design.html#inbox?n=100&state=offline&lang=de&theme=dark&still=1`
+
+- **Page:** the word after `#`, as in the [table of pages](#pages). `sel=<id>` opens a row, `tab=<name>` a tab.
+- **State:** `normal`, `empty`, `loading`, `error`, `offline`, `stopped` (the watcher) or `read` (the app only reads).
+- **`still=1`** keeps Home from announcing new rows.
+- **Width:** from 1366 px Home also names agent and model. Below 1100 px the side column is a sheet. Up to 900 px it is the phone layout, where a table row becomes lines under its name.
+
+## What holds
+
+1. The app is built to this file.
+2. "Your steps" are in the Inbox, not on the Board.
+3. An answer waits 10 seconds and can be taken back. A critical approval asks first and then goes out at once.
+4. A task is stuck after 30 minutes without output. A setting changes the number.
+5. Only a critical approval asks a second time, one of high risk does not. Neither is approved in a group.
+6. "Revert it" and an answer in your own words stay out until the app can do them.
+7. Without a connection the app shows what it read last and changes nothing. Keeping answers until the connection is back is the last step.
+8. A flow stays the drawing.
+
+## What is in the file and not in the app
+
+- **The list of steps** on the page Flows. The drawing stays, with its marks for running, trying again and stuck. The frame, the side column, the states and the marks of that page are built.
+- **A button with a dashed line** needs a function the app lacks. It is built together with that function and is not shown before. Its note "has to be built first" is no text of the app.
+- **The setting "Hold my answers for".** The time is always 10 seconds.
+- **Names, numbers, settings and guard rules** are invented. The app's own come from the config schema and the `cedarloom` command.
+
+## What the file leaves open
+
+- A line the app has no data for is left out, such as the reason of a risk or the proof of a goal.
+- What a page can do today and the file does not show stays: in the side column, or below the list. The pull request names it.
+- The question before a critical merge shows the full commit, not 7 characters.
+- A guard rule that is locked has its switch off limits, a lock beside it and the reason in words.
+
+## Checks for every page
+
+A page's spec in [packages/ui/e2e](../../packages/ui/e2e) shows, from [fixtures.ts](../../packages/ui/e2e/fixtures.ts):
+
+- **Fits:** nothing scrolls sideways and no text is cut at 320, 390, 768, 1280 and 1440 px, in English and in German.
+- **Accessible:** axe finds nothing, light and dark. Column heads reach a screen reader on a phone too.
+- **Keyboard:** each action works without a mouse, and the focus never falls back to the start of the page.
+- **Still:** no action, message, loading or new data moves what is on the page. Only what one asks for moves: a sort, a filter, "Show more", a jump, a sheet, the bar for ticked rows.
+- **States:** empty says why, loading has the height of what comes, an error keeps the last list and says from when it is.
+- **Size:** text from 12 px, in tables from 13 px. Targets from 24 px, and from 40 px up to a width of 900 px.
+
+The changed screenshots are committed in both themes, and the way of each task in `tasks-measured.spec.ts` is no longer than before. The part a page replaces goes in the same pull request.
+
+## Pages
+
+| In the file                                                                            | View in `packages/ui/src`                                                                                                                             |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame, top bar, side column, status line                                               | `shell.tsx`, `top-bar.tsx`, `pages.tsx`, `command-palette.tsx`                                                                                        |
+| `home`                                                                                 | `home.tsx`, `factory-map.tsx`, `open-work.tsx`                                                                                                        |
+| `inbox`, and the cards behind the four buttons at the top                              | `inbox.tsx`, `inbox-gates.tsx`, `owner-steps.tsx`, `attention.tsx`                                                                                    |
+| `board`, `order`                                                                       | `board-tabs.tsx`, `board.tsx`, `board-matrix.tsx`, `queue.tsx`                                                                                        |
+| `pulls`, `pull`                                                                        | `pulls.tsx`, `pull.tsx`, `pull-parts.tsx`                                                                                                             |
+| `tasks`, `history`, `task`                                                             | `tasks.tsx`, `history.tsx`, `task.tsx`, `task-live.tsx`, `task-runs.tsx`                                                                              |
+| `projects`, `project`, `org`                                                           | `projects.tsx`, `project.tsx`, `project-overview.tsx`, `organization.tsx`                                                                             |
+| `flows`, `triggers`, `runs`                                                            | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                      |
+| `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)                                   | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                             |
+| `bench`, `bench-run`, `bench-start`                                                    | `bench.tsx`, `bench-show.tsx`, `bench-start.tsx`                                                                                                      |
+| `metrics`, `cost`, `usage`, `groups`                                                   | `flow.tsx`, `cost.tsx`, `usage.tsx`, `cost-groups.tsx`                                                                                                |
+| `health`, `resources`, `logs`                                                          | `health.tsx`, `resources.tsx`, `logs.tsx`                                                                                                             |
+| `settings` (`tab=features`, `agents`, `guards`, `config`, `ext`, `plugins`, `display`) | `settings.tsx`, `settings-form.tsx`, `features.tsx`, `agents.tsx`, `guards.tsx`, `config.tsx`, `extension-settings.tsx`, `plugins.tsx`, `display.tsx` |
+| `accounts`                                                                             | `accounts.tsx`                                                                                                                                        |
+| `ext`                                                                                  | `extension-view.tsx`                                                                                                                                  |
+
+Pages the file does not show are made of its parts:
+
+| Page                                            | Parts                                                                            |
+| ----------------------------------------------- | -------------------------------------------------------------------------------- |
+| A bench try, `bench-try.tsx`                    | The task page: steps, output, files                                              |
+| A scored task, `scored-task-detail.tsx`         | The task page and a table of criteria with score and reason                      |
+| Held starts, `held-detail.tsx`                  | A table of ticket, reason and since; the side column with "Release"              |
+| One tool call, `tool-detail.tsx`                | The side column of a step: input, output, time                                   |
+| One cause of mishaps, `mishap-detail.tsx`       | A table of its cases                                                             |
+| What a plugin brings, `inventory.tsx`           | A table of kind, name and what it does                                           |
+| Add an extension from an address, `plugins.tsx` | A setting row for the address, then the question in the foot with what it may do |
+| A chain of flows, `flow-chain-stage.tsx`        | The drawing it has today, in the new frame                                       |
+| A flow as text, `flow-panels.tsx`               | The side column with the text and "Copy"                                         |

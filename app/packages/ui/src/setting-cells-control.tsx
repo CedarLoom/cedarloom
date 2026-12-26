@@ -52,7 +52,7 @@ const CellInput = ({
     <Stack gap={4}>
       <SettingName id={id} title={node.title} settingKey={path.join('.')}>
         {required && (
-          <Text span c="red" aria-hidden>
+          <Text span c="var(--cl-danger-text)" aria-hidden>
             *
           </Text>
         )}

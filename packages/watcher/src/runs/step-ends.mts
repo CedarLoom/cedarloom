@@ -1,6 +1,6 @@
 // An agent step's start record and its end: its verdict, pull request text and next step.
 import { execFileSync } from 'node:child_process';
-import { lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gitEnv, modelFloors, resolveConfig } from '@cedarloom/config/config';
@@ -23,7 +23,7 @@ import { sensitiveFiles } from '../merge/hold.mts';
 import { MAX_DRAFTS } from '../schedules.mts';
 import { workerFailure } from '../starts.mts';
 import { filesOffHead, gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from '../write-access.mts';
-import { changesOf, reviewStanding } from './changes.mts';
+import { acceptedVerdicts, changesOf, reviewStanding } from './changes.mts';
 import { checkDecisionChange, ensureDecisionRecord } from './decisions.mts';
 import { parseDraft, readDraftFile, RUN_DRAFT, runDraft, seedDraft, writesDraft } from './draft.mts';
 import { endFlowRun, stopFlowRun } from './end.mts';
@@ -162,6 +162,18 @@ function verdictBytes(tree: string): number {
   return file?.size ?? 0;
 }
 
+// Makes the last line of each reviewer in tree's verdicts file, where a fix and a recheck read the findings, the verdict the run took
+// (acceptedVerdicts): a branch in a side worktree wrote its lines there, and a worker's file can go on past the line the run took.
+function gatherVerdicts(state: RunState, place: Place, tree: string) {
+  const held = verdictBytes(tree) > 0 ? readFileSync(join(tree, VERDICTS), 'utf8') : '';
+  const last = new Map(held.split('\n').map(parseVerdict).flatMap((v) => (typeof v === 'string' ? [] : [[v.reviewer, v] as const])));
+  const is = (v: Verdict | undefined) => JSON.stringify([v?.verdict, v?.headSha, v?.baseSha, v?.ruleHash, v?.items]);
+  const lines = acceptedVerdicts(state, place).filter((v) => is(last.get(v.reviewer)) !== is(v)).map((v) => JSON.stringify(v));
+  if (!lines.length) return;
+  mkdirSync(join(tree, '.cedarloom'), { recursive: true });
+  appendFileSync(join(tree, VERDICTS), `${held === '' || held.endsWith('\n') ? '' : '\n'}${lines.join('\n')}\n`);
+}
+
 // Records the StartState of p's occurrence once, before its worker's first start: a start tried again keeps the first. A read-only
 // branch's side worktree is first put at the run worktree's head; a target's was put there at its fanOut (createWorkspace). A review's worktree must hold the head's files (filesOffHead), else it throws.
 export function recordStart({ state, step, place, occurrence, tree }: AgentStep) {
@@ -171,6 +183,7 @@ export function recordStart({ state, step, place, occurrence, tree }: AgentStep)
   // A review reads the files of the worktree: they must be the head's, which the push carries.
   const off = REVIEWS.has(step.role ?? '') ? filesOffHead(tree) : [];
   if (off.length) throw new Error(`the worktree's files differ from its head: ${off.slice(0, 10).map((f) => escaped(f)).join(', ')}${off.length > 10 ? `, and ${off.length - 10} more` : ''}`);
+  if ((step.role === 'fix' || step.role === 'recheck') && place.target === undefined) gatherVerdicts(state, place, tree);
   // An earlier step's answer is none of this review's; verdictBytes refuses a .cedarloom that is no folder.
   const verdicts = REVIEWS.has(step.role ?? '') ? verdictBytes(tree) : 0;
   if (REVIEWS.has(step.role ?? '')) rmSync(join(tree, REVIEW_ANSWER), { force: true });
@@ -317,7 +330,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   } else judged = transitionOf(state, step, s, job.flow.reviewCommand);
   const { broken } = judged;
   // The worker's verdicts that hold for its head, recorded before its step's end, so the run's next review judges them too.
-  for (const v of judged.verdicts ?? []) appendEvent(runId, { event: 'verdict.recorded', step: job.flow.step, reviewer: v.reviewer, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}), ...(v.items ? { items: v.items } : {}), ...(v.cut ? { cut: v.cut } : {}) });
+  for (const v of judged.verdicts ?? []) appendEvent(runId, { event: 'verdict.recorded', step: job.flow.step, ...placeFields({ branchPath: step.place.branchPath }), reviewer: v.reviewer, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}), ...(v.items ? { items: v.items } : {}), ...(v.cut ? { cut: v.cut } : {}) });
   let { transition, reason } = judged, selectedIndex: number | undefined;
   // A pick names a target its start fetched; a workspace pick then moves the worktree's head to that target's commit, a fast-forward
   // that must end at that commit, so a commit the merge's worker made fails it. Done again where its end was not recorded, it finds the

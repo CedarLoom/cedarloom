@@ -290,9 +290,9 @@ const readValue = (step: FlowStep, key: string): string | undefined => {
 };
 
 // The skill file a step resolves to, or the instruction file it names, as `cedarloom flow resolve` reads them.
-const ResolvedRows = ({ shown, step }: { shown: InspectorProps['shown']; step: FlowStep }): ReactNode => {
-  const resolved = shown?.resolvedSteps?.find((r) => r.step === step.id);
-  const instruction = shown?.resolvedInstructions?.find((r) => r.step === step.id);
+const ResolvedRows = ({ shown, place }: { shown: InspectorProps['shown']; place: string }): ReactNode => {
+  const resolved = shown?.resolvedSteps?.find((r) => r.step === place);
+  const instruction = shown?.resolvedInstructions?.find((r) => r.step === place);
   let row: { label: string; value: string } | null = null;
   if (resolved !== undefined) {
     row = {
@@ -318,7 +318,7 @@ const FIRST = 10;
 const StepFacts = (p: InspectorProps & { step: FlowStep }): ReactNode => {
   return (
     <>
-      <ResolvedRows shown={p.shown} step={p.step} />
+      <ResolvedRows shown={p.shown} place={`${p.scope}${p.step.id}`} />
       {p.shown?.resolveError != null && <Failed message={refusalText(p.shown.resolveError)} focus={false} />}
       {p.runs.length > 0 && (
         <ShowAll key={p.step.id} items={p.runs} count={FIRST}>
@@ -394,6 +394,7 @@ const kindPropsOf = (p: InspectorProps & { step: FlowStep }, onPatch: KindProps[
   step: p.step,
   template: p.draft.template,
   scope: p.draft.scope,
+  inBranch: p.scope !== '',
   catalog: p.catalog,
   knownModels: p.knownModels,
   fanOuts: p.draft.template.steps.filter((s) => s.kind === 'fanOut').map((s) => s.id),

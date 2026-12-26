@@ -30,7 +30,6 @@ export default command({
   run log <runId> [--step <id>] [--from <byte>] [--json]
                                    a flow step's worker output from a byte offset, ANSI-stripped and secret-redacted, with the offset
                                    to read next` },
-  helps: true,
   parse: runArgs,
   run: ({ args }) => (args[0] === 'log' ? forward(pluginScript('packages/watcher/src/log-tail.mts'), args.slice(1)) : forward(pluginScript('packages/watcher/src/run-show.mts'), args)),
 });

@@ -9097,9 +9097,9 @@ export interface components {
           | 'build'
           | 'stale'
           | 'behavior'
+          | 'reviews'
           | 'review'
           | 'security'
-          | 'security-findings'
           | 'recheck'
           | 'gate'
           | 'merge'
@@ -9898,6 +9898,7 @@ export interface components {
           model?: string;
           effort?: string;
           round?: number;
+          branchPath?: string[];
           reason?: string;
         }[];
         gates: {
@@ -10094,6 +10095,7 @@ export interface components {
           model?: string;
           effort?: string;
           round?: number;
+          branchPath?: string[];
           reason?: string;
         }[];
         verdicts: {
@@ -12504,7 +12506,6 @@ export interface components {
         row: string | null;
         reason: string;
         logs: string | null;
-        lifts: string[];
         origin: string | null;
         layer: string;
         /** @enum {string} */
@@ -12585,7 +12586,6 @@ export interface components {
         row: string | null;
         reason: string;
         logs: string | null;
-        lifts: string[];
         origin: string | null;
         layer: string;
         /** @enum {string} */
@@ -14531,9 +14531,9 @@ export interface components {
           | 'build'
           | 'stale'
           | 'behavior'
+          | 'reviews'
           | 'review'
           | 'security'
-          | 'security-findings'
           | 'recheck'
           | 'gate'
           | 'merge'
@@ -15332,6 +15332,7 @@ export interface components {
           model?: string;
           effort?: string;
           round?: number;
+          branchPath?: string[];
           reason?: string;
         }[];
         gates: {
@@ -15528,6 +15529,7 @@ export interface components {
           model?: string;
           effort?: string;
           round?: number;
+          branchPath?: string[];
           reason?: string;
         }[];
         verdicts: {
@@ -17948,7 +17950,6 @@ export interface components {
         row: string | null;
         reason: string;
         logs: string | null;
-        lifts: string[];
         origin: string | null;
         layer: string;
         /** @enum {string} */
@@ -18029,7 +18030,6 @@ export interface components {
         row: string | null;
         reason: string;
         logs: string | null;
-        lifts: string[];
         origin: string | null;
         layer: string;
         /** @enum {string} */

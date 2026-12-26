@@ -5,8 +5,8 @@ locale = "en-us"
 extend-ignore-re = ["U\\+[0-9A-F]{4}(-[0-9A-F]{4})?"]
 
 [files]
-# de.po and de.json are the German message catalogs; config-schema.json is cedarloom's output, in its own spelling.
-extend-exclude = ["de.po", "de.json", "config-schema.json"]
+# de.po and de.json are the German message catalogs, app-design.html holds German texts too; config-schema.json is cedarloom's output, in its own spelling.
+extend-exclude = ["de.po", "de.json", "config-schema.json", "docs/design/app-design.html"]
 
 # The prefix of Node's HTTP parser error codes.
 [default.extend-words]

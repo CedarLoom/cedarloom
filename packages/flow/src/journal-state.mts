@@ -223,6 +223,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
     case 'verdict.recorded': {
       const verdict: VerdictState = {
         step: event.step,
+        ...(event.branchPath !== undefined ? { branchPath: [...event.branchPath] } : {}),
         reviewer: event.reviewer,
         verdict: event.verdict,
         ...(event.reason ? { reason: event.reason } : {}),

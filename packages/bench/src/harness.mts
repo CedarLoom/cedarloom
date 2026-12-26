@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { burn, heldBy, parseUsageSamples, type Usage, usageTerms } from '@cedarloom/config/account-usage';
 import { accountsMap, configHome, Refused, resolveConfig, userFolder } from '@cedarloom/config/config';
-import { type FlowStep, isAgentStep, whenUnmet } from '@cedarloom/config/flow';
+import { everyStep, type FlowStep, isAgentStep, whenUnmet } from '@cedarloom/config/flow';
 import { loadChainById, loadFlowById } from '@cedarloom/flow/flows';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Risk } from '@cedarloom/shared/ranks';
@@ -114,7 +114,6 @@ export const flowLabels = (config: Resolved, risk: Risk) => [`${config.labels.ri
 
 // The steps of a flow that file or change tickets.
 const TICKET_SCRIPTS = ['triage', 'write-ticket'], TICKET_SKILLS = ['refine', 'backlog', 'maintain'];
-const every = (steps: readonly FlowStep[]): FlowStep[] => steps.flatMap((s) => (s.kind === 'parallel' ? [s, ...s.branches.flatMap((b) => every(b.steps))] : [s]));
 
 // The steps of c's flow and the hash of its template, as a run finds it with env in repo. Throws why a bench runs none of it: no such flow, a chain, no step that
 // builds the task, or a step that files tickets in a run of one of risks.
@@ -125,7 +124,7 @@ export function flowSteps(c: Configuration, repo: string, env: Env, config: Reso
     if (loadChainById(id, { project: null, env }) !== null) throw new Error('a flow chain starts a run per ticket its flows file, which a bench does not');
     found = loadFlowById(id, { project: repo, env });
   } catch (e) { throw refuse((e as Error).message); }
-  const steps = every(found.template.steps);
+  const steps = everyStep(found.template.steps);
   const files = steps.find((s) => ((s.kind === 'script' && s.script !== undefined && TICKET_SCRIPTS.includes(s.script)) || ('skill' in s && s.skill !== undefined && TICKET_SKILLS.includes(s.skill)))
     && risks.some((risk) => !('when' in s) || s.when === undefined || whenUnmet(s.when, flowLabels(config, risk), config.labels) === null));
   if (files !== undefined) throw refuse(`its step ${files.id} files or changes tickets, which a bench does not`);

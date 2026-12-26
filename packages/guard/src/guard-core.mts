@@ -202,9 +202,11 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
   const logs = locked === undefined || !('warning' in loaded || loaded.settings.features.guard);
   if (logs) try {
     // Each removal that passes by autonomy.actions.removals goes in the watcher log before it runs; a failed write refuses the command.
-    for (const call of decision.removals) logRemoval(...removalTarget(call, origin), call, options.env);
-    for (const e of decision.edited) logBodyEdit(e.repo, e.n, e.change, options.env);
-    for (const pass of decision.readied) logReady(pass, options.env);
+    // One the user is asked about first says so, as no hook sees the answer.
+    const asked = decision.question !== null;
+    for (const call of decision.removals) logRemoval(...removalTarget(call, origin), call, options.env, asked);
+    for (const e of decision.edited) logBodyEdit(e.repo, e.n, e.change, options.env, asked);
+    for (const pass of decision.readied) logReady(pass, options.env, asked);
   } catch (error) {
     Object.assign(decision, failed(error));
   }

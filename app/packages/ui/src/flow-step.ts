@@ -23,13 +23,14 @@ export const stepField = (step: Readonly<Record<string, unknown>>, key: string):
 
 /** The outcomes a transition may name, as the format takes them. */
 export const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
-const AGGREGATE_OUTCOMES = ['ok', 'fail'] as const;
-
-/** The outcomes `step` may have: ok and fail for parallel and fanOut steps, none for an end step. */
-export const allowedOutcomes = (step: FlowStep): readonly string[] => {
-  if (step.kind === 'end') return [];
-  return step.kind === 'parallel' || step.kind === 'fanOut' ? AGGREGATE_OUTCOMES : TRANSITION_OUTCOMES;
+const KIND_OUTCOMES: Readonly<Record<string, readonly string[]>> = {
+  end: [],
+  parallel: ['ok', 'findings', 'fail'],
+  fanOut: ['ok', 'fail'],
 };
+
+/** The outcomes `step` may have; none for an end step. */
+export const allowedOutcomes = (step: FlowStep): readonly string[] => KIND_OUTCOMES[step.kind] ?? TRANSITION_OUTCOMES;
 
 /** The outcomes `step` may still add. */
 export const freeOutcomes = (step: FlowStep): string[] => {

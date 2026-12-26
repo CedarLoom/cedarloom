@@ -184,6 +184,8 @@ The line answers one question: how bad could a mistake be? The answer sets how m
 | `high` | could break the build, the release or another part, or changes shared behavior or a dependency | one review |
 | `critical` | could harm people, security, data or money, or cannot be undone | a written spec, a deeper review and a security review |
 
+One exception: a low or medium change to plain text that nothing runs or reads, such as a note, gets no review.
+
 If the class looks too low to you, say so, for example `Treat this as critical.` Claude may raise a class by itself, but it is told never to lower one you gave.
 
 ## Step 5: Let it build and review

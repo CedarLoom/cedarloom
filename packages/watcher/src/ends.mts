@@ -28,7 +28,7 @@ import { loginAt } from './branch-rules.mts';
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
-import { accountArgs, admitted, capabilitiesOf, ended, endWaits, faulted, HostFault, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
+import { accountArgs, admitted, capabilitiesOf, ended, endWaits, faulted, HostFault, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, runningWorkers, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
 import type { Limit } from '@cedarloom/contracts/session';
 import { sameRepo } from '@cedarloom/shared/repository';
 
@@ -338,7 +338,9 @@ export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config[
 export function continueLimited(poll: Poll) {
   const waiting = poll.jobs.filter((j) => j.limited && !j.handled && !j.stopped && !j.closed && !j.stuck && !isTaken(j));
   // A job set aside past the wait limit holds no slot (setAside).
-  const taken = waiting.filter((j) => !j.waitedOut).map(live);
+  // Nor does one take the slot of its flow run from a branch beside it that runs.
+  const beside = new Set(runningWorkers(poll).filter((j) => j.flow).map(live));
+  const taken = waiting.filter((j) => !j.waitedOut).map(live).filter((k) => !beside.has(k));
   for (const k of taken) poll.running.delete(k);
   for (const job of waiting) {
     const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
@@ -375,7 +377,7 @@ export function continueLimited(poll: Poll) {
       // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
       if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: a conflict follow-up runs in ${job.repo}`); continue; }
       // A continued worker keeps off every model server, as every role but a low or medium start does.
-      const room = admitted(poll, { ...role, noModelServer: true });
+      const room = admitted({ ...poll, jobs: poll.jobs.filter((j) => !waiting.includes(j)) }, { ...role, noModelServer: true });
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${room.line}`); continue; }
       if (syncCancelled(job)) continue;
       c = room.candidate;

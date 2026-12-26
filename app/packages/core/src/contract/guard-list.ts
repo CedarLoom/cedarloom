@@ -37,7 +37,6 @@ export const GuardRule = z.object({
   reason: z.string(),
   // What a call the rule reads and passes leaves in the watcher log.
   logs: z.string().nullable(),
-  lifts: z.array(z.string()),
   // The config layer that gives an own rule; null for a rule built in.
   origin: z.string().nullable(),
   // The config layer that decides the action.
