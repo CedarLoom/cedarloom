@@ -275,6 +275,7 @@ export function checkBranch(project: string, base: { name: string; rules: Branch
 const PUSHED = ' (already pushed)';
 const lineOf = (v: Violation) => `${v.rule} (${v.by}): ${v.at}: ${v.text}`;
 const USAGE = 'usage: node branch-check.mts <pull request> [-R <owner/repo>] [--json] | --branch <name> [--base <branch>] [--refused] [-R <owner/repo>] [--json]';
+// rules with those a refused push named.
 export const withPushes = (rules: BranchRules, learned: PushRules): BranchRules => ({ ...rules, ...joined(rules, learned), noForcePush: rules.noForcePush || learned.noForcePush === true });
 // The rules reads of repo that a check needs, with the provider's kept ones where its login can be read.
 function rulesIn(repo: string) {
