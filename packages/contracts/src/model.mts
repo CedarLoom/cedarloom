@@ -1,8 +1,8 @@
 // The model providers (docs/decisions/0009-providers-by-capability.md): one serving route of the open-weight models each, which
 // OpenCode runs (docs/providers/models.md). The grade table names an open model by its Hugging Face repo id; a route maps it to its
-// own model id, and OpenCode runs it as <provider name>/<id>. registry.mts lists the routes and finds the
+// own model id, and OpenCode runs it as <provider name>/<id>. packages/providers/src/model/registry.mts lists the routes and finds the
 // one a model runs on. Every one is experimental: kept against the vendors' documentation, untested live (docs/providers/models.md).
-// hosted.mts beside them builds a hosted API's provider; run.mts is their command.
+// packages/providers/src/model/hosted.mts builds a hosted API's provider; packages/providers/src/model/run.mts is their command.
 
 export type Env = Record<string, string | undefined>;
 // name: OpenCode's provider id. endpoint: the route's OpenAI-compatible base URL and the credential's value; null where this machine
