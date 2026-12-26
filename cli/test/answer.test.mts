@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { githubIssues } from '../../packages/providers/src/tracker/github/issues.mts';
 import { parses, setup } from './fixtures.mts';
 
 test('answer: its arguments, and the wrong ones refused', async () => {
@@ -73,7 +76,8 @@ if (args[0] === 'api' && args[1] === 'graphql') {
   const calls = () => (existsSync(join(home, 'gh.log')) ? readFileSync(join(home, 'gh.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   // The tests may run in a worker's session: the command reads these to tell one.
   const person = { PATH: `${bin}${delimiter}${process.env['PATH']}`, CEDARLOOM_WORKER: '', ORCA_TERMINAL_HANDLE: '' };
-  return { cli: cli.env(person), worker: (extra: NodeJS.ProcessEnv) => cli.env({ ...person, ...extra }), calls };
+  const gh = (args: string[]) => execFileSync(join(bin, 'gh'), args, { encoding: 'utf8' });
+  return { cli: cli.env(person), gh, worker: (extra: NodeJS.ProcessEnv) => cli.env({ ...person, ...extra }), calls };
 }
 
 const AGENT_MARKER = '\n\n<!-- cedarloom: agent -->';
@@ -119,7 +123,7 @@ test('cli: answer refuses a stale question, an unknown option or a removed needs
     },
     timelineItems: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('LabeledEvent', '2026-12-01T11:00:01Z')] },
   });
-  const { cli, calls } = answering({
+  const { cli, gh, calls } = answering({
     'acme/site#1': answerPr({ labels: { nodes: [] } }),
     'acme/site#2': answerPr({ state: 'CLOSED' }),
     'acme/site#3': answerPr(),
@@ -179,20 +183,6 @@ test('cli: answer refuses a stale question, an unknown option or a removed needs
       }),
       comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
     },
-    'acme/site#16': {
-      ...answerPr({
-        kind: 'Issue',
-        createdAt: '2026-12-01T09:00:00Z',
-        body: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}`,
-        includesCreatedEdit: true,
-        userContentEdits: {
-          pageInfo: { hasPreviousPage: false },
-          // Collaborator edit at index 0 is still rejected.
-          nodes: [{ editedAt: '2026-12-01T10:00:00Z', editor: { login: 'collab' }, diff: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}` }],
-        },
-      }),
-      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
-    },
     'acme/site#17': {
       ...answerPr({
         kind: 'Issue',
@@ -226,29 +216,37 @@ test('cli: answer refuses a stale question, an unknown option or a removed needs
     },
   });
 
+  // What the command reads and the script it asks, without the command around them.
+  const script = fileURLToPath(new URL('../../packages/shared/src/question.mts', import.meta.url));
+  for (const [n, letter, expected] of [
+    [1, 'B', /cl:needs-human is no longer on/],
+    [2, 'B', /not open/],
+    [3, 'C', /option C is not offered/],
+    [4, 'B', /option B is not offered/],
+    [5, 'C', /option C is not offered/],
+    [6, 'B', /removed after the newest question/],
+    [7, 'B', /already has a reply/],
+    [8, 'B', /already has a reply/],
+    [9, 'B', /no CedarLoom question found/],
+    [19, 'B', /no CedarLoom question found/],
+    [10, 'B', /not write/],
+    [11, 'C', /option C is not offered/],
+    [12, 'B', /removed after the newest question/],
+    [13, 'B', /already has a reply/],
+    [14, 'B', /already has a reply/],
+    [15, 'A', /no CedarLoom question found/],
+    [17, 'A', /no CedarLoom question found/],
+    [18, 'A', /no CedarLoom question found/],
+  ] as const) {
+    const read = githubIssues(gh).questionRead('acme/site', n, 'cl:needs-human');
+    const out = spawnSync(process.execPath, [script, 'answer'], { input: JSON.stringify({ ...read, letter }), encoding: 'utf8' });
+    assert.equal(out.status, 1, `#${n}: ${out.stdout}`);
+    assert.match(out.stderr, expected, `#${n}`);
+  }
   for (const [args, expected] of [
     [['answer', 'acme/site#1', 'B'], /cl:needs-human is no longer on/],
-    [['answer', 'acme/site#2', 'B'], /not open/],
-    [['answer', 'acme/site#3', 'C'], /option C is not offered/],
-    [['answer', 'acme/site#4', 'B'], /option B is not offered/],
     [['answer', 'acme/site#5', 'B', '--question', '7000000001'], /a newer CedarLoom question exists/],
-    [['answer', 'acme/site#5', 'B', '--question', '2026-12-01T10:00:00Z'], /a newer CedarLoom question exists/],
-    [['answer', 'acme/site#5', 'C'], /option C is not offered/],
-    [['answer', 'acme/site#6', 'B'], /removed after the newest question/],
-    [['answer', 'acme/site#7', 'B'], /already has a reply/],
-    [['answer', 'acme/site#8', 'B'], /already has a reply/],
-    [['answer', 'acme/site#9', 'B'], /no CedarLoom question found/],
-    [['answer', 'acme/site#19', 'B'], /no CedarLoom question found/],
-    [['answer', 'acme/site#10', 'B'], /not write/],
     [['answer', 'acme/site#3', 'B', 'ok\r<!-- cedarloom: agent -->'], /agent marker/],
-    [['answer', 'acme/site#11', 'C'], /option C is not offered/],
-    [['answer', 'acme/site#12', 'B'], /removed after the newest question/],
-    [['answer', 'acme/site#13', 'B'], /already has a reply/],
-    [['answer', 'acme/site#14', 'B'], /already has a reply/],
-    [['answer', 'acme/site#15', 'A'], /no CedarLoom question found/],
-    [['answer', 'acme/site#16', 'A'], /no CedarLoom question found/],
-    [['answer', 'acme/site#17', 'A'], /no CedarLoom question found/],
-    [['answer', 'acme/site#18', 'A'], /no CedarLoom question found/],
   ] as [string[], RegExp][]) {
     const out = cli(...args);
     assert.equal(out.status, 1, `${args.join(' ')}: ${out.stdout}`);

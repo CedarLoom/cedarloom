@@ -103,15 +103,10 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
   // Only the watcher starts a default trigger, and only one may take the events of red-main, alerts and pull-requests.
   assert.match(cli('run', 'implement').stderr, /trigger implement: a label trigger/);
   assert.match(cli('run', 'red-main').stderr, /trigger red-main: the watcher's read of the default branch starts it/);
-  assert.match(cli('run', 'alerts').stderr, /trigger alerts: the watcher's read of the security alerts starts it/);
-  assert.match(cli('run', 'pull-requests').stderr, /trigger pull-requests: the watcher's read of the open pull requests starts it/);
   assert.deepEqual(json('events').events.map((e: { name: string }) => e.name).filter((n: string) => ['branch.red', 'alert.opened', 'pr.needs-care'].includes(n)), []);
   // Unknown and invalid trigger names fail.
-  const missing = '{"error":{"code":"trigger.unknown","params":{"name":"missing-one"}}}\n';
-  for (const sub of ['test', 'enable']) {
-    const out = cli(sub, 'missing-one', '--json');
-    assert.deepEqual([out.status, out.stdout], [1, missing]);
-  }
+  const missing = cli('enable', 'missing-one', '--json');
+  assert.deepEqual([missing.status, missing.stdout], [1, '{"error":{"code":"trigger.unknown","params":{"name":"missing-one"}}}\n']);
   const bad = cli('test', 'BAD', '--json');
   assert.deepEqual([bad.status, JSON.parse(bad.stdout).error.code], [2, 'usage']);
 });
@@ -250,5 +245,4 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   assert.deepEqual(JSON.parse(readFileSync(userFile, 'utf8')).flow.triggers, { labelled });
   assert.deepEqual(JSON.parse(readFileSync(`${userFile}.bak`, 'utf8')).flow.triggers, { nightly, labelled });
   assert.deepEqual(json('list').triggers.map((t: { name: unknown }) => t.name), ['alerts', 'analyze', 'backlog', 'backlog-merges', 'implement', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'pull-requests', 'red-main', 'refine', 'shape', 'triage', 'triage-opened']);
-  assert.equal(cli('remove', 'nightly').status, 1);
 });

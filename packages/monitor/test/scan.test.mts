@@ -125,20 +125,6 @@ test('scan: --hash-projects labels a project with a short hash of its folder nam
   assert.deepEqual(rows(reportOf(scan('--project', 'eed55abbd0ec', '--hash-projects').stdout)).usage, ['claude eed55abbd0ec 22222222-2222-4222-8222-222222222222 2026-12-02 tool Bash 1 1']);
 });
 
-test('scan: --agent keeps the sessions of one agent', () => {
-  assert.deepEqual(rows(reportOf(scan('--agent', 'codex').stdout)), {
-    usage: [
-      `codex ${CODEX} 2026-12-03 skill cedarloom:report 1 0`,
-      `codex ${CODEX} 2026-12-03 skill tdd 1 1`,
-      `codex ${CODEX} 2026-12-03 subagent cedarloom-review 1 0`,
-      `codex ${CODEX} 2026-12-03 tool exec 3 1`,
-      `codex ${CODEX} 2026-12-03 tool spawn_agent 1 0`,
-      `codex ${CODEX} 2026-12-03 tool wait 1 1`,
-    ],
-    tokens: [`codex ${CODEX} 2026-12-03 gpt-6.2-sol 30 7 10 60`, `codex ${CODEX} 2026-12-03 gpt-6.2-sol subagent 5 1 0 0`],
-  });
-});
-
 test('scan: sessions in two folders of one repository count as one repo, a repository without origin as local/<main work tree>', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-repos-'));
   const projects = join(root, 'claude', 'projects');

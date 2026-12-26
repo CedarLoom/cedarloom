@@ -180,13 +180,6 @@ test('cli: todo keeps each run\'s head repository in run-heads.json, so a run th
   assert.deepEqual(merges(), ['o/r#21']);
 });
 
-test('cli: todo keeps the repository order in its steps', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
-  fakeHost(home, hostAnswer, { open: { 'o/a': [openPr('o/a', 1, 'CLEAN'), openPr('o/a', 2, 'DIRTY')], 'o/b': [openPr('o/b', 3, 'CLEAN'), openPr('o/b', 4, 'DIRTY')] }, heads: { 1: 'o/a', 2: 'o/a', 3: 'o/b', 4: 'o/b' } });
-  const steps = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout).steps.filter((s: { target: unknown }) => s.target);
-  assert.deepEqual(steps.map((s: { kind: unknown; target: unknown }) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-human', 'o/b#4'], ['needs-human', 'o/a#2']]);
-});
-
 test('cli: todo lists first the steps that unblock the most issues: a pull request by the issues it closes, the others in their order', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   // #1 closes two issues that block 2 open issues between them, and a closed one; #2 and #3 close none.

@@ -186,8 +186,12 @@ describe('startIn', () => {
     const { bin } = withCedarloom(`setTimeout(() => {process.stderr.write('late\\n'); process.exitCode = 1;}, 4000)`);
     vi.stubEnv('PATH', bin);
     // Outside bin: Windows cannot remove a folder that a running process has as its working folder.
-    expect(await startIn(tmpdir())('cedarloom', ['bench', 'run'])).toBe('started');
-  }, 10_000);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+    const started = startIn(tmpdir())('cedarloom', ['bench', 'run']);
+    vi.runAllTimers();
+    expect(await started).toBe('started');
+  });
 });
 
 describe('execIn stdin', () => {

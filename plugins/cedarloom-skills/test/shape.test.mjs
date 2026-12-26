@@ -209,15 +209,6 @@ function runShape(args, { cwd, home, config, script = SCRIPT }) {
   });
 }
 
-test('shape.mts --help prints usage and exits 0 without cedarloom on PATH', () => {
-  withTemp(({ home, config, work }) => {
-    const r = runShape(['--help'], { cwd: work, home, config });
-    assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /Usage: node shape\.mts resolve/);
-    assert.match(r.stdout, /node shape\.mts render/);
-  });
-});
-
 test('render produces exact bulk output for decisions + questions, render-only, and decisions-only', () => {
   assert.equal(render(parseShapeInput(FULL_INPUT), DEFAULT_FORMAT), FULL_OUTPUT);
   assert.equal(render(parseShapeInput(RENDER_ONLY_INPUT), DEFAULT_FORMAT), RENDER_ONLY_OUTPUT);

@@ -395,23 +395,21 @@ test('host capacity: hard threshold pauses follow-ups and resumes them once read
   // Healthy reading (including typical macOS 115 MiB Pages free) and readings between hold and hard (compressor 30%, free 32 MiB, load 24) pause nothing.
   assert.equal(followUpThrottle(studio({ free: 115 * MiB, compressor: 6 * GiB }), CONFIG, followUps).action, 'none');
   assert.equal(followUpThrottle(studio({ compressor: 10.8 * GiB, free: 32 * MiB, load: 24 }), CONFIG, followUps).action, 'none');
-  // Past each hard threshold (compressor >= 35%, free <= 16 MiB, load >= 2x cores, critical pressure) pauses running follow-ups and names the figure.
+  // Past each hard threshold (compressor >= 35%, free <= 16 MiB, critical pressure) pauses running follow-ups and names the figure.
   const byCompressor = followUpThrottle(studio({ compressor: 16 * GiB }), CONFIG, followUps);
   assert.deepEqual([byCompressor.action, byCompressor.jobs], ['pause', ['f1', 'f2']]);
   assert.match(byCompressor.reason!, /compressor 16\.0 GiB/);
   const byFree = followUpThrottle(studio({ free: 0 }), CONFIG, followUps);
   assert.deepEqual([byFree.action, byFree.jobs], ['pause', ['f1', 'f2']]);
   assert.match(byFree.reason!, /free memory 0\.0 GiB/);
-  const byLoad = followUpThrottle(studio({ load: 80 }), CONFIG, followUps);
-  assert.deepEqual([byLoad.action, byLoad.jobs], ['pause', ['f1', 'f2']]);
-  assert.match(byLoad.reason!, /load 80\.0 at or above 36\.0/);
   assert.equal(followUpThrottle(studio({ pressure: 4 }), CONFIG, followUps).action, 'pause');
-  // Hysteresis: paused follow-ups stay paused while any reading stays in the hold band, and resume once all recover below hold.
+  // A busy processor pauses none, whether its use or its load is read.
+  assert.deepEqual([studio({ cpu: 1 }), studio({ load: 80 })].map((m) => followUpThrottle(m, CONFIG, followUps).action), ['none', 'none']);
+  // Hysteresis: paused follow-ups stay paused while a memory reading stays in the hold band, and resume once all recover below hold.
   const paused = [{ job: 'f1', paused: true }, { job: 'f2', paused: true }];
   assert.equal(followUpThrottle(studio({ compressor: 10 * GiB }), CONFIG, paused).action, 'none');
   assert.equal(followUpThrottle(studio({ free: 32 * MiB }), CONFIG, paused).action, 'none');
-  assert.equal(followUpThrottle(studio({ load: 20 }), CONFIG, paused).action, 'none');
-  const resumed = followUpThrottle(studio({ compressor: 6 * GiB, free: 115 * MiB, load: 8 }), CONFIG, paused);
+  const resumed = followUpThrottle(studio({ compressor: 6 * GiB, free: 115 * MiB, load: 80 }), CONFIG, paused);
   assert.deepEqual([resumed.action, resumed.jobs], ['resume', ['f1', 'f2']]);
   // Watcher wiring: pauses only running follow-ups (never build workers or follow-ups waiting on the owner), opens and closes their unwatched wait, and resumes them on recovery.
   const jobs: Job[] = [
@@ -482,12 +480,6 @@ test('host capacity: measured CPU use decides over the load average, which stand
     [[1, 'busy'], [1, 'busy'], [0, 'cpu'], [0, 'cpu'], [0, 'load'], [0, 'memory']]);
   // Slots no worker works in leave the one start open beside them.
   assert.equal(decide({ machine: { ...mac, cpu: 0.9 }, working: 2, active: 0 }).limit, 3);
-  // Pauses follow the same signal: past 98% busy, never on the load beside low CPU use; paused ones resume below the hold line.
-  const followUps = [{ job: 'f1' }], paused = [{ job: 'f1', paused: true }];
-  assert.equal(followUpThrottle({ ...mac, load: 80 }, CONFIG, followUps).action, 'none');
-  assert.deepEqual(followUpThrottle({ ...mac, cpu: 0.99 }, CONFIG, followUps), { action: 'pause', jobs: ['f1'], reason: 'cpu 99% busy, above 98%' });
-  assert.equal(followUpThrottle({ ...mac, cpu: 0.9 }, CONFIG, paused).action, 'none');
-  assert.equal(followUpThrottle({ ...mac, load: 80 }, CONFIG, paused).action, 'resume');
 });
 
 test('host capacity: Windows, whose load average is 0, is read by its CPU use, and a failed CPU reading wedges nothing', () => {
@@ -527,13 +519,14 @@ test('gates: the resource nearest to its limit leads, one past it holds, and one
   const gates = (fields: Partial<Machine>) => gatesOf(machine({ available: 6 * GiB, cpu: 0.4, diskFree: 60 * GiB, ...fields }), 100 * GiB, HOST_DEFAULTS).map((g) => [g.id, Math.round(g.percent), Math.round(g.limit), g.state]);
   assert.deepEqual(gates({}), [['disk', 40, 80, 'ok'], ['cpu', 40, 85, 'ok'], ['memory', 40, 90, 'ok']]);
   assert.deepEqual(gates({ cpu: 0.86 })[0], ['cpu', 86, 85, 'hold']);
-  assert.deepEqual(gates({ diskFree: 20 * GiB, cpu: 0.99 }).map(([id, , , state]) => [id, state]), [['cpu', 'hard'], ['disk', 'hold'], ['memory', 'ok']]);
+  assert.deepEqual(gates({ diskFree: 10 * GiB, compressor: 4 * GiB, cpu: 0.99 }).map(([id, , , state]) => [id, state]), [['memory', 'hard'], ['cpu', 'hold'], ['disk', 'hold']]);
   assert.deepEqual(gates({ compressor: 3 * GiB })[0], ['memory', 40, 90, 'hold']);
   // With a start check's context, a gate holds what a start would.
   const idle = { active: 0, paused: false, estimate: 3 * GiB, pending: 0, lastSwapped: null, lastSwappedAt: null };
   const first = (fields: Partial<Machine>, starts: Partial<typeof idle> = {}) => gatesOf(machine({ available: 6 * GiB, cpu: 0.4, diskFree: 60 * GiB, ...fields }), 100 * GiB, HOST_DEFAULTS, { ...idle, ...starts }).map((g) => [g.id, g.state, g.by])[0];
   assert.deepEqual(first({ cpu: 0.9 }), ['cpu', 'ok', 'alone']);
   assert.deepEqual(first({ cpu: 0.9 }, { active: 1 }), ['cpu', 'hold', 'use']);
-  assert.deepEqual(first({ cpu: 0.9 }, { paused: true }), ['cpu', 'hard', 'use']);
+  // A follow-up paused for memory keeps memory red until it recovers, and the processor out of it.
+  assert.deepEqual([first({ cpu: 0.9 }, { paused: true }), first({ compressor: 3 * GiB }, { paused: true })], [['cpu', 'ok', 'alone'], ['memory', 'hard', 'compressor']]);
   assert.deepEqual(first({ available: 2 * GiB }), ['memory', 'hold', 'room']);
 });

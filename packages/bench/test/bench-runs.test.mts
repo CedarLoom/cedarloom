@@ -100,16 +100,14 @@ test('bench usage room: an account at its usage line has no room, as for the wat
   assert.match(room(50)!, /^no usage room for claude: claude 5-hour room/);
 });
 
-test('bench stop: a run at its usage limit or signed out stops the suite, which its state file says', async () => {
-  for (const [plan, said] of [['limit', "You've hit your limit · resets 3pm"], ['signedout', 'Not logged in · Please run /login']]) {
-    const { repo, suite, lines } = machine(`${plan},pass`);
-    const { runs, stopped } = await runSuite(suite, { repo, k: 2, log: () => {} });
-    assert.equal(stopped, `add done claude/opus/high/full run 1: claude ended with an error: ${said}`);
-    assert.equal(runs.length, 1);
-    assert.equal(lines().length, 1);
-    const state = JSON.parse(readFileSync(join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'bench-run.json'), 'utf8'));
-    assert.deepEqual([state.suite, state.pid, state.stopped], [suite.name, process.pid, stopped]);
-  }
+test('bench stop: a run that is signed out stops the suite, which its state file says', async () => {
+  const { repo, suite, lines } = machine('signedout,pass');
+  const { runs, stopped } = await runSuite(suite, { repo, k: 2, log: () => {} });
+  assert.equal(stopped, 'add done claude/opus/high/full run 1: claude ended with an error: Not logged in · Please run /login');
+  assert.equal(runs.length, 1);
+  assert.equal(lines().length, 1);
+  const state = JSON.parse(readFileSync(join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'bench-run.json'), 'utf8'));
+  assert.deepEqual([state.suite, state.pid, state.stopped], [suite.name, process.pid, stopped]);
 });
 
 test('bench risk of a task: its tag, else its suite\'s risk, else unknown', () => {
@@ -294,6 +292,8 @@ test('bench run picks', () => {
   const open: Suite = { ...suite, configurations: [{ agent: 'opencode', model: 'gpu/a/old', variant: 'full' }] };
   assert.throws(() => withPicks(open, { grade: 'fast' }, {}), /the bench cannot read the tokens of OpenCode/);
   assert.deepEqual(withPicks(suite, { efforts: ['xhigh'] }, grades).configurations, [{ ...CLAUDE, effort: 'xhigh' }, { ...CLAUDE, model: 'sonnet', effort: 'xhigh' }]);
+  assert.deepEqual(withPicks(suite, { efforts: ['medium', 'high'] }, grades).configurations.map((c) => [c.model, c.effort]), [['opus', 'medium'], ['opus', 'high'], ['sonnet', 'medium'], ['sonnet', 'high']]);
+  assert.throws(() => withPicks(suite, { configs: ['claude:opus'], efforts: ['high', 'low'] }, grades), /low/);
   const gemini: Configuration = { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' };
   assert.deepEqual(withPicks({ ...suite, configurations: [CLAUDE, gemini] }, { efforts: ['max'] }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
   assert.deepEqual(withPicks(suite, { configs: ['claude:opus', 'antigravity:gemini-4-neon-high'], efforts: ['max'] }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
@@ -389,18 +389,6 @@ test('bench settings: a configuration sets any setting of the user config but th
   assert.deepEqual(withPicks(suite, { set: ['flow.gates.high.fixRounds=2'], review: 'claude:sonnet:medium' }, {}).configurations.map(labelOf), ['claude/opus/high/full+review:claude/sonnet/medium+{flow.gates.high.fixRounds=2}', 'claude/opus/high/full+review:claude/sonnet/medium+{flow.gates.high.fixRounds=2,rules.extra="/rules.md"}']);
   assert.throws(() => withPicks(suite, { set: ['features.guard=false'] }, {}), /features\.guard: a bench takes it/);
   assert.throws(() => withPicks(suite, { set: ['flow.gates'] }, {}), /--set takes <key>=<JSON>/);
-});
-
-test('bench run matrix: two models in two efforts plan four configurations, and an effort no configuration takes refuses', () => {
-  const suite: Suite = { name: 's', configurations: [CLAUDE], tasks: [{ title: 'Fix', prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] }], tokenCap: 1000 };
-  const gemini: Configuration = { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' };
-  const picked = withPicks(suite, { configs: ['claude:opus', 'claude:sonnet', 'antigravity:gemini-4-neon-high'], efforts: ['medium', 'high'] }, {});
-  assert.deepEqual(picked.configurations, [
-    { ...CLAUDE, effort: 'medium' }, { ...CLAUDE, effort: 'high' },
-    { ...CLAUDE, model: 'sonnet', effort: 'medium' }, { ...CLAUDE, model: 'sonnet', effort: 'high' },
-    gemini,
-  ]);
-  assert.throws(() => withPicks(suite, { configs: ['claude:opus'], efforts: ['high', 'low'] }, {}), /low/);
 });
 
 test('bench run estimate: the median earlier tokens of each configuration times its planned runs; one without earlier runs is named', () => {

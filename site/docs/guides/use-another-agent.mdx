@@ -54,17 +54,17 @@ agy plugin install "$repo/tree/stable/plugins/cedarloom-skills"
 
 ### OpenCode
 
-OpenCode 2 loads the plugin folder of a clone of the `stable` branch. Clone it and install the review agents into OpenCode's agents folder:
+You need OpenCode 2: `opencode --version` shows yours, and version 1 does not load the plugin. It loads the plugin folder of a clone of the `stable` branch. Clone it into a folder that stays, here `cedarloom` in your home folder, and install the review agents into OpenCode's agents folder:
 
 ```sh
-git clone --branch stable https://github.com/CedarLoom/cedarloom.git <folder>/cedarloom
-node <folder>/cedarloom/plugins/opencode/opencode/install.mjs
+git clone --branch stable https://github.com/CedarLoom/cedarloom.git ~/cedarloom
+node ~/cedarloom/plugins/opencode/opencode/install.mjs
 ```
 
-Then add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`:
+Then add the clone's `plugins/opencode` folder to `plugins` in `~/.config/opencode/opencode.json`, with the full path of your home folder in place of `/home/you`:
 
 ```json
-{ "plugins": ["<folder>/cedarloom/plugins/opencode"] }
+{ "plugins": ["/home/you/cedarloom/plugins/opencode"] }
 ```
 
 After each `git pull` there, run `install.mjs` again to refresh the agents.

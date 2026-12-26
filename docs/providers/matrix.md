@@ -1,6 +1,6 @@
 # Provider matrix
 
-What each repository and issue provider supports, operation by operation: the contract operations, the trigger events and the features around them. GitHub is supported; the others are experimental, kept against responses recorded from each vendor's documentation and never against a live account ([Support](index.md#support); a live suite is tracked in [#2520](https://github.com/CedarLoom/cedarloom/issues/2520)). Linear and Jira are issue providers alone.
+What each repository and issue provider supports, operation by operation: the contract operations, the trigger events and the features around them. GitHub is supported; the others are experimental, kept against responses recorded from each vendor's documentation and never against a live account ([Support](index.md#support), Gitea and Forgejo also against a host in a container by the [live contract suite](index.md#live-contract-suite)). Linear and Jira are issue providers alone.
 
 Each cell says how the provider supports the row:
 
@@ -17,10 +17,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 119 | 104 | 92 | 87 | 90 |
-| emulated | 4 | 9 | 5 | 8 | 9 |
+| native | 119 | 104 | 89 | 84 | 90 |
+| emulated | 4 | 9 | 9 | 11 | 9 |
 | host lacks | 0 | 4 | 17 | 23 | 18 |
-| not built | 0 | 4 | 7 | 3 | 4 |
+| not built | 0 | 4 | 6 | 3 | 4 |
 | n/a | 0 | 2 | 2 | 2 | 2 |
 
 ### Repository operations
@@ -47,7 +47,7 @@ Each cell says how the provider supports the row:
 | `commitParents` | native | native | native | native | native |
 | `commitVerifications` | native | native | native | native | host lacks |
 | `compareStatus` | native | native | native | native | native |
-| `comparedFiles` | native | native | not built ([#2520](https://github.com/CedarLoom/cedarloom/issues/2520)) | emulated | native |
+| `comparedFiles` | native | native | emulated | emulated | native |
 | `completedRuns` | native | native | native | native | native |
 | `createPullRequest` | native | native | native | native | native |
 | `defaultBranch` | native | native | native | native | native |
@@ -76,7 +76,7 @@ Each cell says how the provider supports the row:
 | `projectFacts` | native | n/a | n/a | n/a | n/a |
 | `pullRequest` | native | native | native | native | native |
 | `pullRequestChecks` | native | native | native | native | native |
-| `pullRequestComments` | native | native | native | native | native |
+| `pullRequestComments` | native | native | emulated | emulated | native |
 | `pullRequestCommits` | native | native | native | native | native |
 | `pullRequestDigest` | native | native | native | native | native |
 | `pullRequestDraftedAt` | native | native | native | native | emulated |
@@ -95,10 +95,10 @@ Each cell says how the provider supports the row:
 | `requestedReviewers` | native | native | native | native | native |
 | `rerunFailed` | native | native | native | native | native |
 | `resolveThread` | native | native | native | host lacks | native |
-| `reviewComments` | native | native | native | native | native |
+| `reviewComments` | native | native | emulated | emulated | native |
 | `reviewPullRequest` | native | emulated | emulated | emulated | emulated |
 | `reviewersAt` | native | native | native | native | native |
-| `reviews` | native | native | native | native | native |
+| `reviews` | native | native | emulated | emulated | native |
 | `ruleOffer` | emulated | emulated | emulated | emulated | emulated |
 | `rulesets` | native | native | native | native | native |
 | `runHeadRepository` | native | native | native | native | native |
@@ -125,8 +125,8 @@ Each cell says how the provider supports the row:
 - `alertUpdates` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
 - `alerts` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
 - `commitVerifications` on Azure DevOps: host lacks, no commit signature verification; each commit reads unverified (unverified).
-- `comparedFiles` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, its comparison lists no files, the raw diff alone has them, so what needs them is not judged, [#2520](https://github.com/CedarLoom/cedarloom/issues/2520).
-- `comparedFiles` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, paths and status without patches, a rename as a file added and one removed.
+- `comparedFiles` on Gitea ([docs](https://gitea.com/swagger.v1.json)): emulated, read from the raw diff of the comparison.
+- `comparedFiles` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, read from the raw diff of its one commit, or of the open pull request from base to head; any other comparison gives no files, as no API serves its diff.
 - `dequeuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `dequeuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `enqueuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
@@ -140,6 +140,7 @@ Each cell says how the provider supports the row:
 - `mergeStack` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/complete-pull-requests?view=azure-devops)): host lacks, no stack feature.
 - `pageReads` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the commands that show its data make each call alone.
 - `projectFacts` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the Projects page shows them of GitHub alone.
+- `pullRequestComments` on Gitea, Forgejo: emulated, no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen.
 - `pullRequestDraftedAt` on Azure DevOps: emulated, the text of the pull request's system thread (unverified).
 - `pullRequestLabelEvents` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-labels/list?view=azure-devops-rest-7.1)): host lacks, a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question.
 - `rateLimits` on GitLab: host lacks, limits come in response headers alone; a 429 answer holds the calls.
@@ -149,7 +150,9 @@ Each cell says how the provider supports the row:
 - `repositorySettings` on GitLab: emulated, Pipelines must succeed alone.
 - `repositorySettings` on Gitea, Forgejo, Azure DevOps: host lacks, none of the settings doctor compares is read here.
 - `resolveThread` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no API that resolves a review thread.
+- `reviewComments` on Gitea, Forgejo: emulated, no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen.
 - `reviewPullRequest` on GitLab, Gitea, Forgejo, Azure DevOps: emulated, one comment holds the review's text and its line comments.
+- `reviews` on Gitea, Forgejo: emulated, no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen.
 - `ruleOffer` on GitHub: emulated, an environment's branches, the organization's issue deletion and a ruleset's bypass list are left to the owner.
 - `ruleOffer` on GitLab ([docs](https://docs.gitlab.com/api/protected_branches/)): emulated, protection of an unprotected default branch and of the release tags, no force push, and Pipelines must succeed.
 - `ruleOffer` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, the rules of the default branch alone; who may push a protected tag is left to the owner.
@@ -255,8 +258,8 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| native | 45 | 44 | 44 | 45 | 42 | 42 | 44 |
-| emulated | 0 | 0 | 1 | 1 | 3 | 3 | 2 |
+| native | 45 | 44 | 44 | 45 | 41 | 40 | 44 |
+| emulated | 0 | 0 | 1 | 1 | 4 | 5 | 2 |
 | host lacks | 1 | 2 | 1 | 0 | 1 | 1 | 0 |
 | not built | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -273,7 +276,7 @@ Each cell says how the provider supports the row:
 | `close` | native | native | native | native | emulated | emulated | native |
 | `closing` | native | native | native | native | native | native | native |
 | `comment` | native | native | native | native | native | native | native |
-| `comments` | native | native | native | native | native | native | native |
+| `comments` | native | native | native | native | emulated | emulated | native |
 | `create` | native | native | native | native | native | native | native |
 | `createLabel` | native | native | emulated | native | native | native | emulated |
 | `edit` | native | native | native | native | native | native | native |
@@ -288,7 +291,7 @@ Each cell says how the provider supports the row:
 | `login` | native | native | native | native | native | native | native |
 | `origins` | native | native | native | native | emulated | emulated | native |
 | `questionRead` | native | native | native | native | native | native | native |
-| `read` | native | native | native | native | native | native | native |
+| `read` | native | native | native | native | native | emulated | native |
 | `removeBlocker` | native | native | native | native | native | native | native |
 | `removeLabel` | native | native | native | native | native | native | native |
 | `reopen` | native | native | native | native | native | native | native |
@@ -300,9 +303,11 @@ Each cell says how the provider supports the row:
 | `viewerPermission` | native | native | native | native | native | native | native |
 
 - `close` on Gitea, Forgejo: emulated, a duplicate gets the duplicate label and is closed.
+- `comments` on Gitea, Forgejo: emulated, no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen.
 - `createLabel` on Jira: emulated, a label exists once an issue carries it.
 - `createLabel` on Azure DevOps: emulated, a tag exists once a work item carries it.
 - `origins` on Gitea, Forgejo: emulated, one request per issue.
+- `read` on Forgejo: emulated, no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen.
 
 ### Issue trigger events
 

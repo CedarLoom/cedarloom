@@ -85,8 +85,8 @@ async function eventually(holds: () => boolean, what: string): Promise<void> {
   assert.fail(`${what}: not within 30 seconds`);
 }
 
-async function issueContract(steps: Steps, issues: IssueProvider, { repo, other, assign }: Project, since: string): Promise<void> {
-  let n = 0, blocker = 0;
+async function issueContract(steps: Steps, issues: IssueProvider, { repo, other, assign }: Project, since: string, name: string): Promise<void> {
+  let n = 0, blocker = 0, edited = 0;
   await steps.step('account', () => {
     assert.ok(issues.login(repo));
     assert.equal(issues.viewerPermission(repo), 'ADMIN');
@@ -123,6 +123,13 @@ async function issueContract(steps: Steps, issues: IssueProvider, { repo, other,
     const item = issues.read(repo, blocker);
     assert.deepEqual([item.title, item.body, item.labels], ['An edited blocker', 'Edited', []]);
     assert.ok(item.editors.length > 0, 'an edited issue names no editor');
+  });
+  await steps.step('edit in the second of the creation', () => {
+    edited = numberOf(issues.create(repo, 'Edited at once', [], 'one'));
+    issues.edit(repo, edited, { body: 'two' });
+    const { createdAt, updatedAt } = issues.view(repo, edited);
+    // Forgejo counts no body edit, so its update time alone tells one, as the provider matrix says.
+    assert.equal(issues.read(repo, edited).editors.length === 0, name === 'forgejo' && createdAt === updatedAt);
   });
   await steps.step('label', () => {
     issues.addLabel(repo, n, 'late label');
@@ -169,12 +176,28 @@ async function issueContract(steps: Steps, issues: IssueProvider, { repo, other,
   });
   await steps.step('list past one page', () => {
     const more = Array.from({ length: 55 }, (_, i) => numberOf(issues.create(repo, `Page filler ${i}`, [], '')));
-    assert.deepEqual(numbers(issues.list(repo, { state: 'all', limit: 100 })), [n, blocker, ...more]);
-    assert.equal(issues.updatedSince(repo, since, 100).length, 57);
+    assert.deepEqual(numbers(issues.list(repo, { state: 'all', limit: 100 })).filter((i) => i !== edited), [n, blocker, ...more]);
+    assert.equal(issues.updatedSince(repo, since, 100).length, 58);
+  });
+  // n is the oldest issue here, far past the 30 newest by creation.
+  await sleep(1100);
+  const later = new Date().toISOString();
+  await sleep(1100);
+  await steps.step('events of an old issue', async () => {
+    issues.addLabel(repo, n, 'old news');
+    issues.removeLabel(repo, n, 'old news');
+    issues.comment(repo, n, 'Late comment');
+    issues.close(repo, n, { reason: 'completed' });
+    issues.reopen(repo, n);
+    await assign(n, issues.login(repo));
+    assert.equal(issues.updatedSince(repo, later, 10)[0]?.number, n);
+  });
+  await steps.events(issues, repo, later, {
+    'issue.unlabeled': [{ labels: ['old news'] }, n], 'issue.commented': [{}, n], 'issue.closed': [{}, n], 'issue.reopened': [{}, n], 'issue.assigned': [{ assignees: [issues.login(repo)] }, n],
   });
   await steps.step('inventory', () => {
     const { complete, failures, issues: all } = issues.inventory(repo, 'all');
-    assert.deepEqual([complete, failures, all.length], [true, [], 57]);
+    assert.deepEqual([complete, failures, all.length], [true, [], 58]);
   });
 }
 
@@ -323,9 +346,33 @@ async function mergeContract(steps: Steps, on: RepositoryProvider, issues: Issue
 }
 
 // What needs pushes to main, which the branch rules of mergeContract refuse: a conflict, a release and workflow runs.
-async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Project, forge: Forge, since: string): Promise<void> {
+async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Project, forge: Forge, since: string, name: string): Promise<void> {
   await forge.commit('left', { 'both.txt': 'left\n' });
-  await forge.commit('main', { 'both.txt': 'right\n', ...forge.workflow('runs') });
+  const lines = Array.from({ length: 20 }, (_, i) => `line ${i}\n`).join('');
+  const written = await forge.commit('main', { 'both.txt': 'right\n', ...forge.workflow('runs'), 'gone ä.txt': 'bye\n', 'edit.txt': 'a\n', 'moved.txt': lines });
+  await steps.step('comparison', async () => {
+    const first = await forge.rewrite('changed', ['gone ä.txt'], [{ path: 'edit.txt', text: 'b\n' }, { path: 'there.txt', from: 'moved.txt', text: `${lines}more\n` }]);
+    const read = (head: string) => on.comparedFiles(repo, written, head)?.map((f) => [f.path, f.previousPath, f.status, f.additions, f.patch?.replace(/^(@@[^@]*@@).*$/gm, '$1') ?? null]).sort();
+    const files = [
+      ['edit.txt', null, 'modified', 1, '@@ -1 +1 @@\n-a\n+b'],
+      ['gone ä.txt', null, 'removed', 0, '@@ -1 +0,0 @@\n-bye'],
+      ['there.txt', 'moved.txt', 'renamed', 1, '@@ -18,3 +18,4 @@\n line 17\n line 18\n line 19\n+more'],
+    ];
+    assert.deepEqual(read(first), files);
+    const second = await forge.rewrite('changed', [], [{ path: 'edit.txt', text: 'c\n' }]);
+    const both = [['edit.txt', null, 'modified', 1, '@@ -1 +1 @@\n-a\n+c'], ...files.slice(1)];
+    // Forgejo serves the diff of two commits only through a pull request.
+    if (name === 'forgejo') {
+      assert.equal(read(second), undefined);
+      on.createPullRequest(repo, 'changed', 'main', 'Changed files', '');
+    }
+    assert.deepEqual(read(second), both);
+    // Forgejo moves a pull request's own ref after a push has ended: until then it gives no files, never those of the head before.
+    const third = await forge.rewrite('changed', [], [{ path: 'edit.txt', text: 'd\n' }]);
+    let last: ReturnType<typeof read>;
+    await eventually(() => (last = read(third)) !== undefined, 'the comparison after a push');
+    assert.deepEqual(last, [['edit.txt', null, 'modified', 1, '@@ -1 +1 @@\n-a\n+d'], ...files.slice(1)]);
+  });
   const n = numberOf(on.createPullRequest(repo, 'left', 'main', 'A conflict', ''));
   await steps.step('pull request in conflict', () => eventually(() => on.pullRequest(repo, n).mergeStateStatus === 'DIRTY', 'the conflict'));
   // The provider gives a host minutes to test the merge before it calls a conflict one: its clock runs ahead of them.
@@ -347,6 +394,8 @@ async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Proj
     const [run] = on.completedRuns(repo, 'runs');
     assert.deepEqual([run?.id, run?.headSha, run?.status, run?.conclusion, run?.headRepository], [waiting!.id, pushed, 'completed', 'cancelled', repo]);
     assert.deepEqual(on.branchRuns(repo, 'runs').map((r) => r.id), [run!.id]);
+    assert.equal(on.webUrl(repo, { kind: 'run', number: run!.id }), run!.url);
+    assert.ok([undefined, run!.id].includes(on.parseWebUrl(run!.url)?.number), `${run!.url} names another run than ${run!.id}`);
     assert.equal(on.runHeadRepository(repo, run!.id), repo);
     assert.deepEqual(on.runJobs(repo, run!.id).map((job) => [job.name, job.conclusion]), [['wait', 'cancelled']]);
   });
@@ -383,12 +432,17 @@ for (const [name, open] of Object.entries(HOSTS)) {
       let forged = false;
       await within(async (project) => {
         forged = project.forge !== undefined;
-        await issueContract(steps, issues, project, since);
+        await issueContract(steps, issues, project, since, name);
       });
       if (forged) {
         const on = steps.watch('repository', made.repository);
         await within((project) => mergeContract(steps, on, issues, project, project.forge!, since));
-        await within((project) => pushContract(steps, on, project, project.forge!, since));
+        // A run of another project first, so a run's id is not the number its page has on Forgejo.
+        await within(async (first) => {
+          const sha = await first.forge!.commit('main', first.forge!.workflow('main'));
+          await eventually(() => on.headRuns(first.repo, sha).length === 1, 'the run of the other project');
+          await within((project) => pushContract(steps, on, project, project.forge!, since, name));
+        });
       }
     } catch (e) {
       steps.fail('outside a step', e);

@@ -6,8 +6,8 @@ import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { gitProgram } from '@cedarloom/shared/git';
 import type { Risk } from '@cedarloom/shared/ranks';
-import { covers } from '../src/runs/briefs.mts';
-import { root, status, advanceFlowRun, flowWorktree, pickAt, pickTemplate, startFlowRun, resolveConfig, ruleHashOf, VERDICTS, clone, start, poll, jobs } from './flow-runner-env.mts';
+import { covers, reviewHow } from '../src/runs/briefs.mts';
+import { root, status, advanceFlowRun, flowWorktree, pickAt, pickTemplate, startFlowRun, resolveConfig, ruleHashOf, VERDICTS, clone, start, stateOf, configWith, poll, jobs } from './flow-runner-env.mts';
 
 
 test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: its own verdict under another rule or on a base the worktree\'s ref moved to fails it, a fail gives findings; the build before it runs the gate and no review', async () => {
@@ -115,7 +115,7 @@ test('flow runner review command: a step told to run its agent\'s review command
     assert.equal(state.outcome, 'failed', JSON.stringify(answer));
     assert.match(state.steps.at(-1)!.reason!, /its review command gave no answer/);
     assert.deepEqual(state.verdicts, []);
-    assert.match(brief, /Review command: `\/code-review high [0-9a-f]{40}\.\.\.HEAD`/);
+    assert.match(brief, /Review command: `\/code-review high --include-nits --include-pre-existing [0-9a-f]{40}\.\.\.HEAD`/);
   }
   assert.equal((await reviewed('commanded', 'b.js:1 breaks\n', 'fail')).state.outcome, 'stopped');
   assert.equal((await reviewed('commanded', 'No findings.\n')).state.outcome, 'escalated');
@@ -128,6 +128,16 @@ test('flow runner review command: a step told to run its agent\'s review command
   for (const own of [await reviewed('uncommanded', null), await reviewed('commanded', null, 'pass', 'skill'), await reviewed('commanded', null, 'pass', 'file')]) {
     assert.equal(own.state.outcome, 'escalated');
     assert.match(own.brief, /Review command: none/);
+  }
+});
+
+test('flow runner review command: Codex\'s runs hooks without stored trust only under a session provider whose worker does', () => {
+  const runId = startFlowRun(start('commanded'));
+  const step = { id: 'review', kind: 'skill', skill: 'flow-review', writeAccess: 'read-only', role: 'review', reviewCommand: true, transitions: {} } as const;
+  const how = (session: string) => reviewHow({ state: stateOf(runId), step, occurrence: 1, tree: flowWorktree(runId), place: { branchPath: [] } }, configWith(), { agent: 'codex', model: 'gpt-x' }, session).command!.how;
+  for (const [session, bypasses] of [['plain', true], ['terminal', true], ['orca', false], ['me/ext', false]] as const) {
+    assert.match(how(session), /codex exec review /);
+    assert.equal(how(session).includes('--dangerously-bypass-hook-trust'), bypasses, session);
   }
 });
 

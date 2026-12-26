@@ -4,7 +4,8 @@
 //   file, or (in a plugin) at the plugin's root; it holds when the whole path is tracked from one of them. A path under .cedarloom/,
 //   the folder CedarLoom writes in a clone, is not checked,
 // - a command of the CLI's usage text that no heading of its page in docs/cli/ names, or a heading there for a command
-//   the usage text does not have or with an option that command's usage lines do not name,
+//   the usage text does not have or with an option that command's usage lines do not name; the same for each `cedarloom <command>`
+//   in backticks in a flow template (*.flow.json), whose text workers follow,
 // - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL, and the site does not publish; cli/README.md
 //   links the folder docs/cli/, which holds a page per command,
 // - a rule table of docs/plugins/guard.md that differs from the guard's rules.
@@ -67,8 +68,8 @@ function commandFindings(usage, tracked, read) {
     for (const name of commandNames(/^ {2}(\S.*?)(?: {2,}|\n|$)/.exec(block)?.[1] ?? '')) blocks.set(name, `${blocks.get(name) ?? ''}${block}\n`);
   }
   const page = (name) => `docs/cli/${name.split(' ')[0]}.md`;
-  const rows = tracked.filter((f) => /^docs\/cli\/[^/]+\.md$/.test(f)).flatMap((file) => linesOf(read(file))
-    .flatMap((l, i) => [...(l.startsWith('## ') ? l : '').matchAll(/`cedarloom ([^`]*)`/g)]
+  const rows = tracked.filter((f) => /^docs\/cli\/[^/]+\.md$|\.flow\.json$/.test(f)).flatMap((file) => linesOf(read(file))
+    .flatMap((l, i) => [...(l.startsWith('## ') || file.endsWith('.json') ? l : '').matchAll(/`cedarloom ([^`]*)`/g)]
       .flatMap(([, syntax]) => commandNames(syntax).map((name) => [name, file, i + 1, syntax.match(/--[a-z][a-z-]*/g) ?? []]))));
   const listed = new Set(rows.filter(([name, file]) => file === page(name)).map(([name]) => name));
   return [
