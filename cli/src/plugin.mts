@@ -179,8 +179,8 @@ export function codexInstall(): Install | undefined {
   const folder = join(codexCache(), name), release = name === 'local' ? readJson(join(folder, 'release.json')) : undefined;
   return { folder, version: isObject(release) && typeof release['version'] === 'string' ? release['version'] : name };
 }
-function agyInstalled(): Install | undefined {
-  const agy = agyPlugins().find((p) => p['name'] === PLUGIN);
+function agyInstalled(listed = agyPlugins()): Install | undefined {
+  const agy = listed.find((p) => p['name'] === PLUGIN);
   return typeof agy?.['path'] === 'string' && isAbsolute(agy['path']) ? { folder: agy['path'], version: typeof agy['version'] === 'string' ? agy['version'] : 'unknown' } : undefined;
 }
 // Copilot keeps one copy per marketplace and plugin (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference).
@@ -192,6 +192,8 @@ function copilotInstall(): Install | undefined {
 }
 // The plugin's install on agent, read at each call: an update moves it.
 export const installOf = (agent: PluginAgent) => PLUGIN_AGENTS[agent].installed();
+// installOf that waits for agy's list without holding the reads that run beside it.
+export const installRead = async (agent: PluginAgent) => (agent === 'antigravity' ? agyInstalled(await agyListed()) : installOf(agent));
 // The agent without a pluginAgent: claude, or where it has no install the only agent that has one. Chosen once per run, as an update
 // removes and adds installs on its way.
 let unnamed: PluginAgent | undefined;
