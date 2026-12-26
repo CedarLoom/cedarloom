@@ -1,6 +1,6 @@
 # cedarloom ext
 
-The extensions [cswap](../extensions/cswap.md) and [ponytail](../extensions/ponytail.md) ship with CedarLoom ([decision 0024](../decisions/0024-built-in-extensions.md)). `ext add`, `ext approve` and `ext update` refuse their ids: each runs while its switch `features.cswap` or `features.ponytail` is on in the user config, and `ext list`, `ext set`, `ext grant`, `ext revoke`, `ext run` and `ext view` take them as any other. Before each run the plugin compares the extension's folder with the digest the release was built with; a changed, added or missing file runs nothing.
+The extensions [cswap](../extensions/cswap.md) and [ponytail](../extensions/ponytail.md) ship with CedarLoom ([decision 0024](../decisions/0024-built-in-extensions.md)). `ext add`, `ext approve` and `ext update` refuse their ids: each runs while its switch `features.cswap` or `features.ponytail` is on in the user config, and `ext list`, `ext set`, `ext grant`, `ext revoke`, `ext run` and `ext view` take them as any other. Before each run the plugin compares the extension's folder with the digest the release was built with; a changed, added or missing file runs nothing, but for the process files Claude Code keeps in `.in_use/` of an agent plugin's folder while a session has it loaded.
 
 ## `cedarloom ext add <git url> [--id <id>] [--commit <sha>] [--json]`
 
