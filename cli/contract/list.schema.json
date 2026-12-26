@@ -15,6 +15,9 @@
       "repo": {
         "type": "string"
       },
+      "run": {
+        "type": "string"
+      },
       "started": {
         "type": "string"
       },
@@ -72,6 +75,12 @@
             ]
           }
         }
+      },
+      "lastOutput": {
+        "type": [
+          "string",
+          "null"
+        ]
       }
     },
     "required": [
@@ -80,7 +89,8 @@
       "repo",
       "started",
       "status",
-      "metrics"
+      "metrics",
+      "lastOutput"
     ]
   }
 }

@@ -18,7 +18,6 @@ import { FlowHeader, StaleNotice } from './flow-workspace.tsx';
 import { Load, Shown } from './load.tsx';
 import { text } from './message.ts';
 import { SoftButton } from './soft-button.tsx';
-import { useNow } from './when.tsx';
 
 /** What the flows of a chain are read with: the repository they resolve in, and the chain's running tasks. */
 interface ChainRead {
@@ -117,7 +116,7 @@ const LinkButtons = ({
 const StageTile = ({ stage, runs }: { stage: StepStage; runs: readonly FlowRun[] }): ReactNode => {
   const decides = stage.steps.every((step) => step.kind === 'gate' && step['gateKind'] === 'owner');
   const [first] = stage.steps;
-  const tasks = tasksOf(runs, useNow());
+  const tasks = tasksOf(runs);
   return (
     <li className="flows-chain-tile">
       <span className="flows-card-title">{stage.name}</span>

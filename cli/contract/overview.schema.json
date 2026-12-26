@@ -245,6 +245,9 @@
               "repo": {
                 "type": "string"
               },
+              "run": {
+                "type": "string"
+              },
               "numbers": {
                 "type": "array",
                 "items": {
@@ -308,6 +311,12 @@
                     ]
                   }
                 }
+              },
+              "lastOutput": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -319,7 +328,8 @@
               "started",
               "status",
               "job",
-              "metrics"
+              "metrics",
+              "lastOutput"
             ]
           }
         },

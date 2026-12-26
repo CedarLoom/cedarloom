@@ -271,7 +271,7 @@ function main() {
   console.log(`modelServers: ${servers.length ? servers.map(([id, ref]) => `${id} ${ref}`).join(', ') : 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
   console.log(`sessionHours: ${result.sessionHours}`);
-  console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}`);
+  console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}, stuckMinutes ${result.app.stuckMinutes}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   console.log(`stacks: ${result.stacks ? 'on' : 'off'}`);
   console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);

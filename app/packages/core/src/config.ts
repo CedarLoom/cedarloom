@@ -41,12 +41,13 @@ export type ConfigCompare = z.infer<typeof ConfigCompare>;
 
 /**
  * When Home marks the watcher and a task that gave up red: past these minutes without a sign of life, within these hours; and an
- * account's use amber: within these points of its usage line.
+ * account's use amber: within these points of its usage line; and when a running task is stuck: past these minutes without output.
  */
 export const AttentionThresholds = z.strictObject({
   stalePollMinutes: z.int().positive(),
   failedTaskHours: z.int().positive(),
   usageNearPoints: z.number().nonnegative(),
+  stuckMinutes: z.int().positive(),
 });
 export type AttentionThresholds = z.infer<typeof AttentionThresholds>;
 

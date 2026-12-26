@@ -7819,6 +7819,7 @@ export interface components {
       stalePollMinutes: number;
       failedTaskHours: number;
       usageNearPoints: number;
+      stuckMinutes: number;
     };
     InventoryInput: {
       skills: string[];
@@ -8394,6 +8395,7 @@ export interface components {
       inProgress: {
         kind: string;
         repo: string;
+        run?: string;
         numbers: number[];
         titles: string[];
         sessionProvider: string;
@@ -8406,6 +8408,7 @@ export interface components {
             cap: number | null;
           };
         };
+        lastOutput: string | null;
       }[];
       pullRequests: {
         repo: string;
@@ -13257,6 +13260,7 @@ export interface components {
       stalePollMinutes: number;
       failedTaskHours: number;
       usageNearPoints: number;
+      stuckMinutes: number;
     };
     Inventory: {
       skills: string[];
@@ -13832,6 +13836,7 @@ export interface components {
       inProgress: {
         kind: string;
         repo: string;
+        run?: string;
         numbers: number[];
         titles: string[];
         sessionProvider: string;
@@ -13844,6 +13849,7 @@ export interface components {
             cap: number | null;
           };
         };
+        lastOutput: string | null;
       }[];
       pullRequests: {
         repo: string;

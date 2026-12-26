@@ -1,9 +1,9 @@
 // CedarLoom's state folder: $CEDARLOOM_STATE_DIR, else $XDG_STATE_HOME/cedarloom, else ~/.local/state/cedarloom. A relative value of
 // either is ignored (the XDG spec does so for XDG_STATE_HOME): each process of CedarLoom runs in another folder, which a relative path
 // would lead to another state folder from.
-import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 
 export const stateFolder = (env: NodeJS.ProcessEnv = process.env) => {
   const own = env['CEDARLOOM_STATE_DIR'];
@@ -124,6 +124,46 @@ export const claudeProjects = (env: NodeJS.ProcessEnv = process.env): [config: s
     for (const profile of profiles) add([root, join(root, profile), join(root, profile, 'projects')]);
   }
   return [config, ...folders];
+};
+
+// The newest write of a Claude Code transcript of worktree (ms) in any config folder's projects folder or a job's (claudeProjects), its sessions' and their subagents'
+// (<folder>/<session>.jsonl and <session>/subagents/*.jsonl, the folder named as scan.mts's folderOf names it); null without one.
+// That name stands for other paths too (job_a for job-a), so a session whose own transcript names another working folder first is left out.
+// shortcut: Codex and Antigravity transcripts are not read, so their exit time is null; read them once it is needed.
+export function lastWrite(worktree: string): number | null {
+  const dirs = [...configDirs().map((dir) => join(dir, 'projects')), ...claudeProjects().slice(1)];
+  let newest: number | null = null;
+  for (const dir of dirs) {
+    const folder = join(dir, worktree.replace(/[^a-zA-Z0-9]/g, '-'));
+    let names: string[];
+    try { names = readdirSync(folder, { encoding: 'utf8', recursive: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue; throw e; }
+    for (const name of names) {
+      if (!name.endsWith('.jsonl')) continue;
+      try {
+        const at = statSync(join(folder, name)).mtimeMs;
+        if (at > (newest ?? 0) && [null, worktree].includes(firstCwd(join(folder, `${name.split(sep)[0]!.replace(/\.jsonl$/, '')}.jsonl`)))) newest = at;
+      } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+    }
+  }
+  return newest;
+}
+// The first working folder a Claude Code transcript names in its first 64 KiB; null for none there or a transcript that is gone.
+function firstCwd(file: string): string | null {
+  let fd: number;
+  // O_NONBLOCK: a named pipe a worker made must not hold the open.
+  try { fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+  try {
+    const head = Buffer.alloc(1 << 16);
+    const cwd = /"cwd":("(?:[^"\\]|\\.)*")/.exec(head.toString('utf8', 0, readSync(fd, head)))?.[1];
+    return cwd === undefined ? null : JSON.parse(cwd) as string;
+  } finally { closeSync(fd); }
+}
+// Claude Code's config folders of this user: each ~/.claude* and CLAUDE_CONFIG_DIR's.
+export const configDirs = () => {
+  const set = process.env['CLAUDE_CONFIG_DIR'];
+  const dirs = readdirSync(homedir()).filter((name) => name.startsWith('.claude')).map((name) => join(homedir(), name))
+    .filter((dir) => { try { return statSync(dir).isDirectory(); } catch { return false; } });
+  return set && isAbsolute(set) ? [...dirs, set] : dirs;
 };
 
 // Codex's sessions folders: first CODEX_HOME's, then each plain job's private home's, where a container worker's CODEX_HOME puts its

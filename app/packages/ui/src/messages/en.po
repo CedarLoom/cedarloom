@@ -2685,11 +2685,15 @@ msgstr "{state, select, queued {Ready} working {Working} review {In review} need
 
 #. js-lingui-explicit-id
 msgid "ui.factory.legend-item"
-msgstr "{item, select, queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} stuck {Stuck over 12h} other {{item}}}"
+msgstr "{item, select, queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} stuck {Stuck} other {{item}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.stuck"
-msgstr "stuck"
+msgstr "Stuck, silent {minutes} min"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.output-unknown"
+msgstr "last output unknown"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.for"

@@ -70,6 +70,7 @@ export const opencode = {
   program: host.program,
   flags,
   // --archived keeps a worker's sessions out of the user's session lists.
+  streams: true,
   args: (w, how, text) => ['run', ...(how === 'print' ? ['--format', 'json'] : []), '--archived', ...flags(w), text],
   prompt: (text) => text,
   // The error record of its last JSON line, of a usage-limit type, with the wait it names (retryAfterMs) where it names one; only

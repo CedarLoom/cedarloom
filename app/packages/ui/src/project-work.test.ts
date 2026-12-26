@@ -12,6 +12,7 @@ const job = (status: string): ProjectWork['running'][number] => ({
   status,
   job: 'acme-site-7',
   metrics: {},
+  lastOutput: null,
 });
 const start: ProjectWork['queued'][number] = {
   class: 'issue',

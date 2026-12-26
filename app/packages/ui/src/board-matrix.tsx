@@ -22,6 +22,7 @@ import { HoldTask } from './hold-task.tsx';
 import { text } from './message.ts';
 import { OwnerHeader, useClosedOwners } from './owner-list.tsx';
 import { ShowAll } from './show-all.tsx';
+import { silenceText, unknownOutput } from './silence-text.ts';
 import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
 import { tokensText } from './task-format.ts';
 import { FilterSegments, TaskSquare } from './task-square.tsx';
@@ -35,8 +36,9 @@ const metaOf = (task: MatrixTask): string => {
   if (task.agent !== null) parts.push(task.agent);
   const age = ageText(task.ageMs);
   if (age !== null) parts.push(age);
-  if (task.stuck) parts.push(text('ui.factory.stuck'));
-  return parts.join(' · ');
+  const stuck = silenceText(task);
+  if (stuck !== null) parts.push(stuck);
+  return [...parts, ...unknownOutput(task)].join(' · ');
 };
 
 // A total, a dash until it is known.

@@ -1234,7 +1234,7 @@ const unread: AttentionReads = {
   health: null,
   tasks: null,
   steps: null,
-  thresholds: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 },
+  thresholds: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, stuckMinutes: 30 },
   usage: null,
   usageShows: 'used',
   runs: null,
