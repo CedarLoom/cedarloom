@@ -1,37 +1,26 @@
 import './top-bar.css';
-import type { AccountsReport, SetupChecks, UsageShows, WatcherRuns } from '@cedarloom/core';
+import type { SetupChecks, WatcherRuns } from '@cedarloom/core';
 import { Stack, Text, VisuallyHidden } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { Bell, Play, Search, TriangleAlert } from 'lucide-react';
+import { Play, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { accountText, noWindows, windowText } from './account-text.ts';
 import type { Api } from './api.ts';
-import { useAttentionCount } from './attention.tsx';
+import { FreeButton } from './free-now.tsx';
 import { FullBanner } from './full-banner.tsx';
-import { CountBadge } from './count-badge.tsx';
 import { detectOs } from './github-page.ts';
 import { checkKind, checkName } from './check-name.ts';
 import { dataOf, useAnswer } from './load.tsx';
-import { MachineChip } from './machine-chip.tsx';
 import { text } from './message.ts';
-import { clockText } from './task-format.ts';
 import { TopChip } from './top-chip.tsx';
-import { type ShownVendor, USAGE_TONE, UsageCard } from './usage-card.tsx';
-import { useAccounts } from './use-accounts.ts';
-import { usageText, useUsageShows } from './usage-shows.tsx';
-import { type VendorUsage, vendorUsage } from './vendor-usage.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { TONE, type WatcherLight } from './watcher-light.ts';
 import { hostOf, useStopping, useWatcherLight, watcherWord } from './use-watcher.ts';
 import { relativeText, useNow } from './when.tsx';
 import { accepted, useRequest } from './request.ts';
+import { Ways } from './ways.tsx';
 
 // The overview and the watcher's runs change with its poll, at least a minute apart.
 const REFRESH_MS = 60_000;
-
-// The agents whose best account shows its use in numbers; the others show whether they may run.
-const IN_NUMBERS = new Set(['claude']);
 
 type Check = SetupChecks['checks'][number];
 
@@ -130,97 +119,7 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
   );
 };
 
-// Agent names are proper nouns in every language.
-const nameOf = (agent: string): string => `${agent.charAt(0).toUpperCase()}${agent.slice(1)}`;
-
-// The free state's argument: no while the agent may run, near close to a line, its reset time, limited without one, keys
-// where every account pays per use, or unknown without a reading.
-const untilOf = ({ tone, until, accounts }: VendorUsage, now: number): string => {
-  if (tone === 'unknown')
-    return accounts.length > 0 && accounts.every(({ kind }) => kind === 'api-key') ? 'keys' : 'unknown';
-  if (tone !== 'limited') return tone === 'ok' ? 'no' : 'near';
-  return until === null ? 'limited' : clockText(until, now);
-};
-
-// Agents by their tone, the most constrained first, those without a reading last.
-const RANK: Record<VendorUsage['tone'], number> = { limited: 0, near: 1, ok: 2, unknown: 3 };
-
-// Each agent of the user config with its state.
-const shownVendors = (usage: AccountsReport, nearPoints: number, now: number): ShownVendor[] =>
-  vendorUsage(usage, nearPoints, now).map((vendor) =>
-    Object.assign(vendor, {
-      state: text('ui.top.free', { name: nameOf(vendor.agent), until: untilOf(vendor, now) }),
-    }),
-  );
-
-// What a screen reader hears of an agent: its state, then each account's windows, or why there are none.
-const spoken = ({ agent, state, why, accounts }: ShownVendor, shows: UsageShows): string[] => [
-  why === null ? state : `${state}: ${why}`,
-  ...accounts.flatMap((usage) => {
-    const account = accountText(usage);
-    if (usage.windows.length === 0) return [`${text('ui.usage.series', { agent, account })}: ${noWindows(usage)}`];
-    return usage.windows.map(({ window, pct, line }) => {
-      const value = text('ui.usage.value', { use: usageText(pct, shows), line: usageText(line, shows, 1) });
-      return `${text('ui.usage.meter', { agent, account, window })}: ${value}`;
-    });
-  }),
-];
-
-/**
- * One usage chip of a fixed width for every agent: the most constrained agent, the first on a tie; its tooltip holds a
- * section per agent, and screen readers hear each agent's state and its accounts' use.
- */
-const UsageGauge = ({ client }: { client: Api }): ReactNode => {
-  const now = useNow();
-  const shows = useUsageShows();
-  const usage = dataOf(useAccounts(client).answered);
-  const thresholds = dataOf(useAnswer(['thresholds'], () => client.GET('/api/thresholds')).answered);
-  const vendors = usage === null || thresholds === null ? [] : shownVendors(usage, thresholds.usageNearPoints, now);
-  const shown = vendors.toSorted((a, b) => RANK[a.tone] - RANK[b.tone])[0];
-  if (shown === undefined) return <span className="top-usage" aria-hidden />;
-  const { agent, best, tone, state } = shown;
-  const uses = best?.windows.map((use) => windowText(use, shows));
-  return (
-    <TopChip
-      tone={USAGE_TONE[tone]}
-      label={uses !== undefined && IN_NUMBERS.has(agent) ? `${nameOf(agent)} ${uses.join(' · ')}` : state}
-      tip={<UsageCard vendors={vendors} />}
-      tipWidth={560}
-      position="bottom-end"
-      tipClass="usage-card"
-      interactive
-      link={{ to: '/cost', search: { tab: 'usage' } }}
-      className="top-usage"
-    >
-      <VisuallyHidden>
-        {vendors
-          .flatMap((vendor) => spoken(vendor, shows))
-          .map((line) => (
-            <span key={line}>{`${line}. `}</span>
-          ))}
-      </VisuallyHidden>
-    </TopChip>
-  );
-};
-
-// The bell with the count of what waits for the owner, and a mark of its own while a problem is among it; it opens the
-// Inbox. A live line says each new count as a poll changes it.
-const InboxBell = ({ client }: { client: Api }): ReactNode => {
-  const { count, problems, complete } = useAttentionCount(client);
-  const said = text('ui.top.bell', { count, problems, complete: String(complete) });
-  return (
-    <>
-      <Link to="/inbox" className="top-bell" aria-label={said}>
-        <Bell size={18} aria-hidden />
-        <CountBadge count={count} decorative />
-        <TriangleAlert className="top-bell-problem" size={14} data-shown={problems > 0} aria-hidden />
-      </Link>
-      <VisuallyHidden aria-live="polite">{said}</VisuallyHidden>
-    </>
-  );
-};
-
-/** The bar above every view: the watcher's state, full autonomy, command palette trigger, usage, the computer and bell. */
+/** The bar above every view: the watcher's state, full autonomy, "Free now", command palette trigger and what waits. */
 export const TopBar = ({
   client,
   watched,
@@ -235,10 +134,7 @@ export const TopBar = ({
   <section className="top-bar" aria-label={text('ui.top')}>
     <WatcherHint client={client} watched={watched} />
     <FullBanner client={client} />
-    <div className="top-usages">
-      <UsageGauge client={client} />
-      <MachineChip client={client} />
-    </div>
+    <FreeButton client={client} />
     <button
       type="button"
       className="top-palette"
@@ -252,6 +148,6 @@ export const TopBar = ({
         {text('ui.palette.shortcut', { os: detectOs() === 'macOS' ? 'mac' : 'other' })}
       </kbd>
     </button>
-    <InboxBell client={client} />
+    <Ways client={client} />
   </section>
 );

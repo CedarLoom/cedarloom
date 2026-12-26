@@ -97,6 +97,10 @@ const keyRows = (): [string, string][] => [
   ['?', 'keys'],
   ['t', 'theme'],
   ['z', 'undo'],
+  ['q', 'questions'],
+  ['n', 'approvals'],
+  ['s', 'steps'],
+  ['p', 'problems'],
   ['j k', 'rows'],
   ['↑ ↓ Home End', 'move'],
   ['Enter', 'open'],
@@ -132,7 +136,7 @@ export const KeysSwitch = (): ReactNode => (
 );
 
 // A key with no modifier, outside fields and dialogs.
-const pressedAlone = (event: KeyboardEvent): boolean =>
+export const pressedAlone = (event: KeyboardEvent): boolean =>
   !typingIn(event.target) &&
   !event.altKey &&
   !event.ctrlKey &&

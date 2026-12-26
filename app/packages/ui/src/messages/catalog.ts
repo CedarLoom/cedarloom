@@ -649,6 +649,15 @@ export const MESSAGE_IDS = [
   'ui.flows.uses.none',
   'ui.flows.uses.reading',
   'ui.flows.uses.some',
+  'ui.free',
+  'ui.free.agents',
+  'ui.free.computer',
+  'ui.free.more',
+  'ui.free.next',
+  'ui.free.now',
+  'ui.free.of',
+  'ui.free.stopped',
+  'ui.free.usage',
   'ui.full',
   'ui.full.detail',
   'ui.gates.act',
@@ -844,8 +853,6 @@ export const MESSAGE_IDS = [
   'ui.machine.limit',
   'ui.machine.room',
   'ui.machine.title',
-  'ui.machine.use',
-  'ui.machine.uses',
   'ui.merge-state',
   'ui.model.class',
   'ui.model.clear',
@@ -1204,9 +1211,7 @@ export const MESSAGE_IDS = [
   'ui.tiles',
   'ui.title',
   'ui.top',
-  'ui.top.bell',
   'ui.top.fix',
-  'ui.top.free',
   'ui.top.looked',
   'ui.top.looking',
   'ui.top.now',
@@ -1352,7 +1357,6 @@ export const MESSAGE_IDS = [
   'ui.uptime.state',
   'ui.uptime.tile',
   'ui.uptime.title',
-  'ui.usage.account',
   'ui.usage.ago',
   'ui.usage.calls-sort',
   'ui.usage.chart',
@@ -1363,7 +1367,6 @@ export const MESSAGE_IDS = [
   'ui.usage.no-windows',
   'ui.usage.none',
   'ui.usage.not-started',
-  'ui.usage.read',
   'ui.usage.resets',
   'ui.usage.section',
   'ui.usage.series',
@@ -1373,7 +1376,6 @@ export const MESSAGE_IDS = [
   'ui.usage.stop',
   'ui.usage.stop-tip',
   'ui.usage.switch',
-  'ui.usage.tag',
   'ui.usage.tile',
   'ui.usage.title',
   'ui.usage.unknown',
@@ -1381,6 +1383,12 @@ export const MESSAGE_IDS = [
   'ui.usage.window',
   'ui.view',
   'ui.view.failed',
+  'ui.ways',
+  'ui.ways.critical',
+  'ui.ways.name',
+  'ui.ways.none',
+  'ui.ways.step',
+  'ui.ways.title',
   'ui.work',
   'ui.work-mode',
   'ui.work-mode.button',
@@ -2037,6 +2045,15 @@ export interface MessagePlaceholders {
   'ui.flows.uses.none': never;
   'ui.flows.uses.reading': never;
   'ui.flows.uses.some': never;
+  'ui.free': never;
+  'ui.free.agents': never;
+  'ui.free.computer': never;
+  'ui.free.more': 'of';
+  'ui.free.next': never;
+  'ui.free.now': never;
+  'ui.free.of': 'cap' | 'running';
+  'ui.free.stopped': never;
+  'ui.free.usage': 'shows';
   'ui.full': never;
   'ui.full.detail': never;
   'ui.gates.act': 'decision';
@@ -2232,8 +2249,6 @@ export interface MessagePlaceholders {
   'ui.machine.limit': 'limit' | 'state';
   'ui.machine.room': 'more';
   'ui.machine.title': never;
-  'ui.machine.use': 'cores' | 'memory';
-  'ui.machine.uses': never;
   'ui.merge-state': 'state';
   'ui.model.class': never;
   'ui.model.clear': never;
@@ -2592,9 +2607,7 @@ export interface MessagePlaceholders {
   'ui.tiles': never;
   'ui.title': never;
   'ui.top': never;
-  'ui.top.bell': 'complete' | 'count' | 'problems';
   'ui.top.fix': 'more' | 'name';
-  'ui.top.free': 'name' | 'until';
   'ui.top.looked': 'when';
   'ui.top.looking': never;
   'ui.top.now': 'waiting' | 'workers';
@@ -2740,7 +2753,6 @@ export interface MessagePlaceholders {
   'ui.uptime.state': 'state';
   'ui.uptime.tile': 'tile';
   'ui.uptime.title': never;
-  'ui.usage.account': 'account';
   'ui.usage.ago': 'hours';
   'ui.usage.calls-sort': 'sort';
   'ui.usage.chart': 'shows';
@@ -2751,7 +2763,6 @@ export interface MessagePlaceholders {
   'ui.usage.no-windows': 'why';
   'ui.usage.none': never;
   'ui.usage.not-started': never;
-  'ui.usage.read': 'when';
   'ui.usage.resets': 'when';
   'ui.usage.section': 'section';
   'ui.usage.series': 'account' | 'agent';
@@ -2761,7 +2772,6 @@ export interface MessagePlaceholders {
   'ui.usage.stop': 'line';
   'ui.usage.stop-tip': 'end' | 'line';
   'ui.usage.switch': never;
-  'ui.usage.tag': 'tag';
   'ui.usage.tile': 'tile';
   'ui.usage.title': never;
   'ui.usage.unknown': never;
@@ -2769,6 +2779,12 @@ export interface MessagePlaceholders {
   'ui.usage.window': 'window';
   'ui.view': 'view';
   'ui.view.failed': never;
+  'ui.ways': never;
+  'ui.ways.critical': 'count';
+  'ui.ways.name': 'way';
+  'ui.ways.none': 'way';
+  'ui.ways.step': 'to';
+  'ui.ways.title': 'at' | 'count' | 'way';
   'ui.work': 'key' | 'work';
   'ui.work-mode': 'mode';
   'ui.work-mode.button': 'mode' | 'repo';

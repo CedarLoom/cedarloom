@@ -4,9 +4,11 @@
   top: 0;
   z-index: 3;
   display: flex;
+  flex-wrap: wrap;
+  align-content: center;
   align-items: center;
-  gap: var(--cl-space-sm-md);
-  height: 2.75rem;
+  gap: var(--cl-space-2xs) var(--cl-space-sm);
+  height: var(--top-bar);
   padding: 0 clamp(1rem, 4vw, 3rem);
   border-bottom: 1px solid var(--cl-line);
   background: var(--cl-page);
@@ -15,8 +17,7 @@
   white-space: nowrap;
 }
 
-.top-palette,
-.top-bell {
+.top-palette {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -105,37 +106,6 @@
   background: var(--cl-danger-text);
 }
 
-/* The tooltips of the usage and the computer chips on the page's own raised surface in either scheme. */
-.usage-card,
-.machine-card {
-  --tooltip-bg: var(--cl-page);
-  --tooltip-color: var(--cl-ink);
-
-  max-width: calc(100vw - 2rem);
-  padding: var(--cl-space-sm) var(--cl-space-sm-md);
-  border: 1px solid var(--cl-line);
-  box-shadow: var(--cl-shadow-raised);
-  font-size: var(--cl-type-caption-font-size);
-  font-variant-numeric: tabular-nums;
-}
-
-/* The usage chip scrolls where the bar is narrow, so the bell stays in view. */
-.top-usages {
-  display: flex;
-  flex: 0 1 auto;
-  gap: var(--cl-space-sm-md);
-  min-width: 0;
-  margin-left: auto;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-/* The usage chip, or its empty place while no use shows, keeps one width. */
-.top-usage {
-  width: 16rem;
-  overflow: hidden;
-}
-
 .top-palette {
   padding: 0 var(--cl-space-xs);
   border: 1px solid var(--cl-line);
@@ -154,34 +124,37 @@
   line-height: 1.4;
 }
 
-.top-bell {
-  position: relative;
+.ways {
+  display: flex;
+  flex: none;
+  gap: var(--cl-space-2xs);
+  margin-left: auto;
+}
+
+.way {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  width: 2.75rem;
-  height: 2.25rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--cl-ink-2);
+  gap: var(--cl-space-2xs);
+  min-height: 1.75rem;
+  padding: 0 var(--cl-space-xs);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+  font: inherit;
   cursor: pointer;
 }
 
-.top-bell .count-badge {
-  position: absolute;
-  top: 0;
-  left: 1.5rem;
+/* A fixed width, so a new count moves nothing. */
+.way b {
+  min-width: 2ch;
+  text-align: right;
 }
 
-/* A problem among the items, apart from the count; kept in place while hidden. */
-.top-bell-problem {
-  position: absolute;
-  bottom: 0;
-  left: 0.25rem;
+.way[data-way="problems"][data-waiting="true"] {
+  border-color: var(--cl-danger);
   color: var(--cl-danger-text);
-}
-
-.top-bell-problem[data-shown="false"] {
-  visibility: hidden;
 }
 
 .top-chip:hover,
@@ -190,14 +163,14 @@
 }
 
 .top-palette:hover,
-.top-bell:hover {
+.way:hover {
   background: var(--cl-raised);
 }
 
 .top-bar a:focus-visible,
 .top-start:focus-visible,
 .top-palette:focus-visible,
-.top-bell:focus-visible {
+.way:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
 }
@@ -226,12 +199,6 @@
     display: none;
   }
 
-  /* The usage chip's two windows take two lines, so both show between the watcher and the bell. */
-  .top-usage {
-    width: 11rem;
-    white-space: normal;
-  }
-
   .top-watcher .top-label,
   .top-bar > .top-chip .top-label,
   .top-palette .top-label {
@@ -241,5 +208,34 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 85.3125em) {
+  .ways {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .way {
+    flex-wrap: wrap;
+    min-height: 2.75rem;
+    padding: 0 2px;
+    line-height: 1.1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .way kbd {
+    display: none;
+  }
+
+  .top-free {
+    margin-left: auto;
+  }
+
+  .top-bar .top-free {
+    min-height: 2.25rem;
   }
 }

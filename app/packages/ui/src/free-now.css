@@ -1,0 +1,42 @@
+.free-column {
+  position: fixed;
+  top: var(--top-bar);
+  right: var(--removed-body-scroll-bar-size, 0px);
+  bottom: var(--status-line);
+  z-index: 2;
+  width: 21.75rem;
+  overflow-y: auto;
+  padding: var(--cl-space-md);
+  border-left: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+}
+
+.shell .column:has(> .free-column) > main {
+  margin-right: 21.75rem;
+}
+
+.free-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-md);
+}
+
+.free-row {
+  display: grid;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--cl-space-xs);
+  font-size: var(--cl-type-caption-font-size);
+  overflow-wrap: anywhere;
+}
+
+.free-wide {
+  grid-column: 2 / -1;
+}
+
+.free-next {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}

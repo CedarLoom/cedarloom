@@ -12,6 +12,7 @@ import {
   accessibleInBoth,
   inBothSchemes,
   endedOverview,
+  endedTask,
   fits,
   fitsEverywhere,
   marksStore,
@@ -216,26 +217,23 @@ test('attention: Mark seen keeps a card in its slot and takes it off the bell, D
 }) => {
   const store = await dashboardsMarked(page, { 'GET /api/overview': () => [200, endedOverview] }, '/inbox');
   const panel = page.getByRole('main');
-  const bell = page.locator('.top-bell');
-  await expect(bell).toHaveAccessibleName('4 items wait for you, 2 of them problems');
-  await expect(bell.locator('.top-bell-problem')).toBeVisible();
+  const count = (items: number) => page.getByRole('link', { name: `Inbox ${String(items)}`, exact: true });
+  await expect(count(4)).toBeVisible();
   const card = panel.getByRole('listitem').filter({ hasText: 'Setup check failed' });
   const below = panel.getByRole('heading', { name: 'Latest warnings and errors' });
   // The card starts below the fold, where the press would scroll the page after its place is read.
   await card.getByRole('button', { name: 'Mark seen' }).scrollIntoViewIfNeeded();
-  const before = [await boxOf(card), await boxOf(below), await boxOf(bell)];
+  const before = [await boxOf(card), await boxOf(below)];
   await card.getByRole('button', { name: 'Mark seen' }).click();
   await expect(card.getByRole('button', { name: 'Restore' })).toBeVisible();
   await expect(card).toContainText('Seen');
   expect(store.sent).toEqual([{ action: 'seen', ids: ['check-failed:disk'] }]);
   // Marked, the card keeps its slot and nothing below it moves.
-  await expect(bell).toHaveAccessibleName('3 items wait for you, 1 of them a problem');
+  await expect(count(3)).toBeVisible();
   const overdue = panel.getByRole('listitem').filter({ hasText: 'Watcher poll overdue' });
   await overdue.getByRole('button', { name: 'Mark seen' }).click();
-  // Without a problem the bell drops its mark and keeps its place.
-  await expect(bell).toHaveAccessibleName('2 items wait for you');
-  await expect(bell.locator('.top-bell-problem')).toBeHidden();
-  expect([await boxOf(card), await boxOf(below), await boxOf(bell)]).toEqual(before);
+  await expect(count(2)).toBeVisible();
+  expect([await boxOf(card), await boxOf(below)]).toEqual(before);
   // The Inbox still lists the seen problem, which Dismiss takes off its list once it opens again.
   await page.goto(new URL('/inbox?group=problems', target.url).href);
   await expect(card).toContainText('Seen');
@@ -282,6 +280,33 @@ test('attention: the Inbox marks every new item seen and dismisses the picked on
   await expect(
     panel.getByRole('navigation', { name: 'Groups' }).getByRole('link', { name: 'Dismissed 2' }),
   ).toBeVisible();
+});
+
+test('a failed task and a stopped watcher stand under Problems at the top and not in the Inbox', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const gaveUp = endedTask('failed', '2026-11-19T05:00:00.000Z');
+  const stopped = { ...endedOverview, health: { ...endedOverview.health, running: false } };
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/tasks': () => [200, { tasks: [gaveUp] }],
+      'GET /api/overview': () => [200, stopped],
+    },
+    '/inbox',
+  );
+  const panel = page.getByRole('main');
+  const problems = page.getByRole('group', { name: 'Waiting for you' }).getByRole('button', { name: /^Problems/ });
+  await expect(problems).toHaveText(/^Problems 2/);
+  await expect(panel.getByText('Setup check failed')).toBeVisible();
+  await expect(panel).not.toContainText(/gave up|watcher is not running/i);
+  await page.keyboard.press('p');
+  const pane = page.getByRole('complementary', { name: 'Problems: 1 of 2' });
+  await expect(pane.locator('.problem-card')).toBeVisible();
+  await page.keyboard.press('p');
+  await expect(page.getByRole('complementary', { name: 'Problems: 2 of 2' })).toBeVisible();
+  await accessibleInBoth(page);
 });
 
 test('the inbox shows the newest four warning and error lines of the log and links to the Logs tab of Health', async ({

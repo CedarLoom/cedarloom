@@ -2540,6 +2540,17 @@
     "ui.flows.uses.none": ["No chain, trigger or default uses it."],
     "ui.flows.uses.reading": ["Reading what uses it…"],
     "ui.flows.uses.some": ["These use it and start no run of it after the delete:"],
+    "ui.free": ["Free now"],
+    "ui.free.agents": ["Agents at once"],
+    "ui.free.computer": ["This computer, free"],
+    "ui.free.more": [
+      ["of", "select", { "computer": ["Resources"], "usage": ["Usage report"], "other": ["Start order"] }]
+    ],
+    "ui.free.next": ["Could start next"],
+    "ui.free.now": ["Starts now"],
+    "ui.free.of": [["running"], " of ", ["cap"], " agents"],
+    "ui.free.stopped": ["Watcher stopped"],
+    "ui.free.usage": [["shows", "select", { "left": ["Usage left"], "other": ["Usage spent"] }]],
     "ui.full": ["Decides on its own"],
     "ui.full.detail": [
       "CedarLoom asks you nothing. It decides at every stop, and you can review its choices afterwards. Click to change how much it asks you."
@@ -3438,6 +3449,10 @@
         "does",
         "select",
         {
+          "questions": ["Next question"],
+          "approvals": ["Next approval"],
+          "steps": ["Your steps"],
+          "problems": ["Problems"],
           "find": ["Find a view, an action or a setting"],
           "keys": ["List the keys"],
           "theme": ["Switch the theme"],
@@ -3508,8 +3523,6 @@
       ["more", "plural", { "one": ["#", " more task"], "other": ["#", " more tasks"] }]
     ],
     "ui.machine.title": ["This computer"],
-    "ui.machine.use": [["memory"], ", ", ["cores"], " cores"],
-    "ui.machine.uses": ["CedarLoom uses"],
     "ui.merge-state": [
       [
         "state",
@@ -5071,36 +5084,7 @@
     "ui.tiles": ["Key numbers"],
     "ui.title": ["CedarLoom"],
     "ui.top": ["Status"],
-    "ui.top.bell": [
-      [
-        "count",
-        "plural",
-        { "0": ["Nothing waits for you"], "one": ["#", " item waits for you"], "other": ["#", " items wait for you"] }
-      ],
-      [
-        "problems",
-        "plural",
-        { "0": [], "one": [", ", "#", " of them a problem"], "other": [", ", "#", " of them problems"] }
-      ],
-      ["complete", "select", { "true": [], "other": [" in the reads so far; the Inbox reads the rest"] }]
-    ],
     "ui.top.fix": ["To fix: ", ["name"], ["more", "plural", { "0": [], "other": [", and ", "#", " more"] }]],
-    "ui.top.free": [
-      ["name"],
-      " ",
-      [
-        "until",
-        "select",
-        {
-          "no": ["OK"],
-          "near": ["near limit"],
-          "limited": ["limited"],
-          "keys": ["pays per use"],
-          "unknown": ["has no usage reading"],
-          "other": ["limited until ", ["until"]]
-        }
-      ]
-    ],
     "ui.top.looked": ["Last looked for work ", ["when"]],
     "ui.top.looking": ["Looking for work now"],
     "ui.top.now": [
@@ -5506,7 +5490,6 @@
     ],
     "ui.uptime.tile": [["tile", "select", { "down": ["Time down"], "restarts": ["Restarts"], "other": [["tile"]] }]],
     "ui.uptime.title": ["Watcher runs, last 7 days"],
-    "ui.usage.account": ["Account ", ["account"]],
     "ui.usage.ago": [["hours", "plural", { "0": ["now"], "other": ["#", " h ago"] }]],
     "ui.usage.calls-sort": [
       ["sort", "select", { "calls": ["Most calls first"], "tokens": ["Most tokens first"], "other": [["sort"]] }]
@@ -5546,7 +5529,6 @@
     ],
     "ui.usage.none": ["No agent of your user config has an account to read."],
     "ui.usage.not-started": ["not started"],
-    "ui.usage.read": ["Read ", ["when"]],
     "ui.usage.resets": [["when", "select", { "null": ["No use in this window"], "other": ["Resets ", ["when"]] }]],
     "ui.usage.section": [
       [
@@ -5577,7 +5559,6 @@
       "."
     ],
     "ui.usage.switch": ["Show usage as"],
-    "ui.usage.tag": [["tag", "select", { "active": ["Active"], "off": ["Off"], "other": ["At line"] }]],
     "ui.usage.tile": [
       [
         "tile",
@@ -5636,6 +5617,25 @@
       ]
     ],
     "ui.view.failed": ["This view could not load. Reload the page to try again."],
+    "ui.ways": ["Waiting for you"],
+    "ui.ways.critical": [["count"], " critical"],
+    "ui.ways.name": [
+      [
+        "way",
+        "select",
+        { "questions": ["Questions"], "approvals": ["Approvals"], "steps": ["Your steps"], "other": ["Problems"] }
+      ]
+    ],
+    "ui.ways.none": [["way", "select", { "problems": ["No problem"], "other": ["Nothing waits here"] }]],
+    "ui.ways.step": [["to", "select", { "before": ["The one before"], "other": ["The next one"] }]],
+    "ui.ways.title": [
+      [
+        "way",
+        "select",
+        { "questions": ["Questions"], "approvals": ["Approvals"], "steps": ["Your steps"], "other": ["Problems"] }
+      ],
+      ["count", "plural", { "0": [], "other": [": ", ["at"], " of ", ["count"]] }]
+    ],
     "ui.work": [
       [
         "key",
