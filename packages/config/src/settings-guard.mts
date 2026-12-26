@@ -1,11 +1,11 @@
 // Guard-related settings: the features and the mode a hook reads first (features, mode), the workflows a session may dispatch
-// (dispatchWorkflows), the label names (labels), what is set of each guard rule (guard.rules), and which labels and settings are the owner's.
+// (dispatchWorkflows), the label names (labels), what is set of each guard rule (guard.rules), the MCP tools the guard is told of (guard.tools), and which labels and settings are the owner's.
 import { exampleErrors } from '@cedarloom/guard/own-rules';
 import { fold } from '@cedarloom/shared/fold';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { readJson, userFile } from './files.mts';
 import { labelRisk } from './flow.mts';
-import { type GuardRules, isOwn, type OwnRule, type OwnText, RULE_ACTIONS, type RuleAction, type RuleId, RULES } from './guard-rules.mts';
+import { type GuardRules, type GuardTool, isOwn, type OwnRule, type OwnText, RULE_ACTIONS, type RuleAction, type RuleId, RULES, shippedAnswer, type ToolInputs } from './guard-rules.mts';
 import { REPO_KEYS } from './setting-keys.mts';
 import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, keyed, lastOf, type Layer, type Layers, named, ownRule, pattern, Refused, ruled, type Schema, shown, unknownKeys } from './values.mts';
 
@@ -80,6 +80,10 @@ const OWN_COMMAND = /^(?=.{1,200}$)(?![-!])[^\s\\/$`'"{}[\]()=\p{Cc}\p{Cf}]+(?: 
 const OWN_OPTION = /^(?=.{1,200}$)--?[^\s=\p{Cc}\p{Cf}-][^\s=\p{Cc}\p{Cf}]*(?:=[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*)?$/u;
 const OWN_PATH = /^(?=.{1,200}$)(?:~?\/)?(?![/~!])(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/(?:\/|$))[^\\{}\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
 const EXAMPLE = /^(?=[^]*\S)[^\0]{1,1000}$/;
+// A tool of guard.tools, its server before a / where the entry is for that one alone, and an input of it, a . before a field inside it.
+const TOOL_NAME = /^[\w.-]{1,128}(?:\/[\w.-]{1,128})?$/;
+const TOOL_INPUT = /^(?=.{1,200}$)[\w$-]+(?:\.[\w$-]+)*$/;
+const TOOLS = 200, TOOL_INPUTS = 20;
 // The roles of labels that share a name, case aside, in pairs.
 // A name that is no string is the label rule's to refuse.
 const sharedLabels = (labels: Partial<Record<LabelRole, unknown>>) => LABEL_ROLES.flatMap((a, i) => LABEL_ROLES.slice(i + 1).flatMap((b) => {
@@ -94,8 +98,8 @@ export type GuardSettings = {
   dispatchWorkflows: string[];
   // The name of each label role (LABELS), each from the last layer that sets it.
   labels: Labels;
-  // own: the rules the config adds (guard.rules.custom-<name>), in the order of their layers.
-  guard: { rules: GuardRules; own: OwnRule[] };
+  // own: the rules the config adds (guard.rules.custom-<name>); tools: its MCP tools; each in the order of their layers.
+  guard: { rules: GuardRules; own: OwnRule[]; tools: GuardTool[] };
 };
 export const FEATURE_SOURCES = Object.keys(FEATURES).map((k) => `features.${k}`);
 export const LABEL_SOURCES = LABEL_ROLES.map((r) => `labels.${r}`);
@@ -179,6 +183,23 @@ export function guardRuleErrors(guard: unknown, prefix: string, layer: Layer, ig
     ];
   })];
 }
+// What the form of guard.tools cannot state: an entry says what its tool does, and only the user config's top level says that one changes nothing, as a
+// layer after it may only make the guard stricter.
+export function guardToolErrors(guard: unknown, prefix: string, layer: Layer): string[] {
+  const tools = isObject(guard) ? guard['tools'] : undefined;
+  if (!isObject(tools)) return [];
+  const count = entries(tools).length;
+  return [...(count > TOOLS ? [`${prefix}guard.tools: a section holds at most ${TOOLS} tools, this one has ${count}`] : []), ...entries(tools).flatMap(([name, entry]) => {
+    if (!isObject(entry)) return [];
+    const at = `${prefix}guard.tools[${JSON.stringify(shown(name))}]`, judged = entry['command'] !== undefined || entry['path'] !== undefined;
+    return [
+      ...(!judged && entry['reads'] !== true ? [`${at}: must name the inputs of a command or of a path, or say reads: true`] : []),
+      ...(judged && entry['reads'] === true ? [`${at}.reads: a tool with a command or a path input does more than read`] : []),
+      ...(entry['folder'] !== undefined && entry['command'] === undefined ? [`${at}.folder: is the folder of a command, so it needs a command input`] : []),
+      ...(layer !== 'user' && entry['reads'] === true ? [`${at}.reads: only the user config's top level says that a tool only reads`] : []),
+    ];
+  })];
+}
 // The examples the own rules of a config file without another error get wrong. sections: each section that may hold rules with its key, a . behind it.
 export const ownExampleErrors = (sections: [at: string, section: unknown][]): string[] => exampleErrors(sections.flatMap(([at, section]) => {
   const guard = isObject(section) ? section['guard'] : undefined;
@@ -201,7 +222,7 @@ export function rulesOf(layers: { layer: Layer | 'lock'; settings: { guard?: unk
       if (enabled !== undefined) { rule.enabled = enabled; by.enabled = layer; }
       // After the top an action only tightens: one looser than what holds changes nothing, and any is stricter than off.
       const off = layer !== top && rule.enabled === false;
-      if (action !== undefined && (layer === top || off || RULE_ACTIONS.indexOf(action) <= RULE_ACTIONS.indexOf(rule.action ?? 'refuse'))) {
+      if (action !== undefined && (layer === top || off || RULE_ACTIONS.indexOf(action) <= RULE_ACTIONS.indexOf(rule.action ?? shippedAnswer(id as RuleId)))) {
         rule.action = action;
         by.action = layer;
         if (off) { delete rule.enabled; delete by.enabled; }
@@ -232,7 +253,16 @@ export function ownRules(layers: { layer: Layer | 'lock'; settings: { guard?: un
   }
   return own;
 }
-// lock: the locked settings of the guard, which alone say what holds of its built-in rules on a machine that has them. The own rules of every layer hold there too.
+// The MCP tools of layers in their order. Entries add up, also two of one tool; that a tool only reads counts from the top of the layers alone, as in rulesOf.
+export function guardTools(layers: { layer: Layer | 'lock'; settings: { guard?: unknown } }[]): GuardTool[] {
+  const top = layers.some(({ layer }) => layer === 'lock') ? 'lock' : 'user';
+  return layers.flatMap(({ layer, settings }) => {
+    const { tools = {} } = (settings.guard ?? {}) as { tools?: Record<string, ToolInputs> };
+    return (entries(tools) as [string, ToolInputs][]).flatMap(([tool, { command, folder, path, reads }]): GuardTool[] =>
+      (command || path || (reads && layer === top) ? [{ tool, ...(command && { command }), ...(folder && { folder }), ...(path && { path }), ...(reads && { reads }), layer }] : []));
+  });
+}
+// lock: the locked settings of the guard, which alone say what holds of its built-in rules on a machine that has them. The own rules and tools of every layer hold there too.
 export function resolveGuard({ found, owners }: Layers, lock?: { guard?: unknown }): GuardSettings {
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
   // A role holds a name when it is the name, or model or effort holds a prefix of it: the vendor's longer prefix would else take the labels that role's prefix took before.
@@ -246,7 +276,7 @@ export function resolveGuard({ found, owners }: Layers, lock?: { guard?: unknown
     if (on) features[key] = on[key];
   }
   const locked = lock && [{ layer: 'lock' as const, settings: lock }];
-  return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels, guard: { rules: rulesOf(locked ?? found), own: ownRules([...locked ?? [], ...found]) } };
+  return { features, mode: lastOf(found, ['mode'], 'here'), dispatchWorkflows: addedUp(found, ['dispatchWorkflows']), labels, guard: { rules: rulesOf(locked ?? found), own: ownRules([...locked ?? [], ...found]), tools: guardTools([...locked ?? [], ...found]) } };
 }
 
 const FEATURE_TITLES: Record<keyof Features, string> = {
@@ -279,6 +309,13 @@ const OWN_RULE_FORM = fields({
     passes: examplesOf('Calls it lets pass', 'Calls close to these that the rule does not match.'),
   }, 'Calls the rule is tried on when the config is read. A config whose rule gets one wrong is refused.'), required: ['refused', 'passes'] }),
 }, 'A rule of your own, by an id that starts with custom-.');
+const inputsOf = (title: string, description: string) => named(title, ruled(`must be a list of 1 to ${TOOL_INPUTS} input names, as path or files.path`, { type: 'array', minItems: 1, maxItems: TOOL_INPUTS, items: pattern(TOOL_INPUT, 'The name of an input, a . before a field inside it: "files.path".'), description }));
+const TOOL_FORM = fields({
+  command: inputsOf('Command inputs', 'The inputs that hold a shell command, judged as one of the shell tool. Several make up one command line, in their order.'),
+  folder: inputsOf('Folder inputs', 'The inputs that hold the folder the command runs in. The first absolute one counts.'),
+  path: inputsOf('File inputs', 'The inputs that hold a file or folder the tool writes, moves or removes, judged as a write of the file tool.'),
+  reads: named('It only reads', bool('true: the tool changes nothing, so its calls pass. Only the top level of the user config sets it.')),
+}, 'An MCP tool: the inputs the guard judges, or that it only reads.');
 const BUILT_IN = /^(?!\/\/|custom-)/;
 // The entries of the built-in rules, and of the own ones beside them.
 function ruleMap(builtIn: Schema, description: string): Schema {
@@ -300,6 +337,7 @@ export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
       action: named('What the rule does', { enum: [...RULE_ACTIONS], default: 'refuse', description: 'What the guard does with a call this rule matches. refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call. allow: the call runs, and the action log names the rule. Only the top level of the user config sets allow. After it, a stricter action counts and a looser one changes nothing. A rule that a row of autonomy.actions decides takes no action here.' }),
       reason: named('Your reason', ruled(REASON_RULE, pattern(REASON, 'What a refusal by this rule tells the agent as your reason, in place of the reason of the rule. Only the user config sets it.'))),
     }, 'A guard rule by its id, as cedarloom guard list prints it.'), 'What you change of the built-in guard rules, by id, and the rules you add, as custom-<name>. A locked rule takes no entry.')),
+    tools: named('MCP tools by name', keyed(TOOL_NAME, TOOL_FORM, 'The MCP tools you tell the guard of, by the name of the tool or <server>/<tool>. Entries add up over the layers and with the built-in table, so none takes an input out of the guard\'s sight.')),
   }, 'What the guard refuses or asks about; features.guard switches the whole guard.')),
   dispatchWorkflows: named('Workflows sessions may start', ruled('must be a list of workflow file names as snapshots.yml, without a folder', { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' })),
 });

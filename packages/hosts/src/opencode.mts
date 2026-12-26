@@ -39,6 +39,8 @@ export const opencode = {
       'hooks/guard/guard.mts Bash|Monitor|PowerShell': 'shell',
       // OpenCode offers a model either write and edit or patch.
       'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': ['write', 'edit', 'patch'],
+      // https://opencode.ai/docs/mcp-servers; the shim tells these from OpenCode's own tools by the servers it lists.
+      'hooks/guard/guard.mts mcp__.*': '<server>_<tool>',
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': 'question',
     },
     folder: true,

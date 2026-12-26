@@ -31,6 +31,15 @@ test('antigravity adapter: a guard refusal becomes a deny with its reason, and a
   assert.deepEqual(answer('hooks/guard/guard.mts', command('echo hi')), { decision: 'allow' });
 });
 
+test('antigravity adapter: an MCP tool is judged by its own input, under either name, and refused where it names none', () => {
+  const mcp = (name: string, args: object) => answer('hooks/guard/guard.mts', { hookEventName: 'PreToolUse', toolCall: { id: 't7', name, args } });
+  const Arguments = { command: 'gh pr merge 1' };
+  for (const args of [Arguments, JSON.stringify(Arguments)]) assert.match(mcp('call_mcp_tool', { ServerName: 'box', ToolName: 'start_process', Arguments: args }).reason, /\[github-merge\]$/);
+  assert.match(mcp('mcp_box_start_process', Arguments).reason, /\[github-merge\]$/);
+  assert.deepEqual(mcp('call_mcp_tool', { ServerName: 'box', ToolName: 'list_files', Arguments: { path: '.' } }), { decision: 'allow' });
+  assert.equal(mcp('call_mcp_tool', { ServerName: 'box' }).decision, 'deny');
+});
+
 test('antigravity adapter: write_file and edit_file of an owner\'s file are refused by their Path, another file is allowed', () => {
   const config = machineConfig();
   const write = (name: string, Path: string) => ({ hookEventName: 'PreToolUse', toolCall: { id: 't4', name, args: { Path } } });
