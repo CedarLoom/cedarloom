@@ -138,10 +138,12 @@ test('guard ordinary: every word of a call is read, in whatever order they stand
 
 test('guard ordinary: a command that only reads the CedarLoom config, or names cedarloom as a repository, passes', async () => {
   await passes([
+    'cedarloom merge --help', 'cedarloom mode -h', 'cedarloom watch add --help', 'cedarloom gate approve --help', 'cedarloom ext approve -h',
     'cedarloom config set --help', 'cedarloom config set -h', 'for c in show get set; do cedarloom config $c --help; done',
     'node /tmp/scratch/list.mjs CedarLoom config set', 'node scripts/count.mjs /tmp/a CedarLoom merge', 'S=/tmp/scratch; node $S/show.mjs CedarLoom resume | head',
   ]);
   await refuses([
+    'cedarloom merge "$V" --help', 'cedarloom merge > --help', 'cedarloom mode o/r build --help', 'cat list | xargs cedarloom merge --help',
     'cedarloom config set merge on', 'cedarloom config set --scope user session orca', 'cedarloom config set -h merge on', 'cedarloom config set --help; cedarloom config set merge on', 'env -u X cedarloom config set --scope user session plain', 'node cli/dist/cedarloom.mjs config set merge on', 'npx @cedarloom/cli config set merge on', 'node /opt/node/bin/npx-cli.js cedarloom merge', 'cedarloom config $S merge on', 'node --title=x.js /usr/local/bin/cedarloom merge',
   ]);
 });

@@ -69,7 +69,7 @@ const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
 const controlRoutes = (
   app: FastifyInstance,
   { exec, version }: Machine,
-  repos: Remembered<WatchedClones>,
+  { repos, projects }: { repos: Remembered<WatchedClones>; projects: Remembered<ProjectStates> },
   log: (error: unknown) => void,
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -88,7 +88,10 @@ const controlRoutes = (
   routes.post('/api/watcher/mode', mode, async ({ body }, reply) => {
     const done = await watcherCommand(exec, ['mode', body.repo, body.workMode]);
     // The repositories in memory hold the mode before the change; the next GET answers with the new one.
-    if (done.ok) await repos.renew(log);
+    if (done.ok) {
+      await repos.renew(log);
+      projects.reset(log);
+    }
     return output(reply, done);
   });
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
@@ -101,7 +104,7 @@ const controlRoutes = (
 
 // GET /api/cli/compat: the installed command's version against the app's. POST /api/cli/update and /api/fix: the CLI's
 // update, the only route that runs it, and its allowlisted fix actions; a successful update drops the kept answers that name
-// what is installed (`installed`), a watcher start or stop every one, so the next read is fresh.
+// what is installed (`installed`), a watcher start or stop every one and a config fix those `stale` drops, so the next read is fresh.
 const cliRoutes = (
   app: FastifyInstance,
   { exec, version, restart, stored }: Machine,
@@ -109,7 +112,11 @@ const cliRoutes = (
     log,
     installed,
     others,
-  }: { log: (error: unknown) => void } & Record<'installed' | 'others', Remembered<unknown>['reset'][]>,
+    stale,
+  }: { log: (error: unknown) => void; stale: () => void } & Record<
+    'installed' | 'others',
+    Remembered<unknown>['reset'][]
+  >,
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { output, refuse } = replies(version);
@@ -138,6 +145,7 @@ const cliRoutes = (
     if (done.ok && (body.kind === 'watcher-start' || body.kind === 'watcher-stop')) {
       forgetAnswers();
     }
+    if (done.ok && body.kind === 'config-set') stale();
     return output(reply, done);
   });
 };
@@ -267,6 +275,22 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
   return todo.reset;
 };
 
+// What drops `kept` answers, so their next read is fresh.
+const dropping = (log: (error: unknown) => void, kept: readonly Pick<Remembered<unknown>, 'reset'>[]) => (): void =>
+  kept.forEach(({ reset }) => reset(log));
+
+// POST /api/queue/move: moves an issue in the start queue.
+const queueMoveRoute = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const { refuse, answer } = replies(version);
+  // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.
+  const move = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };
+  routes.post('/api/queue/move', move, async ({ body }, reply) => {
+    const moved = await queueMove(exec, body);
+    return moved.ok ? answer(reply, await startQueue(exec)) : refuse(reply, moved.refusal);
+  });
+};
+
 /**
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo,
@@ -286,17 +310,18 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
  * running one, run it once more and grade its tries again. POST /api/score: grades the due
  * jobs of one or more tasks with the rubric judge. POST /api/score/mine and /api/score/wrong: keep the owner's own score of a
  * task and their verdict on a judge's row. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
- * posts the owner's choice on the open question of a todo step with `cedarloom answer`.
+ * posts the owner's choice on the open question of a todo step with `cedarloom answer`. Returns what drops the kept answers a write
+ * of the config changes.
  */
 export const watcherRoutes = (
   app: FastifyInstance,
   machine: Machine,
   repos: Remembered<WatchedClones>,
   log: (error: unknown) => void,
-): void => {
+): (() => void) => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { exec } = machine;
-  const { refuse, answer, kept } = replies(machine.version);
+  const { answer, kept } = replies(machine.version);
   const lists = watchLists(machine, repos);
   const clones = inClones(machine, lists);
   const resetCompare = configRoute(app, machine, log);
@@ -306,9 +331,10 @@ export const watcherRoutes = (
   routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
   const resetSteps = stepsRoutes(app, machine);
   answerRoute(app, machine, () => resetSteps(log));
-  const staleRepos = (): void => repos.reset(log);
   const resetPulls = pullRoutes(app, machine);
-  const projects = projectRoute(app, machine, repos, staleRepos);
+  const projects = projectRoute(app, machine, repos, () => staleRepos());
+  // The projects are read from the watch list.
+  const staleRepos = dropping(log, [repos, projects]);
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   const setup = lastAnswer(() => setupChecks(exec), machine, machine.stored.of('setup', BODIES.setup));
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()));
@@ -316,10 +342,11 @@ export const watcherRoutes = (
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
+  const staleConfig = dropping(log, [repos, projects, setup]);
   const installed = [resetCompare, resetSteps, setup.reset];
   const others = [...resetPulls, projects.reset, repos.reset];
-  controlRoutes(app, machine, repos, log);
-  cliRoutes(app, machine, { log, installed, others });
+  controlRoutes(app, machine, { repos, projects }, log);
+  cliRoutes(app, machine, { log, stale: staleConfig, installed, others });
   measureRoutes(app, machine, others);
   kaizenRoutes(app, machine);
   kaizenRunRoutes(app, machine);
@@ -333,10 +360,6 @@ export const watcherRoutes = (
   settingsRoutes(app, machine, { clones, repos, stale: staleRepos, reset: installed });
   usageRoutes(app, machine);
   choiceRoutes(app, machine);
-  // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.
-  const move = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };
-  routes.post('/api/queue/move', move, async ({ body }, reply) => {
-    const moved = await queueMove(exec, body);
-    return moved.ok ? answer(reply, await startQueue(exec)) : refuse(reply, moved.refusal);
-  });
+  queueMoveRoute(app, machine);
+  return staleConfig;
 };

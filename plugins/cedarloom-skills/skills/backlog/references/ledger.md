@@ -6,7 +6,7 @@ The ledger stores cleanup state so an interrupted or compacted run resumes witho
 
 | File | Written by | Holds |
 |---|---|---|
-| `inventory.json` | a complete `bl fetch` | `repo`, `tracker` (`gh`, `glab`, `tea`, `fj`, `az`, `acli` or `pasted`), `state`, `fetchedAt`, `baseline` (`commit`, `branch`), `viewerPermission` (when reported by the tracker), `complete`, `trustedOnly`, `issues` (normalized fields: number, optional Jira key, title, body, state, labels, milestone, assignees, comments, timestamps, closing pull requests), `failures` (pages, rate limits, truncated comments, parse errors) |
+| `inventory.json` | a complete `bl fetch` | `repo`, `tracker` (`gh`, `glab`, `tea`, `az`, `acli` or `pasted`), `state`, `fetchedAt`, `baseline` (`commit`, `branch`), `viewerPermission` (when reported by the tracker), `complete`, `trustedOnly`, `issues` (normalized fields: number, optional Jira key, title, body, state, labels, milestone, assignees, comments, timestamps, closing pull requests), `failures` (pages, rate limits, truncated comments, parse errors) |
 | `inventory.partial.json` | a `bl fetch` that stopped early (`complete: false`) | the same shape as `inventory.json`; exists only while the last fetch stopped early, and the next complete fetch removes it |
 | `ledger.json` | you | session controls, coverage, verdicts, graph, decisions, prior issue text and completed passes |
 | `plan.json` | you | the action plan validated and executed by `bl apply` |
@@ -33,7 +33,7 @@ The ledger stores cleanup state so an interrupted or compacted run resumes witho
 ```
 
 - `id` (plan) and each action `id`: letters, digits, dot, dash or underscore. Give every new plan a new `id`. Keep an action's ID once shown to the user; give a changed action a new ID, while refreshing only `updatedAt` keeps the ID so a rerun finds a note it already posted. `bl apply` refuses a plan whose IDs already exist in `applied.json` for another repo, issue or kind.
-- `tracker` (optional): `gh`, `glab`, `tea`, `fj`, `az`, `acli` or `pasted`. When omitted, inferred from `repo` (`owner/name` -> `gh`, `group/sub/project` -> `glab`, Jira `PROJ` -> `acli`) or overridden by `--tracker`.
+- `tracker` (optional): `gh`, `glab`, `tea`, `az`, `acli` or `pasted`. When omitted, inferred from `repo` (`owner/name` -> `gh`, `group/sub/project` -> `glab`, Jira `PROJ` -> `acli`) or overridden by `--tracker`.
 - `updatedAt`: the issue's `updatedAt` planned against, from the inventory or a fresh read.
 - `approved`: `true` only for an action approved under the execution and interaction controls (`apply.md`).
 - By `kind`:

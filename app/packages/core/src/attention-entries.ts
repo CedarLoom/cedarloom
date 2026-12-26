@@ -95,8 +95,15 @@ const byParam =
 // A watcher that fell silent: a newer sign of life ends that silence, so the next one is a new event.
 const silence: EntryOf = (_params, { overview }) => [null, overview === null ? null : lastSign(overview.health)];
 
+// When the watcher stopped: the time its end line starts with, or without one, as after a kill, its last poll's end or its last start,
+// the newer of the two.
+const stopped: EntryOf = (_params, { overview, runs }) => {
+  const signs = [overview?.health.polled, runs?.runs.at(-1)?.start].filter((at) => typeof at === 'string');
+  return [null, overview?.health.ended?.split(' ')[0] ?? signs.toSorted().at(-1) ?? null];
+};
+
 const ENTRIES: Partial<Record<Finding['code'], EntryOf>> = {
-  'attention.watcher-stopped': (_params, { overview }) => [null, overview?.health.ended ?? null],
+  'attention.watcher-stopped': stopped,
   'attention.poll-stale': silence,
   'attention.round-long': silence,
   'attention.watcher-restarted': (_params, { runs }) => [null, runs === null ? null : restartedAt(runs)],

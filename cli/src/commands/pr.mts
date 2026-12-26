@@ -4,7 +4,7 @@ import { command } from '../command.mts';
 import { checksState, followUpsOf, isBotCheck, needsHumanOf, openRows, ownerReasons } from '../open-pulls.mts';
 import { host, labelsFor, labelsOf, resolving } from '../plugin.mts';
 import { LOCAL_TTL, polledRepos, readPolledPulls } from '../polled-pulls.mts';
-import { blocked, prOf, UNMERGEABLE } from '../pulls.mts';
+import { blocked, passes, prOf, repoConfig, UNMERGEABLE } from '../pulls.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, whatOf } from '../starts.mts';
 import { reads, storedLogin, takeStored } from '../stored.mts';
@@ -66,14 +66,14 @@ async function view(ref: Ref) {
   // The reads of todo (prOf, blocked) and overview (the comments).
   const [[, , pr], labels, record, jobs] = await Promise.all([prOf(target), labelsFor(repo), taskOf(ref), jobsNow()]);
   const read = pr as typeof pr & Read;
-  const [login, comments] = await Promise.all([
+  const [login, bots, comments] = await Promise.all([
     host<string>('repository', 'login', null),
+    repoConfig(repo).then((cfg) => cfg.reviewBots.logins, (e: Error) => { warn(`${target}: review bots not read: ${e.message}`); return []; }),
     host<{ author: string | null; body: string }[]>('issues', 'comments', repo, repo, n, false).catch((e: Error) => { warn(`${target}: comments not read: ${e.message}`); return null; }),
   ]);
   const { owned, watcher } = watcherState();
   const open = read.state === 'OPEN';
   const reason = open ? needsHumanOf(read, target, labels.needsHuman, owned) : null;
-  const bots = readPolledPulls()?.fresh.get(repo.toLowerCase())?.reviewBots ?? [];
   const isBot = isBotCheck(bots);
   const runs = (list: typeof read.checks) => list.map(({ name, workflow, state, conclusion, url, startedAt, completedAt }) => ({ name, workflow, state, conclusion, url, startedAt, completedAt }));
   const own = read.checks.filter((c) => !isBot(c));
@@ -85,7 +85,7 @@ async function view(ref: Ref) {
     needsOwner: reason?.reason ?? null, capped: (reason?.cap ?? null) !== null, cap: reason?.cap ?? null,
     mergeState: read.mergeStateStatus.toLowerCase(),
     // What the base branch still asks for, as todo names it; null where nothing is known to.
-    unmet: !open ? null : read.mergeStateStatus === 'BLOCKED' ? await blocked(repo, n) : read.mergeStateStatus === 'CLEAN' ? null : UNMERGEABLE[read.mergeStateStatus] ?? null,
+    unmet: !open ? null : read.mergeStateStatus === 'BLOCKED' ? await blocked(repo, n) : read.mergeStateStatus === 'CLEAN' || await passes(repo, pr).catch(() => null) ? null : UNMERGEABLE[read.mergeStateStatus] ?? null,
     head: read.headRefOid, checks: checksState(own), runs: runs(own), botRuns: runs(read.checks.filter(isBot)),
     review: read.reviewDecision ? read.reviewDecision.toLowerCase() : null,
     watcher: watcher(target.toLowerCase()),

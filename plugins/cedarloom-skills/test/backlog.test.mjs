@@ -276,7 +276,7 @@ test('fetchGitHub keeps complete false when GraphQL reports errors', () => {
   assert.equal(inv.failures[0].error, 'Something went wrong');
 });
 
-test('standalone fetch follows GitHub pagination, stops on rate limit, and supports glab/tea/fj/az/acli', () => {
+test('standalone fetch follows GitHub pagination, stops on rate limit, and supports glab/tea/az/acli', () => {
   const pages = { start: ghPage([1, 2], 'c1'), c1: ghPage([3], 'c2'), c2: ghPage([4]) };
   const ghRun = (program, args) => {
     assert.equal(program, 'gh');
@@ -303,17 +303,14 @@ test('standalone fetch follows GitHub pagination, stops on rate limit, and suppo
   assert.equal(glabInv.tracker, 'glab');
   assert.equal(glabInv.issues[0].number, 9);
 
-  const teaInv = fetchIssues('acme/app', 'open', (program) => {
+  // As tea does, prints the fields asked for alone; the server gives 50 issues a page at most, whatever the limit.
+  const picked = (args, all) => Object.fromEntries((args[args.indexOf('--fields') + 1] ?? '').split(',').filter((f) => f in all).map((f) => [f, all[f]]));
+  const teaInv = fetchIssues('acme/app', 'open', (program, args) => {
     assert.equal(program, 'tea');
-    return JSON.stringify([{ index: 5, title: 'Gitea', body: 'Details', state: 'open', updated: PLANNED }]);
+    const page = Number(args[args.indexOf('--page') + 1]);
+    return JSON.stringify(Array.from({ length: [50, 3][page - 1] ?? 0 }, (_, i) => picked(args, { index: String((page - 1) * 50 + i + 1), title: 'Gitea', body: 'Details', state: 'open', updated: PLANNED })));
   }, now, { tracker: 'tea' });
-  assert.equal(teaInv.issues[0].number, 5);
-
-  const fjInv = fetchIssues('acme/app', 'open', (program) => {
-    assert.equal(program, 'fj');
-    return JSON.stringify([{ number: 6, title: 'Forgejo', body: 'Details', state: 'open', updated_at: PLANNED }]);
-  }, now, { tracker: 'fj' });
-  assert.equal(fjInv.issues[0].number, 6);
+  assert.deepEqual([teaInv.complete, teaInv.issues.length, teaInv.issues[52].number, teaInv.issues[52].body, teaInv.issues[52].updatedAt], [true, 53, 53, 'Details', PLANNED]);
 
   const azInv = fetchIssues('myorg/myproj', 'open', (program) => {
     assert.equal(program, 'az');
@@ -322,11 +319,20 @@ test('standalone fetch follows GitHub pagination, stops on rate limit, and suppo
   assert.equal(azInv.issues[0].number, 77);
   assert.deepEqual(azInv.issues[0].labels.nodes, [{ name: 'backend' }, { name: 'p1' }]);
 
-  const jiraInv = fetchIssues('PROJ', 'open', (program) => {
+  const text = (...runs) => ({ type: 'paragraph', content: runs.map((t) => (t === '\n' ? { type: 'hardBreak' } : { type: 'text', text: t })) });
+  const description = { type: 'doc', version: 1, content: [text('Fails ', 'always', '.', '\n', 'See log.'), text('Since 2.0.')] };
+  const jira = (fields) => fetchIssues('PROJ', 'open', (program, args) => {
     assert.equal(program, 'acli');
-    return JSON.stringify({ issues: [{ id: '10001', key: 'PROJ-12', fields: { summary: 'Jira item', status: { name: 'In Progress' }, updated: PLANNED, labels: ['ops'] } }] });
+    assert.ok(args.includes('--paginate'));
+    return JSON.stringify({ issues: [{ id: '10001', key: 'PROJ-12', fields: picked(args, fields) }] });
   }, now);
+  const fields = { summary: 'Jira item', status: { name: 'In Progress' }, description, labels: ['ops'] };
+  const jiraInv = jira({ ...fields, updated: PLANNED });
   assert.equal(jiraInv.tracker, 'acli');
+  assert.deepEqual([jiraInv.complete, jiraInv.issues[0].body, jiraInv.issues[0].updatedAt, jiraInv.issues[0].labels.nodes], [true, 'Fails always.\nSee log.\nSince 2.0.', PLANNED, [{ name: 'ops' }]]);
+  // Without change times apply could not tell what changed since the plan.
+  const undated = jira(fields);
+  assert.deepEqual([undated.complete, undated.failures], [false, [{ at: 'issues', error: '1 of 1 issues came without a change time' }]]);
   assert.equal(jiraInv.issues[0].number, 12);
   assert.equal(jiraInv.issues[0].key, 'PROJ-12');
 });
@@ -385,7 +391,7 @@ cp.spawnSync = (...args) => {
   });
 });
 
-test('preview dry-run calls no CLI and renders exact commands across gh, glab, tea, fj, az, acli and pasted', () => {
+test('preview dry-run calls no CLI and renders exact commands across gh, glab, tea, az, acli and pasted', () => {
   const ghPlan = makePlan([
     { id: 'a2', issue: 8, kind: 'close', reason: 'not planned', approved: false },
     { id: 'a1', issue: 7, kind: 'comment', body: 'See acme/app#3.' },
@@ -408,9 +414,6 @@ test('preview dry-run calls no CLI and renders exact commands across gh, glab, t
 
   const teaPreview = preview(makePlan([{ id: 't1', issue: 4, kind: 'blocked-by', blocker: 2 }], { tracker: 'tea' }), []);
   assert.match(teaPreview[0].unsupported, /tea CLI has no native dependency flag/);
-
-  const fjPreview = preview(makePlan([{ id: 'f1', issue: 4, kind: 'edit', body: 'Updated' }], { tracker: 'fj' }), []);
-  assert.match(fjPreview[0].command, /fj issue edit 4 --repo acme\/app --body Updated/);
 
   const azPreview = preview(makePlan([{ id: 'z1', issue: 4, kind: 'blocked-by', blocker: 2 }], { repo: 'myorg/myproj', tracker: 'az' }), []);
   assert.match(azPreview[0].command, /az boards work-item relation add --id 4 --relation-type Predecessor --target-id 2/);
@@ -613,17 +616,31 @@ test('applyPlan supports Azure tag/iteration/comments, Jira Blocks/comments filt
     assert.deepEqual(writes, ['issue close 8']);
   }
 
-  // Clearing milestone (null) is marked unsupported on tea, fj and az; duplicate close is unsupported on non-gh trackers.
-  for (const [tracker, repo] of [['tea', 'acme/app'], ['fj', 'acme/app'], ['az', 'myorg/myproj']]) {
+  // Clearing milestone (null) is marked unsupported on tea and az; duplicate close is unsupported on non-gh trackers.
+  for (const [tracker, repo] of [['tea', 'acme/app'], ['az', 'myorg/myproj']]) {
     const prev = preview(makePlan([{ id: 'm1', issue: 4, kind: 'milestone', milestone: null }], { repo, tracker }), []);
     assert.ok(prev[0].unsupported, `expected unsupported note for ${tracker} milestone: null`);
   }
-  for (const [tracker, repo] of [['glab', 'group/proj'], ['tea', 'acme/app'], ['fj', 'acme/app'], ['az', 'myorg/myproj'], ['acli', 'PROJ']]) {
+  for (const [tracker, repo] of [['glab', 'group/proj'], ['tea', 'acme/app'], ['az', 'myorg/myproj'], ['acli', 'PROJ']]) {
     const prev = preview(makePlan([{ id: 'd1', issue: 4, kind: 'close', reason: 'duplicate', duplicateOf: 2 }], { repo, tracker }), []);
     assert.ok(prev[0].unsupported, `expected unsupported note for ${tracker} duplicate close`);
   }
   const azDeferPreview = preview(makePlan([{ id: 'zd1', issue: 4, kind: 'defer' }], { repo: 'myorg/myproj', tracker: 'az' }), []);
   assert.match(azDeferPreview[0].stdin, /merged with live tags: \+deferred/);
+
+  // A Resolved work item is open: the open query returns it, and its close writes.
+  {
+    let state = 'Resolved';
+    const show = () => ({ id: 4, fields: { 'System.Title': 'T', 'System.State': state, 'System.ChangedDate': PLANNED } });
+    const azRun = (_, args) => {
+      if (args[1] === 'query') return JSON.stringify([show()]);
+      if (args[2] === 'update') state = args[args.indexOf('--state') + 1];
+      return JSON.stringify(show());
+    };
+    assert.equal(fetchIssues('myorg/myproj', 'open', azRun, now, { tracker: 'az' }).issues[0].state, 'OPEN');
+    const res = runApply(makePlan([{ id: 'r1', issue: 4, kind: 'close', reason: 'completed' }], { repo: 'myorg/myproj', tracker: 'az' }), azRun, [], 'az');
+    assert.deepEqual([res.done, state], [['r1'], 'Closed']);
+  }
 
   // Non-gh tracker comment does not trust another author's pre-existing marker comment.
   {
@@ -821,9 +838,9 @@ test('CLI apply refuses non-plan-and-apply execution, tracked/symlinked ledgers 
     }
   });
 
-  // Escapes terminal control & bidi chars.
-  const esc = runCli(SCRIPT, ['--x\u001b[2J\u009b\u061c\u202e']);
+  // Escapes terminal control and format chars, and line separators.
+  const esc = runCli(SCRIPT, ['--x\u001b[2J\u009b\u061c\u202e\u200b\u2028']);
   assert.equal(esc.status, 2);
-  assert.doesNotMatch(esc.stderr, /[\u001b\u009b\u061c\u202e]/);
-  assert.match(esc.stderr, /\\u001b\[2J\\u009b\\u061c\\u202e/);
+  assert.doesNotMatch(esc.stderr, /[\u001b\u009b\u061c\u202e\u200b\u2028]/);
+  assert.match(esc.stderr, /\\u001b\[2J\\u009b\\u061c\\u202e\\u200b\\u2028/);
 });

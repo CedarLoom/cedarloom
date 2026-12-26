@@ -1,4 +1,5 @@
 import type { Check, CiRun } from '@cedarloom/contracts/tracker';
+import { authorLogin } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 
 // The check states of a pull request head, as the watcher reads them (docs/watcher/follow-ups.md#merge).
@@ -55,3 +56,18 @@ export function ownChecks(checks: Check[], repo: string, headOf: (run: number) =
     return sameRepo(head, repo) ? [c] : [];
   });
 }
+
+// checks without those a review bot of bots wrote (by, else the authored read, made only where a read does not say), and their names:
+// none holds a pull request, pending, failed or missing, as a bot's findings come as texts and threads, which follow-ups fix. Only a check
+// outside a workflow that is not green is asked about, and bots is read only for one.
+export function withoutBots(checks: Check[], bots: () => string[], authored: () => Check[]): { checks: Check[]; bots: string[] } {
+  const open = new Set(checkStates(checks.filter((x) => !x.workflow)).filter((x) => x.state !== 'green').map((x) => x.name));
+  const logins = open.size ? bots().map(authorLogin) : [];
+  if (!logins.length) return { checks, bots: [] };
+  const asked = (from: Check[]) => from.filter((x) => !x.workflow && open.has(x.name));
+  const from = asked(checks).some((x) => x.by === null) ? authored() : checks;
+  const names = new Set(asked(from).filter((x) => logins.includes(authorLogin(x.by))).map((x) => x.name));
+  return { checks: checks.filter((x) => x.workflow || !names.has(x.name)), bots: [...names].sort() };
+}
+// GitHub's merge state lets a merge through: CLEAN, or UNSTABLE where only review bots' checks (bots) are not green.
+export const mergeable = (state: string, bots: string[]) => state === 'CLEAN' || (state === 'UNSTABLE' && bots.length > 0);

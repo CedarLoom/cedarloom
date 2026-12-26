@@ -124,7 +124,12 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
   }
   // A reply to a question: the worker that still waits for its answer goes; the label goes once the new one has started (countJob).
   if (f.resume) {
-    if (waiting) { provider(waiting.sessionProvider, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
+    if (waiting) {
+      provider(waiting.sessionProvider, 'stop', waiting.job);
+      waiting.stopped = true;
+      waiting.moved = 'its question was answered';
+      endWaits(waiting, Date.now(), 'owner');
+    }
     if (takenNow()) return hold('skip: taken');
   }
   if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);

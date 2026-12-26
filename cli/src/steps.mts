@@ -81,8 +81,9 @@ export const TODO_KINDS: Kind[] = [
     open: async (t) => {
       const [repo, , pr] = await prOf(t);
       const l = await labelsFor(repo);
-      const why = !mergeable(pr, l) ? null : ownersMerge(pr, l) ?? ((await mergeOn(repo)) ? null : 'merge is off');
-      return why && printable(`${pr.checks.length ? 'green and clean' : 'clean, no checks'}, ${why}${await backText(repo, pr)}: ${pr.url}`);
+      const bots = await mergeable(repo, pr, l);
+      const why = !bots ? null : ownersMerge(pr, l) ?? ((await mergeOn(repo)) ? null : 'merge is off');
+      return why && printable(`${bots?.length ? `green but for the review bot check(s) ${bots.join(', ')}` : pr.checks.length ? 'green and clean' : 'clean, no checks'}, ${why}${await backText(repo, pr)}: ${pr.url}`);
     },
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
     command: async (t) => { const [repo, , pr] = await prOf(t); return takenByMerge(pr, t, (await labelsFor(repo)).needsHuman) ? ['cedarloom', 'merge'] : null; },
@@ -95,7 +96,7 @@ export const TODO_KINDS: Kind[] = [
     open: async (t) => {
       const [repo, n, pr] = await prOf(t);
       const l = await labelsFor(repo);
-      if (pr.state !== 'OPEN' || !labelled(pr, l.needsHuman) || labelled(pr, l.session) || mergeable(pr, l)) return null;
+      if (pr.state !== 'OPEN' || !labelled(pr, l.needsHuman) || labelled(pr, l.session) || await mergeable(repo, pr, l)) return null;
       return `labelled ${printable(l.needsHuman)}: ${pr.mergeStateStatus === 'BLOCKED' ? await blocked(repo, n) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}${printable(await backText(repo, pr))}`;
     },
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },

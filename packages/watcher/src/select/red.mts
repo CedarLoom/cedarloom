@@ -73,6 +73,8 @@ export const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) =
 const RED_RISK = 'high' as const;
 // The trigger that starts a red fix's run (flow.triggers).
 const RED_TRIGGER = 'red-main';
+// The polls that try to read a red commit's runs before its fix starts without them: a login that may not read runs never reads them.
+const RUN_READS = 3;
 // A failed check (checkKey: `run\n<name>\n<workflow>`, or `status\n<name>` for a commit status) as the owner knows it.
 const checkName = (k: string) => { const [kind, name, workflow] = k.split('\n'); return kind === 'run' && workflow ? `${workflow} / ${name}` : name ?? k; };
 const SHOWN_CHECKS = 3;
@@ -118,7 +120,8 @@ const ownerStepOf = (repo: string, base: string, poll: Poll) => {
 };
 // The fix of repo's default branch base, red at oid (its entry in poll.red) with the failed checks failed. While the repository is in work mode
 // watch, only the note of the red branch (redLine), which says so. Runs that failed outside the
-// code only are rerun once: the runs are read until that is decided, and a rerun still running decides whether the commit stays red.
+// code only are rerun once: the runs are read until that is decided, on RUN_READS polls at most where the read fails, and
+// a rerun still running decides whether the commit stays red.
 // Then the note of the red branch (redLine), which says what the watcher does: when an open
 // pull request already fixes oid (adoptRed), it adopts it as the fix instead of starting a worker, and drops it again if it fails a
 // check or closes; a pull request whose head could not be compared with oid defers the fix to the next poll and keeps the adopted one
@@ -151,7 +154,14 @@ export function fixRed(repo: string, base: string, oid: string, failed: string[]
       rerunning = runsAgain(newest);
       if (!rerunning) rerunning = runsAgain(newest = counted(repo, oid, newest));
       if (!rerunning) reran = rerunAll(repo, infraReruns(rerunLogs(repo, failedRuns(repo, newest))), poll, at, oid);
-    } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
+    } catch (e) {
+      note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn');
+      // A read that a rate limit stopped does not count.
+      if (budget.paused() || (mark.unread = (mark.unread ?? 0) + 1) < RUN_READS) {
+        noteHeld(poll, at, `${red}, the fix waits: the commit's runs were not read, tried again next poll`, 'merges', 'warn');
+        return null;
+      }
+    }
     if (rerunning) { noteHeld(poll, at, `${red}, a rerun runs`, 'merges'); return null; }
     if (reran.length) { log(`${at}: ${red}, reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}: the runs failed outside the code`, 'info', 'merges'); return null; }
     mark.checked = true;

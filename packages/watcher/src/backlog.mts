@@ -18,7 +18,7 @@ import { hosted, runner } from '@cedarloom/providers/registry';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { UNKNOWN_EDITOR, type Issue, type IssueProvider, type Post } from '@cedarloom/contracts/tracker';
 import type { Run } from '@cedarloom/contracts/tracker';
-import { childEnv } from '@cedarloom/shared/child';
+import { childEnv, printableJson } from '@cedarloom/shared/child';
 import { RATE_LIMIT } from '@cedarloom/config/policy';
 import { writers } from '@cedarloom/shared/precheck';
 import { appBotOf, type IssueTrust, issueTrust } from './issue-trust.mts';
@@ -403,8 +403,8 @@ const trustOf = (repo: string) => {
   return issueTrust({ repo, home: repo, cfg: { trustedAuthors, providers }, appBot: appBotOf({ providers }), writes });
 };
 
-// Issue text reaches the terminal: JSON escapes C0 controls, this DEL, C1 controls and bidirectional marks.
-const printable = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+// Issue text on its way to the terminal, as JSON.
+const printable = (value: unknown) => printableJson(value, 2);
 
 function run(argv: string[], cwd: string, print: (s: string) => void): number {
   const usage = 'usage: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply] | propose <file> [--dry-run]';

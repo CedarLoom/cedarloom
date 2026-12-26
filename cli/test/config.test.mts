@@ -21,6 +21,10 @@ test('config: its arguments, and the wrong ones refused', async () => {
     [['config', 'set', 'repos.o/site.rules.extra', '"/home/me/rules.md"'], { name: 'config set', scope: 'user', key: ['repos', 'o/site', 'rules', 'extra'], value: '/home/me/rules.md' }],
     [['config', 'set', 'watch.owners.CedarLoom.repos.CedarLoom/cedarloom.github.io.priority', 'high'], { name: 'config set', scope: 'user', key: ['watch', 'owners', 'CedarLoom', 'repos', 'CedarLoom/cedarloom.github.io', 'priority'], value: 'high' }],
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
+    // An owner with a dot, as GitLab allows; one with a key of a section among its parts names no repository, as for the guard.
+    [['config', 'set', 'repos.jane.doe/app.merge', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'jane.doe/app', 'merge'], value: true }],
+    [['config', 'set', 'watch.repos.jane.doe/app.maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'jane.doe/app', 'maxWorkers'], value: 2 }],
+    [['config', 'set', 'repos.flow.doe/app.merge', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'flow', 'doe/app', 'merge'], value: true }],
     [['config', 'set', 'watch.repos.o/site.github.io.workMode', 'off'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'workMode'], value: 'off' }],
   ], [
     ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'],

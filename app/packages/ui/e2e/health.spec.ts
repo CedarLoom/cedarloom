@@ -226,6 +226,27 @@ test('health shows advice apart from the failed checks, the same advice for seve
   ]);
 });
 
+test('health reads the checks anew once a fix button did its work', async ({ page }) => {
+  let status = 'fail';
+  await viewWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/setup': () => [200, { checks: [{ id: 'watcher', status, text: 'watcher' }] }],
+      'POST /api/fix': () => {
+        status = 'pass';
+        return [200, { output: 'watcher: started\n' }];
+      },
+    },
+    '/health',
+  );
+  const panel = page.getByRole('main');
+  const start = panel.getByRole('button', { name: 'Start watcher' });
+  await start.first().click();
+  await expect(panel).toContainText('1 of 1 pass');
+  await expect(start).toHaveCount(0);
+});
+
 test('health lists a failed check of cedarloom health with what it read and what to do', async ({ page }) => {
   const check = {
     id: 'leftover-containers',

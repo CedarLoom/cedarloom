@@ -30,7 +30,7 @@ const clone = (name: string) => {
 };
 const provider = installSessionProvider(`const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
-console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: args[1] === 'ended' ? 'done' : 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: clone('hi'), priority: 'high' }, 'o/lo': { workMode: 'build', path: clone('lo'), priority: 'low' } } } }));
@@ -86,7 +86,7 @@ const { advanceFlowRun, alertsOf } = await import('../src/flow-runner.mts');
 const pr = (number: number, headRefName: string) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
 // The log lines of one cycle from the running jobs given, and the flow runs it started for issues, as [repository, issue], each cycle
 // without the runs of the one before unless it keeps them.
-const run = (jobs = [], keep = false) => {
+const run = (jobs: object[] = [], keep = false, mem = memory()) => {
   if (!keep) rmSync(join(dir, 'runs'), { recursive: true, force: true });
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
   const lines: string[] = [];
@@ -94,7 +94,7 @@ const run = (jobs = [], keep = false) => {
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   // A fresh memory is a new watcher run, and so is the log's hold tracking.
   logAt('info');
-  try { cycle(memory()); } finally { console.log = log; }
+  try { cycle(mem); } finally { console.log = log; }
   return { lines, started: listRuns().runs.filter((r) => r.issue !== null).sort((a, b) => a.runId.localeCompare(b.runId)).map((r) => [r.repo, r.issue]) };
 };
 
@@ -239,13 +239,34 @@ test('watcher limits: an alert fix skips open limit, so in a low repository at i
     config({ activeHours: `${at(2)}-${at(3)}` });
     const waits = run([], true).lines;
     assert.ok(waits.includes(`o/lo dependabot alert #7: fix held: outside activeHours ${at(2)}-${at(3)} of the trigger alerts`), waits.join('\n'));
+    // Its fix is critical work, which the second build candidate does not take.
+    config();
+    const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
+    writeFileSync(user, JSON.stringify({ ...JSON.parse(readFileSync(user, 'utf8')), workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] } }));
+    writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
+    const limited = run([], true).lines;
+    assert.ok(limited.some((l) => l.startsWith('o/lo dependabot alert #7: fix held: no agent starts: claude at its usage limit')), limited.join('\n'));
+    rmSync(join(dir, 'limits.json'));
     config();
     const { lines, started } = run([], true);
     assert.deepEqual(started, []);
     assert.deepEqual(listRuns().runs.filter((r) => r.issue === null && r.runId !== 'flow-9').map((r) => [r.branch, alertsOf(r).alerts]), [['cedarloom/dependabot-7', ['o/lo dependabot-7-fix']]]);
     assert.ok(lines.some((l) => l.endsWith("started for #7 on cedarloom/dependabot-7, as Dependabot's pull request #8 fails ci")), lines.join('\n'));
     assert.ok(lines.includes('o/lo#3: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 1 starting), behind o/lo dependabot alert #7'), lines.join('\n'));
-  } finally { for (const f of [...['prs-lo.json', 'alerts-lo.json', 'tool-lo.json', 'updates-lo.json', 'checks-lo.json'].map((name) => join(root, name)), join(dir, 'alerts.json')]) rmSync(f, { force: true }); }
+  } finally { for (const f of [...['prs-lo.json', 'alerts-lo.json', 'tool-lo.json', 'updates-lo.json', 'checks-lo.json'].map((name) => join(root, name)), join(dir, 'alerts.json'), join(dir, 'limits.json')]) rmSync(f, { force: true }); }
+});
+
+test('watcher queue: the poll that ends a model server\'s job reads the queue, though the last read was a moment ago', () => {
+  const gpu = installSessionProvider("console.log(JSON.stringify(process.argv[2] === 'status' ? { state: 'up', model: 'm' } : { stopped: true }));", { id: 'gpu-ext', provider: 'vllm', capability: 'model' });
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, modelServers: { gpu }, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'off' }, 'o/lo': { workMode: 'build', path: join(root, 'lo') } } } }));
+  const servers = join(root, 'state', 'cedarloom', 'model');
+  mkdirSync(servers, { recursive: true });
+  writeFileSync(join(servers, 'servers.json'), JSON.stringify([{ id: 'gpu', ref: gpu }]));
+  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
+  const read = memory();
+  read.issuesRead.set('queue', Date.now());
+  const { started } = run([{ job: 'ended', sessionProvider: provider, repo: 'o/x', pr: 5, followUp: true, branch: 'feat/5-x', started: new Date().toISOString(), agent: 'opencode', model: 'gpu/m' }], false, read);
+  assert.deepEqual(started, [['o/lo', 3]]);
 });
 
 test('watcher ready comment: an issue whose body fails the ready check waits with one comment per body version, none again after a restart', () => {

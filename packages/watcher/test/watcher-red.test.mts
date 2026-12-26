@@ -43,6 +43,8 @@ writeFileSync(prsFile, '[]');
 const contextsFile = join(root, 'contexts');
 // While it exists, gh refuses a rerun.
 const refusedFile = join(root, 'refused');
+// While it exists, gh cannot read the runs of RED.
+const unreadFile = join(root, 'unread');
 const context = (run: number, conclusion: string, startedAt: string) => JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}0`, checkSuite: { workflowRun: { databaseId: run, workflow: { name: 'ci' } } } });
 const ownRed = `${context(12, 'FAILURE', '2026-12-07T06:00:00Z')}\n`;
 writeFileSync(contextsFile, ownRed);
@@ -77,7 +79,7 @@ case "$*" in
   "api -i repos/o/r/actions/runs?branch=main&"*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n2\\n'; while IFS= read -r l; do echo "$l"; done < '${runsFile}' ;;
   *'in:title "Workflow failed"'*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${issuesFile}' ;;
   "api -i repos/o/r/actions/workflows?per_page=100"*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n2\\n9\\n' ;;
-  "api --paginate repos/o/r/actions/runs?head_sha=${RED}&"*) while IFS= read -r l; do echo "$l"; done < '${redRunsFile}' ;;
+  "api --paginate repos/o/r/actions/runs?head_sha=${RED}&"*) if [ -e '${unreadFile}' ]; then echo 'HTTP 502: Bad Gateway' >&2; exit 1; fi; while IFS= read -r l; do echo "$l"; done < '${redRunsFile}' ;;
   "api --paginate repos/o/r/actions/runs/12/jobs"*) echo '{"id":12,"name":"unit","conclusion":"failure","startedAt":"2026-12-07T06:00:00Z","completedAt":"2026-12-07T06:00:09Z","steps":[{"name":"Test","conclusion":"failure","startedAt":"2026-12-07T06:00:01Z","completedAt":"2026-12-07T06:00:08Z"}]}' ;;
   "api --allow-escape-sequences repos/o/r/actions/jobs/12/logs") printf '2026-12-07T06:00:05.000Z ##[error]The job was not acquired by Runner of type hosted even after multiple attempts\n' ;;
   "api --paginate repos/o/r/actions/runs/"*"/jobs"*) echo '{"id":11,"name":"refresh","conclusion":"failure","startedAt":"2026-12-07T06:00:00Z","completedAt":"2026-12-07T06:00:09Z","steps":[{"name":"Fetch the directory","conclusion":"failure","startedAt":"2026-12-07T06:00:01Z","completedAt":"2026-12-07T06:00:08Z"}]}' ;;
@@ -231,6 +233,29 @@ test('watcher red default branch: a run rerun once is not rerun again where the 
     rmSync(refusedFile, { force: true });
     forget();
     for (const { runId } of listRuns().runs.filter((r) => r.branch?.startsWith('cedarloom/red-'))) rmSync(runDir(runId), { recursive: true, force: true });
+  }
+});
+
+test('watcher red default branch: runs that cannot be read hold the fix for two polls, a rerun found on the next one holds it on, and the third failed read lets it go on', () => {
+  const waits = 'o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: ';
+  const line = (lines: string[]) => lines.find((l) => l.startsWith('o/r main: red at'));
+  try {
+    forget();
+    jobs([busy]);
+    writeFileSync(unreadFile, '');
+    const first = run(new Map());
+    assert.equal(line(first.lines), `${waits}the commit's runs were not read, tried again next poll`);
+    rmSync(unreadFile);
+    writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: null, status: 'in_progress', attempt: 2, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
+    assert.equal(line(run(undefined, first.mem).lines), 'o/r main: red at bbbbbbb (ci / unit), merges held, a rerun runs');
+    writeFileSync(unreadFile, '');
+    const { mem } = run(new Map());
+    run(undefined, mem);
+    const third = line(run(undefined, mem).lines);
+    assert.ok(third?.startsWith(waits) && !third.includes('runs were not read'), third);
+  } finally {
+    writeFileSync(redRunsFile, '');
+    rmSync(unreadFile, { force: true });
   }
 });
 

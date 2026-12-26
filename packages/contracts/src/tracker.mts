@@ -1,5 +1,7 @@
-// The tracker contract (docs/decisions/0009-providers-by-capability.md): what a forge's repository and issue providers do. Each forge
-// folder beside this file holds the forge's repository.mts and issues.mts; REPOSITORY_PROVIDERS and ISSUE_PROVIDERS list them for the registry.
+// The tracker contract (docs/decisions/0009-providers-by-capability.md): what a forge's repository and issue providers do. Each forge's
+// code is its repository.mts and issues.mts: github's in packages/providers/src/tracker/github, another's in the src folder of
+// packages/tracker-azure, packages/tracker-gitea, packages/tracker-gitlab, packages/tracker-jira or packages/tracker-linear (the last
+// two have issues.mts only). REPOSITORY_PROVIDERS and ISSUE_PROVIDERS list them for the registry.
 //
 // The repository providers: branches, commits, pull requests, reviews and review threads, checks and CI runs, alerts, collaborators
 // and permissions, the authenticated user and the rate limits. A repository is a path the provider names and parses (parseRepository):

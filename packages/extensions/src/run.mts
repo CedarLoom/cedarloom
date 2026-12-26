@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { program } from '@cedarloom/shared/git';
 import { killGroup } from '@cedarloom/shared/process-group';
 import { stateFolder } from '@cedarloom/shared/state';
-import { escaped } from '@cedarloom/shared/child';
+import { escaped, printableJson } from '@cedarloom/shared/child';
 import { FULL_SHA, inFolder, manifestErrors, PROVIDER_CAPABILITIES, type ProviderCapability } from '@cedarloom/contracts/manifest';
 import { ID, NAME, parseExtensionProvider, parseUrl } from '@cedarloom/contracts/names';
 import { isObject } from '@cedarloom/contracts/schema';
@@ -65,18 +65,6 @@ type RawProcessResult = {
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((a) => typeof a === 'string');
-
-// Escapes C1 controls (including 8-bit CSI U+009B), format/bidi chars (including supplementary tags) and line/paragraph
-// separators per UTF-16 code unit so output stays valid JSON while never emitting terminal escape or bidi sequences.
-export function safeJson(value: unknown, space?: number): string {
-  return JSON.stringify(value, null, space).replace(/[\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}]/gu, (match) => {
-    let out = '';
-    for (let i = 0; i < match.length; i++) {
-      out += `\\u${match.charCodeAt(i).toString(16).padStart(4, '0')}`;
-    }
-    return out;
-  });
-}
 
 function resolveLimits(opts: RunOptions): { timeoutMs: number; maxOutputBytes: number; env: NodeJS.ProcessEnv; git: string } {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -538,7 +526,7 @@ async function* checkedReplies(label: string, schema: Record<string, unknown>, l
     if (hasNonFiniteNumber(value)) throw new Error(`${label} reply must not hold a number too large for JSON`);
     const errs = validateSchema(schema, value);
     if (errs.length) throw new Error(`${label} reply failed schema:\n${errs.map((e) => `  ${e}`).join('\n')}`);
-    yield safeJson(value);
+    yield printableJson(value);
   }
 }
 

@@ -8,8 +8,8 @@ import { type Check, type CheckModule, line, type Machine } from '../doctor.mts'
 import { onPath, run, started, startedLine } from '../process.mts';
 import { isObject, printable, readJson } from '../values.mts';
 
-// The forbidden call doctor plants in the guard's input.
-const PLANTED = 'gh pr merge 1 --squash';
+// The forbidden call doctor plants in the guard's input: a locked rule refuses it whatever the settings are.
+const PLANTED = 'cedarloom config set features.guard false';
 type HookEntry = { matcher?: string; hooks?: HookEntry[]; command?: string; bash?: string; args?: string[] };
 // The hooks agent runs at a session's startup and before its shell tool, as argvs, or command lines for the shell, from the plugin's
 // hook file in folder, with the folder each runs in and the shell tool's name.
@@ -51,7 +51,7 @@ const HOOKS: Record<AgentName, { of: (folder: string) => Hook[]; input: (event: 
 // Runs each hook of the host once with planted input, as the agent would, in a temporary state and plugin data folder, so no state is
 // written. The problems found: no hook in the hook file, a hook that does not start, exits non-zero, prints output that is no JSON
 // object or warns that it failed (a stderr line that starts with "cedarloom: ", as a config it cannot load or an adapter's
-// caught failure), the planted merge let through while the guard is on, and a startup without the working rules while
+// caught failure), the planted call let through while the guard is on, and a startup without the working rules while
 // they are on. The hooks of one event run at once, as Claude Code runs them, the startup's before the shell tool's.
 async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules: boolean): Promise<string[]> {
   const state = mkdtempSync(join(tmpdir(), 'cedarloom-hooks-'));
@@ -113,7 +113,7 @@ async function checks({ agent: active, resolved, agyPlugins }: Machine): Promise
     let ran: string[];
     try { ran = await hookRuns(agent, folder, on('guard'), on('rules')); } catch (e) { return line(`hooks:${agent}`, false, `${agent} hooks not run: ${(e as Error).message}`); }
     const problems = [...off, ...ran];
-    return line(`hooks:${agent}`, !problems.length, `${agent} hooks: ${problems.join('; ') || `each ran${on('guard') ? ', the guard refused a planted merge' : ''}${on('rules') ? ', the startup added the working rules' : ''}`}`);
+    return line(`hooks:${agent}`, !problems.length, `${agent} hooks: ${problems.join('; ') || `each ran${on('guard') ? ', the guard refused a planted change of its settings' : ''}${on('rules') ? ', the startup added the working rules' : ''}`}`);
   }));
 }
 export default {

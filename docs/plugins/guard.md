@@ -5,6 +5,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 - The id is stable: the [action log](../monitor.md#action-log) records it, and it stays when the text of a refusal changes.
 - A setting passes a rule at the levels the config gives it ([Levels and actions](../watcher/config.md#levels-and-actions)). A rule without one refuses every session until you [change it](#change-a-rule).
 - A locked rule guards the guard itself: no setting may ever change it. An administrator can also [lock the whole guard](#lock-the-guard).
+- A `cedarloom` command, or a command and its subcommand, passes with `--help` or `-h` as its last word: `cedarloom watch add --help`. Both names stand there literally.
 - `Logged` names the calls of a rule that pass and leave a line in `watcher.log`.
 
 <!-- generated:guard-rules -->
