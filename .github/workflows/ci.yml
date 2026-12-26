@@ -619,6 +619,29 @@ jobs:
       - run: pnpm run test
       - run: sh scripts/packed.sh
 
+  # Ends a merge queue run at its first red job, whose failure `check` then reports, so the queue goes on without the entry. No other job
+  # of this workflow may cancel a run: this one checks out nothing and runs no code of the repository, so none sees its token.
+  queue-stop:
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Until `check` starts, as the last job; a read that fails is tried again.
+          until grep -q '^check ' <<< "$jobs"; do
+            sleep 15
+            jobs=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[] | "\(.name) \(.conclusion)"') || continue
+            if grep -E ' (failure|timed_out)$' <<< "$jobs"; then
+              gh run cancel "$GITHUB_RUN_ID"
+              exit
+            fi
+          done
+
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
   # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; the e2e jobs,
   # where no spec is reached by the change; app-e2e-report, on a pull request and where no e2e shard ran; app-e2e-firefox and app-platforms, on a pull request other than the release pull request,
@@ -627,11 +650,12 @@ jobs:
   # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A skipped job never
   # reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
   # skipped job under its unevaluated name or its key, so the key is not `check`, and the name is `check` for a run that judges alone.
-  # Nor does a cancelled run report it: a changed base starts another run on the same commit, whose `check` would stand beside a red one.
+  # Nor does a cancelled run of a pull request report it: a changed base starts another run on the same commit, whose `check` would stand
+  # beside a red one. A cancelled merge queue run does, red: without a report its entry would hold the queue for an hour.
   # Its draft branch guards the day GitHub evaluates the name of a skipped job.
   required:
     name: ${{ github.event.pull_request.draft && 'draft (mark ready to start the full run)' || 'check' }}
-    if: ${{ !cancelled() && github.event_name != 'push' && !github.event.pull_request.draft }}
+    if: ${{ (!cancelled() || github.event_name == 'merge_group') && github.event_name != 'push' && !github.event.pull_request.draft }}
     needs: [release-pr, gates, static, pictures, plugin-tests, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5

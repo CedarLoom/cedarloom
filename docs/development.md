@@ -22,6 +22,8 @@ The required checks:
 
 `ci.yml` calls the shared `gates.yml` and `codeql.yml` of [LandinHaus/workflows](https://github.com/LandinHaus/workflows/blob/main/docs/ci-conventions.md): workflow lint, zizmor, typos, dependency review, the pull request title and CodeQL. The one required check is `check`.
 
+A merge queue run ends at its first red job: `queue-stop` reads the run's jobs every 15 seconds, cancels the run once one failed, and `check` reports it red. The jobs it ends show as cancelled, so a second failure shows only on the next run. It alone has a token that may cancel a run, and it runs no code of the repository.
+
 ### Checks
 
 `ci.yml` runs `static`, `plugin-tests`, `cli`, `srt-linux`, `devcontainer` and `site` in parallel (and on the release pull request `cli-windows` and `plugin-tests-macos`, which a ready pull request that changes its own files starts too, as one job), and the app's jobs `app`, `app-e2e` and `app-e2e-firefox` (each in two Playwright shards, whose blobs `app-e2e-report` merges into the artifact `e2e-report` (on a pull request only for a failed shard), and on a pull request only the specs its changed files reach ([UI tests](../app/docs/agents/ui-tests.md#specs-and-the-spec-map)); Playwright browsers are cached by version; the Firefox shards run in the merge queue and on the release pull request) and `app-platforms` (on Windows, in the merge queue, on the release pull request and weekly) when the change reaches the app ([Build, CI and releases](../app/docs/agents/build-and-ci.md)); a weekly run runs every job but `app-e2e-firefox` and the release pull request's jobs on unchanged code.

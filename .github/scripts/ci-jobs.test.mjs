@@ -18,8 +18,9 @@ function value(source, scope) {
   return runInNewContext(js, scope);
 }
 
-// A run of ci.yml. reached: the outputs of `changes` that are true; failed: jobs that fail; cancelled: jobs GitHub cancels.
-function run({ event = 'pull_request', draft = false, branch = 'topic', reached = [], light = false, failed = [], cancelled = [] }) {
+// A run of ci.yml. reached: the outputs of `changes` that are true; failed: jobs that fail; cancelled: jobs GitHub cancels; stopped: the
+// run is cancelled before `check` starts.
+function run({ event = 'pull_request', draft = false, branch = 'topic', reached = [], light = false, failed = [], cancelled = [], stopped = false }) {
   const pull = event === 'pull_request';
   const github = { event_name: event, head_ref: pull ? branch : '', event: pull ? { action: 'synchronize', pull_request: { draft } } : {} };
   const outputs = { changes: { specs: reached.includes('app') ? 'all' : 'none' }, 'release-pr': { light: String(light) } };
@@ -27,7 +28,7 @@ function run({ event = 'pull_request', draft = false, branch = 'topic', reached 
   const results = {};
   const scope = (id) => {
     const needs = Object.fromEntries(list(jobs[id].needs).map((n) => [n, { result: results[n], outputs: results[n] === 'success' ? outputs[n] : {} }]));
-    return { github, needs, always: () => true, cancelled: () => false, startsWith: (a, b) => (a ?? '').startsWith(b), contains: () => false };
+    return { github, needs, always: () => true, cancelled: () => stopped && id === 'required', startsWith: (a, b) => (a ?? '').startsWith(b), contains: () => false };
   };
   const finish = (id) => {
     if (id in results) return;
@@ -57,7 +58,7 @@ function run({ event = 'pull_request', draft = false, branch = 'topic', reached 
   const shown = value(name, s), skipped = results.required === 'skipped';
   return { ran, check: skipped ? (shown === 'check' ? 'skipped check' : 'not reported') : shown === 'check' ? passes : 'not reported' };
 }
-const ALWAYS = ['gates', 'codeql', 'static', 'pictures', 'changes', 'release-pr'];
+const ALWAYS = ['gates', 'codeql', 'static', 'pictures', 'changes', 'release-pr', 'queue-stop'];
 const jobsOf = (r) => r.ran.filter((id) => !ALWAYS.includes(id)).sort();
 const everything = ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'macos', 'site'];
 // The Linux jobs of a ready pull request whose change reaches all, and of a draft.
@@ -100,8 +101,12 @@ test('ci.yml: a push to main runs CodeQL and writes the browser caches', () => {
   assert.deepEqual(run({ event: 'push' }).ran.sort(), ['browser-cache', 'codeql']);
 });
 
-test('ci.yml: `check` judges every job but CodeQL, which has its own rule, and browser-cache, which only a push runs, and no job hides its failure', () => {
-  assert.deepEqual(new Set(jobs.required.needs), new Set(Object.keys(jobs).filter((id) => !['required', 'codeql', 'browser-cache', 'failure-issue'].includes(id))));
+test('ci.yml: a merge queue run cancelled at its first red job reports `check` red', () => {
+  assert.equal(run({ event: 'merge_group', stopped: true, reached: ['cli'], failed: ['static'], cancelled: ['cli', 'plugin-tests'] }).check, false);
+});
+
+test('ci.yml: `check` judges every job but CodeQL, which has its own rule, browser-cache, which only a push runs, and queue-stop, which ends the run, and no job hides its failure', () => {
+  assert.deepEqual(new Set(jobs.required.needs), new Set(Object.keys(jobs).filter((id) => !['required', 'codeql', 'browser-cache', 'queue-stop', 'failure-issue'].includes(id))));
   assert.deepEqual(jobs.required.steps.find((step) => step.uses?.startsWith('re-actors/alls-green@')).with, { jobs: '${{ toJSON(needs) }}', 'allowed-skips': '${{ steps.skips.outputs.list }}' });
   for (const [id, job] of Object.entries(jobs)) assert.equal(job['continue-on-error'], undefined, id);
   for (const step of jobs.required.steps) assert.equal(step['continue-on-error'], undefined);
