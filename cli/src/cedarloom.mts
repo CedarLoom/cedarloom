@@ -9,7 +9,7 @@ import { type Coded } from '@cedarloom/shared/failure';
 import { record } from './actions.mts';
 import { Usage } from './arguments.mts';
 import { type Action } from './command.mts';
-import { parse, usageText } from './commands.mts';
+import { helpOf, parse } from './commands.mts';
 import { lastChange } from './config-write.mts';
 import { codedOf, statusOf } from './failure.mts';
 
@@ -25,7 +25,7 @@ if (isMain()) {
     if (process.exitCode) refusal = `exit status ${process.exitCode}`;
   } catch (e) {
     const { message } = e as Error;
-    if (message) console.error(e instanceof Usage ? `${message}\n\n${await usageText()}` : message);
+    if (message) console.error(e instanceof Usage ? `${message}\n\n${await helpOf(process.argv[2] ?? '')}` : message);
     process.exitCode = statusOf(e);
     refusal = message || `exit status ${process.exitCode}`;
     error = codedOf(e as Error);

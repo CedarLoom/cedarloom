@@ -50,7 +50,6 @@ export default command({
                                    create split issues from draft files and optionally add blocked-by edges through the configured IssueProvider
   issue block <ref> <blocker> [--remove] [--json]
                                    add or remove a blocked-by dependency on an issue through the configured IssueProvider` },
-  helps: true,
   parse: issueArgs,
   run: (c) => (c.name === 'issue new' ? issueNew(c.repo, c.file) : forward(pluginScript('packages/providers/src/tracker/issue.mts'), c.args)),
   action: (c) => (c.name === 'issue new' ? { command: c.name, target: c.repo } : undefined),

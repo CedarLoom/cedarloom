@@ -23,3 +23,13 @@ test('cedarloom --json: wrong arguments print the usage error document, and with
     assert.deepEqual([refused.status, JSON.parse(refused.stdout).error.code], [2, 'usage'], args.join(' '));
   }
 });
+
+test('cedarloom: a wrong command line and <command> --help name that command alone, where all commands would bury it', () => {
+  const { cli } = setup('{}\n');
+  const rows = (text: string) => text.split('\n').flatMap((l) => /^ {2}([a-z][a-z-]*)/.exec(l)?.[1] ?? []);
+  const wrong = cli('watch');
+  assert.deepEqual([wrong.status, rows(wrong.stderr)], [2, ['watch', 'watch', 'watch', 'watch']]);
+  assert.deepEqual([cli('wtach').status, rows(cli('wtach').stderr)], [2, []]);
+  const help = cli('stop', '--help');
+  assert.deepEqual([help.status, rows(help.stdout)], [0, ['stop']]);
+});

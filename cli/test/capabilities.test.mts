@@ -8,7 +8,7 @@ import { CLI, parses, setup, VERSION } from './fixtures.mts';
 test('capabilities: its arguments, and the wrong ones refused', async () => {
   await parses([
     [['capabilities', '--json'], { name: 'capabilities' }],
-    [['capabilities', '--help'], { name: 'help' }],
+    [['capabilities', '--help'], { name: 'capabilities help' }],
   ], [
     ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json']
   ]);
