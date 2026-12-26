@@ -76,13 +76,13 @@ export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLi
 
 const GITEA_API = 'https://gitea.com/swagger.v1.json';
 const FORGEJO_API = 'https://codeberg.org/swagger.v1.json';
+const GITEA_RETARGET = 'https://github.com/go-gitea/gitea/blob/main/services/pull/pull.go';
+const FORGEJO_RETARGET = 'https://forgejo.org/docs/latest/admin/config-cheat-sheet/';
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
-// A forge with no native stack API takes sequential pull requests: the next part starts once the one below merged. The forge-specific
-// rows say what the host has that the provider does not use yet (issue 2691).
+// A forge with no stack feature takes sequential pull requests: the next part starts once the one below merged.
 const STACKS = { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' } as const;
-const STACK_OP = (note: string, source?: string) => ({ level: 'unbuilt', note, ...(source ? { source } : {}), issue: 2691 }) as const;
 const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
-const NO_STACK_OP = (note: string) => ({ level: 'host', note }) as const;
+const NO_STACK_OP = (note: string, source: string) => ({ level: 'host', note, source }) as const;
 // A provider without the read of the pages' data: the commands that show it make each call alone.
 const NO_PAGE_READS = {
   pageReads: { level: 'none', note: 'the commands that show its data make each call alone' },
@@ -138,10 +138,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     alertUpdates: NO_ALERT_TOOL,
     stoppedJobs: { level: 'emulated', note: "a job's failure_reason; each cancelled job counts as a person's, as the API names nobody", source: 'https://docs.gitlab.com/api/jobs/' },
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
-    stacks: STACKS,
     ...NO_PAGE_READS,
-    stackPullRequest: STACK_OP('a merge request that targets another one\'s source branch is a stack, which glab stack (an experiment) manages', 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/'),
-    mergeStack: STACK_OP('a merge train takes the merge requests of a stack in order (Premium)', 'https://docs.gitlab.com/ci/pipelines/merge_trains/'),
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
@@ -151,8 +148,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
     ...NO_PAGE_READS,
-    stackPullRequest: NO_STACK_OP('no stack feature: a pull request on another one\'s branch retargets once that one merges (unverified)'),
-    mergeStack: NO_STACK_OP('no stack feature'),
+    stackPullRequest: NO_STACK_OP('no stack feature: once a branch is deleted, the server retargets the pull requests on it to the default branch or closes them, by its setting `RETARGET_CHILDREN_ON_MERGE`, which the API does not show', GITEA_RETARGET),
+    mergeStack: NO_STACK_OP('no stack feature', GITEA_API),
   } },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
@@ -165,8 +162,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     enqueuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     dequeuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     ...NO_PAGE_READS,
-    stackPullRequest: NO_STACK_OP('no stack feature: a pull request on another one\'s branch retargets once that one merges'),
-    mergeStack: NO_STACK_OP('no stack feature'),
+    stackPullRequest: NO_STACK_OP('no stack feature: a merge that deletes its branch retargets the pull requests on it only where the server sets `RETARGET_CHILDREN_ON_MERGE`, which the API does not show', FORGEJO_RETARGET),
+    mergeStack: NO_STACK_OP('no stack feature', FORGEJO_API),
   } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
     reviewPullRequest: ONE_COMMENT,
@@ -197,8 +194,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
     stacks: STACKS,
     ...NO_PAGE_READS,
-    stackPullRequest: NO_STACK_OP('no stack feature: the target branch of a pull request changes by hand'),
-    mergeStack: NO_STACK_OP('no stack feature'),
+    stackPullRequest: NO_STACK_OP('no stack feature: the target branch of a pull request changes by hand or by the API', 'https://learn.microsoft.com/en-us/azure/devops/repos/git/pull-requests?view=azure-devops'),
+    mergeStack: NO_STACK_OP('no stack feature', 'https://learn.microsoft.com/en-us/azure/devops/repos/git/complete-pull-requests?view=azure-devops'),
   } },
 };
 
@@ -469,7 +466,8 @@ export type RepositoryProvider = RepositoryLinks & {
   disableAutoMerge(repo: string, n: number): void;
   // Stacked pull requests: puts pull request n, whose base is pull request below's head branch, on the top of the stack that holds
   // below, or makes a stack of the two. Merges pull request n by squash, pinned to head, with the open pull requests below it in its
-  // stack, or queues them where the base has a merge queue, and says what happened: merged, queued, or pending (the host works on it).
+  // stack (GitLab merges the bottom one alone, and any other throws), or queues them where the base has a merge queue, and says what
+  // happened: merged, queued, or pending (the host works on it).
   // A host with no stack feature throws.
   stackPullRequest(repo: string, below: number, n: number): void;
   mergeStack(repo: string, n: number, head: string): 'merged' | 'queued' | 'pending';

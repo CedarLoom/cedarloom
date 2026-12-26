@@ -209,7 +209,8 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   callOp('mergePullRequest', 'o/r', 133, SHA);
   assert.deepEqual(callOp('mergeQueue', 'o/r', 133), { required: false, queued: false, removed: null });
   callOp('uploadPullRequestImages', 'o/r', 133, fileURLToPath(import.meta.url), []);
-  for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => callOp(op, 'o/r', 133, 134), /stacked merge requests/, op);
+  assert.equal(callOp('mergeStack', 'o/r', 133, SHA), 'merged');
+  assert.throws(() => callOp('stackPullRequest', 'o/r', 133, 134), /not on the branch of an open !133/);
   for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => callOp(op, []), /reads no p/, op);
   callOp('disableAutoMerge', 'o/r', 133);
   callOp('enqueuePullRequest', 'o/r', 133, SHA);
@@ -431,6 +432,61 @@ test('gitlab merge trains: a project with one requires the queue; a car in the t
   on.dequeuePullRequest('o/r', 133);
   assert.match(calls.at(-1)!.call, /^POST projects\/.*\/merge_requests\/133\/cancel_auto_merge/);
   assert.deepEqual(provider({ ...base, 'projects/:id/protected_branches': [], 'projects/:id/approval_rules': [], 'projects/:id/push_rule': failed(404) }).on.branchRules('o/r', 'main').queue, { kind: 'train', method: null, groupSize: null, timeoutMinutes: null });
+});
+
+test('gitlab stack: a part on an open merge request has that one delete its branch as it merges, one on a merged branch is retargeted, and any other is refused with nothing written', () => {
+  const lower = { ...API[MR], iid: 4, source_branch: 'a', target_branch: 'main', force_remove_source_branch: false }, part = { ...API[MR], iid: 5, source_branch: 'b', target_branch: 'a' };
+  const stack = (below: object, on: object, after: object = {}) => {
+    const p = provider({ [MR]: (e: string) => (e.endsWith('/4') ? { ...lower, ...below } : { ...part, ...on }), [`PUT ${MR}`]: { ...lower, ...below, ...after } });
+    return { link: () => p.on.stackPullRequest('o/r', 4, 5), written: () => p.calls.filter((c) => c.call.startsWith('PUT ')) };
+  };
+  const removes = { call: 'PUT projects/o%2Fr/merge_requests/4', body: { remove_source_branch: true } }, retargets = { call: 'PUT projects/o%2Fr/merge_requests/5', body: { target_branch: 'main' } };
+  const linked: [string, object, object, object, object[]][] = [
+    ['open', {}, {}, {}, [removes]],
+    ['open, deletes its branch already', { force_remove_source_branch: true }, {}, {}, []],
+    ['merged, its branch kept', { state: 'merged' }, {}, {}, [retargets]],
+    ['merged while it is linked', {}, {}, { state: 'merged' }, [removes, retargets]],
+    ['merged and retargeted', { state: 'merged' }, { target_branch: 'main' }, {}, []],
+  ];
+  for (const [name, below, on, after, expected] of linked) {
+    const { link, written } = stack(below, on, after);
+    link();
+    assert.deepEqual(written(), expected, name);
+  }
+  const refused: [object, object][] = [[{ state: 'closed' }, {}], [{}, { target_branch: 'other' }], [{ source_project_id: 1 }, {}]];
+  for (const [below, on] of refused) {
+    const { link, written } = stack(below, on);
+    assert.throws(link, /not on the branch of an open !4/);
+    assert.deepEqual(written(), []);
+  }
+});
+
+test('gitlab stack merge: only the bottom part merges, pinned to its head, by the train where the project has one, and its branch goes along only where a merge request is on it', () => {
+  const car = 'projects/:id/merge_trains/merge_requests/:n', head = 'e82eb4a098e32c796079ca3915e07487fc4db24c', at = 'projects/o%2Fr/merge_requests/133';
+  const merge = ({ mr = {}, above = [], train = false, entry = { status: 'idle' } }: { mr?: object; above?: object[]; train?: boolean; entry?: unknown }) => {
+    const p = provider({
+      ...changed('projects/:id', { merge_trains_enabled: train }), ...changed(MR, { source_branch: 'a', force_remove_source_branch: false, ...mr }),
+      'projects/:id/merge_requests': (e: string) => { assert.match(e, /state=opened&target_branch=a&/); return above; },
+      [`PUT ${MR}`]: API[MR], [`POST ${car}`]: {}, [car]: entry,
+    });
+    return { land: () => p.on.mergeStack('o/r', 133, head), written: () => p.calls.filter((c) => /^(PUT|POST) /.test(c.call)) };
+  };
+  const removes = { call: `PUT ${at}`, body: { remove_source_branch: true } }, merges = { call: `PUT ${at}/merge`, body: { sha: head, squash: true } }, joins = { call: 'POST projects/o%2Fr/merge_trains/merge_requests/133', body: { sha: head, squash: true } };
+  const landed: [Parameters<typeof merge>[0], string, object[]][] = [
+    [{ above: [API[MR]] }, 'merged', [removes, merges]],
+    [{}, 'merged', [merges]],
+    [{ above: [API[MR]], train: true }, 'queued', [removes, joins]],
+  ];
+  for (const [on, result, expected] of landed) {
+    const { land, written } = merge(on);
+    assert.equal(land(), result);
+    assert.deepEqual(written(), expected);
+  }
+  const upper = merge({ mr: { target_branch: 'lower' }, above: [API[MR]] });
+  assert.throws(upper.land, /goes into lower, not the default branch/);
+  assert.deepEqual(upper.written(), []);
+  assert.throws(merge({ train: true, entry: failed(404) }).land, /gave no entry/);
+  assert.throws(merge({ train: true, mr: { sha: SHA } }).land, /its head was 6104942/);
 });
 
 test('gitlab up-to-date branch: the fast-forward and semi-linear merge methods ask for one, the merge commit method does not', () => {
