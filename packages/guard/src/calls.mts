@@ -2,6 +2,7 @@
 // package runners.
 import { CLI_FILES, CLI_PACKAGE, FILLED, OVER, program, RUNNERS, SCRIPT_EXTENSIONS, scriptCommand, shown, SPLIT } from '@cedarloom/config/guard-names';
 import { charge, commands, data, forgetRedirects, GIT_VALUES, READINGS, redirects, SHELLS, type Sub, written } from './commands.mts';
+import { reads } from './reads.mts';
 import { shellTexts } from './shell-text.mts';
 import { filled, IN_FOLDER, option, RUN_FILL, unwrap, type Valued } from './unwrap.mts';
 
@@ -312,15 +313,20 @@ function guardLine(line: string, depth: number, skip: boolean, scripts = false):
 }
 
 // Whether the command read may run a file it writes where the line around a here-document does not show it: a substitution gives the file to a
-// shell, whose input may be the file too, or runs it by its path, or tar unpacks into a bin folder, whose programs run by their name alone.
+// shell, whose input may be the file too, or runs it by its path, or it stands in a bin folder and runs by its name alone.
+const BIN = /(?:^|[/=]|^-\w*C)\.?bin\/*$/, IN_BIN = /(?:^|[/=])\.?bin\/[^/]+$/;
 function runsWritten(): boolean {
-  const files = new Set([...written, ...raw.flatMap((words) => (words.some((w) => program(w) === 'tee') ? words : []))].map(program).filter((file) => !/^(?:\d*|-.*|null|tee)$/.test(file)));
-  const bin = (words: string[]) => words.some((w) => /(?:^|[/=]|^-\w*C)\.?bin\/*$/.test(shown(w)));
-  return raw.some((words) => {
-    const run = unwrap(words);
-    if (typeof run === 'string') return false;
-    const [head = '', ...args] = run, name = program(head);
-    if (name === 'tar') return args.some((w, k) => (k ? /^-\w*x|^--(?:extract|get)$/ : /^-?\w*x|^--(?:extract|get)$/).test(w)) && raw.some((c) => /^(?:tar|cd|pushd)$/.test(program(c[0] ?? '')) && bin(c));
+  const names = (words: string[]) => words.map(program).filter((file) => !/^(?:\d*|-.*|null)$/.test(file));
+  const files = new Set(names([...written, ...raw.flatMap((words) => words.slice(words.findIndex((w) => program(w) === 'tee') + 1 || words.length))]));
+  const calls = raw.map((words) => unwrap(words)).filter((run) => typeof run !== 'string').map((run) => run.map(shown));
+  const programs = new Set(calls.map(([head = '']) => (head.includes('/') ? '' : program(head))));
+  // In a bin folder a file without a folder is one of its programs, and so is any other word of a call that names the folder itself.
+  const moved = calls.some(([head = '', ...args]) => /^(?:cd|pushd)$/.test(head) && args.some((w) => BIN.test(w)));
+  if (names(written.filter((to) => IN_BIN.test(to) || (moved && !to.includes('/')))).some((file) => programs.has(file))) return true;
+  return calls.some((words) => {
+    const [head = '', ...args] = words, name = program(head), into = moved || args.some((w) => BIN.test(w));
+    if (name === 'tar' && into && args.some((w, k) => (k ? /^-\w*x|^--(?:extract|get)$/ : /^-?\w*x|^--(?:extract|get)$/).test(w))) return true;
+    if (!reads(words) && names(into ? args : args.filter((w) => IN_BIN.test(w))).some((file) => programs.has(file))) return true;
     if (SHELLS.has(name) && files.size && args.every((w) => /^[-+](?!-(?:version|help)$)/.test(w))) return true;
     return SHELLS.has(name) || head === '.' || head === 'source' ? args.some((w) => files.has(program(w))) : head.includes('/') && files.has(name);
   });
