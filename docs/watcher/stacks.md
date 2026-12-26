@@ -6,9 +6,9 @@ A stack is a chain of pull requests where each is opened on the branch of the on
 
 ## When an issue stacks
 
-It stacks, on GitHub and where [`stacks`](config.md#keys) is not turned off, when the pull request it follows is one the watcher itself opened for the open [flow run](index.md#flow-runs) of that issue, is ready (no draft), of this repository, green on every check (a [review bot](config.md#keys)'s never counts) and without `cl:needs-human`, and nothing and no run is stacked on it yet, and the stack stays within 3 parts. Two cases name that issue:
+It stacks, on GitHub and GitLab and where [`stacks`](config.md#keys) is not turned off, when the pull request it follows is one the watcher itself opened for the open [flow run](index.md#flow-runs) of that issue, is ready (no draft), of this repository, green on every check (a [review bot](config.md#keys)'s never counts) and without `cl:needs-human`, and nothing and no run is stacked on it yet, and the stack stays within 3 parts. Two cases name that issue:
 
-- **A blocker with a pull request.** The issue has exactly one open blocker (GitHub's issue dependencies) and no `Starts after` line, and a flow run of that blocker has an open pull request. The parts of an L ticket that `refine split` cut into a chain are this case: `issue split --chain` blocks each part on the one before.
+- **A blocker with a pull request.** The issue has exactly one open blocker (the issue provider's dependencies) and no `Starts after` line, and a flow run of that blocker has an open pull request. The parts of an L ticket that `refine split` cut into a chain are this case: `issue split --chain` blocks each part on the one before.
 - **An ordered series.** The issue has no blocker and a `**Starts after:**` line with one pull request and no time, in this repository. A refactor series names its order there.
 
 An issue that stacks is not held by the blocker or the line. One that fails any condition above is held as before: it starts once its blocker closes, or its `Starts after` items pass. A pull request of a person never takes a part: nothing the watcher did not open is linked, rebased or merged as a stack.
@@ -18,7 +18,7 @@ An issue that stacks is not held by the blocker or the line. One that fails any 
 
 ## Building
 
-The worker of a stacked issue starts from the head branch of the pull request below, its flow run opens the pull request ready for review on that branch, and the watcher links it into the stack with GitHub's stacks endpoint (`POST /repos/<owner>/<repo>/stacks`, or `/stacks/<number>/add`). Each part has its own risk class, checks and, where its flow template reviews, review (the default, `builtin/implement`, runs none), and closes only its own issue (`Closes <owner>/<repo>#<number>`). A link that fails is logged and tried again on the next push: it changes nothing else.
+The worker of a stacked issue starts from the head branch of the pull request below, its flow run opens the pull request ready for review on that branch, and the watcher links it into the stack: on GitHub with its stacks endpoint (`POST /repos/<owner>/<repo>/stacks`, or `/stacks/<number>/add`), on GitLab as [below](#gitlab). Each part has its own risk class, checks and, where its flow template reviews, review (the default, `builtin/implement`, runs none), and closes only its own issue (`Closes <owner>/<repo>#<number>`). A link that fails is logged and tried again on the next push: it changes nothing else.
 
 ## Restack
 
@@ -32,12 +32,19 @@ The new head is the run's push, signed where the base's rules require it or git'
 
 ## Landing
 
-Parts land one at a time, bottom first, each by its own gates ([Merge](follow-ups.md#merge)): a part's base must be the default branch for the watcher to judge it, so a part above waits (`its base is not main`) until the part below merged and GitHub moved its base (it does once the merged part's branch is deleted: the repository's setting to delete head branches on merge), and the watcher merges it only once that part is read as merged.
+Parts land one at a time, bottom first, each by its own gates ([Merge](follow-ups.md#merge)): a part's base must be the default branch for the watcher to judge it, so a part above waits (`its base is not main`) until the part below merged and the host moved its base (it does once the merged part's branch is deleted: on GitHub by the repository's setting to delete head branches on merge, on GitLab as [below](#gitlab)), and the watcher merges it only once that part is read as merged.
 
-- **Without a merge queue** the watcher merges a part of a stack with GitHub's asynchronous merge (`PUT /repos/<owner>/<repo>/pulls/<number>/merge-async`), pinned to the judged head and squashed, never `--admin`: the legacy merge endpoints cannot merge a part of a stack. It reads the result for a few seconds, and a merge still running is read again on the next poll. The next poll restacks the part above and merges it.
+- **Without a merge queue** the watcher merges a part of a stack on GitHub with the asynchronous merge (`PUT /repos/<owner>/<repo>/pulls/<number>/merge-async`), pinned to the judged head and squashed, never `--admin`: the legacy merge endpoints cannot merge a part of a stack. It reads the result for a few seconds, and a merge still running is read again on the next poll. The next poll restacks the part above and merges it.
 - **With a merge queue** it enqueues the bottom part by the same call, and the queue merges it. A part the queue ejects stays open with the parts above it; a failure of its own in the queue starts its follow-up, and any other removal goes to the owner, as for any pull request.
 
 Enqueuing the top part would enter the parts below it with their own gates unjudged, so the watcher does not.
+
+### GitLab
+
+GitLab [stacks](https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/) a merge request on the open one whose source branch it targets, on every tier, and shows the stack from GitLab 19.1 on. No call links the two.
+
+- **Retarget.** GitLab moves the base of a part only where the merge of the part below [deletes its source branch](https://docs.gitlab.com/user/project/merge_requests/#update-merge-requests-when-target-branch-merges). So the watcher sets the part below to delete its branch on merge once a part is on it, also where the project keeps merged branches. A part opened on a branch that merged before is retargeted by the watcher. GitLab does not delete a protected branch: change the target of the part above it by hand.
+- **Merge.** The watcher merges the bottom part with the merge endpoint, pinned to the judged head and squashed. A project with [merge trains](https://docs.gitlab.com/ci/pipelines/merge_trains/) (Premium) takes it into the train the same way. A part that does not target the default branch is refused.
 
 ## Closing keywords
 
@@ -47,6 +54,9 @@ Each part's body names its own issue (`Closes <owner>/<repo>#<number>`) and GitH
 
 | | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| A stack of pull requests | native | sequential | sequential | sequential | sequential |
+| A stack of pull requests | native | native | sequential | sequential | sequential |
 
-On the others nothing is stacked: the issue waits for its blocker's merge and starts on the default branch, as a blocked issue does ([Blocked](start-order.md#ready-issues)). GitLab's stacked merge requests are not used yet, [#2691](https://github.com/CedarLoom/cedarloom/issues/2691); Gitea, Forgejo and Azure DevOps have none.
+On the others nothing is stacked: the issue waits for its blocker's merge and starts on the default branch, as a blocked issue does ([Blocked](start-order.md#ready-issues)). They have no stack feature:
+
+- **Gitea and Forgejo** move the base of a pull request once the branch it targets is deleted, only where the server sets `RETARGET_CHILDREN_ON_MERGE` ([Gitea](https://github.com/go-gitea/gitea/blob/main/services/pull/pull.go), [Forgejo](https://forgejo.org/docs/latest/admin/config-cheat-sheet/)). The API does not show that setting, and Gitea closes the pull request where it is off.
+- **Azure DevOps** changes a [target branch](https://learn.microsoft.com/en-us/azure/devops/repos/git/pull-requests?view=azure-devops) by hand or by its API alone.

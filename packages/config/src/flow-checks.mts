@@ -1,6 +1,5 @@
 // The checks of a template beyond its shape: the gate each class gets under the config's floor, 0010's write dominance (a write passes its
 // review and checks before it ships), and what a project template may only tighten.
-import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { rank } from '@cedarloom/hosts/claude';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { belowHigh, type Risk, RISKS } from '@cedarloom/shared/ranks';
@@ -17,6 +16,7 @@ import {
   stepEdges,
 } from './flow-graph.mts';
 import {
+  type BranchOutcome,
   type FlowBranch,
   type FlowFloor,
   extensionOf,
@@ -36,7 +36,7 @@ import {
   whenOf,
 } from './flow-steps.mts';
 
-const SHIPPING_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged']);
+const SHIPPING_OUTCOMES: ReadonlySet<BranchOutcome> = new Set(['done', 'merged']);
 export const FINDING_ROLES: readonly StepRole[] = ['review', 'securityReview', 'recheck'];
 const CHECKPOINT_PASS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved', 'findings']);
 
@@ -113,6 +113,8 @@ function hasFixPreDominanceBypass(
         } else if (isWorkspaceWriter(step)) {
           // Invalidate earlier review/fanOut freshness while preserving a guaranteed prior write (if any).
           nextToken = token === 'none' ? 'none' : `i:${nextId}`;
+        } else if (token !== 'none' && isParallelCheckpoint(step, outcome, roles)) {
+          nextToken = 'ok';
         }
       } else if (isGuaranteedNonFixWriter(step)) {
         // Any intervening non-fix write invalidates earlier fanOut/checkpoint freshness and sets a new boundary.
@@ -201,6 +203,18 @@ function isMergeCheckpoint(s: FlowStep, byId: ReadonlyMap<string, FlowStep>, rol
   return src !== undefined && src.kind === 'fanOut' && src.writeAccess === 'read-only' && src.role === s.role;
 }
 
+// Whether every run that leaves the read-only parallel step s by outcome passed a checkpoint of roles in a branch: all branches ended well
+// by ok, and well or with findings by findings, so one branch in which no way to such an end avoids the checkpoint is enough.
+function isParallelCheckpoint(s: FlowStep, outcome: TransitionOutcome, roles: readonly StepRole[]): boolean {
+  if (s.kind !== 'parallel' || isWorkspaceWriter(s) || (outcome !== 'ok' && outcome !== 'findings')) return false;
+  const isEnd = (n: FlowStep) => isBranchSuccessEnd(n) || (outcome === 'findings' && n.kind === 'end' && n.outcome === 'findings');
+  return s.branches.some((b) => {
+    const byId = new Map(b.steps.map((n) => [n.id, n]));
+    const passes = (from: FlowStep, by: TransitionOutcome) => (CHECKPOINT_PASS_OUTCOMES.has(by) && isAgentCheckpoint(from, roles)) || isParallelCheckpoint(from, by, roles);
+    return !canReachInclusive(byId, b.entry, isEnd, undefined, passes);
+  });
+}
+
 // A merge checkpoint `m` is fresh after writer `writerId` (or inclusive start `startId`) iff `m.from` executes
 // after that write and every path from that write to `m` passes through `m.from`.
 function isFreshMergeAfter(
@@ -261,7 +275,7 @@ function verifyGraphDominance(
   const checkpointEdgeFor = (startId: string, inclusiveStart: boolean, roles: readonly StepRole[]) =>
     (from: FlowStep, outcome: TransitionOutcome): boolean => {
       const outcomeOk = CHECKPOINT_PASS_OUTCOMES.has(outcome) || (from.role === 'recheck' && outcome === 'escalated');
-      return outcomeOk && (isAgentCheckpoint(from, roles) || isFreshMergeAfter(byId, startId, inclusiveStart, from, roles));
+      return outcomeOk && (isAgentCheckpoint(from, roles) || isParallelCheckpoint(from, outcome, roles) || isFreshMergeAfter(byId, startId, inclusiveStart, from, roles));
     };
 
   // Recursively verify every reachable parallel step's branches first.
@@ -275,13 +289,14 @@ function verifyGraphDominance(
   }
 
   // No reachable gate may route a non-passing outcome (rejected/fail/escalated/etc.) to a shipping/branch-success end step without a subsequent
-  // passing gate of its kind: a later checks gate does not overrule a rejecting owner.
+  // passing gate of its kind: a later checks gate does not overrule a rejecting owner. A branch's end with findings lets the run go on too.
+  const goesOn = (n: FlowStep) => isEnd(n) || (branchPath !== null && n.kind === 'end' && n.outcome === 'findings');
   for (const s of steps) {
     if (!reachable.has(s.id) || s.kind !== 'gate') continue;
     const passesAgain = (from: FlowStep, outcome: TransitionOutcome) => from.kind === 'gate' && from.gateKind === s.gateKind && GATE_PASS_OUTCOMES.has(outcome);
     for (const [outcome, nextId] of stepEdges(s)) {
       if (GATE_PASS_OUTCOMES.has(outcome)) continue;
-      if (canReachInclusive(byId, nextId, isEnd, undefined, passesAgain)) {
+      if (canReachInclusive(byId, nextId, goesOn, undefined, passesAgain)) {
         throw new FlowValidationError(`${where}: gate step ${s.id} (${outcome} path) can reach a ${endLabel} end step without a passing read-only ${s.gateKind} gate step`);
       }
     }
@@ -293,9 +308,9 @@ function verifyGraphDominance(
     const fixes = (n: FlowStep) => n.role === 'fix' && isWorkspaceWriter(n);
     for (const s of steps) {
       if (!reachable.has(s.id) || s.kind === 'end' || s.transitions.findings === undefined) continue;
-      if (!isAgentCheckpoint(s, FINDING_ROLES) && !isMergeCheckpoint(s, byId, FINDING_ROLES)) continue;
+      if (s.kind !== 'parallel' && !isAgentCheckpoint(s, FINDING_ROLES) && !isMergeCheckpoint(s, byId, FINDING_ROLES)) continue;
       if (canReachInclusive(byId, s.transitions.findings, isEnd, fixes)) {
-        throw new FlowValidationError(`${where}: ${s.role} step ${s.id} (findings path) can reach a ${endLabel} end step without a fix step that writes`);
+        throw new FlowValidationError(`${where}: ${s.role ?? s.kind} step ${s.id} (findings path) can reach a ${endLabel} end step without a fix step that writes`);
       }
     }
   }

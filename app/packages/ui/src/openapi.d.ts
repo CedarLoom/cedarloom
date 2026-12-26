@@ -9097,9 +9097,9 @@ export interface components {
           | 'build'
           | 'stale'
           | 'behavior'
+          | 'reviews'
           | 'review'
           | 'security'
-          | 'security-findings'
           | 'recheck'
           | 'gate'
           | 'merge'
@@ -9898,6 +9898,7 @@ export interface components {
           model?: string;
           effort?: string;
           round?: number;
+          branchPath?: string[];
           reason?: string;
         }[];
         gates: {
@@ -10094,6 +10095,7 @@ export interface components {
           model?: string;
           effort?: string;
           round?: number;
+          branchPath?: string[];
           reason?: string;
         }[];
         verdicts: {
@@ -14503,9 +14505,9 @@ export interface components {
           | 'build'
           | 'stale'
           | 'behavior'
+          | 'reviews'
           | 'review'
           | 'security'
-          | 'security-findings'
           | 'recheck'
           | 'gate'
           | 'merge'
@@ -15304,6 +15306,7 @@ export interface components {
           model?: string;
           effort?: string;
           round?: number;
+          branchPath?: string[];
           reason?: string;
         }[];
         gates: {
@@ -15500,6 +15503,7 @@ export interface components {
           model?: string;
           effort?: string;
           round?: number;
+          branchPath?: string[];
           reason?: string;
         }[];
         verdicts: {

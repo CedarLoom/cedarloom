@@ -29,7 +29,7 @@ import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, Refused, resolveConfig } from '@cedarloom/config/config';
 import { configUses, type FlowUses, usedText } from './flow-uses.mts';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, isChain, validateChain, savedPlanHash, saveFlowChain, deleteFlowTemplate, extensionOf, loadFlowTemplate, stepSkillsOf, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, runHashOf, previewFlowTemplate, saveFlowTemplate, FlowPlanHashMismatchError, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
+import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, isChain, validateChain, savedPlanHash, saveFlowChain, deleteFlowTemplate, extensionOf, loadFlowTemplate, stepSkillsOf, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, runHashOf, previewFlowTemplate, saveFlowTemplate, FlowPlanHashMismatchError, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, placedSteps, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from '@cedarloom/config/flow';
 import { approvedCommits, approvedFlows, approvedTemplate } from '@cedarloom/extensions/flows';
 import { GitFailed } from '@cedarloom/extensions/verify';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
@@ -400,17 +400,17 @@ function main(argv: string[], out: (text: string) => void): number {
       // A template takes no points: the ext steps a run here takes come from the config, whichever template runs.
       const ext = extensionChecks(resolveConfig(w.project === null ? { project: null, skipProject: true, env: w.env } : { project: w.project, env: w.env }).flow.points, w.env);
       const usedBy = usesOf(f.id, f.layer, w);
-      print({ id: f.id, layer: f.layer, file: f.file, planHash, template, extensionChecks: ext, usedBy }, [`${f.id} (${f.layer}): ${template.name}`, template.description, `file ${f.file}`, `planHash ${planHash}`, `entry ${template.entry}`, ...template.steps.map((s) => `- ${s.id}: ${s.kind}${'role' in s && s.role ? `, ${s.role}` : ''}${isAgentStep(s) || s.kind === 'merge' ? runsOn(s) : ''}${'transitions' in s ? ` -> ${Object.entries(s.transitions).map(([k, v]) => `${k} ${v}`).join(', ')}` : ` (${s.outcome})`}`), ...ext.map((c) => `check ${c.point}: ext ${c.extension}/${c.check} (${c.layer})${c.why === null ? '' : `: runs nothing, ${c.why}`}`), ...usedText(usedBy)]);
+      print({ id: f.id, layer: f.layer, file: f.file, planHash, template, extensionChecks: ext, usedBy }, [`${f.id} (${f.layer}): ${template.name}`, template.description, `file ${f.file}`, `planHash ${planHash}`, `entry ${template.entry}`, ...placedSteps(template.steps).map(({ at, step: s }) => `- ${at}: ${s.kind}${'role' in s && s.role ? `, ${s.role}` : ''}${isAgentStep(s) || s.kind === 'merge' ? runsOn(s) : ''}${'transitions' in s ? ` -> ${Object.entries(s.transitions).map(([k, v]) => `${k} ${v}`).join(', ')}` : ` (${s.outcome})`}`), ...ext.map((c) => `check ${c.point}: ext ${c.extension}/${c.check} (${c.layer})${c.why === null ? '' : `: runs nothing, ${c.why}`}`), ...usedText(usedBy)]);
       return 0;
     }
     case 'resolve': {
       const { template, layer, instructions: read } = loadFlowById(arg as string, { ...w, instructions: true });
       const instructions = read.map((i) => ({ step: i.step, file: i.file, layer, path: i.path, sha256: i.sha256 }));
-      const steps = template.steps.flatMap((s) => {
+      const steps = placedSteps(template.steps).flatMap(({ at, step: s }) => {
         // An instruction step follows its text alone: it has no skill.
         if (s.kind !== 'skill' && s.kind !== 'merge') return [];
         const r = resolveStepSkill(s.skill, { ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env });
-        return [{ step: s.id, skill: r.skill, layer: r.layer, path: r.path, sha256: r.sha256 }];
+        return [{ step: at, skill: r.skill, layer: r.layer, path: r.path, sha256: r.sha256 }];
       });
       print({ id: template.id, steps, instructions }, [...steps.map((s) => `${s.step}: ${s.skill} (${s.layer}) ${s.path}`), ...instructions.map((i) => `${i.step}: instruction ${i.file} (${i.layer}) ${i.path}`)]);
       return 0;

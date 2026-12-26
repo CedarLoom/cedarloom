@@ -190,6 +190,7 @@ function list(sinceText: string | undefined, json: boolean, out: (line: string) 
   const shown = picked.map((r) => listed(r, current, headShaOf(pulls), holds, asked));
   if (json) out(printableJson({ runs: shown, unreadable }));
   else {
+    if (!shown.length) out(`no open run${sinceText === undefined ? '' : ', and none that ended since then'}`);
     for (const [i, r] of shown.entries()) out(escaped(`${r.runId} ${r.status}: ${[ref({ ...picked[i]!, branch: null }), r.step === null ? null : `step ${r.step}`].filter((x) => x).join(', ')}`));
     for (const u of unreadable) console.error(escaped(`${u.runId}: unreadable: ${u.error}`));
   }

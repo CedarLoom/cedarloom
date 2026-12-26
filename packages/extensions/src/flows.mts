@@ -7,7 +7,7 @@ import { builtInFolder, isBuiltIn } from '@cedarloom/contracts/built-in';
 import { manifestErrors } from '@cedarloom/contracts/manifest';
 import { isObject } from '@cedarloom/contracts/schema';
 import { resolveConfig } from '@cedarloom/config/config';
-import { extensionOf, type FlowTemplate, isAgentStep, MAX_FLOW_BYTES, stepSkillsOf, validateFlowTemplate } from '@cedarloom/config/flow';
+import { extensionOf, type FlowTemplate, isAgentStep, MAX_FLOW_BYTES, placedSteps, stepSkillsOf, validateFlowTemplate } from '@cedarloom/config/flow';
 import { REVIEWS } from '@cedarloom/config/model-override';
 import { MAX_SKILL_BYTES } from '@cedarloom/shared/skills';
 import { escaped } from '@cedarloom/shared/child';
@@ -84,9 +84,6 @@ export const approvedCommits = (skills: readonly string[], env: NodeJS.ProcessEn
   [...new Set(skills.flatMap((skill) => extensionOf(skill) ?? []))].sort().map((id) => boundTo(id, approvedExtension(id, env)));
 
 type Step = FlowTemplate['steps'][number];
-// The steps of a template, those of parallel branches after theirs, under the branch's name.
-const stepsOf = (steps: FlowTemplate['steps'], prefix = ''): { at: string; step: Step }[] =>
-  steps.flatMap((step) => [{ at: `${prefix}${step.id}`, step }, ...(step.kind === 'parallel' ? step.branches.flatMap((b) => stepsOf(b.steps, `${prefix}${step.id}/${b.id}/`)) : [])]);
 
 // What a step's workers run on, where the template says so.
 function runsOn(step: Step): string | null {
@@ -100,7 +97,7 @@ const WRITES: Partial<Record<string, string>> = { triage: ', which sets labels o
 /** What ext approve shows of the flows a verified extension ships: write access, scripts, models, skills with their files, who reviews, and each step as it is written. */
 export function flowFacts(verified: VerifiedExtension, env: NodeJS.ProcessEnv): string[] {
   return templatesOf(verified, env).flatMap((template) => {
-    const steps = stepsOf(template.steps), skills = [...new Set(stepSkillsOf(template.steps))];
+    const steps = placedSteps(template.steps), skills = [...new Set(stepSkillsOf(template.steps))];
     const named = (tell: (step: Step) => string | null) => steps.flatMap(({ at, step }) => { const told = tell(step); return told === null ? [] : [`step ${shown(at)}${told}`]; }).join('; ');
     const on = (step: Step) => { const model = runsOn(step); return model === null ? '' : ` on ${escaped(model)}`; };
     const reviewing = named((step) => ('role' in step && REVIEWS.has(step.role ?? '') ? `${'skill' in step && step.skill !== undefined ? `, by the extension's skill ${shown(step.skill)}` : ', by its text'}${on(step)}` : null));

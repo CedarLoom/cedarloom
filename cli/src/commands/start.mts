@@ -9,7 +9,7 @@ export function start(debug: boolean) {
   // An update leaves the watcher of the version before running while the new one refuses the user config.
   if (typeof s['other'] === 'string') {
     console.log(`the watcher ${s['other']} still runs; ${VERSION} replaces it`);
-    if (!endAfterPoll()) throw new Error('cedarloom stop ended the watcher meanwhile: not started');
+    if (!endAfterPoll('update')) throw new Error('cedarloom stop ended the watcher meanwhile: not started');
     s = watcher(...args);
   }
   // Under a user service, its file; without one, the supervisor's process.
@@ -18,12 +18,12 @@ export function start(debug: boolean) {
   if (typeof s['warning'] === 'string') console.error(s['warning']);
 }
 
-// Ends the watcher for one of another version and waits, however long, for the step it runs; false where `cedarloom stop` ended it,
+// Ends the watcher alone, recording reason, so the caller can start one, and waits, however long, for the step it runs; false where `cedarloom stop` ended it,
 // meanwhile or since the caller read it running.
-export function endAfterPoll(): boolean {
+export function endAfterPoll(reason: 'update' | 'restart'): boolean {
   const exitCode = process.exitCode;
   const prev = process.env['CEDARLOOM_END_REASON'];
-  process.env['CEDARLOOM_END_REASON'] = 'update';
+  process.env['CEDARLOOM_END_REASON'] = reason;
   let ending: boolean;
   try {
     ending = watcher<{ watcher: string }>('end').watcher === 'ending';

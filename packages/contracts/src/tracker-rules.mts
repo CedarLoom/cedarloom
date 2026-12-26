@@ -1,6 +1,6 @@
 // The branch rules an owner's config sets beside a host's (docs/watcher/config.md#branchrules): their names, how two sets of them join,
 // and a rule's pattern as the checks run it. And which rulesets of a host cover a branch or tag.
-import { type BranchRules, noRules, type Ruleset } from './tracker.mts';
+import { type BranchRules, noRules, type RuleChange, type Ruleset } from './tracker.mts';
 
 // The rules a check reads, by their field of BranchRules.
 export const BRANCH_RULE_NAMES = ['signedCommits', 'linearHistory', 'mergeMethods', 'requiredChecks', 'upToDate', 'approvals', 'codeOwners', 'lastPushApproval', 'resolvedThreads', 'requiredReviewers', 'commitPattern', 'branchPattern', 'pathLimits'] as const;
@@ -116,3 +116,11 @@ export function refWarnings({ repo, defaultBranch, rulesets, stable, tag }: { re
     ...(stable && lacks('branch', 'refs/heads/stable', ['deletion', 'non_fast_forward']) ? { stable: `No active ruleset of ${repo} blocks force pushes to and deletion of the branch stable: add a branch ruleset with "Restrict deletions" and "Block force pushes".` } : {}),
   };
 }
+// A change's path below the provider's API is that of repo itself or below it, so a yes for one repository never writes to another.
+export function ownPath(change: RuleChange, root: string): string {
+  if (!(change.path === root || change.path.startsWith(`${root}/`)) || /[\0\r\n?#]|(?:^|\/)\.\.?(?:\/|$)/.test(change.path)) throw new Error(`refused: ${change.path} is not a path of ${root}`);
+  return change.path;
+}
+// The pattern of the release tags like tag, each number in it as *: v1.2.3 gives v*.*.*, which leaves a moving tag such as v1 free. null
+// for a tag without a number, which names no pattern.
+export const tagPattern = (tag: string): string | null => (/\d/.test(tag) ? tag.replace(/\d+/g, '*') : null);

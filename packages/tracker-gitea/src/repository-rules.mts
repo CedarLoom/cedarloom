@@ -1,4 +1,5 @@
 // What decides a merge on Gitea and Forgejo: the checks of a commit, the reviews, the branch protections, and who may do what.
+import { giteaRuleChanges } from './rule-changes.mts';
 import { type Check, type CheckState, noRules, type OwnedRepository, type RepositoryProvider, type Ruleset } from '@cedarloom/contracts/tracker';
 import { type GiteaApi, type GtBranchProtection, type GtCombinedStatus, type GtRepo, type GtReview, type GtStatus, type GtTeam, type GtUser, permOf, positiveId, repoPath, safeSegment } from './api.mts';
 
@@ -132,6 +133,7 @@ export const giteaRules = (api: GiteaApi) => {
       return { admin: Boolean(r.permissions?.admin), defaultBranch: r.default_branch ?? '' };
     },
     repositorySettings: () => ({}),
+    ...giteaRuleChanges(api, (repo) => getProtections(repo).map((bp) => bp.rule_name || bp.branch_name || '')),
     isPublic: (repo) => getRepo(repo).private !== true,
     rulesets: (repo) => getProtections(repo).map((bp): Ruleset => ({
       target: 'branch', active: true, bypassed: false,

@@ -9,6 +9,7 @@ import { rankOf, RISKS } from '@cedarloom/shared/ranks';
 import { sensitiveFiles } from '../merge/hold.mts';
 import { flowOf, unbound } from '../run-journal.mts';
 import { runStart, treeOf } from './facts.mts';
+import type { Place } from './places.mts';
 import { runPlan } from './plan.mts';
 
 // The strings that keep a commit from starting CI: the skip instructions of GitHub Actions, GitLab CI, Gitea and Forgejo Actions and Azure
@@ -117,6 +118,18 @@ function linksOf(git: (...args: string[]) => string, base: string): [string, () 
       return target;
     }]] : [];
   });
+}
+
+// Each reviewer's last verdict the run recorded, as a line of the verdicts file, for a fix or recheck at place: those of its own branch and of
+// the steps before it, none of a branch beside it. A line of a worker's file that the run did not take is none.
+export function acceptedVerdicts(state: RunState, place: Place): Verdict[] {
+  // Beside: the two paths part at two branches of one parallel step ("<parallel step>:<branch>"), not at two parallel steps, one after the other.
+  const beside = (path: string[] = []) => {
+    const i = path.findIndex((b, at) => b !== place.branchPath[at]);
+    return i >= 0 && path[i]!.split(':')[0] === place.branchPath[i]?.split(':')[0];
+  };
+  return [...new Map(state.verdicts.flatMap((v) => (v.verdict === 'void' || v.headSha === undefined || beside(v.branchPath) ? [] : [[v.reviewer, { ...v, headSha: v.headSha }] as const]))).values()]
+    .map((v) => ({ at: v.recordedAt, reviewer: v.reviewer, round: 0, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), headSha: v.headSha, treeSha: v.treeSha, baseSha: v.baseSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}), ...(v.items ? { items: v.items } : {}), ...(v.cut ? { cut: v.cut } : {}) }));
 }
 
 // The standing of head by the run's verdicts, as the poll's review gate judges a pull request's (packages/config/src/verdict.mts standing): those the

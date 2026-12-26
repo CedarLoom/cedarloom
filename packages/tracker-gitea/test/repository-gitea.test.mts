@@ -276,6 +276,17 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   assert.equal(prefixed, `WIP: ${back}`);
   assert.equal(callOp('pullRequestDraftedAt', 'acme/app', 12), null);
 
+  // An unprotected branch gets a protection of its own, a protected one a change of its protection.
+  const none = makeProvider({ 'GET /repos/acme/app/branch_protections': { status: 200, headers: {}, body: '[]' }, 'POST /repos/acme/app/branch_protections': { status: 201, headers: {}, body: '{}' } });
+  const target = { branch: 'main', tag: null, check: { name: 'ci/test', app: null } }, change = { method: 'POST' as const, path: '/repos/acme/app/branch_protections', body: { rule_name: 'main', enable_push: false, enable_status_check: true, status_check_contexts: ['ci/test'] } };
+  assert.deepEqual(none.on.ruleOffer('acme/app', 'checks', target), { change });
+  exercised.add('applyRuleChange');
+  none.on.applyRuleChange('acme/app', change);
+  assert.deepEqual(none.calls.at(-1)!.body, change.body);
+  assert.throws(() => none.on.applyRuleChange('acme/app', { method: 'POST', path: '/repos/acme/other/branch_protections', body: {} }), /refused/);
+  assert.deepEqual(callOp('ruleOffer', 'acme/app', 'pull', target), { change: { method: 'PATCH', path: '/repos/acme/app/branch_protections/main', body: { enable_push: false } } });
+  assert.equal(callOp('identity', 'acme/app', true), null);
+
   // Every single RepositoryProvider operation must be exercised.
   assert.deepEqual(Object.keys(on).filter((k) => !exercised.has(k)), []);
   // Auth token goes in headers, never URL.

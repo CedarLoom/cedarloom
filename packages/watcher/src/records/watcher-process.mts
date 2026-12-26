@@ -7,6 +7,9 @@ import { DIR, isUp, isTaken, type Job, JOBS, message, readJobs, readJson, STOP_R
 import { readResources, type Resources } from '../resources.mts';
 import { PLANNED_REASONS, type PlannedReason } from '../supervisor.mts';
 
+// A record its reader writes anew, as watcher.json at a start: one that cannot be read counts as none.
+export const readOwn = <T,>(file: string): T | null => { try { return readJson<T | null>(file, null); } catch { return null; } };
+
 // The workers of jobs.json still alive, for an end line: those not handled, stopped, ended or waiting after a usage limit, a plain
 // worker only while its process runs.
 export function alive(): string {

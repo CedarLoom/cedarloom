@@ -192,18 +192,28 @@ function copilotInstall(): Install | undefined {
 }
 // The plugin's install on agent, read at each call: an update moves it.
 export const installOf = (agent: PluginAgent) => PLUGIN_AGENTS[agent].installed();
-// The agent whose install this command runs: the user config's pluginAgent, read here since the loader is the plugin's own, claude
-// without the file or the key. Any other value is refused, as the loader refuses it, so no install the owner did not name runs.
+// The agent without a pluginAgent: claude, or where it has no install the only agent that has one. Chosen once per run, as an update
+// removes and adds installs on its way.
+let unnamed: PluginAgent | undefined;
+function unnamedAgent(): PluginAgent {
+  if (unnamed === undefined) {
+    const having = installOf('claude') ? [] : (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter(installOf);
+    unnamed = having.length === 1 ? having[0]! : 'claude';
+  }
+  return unnamed;
+}
+// The agent whose install this command runs: the user config's pluginAgent, read here since the loader is the plugin's own, else
+// unnamedAgent. Any other value is refused, as the loader refuses it.
 export function pluginAgent(): PluginAgent {
   const file = userFile();
   const doc = readConfig(file);
-  return doc === undefined ? 'claude' : agentIn(doc, file);
+  return doc === undefined ? unnamedAgent() : agentIn(doc, file);
 }
 // The agent a user config document names, read from file.
 export function agentIn(doc: unknown, file: string): PluginAgent {
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
   const agent = doc['pluginAgent'];
-  if (agent === undefined) return 'claude';
+  if (agent === undefined) return unnamedAgent();
   if (typeof agent === 'string' && Object.hasOwn(PLUGIN_AGENTS, agent)) return agent as PluginAgent;
   throw new Error(`pluginAgent in ${file}: must be one of ${Object.keys(PLUGIN_AGENTS).join(', ')}`);
 }
@@ -217,7 +227,7 @@ export function configuredHosts(): PluginAgent[] {
   return (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => agents.includes(h));
 }
 // Help prints it in place of the agent when the user config cannot name one.
-export const agentLine = () => { try { return `plugin agent: ${PLUGIN_AGENTS[pluginAgent()].name} (pluginAgent in ${userFile()}, claude by default)`; } catch (e) { return `plugin agent: ${(e as Error).message}`; } };
+export const agentLine = () => { try { return `plugin agent: ${PLUGIN_AGENTS[pluginAgent()].name} (pluginAgent in ${userFile()}; without it claude, else the only agent with the plugin)`; } catch (e) { return `plugin agent: ${(e as Error).message}`; } };
 // What brings the command and a plugin at version to one version. A newer plugin takes the direct npm command, since this older
 // command's update may not read its files.
 function versionFix(version: string): string {
@@ -228,15 +238,18 @@ function versionFix(version: string): string {
 // update and doctor, which repair or report the install, and stop, the kill switch, run the plugin's scripts at another version too.
 let mismatchAllowed = false;
 export const allowMismatch = () => { mismatchAllowed = true; };
-// The install folder of the plugin agent's plugin. Throws when it is not installed there, naming the agents it is installed in, or
+// Why the plugin agent has no install and what helps: the command that names each other agent it is installed in, and its install command.
+export function notInstalled(agent: PluginAgent): string {
+  const others = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((other) => other !== agent && installOf(other));
+  const { name, install } = PLUGIN_AGENTS[agent];
+  const elsewhere = others.map((other) => `; it is installed in ${PLUGIN_AGENTS[other].name}, to use that install: cedarloom config set pluginAgent ${other}`).join('');
+  return `the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${name}, the plugin agent (pluginAgent in ${userFile()})${elsewhere}${others.length ? `; to install it in ${name}` : ''}: ${install}`;
+}
+// The install folder of the plugin agent's plugin. Throws when it is not installed there (notInstalled), or
 // when its version differs from this command's: the command runs the plugin's scripts by path, and those paths move between versions.
 export function pluginFolder(agent = pluginAgent()): string {
   const install = installOf(agent);
-  if (!install) {
-    const others = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((other) => other !== agent && installOf(other));
-    const elsewhere = others.length ? `; it is installed in ${others.map((other) => `${PLUGIN_AGENTS[other].name} ("pluginAgent": "${other}")`).join(', ')}` : '';
-    throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_AGENTS[agent].name}, the plugin agent (pluginAgent in ${userFile()})${elsewhere}: ${PLUGIN_AGENTS[agent].install}`);
-  }
+  if (!install) throw new Error(notInstalled(agent));
   if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(install.version)}`);
   return install.folder;
 }

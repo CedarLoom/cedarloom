@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { GateFlowStep, TransitionOutcome } from '@cedarloom/config/flow';
+import { type GateFlowStep, startsReview, type TransitionOutcome } from '@cedarloom/config/flow';
 import { checkStates } from '@cedarloom/config/merge';
 import { type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, listRuns, readJournal, recordArtifact, type RunState } from '@cedarloom/flow/journal';
@@ -175,9 +175,10 @@ function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>,
   const onRunBase = () => stack === null && baseBranch !== null && judged(() => hookFreeGit(flowWorktree(state.runId))('merge-base', `refs/remotes/origin/${baseBranch}`, head).trim()) === base;
   if (state.verdicts.length && review !== null && !state.verdicts.some((v) => v.headSha === head) && onRunBase()) {
     const { found } = judged(() => reviewStanding(state, flowWorktree(state.runId), head, []));
-    const plan = runPlan(state), to = (outcome: 'findings' | 'retry') => plan.steps.find((s) => s.id === step.transitions[outcome])?.role;
-    if (!found.valid && found.recheck !== null && to('findings') === 'recheck') return { outcome: 'findings' };
-    if (!found.valid && to('retry') === 'review') return { outcome: 'retry' };
+    const plan = runPlan(state), to = (outcome: 'findings' | 'retry') => plan.steps.find((s) => s.id === step.transitions[outcome]);
+    if (!found.valid && found.recheck !== null && to('findings')?.role === 'recheck') return { outcome: 'findings' };
+    const again = to('retry');
+    if (!found.valid && again !== undefined && startsReview(again)) return { outcome: 'retry' };
   }
   if (step.gateKind !== 'merged') return null;
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-judged-'));

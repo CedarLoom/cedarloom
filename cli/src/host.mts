@@ -37,7 +37,7 @@ export async function calls<T>(script: string, capability: Capability, operation
   return answered.flat();
 }
 
-const WRITES = new Set<string>(['mergePullRequest', 'disableAutoMerge', 'commentPullRequest', 'addLabel', 'removeLabel', 'create', 'comment'] satisfies (typeof OPERATIONS)[Capability]['writes'][number][]);
+const WRITES = new Set<string>(['mergePullRequest', 'disableAutoMerge', 'commentPullRequest', 'applyRuleChange', 'addLabel', 'removeLabel', 'create', 'comment'] satisfies (typeof OPERATIONS)[Capability]['writes'][number][]);
 // changes.json in the watcher's state folder: when this command last wrote to each repository, by its name in lower case. What a poll read
 // before that may show the state from before the write, so the lists do not take it.
 const inState = (file: string) => join(stateFolder(), 'watcher', file);

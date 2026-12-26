@@ -23,6 +23,8 @@ const RunStep = z.object({
   effort: z.string().optional(),
   // The round of its flow's review loop it ran in; none for a step outside one.
   round: z.int().positive().optional(),
+  // The parallel branches it ran in, each `<parallel step>:<branch>`; none for a step of the flow itself.
+  branchPath: z.array(z.string()).optional(),
   // Why it was skipped or how it failed.
   reason: z.string().optional(),
 });

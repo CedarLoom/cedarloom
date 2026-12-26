@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
+import { TERMINAL_OUTCOMES } from '@cedarloom/contracts/trigger-events';
 import type { Agent } from '@cedarloom/hosts/registry';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import type { Risk } from '@cedarloom/shared/ranks';
@@ -31,7 +31,10 @@ export type ModelFloor = Partial<Record<ModelRole, { model: string; effort?: str
 
 export const GATE_KINDS = ['owner', 'checks', 'review', 'spec', 'merged'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
-export const BRANCH_SUCCESS_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged', 'proposals-only']);
+export const BRANCH_SUCCESS_OUTCOMES: ReadonlySet<BranchOutcome> = new Set(['done', 'merged', 'proposals-only']);
+// How an end step of a parallel branch ends it: as a run ends, or with findings, which the parallel step's findings transition takes on.
+export const BRANCH_OUTCOMES = [...TERMINAL_OUTCOMES, 'findings'] as const;
+export type BranchOutcome = (typeof BRANCH_OUTCOMES)[number];
 
 export const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
 export type TransitionOutcome = (typeof TRANSITION_OUTCOMES)[number];
@@ -163,7 +166,7 @@ type EndFlowStep = {
   kind: 'end';
   writeAccess: 'read-only';
   role?: StepRole | undefined;
-  outcome: TerminalOutcome;
+  outcome: BranchOutcome;
 };
 
 export type FlowBranch = {

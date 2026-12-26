@@ -411,7 +411,13 @@
       ],
       " noch. Starten Sie den nächsten Lauf, wenn dieser endet, oder stoppen Sie ihn."
     ],
-    "node.version-unsupported": ["Node.js ", ["found"], " läuft; CedarLoom braucht Node.js ", ["required"], "."],
+    "node.version-unsupported": [
+      "Node.js ",
+      ["found"],
+      " läuft; die CedarLoom-App braucht Node.js ",
+      ["required"],
+      "."
+    ],
     "project.clone-unknown": [
       ["clone"],
       " ist kein beobachtetes Repository, in dessen Klon der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. Prüfen Sie cedarloom watch list."

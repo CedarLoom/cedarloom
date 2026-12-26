@@ -8,7 +8,7 @@ import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, ga
 import type { Candidate, Job } from '../src/common.mts';
 import { pastReadings } from '../src/day-readings.mts';
 import { throttleFollowUps } from '../src/poll/machine-checks.mts';
-import { atWork } from '../src/starts.mts';
+import { atWork, slotsTaken, workersByAgent } from '../src/starts.mts';
 import { readAccount } from '@cedarloom/providers/accounts/run';
 import type { Usage } from '@cedarloom/config/account-usage';
 import { HOST_DEFAULTS, type HostConfig, parseHost } from '@cedarloom/config/host';
@@ -435,6 +435,17 @@ test('host capacity: hard threshold pauses follow-ups and resumes them once read
   assert.deepEqual(calls, [['f1', 'pause'], ['f1', 'resume']]);
   assert.equal(jobs[1]!.paused, undefined);
   assert.deepEqual(jobs[1]!.waited, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z', to: '2026-12-15T10:11:00.000Z' }]);
+});
+
+test('host capacity: the steps a flow run runs at the same time take a slot each, and a follow-up takes that of the worker it replaced', () => {
+  const job = (over: Partial<Job>): Job => ({ job: 'f1', sessionProvider: 'plain', repo: 'o/r', branch: 'feat/2-b', agent: 'claude', started: '2026-12-15T10:00:00.000Z', ...over });
+  const step = (name: string): Partial<Job> => ({ job: name, flow: { run: 'r1', step: name, occurrence: 1, branchPath: [`reviews:${name}`], kind: 'review' } });
+  assert.equal(slotsTaken({ jobs: [job(step('review')), job(step('security'))], running: new Set(['o/r@feat/2-b']) }), 2);
+  assert.equal(slotsTaken({ jobs: [job(step('review')), job({ ...step('security'), handled: true })], running: new Set(['o/r@feat/2-b', 'o/r#3']) }), 2);
+  // One that waits after its usage limit keeps its slot until it is set aside, and uses no agent.
+  const waits = (over: Partial<Job>) => ({ jobs: [job(step('review')), job({ ...step('security'), limited: true, ...over })], running: new Set(['o/r@feat/2-b']) });
+  assert.deepEqual([slotsTaken(waits({})), slotsTaken(waits({ waitedOut: true })), workersByAgent(waits({}))], [2, 1, { claude: 1 }]);
+  assert.equal(slotsTaken({ jobs: [job({ pr: 2 }), job({ job: 'f2', pr: 2, followUp: true })], running: new Set(['o/r#2']) }), 1);
 });
 
 test('host capacity: a paused follow-up is no worker at work, so a busy processor still allows one start beside it', () => {

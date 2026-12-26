@@ -24,37 +24,43 @@ const gone = (repo: string, resolved: Resolved, sections: string[], why: string)
   return `${repo}: no such repository (${why}): it no longer exists, was renamed, or this login cannot see it. Remove ${keys.join(' and ')} from ${userFile()}, or stop watching it: cedarloom watch remove ${repo}`;
 };
 // What the plugin's host-rules.mts prints of a repository, or why it read nothing.
-type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; unbound?: string[]; optional?: string[]; checked?: boolean | null; refs?: Record<string, string>; pages?: { rules: string; settings: string }; changed: string[] | null };
+type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; unbound?: string[]; optional?: string[]; checked?: boolean | null; refs?: Record<string, string>; pages?: { rules: string; settings: string }; changed: string[] | null; noPlan?: string[]; identity?: string[]; creation?: string; offers?: Offer[] };
+export type Offer = { names: string[]; check?: string; why?: string; change?: { method: string; path: string; body: Record<string, unknown> } };
 type Read = Compared | { why: string };
 // A line of the script's output; undefined for one of another form, as a plugin of another version prints.
 const readOf = (text: string): Read & { repo: string } | undefined => { try { return JSON.parse(text); } catch { return undefined; } };
 // The rules of each repository, read by four runs of the script at once, each with its share of them. Past 40 repositories one run reads
-// them all: about 18 calls each, four runs would pass the 900 a minute GitHub allows
+// them all: about 22 calls each, four runs would pass the 900 a minute GitHub allows
 // (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits).
-export async function hostRules(repos: string[]): Promise<Map<string, Read>> {
+// offers: with the request that sets each missing rule, for cedarloom setup.
+export async function hostRules(repos: string[], offers = false): Promise<Map<string, Read>> {
   const runs = repos.length > 40 ? 1 : Math.min(4, repos.length);
   const shares = Array.from({ length: runs }, (_, run) => repos.filter((_repo, i) => i % runs === run));
   return new Map((await Promise.all(shares.map(async (share) => {
-    const out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/host-rules.mts'), ...share], { timeout: 120_000 * share.length, killSignal: 'SIGKILL' }));
+    const out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/host-rules.mts'), ...(offers ? ['--offers'] : []), ...share], { timeout: 120_000 * share.length, killSignal: 'SIGKILL' }));
     const read = new Map(out.stdout.split('\n').flatMap((text) => { const r = readOf(text); return r?.repo ? [[r.repo, r] as const] : []; }));
     return share.map((repo) => [repo, read.get(repo) ?? { why: out.stderr.trim() || 'no answer' }] as const);
   }))).flat());
 }
 // The line of a private repository on a GitHub plan without branch rules, where why says so.
+const NO_ACCESS = /Resource not accessible by/;
 export const withoutRules = (repo: string, why: string) => (PLAN_WITHOUT_RULES.test(why) ? `${repo}: this GitHub plan has no branch rules for a private repository, so CedarLoom's own checks are the only protection there` : null);
 function check(repo: string, resolved: Resolved, sections: string[], config: Resolved | Error, read: Read): Check[] {
   const id = `ruleset:${repo}`;
   if ('why' in read) {
     const plan = withoutRules(repo, read.why);
     if (plan !== null) return [{ id, status: 'advice', text: plan }];
-    return [line(id, false, /\(HTTP 404\)/.test(read.why) ? gone(repo, resolved, sections, read.why) : `${repo}: branch rules not read: ${read.why}`)];
+    return [line(id, false, /\(HTTP 404\)/.test(read.why) ? gone(repo, resolved, sections, read.why) : `${repo}: branch rules not read: ${read.why}${NO_ACCESS.test(read.why) ? '. The token needs Metadata read of the repository' : ''}`)];
   }
-  // Doctor also runs with a plugin of another version, whose answer may lack unbound, optional, checked, refs and pages.
-  const { branch, guarded, missing, unread, uncertain, bypassed, unbound = [], optional = [], checked, refs = {}, pages, changed } = read;
+  // Doctor also runs with a plugin of another version, whose answer may lack unbound, optional, checked, refs, pages, noPlan, identity and creation.
+  const { branch, guarded, missing, unread, uncertain, bypassed, unbound = [], optional = [], checked, refs = {}, pages, changed, noPlan = [], identity = [], creation } = read;
   const text = [
     missing.length ? `missing at the host: ${missing.join('; ')}` : uncertain.length ? '' : `${branch} has the host rules CedarLoom relies on`,
     ...(uncertain.length ? [`not found, but may be in what is not readable: ${uncertain.join('; ')}`] : []),
-    ...(unread.length ? [`not readable: ${unread.join(', ')}`] : []),
+    ...(unread.length ? [`not readable: ${unread.map((u) => (u === 'classic branch protection' ? `${u} (needs Administration read)` : u)).join(', ')}`] : []),
+    ...(noPlan.length ? [`not offered by the repository's plan, so nothing at the host does its work: ${noPlan.join(', ')}`] : []),
+    ...(creation ? [`cedarloom setup does not offer the rule on creating release tags: ${creation}`] : []),
+    ...(identity.length ? [`this login: ${identity.join('; ')}`] : []),
     ...(bypassed.length ? [`this login can always bypass: ${bypassed.join(', ')}`] : []),
     ...(unbound.length ? [`required, but bound to no app, so any app or commit status may report it: ${unbound.join(', ')}`] : []),
     ...(optional.length ? [`optional, not set: ${optional.join(', ')}`] : []),
@@ -63,7 +69,7 @@ function check(repo: string, resolved: Resolved, sections: string[], config: Res
   // The watcher waits for the checks branchRules names, so there a pull request without them does not merge.
   const unchecked = checked === false && !(config instanceof Error) && config.merge && !config.branchRules.add.requiredChecks?.length;
   return [
-    { id, status: !guarded ? 'fail' : missing.length || uncertain.length || bypassed.length || unbound.length ? 'warn' : 'pass', text: escaped(`${repo}: ${text}`) },
+    { id, status: !guarded ? 'fail' : missing.length || uncertain.length || bypassed.length || unbound.length || identity.length ? 'warn' : 'pass', text: escaped(`${repo}: ${text}`) },
     ...(unchecked ? [{ id: `required-check:${repo}`, status: 'warn' as const, text: escaped(`${repo}: ${branch} requires no check while merge is on, so a pull request without checks merges${pages ? `: require one at ${pages.rules}` : ''}`) }] : []),
     ...Object.entries(refs).map(([ref, said]) => ({ id: `ruleset:${repo}:${ref}`, status: 'warn' as const, text: escaped(said) })),
   ];
@@ -80,6 +86,10 @@ async function alerts(repos: string[]): Promise<Map<string, Check[]>> {
     return [{ id: `alerts:${repo}:${kind}`, status: off ? 'advice' : 'warn', text: escaped(`${repo}: ${kind} alerts ${off ? 'are off' : 'cannot be read'}, so the watcher sees none: ${failed.message.split('\n')[0]}`) }];
   })]));
 }
+const TRACKER_RULES = {
+  jira: 'Jira: not read whether only administrators delete work items: check the permission "Delete work items" of the project, where the plan allows a change',
+  linear: "Linear: not read whether the agents' key is limited to their teams and without administrator rights: check it in Linear's API settings",
+};
 async function checks(resolved: Resolved): Promise<Check[]> {
   const { repos: named } = userDoc(), sections = Object.keys(isObject(named) ? named : {});
   const repos = [...new Set([...entryNames(resolved), ...sections.filter((r) => ownerOf(resolved, r) !== undefined && modeOf(resolved.watch, r) !== 'off')].filter((r) => !r.startsWith('//')))];
@@ -97,7 +107,11 @@ async function checks(resolved: Resolved): Promise<Check[]> {
   const [rules, rest] = await Promise.all([hostRules(repos), others()]);
   // One line for all: merge is on, and the merge row asks at every risk, so each merge waits for the owner.
   const waiting = rest.flatMap(({ repo, config }) => (!(config instanceof Error) && config.merge && config.answers['merge']?.['low'] === 'ask' ? [repo] : []));
+  // The issue hosts whose own rule on deleting work items no read here shows.
+  const trackers = new Set([resolved, ...rest.map(({ config }) => config)].flatMap((c) => (c instanceof Error ? [] : [c.providers?.['issues'], ...Object.values(c.issueMap ?? {}).map((t) => t.issues)])));
+  const deletion = Object.entries(TRACKER_RULES).filter(([name]) => trackers.has(name)).map(([name, text]): Check => ({ id: `issue-rules:${name}`, status: 'advice', text }));
   return [
+    ...deletion,
     ...(waiting.length ? [{ id: 'merge-level', status: 'advice' as const, text: escaped(`merge is on for ${waiting.join(', ')}, but every merge there waits for you. To let the watcher merge up to medium risk: cedarloom config set autonomy.actions.merge '{"low":"notify","medium":"notify","high":"ask","critical":"ask"}'`) }] : []),
     ...rest.flatMap(({ repo, config, read }) => [...check(repo, resolved, sections, config, rules.get(repo) ?? { why: 'no answer' }), ...read]),
   ];

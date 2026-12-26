@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { runsOf, supervise } from '../src/supervisor.mts';
+import { lasting, runsOf, supervise } from '../src/supervisor.mts';
 import { stopAfter } from '../../shared/test/leftovers.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
@@ -31,26 +31,60 @@ test('supervisor: a child killed with SIGKILL is restarted once and logged; one 
   } finally {
     stop();
   }
-  assert.equal(await done, null);
+  await done;
   await sleep(200);
   assert.equal(started().length, 2);
   assert.equal(lines.length, 1);
 });
 
-test('supervisor: after 5 restarts within an hour it gives up with one line naming the owner\'s step', async () => {
-  const lines: string[] = [];
-  const { done } = supervise(process.execPath, ['-e', 'process.exit(3)'], (line) => lines.push(line), 1);
-  const gaveUp = 'watcher not restarted: it ended 6 times within an hour; find the cause in the end lines above, then run cedarloom start';
-  assert.equal(await done, gaveUp);
-  assert.deepEqual(lines.map((l) => l.replace(/after \d+ s/, 'after N s')), [
-    'watcher ended: exit code 3 after N s, restart in 0 s',
-    'watcher ended: exit code 3 after N s, restart in 0 s',
-    'watcher ended: exit code 3 after N s, restart in 0 s',
-    'watcher ended: exit code 3 after N s, restart in 0 s',
-    'watcher ended: exit code 3 after N s, restart in 0 s',
-    'watcher ended: exit code 3 after N s',
-    gaveUp,
-  ]);
+test('supervisor: a child that keeps ending is started again past the fifth restart within an hour, and the owner is told once', async () => {
+  const lines: string[] = [], told: string[] = [];
+  const { stop, done } = supervise(process.execPath, ['-e', 'process.exit(3)'], (line) => lines.push(line), 1, undefined, (line) => told.push(line));
+  await until(() => lines.length >= 8);
+  stop();
+  await done;
+  assert.match(lines[7]!, /^watcher ended: exit code 3 after \d+ s, restart in 0 s$/);
+  assert.deepEqual(told, ['the watcher ended 6 times within an hour, the last time with exit code 3; it is started again until it stays up. Its log says why: cedarloom logs --level error']);
+});
+
+test('supervisor: the service starts Homebrew\'s Node.js by the path that an update of it keeps', () => {
+  assert.equal(lasting('/opt/homebrew/Cellar/node@24/24.11.1/bin/node'), '/opt/homebrew/opt/node@24/bin/node');
+  assert.equal(lasting('/usr/local/bin/node'), '/usr/local/bin/node');
+});
+
+// A throwaway home, whose gh makes the folder asked at the first call of a poll.
+const home = (name: string) => {
+  const root = mkdtempSync(join(tmpdir(), name)), bin = join(root, 'bin'), dir = join(root, 'state', 'cedarloom', 'watcher');
+  for (const folder of [bin, dir]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n/bin/mkdir -p '${root}/asked'\necho "[]"\n`, { mode: 0o755 });
+  const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
+  return { root, dir, env };
+};
+
+test('watcher: a watcher.json cut off in the middle keeps no watcher from starting', async (t) => {
+  const { root, dir, env } = home('cut-off-');
+  stopAfter(t, root);
+  const file = join(dir, 'watcher.json');
+  writeFileSync(file, '{"polled": "2026-12-');
+  const supervisor = spawn(process.execPath, [WATCHER, 'supervise', 'off'], { env, stdio: 'ignore' });
+  const ended = new Promise((resolve) => supervisor.on('exit', resolve));
+  const record = () => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; } };
+  await until(() => record().polled !== undefined || supervisor.exitCode !== null);
+  assert.equal(record().supervisor?.pid, supervisor.pid);
+  supervisor.kill('SIGTERM');
+  assert.equal(await ended, 0);
+});
+
+test('watcher: while no file takes a write, as on a full disk, the watcher starts and polls, and its supervisor ends only when stopped', async (t) => {
+  const { root, dir, env } = home('full-disk-');
+  stopAfter(t, root);
+  // The limit fails each write to a file, the log's too.
+  const supervisor = spawn('/bin/sh', ['-c', 'ulimit -f 0; exec "$NODE" "$WATCHER" supervise error'], { env: { ...env, NODE: process.execPath, WATCHER }, stdio: ['ignore', openSync(join(dir, 'watcher.log'), 'a'), 'ignore'] });
+  const ended = new Promise((resolve) => supervisor.on('exit', resolve));
+  await until(() => existsSync(join(root, 'asked')) || supervisor.exitCode !== null);
+  assert.equal(supervisor.exitCode, null);
+  supervisor.kill('SIGTERM');
+  assert.equal(await ended, 0);
 });
 
 test('watcher: start makes the state and clones folders their owner\'s only and runs the watcher under a supervisor that logs a SIGKILL, and stop during the wait restarts nothing', async (t) => {
@@ -121,7 +155,7 @@ test('watcher: service start and stop: start writes and loads the launchd agent,
   <string>cedarloom.watcher</string>
   <key>ProgramArguments</key>
   <array>
-    <string>${process.execPath}</string>
+    <string>${lasting(process.execPath)}</string>
     <string>${WATCHER}</string>
     <string>supervise</string>
     <string>error</string>
@@ -169,7 +203,7 @@ test('watcher: service start and stop: start writes and loads the launchd agent,
 Description=CedarLoom watcher supervisor
 
 [Service]
-ExecStart="${process.execPath}" "${WATCHER}" "supervise" "error"
+ExecStart="${lasting(process.execPath)}" "${WATCHER}" "supervise" "error"
 WorkingDirectory=${dir}
 Environment="CEDARLOOM_SERVICE=systemd"
 Environment="PATH=${path}"
