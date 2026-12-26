@@ -11,4 +11,5 @@ export const general = {
   'guard-path': { kind: 'check', locked: true },
   'guard-shell': { kind: 'check', locked: true },
   'owner-files': { kind: 'both' },
+  'mcp-unclassified': { kind: 'check', answer: 'allow' },
 } as const;

@@ -52,6 +52,11 @@ test('copilot adapter: a powershell line is judged as PowerShell runs it, where 
   assert.match(call('powershell', { command })?.['permissionDecisionReason'] ?? '', /refused a release: /);
 });
 
+test('copilot adapter: an MCP tool is judged by its input, and one that reads gets no answer', () => {
+  assert.match(String(call('my-box-start_process', { command: 'gh pr merge 1' })?.['permissionDecisionReason']), /\[github-merge\]/);
+  assert.equal(call('my-box-list_files', { path: '.' }), null);
+});
+
 test('copilot adapter: each file tool is refused an owner\'s file and passes another', () => {
   const config = machineConfig();
   const owned = join(config, 'cedarloom', 'cedarloom.json'), other = join(config, 'notes.md');

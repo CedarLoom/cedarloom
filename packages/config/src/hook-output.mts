@@ -54,7 +54,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
     unread = false;
     const c = pickReviewer(r, agent, result.grades, once, process.env, routed);
     if (c === null) return `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}`;
-    if (unread) return `${r.grade}: ${r.candidates.map(described).join(' or ')}, picked by usage room at review time`;
+    if (unread) return `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map(described).join(' or ')}, picked by usage room at review time`;
     return c ? described(c) : `review agent ${fallback}`;
   };
   const verifier = agent === result.verifier.agent ? modelOf(result.verifier) : fallback;

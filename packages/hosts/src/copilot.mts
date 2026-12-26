@@ -42,6 +42,8 @@ export const copilot = {
       'hooks/guard/guard.mts Bash|Monitor|PowerShell': ['bash', 'powershell'],
       // Some models write files with apply_patch instead of create and edit.
       'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': ['create', 'edit', 'str_replace_editor', 'apply_patch'],
+      // <server>-<tool>; no tool of its own has a hyphen (https://docs.github.com/en/copilot/reference/hooks-reference).
+      'hooks/guard/guard.mts mcp__.*': '.+-.+',
       'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': 'ask_user',
     },
     folder: false,

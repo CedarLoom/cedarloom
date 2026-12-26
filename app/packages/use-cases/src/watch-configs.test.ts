@@ -48,3 +48,33 @@ it('events settings changed: tells of the user config and of a clone it names, a
   rmSync(userConfig);
   await vi.waitFor(() => expect(changed).toHaveBeenCalled());
 });
+
+it('events settings changed: watches the clones of the newest list, also when an older one is read later', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'cedarloom-configs-'));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  const userConfig = join(folder, 'cedarloom.json');
+  const clone = join(folder, 'clone');
+  mkdirSync(clone);
+  const answers: ((clones: string[]) => void)[] = [];
+  const changed = vi.fn<() => void>();
+  onTestFinished(
+    watchConfigs(
+      { userConfig, clones: () => new Promise((resolve) => answers.push(resolve)) },
+      changed,
+      (error) => {
+        throw error;
+      },
+      20,
+    ),
+  );
+  await looked();
+  write(userConfig, '{}');
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  answers[1]?.([clone]);
+  await looked();
+  answers[0]?.([]);
+  await looked();
+  changed.mockClear();
+  write(join(clone, 'cedarloom.json'), '{}');
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+});

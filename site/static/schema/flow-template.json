@@ -127,12 +127,18 @@
         }
       }
     },
+    "whenStep": {
+      "properties": {
+        "role": { "not": { "enum": ["spec", "review", "recheck", "securityReview", "fix"] } },
+        "transitions": { "required": ["ok"] }
+      }
+    },
     "whenLabels": {
       "description": "Label names, case aside; @refine and @risk name the labels the config sets for these roles, @risk a risk label of any class.",
       "type": "array",
       "minItems": 1,
       "maxItems": 20,
-      "items": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^(?:[^@]|@(?:refine|risk)$)" }
+      "items": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^(?=.*\\S)(?:[^@]|@(?:refine|risk)$)" }
     },
     "loop": {
       "description": "On a read-only skill step of role review: the first review of the template's one review loop. The loop's findings lead to one fix step, whose ok transition leads back to this step; a round is one review of the whole change and the fix of what it found, the last without a fix. rounds is the most of them; a risk class whose fixRounds need more gets those.",
@@ -148,6 +154,10 @@
       "required": ["id", "kind", "writeAccess", "skill", "transitions"],
       "if": { "required": ["reviewCommand"] },
       "then": { "required": ["role"], "properties": { "role": { "enum": ["review", "securityReview"] } } },
+      "dependentSchemas": {
+        "when": { "$ref": "#/$defs/whenStep" },
+        "loop": { "required": ["role"], "properties": { "role": { "const": "review" }, "writeAccess": { "const": "read-only" } } }
+      },
       "dependentRequired": { "agent": ["model"], "model": ["agent"], "effort": ["model"] },
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
@@ -185,6 +195,7 @@
       "additionalProperties": false,
       "required": ["id", "kind", "writeAccess", "transitions"],
       "oneOf": [{ "required": ["text"] }, { "required": ["file"] }],
+      "dependentSchemas": { "when": { "$ref": "#/$defs/whenStep" } },
       "dependentRequired": { "agent": ["model"], "model": ["agent"], "effort": ["model"] },
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
@@ -219,6 +230,7 @@
       "additionalProperties": false,
       "required": ["id", "kind", "writeAccess", "transitions"],
       "oneOf": [{ "required": ["script"], "not": { "anyOf": [{ "required": ["run"] }, { "required": ["exits"] }] } }, { "required": ["run"], "not": { "anyOf": [{ "required": ["script"] }, { "required": ["args"] }] } }],
+      "dependentSchemas": { "when": { "$ref": "#/$defs/whenStep" } },
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "script" },
@@ -330,7 +342,7 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 128,
-          "items": { "oneOf": [{ "$ref": "#/$defs/flowStep" }, { "$ref": "#/$defs/findingsEnd" }] }
+          "items": { "oneOf": [{ "$ref": "#/$defs/flowStep" }, { "$ref": "#/$defs/findingsEnd" }], "not": { "required": ["stage"] } }
         }
       }
     },

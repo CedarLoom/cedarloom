@@ -61,14 +61,19 @@ const Part = ({ title, children }: { title: string; children: ReactNode }): Reac
 );
 
 // An own rule's example of a write names no text.
-const writeOf = ({ path, text: content }: Exclude<Example, string>): string =>
+const writeOf = ({ path, text: content }: Extract<Example, { path: string }>): string =>
   content === '' ? text('ui.guards.write.any', { path }) : text('ui.guards.write', { path, content });
+// A shell command stands as it is, and an MCP tool with its input as cedarloom guard test takes them.
+const exampleOf = (example: Example): string => {
+  if (typeof example === 'string') return example;
+  return 'tool' in example ? `${example.tool} ${JSON.stringify(example.input)}` : writeOf(example);
+};
 
 const Examples = ({ title, examples }: { title: string; examples: readonly Example[] }): ReactNode =>
   examples.length > 0 && (
     <Part title={title}>
       {examples.map((example) => {
-        const shown = typeof example === 'string' ? example : writeOf(example);
+        const shown = exampleOf(example);
         return (
           <Code key={shown} block className="guards-code">
             {shown}
