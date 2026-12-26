@@ -267,6 +267,8 @@ test('watcher: last output: a running Claude Code worker of the plain provider h
     const transcripts = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
     mkdirSync(transcripts, { recursive: true });
     const file = join(transcripts, 's.jsonl'), at = new Date(minutesAgo(minutes));
+    // Whole seconds: utimesSync takes seconds as a floating number, which can lose a millisecond.
+    at.setMilliseconds(0);
     writeFileSync(file, '');
     utimesSync(file, at, at);
     poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: minutesAgo(50), agent: 'claude' }]);
