@@ -23,7 +23,7 @@ import { guardProblem } from './guard-probe.mts';
 import type { Account, AgentUsage, Windows, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
 import { startShortAnswers } from '../short-answers.mts';
-import { blank, boundedReset, call, converse, env, firstSession, isObject, json, lastJson, LIST_MS, percent, reading, seconds, SESSION_ID, text, TEXT_PREFIX, nextClock, unknown } from './usage.mts';
+import { blank, boundedReset, call, converse, env, firstSession, isObject, json, lastJson, MONTHS, LIST_MS, percent, reading, seconds, SESSION_ID, text, TEXT_PREFIX, nextClock, unknown } from './usage.mts';
 
 // trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.
 type Trust = { trusted: boolean | null; fix: string };
@@ -219,7 +219,6 @@ function refuseBranchHooks(branch: string | { commit: string; lsTree: (tree: str
   }
 }
 
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const FIVE_MIN = 300, SEVEN_MIN = 10_080;
 
 // The windows of a Codex limit, told apart by their length in minutes: a paid plan has one of 5 hours and one of 7 days, a free plan one of 30 days.
