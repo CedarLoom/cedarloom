@@ -1,6 +1,6 @@
 // The decision on one open pull request: what watch.mts decide reads, and what a flow run or a take changes of it.
 import { answerAt } from '@cedarloom/config/config';
-import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
+import { failsAt, holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { Check } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
 import { authorLogin } from '@cedarloom/shared/precheck';
@@ -131,13 +131,13 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
       const why = unapproved(runsBehind(poll, repo, pr), (run) => unsandboxed(poll.jobs, run.startedAt ?? ''), repo, pr.number, pr.headRefOid);
       if (why) d = { action: 'wait', reason: why };
     }
-    // Where the questions row does not ask at critical, a run that ended escalated, or on a failing verdict, leaves its pull request open without needs-human
+    // Where the questions row does not ask at critical, a run that ended escalated, or failed with a reviewer's last verdict a fail (failsAt: on its head, or on any while none stands there), leaves its pull request open without needs-human
     // (runs/ended.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
     // by the usual rules. Elsewhere its needs-human label holds it.
     // One that ended in its review loop (endedInLoop) is left open there at every level, until its owner takes the label off.
     const left = flowRuns.at(-1), inLoop = left?.status === 'ended' && endedInLoop(left);
     if (d.action !== 'skip' && inLoop && left.prHead === pr.headRefOid && !(Date.parse(ownerAnswered().unlabelled ?? '') > Date.parse(left.endedAt ?? ''))) d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} in its review loop at this head, left to its owner` };
-    if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && answerAt(answersOf(repo), 'questions', 'critical') !== 'ask') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open without asking` };
+    if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (failsAt(left.verdicts, left.prHead) || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && answerAt(answersOf(repo), 'questions', 'critical') !== 'ask') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open without asking` };
     // The watcher's own draft is ready again once its objections are settled, whatever comes next, a run that waits for its checks too: a
     // workflow may run only then. Not in the work mode watch, which changes nothing.
     if (drafted && !watchOnly && !running && !waits) {

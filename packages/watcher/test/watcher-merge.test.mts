@@ -90,6 +90,9 @@ const treeFile = join(root, 'tree');
 // #10's comments as the watcher's --jq filter prints them: their count, then one JSON line each; none by default.
 const issueComments = join(root, 'issue-comments');
 writeFileSync(issueComments, '0\n');
+// #10's label events as the watcher's --jq filter prints them, in the same form; none by default.
+const labelEventsFile = join(root, 'label-events');
+writeFileSync(labelEventsFile, '0\n');
 // #10's unresolved review threads as the watcher's --jq filter prints them, one JSON line each; none by default.
 const threadsFile = join(root, 'threads');
 writeFileSync(threadsFile, '');
@@ -165,6 +168,7 @@ case "$*" in
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
   "api -i repos/o/a/pulls/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/a/issues/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${issueComments}' ;;
+  "api -i repos/o/a/issues/10/events?"*) printf 'HTTP/2.0 200 OK\\n\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${labelEventsFile}' ;;
   *reviewThreads*"-f name=a -F n=10"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${threadsFile}' ;;
   *) ;;
 esac
@@ -181,6 +185,7 @@ const { cycle } = await import('../src/poll/cycle.mts');
 const { gateCommand } = await import('../src/commands/gate.mts');
 const { notes, ownerLabel, ownerLift, writeJobs } = await import('../src/common.mts');
 const { merge } = await import('../src/poll.mts');
+const { flowEnded } = await import('../src/issues.mts');
 const { RELEASE_PROVIDERS } = await import('../src/merge/release.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
 // The record of a head a flow run's gates judged to stand (runs/checks-gate.mts restand), at which the poll merges the run's pull request.
@@ -1443,6 +1448,43 @@ test('watcher merge: at autonomy full a pull request whose flow run ended escala
   assert.deepEqual([gh.filter((c) => c.startsWith('pr merge')), gh.filter((c) => c.includes('labels[]=cl:needs-human'))], [[], []], lines.join('\n'));
   const below = gate([10], { files: A_TXT, built: false });
   assert.equal(below.gh.filter((c) => c.startsWith('pr merge')).length, 1, below.lines.join('\n'));
+});
+
+test('watcher merge: a failed flow run leaves its pull request to its owner by each reviewer\'s last verdict at the head, in whatever order they finished, at the run\'s end and at each poll', (t) => {
+  holdsMain();
+  const head = tip('feat/7-x'), older = git(origin, 'rev-parse', `${head}^`), start = Date.now() - 60_000, at = (s: number) => new Date(start + s * 1000).toISOString();
+  // The owner took off the label the watcher set after the verdicts.
+  const cleared = [{ event: 'labeled', by: 'me', at: at(10) }, { event: 'unlabeled', by: 'o', at: at(20) }].map((e) => JSON.stringify({ ...e, label: 'cl:needs-human' }));
+  t.after(() => writeFileSync(labelEventsFile, '0\n'));
+  const rows: [string, [reviewer: string, verdict: 'pass' | 'fail' | 'needs-human' | 'void', on?: string][], boolean, string[]?][] = [
+    ['a pass, then a fail', [['a', 'pass'], ['b', 'fail']], true],
+    ['a fail, then a pass', [['b', 'fail'], ['a', 'pass']], true],
+    ['a fail, then a void one of its reviewer', [['b', 'fail'], ['b', 'void']], true],
+    ['a fail its reviewer passed since', [['b', 'fail'], ['a', 'pass'], ['b', 'pass']], false],
+    ['a void one', [['a', 'pass'], ['b', 'void']], false],
+    ['a fail on an older head, with a pass at the head', [['a', 'pass'], ['b', 'fail', older]], false],
+    ['a fail on an older head, with no verdict at the head', [['b', 'fail', older]], true],
+    ['a fail on an older head, with a void one at the head', [['b', 'fail', older], ['b', 'void']], true],
+    ['a cleared one, then a pass', [['b', 'needs-human'], ['a', 'pass']], false, cleared],
+    ['a pass, then a cleared one', [['a', 'pass'], ['b', 'needs-human']], false, cleared],
+    ['a fail, then a cleared one of its reviewer', [['b', 'fail'], ['b', 'needs-human']], false, cleared],
+  ];
+  for (const [i, [name, verdicts, held, events = []]] of rows.entries()) {
+    const runId = `flow-order-${i}`;
+    t.after(() => rmSync(runDir(runId), { recursive: true, force: true }));
+    writeFileSync(labelEventsFile, `${[events.length, ...events].join('\n')}\n`);
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement', risk: 'medium', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [], trigger: 'mend', dedupKey: runId }, { at: at(0) });
+    recordStart(runId);
+    appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head }, { at: at(0) });
+    for (const [n, [reviewer, verdict, on = head]] of verdicts.entries()) appendEvent(runId, { event: 'verdict.recorded', step: 'review', reviewer, verdict, ...(verdict === 'needs-human' ? { reason: 'no rule for it' } : {}), treeSha: git(origin, 'rev-parse', `${on}^{tree}`), baseSha: MAIN, headSha: on, ruleHash: ruleHashOf('medium', FLOW.gates.medium) }, { at: at(1 + n) });
+    appendEvent(runId, { event: 'run.ended', outcome: 'failed', reason: 'a step failed' }, { at: at(5) });
+    writeFileSync(calls, '');
+    flowEnded(reduceRun(runId, readJournal(runId).events));
+    assert.equal(readFileSync(calls, 'utf8').includes('issues/10/labels -f labels[]=cl:needs-human'), held, `end: ${name}`);
+    const { lines, gh } = gate([10], { files: A_TXT, config: atLevel('full'), built: false });
+    assert.deepEqual([gh.some((c) => c.startsWith('pr merge')), lines.includes(`o/a#10: skip: its flow run ${runId} ended failed at this head, left open without asking`)], [!held, held], `poll: ${name}\n${lines.join('\n')}`);
+    rmSync(runDir(runId), { recursive: true, force: true });
+  }
 });
 
 test('watcher merge: a pull request whose flow run was cancelled in its review loop does not merge at the head the run pushed', (t) => {
