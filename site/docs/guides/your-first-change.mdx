@@ -259,6 +259,7 @@ The last line should now be `Total: 14.1 km`.
 
 - **`/workflow` is unknown.** Type `/reload-plugins`, or close Claude Code and start it again. If another plugin has a command of that name, type `/cedarloom:workflow`.
 - **`claude plugin list` shows `failed to load` and names `cedarloom-skills@cedarloom`.** The skills are missing or turned off. Run `claude plugin install cedarloom-skills@cedarloom`.
+- **`git commit` says `Please tell me who you are`.** Git does not know your name yet. Run `git config --global user.name "Your Name"` and `git config --global user.email you@example.com` with your own, then the commit again.
 - **GitHub refuses the push and names the `workflow` scope.** Your `gh` login may not add files under `.github/workflows`. Run `gh auth refresh --scopes workflow`, then `git push -u origin main`.
 
 ## Next
