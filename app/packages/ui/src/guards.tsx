@@ -6,9 +6,9 @@ import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Choice } from './choice.tsx';
-import { useConfigClone } from './config-clone.ts';
+import { CloneContext } from './config-clone.ts';
 import { CopyLine } from './copy-line.tsx';
-import { OpenRule, type Rule, RuleLink } from './guard-rule.tsx';
+import { nameOf, OpenRule, type Rule, RuleLink } from './guard-rule.tsx';
 import { GuardTestBox } from './guard-test-box.tsx';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
@@ -17,6 +17,9 @@ import { useVisit } from './use-visit.ts';
 import type { GuardsSearch } from './view-search.ts';
 
 const COLUMNS = ['rule', 'action', 'layer', 'refused_7', 'state'] as const;
+
+/** What a list of the rules holds for, where it is not the user config: a project by its clone, or one without a clone or an owner by name. */
+type GuardPlace = { clone: string } | { repo: string } | { owner: string };
 
 // The providers' own names, the same in every language; one this app does not know shows its id.
 const PROVIDERS = new Map([
@@ -122,9 +125,11 @@ const Filters = ({ rules, search, show }: FilterProps): ReactNode => {
   );
 };
 
-const RuleCell = ({ rule: { id, description, match }, search }: { rule: Rule; search: GuardsSearch }): ReactNode => (
+type RuleCellProps = { rule: Rule; name: string; search: GuardsSearch };
+
+const RuleCell = ({ rule: { id, description, match }, name, search }: RuleCellProps): ReactNode => (
   <Stack gap={2}>
-    <RuleLink id={id} search={search} />
+    <RuleLink id={id} name={name} search={search} />
     <Text size="sm">{description}</Text>
     <Text size="xs" c="dimmed">
       {match.flatMap(({ check }) => check ?? []).join(' ')}
@@ -132,19 +137,29 @@ const RuleCell = ({ rule: { id, description, match }, search }: { rule: Rule; se
   </Stack>
 );
 
-const Rules = ({ rules, search }: { rules: readonly Rule[]; search: GuardsSearch }): ReactNode => (
+const Rules = ({
+  all,
+  rules,
+  search,
+  counted,
+}: {
+  all: readonly Rule[];
+  rules: readonly Rule[];
+  search: GuardsSearch;
+  counted: boolean;
+}): ReactNode => (
   <div className="guards-rows">
     <Listing
       cards
-      columns={COLUMNS}
+      columns={COLUMNS.filter((column) => counted || column !== 'refused_7')}
       numbers={['refused_7']}
       empty={text('ui.guards.none')}
       rows={rules.map((rule) => [
-        rule.id,
-        <RuleCell key="rule" rule={rule} search={search} />,
+        nameOf(all, rule),
+        <RuleCell key="rule" rule={rule} name={nameOf(all, rule)} search={search} />,
         text('ui.guards.action', { action: rule.action }),
         text('ui.guards.layer', { layer: rule.layer }),
-        rule.refusals && String(rule.refusals.count),
+        ...(counted ? [rule.refusals && String(rule.refusals.count)] : []),
         <StatusBadge key="state" kind="guard" status={rule.state}>
           {text('ui.guards.state', { state: rule.state })}
         </StatusBadge>,
@@ -153,46 +168,57 @@ const Rules = ({ rules, search }: { rules: readonly Rule[]; search: GuardsSearch
   </div>
 );
 
-/**
- * The guard's rules as `cedarloom guard list --json` prints them: the filtered list beside a box that tests a command or a path,
- * and the open rule with its switch below it. The filters, the search and the open rule are in the address.
- */
-export const GuardRules = ({ client, search }: { client: Api; search: GuardsSearch }): ReactNode => {
-  const { key, query } = useConfigClone('guard');
+type PlaceProps = { client: Api; search: GuardsSearch; place?: GuardPlace | undefined };
+
+const Guards = ({ client, search, place, guard }: PlaceProps & { guard: GuardList }): ReactNode => {
   const navigate = useNavigate();
   const visit = useVisit();
   const show = (change: GuardsSearch): void =>
     void navigate({
-      to: '/settings',
+      to: '.',
       search: { ...search, ...change, tab: 'guards' },
       replace: true,
       resetScroll: false,
     });
+  const shown = picked(guard.rules, search);
+  const tested = place === undefined || 'clone' in place;
   return (
-    <Load queryKey={key} request={() => client.GET('/api/guard', { params: { query } })}>
-      {(guard) => {
-        const shown = picked(guard.rules, search);
-        return (
-          <div className="guards">
-            <GuardTestBox client={client} search={search} />
-            <section className="guards-list" aria-label={text('ui.guards.rules')}>
-              <LeftOut warnings={guard.warnings} />
-              <LockLine guard={guard} />
-              {guard.refusals.problem !== null && (
-                <Text size="sm">{text('ui.guards.uncounted', { problem: guard.refusals.problem })}</Text>
-              )}
-              {/* Another history entry starts from its address, not from what was typed. */}
-              <Filters key={visit} rules={guard.rules} search={search} show={show} />
-              {/* No status role, which marks a view that still loads. */}
-              <Text aria-live="polite" size="sm" c="dimmed">
-                {text('ui.guards.shown', { shown: shown.length, all: guard.rules.length })}
-              </Text>
-              <Rules rules={shown} search={search} />
-            </section>
-            <OpenRule client={client} guard={guard} id={search.rule} />
-          </div>
-        );
-      }}
-    </Load>
+    <div className="guards" data-untested={!tested || undefined}>
+      {tested && (
+        <CloneContext value={place?.clone}>
+          <GuardTestBox client={client} search={search} />
+        </CloneContext>
+      )}
+      <section className="guards-list" aria-label={text('ui.guards.rules')}>
+        <LeftOut warnings={guard.warnings} />
+        <LockLine guard={guard} />
+        {place === undefined && guard.refusals.problem !== null && (
+          <Text size="sm">{text('ui.guards.uncounted', { problem: guard.refusals.problem })}</Text>
+        )}
+        {/* Another history entry starts from its address, not from what was typed. */}
+        <Filters key={visit} rules={guard.rules} search={search} show={show} />
+        {/* No status role, which marks a view that still loads. */}
+        <Text aria-live="polite" size="sm" c="dimmed">
+          {text('ui.guards.shown', { shown: shown.length, all: guard.rules.length })}
+        </Text>
+        <Rules all={guard.rules} rules={shown} search={search} counted={place === undefined} />
+      </section>
+      <OpenRule client={client} guard={guard} id={search.rule} elsewhere={place !== undefined} />
+    </div>
   );
 };
+
+/**
+ * The guard's rules as `cedarloom guard list --json` prints them: the filtered list beside a box that tests a command or a path,
+ * and the open rule with its switch below it. The filters, the search and the open rule are in the address. With `place`, the
+ * rules as they hold there, without a switch, as only the user config switches one off, without the refusals, which count for the
+ * whole machine, and without the test where no clone answers it.
+ */
+export const GuardRules = (props: PlaceProps): ReactNode => (
+  <Load
+    queryKey={['guard', props.place ?? null]}
+    request={() => props.client.GET('/api/guard', { params: { query: props.place ?? {} } })}
+  >
+    {(guard) => <Guards {...props} guard={guard} />}
+  </Load>
+);

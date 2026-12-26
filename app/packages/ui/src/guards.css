@@ -15,6 +15,8 @@
 .guards-rows {
   height: 28rem;
   overflow-y: auto;
+  /* A long word of a match wraps, so no row is wider than a phone. */
+  overflow-wrap: anywhere;
   scrollbar-gutter: stable;
 }
 
@@ -91,14 +93,14 @@
   }
 
   .guards-rows th:nth-child(3) {
-    width: 6rem;
+    width: 7rem;
   }
 
   .guards-rows th:nth-child(4) {
     width: 6rem;
   }
 
-  .guards-rows th:nth-child(5) {
+  .guards-rows th:last-child {
     width: 7rem;
   }
 }
@@ -108,6 +110,10 @@
     grid-template: "list test" auto "list rule" minmax(0, 1fr) / minmax(0, 1fr) 21rem;
     /* No higher than what a window of 720 pixels leaves, so the open rule scrolls by itself and the page stays. */
     height: max(34rem, calc(100dvh - 11rem));
+  }
+
+  .guards[data-untested] {
+    grid-template: "list rule" minmax(0, 1fr) / minmax(0, 1fr) 21rem;
   }
 
   .guards-list {

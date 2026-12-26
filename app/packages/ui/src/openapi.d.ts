@@ -6121,6 +6121,8 @@ export interface paths {
         query?: {
           /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
           clone?: string;
+          repo?: string;
+          owner?: string;
         };
         header?: never;
         path?: never;

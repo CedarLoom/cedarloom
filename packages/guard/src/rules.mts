@@ -1,6 +1,6 @@
 // The guard's rules, and what the guard answers for one call without running it (docs/cli/guard.md). It runs nothing of the call, reads no
 // network and writes no log; list counts what the action log holds; the config reads the folder's origin with git, as in the hook.
-// Usage: node rules.mts list [--repo <owner/repo>] [--json]
+// Usage: node rules.mts list [--repo <owner/repo> | --owner <login>] [--json]
 //        node rules.mts test (<command> | - | --path <path>) [--json]; - reads the command from stdin
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -155,7 +155,7 @@ function said({ id, match: [{ check }, ...entries], description, reason, logs, l
 const say = (text: string): void => { process.stdout.write(`${text}\n`); };
 
 async function main([verb, ...rest]: string[]): Promise<void> {
-  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { json: { type: 'boolean' }, repo: { type: 'string' }, path: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { json: { type: 'boolean' }, repo: { type: 'string' }, owner: { type: 'string' }, path: { type: 'string' } } });
   const loaded = await hookConfig('guard', '.', process.env);
   // What of the config is not read; hookConfig prints its own.
   const warnings = 'warning' in loaded ? [loaded.warning] : loaded.settings.leftOut;
@@ -165,10 +165,14 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   const unsure = lock.some(({ state }) => state === 'faulty') ? '; the lock has a fault and may still refuse' : '';
   let on = locked || 'warning' in loaded || loaded.settings.features.guard;
   if (verb === 'list' && !positionals.length && values.path === undefined) {
-    const named = locked || values.repo === undefined ? undefined : resolveConfig({ project: null, repo: values.repo, env: process.env });
-    if (named) on = named.features.guard;
+    // No section of the user config can name the repository *, so an owner's repositories share what this reads.
+    const repo = values.repo ?? (values.owner === undefined ? undefined : `${values.owner}/*`);
+    // Beside a lock a refused user config leaves the locked rules; the own rules of every layer hold there too.
+    const named = repo === undefined || (locked && warnings.length) ? undefined : resolveConfig({ project: null, repo, env: process.env });
+    if (named && !locked) on = named.features.guard;
     const { since, problem, of } = refusals();
-    const set = named && !warnings.length ? named.guard : rulesIn(loaded);
+    // A refused project config of this folder says nothing of an owner, but may be that of the repository asked about.
+    const set = named && (values.repo === undefined || !warnings.length) ? named.guard : rulesIn(loaded);
     const rules = (await ruleRows(decidedIn(loaded), set.rules, set.own)).map((r) => ({ ...r, refusals: of(r.id) }));
     if (values.json) return say(printableJson({ on, locked, lock, repo: values.repo ?? null, warnings, refusals: { since, problem }, rules }, 2));
     say(`the guard is ${on ? 'on' : `off${unsure}`}; ${lock.map(({ agent, state, problems }) => `${HOSTS[agent].name}: ${LOCK_STATES[state]}${problems.length ? ` (${problems.join('; ')})` : ''}`).join(', ')}`);
@@ -177,7 +181,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
     return;
   }
   const [command] = positionals;
-  if (verb !== 'test' || values.repo !== undefined || positionals.length > 1 || (command === undefined) === (values.path === undefined)) throw new Refused('usage: rules.mts list | test, see --help');
+  if (verb !== 'test' || values.repo !== undefined || values.owner !== undefined || positionals.length > 1 || (command === undefined) === (values.path === undefined)) throw new Refused('usage: rules.mts list | test, see --help');
   const none: Answer = { outcome: 'passes', otherwise: null, rule: null, reason: null, asks: [], rules: [] };
   const found = !on ? none : command === undefined ? await writeAnswer(values.path!, loaded) : await answer({ tool: 'Bash', input: { command: command === '-' ? (await buffer(process.stdin)).toString() : command } }, loaded);
   if (values.json) return say(printableJson({ on, locked, ...found }, 2));

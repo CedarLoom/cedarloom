@@ -7,7 +7,7 @@ export const CloneContext = createContext<string | undefined>(undefined);
 export const cloneQuery = (clone: string | undefined): { clone?: string } => (clone === undefined ? {} : { clone });
 
 // The reads that hang on the config of a clone.
-type ConfigRead = 'settings' | 'features' | 'agents' | 'guard' | 'guard-test';
+type ConfigRead = 'settings' | 'features' | 'agents' | 'guard-test';
 
 /** The query key of a config read of the clone `clone`, or of the user config alone without one. */
 export const configKey = (read: ConfigRead, clone: string | undefined): (string | null)[] => [read, clone ?? null];

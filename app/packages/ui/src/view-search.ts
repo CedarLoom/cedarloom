@@ -231,12 +231,13 @@ export const toolCallSearch = (search: Record<string, unknown>): ToolCallSearch 
   since: oneOf(MeasureWindow.options, search['since']),
 });
 
-/** The Settings tab of a project's page, `?tab=settings`; the Overview has none. */
-export type ProjectTab = 'settings' | undefined;
+const PROJECT_TABS = ['settings', 'guards'] as const;
+/** The tab of a project's page, `?tab=settings`; the Overview has none. */
+export type ProjectTab = (typeof PROJECT_TABS)[number] | undefined;
 
-/** The tab of a project's page and the settings key its settings, as those of an organization, are searched for, `?key=maxWorkers`. */
-export type ProjectSearch = { tab?: ProjectTab; key?: string | undefined };
-export const projectSearch = (search: Record<string, unknown>): ProjectSearch => ({
-  tab: search['tab'] === 'settings' ? 'settings' : undefined,
-  key: named(search['key']),
-});
+/** The tab of a project's or an organization's page, the settings key its settings are searched for, `?key=maxWorkers`, and what Guards shows. */
+export type ProjectSearch = GuardsSearch & { tab?: ProjectTab; key?: string | undefined };
+export const projectSearch = (search: Record<string, unknown>): ProjectSearch => {
+  const tab = oneOf(PROJECT_TABS, search['tab']);
+  return { tab, key: named(search['key']), ...(tab === 'guards' && guardsSearch(search)) };
+};
