@@ -9,7 +9,6 @@ import { host, labelsFor, repoConfigOf } from '../plugin.mts';
 import { forget, prOf } from '../pulls.mts';
 import { cedarloomFiles } from '../repositories.mts';
 import { forMergeCommand, openSteps, TODO_KINDS } from '../steps.mts';
-import { warn } from '../values.mts';
 
 // A merge step of cedarloom merge, with its pull request as listed: head, base, and whether it may change the watcher's own code (a
 // file under WATCHER_CODE, or more changed files than the listing read).
@@ -116,14 +115,14 @@ async function mergeSteps() {
 }
 
 // merge on: writes it and says where every merge there still waits for the owner. A default branch not read counts as one without a
-// cedarloom.json, which could only make more merges wait.
+// cedarloom.json, which could only make more merges wait. The setting is written by then, so a failed read is no failure.
 async function mergeSwitch(c: { name: 'merge'; on: boolean; repo: string }) {
   write(c);
   if (!c.on) return;
   try {
     const file = (await cedarloomFiles([c.repo])).get(c.repo);
     if (mergeWaits(await repoConfigOf(c.repo, typeof file === 'string' ? file : null))) console.log(mergeWaitsText([c.repo]));
-  } catch (e) { warn(`not read whether merges in ${c.repo} wait for you: ${(e as Error).message}`); }
+  } catch (e) { console.error(`warning: not read whether merges in ${c.repo} wait for you: ${(e as Error).message}`); }
 }
 
 type Merge = { name: 'merge'; on: boolean; repo: string } | { name: 'merge steps' };

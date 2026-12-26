@@ -122,8 +122,10 @@ function levelErrors(value: unknown, list: readonly string[], path: string, proj
   if (project && (now ?? value) === 'full') return [`${path}: ${now ? `${JSON.stringify(value)} is now "full", which` : '"full"'} is set only in the user config`];
   return oneOf(value, list, path).map((error) => (now ? `${error}; ${JSON.stringify(value)} is now "${now}"${setCommand(path, now, project)}` : error));
 }
-// The command that sets now at path, an error's key path, as config set takes it; none for a path with a name a shell would read.
+// The command that sets now at path, an error's key path, as config set takes it; none for a path with a name a shell would read, or with a
+// dot in a watched owner's name, which config set takes for two keys.
 function setCommand(path: string, now: string, project: boolean): string {
+  if (/^watch\.owners\["[^"]*\./.test(path)) return '';
   const key = path.replace(/\["([^"]*)"\]/g, '.$1');
   return /^[\w./-]+$/.test(key) ? `: cedarloom config set ${project ? '--scope project ' : ''}${key} ${now}` : '';
 }
