@@ -1337,17 +1337,30 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
 
   // The real Claude Code, on PATH or where its installers put it, which the start's fake is not.
   const claude = installed('claude', join(userInfo().homedir, '.local', 'bin', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude');
-  await t.test('Claude Code loads the cedarloom plugin inside', { skip: !claude && !LIVE && 'claude is not installed' }, () => {
+  await t.test('Claude Code loads the cedarloom plugin inside', { skip: !claude && !LIVE && 'claude is not installed' }, async () => {
     assert.ok(claude, 'CEDARLOOM_SRT_LIVE=1 is set and Claude Code is not installed');
     // Provide a stub cedarloom-skills plugin beside PLUGIN so Claude Code satisfies cedarloom's dependency inside the isolated sandbox home.
     const skillsStub = join(root, 'cedarloom-skills-stub');
     mkdirSync(join(skillsStub, '.claude-plugin'), { recursive: true });
     writeFileSync(join(skillsStub, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'cedarloom-skills', version: '1.0.0', description: 'sandbox test stub' }));
-    // The test token: its model call fails, after the init event.
+    // The test token: its model call fails, and Claude Code tries it again for minutes, so the run ends at the init event before it.
     const c = srt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { PATH: `${SYSTEM}:/opt/homebrew/bin:/usr/local/bin` } }, { ...job, plugins: [...job.plugins, skillsStub], port: proxy.port }, WRAP_TOKENS);
-    const r = spawnSync(c.file, c.args, { cwd: worktree, env: c.env, encoding: 'utf8', timeout: 120_000 });
-    const init = r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === 'system' && e.subtype === 'init');
-    assert.ok(init?.plugins?.some((p: { name: string; path: string }) => p.name === 'cedarloom' && p.path === PLUGIN), r.stdout.slice(0, 2000) + r.stderr);
+    const run = spawn(c.file, c.args, { cwd: worktree, env: c.env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000, detached: true });
+    const closed = new Promise((done) => run.on('close', done));
+    let out = '', err = '', init: { plugins?: { name: string; path: string }[] } | undefined;
+    run.stderr.on('data', (text) => { err += text; });
+    run.stdout.on('data', (text) => {
+      out += text;
+      init ??= out.split('\n').slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === 'system' && e.subtype === 'init');
+      if (init) run.kill();
+    });
+    // srt ends what it wrapped and removes its placeholders; what that leaves goes with its group and, on macOS, with the sandbox.
+    await new Promise((done) => run.on('exit', done));
+    killGroup(run.pid);
+    srt.end?.(job.dir);
+    await closed;
+    assert.ok(await until(() => !groupAlive(run.pid!)), 'a process of the run still runs');
+    assert.ok(init?.plugins?.some((p) => p.name === 'cedarloom' && p.path === PLUGIN), out.slice(0, 2000) + err);
   });
 
   // The private home and temp folder stay the host's: the worker cannot move, remove or swap either for a link the next run's

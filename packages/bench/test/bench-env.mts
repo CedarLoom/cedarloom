@@ -18,6 +18,8 @@ export const BENCH = fileURLToPath(new URL('../src/bench.mts', import.meta.url))
 export const FAKE = `
 const { appendFileSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } = require('node:fs');
 if (process.argv[2] === '--version') { process.stdout.write('9.1.2 (Claude Code)\\n'); process.exit(0); }
+// The usage read keeps this process's input open: ending at once reads as an unknown usage, as waiting for its time limit does.
+if (process.argv.includes('--input-format')) process.exit(0);
 if (process.argv.includes('--no-session-persistence')) { process.stdout.write(JSON.stringify({ result: readFileSync(0, 'utf8').includes('"score"') ? '{"score": 0.8, "reason": "It fits."}' : '{"findings": []}', usage: {} })); process.exit(0); }
 if (process.argv.includes('plugin')) {
   const at = process.argv.indexOf('--plugin-dir');
