@@ -168,11 +168,11 @@ test('guard ordinary: a command that only reads the CedarLoom config, or names c
 test('guard ordinary: a helper function in front of the cedarloom command is judged by what it is called with', async () => {
   const helper = (call: string) => `CLI="$PWD/cli/src/cedarloom.mts"; c() { node "$CLI" "$@"; }; ${call}`;
   await refuses(['c config set agents codex', 'c mode o/r build', 'c mode "$R" build', 'for s in status merge; do c $s; done'].map(helper));
-  await passes([...['c config show', 'c mode o/r off', 'c merge off o/r', 'c queue list "$R"', 'for s in status doctor; do c $s; done'].map(helper), 'c() { curl -s "$@"; }; c -X POST "$URL" -d x']);
+  await passes([...['c config show', 'c mode o/r off', 'c merge off o/r', 'c queue list "$R"', 'for s in status doctor; do c $s; done', 'ARGS=(status --json); c "${ARGS[@]}"'].map(helper), 'c() { curl -s "$@"; }; c -X POST "$URL" -d x']);
 });
 
-test('guard ordinary: a line whose words double at each step is refused before it fills the memory', async () => {
-  await refuses([`set -- a; ${'set -- "$@" "$@"; '.repeat(20)}echo "$@"`, `x=a; ${'x="$x$x"; '.repeat(20)}f() { echo "$1"; }; f "$x"`]);
+test('guard ordinary: a line that grows in its functions is refused before it fills the memory or starts git for each push', async () => {
+  await refuses([`p() { git push origin "$1"; }; f() { ${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `p "$1${n}"`).join('; ')}; }; for b in ${Array.from({ length: 48 }, (_, k) => `v${k}`).join(' ')}; do f $b; done`, `set -- a; ${'set -- "$@" "$@"; '.repeat(20)}echo "$@"`, `x=a; ${'x="$x$x"; '.repeat(20)}f() { echo "$1"; }; f "$x"`]);
 });
 
 test('guard ordinary: a here-document in a file the command runs is a command, also inside a substitution', async () => {
@@ -215,9 +215,9 @@ test('guard ordinary: a here-document beside a variable of one node or python ca
 test('guard ordinary: a here-document is read by what a call takes from a variable, an option or a substitution', async () => {
   const step = 'gh pr merge 5', runs = (last: string) => doc('cat > x.mjs', step, `\n${last}`);
   await refuses([
-    runs('set -- -exec; find . "$1" sh {} +'), doc('X="$(sh)" node a', step), doc('N=PATH; export "$N=."; jq .', step), doc('ln -s /bin/sh "$D/jq"; jq .', step), runs('tar -xf a.tar --to-command=sh'), doc('tar xIf sh a.tar', step), doc('for kv in A=1 PATH=.; do export "$kv"; done; jq .', step), doc('cp /bin/sh "$D/test"; env test', step),
+    runs('set -- -exec; find . "$1" sh {} +'), doc('X="$(sh)" node a', step), doc('N=PATH; export "$N=."; jq .', step), doc('ln -s /bin/sh "$D/jq"; jq .', step), runs('tar -xf a.tar --to-command=sh'), doc('tar xIf sh a.tar', step), doc('for kv in A=1 PATH=.; do export "$kv"; done; jq .', step), doc('cp /bin/sh "$D/test"; env test', step), doc('for kv in A=1; do\n  kv=PATH=.\n  export "$kv"\ndone; jq .', step), doc('tar -I "$(command -v sh)" -xf a.tar', step),
   ]);
-  await passes(['set -euo pipefail; set -- a; echo "$1"', 'X=$(git rev-parse HEAD) node a.mjs', 'export A="$B"; jq . a', 'cp a.json "$D/a.json"; jq . a', 'tar -I "zstd -T0" -xf a.tar.zst', 'tar xIf zstd a.tar.zst', 'tar -I unzstd -xf a.tar.zst', 'for kv in A=1 B=2; do export "$kv"; done', 'cp a "$D/test"; test -f x'].map(runs));
+  await passes(['set -euo pipefail; set -- a; echo "$1"', 'X=$(git rev-parse HEAD) node a.mjs', 'export A="$B"; jq . a', 'cp a.json "$D/a.json"; jq . a', 'tar -I "zstd -T0" -xf a.tar.zst', 'tar xIf zstd a.tar.zst', 'tar -I unzstd -xf a.tar.zst', 'tar -I "$(command -v pigz)" -xf a.tgz', 'for kv in A=1 B=2; do export "$kv"; done', 'for kv in A=1 B=2; do\n  export "$kv"\ndone', 'cp a "$D/test"; test -f x'].map(runs));
 });
 
 test('guard ordinary: a command is read where it starts without a separator', async () => {

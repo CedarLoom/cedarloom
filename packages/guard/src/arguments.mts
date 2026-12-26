@@ -1,6 +1,6 @@
 // What a function's call and set hand over as $1, $@ and $*: the commands that use them, read with those words in their place too.
 import { CLI_FILES, CLI_PACKAGE, program, SPLIT } from '@cedarloom/config/guard-names';
-import { charge } from './commands.mts';
+import { charge, GIT_START } from './commands.mts';
 import { filled, KEYWORDS, unwrap } from './unwrap.mts';
 
 const PLACE = /^[1-9@*]$/;
@@ -91,9 +91,14 @@ export function withArguments(calls: string[][]): string[][] {
       // What the line itself holds is charged where it is split.
       if (depth || rounds > 1) charge(words.length);
       const given = words.flatMap((w) => fillIn(w, values));
-      // Among all the arguments, one the shell fills in is read for the CedarLoom command alone, whose own words come first.
-      const known = !words.some((w) => ALL.test(w)) || !held('@', values)?.some(filled) || given.some((w) => CLI_FILES.has(program(w)) || CLI_PACKAGE.test(w));
-      if (known && (depth || words.some((w) => USES.test(w))) && (given.length !== words.length || given.some((w, n) => w !== words[n]))) out.push(given);
+      // Among all the arguments, one the shell fills in is read for the CedarLoom command alone, and only behind a known first word.
+      const cli = given.findIndex((w) => CLI_FILES.has(program(w)) || CLI_PACKAGE.test(w));
+      const known = cli < 0 ? !words.some((w) => ALL.test(w)) || !held('@', values)?.some(filled) : !filled(given[cli + 1] ?? '');
+      if (known && (depth || words.some((w) => USES.test(w))) && (given.length !== words.length || given.some((w, n) => w !== words[n]))) {
+        // Judging a push starts git.
+        if (given.some((w) => /\bpush\b/.test(w))) charge(GIT_START);
+        out.push(given);
+      }
       const run = unwrap(given);
       if (typeof run === 'string') continue;
       const [name = '', ...args] = run, commands = bodies.get(name), dashes = args.indexOf('--');

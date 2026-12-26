@@ -6,7 +6,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { sh } from '@cedarloom/shared/child';
 import { pushedIn } from './calls.mts';
-import { GIT_VALUES, SHELLS } from './commands.mts';
+import { charge, GIT_START, GIT_VALUES, SHELLS } from './commands.mts';
 import { plainTag } from './github.mts';
 import { lookup } from './lookups.mts';
 import { lostFolder } from './owner-files.mts';
@@ -302,6 +302,8 @@ const nothing = (error: unknown, no: number, repository = true) => {
   const { status } = error as { status?: number | null };
   return status === no || (repository && status === 128);
 };
+// As GIT_START, for a call to a remote, which takes half a second and more.
+const REMOTE_START = 25_000;
 // git in dir for a call that reads the repository and runs nothing (config, show-ref, rev-parse, remote get-url), with no hook or
 // fsmonitor: the repository's settings that make hookFreeGit refuse (a credential helper, an include) do not change what these read.
 const reads = (dir: string, args: string[], timeout = 5000) => {
@@ -315,6 +317,7 @@ const reads = (dir: string, args: string[], timeout = 5000) => {
 function ask(dir: string, args: string[], no: number, env?: Record<string, string>, repository = true): boolean | null {
   const key = JSON.stringify([dir, args]);
   if (!known.has(key)) {
+    charge(args[0] === 'ls-remote' ? REMOTE_START : GIT_START);
     try {
       if (args[0] === 'ls-remote') lookup(`whether the remote of the push has the tag ${args.at(-1)!.replace('refs/tags/', '')} (git ls-remote)`, () => hookFreeGit(dir, gitProgram(), 5000, env)(...args));
       else reads(dir, args);
@@ -334,6 +337,7 @@ const pushUrls = new Map<string, string[] | null>();
 function pushTargets(remote: string, dir: string): string[] | null {
   const key = JSON.stringify([dir, remote]);
   if (!pushUrls.has(key)) {
+    charge(GIT_START);
     try {
       if (remote === '') {
         const names = reads(dir, ['remote']).split('\n').filter(Boolean);
@@ -365,6 +369,7 @@ const settings = new Map<string, string | null>();
 function settingsOf(dir: string): string | null {
   let listed = settings.get(dir);
   if (listed !== undefined) return listed;
+  charge(GIT_START);
   try {
     listed = reads(dir, ['config', '--null', '--get-regexp', '^(push\\.followtags|remote\\..*\\.(push|mirror))$']);
   } catch (error) {

@@ -33,14 +33,15 @@ function installed(path: string, before: string[][]) {
 const STEERS = /^(?:(?:f|cd|module_)?path|IFS|ENV|HOME|ZDOTDIR|PS4|PROMPT_COMMAND|XDG_\w*|BASH_\w*|LD_\w*|DYLD_\w*|GIT_\w*|NODE_\w*|PYTHON\w*|PERL\w*|AWK\w*|LESS\w*|\w*(?:SHELL|PAGER|EDITOR|VISUAL|BROWSER|OPTS|OPTIONS))\+?=/i;
 // Those of them that steer node or python alone, which run their own code without them too: with a value that runs no command itself.
 const OWN_CODE = /^(?:XDG_|NODE_|PYTHON)\w*\+?=(?:[^$`<>()]|\$\w|\$\{\w+\})*$/;
-// Whether a word is the variable of the loop that starts right before its command, over names written out, none of which steers.
-function looped(word: string, words: string[], before: string[] = []): boolean {
-  const [first, name = '', of, ...turns] = before.slice(before.findIndex((w) => !KEYWORDS.has(w)));
-  return words[0] === 'do' && words[1] === 'export' && first === 'for' && of === 'in' && [`$${name}`, `\${${name}}`].includes(word.replaceAll(SPLIT, ''))
+// Whether a word is the variable of the loop that starts right before its command, on the same row or not, over names written out, none of which steers.
+function looped(word: string, words: string[], before: string[][]): boolean {
+  const apart = words[0] !== 'do', [loop = [], alone = []] = before.slice(apart ? -2 : -1), run = apart ? [...alone, ...words] : words;
+  const [first, name = '', of, ...turns] = loop.slice(loop.findIndex((w) => !KEYWORDS.has(w)));
+  return run[0] === 'do' && run[1] === 'export' && first === 'for' && of === 'in' && [`$${name}`, `\${${name}}`].includes(word.replaceAll(SPLIT, ''))
     && turns.every((w) => /^[A-Za-z_]\w*(?:=[^\s\0\u0001]*)?$/.test(w) && !STEERS.test(w));
 }
 // export may set any of them where the shell fills in the name.
-const steered = (words: string[], head: string, before?: string[]) => words.some((w) => (STEERS.test(w) && !(OWN_CODE.test(w) && /^(?:node|python3?)$/.test(head))) || (head === 'export' && /^[^=]*[$`]/.test(w) && !looped(w, words, before)));
+const steered = (words: string[], head: string, before: string[][]) => words.some((w) => (STEERS.test(w) && !(OWN_CODE.test(w) && /^(?:node|python3?)$/.test(head))) || (head === 'export' && /^[^=]*[$`]/.test(w) && !looped(w, words, before)));
 // tar's options that take a value, line for one it runs; the compressors, and the checkpoint actions, that run no text they are given.
 const TAR: Valued = {
   ...Object.fromEntries(['b', 'C', 'f', 'g', 'H', 'K', 'L', 'N', 'T', 'V', 'X', '--checkpoint'].map((name) => [name, 'other'])),
@@ -53,7 +54,7 @@ function tarRuns([, first = '', ...rest]: string[]): boolean {
   const words = /^\w+$/.test(first) ? [...first.split('').flatMap((letter) => (TAR[letter] ? [`-${letter}`, rest.shift() ?? ''] : [])), ...rest] : [first, ...rest];
   return words.some((word, k) => {
     const { is, value } = option(word, words[k + 1], TAR);
-    return is === 'line' && !COMPRESSOR.test(value) && !DISPLAYS.test(value);
+    return is === 'line' && !COMPRESSOR.test(value.replace(/^\$\((?:command -v|which) ([\w-]+)\)/, '$1')) && !DISPLAYS.test(value);
   });
 }
 // How a shell reads a redirection: what may stand before its < or > (descriptor digits, {name}, the & of &>), whether & before >
@@ -92,6 +93,9 @@ export let beside = '';
 export const charge = (n: number) => {
   if ((scanned += n) > BUDGET) throw OVER;
 };
+
+// What a start of git in the repository counts against the budget, as it takes some 10 ms.
+export const GIT_START = 2000;
 
 export type Sub = { text: string; skip: boolean };
 type Doc = { delim: string; strip: boolean; quoted: boolean; body: string };
@@ -290,7 +294,7 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
       const run = unwrap(words);
       const lead = typeof run === 'string' ? words : words.slice(0, words.length - run.filter((w) => w !== RUN_FILL).length);
       const head = typeof run === 'string' ? '' : run[0] ?? '';
-      if (lead.some((w, k) => w.startsWith('-') && !(head && w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || steered(words, head, out.at(-1)) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) {
+      if (lead.some((w, k) => w.startsWith('-') && !(head && w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || steered(words, head, out) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) {
         code = true;
         if (skip && typeof run !== 'string' && !SAFE.has(program(head))) beside ||= [head, ...(SHELLS.has(program(head)) ? run.slice(1, 2) : [])].map((w) => shown(w).split('/').pop()).join(' ');
       }
