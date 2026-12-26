@@ -2657,7 +2657,7 @@ msgstr "Live"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.summary"
-msgstr "{count, plural, one {# task} other {# tasks}} across {repos, plural, one {# project} other {# projects}}, one square per task"
+msgstr "{count, plural, one {# task} other {# tasks}} across {repos, plural, one {# project} other {# projects}}, one mark per task"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.show"

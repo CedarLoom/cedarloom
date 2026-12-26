@@ -85,7 +85,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .task-square[data-state="working"][data-static="false"],
+  .task-square[data-state="working"][data-static="false"]:not([data-stuck]),
   .live-dot {
     animation: cl-task-pulse 2.6s ease-in-out infinite;
   }

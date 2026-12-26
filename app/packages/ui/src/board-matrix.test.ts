@@ -325,7 +325,7 @@ it('board matrix: renders a row per repository, all five state columns, legend t
   expect(html).toContain('Show 1 more in Tasks');
 });
 
-it('board matrix squares: renders each cell count and one shaped square per task with stuck work ringed', async () => {
+it('board matrix squares: renders each cell count and one shape per task, with stuck work marked', async () => {
   const data = boardMatrix(overview, { queue, tasks: taskRecords, now: NOW });
   const workingStuck = data.rows.find(({ repo }) => repo === 'acme/cedarloom')?.cells.working[0];
   const needsTask = data.rows.find(({ repo }) => repo === 'acme/cedarloom')?.cells.needs[0];

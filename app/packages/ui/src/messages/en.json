@@ -2054,7 +2054,7 @@
       ["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
       " across ",
       ["repos", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
-      ", one square per task"
+      ", one mark per task"
     ],
     "ui.factory.title": ["Factory"],
     "ui.feature.cancel": ["Cancel"],

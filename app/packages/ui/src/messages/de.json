@@ -2147,7 +2147,7 @@
       ["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
       " in ",
       ["repos", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekten"] }],
-      ", ein Quadrat pro Aufgabe"
+      ", ein Zeichen pro Aufgabe"
     ],
     "ui.factory.title": ["Fabrik"],
     "ui.feature.cancel": ["Abbrechen"],

@@ -2657,7 +2657,7 @@ msgstr "Aktiv"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.summary"
-msgstr "{count, plural, one {# Aufgabe} other {# Aufgaben}} in {repos, plural, one {# Projekt} other {# Projekten}}, ein Quadrat pro Aufgabe"
+msgstr "{count, plural, one {# Aufgabe} other {# Aufgaben}} in {repos, plural, one {# Projekt} other {# Projekten}}, ein Zeichen pro Aufgabe"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.show"
