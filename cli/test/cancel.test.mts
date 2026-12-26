@@ -87,7 +87,8 @@ exit(2);
 test('cli cancel: parses valid task references and rejects malformed arguments', async () => {
   await parses([
     [['cancel', 'acme/app#42'], { name: 'cancel', task: 'acme/app#42' }],
-  ], [['cancel'], ['cancel', 'acme/app'], ['cancel', 'acme/app#0'], ['cancel', 'acme/app#1', 'extra']]);
+    [['cancel', 'acme/app#42', '--job', 'live-42'], { name: 'cancel', task: 'acme/app#42', job: 'live-42' }],
+  ], [['cancel'], ['cancel', 'acme/app'], ['cancel', 'acme/app#0'], ['cancel', 'acme/app#1', 'extra'], ['cancel', 'acme/app#1', '--job']]);
 });
 
 test('cli cancel: ends running, limit-waiting and set-aside jobs, records run history, leaves siblings running, and rejects invalid states', (t) => {
@@ -116,8 +117,12 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
   // Unknown task exits non-zero.
   assert.notEqual(cli('cancel', 'acme/app#999').status, 0);
 
+  // Another job's id ends neither that job nor the task's own.
+  assert.notEqual(cli('cancel', 'acme/app#10', '--job', 'live-11').status, 0);
+  assert.deepEqual([listStatus()['live-10'], listStatus()['live-11']], ['taken', 'taken']);
+
   // Cancel running taken job acme/app#10: stops it, releases its take claim, leaves sibling live-11 taken/running.
-  const c10 = cli('cancel', 'acme/app#10');
+  const c10 = cli('cancel', 'acme/app#10', '--job', 'live-10');
   assert.equal(c10.status, 0, c10.stderr);
   assert.equal(listStatus()['live-10'], 'stopped');
   assert.equal(listStatus()['live-11'], 'taken');

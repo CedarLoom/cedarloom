@@ -115,7 +115,8 @@ const SHOTS: {
   { name: 'extension-accounts', path: '/accounts', answers: extensions.ACCOUNTS },
   {
     name: 'extension-settings',
-    path: '/settings',
+    // The tab without core settings, so a new one leaves the picture as it is.
+    path: '/settings?tab=display',
     answers: extensions.SETTINGS,
     open: (page) => page.getByRole('main').getByRole('group', { name: 'from', exact: true }).scrollIntoViewIfNeeded(),
   },

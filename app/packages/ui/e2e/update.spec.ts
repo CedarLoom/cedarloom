@@ -32,7 +32,7 @@ const updatedWith = async (page: Page, restart: unknown, restarted: () => boolea
       ],
       'POST /api/cli/update': () => [200, { output: 'updated to 0.13.0\n', restart }],
       'GET /api/session/proof': () => [200, { proof: restarted() ? PROOF : null }],
-      'POST /api/session': () => [200, { csrf: 'csrf' }],
+      'POST /api/session': () => [200, { csrf: 'csrf', readOnly: false }],
       'GET /api/tasks': () => [200, { tasks: [] }],
     },
     '/tasks',
@@ -111,7 +111,7 @@ test('cli restart: a tab whose CSRF value the restarted app refuses reads it aga
   await viewWith(
     page,
     {
-      'GET /api/session': () => [200, { csrf: restarted ? 'renewed' : 'csrf' }],
+      'GET /api/session': () => [200, { csrf: restarted ? 'renewed' : 'csrf', readOnly: false }],
       'GET /api/cli/compat': () => [200, compatAnswer('mismatch', '0.13.0')],
       'POST /api/cli/update': () =>
         sent.at(-1) === 'renewed'

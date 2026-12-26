@@ -51,7 +51,7 @@ test('watcher cleanup: ended job frees disk: the daily cleanup salvages a built-
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), [young.record]);
 });
 
-test('watcher cleanup: a worktree of its own whose folder is gone is forgotten and its merged branch deleted, while git keeps every other one it cannot see, as on a disk that is not mounted', async () => {
+test('watcher cleanup: a worktree of its own whose folder is gone is forgotten and its merged branch deleted, while git keeps every other one it cannot see, as on a disk that is not mounted; a watcher that is not the installed service\'s deletes no branch of the clone', async () => {
   const at = gitAt(clone), head = String(at('rev-parse', 'origin/HEAD')).trim();
   const own = join(state, 'cedarloom', 'watcher', 'flow-worktrees', 'flow-1'), beside = `${clone}.worktrees/slot-9`, disk = join(root, 'disk'), other = join(disk, 'other');
   for (const [branch, path] of [['feat/21-own', own], ['feat/22-beside', beside], ['feat/23-other', other]] as const) at('worktree', 'add', '-q', '-b', branch, path, 'origin/HEAD');
@@ -62,6 +62,9 @@ test('watcher cleanup: a worktree of its own whose folder is gone is forgotten a
   writeFileSync(join(dir, 'jobs.json'), '[]');
   for (const path of [own, beside]) rmSync(path, { recursive: true });
   renameSync(disk, join(root, 'unmounted'));
+  await cleanup([['o/r', clone]], 7, false, null, 'daily');
+  assert.deepEqual(String(at('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/feat')).trim().split('\n'), ['feat/21-own', 'feat/22-beside', 'feat/23-other']);
+  writeFileSync(join(dir, 'cedarloom-watcher.service'), `[Service]\nWorkingDirectory=${dir}\n`);
   await cleanup([['o/r', clone]], 7, false, null, 'daily');
   assert.deepEqual(String(at('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/feat')).trim().split('\n'), ['feat/23-other']);
   renameSync(join(root, 'unmounted'), disk);

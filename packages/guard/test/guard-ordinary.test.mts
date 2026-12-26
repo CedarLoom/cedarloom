@@ -189,6 +189,19 @@ test('guard ordinary: a here-document in a page the command opens is data, in a 
   ]);
 });
 
+test('guard ordinary: a here-document beside a variable of one node or python call stays data', async () => {
+  await passes([
+    doc('cat > look.mjs', SOURCE, '\nXDG_STATE_HOME=/tmp/x XDG_CONFIG_HOME=$S/../cfg NODE_OPTIONS="--require ${S}/a.cjs" node look.mjs'), doc('PYTHONPATH=src python3 -', SOURCE),
+  ]);
+  const step = 'gh pr merge 5', runs = (last: string) => doc('cat > x.mjs', step, `\n${last}`);
+  await refuses([
+    ...['NODE_OPTIONS=x sh', 'XDG_CONFIG_HOME=. sh', 'PATH=. node', 'NODE_ENV=x PATH=. node', 'PATH=. python3 -', 'PYTHONPATH=. BASH_ENV=x node a', 'ENV=x node a', 'HOME=/tmp/x node a', 'ZDOTDIR=. node a', 'LD_PRELOAD=x node a', 'SHELL=x node a', 'GIT_SSH_COMMAND="sh x" node a', 'NODE_OPTIONS=x ./node', 'NODE_OPTIONS=x $node', 'export PATH=.; NODE_ENV=x node a', 'NODE_OPTIONS=x npx -c sh', 'XDG_CONFIG_HOME=x xargs sh', 'NODE_ENV=x env -S "sh" node', 'XDG_X=1 zsh node', 'cp /bin/sh ~/.local/bin/node; NODE_ENV=x node a', 'node(){ sh; }; NODE_ENV=x node a',
+      // A value that runs a command itself.
+      'NODE_OPTIONS="$(sh)" node a', 'NODE_OPTIONS=$(sh) node a', 'NODE_OPTIONS="`sh`" node a', 'NODE_OPTIONS="${X:-$(sh)}" node a', 'NODE_OPTIONS="${X@P}" node a', 'NODE_OPTIONS="${ sh; }" node a', 'NODE_OPTIONS="$((a[$(sh)]))" node a', 'NODE_OPTIONS="${a[$(sh)]}" node a', 'NODE_OPTIONS="$X[$(sh)]" node a', 'NODE_OPTIONS=<(sh) node a', 'NODE_OPTIONS==(sh) node a', 'PYTHONPATH+="$(sh)" python3 -', 'env XDG_X="$(sh)" node a'].map((first) => doc(first, step)),
+    runs('XDG_CONFIG_HOME=. sh x.mjs'), runs('NODE_OPTIONS=x ./x.mjs'), runs('NODE_OPTIONS="$(sh x.mjs)" node a'), doc('cat > ~/.local/bin/node', step, '\nNODE_ENV=x node a'), doc('cat > git/config', step, '\nXDG_CONFIG_HOME=$PWD git x'),
+  ]);
+});
+
 test('guard ordinary: the owner steps in the log stay refused', async () => {
   await refuses([
     'gh pr merge 129 -R o/r --squash 2>&1 | tail -3', 'gh pr comment 72 -R o/r --body "@dependabot rebase" | tail -1; gh pr merge 73 -R o/r --squash --auto', 'gh repo edit o/r --visibility private --accept-visibility-change-consequences 2>&1 | tail -1',

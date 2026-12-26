@@ -4,6 +4,7 @@ import {
   inventory,
   capTask,
   holdIssue,
+  stopJob,
   cliCompatibility,
   cliUpdate,
   configCompare,
@@ -66,10 +67,15 @@ const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
 // GET /api/watcher/repos: the watcher's repositories.
 // POST /api/watcher/poll and /api/watcher/mode: the commands that change only the local watcher; a change of mode answers
 // once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
+// POST /api/watcher/stop: ends one job of a task; `ended` then drops the answers that show it at work.
 const controlRoutes = (
   app: FastifyInstance,
   { exec, version }: Machine,
-  { repos, projects }: { repos: Remembered<WatchedClones>; projects: Remembered<ProjectStates> },
+  {
+    repos,
+    projects,
+    ended,
+  }: { repos: Remembered<WatchedClones>; projects: Remembered<ProjectStates>; ended: () => void },
   log: (error: unknown) => void,
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -100,6 +106,14 @@ const controlRoutes = (
   // A hold keeps an issue from starting until it is lifted: only a checked issue reaches the command line.
   const hold = { schema: { body: BODIES.hold, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/watcher/hold', hold, async ({ body }, reply) => output(reply, await holdIssue(exec, body)));
+  // A stopped step is lost: only a checked task and job id reach the command line, and the command ends that job or none.
+  const stop = { schema: { body: BODIES.stop, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/watcher/stop', stop, async ({ body }, reply) => {
+    const done = await stopJob(exec, body);
+    // A refusal says the page was behind too.
+    ended();
+    return output(reply, done);
+  });
 };
 
 // GET /api/cli/compat: the installed command's version against the app's. POST /api/cli/update and /api/fix: the CLI's
@@ -308,6 +322,7 @@ const queueMoveRoute = (app: FastifyInstance, { exec, version }: Machine): void 
  * /api/overview/rows, /api/pulls/rows and /api/todo/rows give their rows before that, from the files of this machine.
  * What decides a merge or starts work never comes from such an answer: a write reads the watch list anew, and each command it
  * runs reads the state it changes itself. The queue, the tasks, one pull request, gates, runs, health and models are read live.
+ * POST /api/watcher/stop: ends one job of a task, whose running step is lost.
  * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
  * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST stop, again and rescore below /api/bench/runs/<run>: stop a
@@ -349,7 +364,8 @@ export const watcherRoutes = (
   const staleConfig = dropping(log, [repos, projects, setup]);
   const installed = [resetCompare, resetSteps, setup.reset];
   const others = [...resetPulls, projects.reset, repos.reset];
-  controlRoutes(app, machine, { repos, projects }, log);
+  const ended = (): void => resetPulls.forEach((reset) => reset(log));
+  controlRoutes(app, machine, { repos, projects, ended }, log);
   cliRoutes(app, machine, { log, stale: staleConfig, installed, others });
   measureRoutes(app, machine, others);
   kaizenRoutes(app, machine);
