@@ -10,7 +10,7 @@ import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
 import { inProgress, type Job, task } from '../jobs.mts';
 import { NPM_LIMITS, npmGlobalFolder, npmPublishedVersion, updateApp } from '../npm.mts';
 import { UPDATES } from '../plugin-update.mts';
-import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath, missingFile, PACKAGE, PACKAGE_FOLDER, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, resolved, stateFolder, userFile, VERSION, versionOf, watcher } from '../plugin.mts';
+import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath, missingFile, PACKAGE, PACKAGE_FOLDER, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, resolved, stateFolder, useListedInstall, userFile, VERSION, versionOf, watcher } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { releasedTag } from '../release.mts';
 import { complain, trace, traced } from '../update-log.mts';
@@ -274,5 +274,5 @@ function handOff(npm: string, version: string, step: Step) {
 export default command({
   help: { order: 240, text: `  update                           update the plugin in the plugin agent (pluginAgent) and this command, and restart a running watcher; its workers keep running` },
   parse(args) { exactly(args, 0, 'update'); return { name: 'update' }; },
-  run() { allowMismatch(); traced(process.env[RESTART] === undefined ? '' : ' the restart of the watcher'); return update(); },
+  run() { allowMismatch(); useListedInstall(); traced(process.env[RESTART] === undefined ? '' : ' the restart of the watcher'); return update(); },
 });

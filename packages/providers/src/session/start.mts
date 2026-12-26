@@ -26,7 +26,7 @@ import { credentialsInput, credentialsOf, scrubbed, stageKey, type Credentials }
 import { credentialed } from './origin.mts';
 import { mainCheckout } from './pinned-env.mts';
 import { readJob, writeJob } from './process.mts';
-import { accountOf, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldCli, workerPlugin } from './settings.mts';
+import { accountOf, accountPlugins, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldCli, workerPlugin } from './settings.mts';
 import { ANY_SESSION, endLeft, jobsDir, tempOf, type Job } from './status.mts';
 import { checkReads, COMMIT, composeProject, continuedBrief, git, inside, mergeArg, refusal, refuseFallback, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { EXCLUDED, readBrief, setAside, writeBrief } from './worker-files.mts';
@@ -161,13 +161,15 @@ export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, 
 // the start.
 function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: WorkerAccount | undefined, given: string | undefined, reads: string[]) {
   const cli = requireProgram(agent(worker.agent).program);
-  const note = HOSTS[worker.agent].workerSettings ? prepareClaude(worktree, join(dir, 'settings.json'), pluginFolders(plugin, dirs, account, credentials !== null), account, credentials ? { name: box.name, tokens: credentials.tokens } : undefined, reads) : null;
+  const folders = pluginFolders(plugin, dirs, account, credentials !== null);
+  const note = HOSTS[worker.agent].workerSettings ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, credentials ? { name: box.name, tokens: credentials.tokens } : undefined, reads) : null;
   if (note) appendFileSync(join(dir, 'worker.log'), `${note}\n`, { mode: 0o600 });
   if (credentials) stageKey(dir, credentials.key);
   const open = account && wrapped(account, agent(worker.agent).session?.open(ANY_SESSION) ?? [], true);
-  const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
+  // Under none the runner passes the folders checked above: a lookup of its own would miss the skills plugin, which its environment names.
+  const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs: credentials ? dirs : folders, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
-  const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
+  const env = { ...workerEnv(), ...(account ? accountPlugins(plugin) : {}), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));
   if (credentials) probe(box, boxJob, cli, credentials.tokens, boxEnv);
   // Detached: the worker outlives this call in its own process group.

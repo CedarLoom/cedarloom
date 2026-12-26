@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -244,7 +244,7 @@ esac
 
   const clone = clonedRepo(root);
   const stateHome = join(root, 'state-plain');
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: stateHome, CLAUDE_CONFIG_DIR: join(root, 'preset-claude'), CODEX_HOME: codexHome(), CEDARLOOM_LINGER_MS: '50' };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: stateHome, CLAUDE_CONFIG_DIR: join(root, 'preset-claude'), CODEX_HOME: codexHome(), CEDARLOOM_LINGER_MS: '50', CEDARLOOM_SKILLS_DIR: '' };
   installPool(env, [], pool);
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'nudge-me\n');
@@ -271,6 +271,8 @@ esac
 
   const settings = JSON.parse(readFileSync(join(stateHome, 'cedarloom', 'session', 'plain', started.job, 'settings.json'), 'utf8'));
   assert.deepEqual(settings.enabledPlugins, { 'cedarloom@cedarloom': false, 'extra@market': false });
+  // The account's profile lists none of the user's installs: the worker's commands find both plugins by these.
+  assert.deepEqual([settings.env.CEDARLOOM_PLUGIN_DIR, settings.env.CEDARLOOM_SKILLS_DIR].map((dir) => resolve(dir)), [resolve(PLUGIN_ROOT), resolve(PLUGIN_ROOT, '../cedarloom-skills')]);
 
   const calls = readFileSync(poolLog, 'utf8').trim().split('\n').map((l) => l.split('\t'));
   assert.equal(calls.length, 4, `expected plugin list + check + initial + resume, got: ${JSON.stringify(calls)}`);
@@ -284,6 +286,7 @@ esac
     assert.equal(runCall[1], 'UNSET');
     assert.ok(runCall[2]?.includes('--settings '), runCall[2]);
     assert.ok(runCall[2]?.includes(`--plugin-dir ${PLUGIN_ROOT}`), runCall[2]);
+    assert.match(runCall[2] ?? '', /--plugin-dir \S+\/cedarloom-skills\/?( |$)/);
   }
   assert.ok(calls[3]?.[2]?.includes('--resume 11111111-1111-4111-8111-111111111111'));
 
@@ -302,7 +305,7 @@ esac
   assert.equal(st.status, 'done');
   assert.equal(st.session.open, `cd '${cont.worktree}' && '${pool}' 'run' '4' '--later' '--' '--resume' '22222222-2222-4222-8222-222222222222'`);
   const afterCont = readFileSync(poolLog, 'utf8').trim().split('\n').slice(4).map((l) => l.split('\t'));
-  assert.ok(afterCont.some((c) => c[0] === '4' && c[2]?.includes(`--plugin-dir ${PLUGIN_ROOT}`)));
+  assert.ok(afterCont.some((c) => c[0] === '4' && c[2]?.includes('--output-format') && c[2].includes(`--plugin-dir ${PLUGIN_ROOT}`) && /--plugin-dir \S+\/cedarloom-skills\/?( |$)/.test(c[2])), JSON.stringify(afterCont));
   execFileSync(process.execPath, [PLAIN, 'stop', cont.job], { env, encoding: 'utf8' });
 
   // The plugin folders of an account's worker must load too.
@@ -341,6 +344,8 @@ esac
   const runSh = readFileSync(readFileSync(termScriptOut, 'utf8').trim(), 'utf8');
   assert.ok(runSh.includes('unset CLAUDE_CONFIG_DIR'), runSh);
   assert.ok(runSh.includes(`exec '${pool}' 'run' '2' '--'`), runSh);
+  assert.ok(runSh.includes(`export CEDARLOOM_PLUGIN_DIR='${PLUGIN_ROOT}`), runSh);
+  assert.match(runSh, /^export CEDARLOOM_SKILLS_DIR='.+\/cedarloom-skills\/?'$/m);
   assert.ok(runSh.includes(`'--plugin-dir' '${PLUGIN_ROOT}'`), runSh);
   assert.ok(termStarted.job);
 
