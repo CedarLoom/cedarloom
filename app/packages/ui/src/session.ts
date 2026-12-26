@@ -10,7 +10,7 @@ export const openSession = async (
   client: Api,
   location: Location,
   history: History,
-): Promise<Answer<{ csrf: string }>> => {
+): Promise<Answer<{ csrf: string; readOnly: boolean }>> => {
   const { hash } = location;
   if (!hash.startsWith('#t=')) return client.GET('/api/session');
   const url = new URL(location.href);

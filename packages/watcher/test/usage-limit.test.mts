@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { agent } from '@cedarloom/hosts/agent/contract';
+import { MODELS } from '@cedarloom/hosts/claude';
 import { workerOf } from '@cedarloom/hosts/registry';
 import { type Candidate, heldBy, resetOf, routed, type Usage, unpaused } from '@cedarloom/config/account-usage';
 import type { Account, AgentUsage, Window } from '@cedarloom/hosts/agent/contract';
@@ -68,6 +69,16 @@ test('usage limit: each agent\'s limit output gives its reset, and no other end 
   assert.equal(agent('claude').limitInText!('const msg = "You\'ve hit your session limit \u00b7 resets 2pm";', at), null);
   assert.deepEqual(agent('antigravity').limitInText!('Individual quota reached. Resets in 9999999999999h.', at), { resetsAt: null });
   assert.deepEqual(agent('codex').limitInText!('You\u2019ve hit your usage limit. Try again at Dec 31st, 9999 11:59 PM.', at), { resetsAt: null });
+});
+
+test('usage limit: Claude Code\'s 5-hour, model and dated messages are limits with their reset, and other limits are none', () => {
+  const limit = (said: string, now = at) => agent('claude').limitOf(JSON.stringify({ type: 'result', is_error: true, result: said }), now);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  assert.deepEqual(limit(`You've hit your 5-hour limit · resets 1:20pm (${zone})`), { resetsAt: new Date(2026, 11, 3, 13, 20).getTime() });
+  for (const model of MODELS) assert.deepEqual(limit(`You've hit your ${model} limit · resets 2pm`), { resetsAt: two }, model);
+  assert.deepEqual(limit('You\'ve hit your weekly limit · resets Dec 11 at 9am'), { resetsAt: new Date(2026, 11, 11, 9, 0).getTime() });
+  for (const date of ['Jan 4', 'Jan 4, 2027']) assert.deepEqual(limit(`You've hit your weekly limit · resets ${date} at 9am`, new Date(2026, 11, 29, 13, 0).getTime()), { resetsAt: new Date(2027, 0, 4, 9, 0).getTime() }, date);
+  for (const kind of ['spend', 'spending', 'monthly spend', 'credit', 'billing', 'rate', 'token', 'context', 'turn']) assert.equal(limit(`You've hit your ${kind} limit · resets 2pm`), null, kind);
 });
 
 test('claude start: a model named without an effort, as by a flow step or bench configuration, gets effort high', () => {

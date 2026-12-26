@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isMain } from './main.mjs';
 
-export function problems(root) {
+function problems(root) {
   const read = (path) => readFileSync(join(root, path), 'utf8');
   const minimum = JSON.parse(read('plugins/cedarloom/release.json')).claudeCode.replace(/^>=/, '');
   const pin = JSON.parse(read('.github/claude-code/package.json')).dependencies['@anthropic-ai/claude-code'];

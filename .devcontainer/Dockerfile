@@ -3,7 +3,7 @@ FROM mirror.gcr.io/library/python:3.15.3-slim-bookworm@sha256:d774b04182cb28e408
 COPY app/tools/uv-requirements.txt /tmp/uv-requirements.txt
 RUN python -m pip install --no-cache-dir --require-hashes --no-deps --prefix /opt/uv -r /tmp/uv-requirements.txt
 
-# node:26.15.1-bookworm-slim, the Node.js 26.15.1 that CI runs; CI also runs the plugin tests on the 22.18.0 floor.
+# node:26.15.1-bookworm-slim, the Node.js 26.15.1 that CI runs; CI also runs the plugin tests on the 22.18.0 floor before a release.
 FROM mirror.gcr.io/library/node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 
 # shortcut: exact Debian versions stop resolving after the next bookworm security release; bump them when the build fails

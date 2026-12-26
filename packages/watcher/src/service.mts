@@ -52,6 +52,10 @@ const xml = (value: string) => plain(value).replace(/&/g, '&amp;').replace(/</g,
 const percent = (value: string) => plain(value).replace(/%/g, '%%');
 const quoted = (value: string) => `"${percent(value).replace(/[\\"]/g, '\\$&')}"`;
 
+// The working folder in each service file, which names the state folder it serves (serves).
+const plistFolder = (dir: string) => `<key>WorkingDirectory</key>\n  <string>${xml(dir)}</string>`;
+const unitFolder = (dir: string) => `\nWorkingDirectory=${percent(dir)}\n`;
+
 const plist = (argv: string[], dir: string, log: string) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- cedarloom start writes this file and cedarloom stop removes it. -->
@@ -62,8 +66,7 @@ const plist = (argv: string[], dir: string, log: string) => `<?xml version="1.0"
   <key>ProgramArguments</key>
   <array>
 ${argv.map((a) => `    <string>${xml(a)}</string>\n`).join('')}  </array>
-  <key>WorkingDirectory</key>
-  <string>${xml(dir)}</string>
+  ${plistFolder(dir)}
   <key>EnvironmentVariables</key>
   <dict>
     <key>CEDARLOOM_SERVICE</key>
@@ -91,9 +94,7 @@ const unit = (argv: string[], dir: string, log: string) => `# cedarloom start wr
 Description=CedarLoom watcher supervisor
 
 [Service]
-ExecStart=${argv.map((a) => quoted(a).replace(/\$/g, '$$$$')).join(' ')}
-WorkingDirectory=${percent(dir)}
-Environment="CEDARLOOM_SERVICE=systemd"
+ExecStart=${argv.map((a) => quoted(a).replace(/\$/g, '$$$$')).join(' ')}${unitFolder(dir)}Environment="CEDARLOOM_SERVICE=systemd"
 ${carried().map(([k, v]) => `Environment=${quoted(`${k}=${v}`)}\n`).join('')}StandardOutput=append:${percent(log)}
 StandardError=append:${percent(log)}
 Restart=on-failure
@@ -122,6 +123,13 @@ export function load(kind: 'launchd' | 'systemd', argv: string[], dir: string, l
   write(file, unit(argv, dir, log));
   for (const args of [['enable', file], ['daemon-reload'], ['restart', UNIT]]) call('systemctl', ['--user', ...args]);
   return { service: file };
+}
+
+// Whether the service file start wrote runs the watcher of the state folder dir; one that cannot be read does not. CEDARLOOM_SERVICE
+// does not tell: every process a watcher starts inherits it, a watcher on another state folder too.
+export function serves(dir: string) {
+  const names = (file: string, folder: (dir: string) => string) => { try { return readFileSync(file, 'utf8').includes(folder(dir)); } catch { return false; } };
+  return names(plistFile(), plistFolder) || names(unitFile(dir), unitFolder);
 }
 
 const present = (file: string) => { try { readFileSync(file); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false; throw e; } };

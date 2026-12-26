@@ -67,7 +67,7 @@ const answerOf = (all: Answers, method: string, address: URL): Answers[string] =
 // query. An unlisted request fails as one the server never answered.
 export const viewWith = async (page: Page, answers: Answers, path = '/history'): Promise<void> => {
   const all: Answers = {
-    'GET /api/session': () => [200, { csrf: 'csrf' }],
+    'GET /api/session': () => [200, { csrf: 'csrf', readOnly: false }],
     'GET /api/history': () => [200, { entries: [] }],
     'GET /api/logs': () => [200, { lines: [], cut: false }],
     'GET /api/choices': () => [200, { choices: [] }],
@@ -537,9 +537,9 @@ export const postedPaths = (page: Page): string[] => {
 export const said =
   'acme/app#12: usage cap of tokens 3000000, 1200000 used by job coordinator-acme-app-12 at the last poll\n';
 
-// The view at `path` with the log lines of the fixture, at 15:00 UTC on their day.
+// The view at `path` with the log lines of the fixture, the clock held at 15:00 UTC on their day: an age stays the same.
 export const withLogLines = async (page: Page, path: string): Promise<void> => {
-  await page.clock.install({ time: new Date('2026-12-14T15:00:00.000Z') });
+  await page.clock.setFixedTime(new Date('2026-12-14T15:00:00.000Z'));
   await viewWith(page, { ...dashboards, 'GET /api/logs': () => [200, logLines] }, path);
 };
 
