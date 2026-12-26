@@ -221,6 +221,8 @@ test('attention: Mark seen keeps a card in its slot and takes it off the bell, D
   await expect(bell.locator('.top-bell-problem')).toBeVisible();
   const card = panel.getByRole('listitem').filter({ hasText: 'Setup check failed' });
   const below = panel.getByRole('heading', { name: 'Latest warnings and errors' });
+  // The card starts below the fold, where the press would scroll the page after its place is read.
+  await card.getByRole('button', { name: 'Mark seen' }).scrollIntoViewIfNeeded();
   const before = [await boxOf(card), await boxOf(below), await boxOf(bell)];
   await card.getByRole('button', { name: 'Mark seen' }).click();
   await expect(card.getByRole('button', { name: 'Restore' })).toBeVisible();
