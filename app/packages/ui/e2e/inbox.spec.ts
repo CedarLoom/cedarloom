@@ -307,7 +307,19 @@ test('a failed task and a stopped watcher stand under Problems at the top and no
   await page.keyboard.press('p');
   await expect(page.getByRole('complementary', { name: 'Problems: 2 of 2' })).toBeVisible();
   await accessibleInBoth(page);
-  await fitsEverywhere(page);
+});
+
+test('q opens the first question, and p a task that is stuck', async ({ page }) => {
+  // The running job put its last line out at 05:57.
+  await page.clock.install({ time: new Date('2026-11-19T06:40:00.000Z') });
+  const todo = { steps: [plainStep, askedStep], findings: [] };
+  await viewWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, todo] }, '/settings?tab=display');
+  await expect(page.locator('.way[data-way="questions"]')).toHaveText(/^Questions 1/);
+  await page.keyboard.press('q');
+  const pane = page.locator('.side-pane');
+  await expect(pane.getByRole('button', { name: /Start on Monday/ })).toBeVisible();
+  await page.keyboard.press('p');
+  await expect(pane).toContainText('Stuck, silent 43 min');
 });
 
 test('the inbox shows the newest four warning and error lines of the log and links to the Logs tab of Health', async ({

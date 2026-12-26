@@ -20,6 +20,9 @@ import {
   usageAgent,
   start,
   polled,
+  type Answers,
+  type Reply,
+  resources,
   postsOf,
   unmoved,
 } from './fixtures.ts';
@@ -173,7 +176,7 @@ test('a view whose script does not load shows an alert in the shell that takes t
 });
 
 // The machine at 1440 px with a ticket that can start and one the watcher holds, on a view without a card of its own.
-const freeView = async (page: Page, workMode = 'build'): Promise<void> => {
+const freeView = async (page: Page, workMode = 'build', over: Answers = {}): Promise<void> => {
   // Within the poll limit of the last poll, so the watcher runs.
   await page.clock.install({ time: new Date('2026-11-19T06:00:00.000Z') });
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -194,10 +197,34 @@ const freeView = async (page: Page, workMode = 'build'): Promise<void> => {
           findings: [],
         },
       ],
+      ...over,
     },
     '/settings?tab=display',
   );
 };
+
+test('the numbers and the column move nothing as their reads arrive', async ({ page }) => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const late = (path: string, body: unknown): Answers => ({
+    [`GET /api/${path}`]: () => promise.then((): Reply => [200, body]),
+  });
+  await freeView(page, 'build', {
+    ...late('accounts', limitedUsage),
+    ...late('journal', { runs: [], findings: [] }),
+    ...late('queue', queue),
+    ...late('resources', resources),
+  });
+  const column = page.getByRole('complementary', { name: 'Free now' });
+  await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals –/);
+  await expect(page.locator('.way[data-way="problems"]')).toHaveText(/^Problems \d/);
+  await expect(page.locator('.way[data-way="steps"]')).toHaveText(/^Your steps –/);
+  await unmoved(page, async () => {
+    resolve();
+    await expect(column.getByRole('meter', { name: /^codex/ })).toBeVisible();
+    await expect(column.getByRole('listitem').first()).toBeVisible();
+    await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals 0/);
+  });
+});
 
 test.describe('in UTC', () => {
   test.use({ timezoneId: 'UTC' });
@@ -231,7 +258,7 @@ test.describe('in UTC', () => {
   }) => {
     await freeView(page);
     const column = page.getByRole('complementary', { name: 'Free now' });
-    await expect(column).toContainText(/Agents at once.*This computer, free.*Usage spent.*Could start next/);
+    await expect(column).toContainText(/Agents at once.*This computer, free.*Could start next.*Usage spent/);
     await expect(column.getByRole('listitem').filter({ hasText: 'Ready ticket' })).toContainText('Starts now');
     await expect(column.getByRole('listitem').filter({ hasText: 'Held ticket' })).not.toContainText('Starts now');
     // Codex by its 5-hour window, which has less left than its 7-day one.

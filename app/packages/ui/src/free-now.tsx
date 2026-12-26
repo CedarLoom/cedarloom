@@ -20,6 +20,7 @@ import { usageText, useUsageShows } from './usage-shows.tsx';
 import { useWatcherLight, watcherWord } from './use-watcher.ts';
 import { vendorUsage } from './vendor-usage.ts';
 import type { WatchedRepos } from './watched-repos.ts';
+import type { WatcherLight } from './watcher-light.ts';
 import { useNow } from './when.tsx';
 
 const REFRESH_MS = 60_000;
@@ -100,21 +101,23 @@ const Computer = ({ client }: { client: Api }): ReactNode => {
   const gates = read?.gates ?? [];
   return (
     <Part title={text('ui.free.computer')} asked={[asked]}>
-      {asked.answered === null && <div className="free-loading">{text('ui.loading')}</div>}
-      {ORDER.flatMap((id) => gates.filter((gate) => gate.id === id)).map((gate) => (
-        <div key={gate.id}>
-          <div className="free-row">
-            <span>{text('ui.machine.gate', { id: gate.id })}</span>
-            <meter max={100} value={100 - gate.percent} aria-label={text('ui.machine.gate', { id: gate.id })} />
-            <b>{percentText(Math.max(0, 100 - gate.percent) / 100)}</b>
+      <div className="free-loading">
+        {asked.answered === null && text('ui.loading')}
+        {ORDER.flatMap((id) => gates.filter((gate) => gate.id === id)).map((gate) => (
+          <div key={gate.id}>
+            <div className="free-row">
+              <span>{text('ui.machine.gate', { id: gate.id })}</span>
+              <meter max={100} value={100 - gate.percent} aria-label={text('ui.machine.gate', { id: gate.id })} />
+              <b>{percentText(Math.max(0, 100 - gate.percent) / 100)}</b>
+            </div>
+            {gate.state !== 'ok' && (
+              <Text size="xs">
+                {text('ui.machine.limit', { state: limitKey(gate), limit: percentText(gate.limit / 100) })}
+              </Text>
+            )}
           </div>
-          {gate.state !== 'ok' && (
-            <Text size="xs">
-              {text('ui.machine.limit', { state: limitKey(gate), limit: percentText(gate.limit / 100) })}
-            </Text>
-          )}
-        </div>
-      ))}
+        ))}
+      </div>
       <Anchor renderRoot={(props) => <Link to="/health" search={{ tab: 'resources' }} {...props} />} size="sm">
         {text('ui.free.more', { of: 'computer' })}
       </Anchor>
@@ -170,15 +173,24 @@ const Usage = ({ client }: { client: Api }): ReactNode => {
         .map((account) => (
           <AccountRow key={`${account.agent} ${accountText(account)}`} account={account} />
         ))}
-      <Anchor renderRoot={(props) => <Link to="/cost" search={{ tab: 'usage' }} {...props} />} size="sm">
-        {text('ui.free.more', { of: 'usage' })}
-      </Anchor>
+      {usageRead.answered !== null && thresholdsRead.answered !== null && (
+        <Anchor renderRoot={(props) => <Link to="/cost" search={{ tab: 'usage' }} {...props} />} size="sm">
+          {text('ui.free.more', { of: 'usage' })}
+        </Anchor>
+      )}
     </Part>
   );
 };
 
-// The order is that of the last poll, so a ticket it started is left out once its task runs, and starts now only while the
-// watcher polls and may start work.
+// Whether a ticket starts, or why not; "Starts now" only while the watcher polls and may start work.
+const startText = (row: QueueRow, light: WatcherLight | null, runs: WatcherRuns | null): string => {
+  if (runs?.running === false) return text('ui.free.stopped');
+  if (row.state !== 'started') return text('ui.queue.state', { state: row.state.replaceAll('-', '_') });
+  if (light === null) return text('ui.loading');
+  return light === 'running' ? text('ui.free.now') : watcherWord(light, runs);
+};
+
+// The order is that of the last poll, so a ticket it started is left out once its task runs.
 const Next = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const now = useNow();
   const inScope = useInScope();
@@ -192,32 +204,32 @@ const Next = ({ client, watched }: { client: Api; watched: WatchedRepos }): Reac
   const rows = queueRows(queue?.starts ?? [], {}, now)
     .filter((row) => inScope(row.repo) && !(row.state === 'started' && runsAlready(row)))
     .slice(0, NEXT);
-  const state = (row: QueueRow): string => {
-    if (runs?.running === false) return text('ui.free.stopped');
-    if (row.state !== 'started') return text('ui.queue.state', { state: row.state.replaceAll('-', '_') });
-    if (light === null) return text('ui.loading');
-    return light === 'running' ? text('ui.free.now') : watcherWord(light, runs);
-  };
   return (
     <Part title={text('ui.free.next')} asked={[queueRead]}>
-      {queueRead.answered === null && <div className="free-loading">{text('ui.loading')}</div>}
-      {queue !== null && rows.length === 0 && (
-        <Text size="sm" c="dimmed">
-          {text('ui.empty')}
-        </Text>
-      )}
-      {rows.length > 0 && (
-        <ul className="free-next">
-          {rows.map((row) => (
-            <li key={`${row.issue ?? itemOf(row)} ${String(row.position)}`}>
-              {row.issue === null ? <ItemLink item={itemOf(row)}>{row.title}</ItemLink> : <span>{row.title}</span>}
-              <Text size="xs" c="dimmed" title={row.held ?? undefined}>
-                {state(row)}, {row.repo}
-              </Text>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="free-starts">
+        {queueRead.answered === null && (
+          <Text size="sm" c="dimmed">
+            {text('ui.loading')}
+          </Text>
+        )}
+        {queue !== null && rows.length === 0 && (
+          <Text size="sm" c="dimmed">
+            {text('ui.empty')}
+          </Text>
+        )}
+        {rows.length > 0 && (
+          <ul className="free-next">
+            {rows.map((row) => (
+              <li key={`${row.issue ?? itemOf(row)} ${String(row.position)}`}>
+                {row.issue === null ? <ItemLink item={itemOf(row)}>{row.title}</ItemLink> : <span>{row.title}</span>}
+                <Text size="xs" c="dimmed" title={row.held ?? undefined}>
+                  {startText(row, light, runs)}, {row.repo}
+                </Text>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <Anchor renderRoot={(props) => <Link to="/board" search={{ tab: 'queue' }} {...props} />} size="sm">
         {text('ui.free.more', { of: 'queue' })}
       </Anchor>
@@ -234,8 +246,9 @@ const FreeNow = ({ client, watched }: FreeProps): ReactNode => (
   <div className="free-parts">
     <Agents client={client} />
     <Computer client={client} />
-    <Usage client={client} />
     <Next client={client} watched={watched} />
+    {/* Last, as only its height is not known before it is read. */}
+    <Usage client={client} />
   </div>
 );
 

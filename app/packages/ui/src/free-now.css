@@ -52,9 +52,13 @@ body:has(.free-column) .side-pane {
   min-width: 0;
 }
 
-/* About as high as what comes. */
+/* As high as three resources, so they move nothing as they come. */
 .free-loading {
   min-height: 3.5rem;
-  color: var(--cl-ink-2);
   font-size: var(--cl-type-caption-font-size);
+}
+
+/* Holds its five tickets, so the list moves nothing as it comes. */
+.free-starts {
+  min-height: 13rem;
 }
