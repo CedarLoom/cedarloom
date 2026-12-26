@@ -1,7 +1,7 @@
 // The accounts providers (docs/providers/accounts.md, docs/decisions/0011-extensions.md): one capability for reading account usage
 // and login health, picking a worker account by pace and wrapping a worker command per worker agent. signed-in reads each agent's
 // signed-in account through its agent provider; an approved extension's accounts provider, <extension id>/<provider>, serves any
-// agent (extension.mts). registry.mts holds the implementations by name.
+// agent (packages/providers/src/accounts/extension.mts). packages/providers/src/accounts/registry.mts holds the implementations by name.
 import type { AgentUsage, Lines } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 
