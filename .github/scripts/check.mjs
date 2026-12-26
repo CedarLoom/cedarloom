@@ -7,7 +7,7 @@
 //                     uncommitted and untracked files) and, for a change under app/, the app's gates but the packed tarball, with only its
 //                     changed tests; each other group whose area the change touches is named as left to CI. In CI, those groups run in full.
 //                     The contract's bump check compares with <base>, else with origin/main.
-//   --shard <i>/<n>   the plugin tests' i-th of n parts (shardFiles): what one shard job of ci.yml runs.
+//   --shard <i>/<n>   the plugin tests' i-th of n parts (shardFiles): what one shard job of ci.yml runs. Not with --changed.
 //   --only <group>    one group, run even when --changed finds no change in its area: what one job of ci.yml runs.
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -94,6 +94,7 @@ export const reaches = (group, files) => !AREAS[group] || files.some(f => AREAS[
 
 const { values } = parseArgs({ options: { changed: { type: 'string' }, only: { type: 'string' }, shard: { type: 'string' } } });
 if (values.shard !== undefined && !/^[1-9]\d*\/[1-9]\d*$/.test(values.shard)) fail('--shard takes <i>/<n>, for example 1/4');
+if (values.shard !== undefined && values.changed !== undefined) fail('--shard splits the whole suite: leave out --changed');
 
 /** @type {Record<string, [string, unknown[]][]>} */
 const GROUPS = {
