@@ -9,6 +9,7 @@ import { host, labelsFor, repoConfigOf } from '../plugin.mts';
 import { forget, prOf } from '../pulls.mts';
 import { cedarloomFiles } from '../repositories.mts';
 import { forMergeCommand, openSteps, TODO_KINDS } from '../steps.mts';
+import { warn } from '../values.mts';
 
 // A merge step of cedarloom merge, with its pull request as listed: head, base, and whether it may change the watcher's own code (a
 // file under WATCHER_CODE, or more changed files than the listing read).
