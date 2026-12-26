@@ -74,7 +74,7 @@ test('container sandbox on a real engine: the pinned Claude Code, gh and Node.js
     };
     const first = ran();
     assert.equal(first.status, 0, first.stderr.slice(-4000));
-    assert.equal(first.stdout.trim(), '2.1.345 (Claude Code)');
+    assert.equal(first.stdout.trim(), '2.1.357 (Claude Code)');
     const second = ran();
     assert.equal(second.status, 0, second.stderr.slice(-4000));
     assert.doesNotMatch(second.stderr, /devcontainer/);
