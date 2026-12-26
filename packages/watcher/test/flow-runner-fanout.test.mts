@@ -77,8 +77,7 @@ test('flow runner fanOut: each target runs on its own model in a worktree of its
   // Under a sandbox, a target's worktree is a repository of its own at the run worktree's head.
   const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
   execFileSync(gitProgram()!, ['-C', dir, 'remote', 'set-url', 'origin', url]);
-  mkdirSync(process.env['HOME']!, { recursive: true });
-  appendFileSync(join(process.env['HOME']!, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
+  appendFileSync(join(root, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
   const own = startFlowRun(start('fan', { sandbox: 'srt', clone: dir }));
   await advanceFlowRun(own);
   const side = join(`${flowWorktree(own)}.w`, 'fan.1.t0'), head = (at: string) => execFileSync(gitProgram()!, ['-C', at, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
@@ -149,8 +148,7 @@ test('flow runner merge: a merge gets the targets that ended well in its worktre
   const sandboxed = () => {
     const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
     execFileSync(gitProgram()!, ['-C', dir, 'remote', 'set-url', 'origin', url]);
-    mkdirSync(process.env['HOME']!, { recursive: true });
-    appendFileSync(join(process.env['HOME']!, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
+    appendFileSync(join(root, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
     return { sandbox: 'srt', clone: dir };
   };
   const own = await fanned('fan-combine', sandboxed());
