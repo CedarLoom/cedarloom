@@ -10,8 +10,9 @@ import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { redactShapes } from '@cedarloom/shared/redact';
 import { agentPost } from '@cedarloom/shared/thread';
-import { type Job, log, message, repositoryOf, uncut } from '../common.mts';
+import { type Job, log, message, repoConfig, repositoryOf, uncut } from '../common.mts';
 import { ownerOnly, unsafe } from '../merge-checks.mts';
+import { learnPush } from '../push-refusal.mts';
 import { changesOf } from './changes.mts';
 import { ensureDecisionRecord } from './decisions.mts';
 import { closingOf, flowWorktree, issuesOf, lastPush, ownFrom, read, runSandbox, runStart, Unread } from './facts.mts';
@@ -33,8 +34,9 @@ const PR_UPLOADING = 'pull-request-uploading';
 // commit, and with a run's issue's closing line where the body lacks it (postText). The run's pull request takes a text it does not carry
 // yet as its body, also where the head did not move. The push carries the watcher's own credential, which may change what a worker's token cannot, as
 // workflows: a change that defines the checks, or a path no command can quote, fails the step, as mergeHold gives such a change to the
-// owner. So does a worktree at the commit the run's work starts after (ownFrom), a branch that holds a head the run did not push, or an open pull request of
-// the branch that the watcher did not open into the run's base branch; a failed read, push or open throws Unread. Under a sandbox the push
+// owner. So does a worktree at the commit the run's work starts after (ownFrom), a branch that holds a head the run did not push, an open pull request of
+// the branch that the watcher did not open into the run's base branch or the one it opens into now (opensInto), or a run without a branch
+// to open into; a failed read, push or open throws Unread. Under a sandbox the push
 // goes over HTTPS alone, as a script's git does (runScript).
 export function pushPullRequest(runId: string, state: RunState) {
   const repo = state.repo ?? '', branch = state.branch ?? '', { baseBranch } = runStart(state);
@@ -48,32 +50,33 @@ export function pushPullRequest(runId: string, state: RunState) {
     return;
   }
   if (head === ownFrom(state)) throw new Error('the run made no commit since it started, so it has no pull request');
+  const into = state.pr === null ? opensInto(state, baseBranch) : baseBranch;
   ensureDecisionRecord(runId, state, tree, 'pr');
   const nextHead = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
   pushBranch(state, tree, nextHead);
-  // A pull request of a stacked run joins the stack of the one below it, again on each push (the call keeps one that holds it). A link
-  // that fails changes nothing else: the part still lands after the one below it, by the poll's own gates.
+  // A pull request of a stacked run joins the stack of the one below it, again on each push (the call keeps one that holds it), while it
+  // goes into that one's branch. A link that fails changes nothing else: the part still lands after the one below it, by the poll's own gates.
   const below = runStart(state).stack;
-  const link = (n: number) => { if (below !== null) try { provider.stackPullRequest(repo, below, n); } catch (e) { log(`${repo}#${n} not stacked on #${below}: ${message(e)}`, 'warn'); } };
+  const link = (n: number) => { if (below !== null) try { if (provider.pullRequest(repo, n).baseRefName === baseBranch) provider.stackPullRequest(repo, below, n); } catch (e) { log(`${repo}#${n} not stacked on #${below}: ${message(e)}`, 'warn'); } };
   let pr = state.pr;
   if (pr === null) {
     const open = read(`the pull requests of ${branch}`, () => provider.pullRequests(repo, { state: 'open', head: branch })).filter((p) => p.headRefName === branch && !p.isCrossRepository);
     const login = read('the login', () => provider.login());
     for (const p of open) {
       const found = read(`pull request #${p.number}`, () => provider.pullRequest(repo, p.number));
-      if (found.author?.login !== login || found.baseRefName !== baseBranch) throw new Error(`pull request #${p.number} of ${branch} is not one the watcher opened into ${baseBranch}`);
+      if (found.author?.login !== login || ![baseBranch, into].includes(found.baseRefName)) throw new Error(`pull request #${p.number} of ${branch} is not one the watcher opened into ${into}`);
     }
     pr = open[0]?.number ?? null;
     if (pr === null) {
       // A host uploads a picture to a pull request it has, so the one opened here takes its pictures right after (postText).
       const { title, body, text, pictures } = textOf(runId, state, nextHead);
       try {
-        const url = provider.createPullRequest(repo, branch, baseBranch, title, pictures ? without(body, () => 'its upload follows') : body).trim();
+        const url = provider.createPullRequest(repo, branch, into, title, pictures ? without(body, () => 'its upload follows') : body).trim();
         const made = provider.parseWebUrl(url);
         if (made?.kind !== 'pullRequest') throw new Error(`its link names none: ${url}`);
         pr = made.number;
       } catch (e) { throw new Unread(`pull request of ${branch} not opened: ${message(e)}`); }
-      link(pr);
+      if (into === baseBranch) link(pr);
       if (text && !pictures) posted(runId, text);
       appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
       if (pictures) postText(runId, state, pr);
@@ -85,16 +88,36 @@ export function pushPullRequest(runId: string, state: RunState) {
   link(pr);
   postText(runId, state, pr);
 }
+// The branch the run's pull request opens into: its base branch, or for a stacked run whose pull request below merged, whose branch the
+// host may have deleted, the default branch it merged into, the one the run's gates take it on (checks-gate.mts pullOf). One that merged
+// into another branch, or closed unmerged with its branch gone, leaves none: throws.
+function opensInto(state: RunState, baseBranch: string): string {
+  const { stack } = runStart(state), repo = state.repo ?? '', provider = repositoryOf(repo);
+  if (stack === null) return baseBranch;
+  const below = read(`pull request #${stack}`, () => provider.pullRequest(repo, stack));
+  const again = 'then start the task again';
+  if (below.state === 'MERGED') {
+    const landing = read('the default branch', () => repoConfig(repo))?.base ?? null;
+    if (below.baseRefName === landing) return landing;
+    throw new Error(`the pull request below it, #${stack}, merged into ${below.baseRefName}, not the default branch, so the run opens no pull request: bring #${stack} to the default branch, ${again}`);
+  }
+  if (below.state === 'CLOSED' && read(`branch ${baseBranch}`, () => provider.branchHead(repo, baseBranch)) === null) throw new Error(`the pull request below it, #${stack}, closed without merging and its branch ${baseBranch} is gone, so the run has no branch to open its pull request into: restore ${baseBranch} and reopen #${stack}, or take #${stack} out of what the task waits for, ${again}`);
+  return baseBranch;
+}
 // Pushes head, in tree, to the run's branch, with a lease on the head the run last pushed there, else on the head it continued or none.
 function pushBranch(state: RunState, tree: string, head: string) {
   pushable(tree, state, head);
-  const repo = state.repo ?? '', branch = state.branch ?? '', { continued } = runStart(state);
+  const repo = state.repo ?? '', branch = state.branch ?? '', { continued, baseBranch } = runStart(state);
   const at = read(`branch ${branch}`, () => repositoryOf(repo).branchHead(repo, branch));
   if (at === head) return;
   const leased = lastPush(state.runId)?.headSha ?? continued;
   if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
   uncut();
-  try { runGit(state, tree)('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`); }
+  try { runGit(state, tree)('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) {
+    // The run's next worker is told of a rule the refusal names; a host that cannot be read for it changes nothing of the failure.
+    try { if (baseBranch !== null) learnPush(repo, branch, baseBranch, String((e as { stderr?: unknown }).stderr ?? '')); } catch { /* not learned */ }
+    throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`);
+  }
 }
 // Puts what a failed run without a pull request committed on its branch, which its retry continues; nothing where it committed nothing.
 export function pushForRetry(state: RunState) {

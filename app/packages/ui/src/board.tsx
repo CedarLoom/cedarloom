@@ -1,15 +1,13 @@
-import './board.css';
 import { Anchor, Group, Text } from '@mantine/core';
-import { Link } from '@tanstack/react-router';
-import { Hand } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { type BoardMatrixData, boardMatrix, boardRefs, partialMatrix } from './board-matrix.ts';
 import { BoardMatrix } from './board-matrix.tsx';
 import { WithFindings } from './findings.tsx';
-import { type Answered, dataOf, Failed, failureOf, Shown, useAnswer, useRowsFirst } from './load.tsx';
+import { type Answered, dataOf, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { useOverview } from './overview-read.ts';
 import { Scoped } from './repo-scope.tsx';
 import { itemOf } from './starts.tsx';
 import { hostRoom } from './health-measures.ts';
@@ -23,16 +21,8 @@ type Schemas = components['schemas'];
 // How often the board reads the watcher's run journal, which the store does not hold.
 const REFRESH_MS = 60_000;
 
-// The host's workers against its cap, the next start, and the owner's open steps or why they did not load.
-const Slots = ({
-  data,
-  room,
-  steps,
-}: {
-  data: BoardMatrixData;
-  room: ReturnType<typeof hostRoom>;
-  steps: ReactNode;
-}): ReactNode => (
+// The host's workers against its cap, and the next start.
+const Slots = ({ data, room }: { data: BoardMatrixData; room: ReturnType<typeof hostRoom> }): ReactNode => (
   <Group gap="md">
     {room === null ? (
       data.slots !== null && <Text fw={600}>{text('ui.board.slots', data.slots)}</Text>
@@ -54,16 +44,7 @@ const Slots = ({
         {data.next.title}
       </Text>
     )}
-    {steps}
   </Group>
-);
-
-// The owner's open steps in scope, which lead to their view.
-const StepsLink = ({ count }: { count: number }): ReactNode => (
-  <Link to="/board" search={{ tab: 'steps' }} className="badge board-steps" data-tone="warn">
-    <Hand size={12} aria-hidden />
-    {text('ui.board.steps', { count })}
-  </Link>
 );
 
 // The overview and the start order as one answer, with the overview's age; unreachable or refused when either is.
@@ -81,34 +62,10 @@ const joined = (
   };
 };
 
-// The owner's steps badge once all are read, an alert when that read failed, or the badge's empty place until then.
-const stepsSlot = (
-  todo: Schemas['OwnerSteps'] | null,
-  failure: string | null,
-  keep: (ref: string) => boolean,
-  again: () => void,
-): ReactNode => {
-  if (todo !== null) {
-    return <StepsLink count={todo.steps.filter(({ target }) => target === '' || keep(target)).length} />;
-  }
-  return failure === null ? (
-    <span className="badge board-steps" style={{ visibility: 'hidden' }}>
-      {text('ui.board.steps', { count: 0 })}
-    </span>
-  ) : (
-    <Failed message={failure} focus={false} again={again} />
-  );
-};
-
 // The reads the board's tasks are built from beside the task records. Home and Health read the overview, Queue the start
 // order: the board and a task's page share their answers.
 const useBoardReads = (client: Api) => ({
-  overviewRead: useRowsFirst(['overview'], {
-    request: () => client.GET('/api/overview'),
-    rows: () => client.GET('/api/overview/rows'),
-    some: ({ inProgress, pullRequests, ready }) =>
-      inProgress.length + pullRequests.length > 0 || ready.some(({ issues }) => issues.length > 0),
-  }),
+  overviewRead: useOverview(client),
   queueRead: useAnswer(['queue'], () => client.GET('/api/queue')),
   journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered),
   stuckMinutes: useStuckMinutes(client),
@@ -132,15 +89,11 @@ export const Board = ({ client }: { client: Api }): ReactNode => {
   const { overviewRead, queueRead, journal, stuckMinutes } = useBoardReads(client);
   // Tasks reads the local task records: the board shares its answer.
   const tasksRead = useAnswer(['tasks'], () => client.GET('/api/tasks'));
-  const todoRead = useAnswer(['todo'], () => client.GET('/api/todo'));
   const now = useNow();
   const again = (): void => {
     overviewRead.again();
     queueRead.again();
   };
-  const todo = dataOf(todoRead.answered);
-  const todoFailure = failureOf(todoRead.answered);
-  const steps = todo?.steps ?? [];
   const tasks = dataOf(tasksRead.answered)?.tasks ?? null;
   const { partial } = overviewRead;
   const matrixOf = partial ? partialMatrix : boardMatrix;
@@ -148,23 +101,12 @@ export const Board = ({ client }: { client: Api }): ReactNode => {
   return (
     <Shown answered={answered} again={again} partial={partial} reads="pulls">
       {({ overview, queue }) => (
-        <Scoped refs={boardRefs(overview, queue, steps)}>
+        <Scoped refs={boardRefs(overview, queue)}>
           {(keep) => {
             const data = matrixOf(overview, { queue, tasks, journal, stuckMinutes, now, keep });
             return (
-              <WithFindings
-                findings={[
-                  ...(todo?.findings ?? []),
-                  ...overview.findings,
-                  ...queue.findings,
-                  ...(journal?.findings ?? []),
-                ]}
-              >
-                <Slots
-                  data={data}
-                  room={hostRoom(overview)}
-                  steps={stepsSlot(todo, todoFailure, keep, todoRead.again)}
-                />
+              <WithFindings findings={[...overview.findings, ...queue.findings, ...(journal?.findings ?? [])]}>
+                <Slots data={data} room={hostRoom(overview)} />
                 <BoardMatrix data={data} client={client} />
               </WithFindings>
             );

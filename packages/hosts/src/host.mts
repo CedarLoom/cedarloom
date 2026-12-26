@@ -6,8 +6,9 @@ type HookEvent = 'SessionStart' | 'SubagentStart' | 'UserPromptExpansion' | 'Use
 type ToolHook =
   | 'hooks/guard/guard.mts Bash|Monitor|PowerShell'
   | 'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit'
+  | 'hooks/guard/guard.mts mcp__.*'
   | 'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode';
-// What the host runs a Claude Code hook on: its event of the same name (true), its tool or tools, or lacks: why it has no counterpart.
+// What the host runs a Claude Code hook on (its MCP tools by a pattern of their names): its event of the same name (true), its tool or tools, or lacks: why it has no counterpart.
 type RunsOn = true | string | string[] | { lacks: string };
 
 // The folder of the lock an administrator puts on the guard (docs/plugins/guard.md): the files a host's locked settings run.
@@ -102,7 +103,7 @@ export type Host = {
   };
   // The settings only an administrator writes, where the CLI runs a hook from them whatever the user's settings say. file: where they
   // stand; shared: whether other settings of the administrator stand in the same file; text: the settings that run the command line run
-  // before each shell and file tool; holds: whether a file's text has them; shell: whether the CLI starts the command line through the user's shell; broken: what a file the CLI cannot read does; null: the CLI
+  // before each shell, file and MCP tool; holds: whether a file's text has them; shell: whether the CLI starts the command line through the user's shell; broken: what a file the CLI cannot read does; null: the CLI
   // has none CedarLoom uses.
   lock: { file: (platform: NodeJS.Platform) => string; shared: boolean; text: (run: string[]) => string; holds: (text: string, run: string[]) => boolean; shell: boolean; broken: string } | null;
   // The CLI's own setting for short answers: its key and the value for them, the file in stateFolder that holds it, project, a

@@ -9,7 +9,7 @@
     "clear": "docusaurus clear",
     "typecheck": "tsc",
     "test": "node --test scripts/*.test.mts",
-    "a11y": "lhci collect && lhci assert && node scripts/zoom-check.mts"
+    "a11y": "lhci collect && lhci assert && node scripts/zoom-check.mts && node scripts/picker-check.mts"
   },
   "dependencies": {
     "@cedarloom/brand": "2.2.0",

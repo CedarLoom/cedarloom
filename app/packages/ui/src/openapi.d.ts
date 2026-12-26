@@ -12504,6 +12504,8 @@ export interface components {
         }[];
         /** @enum {string} */
         action: 'refuse' | 'ask' | 'allow';
+        /** @enum {string} */
+        ships: 'refuse' | 'ask' | 'allow';
         row: string | null;
         reason: string;
         logs: string | null;
@@ -12518,12 +12520,24 @@ export interface components {
                 path: string;
                 text: string;
               }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
+              }
           )[];
           passes: (
             | string
             | {
                 path: string;
                 text: string;
+              }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
               }
           )[];
           when: string | null;
@@ -12570,6 +12584,8 @@ export interface components {
         }[];
         /** @enum {string} */
         action: 'refuse' | 'ask' | 'allow';
+        /** @enum {string} */
+        ships: 'refuse' | 'ask' | 'allow';
         row: string | null;
         reason: string;
         logs: string | null;
@@ -12584,12 +12600,24 @@ export interface components {
                 path: string;
                 text: string;
               }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
+              }
           )[];
           passes: (
             | string
             | {
                 path: string;
                 text: string;
+              }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
               }
           )[];
           when: string | null;
@@ -17923,6 +17951,8 @@ export interface components {
         }[];
         /** @enum {string} */
         action: 'refuse' | 'ask' | 'allow';
+        /** @enum {string} */
+        ships: 'refuse' | 'ask' | 'allow';
         row: string | null;
         reason: string;
         logs: string | null;
@@ -17937,12 +17967,24 @@ export interface components {
                 path: string;
                 text: string;
               }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
+              }
           )[];
           passes: (
             | string
             | {
                 path: string;
                 text: string;
+              }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
               }
           )[];
           when: string | null;
@@ -17989,6 +18031,8 @@ export interface components {
         }[];
         /** @enum {string} */
         action: 'refuse' | 'ask' | 'allow';
+        /** @enum {string} */
+        ships: 'refuse' | 'ask' | 'allow';
         row: string | null;
         reason: string;
         logs: string | null;
@@ -18003,12 +18047,24 @@ export interface components {
                 path: string;
                 text: string;
               }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
+              }
           )[];
           passes: (
             | string
             | {
                 path: string;
                 text: string;
+              }
+            | {
+                tool: string;
+                input: {
+                  [key: string]: unknown;
+                };
               }
           )[];
           when: string | null;

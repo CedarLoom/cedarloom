@@ -17,6 +17,8 @@ import { codedOf, statusOf } from './failure.mts';
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 
 if (isMain()) {
+  // A reader that closes early, such as head, needs no more of the output: the command still does its work and says nothing of it.
+  for (const out of [process.stdout, process.stderr]) out.on('error', (e: NodeJS.ErrnoException) => { if (e.code !== 'EPIPE') throw e; });
   let action: Action | undefined, refusal: string | undefined, error: Coded | undefined;
   try {
     const { module, command } = await parse(process.argv.slice(2));

@@ -11,6 +11,16 @@ import { statSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
 import { endNow, hung, runScript } from './script-thread.mts';
 
+// An MCP call as the guard reads it: call_mcp_tool names the server and the tool, and gives the tool's input as an object or its JSON text; with eager
+// loading each MCP tool has a name of its own, mcp_<server>_<tool>. Null for another tool.
+function mcpCall(name: unknown, args: Record<string, unknown> | undefined): { tool_name: string; tool_input: unknown } | null {
+  if (name === 'call_mcp_tool') {
+    if (typeof args?.['ToolName'] !== 'string') throw new Error('the call_mcp_tool call names no tool');
+    const given = args['Arguments'];
+    return { tool_name: `mcp__${String(args['ServerName'] ?? '')}__${args['ToolName']}`, tool_input: typeof given === 'string' ? JSON.parse(given || '{}') : given };
+  }
+  return typeof name === 'string' && name.startsWith('mcp_') ? { tool_name: `mcp__${name.slice('mcp_'.length)}`, tool_input: args } : null;
+}
 const isFolder = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
 const inject = (context: string) => process.stdout.write(JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] }));
 const [script, ...args] = process.argv.slice(2);
@@ -45,7 +55,7 @@ if (script === '--away') {
     // No input field tells an unattended run apart, so the question switch reads every session as one a person answers in.
     // run_command's CommandLine is the shell command, write_file's and edit_file's Path the file the guard judges by the
     // text they give (https://antigravity.google/docs/hooks); appended text alone does not show the file, so it is left out.
-    ...(event === 'PreToolUse' ? { tool_name: call?.name, tool_input: { command: call?.args?.CommandLine, file_path: call?.args?.Path, content: call?.args?.Append ? undefined : call?.args?.Content, old_string: call?.args?.Target, new_string: call?.args?.Replacement }, permission_mode: 'default' } : {}),
+    ...(event === 'PreToolUse' ? { ...(mcpCall(call?.name, call?.args) ?? { tool_name: call?.name, tool_input: { command: call?.args?.CommandLine, file_path: call?.args?.Path, content: call?.args?.Append ? undefined : call?.args?.Content, old_string: call?.args?.Target, new_string: call?.args?.Replacement } }), permission_mode: 'default' } : {}),
   };
   const out = await runScript(script, args, mapped, folder ?? process.cwd());
   const hook = out.hookSpecificOutput ?? {};

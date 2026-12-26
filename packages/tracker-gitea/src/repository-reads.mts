@@ -30,14 +30,13 @@ export const runConclusionOf = (status?: string, conclusion?: string | null): st
   }
 };
 
-const workflowIdOf = (raw: string | number | undefined): number => {
-  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
-  const s = String(raw ?? '0');
-  if (/^\d+$/.test(s)) return Number(s);
+// Both hosts name a workflow by its file alone, so a number made of that name stands for its id.
+const workflowIdOf = (file: string): number => {
   let hash = 0;
-  for (let i = 0; i < s.length; i++) hash = ((hash * 31) + s.charCodeAt(i)) | 0;
+  for (let i = 0; i < file.length; i++) hash = ((hash * 31) + file.charCodeAt(i)) | 0;
   return Math.abs(hash) || 1;
 };
+export const workflowFile = (r: GtActionRun): string => (r.path ?? '').replace(/@refs\/.*$/, '');
 
 const decodeBase64 = (content: string | undefined): string =>
   Buffer.from((content ?? '').replace(/\s+/g, ''), 'base64').toString('utf8');
@@ -97,9 +96,9 @@ export const giteaReads = (api: GiteaApi) => {
   const getCommit = (repo: string, sha: string) => get<GtCommit>(`/repos/${repoPath(repo)}/git/commits/${safeSegment(sha, 'commit ref')}`).data;
 
   const toRun = (repo: string, r: GtActionRun): CiRun => {
-    const conclusion = runConclusionOf(r.status, r.conclusion);
+    const conclusion = runConclusionOf(r.status, r.conclusion), file = workflowFile(r);
     return {
-      id: r.id, name: r.name || r.display_title || 'workflow', path: r.path ?? '', workflowId: workflowIdOf(r.workflow_id),
+      id: r.id, name: file, path: file, workflowId: workflowIdOf(file),
       event: r.event ?? 'push', status: runStatusOf(r.status, conclusion), conclusion, attempt: r.run_attempt ?? 1,
       headSha: r.head_sha ?? '', headRepository: r.head_repository?.full_name ?? r.repository?.full_name ?? repo,
       createdAt: r.created_at ?? '', updatedAt: r.updated_at ?? r.created_at ?? '', url: r.html_url || links.webUrl(repo, { kind: 'run', number: r.id }),
@@ -186,11 +185,7 @@ export const giteaReads = (api: GiteaApi) => {
     comparedFiles: (repo, base, head) => {
       const cmp = get<GtCompare>(`/repos/${repoPath(repo)}/compare/${safeCompareRef(base, 'base ref')}...${safeCompareRef(head, 'head ref')}`).data;
       if (!Array.isArray(cmp.files)) return null;
-      return cmp.files.map((f): ComparedFile => ({
-        path: f.filename, previousPath: f.previous_filename ?? null, status: f.status ?? 'modified',
-        additions: f.additions ?? (f.patch ? f.patch.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).length : 0),
-        patch: f.patch ?? null,
-      }));
+      return cmp.files.map((f): ComparedFile => ({ path: f.filename, previousPath: null, status: f.status ?? 'modified', additions: 0, patch: null }));
     },
     treeFiles: (repo, ref) => get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeTreeRef(ref, 'tree ref')}?recursive=1`).data.tree.filter((t) => t.type === 'blob').map((t) => t.path),
     treeLinks: (repo, sha) => {
@@ -223,7 +218,7 @@ export const giteaReads = (api: GiteaApi) => {
     activeWorkflows: (repo) => (forgejo ? forgejoWorkflows(repo) : unlessUnsupported([], () => {
       const data = get<{ workflows?: GtWorkflow[] } | GtWorkflow[]>(`/repos/${repoPath(repo)}/actions/workflows`).data;
       const list = Array.isArray(data) ? data : (data?.workflows ?? []);
-      return list.filter((w) => w.state === undefined || w.state === 'active').map((w) => w.id);
+      return list.filter((w) => w.state === undefined || w.state === 'active').map((w) => workflowIdOf(w.id));
     })),
     runJobs: (repo, id) => unlessUnsupported([], (): RunJob[] => {
       const data = get<{ jobs?: GtActionJob[] } | GtActionJob[]>(`/repos/${repoPath(repo)}/actions/runs/${positiveId(id, 'run id')}/jobs`).data;

@@ -10027,6 +10027,7 @@
                   }
                 },
                 "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "ships": { "type": "string", "enum": ["refuse", "ask", "allow"] },
                 "row": { "type": ["string", "null"] },
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
@@ -10045,6 +10046,18 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"]
                           }
                         ]
                       }
@@ -10058,6 +10071,18 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"]
                           }
                         ]
                       }
@@ -10097,6 +10122,7 @@
                 "kind",
                 "match",
                 "action",
+                "ships",
                 "row",
                 "reason",
                 "logs",
@@ -10157,6 +10183,7 @@
                   }
                 },
                 "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "ships": { "type": "string", "enum": ["refuse", "ask", "allow"] },
                 "row": { "type": ["string", "null"] },
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
@@ -10175,6 +10202,18 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"]
                           }
                         ]
                       }
@@ -10188,6 +10227,18 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"]
                           }
                         ]
                       }
@@ -10204,6 +10255,7 @@
                 "kind",
                 "match",
                 "action",
+                "ships",
                 "row",
                 "reason",
                 "logs",
@@ -21327,6 +21379,7 @@
                   }
                 },
                 "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "ships": { "type": "string", "enum": ["refuse", "ask", "allow"] },
                 "row": { "type": ["string", "null"] },
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
@@ -21346,6 +21399,19 @@
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"],
                             "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"],
+                            "additionalProperties": false
                           }
                         ]
                       }
@@ -21359,6 +21425,19 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"],
                             "additionalProperties": false
                           }
                         ]
@@ -21402,6 +21481,7 @@
                 "kind",
                 "match",
                 "action",
+                "ships",
                 "row",
                 "reason",
                 "logs",
@@ -21465,6 +21545,7 @@
                   }
                 },
                 "action": { "type": "string", "enum": ["refuse", "ask", "allow"] },
+                "ships": { "type": "string", "enum": ["refuse", "ask", "allow"] },
                 "row": { "type": ["string", "null"] },
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
@@ -21484,6 +21565,19 @@
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"],
                             "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"],
+                            "additionalProperties": false
                           }
                         ]
                       }
@@ -21497,6 +21591,19 @@
                             "type": "object",
                             "properties": { "path": { "type": "string" }, "text": { "type": "string" } },
                             "required": ["path", "text"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "tool": { "type": "string" },
+                              "input": {
+                                "type": "object",
+                                "propertyNames": { "type": "string" },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": ["tool", "input"],
                             "additionalProperties": false
                           }
                         ]
@@ -21515,6 +21622,7 @@
                 "kind",
                 "match",
                 "action",
+                "ships",
                 "row",
                 "reason",
                 "logs",

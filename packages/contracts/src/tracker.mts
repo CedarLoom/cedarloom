@@ -81,7 +81,7 @@ const FORGEJO_RETARGET = 'https://forgejo.org/docs/latest/admin/config-cheat-she
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
 // A forge with no stack feature takes sequential pull requests: the next part starts once the one below merged.
 const STACKS = { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' } as const;
-const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 2575 }) as const;
+const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 3248 }) as const;
 const NO_IDENTITY = RULES_LATER("the token's rights and the account's signing keys");
 const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
 const NO_STACK_OP = (note: string, source: string) => ({ level: 'host', note, source }) as const;
@@ -94,7 +94,7 @@ const NO_PAGE_READS = {
 const NO_ALERT_TOOL = { level: 'host', note: 'its alerts, as read, name no patched version, so no fix run waits for a tool that opens one' } as const;
 const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
   repositorySettings: NO_SETTINGS,
-  ruleOffer: { level: 'emulated', note: 'the rules of the default branch alone', source: api },
+  ruleOffer: { level: 'emulated', note: 'the rules of the default branch alone; who may push a protected tag is left to the owner', source: api },
   identity: NO_IDENTITY,
   requiredReviewers: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
   codeOwners: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
@@ -106,7 +106,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   branchPattern: { level: 'host', note: 'no branch name rule (unverified)', source: api },
   pathLimits: RULES_LATER('protected file patterns'),
   queue: { level: 'host', note: 'no merge queue or train; auto-merge when checks pass is chosen per pull request, and the watcher never requests it', source: api },
-  bypass: RULES_LATER('the push and merge allowlists'),
+  bypass: { level: 'emulated', note: "the push allowlist of a branch protection and an administrator's merge past it; an allowlist of teams counts where the login may read their members", source: api },
   testMerge: { level: 'host', note: 'no test merge commit of an open pull request (unverified)' },
   rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
   stoppedJobs: { level: 'host', note: 'a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason', source: api },
@@ -149,6 +149,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
+    comparedFiles: { level: 'unbuilt', note: 'its comparison lists no files, the raw diff alone has them, so what needs them is not judged', source: GITEA_API, issue: 2520 },
     reviewPullRequest: ONE_COMMENT,
     setPullRequestDraft: WIP_TITLE,
     enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
@@ -160,6 +161,9 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
+    comparedFiles: { level: 'emulated', note: 'paths and status without patches, a rename as a file added and one removed', source: FORGEJO_API },
+    replyInThread: { level: 'emulated', note: 'a comment of the same review on the same line', source: FORGEJO_API },
+    resolveThread: { level: 'host', note: 'no API that resolves a review thread', source: FORGEJO_API },
     reviewPullRequest: ONE_COMMENT,
     setPullRequestDraft: WIP_TITLE,
     activeWorkflows: { level: 'emulated', note: "the workflow files of the default branch; a disabled one counts too", source: FORGEJO_API },
@@ -179,8 +183,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     alertTool: NO_ALERT_TOOL,
     alertUpdates: NO_ALERT_TOOL,
     repositorySettings: NO_SETTINGS,
-    ruleOffer: RULES_LATER('branch policies, of which build validation needs a pipeline the owner picks'),
-    applyRuleChange: RULES_LATER('no change is offered, so none is sent'),
+    ruleOffer: { level: 'emulated', note: 'a new branch policy each for comment resolution, one reviewer and the build of a pipeline the owner picks; the branch permissions are left to the owner', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/policy/configurations/create?view=azure-devops-rest-7.1' },
     identity: NO_IDENTITY,
     latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
     mergeQueue: { level: 'host', note: 'no merge queue' },
@@ -215,8 +218,9 @@ export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | {
 
 // A ruleset: its target (branch, tag, push), whether it is enforced (active), whether the authenticated user can always bypass it or
 // is exempt from it (bypassed), the refs it covers and leaves out by the provider's patterns, and its rule types. bypass: who is on its
-// bypass list, by kind and id, null where the login may not read it, absent where the host's rulesets have none.
-export type Ruleset = { target: string; active: boolean; bypassed: boolean; include: string[]; exclude: string[]; rules: string[]; bypass?: BypassActor[] | null };
+// bypass list, by kind and id, null where the login may not read it, absent where the host's rulesets have none. barred: its merge
+// allowlist leaves the login out. unread: what of it the login may not read; one of tags with it and no rules stands for all of them.
+export type Ruleset = { target: string; active: boolean; bypassed: boolean; include: string[]; exclude: string[]; rules: string[]; bypass?: BypassActor[] | null; barred?: true; unread?: string[] };
 type BypassActor = { kind: string; id: number | null };
 
 // The settings of a repository beside its rules that CedarLoom relies on, each whether it is on, null where the login may not read it,
@@ -228,12 +232,13 @@ export type RepositorySetting = 'immutableReleases' | 'autoMerge' | 'deleteMerge
 export type RepositorySettings = Partial<Record<RepositorySetting, boolean | null | 'plan'>>;
 
 // A rule or setting a repository lacks, which cedarloom setup offers to set: of its default branch, of its release tags, or a setting.
-export type HostRule = 'pull' | 'checks' | 'force' | 'deletion' | 'tagUpdate' | 'tagDeletion' | 'tagCreation' | RepositorySetting;
+export type HostRule = 'pull' | 'checks' | 'reviewers' | 'force' | 'deletion' | 'tagUpdate' | 'tagDeletion' | 'tagCreation' | RepositorySetting;
 // Where the rule is to hold: the default branch, the newest release's tag, and for checks the check to require, with the app that reports it.
 export type RuleTarget = { branch: string; tag: string | null; check?: { name: string; app: number | null } };
-// The one request to the host that sets a rule, shown to the owner as it is and sent as it is; or why CedarLoom does not offer it.
+// The one request to the host that sets a rule, shown to the owner as it is and sent as it is; or a request for each check the owner may
+// pick from, by its name, where the host lists them itself; or why CedarLoom does not offer it.
 export type RuleChange = { method: 'POST' | 'PUT' | 'PATCH'; path: string; body: Record<string, unknown> };
-export type RuleOffer = { change: RuleChange } | { why: string };
+export type RuleOffer = { change: RuleChange } | { pick: { check: string; change: RuleChange }[] } | { why: string };
 // Who the provider's token acts as. login: null for an app's installation token, which has no user. push: whether it may push to the
 // repository, null where the host does not tell for this kind of token. keys: the account's public keys that verify its commits, SSH ones
 // as `<type> <key>`, GPG ones by key id; null where they were not read.

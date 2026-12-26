@@ -76,13 +76,19 @@ await test('read: unreadable lines or no cswap hold the starts, an unreadable li
   assert.deepEqual(await read(fake(LINES, badLine), { agent: 'claude' }), held('cswap list printed account 4 with a threshold outside 1 to 100'));
   const noStore = new Error('Error: no store for work@example.com');
   assert.deepEqual(await read(fake(LINES, noStore), { agent: 'claude' }), { agent: 'claude', state: 'unknown', why: 'Error: no store for <address>' });
-  const noWindows = list({ number: 5, active: true, usageStatus: 'ok', usage: null });
-  assert.deepEqual(await read(fake(LINES, noWindows), { agent: 'claude' }), {
-    agent: 'claude',
-    state: 'unknown',
-    why: 'cswap list printed account 5 as ok without its 5-hour and 7-day windows',
-  });
   assert.deepEqual(await read(fake(LINES, LISTED), { agent: 'codex' }), { agent: 'codex', state: 'unknown', why: 'cswap supports claude only' });
+});
+
+await test('read: an ok account without a 5-hour window has not started it, one without a 7-day window is unreadable alone', async () => {
+  const listed = list(
+    { number: 1, active: true, usageStatus: 'ok', usageAgeSeconds: 30, usage: { sevenDay: SEVEN } },
+    { number: 2, active: false, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: FIVE } },
+  );
+  const reading = await read(fake(LINES, listed), { agent: 'claude' });
+  assert.deepEqual(reading.state === 'read' && reading.accounts.map(({ status, five, seven }) => ({ status, five, seven })), [
+    { status: 'ok', five: { pct: 0, resetsAt: null }, seven: { pct: 61.5, resetsAt: Date.UTC(2026, 11, 20, 8) } },
+    { status: 'unreadable', five: null, seven: null },
+  ]);
 });
 
 await test('read: names the profile folders only to a CedarLoom that asks for them', async (t) => {

@@ -2,6 +2,7 @@ import { Anchor, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
 import { Tokens } from './board-matrix.tsx';
+import { runState } from './check-runs.ts';
 import { Listing } from './listing.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -67,15 +68,7 @@ export const WorkersNow = ({ workers }: Pick<Pull, 'workers'>): ReactNode => (
   </Section>
 );
 
-const RUN_STATES = new Map([
-  ['SUCCESS', 'success'],
-  ['SKIPPED', 'skipped'],
-  ['NEUTRAL', 'skipped'],
-  ['CANCELLED', 'cancelled'],
-]);
 const RUN_ORDER = ['failure', 'cancelled', 'pending', 'success', 'skipped'];
-const runState = ({ state, conclusion }: Run): string =>
-  state === 'pending' ? 'pending' : (RUN_STATES.get(conclusion ?? '') ?? 'failure');
 
 // The checks, failed ones first.
 const Runs = ({ runs, empty }: { runs: readonly Run[]; empty: string }): ReactNode => (

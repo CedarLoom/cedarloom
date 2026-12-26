@@ -1,13 +1,15 @@
 // Checks a pull request, or a branch before its push, against the branch rules in force: what the repository's host has (branch-rules.mts),
 // with the owner's branchRules setting (docs/watcher/config.md#branchrules). It only reads.
 // Usage: node branch-check.mts <pull request> [-R <owner/repo>] [--json]
-//        node branch-check.mts --branch <name> [--base <branch>] [-R <owner/repo>] [--json]
+//        node branch-check.mts --branch <name> [--base <branch>] [--refused] [-R <owner/repo>] [--json]
 // The second form checks the commits of HEAD in the current folder that origin's base (by default origin's default branch) lacks, as a
 // push to the branch <name> would send them; a line that ends in (already pushed) is of a commit origin's <name> holds. Without -R the repository is origin's.
+// With --refused, stdin holds the output of a push to <name> that the host refused: the rules it names are kept for the workers of the same
+// base (push-refusal.mts) and count in this check too, and a first line says which, `refused push: <rules>`.
 // Prints a line per violation, `<rule> (<who meets it>): <where>: <what>`, and one per rule it could not check, `not checked: <what>`; the
 // second form first one per rule a commit or the push must meet, `in force: <rule>: <what>`.
 // Exit 0 every rule in force is met, 1 a violation, 2 a usage error or nothing could be read, 3 no violation but a rule was not checked.
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { runInNewContext } from 'node:vm';
@@ -21,8 +23,9 @@ import { escaped, printableJson } from '@cedarloom/shared/child';
 import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import { globMatcher } from '@cedarloom/shared/glob';
 import { help } from '@cedarloom/shared/help';
-import { keptBranchRules, learnedBranchRules } from './branch-rules.mts';
+import { keptBranchRules, learnedBranchRules, learnedPushRules, type PushRules } from './branch-rules.mts';
 import { headChecks, loader, logAt, message, namesOf, repositoryOf } from './common.mts';
+import { learnPush } from './push-refusal.mts';
 
 // A rule a pull request or branch breaks: at names the commit, file or field, by who can meet it (a worker; the owner; a check that
 // still runs).
@@ -271,7 +274,9 @@ export function checkBranch(project: string, base: { name: string; rules: Branch
 // What ends the text of a violation in a commit the host holds already.
 const PUSHED = ' (already pushed)';
 const lineOf = (v: Violation) => `${v.rule} (${v.by}): ${v.at}: ${v.text}`;
-const USAGE = 'usage: node branch-check.mts <pull request> [-R <owner/repo>] [--json] | --branch <name> [--base <branch>] [-R <owner/repo>] [--json]';
+const USAGE = 'usage: node branch-check.mts <pull request> [-R <owner/repo>] [--json] | --branch <name> [--base <branch>] [--refused] [-R <owner/repo>] [--json]';
+// rules with those a refused push named.
+export const withPushes = (rules: BranchRules, learned: PushRules): BranchRules => ({ ...rules, ...joined(rules, learned), noForcePush: rules.noForcePush || learned.noForcePush === true });
 // The rules reads of repo that a check needs, with the provider's kept ones where its login can be read.
 function rulesIn(repo: string) {
   const provider = repositoryOf(repo);
@@ -286,7 +291,9 @@ function rulesIn(repo: string) {
   const own = loader(repo, file ?? undefined).branchRules;
   // What a refused merge named counts too.
   const ownAt = (name: string) => (login === undefined ? own : withLearned(own, learnedBranchRules(provider, login, repo, name)));
-  return { provider, project, rulesOf, ownAt };
+  // The host's rules of the work branch name, with those a refused push to another work branch into base named.
+  const pushedAt = (name: string, base: string) => (login === undefined || name === base ? rulesOf(name) : withPushes(rulesOf(name), learnedPushRules(provider, login, repo, base)));
+  return { provider, project, rulesOf, ownAt, pushedAt };
 }
 // Pull request n of repo against the rules in force on its base.
 export function checkedPull(repo: string, n: number): Checked {
@@ -296,22 +303,26 @@ export function checkedPull(repo: string, n: number): Checked {
 }
 function run(argv: string[]): number {
   let args: ReturnType<typeof parsed>;
-  const parsed = () => parseArgs({ args: argv, allowPositionals: true, options: { repo: { type: 'string', short: 'R' }, base: { type: 'string' }, branch: { type: 'string' }, json: { type: 'boolean' } } });
+  const parsed = () => parseArgs({ args: argv, allowPositionals: true, options: { repo: { type: 'string', short: 'R' }, base: { type: 'string' }, branch: { type: 'string' }, refused: { type: 'boolean' }, json: { type: 'boolean' } } });
   try { args = parsed(); } catch (e) { console.error(`${message(e)}\n${USAGE}`); return 2; }
-  const { values: { repo: named, base: into, branch, json }, positionals: [pr, ...rest] } = args;
-  if (rest.length || (pr === undefined) === (branch === undefined) || (pr !== undefined && (!/^[1-9]\d*$/.test(pr) || into !== undefined)) || (named !== undefined && !REPO_NAME.test(named)) || [into, branch].some((b) => b !== undefined && !BRANCH.test(b))) { console.error(USAGE); return 2; }
+  const { values: { repo: named, base: into, branch, refused, json }, positionals: [pr, ...rest] } = args;
+  if (rest.length || (pr === undefined) === (branch === undefined) || (pr !== undefined && (!/^[1-9]\d*$/.test(pr) || into !== undefined || refused)) || (refused && process.stdin.isTTY) || (named !== undefined && !REPO_NAME.test(named)) || [into, branch].some((b) => b !== undefined && !BRANCH.test(b))) { console.error(USAGE); return 2; }
   const repo = named ?? originRepo(process.cwd());
   if (!repo) { console.error('the current folder has no origin that names a repository: give -R <owner/repo>'); return 2; }
-  let checked: Checked & { asked?: string[] };
+  let checked: Checked & { asked?: string[]; refused?: string };
   if (pr !== undefined) checked = checkedPull(repo, Number(pr));
   else {
-    const { project, rulesOf, ownAt } = rulesIn(repo);
+    const { project, rulesOf, ownAt, pushedAt } = rulesIn(repo);
     const base = into ?? project?.name;
     if (!base) throw new Error(`${repo} has no default branch: give --base <branch>`);
-    checked = checkBranch(process.cwd(), { name: base, rules: rulesOf(base) }, { name: branch!, rules: rulesOf(branch!) }, ownAt(base), namesOf(repo).repository === 'gitlab');
+    const learned = refused ? learnPush(repo, branch!, base, readFileSync(0, 'utf8')) : undefined;
+    checked = {
+      ...(learned ? { refused: !learned.named.length ? 'names no rule that is kept' : `${learned.named.join(', ')}${learned.kept ? '' : ' (not kept: the state folder cannot be written)'}` } : {}),
+      ...checkBranch(process.cwd(), { name: base, rules: rulesOf(base) }, { name: branch!, rules: pushedAt(branch!, base) }, ownAt(base), namesOf(repo).repository === 'gitlab'),
+    };
   }
   if (json) console.log(printableJson({ repo, ...checked }, 2));
-  else for (const line of [...(checked.asked ?? []).map((a) => `in force: ${a}`), ...checked.violations.map(lineOf), ...checked.unchecked.map((u) => `not checked: ${u}`)]) console.log(escaped(line));
+  else for (const line of [...(checked.refused === undefined ? [] : [`refused push: ${checked.refused}`]), ...(checked.asked ?? []).map((a) => `in force: ${a}`), ...checked.violations.map(lineOf), ...checked.unchecked.map((u) => `not checked: ${u}`)]) console.log(escaped(line));
   return checked.violations.length ? 1 : checked.unchecked.length ? 3 : 0;
 }
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };

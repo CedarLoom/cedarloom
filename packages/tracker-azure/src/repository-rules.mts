@@ -6,6 +6,7 @@ import { AZURE_FIRST, AZURE_SEGMENT, azureConfig } from '@cedarloom/contracts/or
 import { type Check, type CheckState, noRules, type OwnedRepository, type RepositoryProvider, type Ruleset } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
 import { azureLinks, originFromCwd } from './links.mts';
+import { azureRuleChanges } from './rule-changes.mts';
 import { API_VERSION, type AzureApi, type AzureIdentity, type AzurePolicyConfig, type AzurePolicyEval, type AzurePr, type AzureRepo, type AzureStatus, enc, identityLogin, stripRef, targetOf, validateId, validateSha } from './repository-api.mts';
 
 const POLICY_EVAL_VERSION = '7.1-preview.1';
@@ -191,11 +192,11 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
   const prChecksFor = checksOf(api);
   const listProjectTeamMembers = teamMembersOf(api);
 
-  // The enabled blocking policies whose scope covers branch.
-  const branchPolicies = (repo: string, branch: string): AzurePolicyConfig[] => {
+  // The policies whose scope covers branch, and those of them that are enabled and blocking.
+  const covering = (repo: string, branch: string): AzurePolicyConfig[] => {
     const fullRef = `refs/heads/${branch}`;
     return getPolicyConfigs(repo).filter((cfg) => {
-      if (cfg.isEnabled === false || cfg.isDeleted || cfg.isBlocking === false) return false;
+      if (cfg.isDeleted) return false;
       const scopes = cfg.settings?.scope ?? [];
       return scopes.length === 0 || scopes.some((s) => {
         if (!s.refName) return true;
@@ -204,6 +205,7 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
       });
     });
   };
+  const branchPolicies = (repo: string, branch: string) => covering(repo, branch).filter((cfg) => cfg.isEnabled !== false && cfg.isBlocking !== false);
 
   const getPolicyConfigs = (repo: string): AzurePolicyConfig[] => {
     const t = targetOf(repo);
@@ -345,9 +347,7 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
       return { admin: self().viewerPermission(repo) === 'ADMIN', defaultBranch: stripRef(meta.defaultBranch) || 'main' };
     },
     repositorySettings: () => ({}),
-    ruleOffer: () => ({ why: "CedarLoom does not set Azure DevOps' branch policies yet" }),
-    applyRuleChange: () => { throw new Error("the Azure DevOps provider sets no branch policy"); },
-    identity: () => null,
+    ...azureRuleChanges(api, covering),
     // A repository has its project's visibility.
     isPublic: (repo) => getRepoMeta(repo).project?.visibility !== 'private',
 

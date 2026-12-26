@@ -13,7 +13,7 @@ import { autonomyErrors, oldAutonomyErrors } from './settings-actions.mts';
 import { alertErrors, notifyErrors } from './settings-alerts.mts';
 import { branchRuleErrors } from './settings-branch-rules.mts';
 import { flowErrors } from './settings-flow.mts';
-import { featureErrors, guardRuleErrors, knownRules, labelErrors, ownExampleErrors, ownIds } from './settings-guard.mts';
+import { featureErrors, guardRuleErrors, guardToolErrors, knownRules, labelErrors, ownExampleErrors, ownIds } from './settings-guard.mts';
 import { ownerPathErrors } from './settings-merge.mts';
 import { type Lists, modelServerErrors, refuseUnlisted } from './settings-models.mts';
 import { benchErrors } from './settings-monitor.mts';
@@ -41,6 +41,7 @@ export function settingErrors(section: Record<string, unknown>, prefix: string, 
   return [
     ...featureErrors(section, prefix, layer, ignored),
     ...guardRuleErrors(section['guard'], prefix, layer, ignored, own),
+    ...guardToolErrors(section['guard'], prefix, layer),
     ...ownerPathErrors(section, layer),
     ...branchRuleErrors(section['branchRules'], prefix, layer),
     ...(section['flow'] === undefined ? [] : flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored)),

@@ -296,3 +296,8 @@ test('gitea origins: each issue read, a missing one left out, a bot by its login
     [3, { title: 'C', author: 'renovate[bot]', association: null, bot: true, labels: [], body: '' }],
   ]);
 }));
+
+test('gitea issues: a timeline without entries, which the host answers with null, is empty', () => {
+  const { run } = replay([JSON.stringify({ status: 200, headers: {}, body: 'null' })]);
+  assert.deepEqual(giteaIssues(run).events('octocat/Hello-World', 42, false), []);
+});
