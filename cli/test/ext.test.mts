@@ -3,7 +3,8 @@ import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { decideHook } from '../../packages/guard/test/guard-helper.mts';
 import { CLI, parses, setup } from './fixtures.mts';
 
 // The extensions of an `ext list --json` that do not ship with CedarLoom.
@@ -52,6 +53,21 @@ test('cli: ext dispatches to the plugin extensions script and passes its exit st
   const missing = cli('ext', 'remove', 'no-such-ext');
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /no-such-ext is not in the store/);
+});
+
+test('cedarloom ext run: the command each skill of the ponytail extension starts with passes the guard in a worker and prints that skill of the release', async () => {
+  const { home, env, cli } = setup('{ "features": { "ponytail": true } }');
+  for (const name of ['ponytail', 'ponytail-audit', 'ponytail-review']) {
+    const folder = fileURLToPath(new URL(`../../extensions/ponytail/skills/${name}`, import.meta.url));
+    const command = /^1\. Run `([^`]+)`/m.exec(readFileSync(join(folder, 'SKILL.md'), 'utf8'))?.[1]?.replace("<this skill's folder>", folder) ?? '';
+    const call = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: home, tool_input: { command } });
+    assert.equal(await decideHook(call, { env: { ...env, CEDARLOOM_WORKER: '1' } }), null, command);
+    const [program, ...args] = command.split(' ');
+    assert.equal(program, 'cedarloom');
+    const printed = cli(...args);
+    assert.equal(printed.status, 0, printed.stderr);
+    assert.deepEqual((JSON.parse(printed.stdout) as { lines: string[] }).lines.slice(0, 2), ['---', `name: ${name}`]);
+  }
 });
 
 test('cedarloom ext run: a stop signal to the command stops the process group of the long-running action it runs', async (t) => {

@@ -106,7 +106,7 @@ const UpdateResult = ({ state }: { state: Exclude<UpdateState, string> }): React
     )}
     {'restart' in state && <RestartNote restart={state.restart} />}
     {'failed' in state && (
-      <Text size="sm" c="red">
+      <Text size="sm" c="var(--cl-danger-text)">
         {state.failed}
       </Text>
     )}

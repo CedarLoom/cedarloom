@@ -8,10 +8,11 @@ export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 // Programs, builtins and loop words that run no file or text they are given as shell commands: a here-document body fed to one is data,
 // and a line made of them only runs no body. node, python, perl, ruby, awk and sed run their own code, which the guard does not read; git does with
 // -c or --config-env, find with -exec, and a package runner runs a shell its words name. A session provider's CLI takes texts for its workers.
+// macOS's open runs some files, such as a .command one: runsWritten (calls.mts) reads the bodies as commands unless it opens a page the command writes.
 const SAFE = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python3', 'cd', 'mkdir', 'echo', 'printf', 'true', 'false', 'test', 'ls', 'rm', 'mv', 'cp', 'touch', 'chmod', 'head', 'tail', 'wc', 'grep', 'diff',
   'perl', 'awk', 'sed', 'sort', 'uniq', 'cut', 'tr', 'rg', 'cmp', 'curl', 'ln', 'stat', 'file', 'basename', 'dirname', 'realpath', 'readlink', 'pwd', 'mktemp', 'date', 'sleep', 'seq', 'shasum', '[', '[[', ':', 'for', 'done', 'fi', 'export', 'set', 'unset', 'wait', 'exit', 'break', 'continue', 'return', 'shift', 'local',
   'sha256sum', 'base64', 'od', 'ps', 'which', 'type', 'tar', 'tsc', 'actionlint', 'npx', 'pnpm', 'npm', 'uv', 'uvx',
-  'ruby', 'claude', 'find', 'uptime', 'pgrep', 'kill', 'ruff', 'typos', 'du', 'df', 'lsof', 'printenv', 'shellcheck', 'pdftotext', 'pdftoppm', 'rsvg-convert', 'sips', 'ffmpeg', ...PROVIDERS]);
+  'ruby', 'claude', 'find', 'uptime', 'pgrep', 'kill', 'ruff', 'typos', 'du', 'df', 'lsof', 'printenv', 'shellcheck', 'pdftotext', 'pdftoppm', 'rsvg-convert', 'sips', 'ffmpeg', 'open', ...PROVIDERS]);
 // A program by a path that names an installed one: below a bin folder named from the root, or a project's own packages or Python. Not one the
 // command itself may have put there: with a redirection, or a call before it that may write and names it, a folder above it, a bin folder or
 // what the shell fills in.

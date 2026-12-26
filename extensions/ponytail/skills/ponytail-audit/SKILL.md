@@ -5,7 +5,7 @@ description: Audits a repository with Ponytail's audit, read from the pinned Pon
 
 # Audit with Ponytail's audit
 
-1. Run `node <this skill's folder>/../../bin/ponytail.mts skill ponytail-audit`. It prints the audit from the pinned release, whose files it checks by hash first. If it fails, end the step with its message as the reason: never audit from another copy or from memory.
+1. Run `cedarloom ext run ponytail skill-ponytail-audit`. It prints the audit from the pinned release, whose files it checks by hash first, as JSON with one string per line. If it fails, end the step with its message as the reason: never audit from another copy or from memory.
 2. Follow it on the whole repository. Change nothing, and write nothing to the repository's host: no issue, comment, label or edit.
 3. Hand the findings over in the result file as `"drafts"`, in place of its report: at most 10 entries, the most important first, and an empty list where you found nothing. The watcher files them as one plan issue, whose items the owner accepts or drops.
 

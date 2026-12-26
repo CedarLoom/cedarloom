@@ -75,8 +75,8 @@ test('ponytail audit: a read-only worker with the extension\'s skill, whose draf
   assert.match(brief, /Skill: ponytail\/ponytail-audit \(layer: extension,/);
   assert.match(brief, /The step is read-only/);
   // The command the brief gives prints the pinned skill.
-  const [script, ...args] = /`node (\S+ skill ponytail-audit)`/.exec(brief)![1]!.split(' ');
-  assert.match(execFileSync(process.execPath, [script!, ...args], { encoding: 'utf8' }), /^---\nname: ponytail-audit\n/);
+  const args = /`cedarloom ext (run ponytail \S+)`/.exec(brief)![1]!.split(' ');
+  assert.match(ext(...args), /^\{\n {2}"lines": \[\n {4}"---",\n {4}"name: ponytail-audit",\n/);
   const drafts = [{ security: 2, body: 'The token leaks in src/login.ts.' }, { key: 'lean:src/a.ts', title: 'Delete a', why: 'w', impact: 'i', evidence: 'src/a.ts:1', removal: true, risk: 'low', body: 'Delete a.' }];
   status(audit.job, { status: 'done', result: { summary: 'audited all, 3 findings, 2 of them security', drafts, reason: null } });
   poll();

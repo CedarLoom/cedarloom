@@ -275,8 +275,8 @@
         "pill",
         "select",
         {
-          "needs_owner": ["Benötigt dich"],
-          "needs_human": ["Mensch nötig"],
+          "needs_owner": ["Braucht Sie"],
+          "needs_human": ["Braucht Sie"],
           "merge_ready": ["Bereit zum Mergen"],
           "release": ["Release"],
           "plan": ["Plan"],
@@ -1292,9 +1292,9 @@
         {
           "queued": ["Bereit"],
           "working": ["In Arbeit"],
-          "review": ["Review"],
-          "needs": ["Wartet auf Sie"],
-          "shipped": ["Erledigt, 24 h"],
+          "review": ["Im Review"],
+          "needs": ["Braucht Sie"],
+          "shipped": ["Gemergt, 24 h"],
           "other": [["state"]]
         }
       ]
@@ -2098,11 +2098,11 @@
         "item",
         "select",
         {
-          "queued": ["In Warteschlange"],
+          "queued": ["Bereit"],
           "working": ["In Arbeit"],
           "review": ["Im Review"],
-          "needs": ["Wartet auf Sie"],
-          "shipped": ["Ausgeliefert 24h"],
+          "needs": ["Braucht Sie"],
+          "shipped": ["Gemergt, 24 h"],
           "stuck": ["Festgefahren über 12h"],
           "other": [["item"]]
         }
@@ -2121,9 +2121,9 @@
         "select",
         {
           "active": ["Aktiv"],
-          "needs": ["Warten auf Sie"],
+          "needs": ["Braucht Sie"],
           "stuck": ["Stecken fest"],
-          "shipped": ["Ausgeliefert 24h"],
+          "shipped": ["Gemergt, 24 h"],
           "other": [["stat"]]
         }
       ]
@@ -2133,11 +2133,11 @@
         "state",
         "select",
         {
-          "queued": ["In Warteschlange"],
+          "queued": ["Bereit"],
           "working": ["In Arbeit"],
           "review": ["Im Review"],
-          "needs": ["Wartet auf Sie"],
-          "shipped": ["Ausgeliefert"],
+          "needs": ["Braucht Sie"],
+          "shipped": ["Gemergt"],
           "other": [["state"]]
         }
       ]
@@ -2147,7 +2147,7 @@
       ["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
       " in ",
       ["repos", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekten"] }],
-      ", ein Quadrat pro Aufgabe"
+      ", ein Zeichen pro Aufgabe"
     ],
     "ui.factory.title": ["Fabrik"],
     "ui.feature.cancel": ["Abbrechen"],
@@ -3194,8 +3194,8 @@
         "key",
         "select",
         {
-          "running": ["Läuft"],
-          "needs_you": ["Wartet auf Sie"],
+          "running": ["In Arbeit"],
+          "needs_you": ["Braucht Sie"],
           "capped": ["Am Limit gestoppt"],
           "waited_out": ["Zurückgestellt"],
           "other": [["status"]]
@@ -4335,7 +4335,7 @@
           "started": ["Gestartet"],
           "waiting": ["Wartet"],
           "blocked": ["Blockiert"],
-          "needs_owner": ["Benötigt Sie"],
+          "needs_owner": ["Braucht Sie"],
           "held": ["Zurückgehalten"],
           "other": [["state"]]
         }
@@ -4555,7 +4555,7 @@
         "status",
         "select",
         {
-          "running": ["Läuft"],
+          "running": ["In Arbeit"],
           "ok": ["Fertig"],
           "failed": ["Fehlgeschlagen"],
           "skipped": ["Übersprungen"],
@@ -4978,9 +4978,9 @@
         {
           "queued": ["Bereit"],
           "blocked": ["Blockiert"],
-          "working": ["Läuft"],
+          "working": ["In Arbeit"],
           "review": ["Im Review"],
-          "needs": ["Wartet auf Sie"],
+          "needs": ["Braucht Sie"],
           "shipped": ["Gemergt"],
           "other": [["state"]]
         }
@@ -5050,8 +5050,8 @@
         "select",
         {
           "queued": ["Wartet"],
-          "running": ["Läuft"],
-          "owner": ["Wartet auf Sie"],
+          "running": ["In Arbeit"],
+          "owner": ["Braucht Sie"],
           "merged": ["Gemergt"],
           "closed": ["Geschlossen"],
           "failed": ["Fehlgeschlagen"],

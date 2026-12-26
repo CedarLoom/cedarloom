@@ -27,8 +27,10 @@ function ownOf(flags: ReturnType<typeof scan>) {
 }
 
 export default command({
-  help: { order: 410, text: `  score <owner/repo#n> [--dry-run] [--json | --jsonl]
-                                   grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call; --jsonl: a JSON line per task as it ends
+  help: { order: 410, text: `  score <owner/repo#n>... [--dry-run] [--json | --jsonl]
+                                   grade the jobs of each task named with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call; --jsonl: a JSON line per task as it ends
+  score --unscored [--since <t>] [--repo <owner/repo>] [--dry-run] [--json | --jsonl]
+                                   grade the finished tasks of the last 7 days not scored yet (--since: m, h, d or a date)
   score <owner/repo#n> | --try <trial> --mine good|usable|bad [--reason <reason>]... [--note <text>] [--json]
                                    your own score of a finished task or a bench try; reasons: right-result, too-much-code, hard-to-read, asked-too-much, wrong-scope
   score --wrong <scorer> --job <job> [--json]

@@ -142,7 +142,7 @@ test('ci.yml: the e2e report takes a machine on a pull request only for a failed
 
 test('ci.yml: a pull request runs the plugin tests on the newest Node.js, the release pull request and the merge queue on both', () => {
   const nodes = (event_name, head_ref) => [...value(jobs['plugin-tests'].strategy.matrix.node, { github: { event_name, head_ref }, fromJSON: JSON.parse, startsWith: (a, b) => a.startsWith(b) })];
-  assert.deepEqual([nodes('pull_request', 'topic'), nodes('pull_request', 'release-please--main'), nodes('merge_group', ''), nodes('schedule', '')], [['26.13.0'], ['26.13.0', '22.18.0'], ['26.13.0', '22.18.0'], ['26.13.0', '22.18.0']]);
+  assert.deepEqual([nodes('pull_request', 'topic'), nodes('pull_request', 'release-please--main'), nodes('merge_group', ''), nodes('schedule', '')], [['26.15.1'], ['26.15.1', '22.18.0'], ['26.15.1', '22.18.0'], ['26.15.1', '22.18.0']]);
 });
 
 test('ci.yml: a red `static` keeps a pull request off the Macs, never the release pull request', () => {

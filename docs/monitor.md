@@ -417,7 +417,7 @@ Each default the [watcher](watcher/index.md) takes in place of asking you, where
 | A merge the level lets run by itself ([Merges that wait](watcher/follow-ups.md#merges-that-wait)) | the merge's risk | `none`, `low`, `medium`, `high` by that risk |
 | At `full`: one more follow-up past the safety stop, a pull request left open at the stop, any other worker out of time, the issue of a build run left open | `high` | `high` |
 | At `full`: a pull request left open for review threads no follow-up fixes, a merge past sensitive paths or weakened tests, an issue closed as completed | `critical` | `high` |
-| A session's ready label the [guard](plugins/github.md#the-ready-label) passed where `autonomy.actions.ready` answers `notify`, written by the guard when the call runs, with no `url` | the issue's class | `none`, `low`, `medium`, `high` by that class |
+| A session's ready label the [guard](plugins/github.md#the-ready-label) passed where `autonomy.actions.ready` answers `notify`, written by the guard before the call runs, with no `url`; its `reason` and `choice` start with `waits for your answer` where the guard [asked](plugins/guard.md#ask) you about the call | the issue's class | `none`, `low`, `medium`, `high` by that class |
 
 Each line also names the row of [`autonomy.actions`](watcher/config.md#levels-and-actions) it was judged by: `row`, with its `action`, the `risk` it was read at and the `answer`, and `pull`, the number of the pull request, else `null`. `risk` above can be lower than the row's, which many checks read at `critical`.
 

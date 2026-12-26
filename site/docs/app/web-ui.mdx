@@ -57,14 +57,14 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 
 The sidebar lists 12 pages in four groups, and some hold their views as tabs, each with an address of its own:
 
-| Group    | Pages                                                                                                     |
-| -------- | --------------------------------------------------------------------------------------------------------- |
-| Work     | Home, Inbox, Board, Pull requests, Tasks (Tasks, History), Projects                                       |
-| Automate | Flows (Flows, Triggers, Runs)                                                                             |
-| Improve  | Kaizen, Bench, Metrics and usage (Metrics, Cost, Usage report, Cost by group)                             |
-| System   | Health, Settings (All settings, Features, Agents, Guards, Config, Extensions, Accounts, Plugins, Display) |
+| Group    | Pages                                                                                                                                    |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Work     | Home, Inbox, Board (Board, Queue, Owner steps), Pull requests, Tasks (Tasks, History), Projects                                          |
+| Automate | Flows (Flows, Triggers, Runs)                                                                                                            |
+| Improve  | Kaizen (Scores, Mishaps, Proposals, Choices made for you, Triage), Bench, Metrics and usage (Metrics, Cost, Usage report, Cost by group) |
+| System   | Health (Overview, Resources, Logs), Settings (All settings, Features, Agents, Guards, Config, Extensions, Accounts, Plugins, Display)    |
 
-The command palette opens each page and each tab by its name.
+The command palette opens each page, and each tab of Tasks, Flows, Metrics and usage and Settings, by its name.
 
 Approved extensions add to built-in views through [UI slots](../extensions/where-to-hook-in.mdx#slots): widgets below Home's own parts, figures and buttons beside the Board's and Accounts' titles, buttons in the heading row of an agent on Accounts, buttons on each account, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in a dialog where it sits beside a title or a heading, unless you [granted it](../extensions/publish-and-update.mdx#stop-the-app-from-asking-each-time). An extension's views without a slot have their own entries under Extensions. A Board action whose `when` names a `repo` shows only while the filter keeps that one project.
 
@@ -259,7 +259,7 @@ At `/flows/runs`, from `cedarloom run list --since`: a table of each flow templa
 
 See how well the watcher's jobs follow CedarLoom's rubrics and which causes of failure recur.
 
-At `/kaizen`, in four tabs; only the open tab reads.
+At `/kaizen`, in five tabs; only the open tab reads.
 
 Scores, the first tab, for the last 7, 30 or 90 days:
 

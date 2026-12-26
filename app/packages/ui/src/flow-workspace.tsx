@@ -356,7 +356,7 @@ interface StageProps extends Omit<WorkspaceProps, 'draft' | 'shown' | 'hasClone'
 /** Says that the shown flow changed on disk under a draft, with Reload. */
 export const StaleNotice = ({ onReload }: { onReload: () => void }): ReactNode => (
   <Group gap="sm" mb="xs" role="status">
-    <Text size="xs" c="red">
+    <Text size="xs" c="var(--cl-danger-text)">
       {text('ui.flows.edit.stale-notice')}
     </Text>
     <Button size="compact-xs" variant="default" onClick={onReload}>

@@ -87,7 +87,7 @@ test('hover, focus and filter clicks keep the factory map and board matrix contr
   await expect(page.getByRole('table', { name: 'Tasks by project and state' })).toBeVisible();
   const boardStuck = page.getByRole('button', { name: 'Stuck', exact: true });
   const boardStuckBefore = await boxOf(boardStuck);
-  await page.getByRole('button', { name: /Needs you/ }).click();
+  await page.getByRole('button', { name: 'Needs you', exact: true }).click();
   expect((await boxOf(boardStuck)).x).toBe(boardStuckBefore.x);
 });
 
@@ -107,9 +107,9 @@ test('the work board shows the repository by state matrix, squares, side panel, 
     'Project',
     'Ready',
     'Working',
-    'Review',
-    'Waiting on you',
-    'Done, 24 h',
+    'In review',
+    'Needs you',
+    'Merged, 24 h',
   ]);
   await expect(panel).toContainText('Workers 1 of an automatic cap');
   await expect(panel).toContainText('Next start: acme/app#14 Sort the list');
@@ -302,7 +302,7 @@ test("the work board shows each running job's tokens against its cap, and a job 
     'cedarloom cap acme/app#12 unlimited stopped with exit code 1: acme/app#12: no running job',
   );
   await expect(job.getByRole('alert')).toBeFocused();
-  await table.getByRole('button', { name: /acme\/app, Waiting on you: 1/ }).click();
+  await table.getByRole('button', { name: /acme\/app, Needs you: 1/ }).click();
   const pull = detail.getByRole('listitem').filter({ hasText: 'Approve more usage' });
   await pull.getByRole('button', { name: 'Approve more usage for acme/app#20' }).click();
   await pull.getByRole('button', { name: 'Double' }).click();

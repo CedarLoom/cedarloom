@@ -41,3 +41,9 @@
   color: var(--mantine-primary-color-contrast);
   --mantine-color-dimmed: var(--mantine-primary-color-contrast);
 }
+
+/* No text in a table is under 13 px: there the smallest sizes are the small one. */
+:where(table, [role="table"]) {
+  --cl-type-caption-font-size: var(--cl-type-ui-small-font-size);
+  --mantine-font-size-xs: var(--cl-type-ui-small-font-size);
+}

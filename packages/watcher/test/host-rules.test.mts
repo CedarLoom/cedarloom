@@ -46,7 +46,11 @@ test('host rules: a ruleset of another branch or tag, one that is off and a tag 
 test('host rules: what a host\'s read cannot show is unread, neither missing nor there', () => {
   const at = (host: string, rules: Partial<BranchRules> = {}, rulesets: Ruleset[] = []) => { const c = compared(host, { repo: 'o/r', branch: 'main', rules: { ...noRules(), ...rules }, rulesets, tag: 'v2', stable: false, settings: host === 'gitlab' ? { mergeNeedsPipeline: false } : {} }); return [c.missing, c.unread]; };
   assert.deepEqual(at('gitlab', { unread: ['push rule'], approvals: 1 }), [['main: Allowed to push and merge: No one', 'main: Allowed to force push: off', 'main: a protected branch', 'the release tag v2: a protected tag', 'the settings: Pipelines must succeed'], ['push rule']]);
-  assert.deepEqual(at('forgejo', { noForcePush: true, noDeletion: true }), [['main: Disable push', 'main: Enable status check'], ['the protected tags', 'the merge allowlist and whether administrators follow the rules', 'the repositories the token is limited to']]);
+  assert.deepEqual(at('forgejo', { noForcePush: true, noDeletion: true }), [['main: Disable push', 'main: Enable status check', 'the release tag v2: a protected tag'], ['the repositories the token is limited to']]);
+  // A protected tag counts where it covers the release's; protected tags the login may not read are neither missing nor there.
+  const sets = [ruleset('branch', 'refs/heads/main', ['pull_request'], { barred: true }), ruleset('branch', 'refs/heads/dev', ['pull_request'], { unread: ['the allowlist of dev'] })], rules = { requiredChecks: ['ci'], noForcePush: true, noDeletion: true };
+  assert.deepEqual(at('gitea', rules, [...sets, ruleset('tag', 'refs/tags/v2', ['update', 'deletion'])]), [['main: this login on the merge allowlist'], []]);
+  assert.deepEqual(at('gitea', rules, [ruleset('branch', 'refs/heads/main', ['pull_request']), { target: 'tag', active: false, bypassed: false, include: [], exclude: [], rules: [], unread: ['the protected tags'] }]), [[], ['the protected tags']]);
   assert.deepEqual(at('azure', { requiredChecks: ['ci'] }, [ruleset('branch', 'refs/heads/main', ['required_status_checks'])]), [['main: Require a minimum number of reviewers'], ['the permissions Force push, Create tag, Bypass policies and Edit policies', 'whether authors may approve their own changes']]);
 });
 
@@ -89,6 +93,9 @@ test('host rules: each missing rule has one offer, a request that sets several i
     { names: ['b'], check: 'lint', change: { ...same, body: { name: 'lint', app: null } } },
     { names: ['d'], why: 'no app' },
   ]);
+  // A host that lists the checks itself gives a choice for each, whatever recent pull requests ended with.
+  const picked = offersOf({ recentPullRequestChecks: () => [check('test', 'SUCCESS')], ruleOffer: () => ({ pick: [{ check: 'CI', change: same }] }) }, 'o/r', [{ rule: 'checks', name: 'b' }], { branch: 'main', tag: null });
+  assert.deepEqual(picked, [{ names: ['b'], check: 'CI', change: same }]);
 });
 
 test('host rules: a login that cannot push or sign is named, an app and a fine-grained token by what each can do', () => {
