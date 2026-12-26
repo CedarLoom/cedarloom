@@ -109,6 +109,7 @@ async function issueContract(steps: Steps, issues: IssueProvider, { repo, other,
     assert.deepEqual(item.labels.map((l) => l.name).sort(), [LABEL, 'made on the way']);
     assert.deepEqual(issues.read(repo, blocker).editors, []);
     assert.equal(issues.view(repo, n).title, 'A live issue');
+    assert.notEqual(issues.id(repo, n), issues.id(repo, blocker));
     assert.equal(issues.issue(repo, n)?.state, 'OPEN');
     assert.equal(issues.issue(repo, 99_999), null);
     assert.deepEqual([...issues.origins(repo, [n, 99_999]).keys()], [n]);
@@ -418,7 +419,8 @@ async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Proj
   await steps.events(on, repo, since, { 'workflow.completed': [{ workflows: ['live.yml'], branches: ['runs'], conclusions: ['cancelled'] }, null] });
   await steps.step('workflow rerun', async () => {
     on.rerunFailed(repo, on.branchRuns(repo, 'runs')[0]!.id);
-    await eventually(() => on.branchRuns(repo, 'runs')[0]?.status === 'queued', 'the rerun');
+    // GitLab calls a retried pipeline running while its job waits.
+    await eventually(() => on.branchRuns(repo, 'runs')[0]?.status === (name === 'gitlab' ? 'in_progress' : 'queued'), 'the rerun');
   });
   await steps.step('pull request close', async () => {
     await forge.close(n);

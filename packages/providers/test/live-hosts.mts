@@ -120,11 +120,13 @@ const gitlab = async ({ url, token }: Host): Promise<Project> => {
       try { await call('DELETE', `${at}/protected_branches/main`); break; } catch (e) { if (left === 0) throw e; }
       await sleep(500);
     }
-    // One commit on branch, which it makes from main where the branch is new.
+    // One commit on branch, which it makes from main where the branch is new. GitLab's list of branches can lag behind, so made keeps them.
+    const made = new Set(['main']);
     const change = async (branch: string, commit_message: string, actions: { action: string; file_path: string; previous_path?: string; content?: string }[]) => {
-      const branches = await call<{ name: string }[]>('GET', `${at}/repository/branches?per_page=100`);
-      const on = branches.some((b) => b.name === branch) ? {} : { start_branch: 'main' };
-      return (await call<{ id: string }>('POST', `${at}/repository/commits`, { branch, ...on, commit_message, actions })).id;
+      const on = made.has(branch) ? {} : { start_branch: 'main' };
+      const { id: sha } = await call<{ id: string }>('POST', `${at}/repository/commits`, { branch, ...on, commit_message, actions });
+      made.add(branch);
+      return sha;
     };
     const idOf = async (login: string) => (await call<[{ id: number }]>('GET', `/users?username=${login}`))[0].id;
     return {
