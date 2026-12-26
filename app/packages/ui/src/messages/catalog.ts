@@ -245,6 +245,26 @@ export const MESSAGE_IDS = [
   'ui.board.tokens',
   'ui.board.tokens-meter',
   'ui.board.unblocks',
+  'ui.branch-rules',
+  'ui.branch-rules.about',
+  'ui.branch-rules.ask',
+  'ui.branch-rules.differs',
+  'ui.branch-rules.lacks',
+  'ui.branch-rules.learned',
+  'ui.branch-rules.list',
+  'ui.branch-rules.name',
+  'ui.branch-rules.never',
+  'ui.branch-rules.no-method',
+  'ui.branch-rules.none',
+  'ui.branch-rules.off',
+  'ui.branch-rules.on',
+  'ui.branch-rules.page',
+  'ui.branch-rules.project',
+  'ui.branch-rules.queue',
+  'ui.branch-rules.read',
+  'ui.branch-rules.setting',
+  'ui.branch-rules.table',
+  'ui.branch-rules.unread',
   'ui.cap.choice',
   'ui.cap.lift-ask',
   'ui.cap.lift-confirm',
@@ -972,6 +992,15 @@ export const MESSAGE_IDS = [
   'ui.risk.means',
   'ui.room',
   'ui.room.other',
+  'ui.rule-texts',
+  'ui.rule-texts.about',
+  'ui.rule-texts.left-out',
+  'ui.rule-texts.name',
+  'ui.rule-texts.open',
+  'ui.rule-texts.opened',
+  'ui.rule-texts.preview',
+  'ui.rule-texts.setting',
+  'ui.rule-texts.size',
   'ui.runs.field',
   'ui.runs.findings',
   'ui.runs.freshness',
@@ -1537,6 +1566,26 @@ export interface MessagePlaceholders {
   'ui.board.tokens': 'cap' | 'used';
   'ui.board.tokens-meter': 'job';
   'ui.board.unblocks': 'count';
+  'ui.branch-rules': never;
+  'ui.branch-rules.about': never;
+  'ui.branch-rules.ask': never;
+  'ui.branch-rules.differs': 'differs';
+  'ui.branch-rules.lacks': never;
+  'ui.branch-rules.learned': 'value';
+  'ui.branch-rules.list': 'list' | 'names';
+  'ui.branch-rules.name': 'name';
+  'ui.branch-rules.never': never;
+  'ui.branch-rules.no-method': never;
+  'ui.branch-rules.none': never;
+  'ui.branch-rules.off': never;
+  'ui.branch-rules.on': never;
+  'ui.branch-rules.page': never;
+  'ui.branch-rules.project': never;
+  'ui.branch-rules.queue': never;
+  'ui.branch-rules.read': 'branch';
+  'ui.branch-rules.setting': never;
+  'ui.branch-rules.table': 'repo';
+  'ui.branch-rules.unread': never;
   'ui.cap.choice': 'choice';
   'ui.cap.lift-ask': 'task';
   'ui.cap.lift-confirm': 'confirm';
@@ -2264,6 +2313,15 @@ export interface MessagePlaceholders {
   'ui.risk.means': 'risk';
   'ui.room': 'limitedBy' | 'more' | 'working';
   'ui.room.other': 'name' | 'size';
+  'ui.rule-texts': never;
+  'ui.rule-texts.about': never;
+  'ui.rule-texts.left-out': 'error';
+  'ui.rule-texts.name': 'name';
+  'ui.rule-texts.open': never;
+  'ui.rule-texts.opened': never;
+  'ui.rule-texts.preview': never;
+  'ui.rule-texts.setting': never;
+  'ui.rule-texts.size': 'bytes' | 'limit';
   'ui.runs.field': 'field';
   'ui.runs.findings': 'raised' | 'taken';
   'ui.runs.freshness': 'current' | 'tree';

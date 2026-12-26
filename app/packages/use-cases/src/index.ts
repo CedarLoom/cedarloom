@@ -116,6 +116,8 @@ export {
   type Start,
   startIn,
 } from './command-runner.ts';
+export { branchRules } from './branch-rules.ts';
+export { ownRuleText, ruleTexts } from './rule-texts.ts';
 export { guardList, guardTest } from './guard.ts';
 export { historyEntries, historyRevert } from './history.ts';
 export { extensionRuns } from './extension-run.ts';

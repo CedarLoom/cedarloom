@@ -357,7 +357,11 @@ for (const locale of ['en-US', 'de-DE']) {
       '/projects/acme',
     ]) {
       test(`${path} fits a phone, a laptop and a wide screen`, async ({ page }) => {
-        const rules: Answers = { 'GET /api/guard': () => [200, recordedRead('guard-list.json')] };
+        const rules: Answers = {
+          'GET /api/guard': () => [200, recordedRead('guard-list.json')],
+          'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
+          'GET /api/branch-rules': () => [200, { read: null }],
+        };
         await viewWith(page, { ...pageAnswers().answers, ...rules }, path);
         await expect(page.getByRole('main').getByText('acme').first()).toBeVisible();
         await expect(page.getByRole('status')).toHaveCount(0);

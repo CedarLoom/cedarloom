@@ -11,6 +11,7 @@ import type { Machine } from './route-context.ts';
 const HOST = '127.0.0.1:0';
 // The machine's files, and no long-running extension action to start.
 const FIXED = {
+  open: async () => true,
   answered: idleMachine.answered,
   watcher: '/state/cedarloom/watcher',
   userConfig: '/state/cedarloom.json',

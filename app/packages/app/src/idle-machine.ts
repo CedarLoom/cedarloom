@@ -11,6 +11,7 @@ export const idleMachine: Machine = {
   watcher: '',
   userConfig: '',
   config: async () => ({ ok: true, value: null }),
+  open: async () => true,
   now: () => 0,
   answered: new EventEmitter(),
   stored: {

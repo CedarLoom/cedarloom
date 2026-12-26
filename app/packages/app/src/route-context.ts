@@ -32,6 +32,8 @@ export interface Machine {
   userConfig: string;
   /** Reads a cedarloom.json that cedarloom config show names, read only. */
   config: ConfigRead;
+  /** Opens a file in its default program, and says whether that worked. */
+  open: (path: string) => Promise<boolean>;
   /** A monotonic clock in milliseconds, for the age of a remembered answer. */
   now: () => number;
   /** Emits `read` as each read of a remembered answer ends, failed or not. */
@@ -65,4 +67,16 @@ export const cloneRoot = async (listed: Listed, repo: string): Promise<Opened<st
   return found === undefined
     ? { ok: false, refusal: { code: 'project.clone-unknown', params: { clone: repo } } }
     : { ok: true, value: found.root };
+};
+
+/** Runs `use` with the commands in the clone of the watched repository `clone` names, or in the home folder without one. */
+export const inClone = async <T>(
+  machine: Machine,
+  listed: Listed,
+  clone: string | undefined,
+  use: (exec: Exec) => Promise<Opened<T>>,
+): Promise<Opened<T>> => {
+  if (clone === undefined) return use(machine.exec);
+  const root = await cloneRoot(listed, clone);
+  return root.ok ? use(machine.execIn(root.value)) : root;
 };

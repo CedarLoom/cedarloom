@@ -1,0 +1,167 @@
+{
+  "repo": "acme/site",
+  "settings": {},
+  "branchRules": {
+    "branch": "main",
+    "page": "https://github.com/acme/site/rules",
+    "rules": [
+      {
+        "name": "signedCommits",
+        "support": "native",
+        "host": false,
+        "off": false,
+        "added": null,
+        "learned": null,
+        "inForce": false,
+        "differs": false,
+        "notes": []
+      },
+      {
+        "name": "linearHistory",
+        "support": "native",
+        "host": true,
+        "off": false,
+        "added": null,
+        "learned": null,
+        "inForce": true,
+        "differs": false,
+        "notes": ["a pull request's merge commits break it only where its commits land as they are"]
+      },
+      {
+        "name": "mergeMethods",
+        "support": "native",
+        "host": ["squash"],
+        "off": false,
+        "added": null,
+        "learned": null,
+        "inForce": ["squash"],
+        "differs": false,
+        "notes": []
+      },
+      {
+        "name": "requiredChecks",
+        "support": "native",
+        "host": ["test"],
+        "off": false,
+        "added": ["license"],
+        "learned": null,
+        "inForce": ["test", "license"],
+        "differs": true,
+        "notes": []
+      },
+      {
+        "name": "upToDate",
+        "support": "native",
+        "host": false,
+        "off": false,
+        "added": null,
+        "learned": null,
+        "inForce": false,
+        "differs": false,
+        "notes": []
+      },
+      {
+        "name": "approvals",
+        "support": "native",
+        "host": 1,
+        "off": true,
+        "added": null,
+        "learned": null,
+        "inForce": 0,
+        "differs": true,
+        "notes": []
+      },
+      {
+        "name": "codeOwners",
+        "support": "native",
+        "host": false,
+        "off": false,
+        "added": null,
+        "learned": null,
+        "inForce": false,
+        "differs": false,
+        "notes": []
+      },
+      {
+        "name": "lastPushApproval",
+        "support": "native",
+        "host": false,
+        "off": false,
+        "added": null,
+        "learned": null,
+        "inForce": false,
+        "differs": false,
+        "notes": []
+      },
+      {
+        "name": "resolvedThreads",
+        "support": "native",
+        "host": false,
+        "off": false,
+        "added": null,
+        "learned": null,
+        "inForce": false,
+        "differs": false,
+        "notes": []
+      },
+      {
+        "name": "requiredReviewers",
+        "support": "native",
+        "host": [],
+        "off": false,
+        "added": null,
+        "learned": null,
+        "inForce": [],
+        "differs": false,
+        "notes": []
+      },
+      {
+        "name": "commitPattern",
+        "support": "native",
+        "host": [],
+        "off": false,
+        "added": null,
+        "learned": null,
+        "inForce": [],
+        "differs": false,
+        "notes": []
+      },
+      {
+        "name": "branchPattern",
+        "support": "native",
+        "host": [],
+        "off": false,
+        "added": null,
+        "learned": null,
+        "inForce": [],
+        "differs": false,
+        "notes": []
+      },
+      {
+        "name": "pathLimits",
+        "support": "unbuilt",
+        "host": {
+          "paths": [],
+          "extensions": [],
+          "maxPathLength": null,
+          "maxFileSize": null
+        },
+        "off": false,
+        "added": null,
+        "learned": null,
+        "inForce": {
+          "paths": [],
+          "extensions": [],
+          "maxPathLength": null,
+          "maxFileSize": null
+        },
+        "differs": null,
+        "notes": []
+      }
+    ],
+    "unread": ["classic branch protection"],
+    "other": [],
+    "queue": null,
+    "changed": null
+  }
+}

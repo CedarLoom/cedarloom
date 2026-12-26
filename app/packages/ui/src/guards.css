@@ -72,7 +72,9 @@
 
 .guards-result:focus-visible,
 .guards-said:focus-visible,
-.guards-rule:focus-visible {
+.guards-rule:focus-visible,
+.rule-text:focus-visible,
+.branch-rules:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
 }
@@ -80,6 +82,20 @@
 /* The open rule's row, marked as the current page is in the navigation. */
 .guards-rows tr:has(a[aria-current="page"]) td:first-child {
   box-shadow: inset 2px 0 0 var(--cl-accent);
+}
+
+/* A long text scrolls in its own box. */
+.rule-text {
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+/* As high before the host's answer as after it, so nothing below moves. */
+.branch-rules {
+  height: 33rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-gutter: stable;
 }
 
 /* Fixed columns but the rule's, so no text or badge moves another. */

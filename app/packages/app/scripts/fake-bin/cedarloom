@@ -272,6 +272,8 @@ const answer =
   (args[0] === 'guard' && args[1] === 'test' && args[2] === '--json' && (args[3] === '-' || args[3] === '--path') ? () => recorded('guard-test.json') : undefined) ??
   // project <owner/repo> --json: the recorded settings, whatever the repository.
   (args[0] === 'project' && args.length === 3 && args[2] === '--json' ? () => recorded('project.json') : undefined) ??
+  // project <owner/repo> --branch-rules --json: the recorded branch rules, whatever the repository.
+  (args[0] === 'project' && args.length === 4 && args[2] === '--branch-rules' && args[3] === '--json' ? () => recorded('project-branch-rules.json') : undefined) ??
   // pr <ref> --json: the recorded pull request, whatever the reference.
   (args[0] === 'pr' && args.length === 3 && args[2] === '--json' ? () => recorded('pr.json') : undefined) ??
   // report --json --since <window> --by <group>: the recorded groups, whatever the window and group.

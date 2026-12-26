@@ -117,7 +117,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} other {{column}}}"
+msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} host {At the host} cedarloom {CedarLoom} in_force {In force} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -5038,6 +5038,122 @@ msgstr "{by, select, lock {An administrator's lock decides on this machine which
 #. js-lingui-explicit-id
 msgid "ui.guards.row"
 msgstr "{key} decides what the guard does here. Change it in:"
+
+#. js-lingui-explicit-id
+msgid "ui.rule-texts"
+msgstr "Rule texts"
+
+#. js-lingui-explicit-id
+msgid "ui.rule-texts.about"
+msgstr "The texts CedarLoom adds to each session, in this order. An own text is a file in the folder rules of the CedarLoom config folder."
+
+#. js-lingui-explicit-id
+msgid "ui.rule-texts.setting"
+msgstr "Set the file"
+
+#. js-lingui-explicit-id
+msgid "ui.rule-texts.name"
+msgstr "{name, select, organization {Organization} local {This project} other {CedarLoom's working rules}}"
+
+#. js-lingui-explicit-id
+msgid "ui.rule-texts.size"
+msgstr "{bytes} of {limit} bytes"
+
+#. js-lingui-explicit-id
+msgid "ui.rule-texts.left-out"
+msgstr "No session gets this text: {error}"
+
+#. js-lingui-explicit-id
+msgid "ui.rule-texts.open"
+msgstr "Open the file"
+
+#. js-lingui-explicit-id
+msgid "ui.rule-texts.opened"
+msgstr "Opened on this machine."
+
+#. js-lingui-explicit-id
+msgid "ui.rule-texts.preview"
+msgstr "What a session gets"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules"
+msgstr "Branch rules"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.about"
+msgstr "The rules of the default branch at its host, beside those CedarLoom turns off or adds. The host's rules are changed at the host."
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.project"
+msgstr "Project"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.ask"
+msgstr "Read from the host"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.never"
+msgstr "Not read yet."
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.read"
+msgstr "Rules of {branch}, read"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.page"
+msgstr "Rules at the host"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.setting"
+msgstr "Change CedarLoom's own"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.table"
+msgstr "Branch rules of {repo}"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.none"
+msgstr "None"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.no-method"
+msgstr "No method allowed"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.on"
+msgstr "On"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.off"
+msgstr "Turned off"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.lacks"
+msgstr "No such rule at this host"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.unread"
+msgstr "Not readable"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.learned"
+msgstr "named by a refused merge: {value}"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.differs"
+msgstr "{differs, select, true {Differs} false {Same} other {Unknown}}"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.queue"
+msgstr "The host merges through its merge queue."
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.list"
+msgstr "{list, select, unread {This login may not read} other {Rule types CedarLoom does not know} changed {Changed since the last read}}: {names}"
+
+#. js-lingui-explicit-id
+msgid "ui.branch-rules.name"
+msgstr "{name, select, signedCommits {Signed commits} linearHistory {Linear history} mergeMethods {Merge methods} requiredChecks {Required checks} upToDate {Branch up to date} approvals {Approvals} codeOwners {Code owner review} lastPushApproval {Approval after the last push} resolvedThreads {Resolved threads} requiredReviewers {Required reviewers} commitPattern {Commit message pattern} branchPattern {Branch name pattern} pathLimits {Path and file limits} other {{name}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test"

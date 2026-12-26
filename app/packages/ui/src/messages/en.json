@@ -1269,6 +1269,63 @@
     "ui.board.unblocks": [
       ["count", "plural", { "one": ["Unblocks ", "#", " issue"], "other": ["Unblocks ", "#", " issues"] }]
     ],
+    "ui.branch-rules": ["Branch rules"],
+    "ui.branch-rules.about": [
+      "The rules of the default branch at its host, beside those CedarLoom turns off or adds. The host's rules are changed at the host."
+    ],
+    "ui.branch-rules.ask": ["Read from the host"],
+    "ui.branch-rules.differs": [
+      ["differs", "select", { "true": ["Differs"], "false": ["Same"], "other": ["Unknown"] }]
+    ],
+    "ui.branch-rules.lacks": ["No such rule at this host"],
+    "ui.branch-rules.learned": ["named by a refused merge: ", ["value"]],
+    "ui.branch-rules.list": [
+      [
+        "list",
+        "select",
+        {
+          "unread": ["This login may not read"],
+          "other": ["Rule types CedarLoom does not know"],
+          "changed": ["Changed since the last read"]
+        }
+      ],
+      ": ",
+      ["names"]
+    ],
+    "ui.branch-rules.name": [
+      [
+        "name",
+        "select",
+        {
+          "signedCommits": ["Signed commits"],
+          "linearHistory": ["Linear history"],
+          "mergeMethods": ["Merge methods"],
+          "requiredChecks": ["Required checks"],
+          "upToDate": ["Branch up to date"],
+          "approvals": ["Approvals"],
+          "codeOwners": ["Code owner review"],
+          "lastPushApproval": ["Approval after the last push"],
+          "resolvedThreads": ["Resolved threads"],
+          "requiredReviewers": ["Required reviewers"],
+          "commitPattern": ["Commit message pattern"],
+          "branchPattern": ["Branch name pattern"],
+          "pathLimits": ["Path and file limits"],
+          "other": [["name"]]
+        }
+      ]
+    ],
+    "ui.branch-rules.never": ["Not read yet."],
+    "ui.branch-rules.no-method": ["No method allowed"],
+    "ui.branch-rules.none": ["None"],
+    "ui.branch-rules.off": ["Turned off"],
+    "ui.branch-rules.on": ["On"],
+    "ui.branch-rules.page": ["Rules at the host"],
+    "ui.branch-rules.project": ["Project"],
+    "ui.branch-rules.queue": ["The host merges through its merge queue."],
+    "ui.branch-rules.read": ["Rules of ", ["branch"], ", read"],
+    "ui.branch-rules.setting": ["Change CedarLoom's own"],
+    "ui.branch-rules.table": ["Branch rules of ", ["repo"]],
+    "ui.branch-rules.unread": ["Not readable"],
     "ui.cap.choice": [["choice", "select", { "double": ["Double"], "lift": ["Lift"], "other": ["Set"] }]],
     "ui.cap.lift-ask": [
       "Lift the cap of ",
@@ -1555,6 +1612,9 @@
           "switch": ["On"],
           "rule": ["Rule"],
           "refused_7": ["Refused, 7 days"],
+          "host": ["At the host"],
+          "cedarloom": ["CedarLoom"],
+          "in_force": ["In force"],
           "other": [["column"]]
         }
       ]
@@ -4089,6 +4149,23 @@
       ]
     ],
     "ui.room.other": ["Largest other program: ", ["name"], " (", ["size"], " GiB)"],
+    "ui.rule-texts": ["Rule texts"],
+    "ui.rule-texts.about": [
+      "The texts CedarLoom adds to each session, in this order. An own text is a file in the folder rules of the CedarLoom config folder."
+    ],
+    "ui.rule-texts.left-out": ["No session gets this text: ", ["error"]],
+    "ui.rule-texts.name": [
+      [
+        "name",
+        "select",
+        { "organization": ["Organization"], "local": ["This project"], "other": ["CedarLoom's working rules"] }
+      ]
+    ],
+    "ui.rule-texts.open": ["Open the file"],
+    "ui.rule-texts.opened": ["Opened on this machine."],
+    "ui.rule-texts.preview": ["What a session gets"],
+    "ui.rule-texts.setting": ["Set the file"],
+    "ui.rule-texts.size": [["bytes"], " of ", ["limit"], " bytes"],
     "ui.runs.field": [
       [
         "field",

@@ -8,7 +8,8 @@
       "type": "string"
     },
     "settings": {
-      "type": "object"
+      "type": "object",
+      "properties": {}
     },
     "branchRules": {
       "type": "object",
@@ -17,9 +18,14 @@
           "type": "string"
         },
         "page": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "rules": {
@@ -54,13 +60,41 @@
                   "host"
                 ]
               },
-              "host": {},
+              "host": {
+                "allOf": [
+                  {},
+                  {
+                    "$ref": "#/$defs/JsonValue"
+                  }
+                ]
+              },
               "off": {
                 "type": "boolean"
               },
-              "added": {},
-              "learned": {},
-              "inForce": {},
+              "added": {
+                "allOf": [
+                  {},
+                  {
+                    "$ref": "#/$defs/JsonValue"
+                  }
+                ]
+              },
+              "learned": {
+                "allOf": [
+                  {},
+                  {
+                    "$ref": "#/$defs/JsonValue"
+                  }
+                ]
+              },
+              "inForce": {
+                "allOf": [
+                  {},
+                  {
+                    "$ref": "#/$defs/JsonValue"
+                  }
+                ]
+              },
               "differs": {
                 "type": [
                   "boolean",
@@ -100,19 +134,35 @@
           }
         },
         "queue": {
-          "type": [
-            "object",
-            "null"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "changed": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "type": "string"
-          }
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -130,5 +180,54 @@
     "repo",
     "settings",
     "branchRules"
-  ]
+  ],
+  "$defs": {
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "not": {
+              "const": "__proto__"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "not": {
+            "required": [
+              "constructor"
+            ],
+            "properties": {
+              "constructor": {
+                "type": "object",
+                "required": [
+                  "prototype"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
 }

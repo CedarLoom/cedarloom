@@ -1,4 +1,4 @@
-import { GuardList } from '@cedarloom/core';
+import { GuardList, ProjectBranchRules } from '@cedarloom/core';
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -23,6 +23,8 @@ const answers: Answers = {
   ...machine,
   'GET /api/guard': () => [200, recordedRead('guard-list.json')],
   'GET /api/settings': () => [200, settingsRead],
+  'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
+  'GET /api/branch-rules': () => [200, { read: null }],
 };
 
 type Sent = { path: string[]; scope: string; value: unknown };
@@ -70,7 +72,7 @@ const withRule = async (page: Page, rule: string, refused?: Reply): Promise<Sent
 
 // Where the list, the test box and the open rule lie in the window.
 const places = async (page: Page) => [
-  await boxOf(page.getByRole('region', { name: 'Rules' })),
+  await boxOf(page.getByRole('region', { name: 'Rules', exact: true })),
   await boxOf(page.getByRole('region', { name: 'Test a command or a path' })),
   await boxOf(page.getByRole('region', { name: 'Open rule' })),
 ];
@@ -79,7 +81,7 @@ test('Guards: a filter leaves the list and the test box in place, and a link wit
   page,
 }) => {
   await viewWith(page, answers, '/settings?tab=guards');
-  const rules = page.getByRole('region', { name: 'Rules' });
+  const rules = page.getByRole('region', { name: 'Rules', exact: true });
   const testBox = page.getByRole('region', { name: 'Test a command or a path' });
   await expect(rules.getByRole('link', { name: 'github-merge', exact: true })).toBeVisible();
   const before = [await boxOf(rules), await boxOf(testBox)];
@@ -106,7 +108,7 @@ test('Guards: a rule shows how often it refused something and its newest example
 }) => {
   await viewWith(page, answers, '/settings?tab=guards&rule=github-merge');
   const count = page
-    .getByRole('region', { name: 'Rules' })
+    .getByRole('region', { name: 'Rules', exact: true })
     .getByRole('row', { name: /github-merge/ })
     .getByRole('cell')
     .nth(3);
@@ -126,7 +128,7 @@ test('Guards: a rule shows how often it refused something and its newest example
     { ...answers, 'GET /api/guard': () => [200, unknown] },
     '/settings?tab=guards&rule=github-merge',
   );
-  await expect(page.getByRole('region', { name: 'Rules' })).toContainText(problem);
+  await expect(page.getByRole('region', { name: 'Rules', exact: true })).toContainText(problem);
   await expect(count).not.toHaveText(/\d/);
   await expect(open).not.toContainText('in the last seven days');
 });
@@ -171,7 +173,7 @@ test('Guards: a rule goes off only after the question, and on and back to built-
   const sent = await withRule(page, 'shell-unread');
   const open = page.getByRole('region', { name: 'Open rule' });
   const control = open.getByRole('switch', { name: 'Rule is on' });
-  const row = page.getByRole('region', { name: 'Rules' }).getByRole('row', { name: /shell-unread/ });
+  const row = page.getByRole('region', { name: 'Rules', exact: true }).getByRole('row', { name: /shell-unread/ });
   const said = open.getByRole('region', { name: 'Last change' });
   await expect(control).toBeEnabled();
   await expect(open.getByRole('button', { name: 'Reset' })).toBeDisabled();
@@ -306,7 +308,7 @@ for (const [path, query, tested, looks] of [
       },
       `${path}?tab=guards`,
     );
-    const rules = page.getByRole('region', { name: 'Rules' });
+    const rules = page.getByRole('region', { name: 'Rules', exact: true });
     const open = page.getByRole('region', { name: 'Open rule' });
     await rules.getByRole('link', { name: 'shell-unread', exact: true }).click();
     // The router may name the parameters in another order.
@@ -323,3 +325,88 @@ for (const [path, query, tested, looks] of [
     await looks(page);
   });
 }
+
+// The texts a session gets, one of them over the limit.
+const tooLong =
+  '/home/me/.config/cedarloom/rules/app.md: has 9800 bytes, more than the 8000 the session context has room for';
+const ruleTexts = [
+  { name: 'working rules', file: '/plugin/instructions/global.md', bytes: 706, error: null, text: '# Working rules' },
+  { name: 'organization', file: '/rules/all.md', bytes: 120, error: null, text: 'Write in plain words.' },
+  { name: 'local', file: '/rules/app.md', bytes: 9800, error: tooLong, text: null },
+];
+
+test('Guards: the rule texts show what a session gets, one over the limit its error alone, and an own one opens', async ({
+  page,
+}) => {
+  const opened: unknown[] = [];
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'GET /api/rule-texts': () => [200, { limit: 9500, texts: ruleTexts }],
+      'POST /api/rule-texts/open': (request) => {
+        opened.push(request.postDataJSON());
+        return [200, { name: 'organization' }];
+      },
+    },
+    '/settings?tab=guards',
+  );
+  const section = page.getByRole('region', { name: 'Rule texts' });
+  await expect(section.getByRole('meter')).toHaveCount(3);
+  await expect(section).toContainText(tooLong);
+  await expect(section.getByText('What a session gets')).toHaveCount(2);
+  await section.getByText('What a session gets').last().click();
+  await expect(section.getByText('Write in plain words.')).toBeVisible();
+  await expect(section.getByRole('button', { name: 'Open the file' })).toHaveCount(2);
+  await section.getByRole('button', { name: 'Open the file' }).first().click();
+  await expect(section).toContainText('Opened on this machine.');
+  expect(opened).toEqual([{ name: 'organization' }]);
+});
+
+test('Guards: the branch rules are read by the button alone, into the same 13 rows at the same place', async ({
+  page,
+}) => {
+  const { branchRules } = ProjectBranchRules.parse(recordedRead('project-branch-rules.json'));
+  let asked = 0;
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'GET /api/watcher/repos': () => [
+        200,
+        { repos: [{ repo: 'acme/site', workMode: 'build', clone: '/work/site' }], findings: [] },
+      ],
+      'GET /api/rule-texts': () => [200, { limit: 9500, texts: ruleTexts }],
+      'POST /api/branch-rules': () => {
+        asked += 1;
+        return [200, { read: { ...branchRules, at: '2026-12-10T11:50:00.000Z' } }];
+      },
+    },
+    '/projects/acme/site?tab=guards',
+  );
+  const table = page.getByRole('group', { name: 'Branch rules of acme/site' });
+  // The header is a row too.
+  await expect(table.getByRole('row')).toHaveCount(14);
+  // The texts above the table push it down as they load, and a click scrolls to its button.
+  await expect(page.getByRole('region', { name: 'Rule texts' }).getByRole('meter')).toHaveCount(3);
+  const ask = page.getByRole('button', { name: 'Read from the host' });
+  await ask.scrollIntoViewIfNeeded();
+  const before = await boxOf(table);
+  expect(asked).toBe(0);
+  await ask.click();
+  await expect(table.getByRole('row', { name: /Required checks/ }).getByRole('cell')).toHaveText([
+    'Required checks',
+    'test',
+    'license',
+    'test, license',
+    'Differs',
+  ]);
+  await expect(table.getByRole('row', { name: /Path and file limits/ })).toContainText('Not readable');
+  await expect(table.getByRole('row')).toHaveCount(14);
+  expect(await boxOf(table)).toEqual(before);
+  expect(asked).toBe(1);
+  // Scrolled, the page has its top bar across the picture.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await inBothSchemes(page, 'guards-branch-rules');
+});

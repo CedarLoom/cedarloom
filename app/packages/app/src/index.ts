@@ -22,16 +22,29 @@ import { opener } from './opener.ts';
 import type { StartedAs } from './restart.ts';
 import { type AppIo, crashed, type Started, start } from './start.ts';
 
-const openFile = (path: string): void => {
-  const { command, args } = opener(process.platform, process.env['SystemRoot'], path);
-  const child = spawn(command, args, {
-    detached: true,
-    stdio: 'ignore',
-    windowsVerbatimArguments: process.platform === 'win32',
+// An opener that still runs by then has the file open, as xdg-open may wait for the program it starts.
+const OPENED_MS = 2_000;
+
+const openFile = (path: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    const { command, args } = opener(process.platform, process.env['SystemRoot'], path);
+    const child = spawn(command, args, {
+      detached: true,
+      stdio: 'ignore',
+      windowsVerbatimArguments: process.platform === 'win32',
+    });
+    const running = setTimeout(() => resolve(true), OPENED_MS);
+    const ended = (opened: boolean): void => {
+      clearTimeout(running);
+      resolve(opened);
+    };
+    child.on('error', (error) => {
+      process.stderr.write(`${printable(error.message)}\n`);
+      ended(false);
+    });
+    child.on('exit', (code) => ended(code === 0));
+    child.unref();
   });
-  child.on('error', (error) => process.stderr.write(`${printable(error.message)}\n`));
-  child.unref();
-};
 
 // The bin this process runs, by its real path: under npx the .bin link leads into npm's cache.
 const binPath = (): string => {

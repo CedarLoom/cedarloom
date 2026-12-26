@@ -5,16 +5,20 @@ import { useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { BranchRules } from './branch-rules.tsx';
 import { Choice } from './choice.tsx';
 import { CloneContext } from './config-clone.ts';
 import { CopyLine } from './copy-line.tsx';
+import { ownerOf } from './github-page.ts';
 import { nameOf, OpenRule, type Rule, RuleLink } from './guard-rule.tsx';
 import { GuardTestBox } from './guard-test-box.tsx';
 import { Listing } from './listing.tsx';
-import { Load } from './load.tsx';
+import { Load, Shown } from './load.tsx';
 import { text } from './message.ts';
+import { RuleTexts } from './rule-texts.tsx';
 import { useVisit } from './use-visit.ts';
 import type { GuardsSearch } from './view-search.ts';
+import type { WatchedRepos } from './watched-repos.ts';
 
 const COLUMNS = ['rule', 'action', 'layer', 'refused_7', 'state'] as const;
 
@@ -168,6 +172,13 @@ const Rules = ({
   </div>
 );
 
+// Whether a list for `place` shows the branch rules of `repo`; the user's own shows those of every project.
+const holds = (place: GuardPlace | undefined, repo: string): boolean => {
+  if (place === undefined) return true;
+  if ('owner' in place) return ownerOf(repo).toLowerCase() === place.owner.toLowerCase();
+  return repo === ('clone' in place ? place.clone : place.repo);
+};
+
 type PlaceProps = { client: Api; search: GuardsSearch; place?: GuardPlace | undefined };
 
 const Guards = ({ client, search, place, guard }: PlaceProps & { guard: GuardList }): ReactNode => {
@@ -212,13 +223,21 @@ const Guards = ({ client, search, place, guard }: PlaceProps & { guard: GuardLis
  * The guard's rules as `cedarloom guard list --json` prints them: the filtered list beside a box that tests a command or a path,
  * and the open rule with its switch below it. The filters, the search and the open rule are in the address. With `place`, the
  * rules as they hold there, without a switch, as only the user config switches one off, without the refusals, which count for the
- * whole machine, and without the test where no clone answers it.
+ * whole machine, and without the test where no clone answers it. Below them the rule texts and the branch rules.
  */
-export const GuardRules = (props: PlaceProps): ReactNode => (
-  <Load
-    queryKey={['guard', props.place ?? null]}
-    request={() => props.client.GET('/api/guard', { params: { query: props.place ?? {} } })}
-  >
-    {(guard) => <Guards {...props} guard={guard} />}
-  </Load>
+export const GuardRules = ({ watched, ...props }: PlaceProps & { watched: WatchedRepos }): ReactNode => (
+  <Stack gap="xl">
+    <Load
+      queryKey={['guard', props.place ?? null]}
+      request={() => props.client.GET('/api/guard', { params: { query: props.place ?? {} } })}
+    >
+      {(guard) => <Guards {...props} guard={guard} />}
+    </Load>
+    <RuleTexts client={props.client} clone={props.place && 'clone' in props.place ? props.place.clone : undefined} />
+    <Shown {...watched} reads="repos">
+      {({ repos }) => (
+        <BranchRules client={props.client} repos={repos.filter(({ repo }) => holds(props.place, repo))} />
+      )}
+    </Shown>
+  </Stack>
 );
