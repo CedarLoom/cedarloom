@@ -18,6 +18,7 @@ const STATUS: Partial<Record<Code, number>> = {
   'run.streams-busy': 429,
   'extension.unknown': 404,
   'project.clone-unknown': 404,
+  'rule-text.unknown': 404,
   'history.not-found': 404,
   'history.not-revertable': 409,
   'extension.unapproved': 409,

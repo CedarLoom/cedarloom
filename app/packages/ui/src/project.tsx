@@ -68,7 +68,14 @@ const Project = ({
             <ExtensionSlotSection client={client} slot="settings.section" contexts={[{ repo }]} />
           </Stack>
         ),
-        guards: <GuardRules client={client} search={guards} place={clone === null ? { repo } : { clone: repo }} />,
+        guards: (
+          <GuardRules
+            client={client}
+            watched={watched}
+            search={guards}
+            place={clone === null ? { repo } : { clone: repo }}
+          />
+        ),
       }}
     />
   </Stack>

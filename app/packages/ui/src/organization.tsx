@@ -36,9 +36,10 @@ export const OrganizationPage = ({
         const own = repos.filter(({ repo }) => ownerOf(repo).toLowerCase() === owner.toLowerCase());
         const [first] = own;
         if (first === undefined) return <Empty>{text('ui.project.unwatched', { repo: owner })}</Empty>;
+        const name = ownerOf(first.repo);
         return (
           <Stack>
-            <Title order={2}>{ownerOf(first.repo)}</Title>
+            <Title order={2}>{name}</Title>
             <ViewTabs
               tabs={['settings', 'guards']}
               tab={tab}
@@ -48,13 +49,13 @@ export const OrganizationPage = ({
                   <OwnerSettings
                     key={field}
                     client={client}
-                    owner={ownerOf(first.repo)}
+                    owner={name}
                     clone={own.find(({ clone }) => clone !== null)?.repo}
                     field={field}
                     changed={watched.refresh}
                   />
                 ),
-                guards: <GuardRules client={client} search={guards} place={{ owner: ownerOf(first.repo) }} />,
+                guards: <GuardRules client={client} watched={watched} search={guards} place={{ owner: name }} />,
               }}
             />
           </Stack>

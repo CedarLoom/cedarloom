@@ -76,6 +76,8 @@ export const MESSAGE_IDS = [
   'kaizen.running',
   'node.version-unsupported',
   'project.clone-unknown',
+  'rule-text.unknown',
+  'rule-text.unopened',
   'run.streams-busy',
   'run.unknown',
   'server.listen-failed',
@@ -169,6 +171,8 @@ export interface MessagePlaceholders {
   'kaizen.running': 'kind';
   'node.version-unsupported': 'found' | 'required';
   'project.clone-unknown': 'clone';
+  'rule-text.unknown': 'name';
+  'rule-text.unopened': 'file';
   'run.streams-busy': 'limit';
   'run.unknown': 'run';
   'server.listen-failed': 'error' | 'port';

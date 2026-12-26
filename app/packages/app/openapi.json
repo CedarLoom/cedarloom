@@ -98,6 +98,8 @@
               "kaizen.running",
               "node.version-unsupported",
               "project.clone-unknown",
+              "rule-text.unknown",
+              "rule-text.unopened",
               "run.streams-busy",
               "run.unknown",
               "server.listen-failed",
@@ -493,6 +495,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -630,6 +634,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -842,6 +848,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -1652,6 +1660,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -1949,6 +1959,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -2477,6 +2489,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -2649,6 +2663,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -4406,6 +4422,8 @@
                   "kaizen.running",
                   "node.version-unsupported",
                   "project.clone-unknown",
+                  "rule-text.unknown",
+                  "rule-text.unopened",
                   "run.streams-busy",
                   "run.unknown",
                   "server.listen-failed",
@@ -4826,6 +4844,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -5243,6 +5263,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -7080,6 +7102,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -7370,6 +7394,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -7590,6 +7616,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -8254,6 +8282,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -9232,6 +9262,8 @@
                   "kaizen.running",
                   "node.version-unsupported",
                   "project.clone-unknown",
+                  "rule-text.unknown",
+                  "rule-text.unopened",
                   "run.streams-busy",
                   "run.unknown",
                   "server.listen-failed",
@@ -9840,6 +9872,104 @@
           }
         ]
       },
+      "RuleTextsInput": {
+        "type": "object",
+        "properties": {
+          "limit": { "type": "number" },
+          "texts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "file": { "type": "string" },
+                "bytes": { "type": ["number", "null"] },
+                "error": { "type": ["string", "null"] },
+                "text": { "type": ["string", "null"] }
+              },
+              "required": ["name", "file", "bytes", "error", "text"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["limit", "texts"],
+        "additionalProperties": false
+      },
+      "OwnRuleTextInput": {
+        "type": "object",
+        "properties": { "name": { "type": "string", "enum": ["organization", "local"] } },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "BranchRulesReadInput": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "branch": { "type": "string" },
+                  "page": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "enum": [
+                            "signedCommits",
+                            "linearHistory",
+                            "mergeMethods",
+                            "requiredChecks",
+                            "upToDate",
+                            "approvals",
+                            "codeOwners",
+                            "lastPushApproval",
+                            "resolvedThreads",
+                            "requiredReviewers",
+                            "commitPattern",
+                            "branchPattern",
+                            "pathLimits"
+                          ]
+                        },
+                        "support": { "type": "string", "enum": ["native", "emulated", "unbuilt", "host"] },
+                        "host": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                        "off": { "type": "boolean" },
+                        "added": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                        "learned": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                        "inForce": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                        "differs": { "type": ["boolean", "null"] },
+                        "notes": { "type": "array", "items": { "type": "string" } }
+                      },
+                      "required": ["name", "support", "host", "off", "added", "learned", "inForce", "differs", "notes"]
+                    }
+                  },
+                  "unread": { "type": "array", "items": { "type": "string" } },
+                  "other": { "type": "array", "items": { "type": "string" } },
+                  "queue": {
+                    "anyOf": [
+                      { "type": "object", "properties": { "kind": { "type": "string" } }, "required": ["kind"] },
+                      { "type": "null" }
+                    ]
+                  },
+                  "changed": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": ["branch", "page", "rules", "unread", "other", "queue", "changed", "at"]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["read"],
+        "additionalProperties": false
+      },
       "GuardListInput": {
         "type": "object",
         "properties": {
@@ -10398,6 +10528,8 @@
                       "kaizen.running",
                       "node.version-unsupported",
                       "project.clone-unknown",
+                      "rule-text.unknown",
+                      "rule-text.unopened",
                       "run.streams-busy",
                       "run.unknown",
                       "server.listen-failed",
@@ -10886,6 +11018,8 @@
               "kaizen.running",
               "node.version-unsupported",
               "project.clone-unknown",
+              "rule-text.unknown",
+              "rule-text.unopened",
               "run.streams-busy",
               "run.unknown",
               "server.listen-failed",
@@ -11291,6 +11425,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -11429,6 +11565,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -11644,6 +11782,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -12483,6 +12623,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -12787,6 +12929,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -13334,6 +13478,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -13508,6 +13654,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -15346,6 +15494,8 @@
                   "kaizen.running",
                   "node.version-unsupported",
                   "project.clone-unknown",
+                  "rule-text.unknown",
+                  "rule-text.unopened",
                   "run.streams-busy",
                   "run.unknown",
                   "server.listen-failed",
@@ -15780,6 +15930,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -16215,6 +16367,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -18141,6 +18295,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -18451,6 +18607,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -18671,6 +18829,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -19356,6 +19516,8 @@
                     "kaizen.running",
                     "node.version-unsupported",
                     "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
                     "run.streams-busy",
                     "run.unknown",
                     "server.listen-failed",
@@ -20370,6 +20532,8 @@
                   "kaizen.running",
                   "node.version-unsupported",
                   "project.clone-unknown",
+                  "rule-text.unknown",
+                  "rule-text.unopened",
                   "run.streams-busy",
                   "run.unknown",
                   "server.listen-failed",
@@ -20992,6 +21156,111 @@
           }
         ]
       },
+      "RuleTexts": {
+        "type": "object",
+        "properties": {
+          "limit": { "type": "number" },
+          "texts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "file": { "type": "string" },
+                "bytes": { "type": ["number", "null"] },
+                "error": { "type": ["string", "null"] },
+                "text": { "type": ["string", "null"] }
+              },
+              "required": ["name", "file", "bytes", "error", "text"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["limit", "texts"],
+        "additionalProperties": false
+      },
+      "OwnRuleText": {
+        "type": "object",
+        "properties": { "name": { "type": "string", "enum": ["organization", "local"] } },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "BranchRulesRead": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "branch": { "type": "string" },
+                  "page": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "enum": [
+                            "signedCommits",
+                            "linearHistory",
+                            "mergeMethods",
+                            "requiredChecks",
+                            "upToDate",
+                            "approvals",
+                            "codeOwners",
+                            "lastPushApproval",
+                            "resolvedThreads",
+                            "requiredReviewers",
+                            "commitPattern",
+                            "branchPattern",
+                            "pathLimits"
+                          ]
+                        },
+                        "support": { "type": "string", "enum": ["native", "emulated", "unbuilt", "host"] },
+                        "host": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                        "off": { "type": "boolean" },
+                        "added": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                        "learned": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                        "inForce": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                        "differs": { "type": ["boolean", "null"] },
+                        "notes": { "type": "array", "items": { "type": "string" } }
+                      },
+                      "required": ["name", "support", "host", "off", "added", "learned", "inForce", "differs", "notes"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "unread": { "type": "array", "items": { "type": "string" } },
+                  "other": { "type": "array", "items": { "type": "string" } },
+                  "queue": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": { "kind": { "type": "string" } },
+                        "required": ["kind"],
+                        "additionalProperties": false
+                      },
+                      { "type": "null" }
+                    ]
+                  },
+                  "changed": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": ["branch", "page", "rules", "unread", "other", "queue", "changed", "at"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["read"],
+        "additionalProperties": false
+      },
       "GuardList": {
         "type": "object",
         "properties": {
@@ -21581,6 +21850,8 @@
                       "kaizen.running",
                       "node.version-unsupported",
                       "project.clone-unknown",
+                      "rule-text.unknown",
+                      "rule-text.unopened",
                       "run.streams-busy",
                       "run.unknown",
                       "server.listen-failed",
@@ -24957,6 +25228,133 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GuardAnswer" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/rule-texts": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RuleTexts" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/rule-texts/open": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OwnRuleTextInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OwnRuleText" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/branch-rules": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "repo",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BranchRulesRead" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                  }
+                },
+                "required": ["repo"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BranchRulesRead" } } }
           },
           "4XX": {
             "description": "Default Response",

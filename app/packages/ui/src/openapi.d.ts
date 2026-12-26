@@ -6227,6 +6227,220 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/rule-texts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['RuleTexts'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/rule-texts/open': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['OwnRuleTextInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['OwnRuleText'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/branch-rules': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          repo: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BranchRulesRead'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            repo: string;
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BranchRulesRead'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/features': {
     parameters: {
       query?: never;
@@ -7464,6 +7678,8 @@ export interface components {
         | 'kaizen.running'
         | 'node.version-unsupported'
         | 'project.clone-unknown'
+        | 'rule-text.unknown'
+        | 'rule-text.unopened'
         | 'run.streams-busy'
         | 'run.unknown'
         | 'server.listen-failed'
@@ -7680,6 +7896,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -7783,6 +8001,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -7903,6 +8123,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -8258,6 +8480,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -8411,6 +8635,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -8665,6 +8891,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -8773,6 +9001,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -9545,6 +9775,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -9753,6 +9985,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -9970,6 +10204,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -10781,6 +11017,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -10953,6 +11191,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -11090,6 +11330,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -11389,6 +11631,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -11901,6 +12145,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -12165,6 +12411,60 @@ export interface components {
             minutes: number;
           };
         };
+    RuleTextsInput: {
+      limit: number;
+      texts: {
+        name: string;
+        file: string;
+        bytes: number | null;
+        error: string | null;
+        text: string | null;
+      }[];
+    };
+    OwnRuleTextInput: {
+      /** @enum {string} */
+      name: 'organization' | 'local';
+    };
+    BranchRulesReadInput: {
+      read: {
+        branch: string;
+        page: string | null;
+        rules: {
+          /** @enum {string} */
+          name:
+            | 'signedCommits'
+            | 'linearHistory'
+            | 'mergeMethods'
+            | 'requiredChecks'
+            | 'upToDate'
+            | 'approvals'
+            | 'codeOwners'
+            | 'lastPushApproval'
+            | 'resolvedThreads'
+            | 'requiredReviewers'
+            | 'commitPattern'
+            | 'branchPattern'
+            | 'pathLimits';
+          /** @enum {string} */
+          support: 'native' | 'emulated' | 'unbuilt' | 'host';
+          host: components['schemas']['JsonValueInput'];
+          off: boolean;
+          added: components['schemas']['JsonValueInput'];
+          learned: components['schemas']['JsonValueInput'];
+          inForce: components['schemas']['JsonValueInput'];
+          differs: boolean | null;
+          notes: string[];
+        }[];
+        unread: string[];
+        other: string[];
+        queue: {
+          kind: string;
+        } | null;
+        changed: string[] | null;
+        /** Format: date-time */
+        at: string;
+      } | null;
+    };
     GuardListInput: {
       on: boolean;
       locked: boolean;
@@ -12488,6 +12788,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -12780,6 +13082,8 @@ export interface components {
         | 'kaizen.running'
         | 'node.version-unsupported'
         | 'project.clone-unknown'
+        | 'rule-text.unknown'
+        | 'rule-text.unopened'
         | 'run.streams-busy'
         | 'run.unknown'
         | 'server.listen-failed'
@@ -12996,6 +13300,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -13099,6 +13405,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -13219,6 +13527,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -13574,6 +13884,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -13727,6 +14039,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -13981,6 +14295,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -14089,6 +14405,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -14861,6 +15179,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -15069,6 +15389,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -15286,6 +15608,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -16097,6 +16421,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -16279,6 +16605,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -16416,6 +16744,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -16715,6 +17045,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -17227,6 +17559,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'
@@ -17491,6 +17825,60 @@ export interface components {
             minutes: number;
           };
         };
+    RuleTexts: {
+      limit: number;
+      texts: {
+        name: string;
+        file: string;
+        bytes: number | null;
+        error: string | null;
+        text: string | null;
+      }[];
+    };
+    OwnRuleText: {
+      /** @enum {string} */
+      name: 'organization' | 'local';
+    };
+    BranchRulesRead: {
+      read: {
+        branch: string;
+        page: string | null;
+        rules: {
+          /** @enum {string} */
+          name:
+            | 'signedCommits'
+            | 'linearHistory'
+            | 'mergeMethods'
+            | 'requiredChecks'
+            | 'upToDate'
+            | 'approvals'
+            | 'codeOwners'
+            | 'lastPushApproval'
+            | 'resolvedThreads'
+            | 'requiredReviewers'
+            | 'commitPattern'
+            | 'branchPattern'
+            | 'pathLimits';
+          /** @enum {string} */
+          support: 'native' | 'emulated' | 'unbuilt' | 'host';
+          host: components['schemas']['JsonValue'];
+          off: boolean;
+          added: components['schemas']['JsonValue'];
+          learned: components['schemas']['JsonValue'];
+          inForce: components['schemas']['JsonValue'];
+          differs: boolean | null;
+          notes: string[];
+        }[];
+        unread: string[];
+        other: string[];
+        queue: {
+          kind: string;
+        } | null;
+        changed: string[] | null;
+        /** Format: date-time */
+        at: string;
+      } | null;
+    };
     GuardList: {
       on: boolean;
       locked: boolean;
@@ -17814,6 +18202,8 @@ export interface components {
           | 'kaizen.running'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
           | 'run.streams-busy'
           | 'run.unknown'
           | 'server.listen-failed'

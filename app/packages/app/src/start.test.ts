@@ -31,7 +31,7 @@ const folder = (): string => {
   return path;
 };
 
-const appIo = (argv: string[], open?: (path: string) => void) => {
+const appIo = (argv: string[], open?: AppIo['open']) => {
   const out: string[] = [];
   const errors: string[] = [];
   const opened: string[] = [];
@@ -46,7 +46,7 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     version: '1.2.3',
     now: () => 0,
     nonce: () => `secret-${count++}`,
-    open: open ?? ((path) => opened.push(path)),
+    open: open ?? (async (path) => opened.push(path) > 0),
     exec: () => async () => null,
     execBytes: () => async () => null,
     spawn: () => () => null,
@@ -72,7 +72,7 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
   return { io, out, errors, opened, state };
 };
 
-const started = async (argv: string[], open?: (path: string) => void) => {
+const started = async (argv: string[], open?: AppIo['open']) => {
   const { io, out, errors, opened, state } = appIo(argv, open);
   const result: Started = await start(io);
   if ('close' in result) servers.push(result.close);
@@ -335,7 +335,7 @@ describe('start, the redirect page', () => {
 // The clock reads 2026-01-01T00:00:00Z, which is 1_767_225_600 s; 10 minutes before is 1_767_225_000 s.
 const pageIo = (stateDir: string) => ({
   stateDir,
-  open: () => undefined,
+  open: async () => true,
   platform: 'darwin' as const,
   stderr: () => undefined,
   clock: { now: () => new Date('2026-01-01T00:00:00Z') },

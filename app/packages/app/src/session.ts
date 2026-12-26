@@ -133,6 +133,7 @@ const READING = new Set([
   '/api/session',
   '/api/metrics',
   '/api/guard/test',
+  '/api/branch-rules',
   '/api/flows/validate',
   '/api/flows/preview',
   '/api/triggers/preview',

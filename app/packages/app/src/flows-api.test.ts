@@ -90,6 +90,7 @@ const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
   execIn: makeExec,
   execBytes: async () => null,
   config: async () => ({ ok: true, value: null }),
+  open: async () => true,
   now: () => 0,
   answered: idleMachine.answered,
   stored: idleMachine.stored,

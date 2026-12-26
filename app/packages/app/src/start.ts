@@ -52,8 +52,8 @@ export interface AppIo extends SessionSource {
   clock: { now: () => Date };
   /** The package's version, which --version prints. */
   version: string;
-  /** Opens a file in its default program: the redirect page in the browser. */
-  open: (path: string) => void;
+  /** Opens a file in its default program, the redirect page in the browser, and says whether that worked. */
+  open: (path: string) => Promise<boolean>;
   /** Runs the cedarloom and git commands in a folder. */
   exec: (cwd: string) => Exec;
   /** Runs a cedarloom command that prints bytes in a folder. */
@@ -181,7 +181,7 @@ export const openPage = (
   try {
     const { stateDir } = io;
     redirect = writeRedirect(stateDir, url);
-    io.open(redirect.path);
+    void io.open(redirect.path);
     // Snap-packaged browsers, a Windows browser under WSL and a Chromebook's Linux container cannot read the page.
     if (io.platform === 'linux' && !json) io.stderr(text(io.env, 'server.open-hint', {}));
     // A page is written after its token starts, so one older than the token's life by the wall clock holds a dead token,
@@ -235,6 +235,7 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => {
     watcher: io.watcher,
     userConfig: io.userConfig,
     config: io.config,
+    open: io.open,
     now: io.now,
     answered: new EventEmitter<{ read: [] }>().setMaxListeners(0),
     stored: answerStore({

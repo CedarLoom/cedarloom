@@ -1328,6 +1328,63 @@
     "ui.board.unblocks": [
       ["count", "plural", { "one": ["Gibt ", "#", " Issue frei"], "other": ["Gibt ", "#", " Issues frei"] }]
     ],
+    "ui.branch-rules": ["Branch-Regeln"],
+    "ui.branch-rules.about": [
+      "Die Regeln des Standard-Branches beim Host, neben denen, die CedarLoom ausschaltet oder ergänzt. Regeln des Hosts werden beim Host geändert."
+    ],
+    "ui.branch-rules.ask": ["Vom Host lesen"],
+    "ui.branch-rules.differs": [
+      ["differs", "select", { "true": ["Weicht ab"], "false": ["Gleich"], "other": ["Unbekannt"] }]
+    ],
+    "ui.branch-rules.lacks": ["Diese Regel kennt der Host nicht"],
+    "ui.branch-rules.learned": ["von einem abgelehnten Merge genannt: ", ["value"]],
+    "ui.branch-rules.list": [
+      [
+        "list",
+        "select",
+        {
+          "unread": ["Dieser Login darf nicht lesen"],
+          "other": ["Regelarten, die CedarLoom nicht kennt"],
+          "changed": ["Geändert seit dem letzten Lesen"]
+        }
+      ],
+      ": ",
+      ["names"]
+    ],
+    "ui.branch-rules.name": [
+      [
+        "name",
+        "select",
+        {
+          "signedCommits": ["Signierte Commits"],
+          "linearHistory": ["Lineare Historie"],
+          "mergeMethods": ["Merge-Arten"],
+          "requiredChecks": ["Erforderliche Checks"],
+          "upToDate": ["Branch aktuell"],
+          "approvals": ["Freigaben"],
+          "codeOwners": ["Review der Code-Owner"],
+          "lastPushApproval": ["Freigabe nach dem letzten Push"],
+          "resolvedThreads": ["Erledigte Threads"],
+          "requiredReviewers": ["Erforderliche Reviewer"],
+          "commitPattern": ["Muster für Commit-Nachrichten"],
+          "branchPattern": ["Muster für Branch-Namen"],
+          "pathLimits": ["Grenzen für Pfade und Dateien"],
+          "other": [["name"]]
+        }
+      ]
+    ],
+    "ui.branch-rules.never": ["Noch nicht gelesen."],
+    "ui.branch-rules.no-method": ["Keine Methode erlaubt"],
+    "ui.branch-rules.none": ["Keine"],
+    "ui.branch-rules.off": ["Ausgeschaltet"],
+    "ui.branch-rules.on": ["An"],
+    "ui.branch-rules.page": ["Regeln beim Host"],
+    "ui.branch-rules.project": ["Projekt"],
+    "ui.branch-rules.queue": ["Der Host mergt über seine Merge-Warteschlange."],
+    "ui.branch-rules.read": ["Regeln von ", ["branch"], ", gelesen"],
+    "ui.branch-rules.setting": ["Eigene von CedarLoom ändern"],
+    "ui.branch-rules.table": ["Branch-Regeln von ", ["repo"]],
+    "ui.branch-rules.unread": ["Nicht lesbar"],
     "ui.cap.choice": [["choice", "select", { "double": ["Verdoppeln"], "lift": ["Aufheben"], "other": ["Setzen"] }]],
     "ui.cap.lift-ask": [
       "Das Limit von ",
@@ -1631,6 +1688,9 @@
           "switch": ["An"],
           "rule": ["Regel"],
           "refused_7": ["Abgelehnt, 7 Tage"],
+          "host": ["Beim Host"],
+          "cedarloom": ["CedarLoom"],
+          "in_force": ["In Kraft"],
           "other": [["column"]]
         }
       ]
@@ -4322,6 +4382,23 @@
       ]
     ],
     "ui.room.other": ["Größtes anderes Programm: ", ["name"], " (", ["size"], " GiB)"],
+    "ui.rule-texts": ["Regeltexte"],
+    "ui.rule-texts.about": [
+      "Die Texte, die CedarLoom jeder Sitzung mitgibt, in dieser Reihenfolge. Ein eigener Text ist eine Datei im Ordner rules des CedarLoom-Konfigurationsordners."
+    ],
+    "ui.rule-texts.left-out": ["Keine Sitzung bekommt diesen Text: ", ["error"]],
+    "ui.rule-texts.name": [
+      [
+        "name",
+        "select",
+        { "organization": ["Organisation"], "local": ["Dieses Projekt"], "other": ["Arbeitsregeln von CedarLoom"] }
+      ]
+    ],
+    "ui.rule-texts.open": ["Datei öffnen"],
+    "ui.rule-texts.opened": ["Auf diesem Rechner geöffnet."],
+    "ui.rule-texts.preview": ["Was eine Sitzung bekommt"],
+    "ui.rule-texts.setting": ["Datei festlegen"],
+    "ui.rule-texts.size": [["bytes"], " von ", ["limit"], " Bytes"],
     "ui.runs.field": [
       [
         "field",

@@ -8,6 +8,14 @@ msgid "node.version-unsupported"
 msgstr "Node.js {found} läuft; CedarLoom braucht Node.js {required}."
 
 #. js-lingui-explicit-id
+msgid "rule-text.unknown"
+msgstr "Hier gilt kein eigener Regeltext als {name}, daher wurde keiner geöffnet."
+
+#. js-lingui-explicit-id
+msgid "rule-text.unopened"
+msgstr "{file} wurde nicht geöffnet: Das Standardprogramm dafür startete nicht oder brach ab."
+
+#. js-lingui-explicit-id
 msgid "project.clone-unknown"
 msgstr "{clone} ist kein beobachtetes Repository, in dessen Klon der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. Prüfen Sie cedarloom watch list."
 

@@ -416,6 +416,8 @@
       ["clone"],
       " ist kein beobachtetes Repository, in dessen Klon der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. Prüfen Sie cedarloom watch list."
     ],
+    "rule-text.unknown": ["Hier gilt kein eigener Regeltext als ", ["name"], ", daher wurde keiner geöffnet."],
+    "rule-text.unopened": [["file"], " wurde nicht geöffnet: Das Standardprogramm dafür startete nicht oder brach ab."],
     "run.streams-busy": ["Es können höchstens ", ["limit"], " Live-Log-Streams gleichzeitig geöffnet sein."],
     "run.unknown": ["Kein Flow-Lauf ", ["run"], " gefunden."],
     "server.listen-failed": [
