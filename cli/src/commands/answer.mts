@@ -15,10 +15,11 @@ import { wake } from '../wake.mts';
 async function answer(c: Answer) {
   if (process.env['CEDARLOOM_WORKER'] || dispatchedWorker(process.env)) throw new Error(`${c.target}: not answered: this session is a worker, and the answer is the owner's`);
   const script = pluginScript('packages/shared/src/question.mts');
-  // An outside tracker's issue goes by KEY-n, its key a providers.issueMap key; its labels are those of the repository the map names.
+  // An outside tracker's issue goes by KEY-n or, on a tracker repository, by owner/repo#n, its key or path a providers.issueMap key; its
+  // labels are those of the repository the map names.
   const key = c.target.includes('#') ? null : /^(.+)-(\d+)$/.exec(c.target);
   const [target = '', n = ''] = key ? [key[1], key[2]] : c.target.split('#');
-  const mapped = key ? Object.entries((await resolving()).issueMap ?? {}).find(([k]) => k.toLowerCase() === target.toLowerCase())?.[1].repo : target;
+  const mapped = Object.entries((await resolving()).issueMap ?? {}).find(([k]) => k.toLowerCase() === target.toLowerCase())?.[1].repo ?? (key ? undefined : target);
   if (!mapped) throw new Error(`${c.target}: ${target} is not in providers.issueMap`);
   const { needsHuman } = await labelsFor(mapped);
   const { repo, ...read } = await host<{ repo: string; kind: 'Issue' | 'PullRequest' }>('issues', 'questionRead', target, target, Number(n), needsHuman);

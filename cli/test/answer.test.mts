@@ -20,8 +20,8 @@ test('answer: its arguments, and the wrong ones refused', async () => {
 
 // Stateful fake gh for `cedarloom answer` through the GitHub issue provider: serves GraphQL reads (including backward pagination
 // pages) from items.json and appends each comment gh issue or pr comment posts to both items.json and gh.log so a repeat answer sees the posted comment on its next read.
-function answering(items: object, viewer = 'owner') {
-  const { home, cli } = setup('{}\n');
+function answering(items: object, viewer = 'owner', user = '{}\n') {
+  const { home, cli } = setup(user);
   const store = join(home, 'items.json');
   writeFileSync(store, JSON.stringify(items));
   const bin = join(home, 'bin');
@@ -347,4 +347,13 @@ test('cli: answer posts the letter and optional text once as the owner on pull r
     { path: 'repos/acme/site/issues/24/comments', kind: 'issue', body: 'A' },
     { path: 'repos/acme/site/issues/25/comments', kind: 'pr', body: 'B' },
   ]);
+});
+
+test('cli: answer looks for the needs-human label of the repository that providers.issueMap maps a tracker repository to', () => {
+  const waiting = answerPr({ repo: 'o/tracker', kind: 'Issue', labels: { nodes: [{ name: 'wait' }] }, timelineItems: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('LabeledEvent', '2026-12-01T10:00:01Z', 'wait')] } });
+  const user = { providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/code' } } }, repos: { 'o/code': { labels: { needsHuman: 'wait' } } } };
+  const { cli, calls } = answering({ 'o/tracker#12': waiting }, 'owner', JSON.stringify(user));
+  const out = cli('answer', 'o/tracker#12', 'B');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(calls(), [{ path: 'repos/o/tracker/issues/12/comments', kind: 'issue', body: 'B' }]);
 });

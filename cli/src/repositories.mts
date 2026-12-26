@@ -17,10 +17,11 @@ const discovered = (r: Listed) => !r.isArchived && !r.isFork && PUSH.includes(r.
 export const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
   || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && discovered(r) && modeOf(cfg.watch, r.nameWithOwner) !== 'off');
 // Refuses a repository of a watched owner that has no entry and that discovery skips, such as a fork: the watcher does not poll it.
-export async function refuseUndiscovered({ watch }: Pick<Resolved, 'watch'>, repo: string) {
+// next: what to do about it.
+export async function refuseUndiscovered({ watch }: Pick<Resolved, 'watch'>, repo: string, next = `; watch it first: cedarloom watch add ${repo}`) {
   const owner = Object.keys(watch.owners).find((o) => same(o, repo.split('/')[0] ?? ''));
   if (owner === undefined || entryOf(watch, repo) !== undefined || readPolledPulls()?.fresh.has(repo.toLowerCase())) return;
-  if (!(await ownerRepositories(owner)).some((r) => same(r.nameWithOwner, repo) && discovered(r))) throw new Error(`${repo}: not watched, as the watcher finds no such repository of ${owner} it may push to that is no fork and not archived; watch it first: cedarloom watch add ${repo}`);
+  if (!(await ownerRepositories(owner)).some((r) => same(r.nameWithOwner, repo) && discovered(r))) throw new Error(`${repo}: not watched, as the watcher finds no such repository of ${owner} it may push to that is no fork and not archived${next}`);
 }
 // The watched repositories: those with a watch entry, and each watch.owners login's own ones, not archived or forks, that
 // it can push to; of them, and of the owners, those whose work mode is not off. When polled holds a fresh discovery entry in pulls.json for such an owner, all of

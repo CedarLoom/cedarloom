@@ -14,6 +14,8 @@ Watches a repository: with the path of its clone, in its entry under its owner w
 
 Stops watching an owner with its repositories' entries, or a repository: its entry goes, or, when its owner is watched, gets the work mode `off` and keeps its other keys.
 
+- It refuses with exit 1 and writes nothing where the owner or repository is not watched. For a repository of a watched owner that the user config does not name, it asks the watcher's last poll, else the host, whether the watcher finds it there.
+
 ## `cedarloom watch list [--json]`
 
 Prints the repositories the watcher polls, sorted by name: those with a watch entry, and each watched owner's repositories as the watcher lists them (its own, not archived or forks, that you can push to), those of work mode `off` left out.
