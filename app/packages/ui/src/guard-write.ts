@@ -96,6 +96,6 @@ export const fieldChange = (
 /** The change that switches a rule on again: an action that lets its calls pass goes too, and the entry with it where nothing else is left. */
 export const switchedOn = (entry: JsonValue | undefined): Pick<RuleChange, 'field' | 'value'> => {
   if (valueAt(entry, ['action']) !== 'allow') return fieldChange(entry, 'enabled', true);
-  const reason = valueAt(entry, ['reason']);
-  return { value: reason === undefined ? null : { reason } };
+  const left = Object.entries(entry ?? {}).filter(([key]) => key !== 'enabled' && key !== 'action');
+  return { value: left.length === 0 ? null : Object.fromEntries(left) };
 };

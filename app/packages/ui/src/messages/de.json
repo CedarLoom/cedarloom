@@ -2741,7 +2741,7 @@
     "ui.guards.form.kind-of": ["Art des Beispiels"],
     "ui.guards.form.match": ["Wonach sie sucht"],
     "ui.guards.form.match.how": [
-      "Eine Zeile passt, wenn alles zutrifft, was sie nennt, und eine passende Zeile genügt. Ein Stern steht für beliebigen Text."
+      "Eine Zeile passt, wenn alles zutrifft, was sie nennt, und eine passende Zeile genügt. * steht für beliebigen Text und endet an einem Ordner, ** geht über Ordner hinweg."
     ],
     "ui.guards.form.name": ["Name"],
     "ui.guards.form.remove-example": ["Beispiel ", ["n"], " entfernen"],

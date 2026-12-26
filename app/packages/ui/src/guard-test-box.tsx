@@ -47,7 +47,8 @@ const feedbackOf = (typed: GuardTest, failed: string | null, answer: GuardAnswer
 
 // The rule that decides with its reason, what the answer hangs on, and the other rules the call meets.
 const Result = ({ answer, search }: { answer: GuardAnswer; search: GuardsSearch }): ReactNode => {
-  const decides = answer.rules.find(({ id }) => id === answer.rule) ?? (answer.rule !== null && { id: answer.rule });
+  const decides =
+    answer.rules.find(({ id }) => id === answer.rule) ?? (answer.rule !== null && { id: answer.rule, origin: null });
   const others = answer.rules.filter((rule) => rule !== decides);
   return (
     <Stack gap="xs">

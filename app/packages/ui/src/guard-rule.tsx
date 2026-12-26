@@ -14,10 +14,10 @@ import type { GuardsSearch } from './view-search.ts';
 import { When } from './when.tsx';
 
 type Example = Rule['examples']['refused'][number];
-type Named = Pick<Rule, 'id'> & Partial<Pick<Rule, 'provider' | 'layer'>>;
+type Named = Pick<Rule, 'id' | 'origin'>;
 
-// The layer in the address of a rule: an own one's alone, as only of those two may have one id.
-const layerOf = ({ provider, layer }: Named): string | undefined => (provider === 'own' ? layer : undefined);
+// The layer in the address of a rule: the one an own rule is written in, as only of those two may have one id.
+const layerOf = ({ origin }: Named): string | undefined => origin ?? undefined;
 
 /** Names one row of the list: a built-in rule by its id, whose layer changes with its switch. */
 export const keyOf = (rule: Named): string => [rule.id, layerOf(rule)].join(' ');

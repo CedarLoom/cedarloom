@@ -158,6 +158,12 @@
               "type": "string"
             }
           },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "layer": {
             "type": "string"
           },
@@ -288,6 +294,7 @@
           "reason",
           "logs",
           "lifts",
+          "origin",
           "layer",
           "state",
           "examples",

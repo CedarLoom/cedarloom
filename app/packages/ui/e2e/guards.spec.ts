@@ -256,6 +256,7 @@ const withNewRule = async (page: Page): Promise<Sent[]> => {
     kind: 'pattern',
     description: 'a change of the live servers',
     match: [{ check: 'A command that names terraform destroy' }, { command: 'terraform destroy' }],
+    origin: 'user',
     layer: 'user',
     state: 'on',
   };
@@ -337,6 +338,7 @@ test('Guards: a locked rule, and every rule under a lock of the guard, has no sw
 }) => {
   await withRule(page, 'guard-files');
   const open = page.getByRole('region', { name: 'Open rule' });
+  await expect(page.getByText('cedarloom guard lock', { exact: true })).toBeVisible();
   await expect(open).toContainText('This rule protects the guard itself');
   await expect(open.getByRole('switch')).toHaveCount(0);
   const list = GuardList.parse(recordedRead('guard-list.json'));

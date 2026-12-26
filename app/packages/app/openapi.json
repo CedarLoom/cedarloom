@@ -10025,6 +10025,7 @@
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
                 "lifts": { "type": "array", "items": { "type": "string" } },
+                "origin": { "type": ["string", "null"] },
                 "layer": { "type": "string" },
                 "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
                 "examples": {
@@ -10095,6 +10096,7 @@
                 "reason",
                 "logs",
                 "lifts",
+                "origin",
                 "layer",
                 "state",
                 "examples",
@@ -10155,6 +10157,7 @@
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
                 "lifts": { "type": "array", "items": { "type": "string" } },
+                "origin": { "type": ["string", "null"] },
                 "layer": { "type": "string" },
                 "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
                 "examples": {
@@ -10202,6 +10205,7 @@
                 "reason",
                 "logs",
                 "lifts",
+                "origin",
                 "layer",
                 "state",
                 "examples"
@@ -21319,6 +21323,7 @@
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
                 "lifts": { "type": "array", "items": { "type": "string" } },
+                "origin": { "type": ["string", "null"] },
                 "layer": { "type": "string" },
                 "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
                 "examples": {
@@ -21394,6 +21399,7 @@
                 "reason",
                 "logs",
                 "lifts",
+                "origin",
                 "layer",
                 "state",
                 "examples",
@@ -21457,6 +21463,7 @@
                 "reason": { "type": "string" },
                 "logs": { "type": ["string", "null"] },
                 "lifts": { "type": "array", "items": { "type": "string" } },
+                "origin": { "type": ["string", "null"] },
                 "layer": { "type": "string" },
                 "state": { "type": "string", "enum": ["on", "off", "changed", "locked"] },
                 "examples": {
@@ -21507,6 +21514,7 @@
                 "reason",
                 "logs",
                 "lifts",
+                "origin",
                 "layer",
                 "state",
                 "examples"

@@ -21,6 +21,55 @@ it('an own rule comes out of the form as it went in, switched off too, and a new
   });
 });
 
+it('a path keeps the spaces it is saved with, and one that is typed loses those around it', () => {
+  const spaced = {
+    ...entry,
+    match: [{ path: 'infra/live.tf ' }, { path: ' notes/**' }],
+    examples: { refused: [{ path: 'infra/live.tf ' }], passes: [{ path: ' README.md' }] },
+  };
+  const draft = draftOf('custom-live', spaced);
+  const match = draft.match.map((row) => (row.key === 1 ? { ...row, path: ' docs/** ' } : row));
+  expect(entryOf({ ...draft, match, reason: 'Open a plan.' }, spaced)).toEqual({
+    enabled: false,
+    description: 'a change of the live servers',
+    match: [{ path: 'infra/live.tf ' }, { path: 'docs/**' }],
+    action: 'ask',
+    reason: 'Open a plan.',
+    examples: { refused: [{ path: 'infra/live.tf ' }], passes: [{ path: ' README.md' }] },
+  });
+});
+
+it('the comments of a rule stay, each in the row it stands in, and go with a row that is removed', () => {
+  const noted = {
+    '//': 'after the outage',
+    ...entry,
+    match: [
+      { '//': 'the old tool', command: 'terraform destroy' },
+      { '//why': '', option: '--force', path: 'infra/**' },
+    ],
+    examples: {
+      '//': 'both tried',
+      refused: [{ '//': 'the entry', path: 'infra/main.tf' }],
+      passes: ['terraform plan'],
+    },
+  };
+  const draft = draftOf('custom-live', noted);
+  const match = draft.match.slice(1).map((row) => Object.assign({}, row, { option: '' }));
+  expect(entryOf({ ...draft, match, reason: 'Open a plan.' }, noted)).toEqual({
+    '//': 'after the outage',
+    enabled: false,
+    description: 'a change of the live servers',
+    match: [{ '//why': '', path: 'infra/**' }],
+    action: 'ask',
+    reason: 'Open a plan.',
+    examples: {
+      '//': 'both tried',
+      refused: [{ '//': 'the entry', path: 'infra/main.tf' }],
+      passes: ['terraform plan'],
+    },
+  });
+});
+
 const said = (...lines: string[]) =>
   ['not written: the loader refuses the result:', ...lines.map((line) => `/home/me/cedarloom.json: ${line}`)].join(
     '\n',

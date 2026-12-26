@@ -1,16 +1,18 @@
-import type { JsonValue } from '@cedarloom/core';
-import { valueAt } from './setting-rows.ts';
+import { isComment, type JsonValue } from '@cedarloom/core';
+import { isObject, valueAt } from './setting-rows.ts';
 
 /** How the id of every own rule starts; alone it is the id of a rule still to be added, which no rule can have. */
 export const OWN_PREFIX = 'custom-';
 
 /** What a call must hold to match: each field that is filled in, and one row alone is enough. */
 export const MATCH_FIELDS = ['command', 'option', 'path'] as const;
-type MatchRow = { key: number } & Record<(typeof MATCH_FIELDS)[number], string>;
+/** A row of a list, with what the config holds for it, none for a new one. */
+type Row = { key: number; held?: JsonValue };
+type MatchRow = Row & Record<(typeof MATCH_FIELDS)[number], string>;
 
 /** The two lists of examples: calls the rule must catch and calls it must let pass. */
 export const EXAMPLE_LISTS = ['refused', 'passes'] as const;
-export type ExampleRow = { key: number; kind: 'command' | 'path'; text: string };
+export type ExampleRow = Row & { kind: 'command' | 'path'; text: string };
 
 /** An own rule while it is edited. */
 export type RuleDraft = {
@@ -46,13 +48,14 @@ export const draftOf = (id: string, entry: JsonValue | undefined): RuleDraft => 
     const rows = listAt(entry, 'examples', list).map(
       (one, key): ExampleRow =>
         typeof one === 'string'
-          ? { key, kind: 'command', text: one }
-          : { key, kind: 'path', text: textAt(one, 'path') },
+          ? { key, held: one, kind: 'command', text: one }
+          : { key, held: one, kind: 'path', text: textAt(one, 'path') },
     );
     return rows.length > 0 ? rows : withExample([]);
   };
   const match = listAt(entry, 'match').map((one, key) => ({
     key,
+    held: one,
     command: textAt(one, 'command'),
     option: textAt(one, 'option'),
     path: textAt(one, 'path'),
@@ -68,25 +71,34 @@ export const draftOf = (id: string, entry: JsonValue | undefined): RuleDraft => 
   };
 };
 
-const examplesIn = (rows: readonly ExampleRow[]): JsonValue[] =>
-  rows.map(({ kind, text }) => (kind === 'command' ? text : { path: text.trim() }));
+const fieldsOf = (held: JsonValue | undefined): Record<string, JsonValue> => (isObject(held) ? held : {});
+// A text without the space around it, but one the config holds as it is: the space may be part of a file's name.
+const written = (typed: string, held: JsonValue | undefined): string => (typed === held ? typed : typed.trim());
 
-/** The rule as the config holds it. An empty row stays, so that an error names the row it is about; `enabled` stays as it is. */
-export const entryOf = (draft: RuleDraft, held: JsonValue | undefined): JsonValue => {
-  const enabled = valueAt(held, ['enabled']);
-  return {
-    ...(enabled !== undefined && { enabled }),
-    description: draft.description.trim(),
-    match: draft.match.map((row) =>
-      Object.fromEntries(
-        MATCH_FIELDS.flatMap((field) => (row[field].trim() === '' ? [] : [[field, row[field].trim()]])),
-      ),
-    ),
-    action: draft.action,
-    reason: draft.reason.trim(),
-    examples: { refused: examplesIn(draft.refused), passes: examplesIn(draft.passes) },
-  };
+const matchIn = (row: MatchRow): JsonValue => {
+  const fields = { ...fieldsOf(row.held) };
+  for (const field of MATCH_FIELDS) fields[field] = written(row[field], valueAt(row.held, [field]));
+  return Object.fromEntries(Object.entries(fields).filter(([key, value]) => isComment(key) || value !== ''));
 };
+const exampleIn = ({ held, kind, text }: ExampleRow): JsonValue =>
+  kind === 'command' ? text : { ...fieldsOf(held), path: written(text, valueAt(held, ['path'])) };
+
+/**
+ * The rule as the config holds it. An empty row stays, so that an error names the row it is about; `enabled` and the comments of
+ * what is `held` stay as they are.
+ */
+export const entryOf = (draft: RuleDraft, held: JsonValue | undefined): JsonValue => ({
+  ...fieldsOf(held),
+  description: written(draft.description, valueAt(held, ['description'])),
+  match: draft.match.map(matchIn),
+  action: draft.action,
+  reason: written(draft.reason, valueAt(held, ['reason'])),
+  examples: {
+    ...fieldsOf(valueAt(held, ['examples'])),
+    refused: draft.refused.map(exampleIn),
+    passes: draft.passes.map(exampleIn),
+  },
+});
 
 /** What is wrong with one field, as `ui.guards.form.error` words it. */
 type FieldError =

@@ -28,15 +28,15 @@ const ACTIONS = ['refuse', 'ask', 'allow'] as const;
 
 /** Why the page changes no rule, as `ui.guards.fixed` words it: it guards the guard itself, an own one is no rule of the user config, an administrator's lock decides or a config file is refused; else null. */
 export const fixedBy = (
-  { lock, warnings }: GuardList,
-  { state, provider, layer }: Rule,
+  { lock, warnings }: Pick<GuardList, 'lock' | 'warnings'>,
+  { state, provider, origin }: Pick<Rule, 'state' | 'provider' | 'origin'>,
 ): 'rule' | 'repository' | 'section' | 'lock' | 'config' | null => {
   if (state === 'locked') return 'rule';
   const isOwn = provider === 'own';
-  if (isOwn && layer === 'project') return 'repository';
+  if (isOwn && origin === 'project') return 'repository';
   // Beside a lock, one with a fault too, only its own settings change a built-in rule; own rules of the user config hold there too.
-  if (isOwn ? layer === 'lock' : lock.some((one) => one.state !== 'none')) return 'lock';
-  if (isOwn && layer !== 'user') return 'section';
+  if (isOwn ? origin === 'lock' : lock.some((one) => one.state !== 'none')) return 'lock';
+  if (isOwn && origin !== 'user') return 'section';
   return warnings.length > 0 ? 'config' : null;
 };
 
@@ -157,14 +157,17 @@ const OwnReason = ({
   change: ChangeRule;
 }): ReactNode => {
   const [typed, setTyped] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
   const held = valueAt(entry, ['reason']);
   const saved = typeof held === 'string' ? held : '';
   const value = typed ?? saved;
   const off = value.trim() === saved || write.sending;
-  const error = write.variables?.change === 'reason' ? errorsOf(write)?.get('reason') : undefined;
+  // An error goes once the field is edited.
+  const error = write.variables?.change === 'reason' && value === sent ? errorsOf(write)?.get('reason') : undefined;
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     if (off) return;
+    setSent(value);
     change({
       ...fieldChange(entry, 'reason', value.trim() || null),
       change: 'reason',

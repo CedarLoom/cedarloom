@@ -2603,7 +2603,7 @@
     "ui.guards.form.kind-of": ["Kind of example"],
     "ui.guards.form.match": ["What to look for"],
     "ui.guards.form.match.how": [
-      "A row fits what has everything the row names, and one row that fits is enough. A star stands for any text."
+      "A row fits what has everything the row names, and one row that fits is enough. * stands for any text and stops at a folder, ** crosses folders."
     ],
     "ui.guards.form.name": ["Name"],
     "ui.guards.form.remove-example": ["Remove example ", ["n"]],

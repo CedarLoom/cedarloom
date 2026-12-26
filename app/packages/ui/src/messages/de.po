@@ -5105,7 +5105,7 @@ msgstr "Wonach sie sucht"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.form.match.how"
-msgstr "Eine Zeile passt, wenn alles zutrifft, was sie nennt, und eine passende Zeile genügt. Ein Stern steht für beliebigen Text."
+msgstr "Eine Zeile passt, wenn alles zutrifft, was sie nennt, und eine passende Zeile genügt. * steht für beliebigen Text und endet an einem Ordner, ** geht über Ordner hinweg."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.form.field"

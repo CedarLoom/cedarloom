@@ -4,6 +4,7 @@ import { fieldChange, switchedOn } from './guard-write.ts';
 it('a rule that lets its calls pass goes on without that action, and one that is off by its switch alone', () => {
   expect(switchedOn({ action: 'allow' })).toEqual({ value: null });
   expect(switchedOn({ enabled: false, action: 'allow', reason: 'Mine.' })).toEqual({ value: { reason: 'Mine.' } });
+  expect(switchedOn({ '//': 'For the release.', action: 'allow' })).toEqual({ value: { '//': 'For the release.' } });
   expect(switchedOn({ enabled: false, action: 'ask' })).toEqual({ field: 'enabled', value: true });
 });
 
