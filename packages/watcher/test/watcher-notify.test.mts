@@ -136,7 +136,7 @@ else if (line.includes('matching-refs') || line.includes('/comments')) process.s
   process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 }
 
-test('watcher run failed without asking: one notice and one warn line for a run of an issue, of a pull request and of a trigger, a second run of the same issue again, the same run never twice', async (t) => {
+test('watcher run failed without asking: one notice and one warn line for a run of an issue, of a pull request, of a trigger and of a red default branch, a second run of the same issue again, the same run never twice', async (t) => {
   fakeGh();
   writeFileSync(open, JSON.stringify({ issues: [], pulls: [] }));
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
@@ -145,14 +145,20 @@ test('watcher run failed without asking: one notice and one warn line for a run 
   const { flowEnded } = await import('../src/issues.mts');
   const { pending, logAt } = await import('../src/common.mts');
   const { unsentSteps, stepSent } = await import('../src/unsent-steps.mts');
-  const { appendEvent, readJournal, reduceRun } = await import('@cedarloom/flow/journal');
+  const { appendEvent, readJournal, recordArtifact, reduceRun } = await import('@cedarloom/flow/journal');
+  const { START } = await import('../src/runs/facts.mts');
   logAt('warn', (line) => warned.push(line));
   t.after(() => logAt('info'));
   pending.splice(0);
   for (const [id] of unsentSteps()) stepSent(id);
-  const end = (runId: string, more: { issue: number | null; trigger?: string; pr?: number }) => {
-    const { issue, trigger, pr } = more;
+  const end = (runId: string, more: { issue: number | null; trigger?: string; pr?: number; red?: string }) => {
+    const { issue, trigger, pr, red } = more;
     appendEvent(runId, { event: 'run.started', repo: 'o/w', template: 'builtin/implement-review', risk: 'medium', issue, pr: null, branch: 'feat/x', taskKeys: issue === null ? [] : [`o/w#${issue}`], ...(trigger ? { trigger, dedupKey: runId } : {}) });
+    if (red) {
+      const sourcePath = join(root, 'red-start.json');
+      writeFileSync(sourcePath, JSON.stringify({ red: { oid: red } }));
+      recordArtifact(runId, { sourcePath, name: START, kind: 'run-start' });
+    }
     if (pr) appendEvent(runId, { event: 'pr.pushed', pr, headSha: 'a'.repeat(40) });
     appendEvent(runId, { event: 'run.ended', outcome: pr ? 'escalated' : 'failed', reason: 'a step failed' });
     return reduceRun(runId, readJournal(runId).events);
@@ -163,12 +169,14 @@ test('watcher run failed without asking: one notice and one warn line for a run 
   flowEnded(first);
   flowEnded(end('flow-failed-2', { issue: null, trigger: 'nightly', pr: 8 }));
   flowEnded(end('flow-failed-3', { issue: 9, trigger: 'alerted' }));
+  flowEnded(end('flow-failed-5', { issue: null, red: 'b'.repeat(40) }));
   assert.deepEqual(sent(), [
     ['run failed', 'CedarLoom run failed: o/w#7 https://github.com/o/w/issues/7'],
     ['run failed', 'CedarLoom run failed: o/w#8 https://github.com/o/w/pull/8'],
     ['run failed', 'CedarLoom run failed: o/w#9 https://github.com/o/w/issues/9'],
+    ['run failed', 'CedarLoom run failed: o/w flow run flow-failed-5'],
   ]);
-  assert.deepEqual(warned.filter((l) => l.includes('without asking')).map((l) => /(o\/w#\d+): flow run (\S+)/.exec(l)?.slice(1)), [['o/w#7', 'flow-failed-1'], ['o/w#8', 'flow-failed-2'], ['o/w#9', 'flow-failed-3']]);
+  assert.deepEqual(warned.filter((l) => l.includes('without asking')).map((l) => /(o\/w(?:#\d+)?): flow run (\S+)/.exec(l)?.slice(1)), [['o/w#7', 'flow-failed-1'], ['o/w#8', 'flow-failed-2'], ['o/w#9', 'flow-failed-3'], ['o/w', 'flow-failed-5']]);
 
   flowEnded(first, true);
   flowEnded(end('flow-failed-4', { issue: 7 }));
@@ -189,12 +197,12 @@ test('watcher owner step settled: told again once the label is gone or the pull 
   assert.deepEqual(again(), ['needs-human o/w#11', 'owner merge o/w#12', 'step failed o/w#13']);
 
   writeFileSync(open, JSON.stringify({ issues: [11], pulls: [{ number: 12, labels: ['cl:needs-human'] }, { number: 13, labels: [] }] }));
-  settleSteps();
+  settleSteps({ seen: new Map() });
   assert.deepEqual(again(), []);
 
   // 11 lost its label, 12 merged, 13 closed.
   writeFileSync(open, JSON.stringify({ issues: [], pulls: [] }));
-  settleSteps();
+  settleSteps({ seen: new Map() });
   assert.deepEqual(again(), ['needs-human o/w#11', 'owner merge o/w#12', 'step failed o/w#13']);
 });
 

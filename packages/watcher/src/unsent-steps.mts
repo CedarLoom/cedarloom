@@ -1,6 +1,6 @@
 // The notices notices.json holds (common.mts queues them): those not sent yet, and the owner steps that are settled.
 import type { Notice } from '@cedarloom/contracts/notify';
-import { labelsOf, log, mappedOf, message, NOTICES, readJson, repositoryOf, sameLabel, trackerOf, writeJson } from './common.mts';
+import { labelsOf, log, mappedOf, type Memory, message, note, NOTICES, readJson, repositoryOf, sameLabel, trackerOf, writeJson } from './common.mts';
 
 // notices.json: each notice's time and, until it is sent, its text, so a stop before then loses none.
 export type Noticed = Record<string, string | { at: string; notice: Notice }>;
@@ -26,7 +26,7 @@ const SETTLES = /^(needs-human|owner merge|red default branch|step failed) (\S+)
 const PULLS = 200, ISSUES = 100;
 // Forgets each sent owner step that is settled, so the next of its kind is told again: its issue or pull request is open with the
 // needs-human label no more, or, for a failed step, its pull request is open no more. One list of each per repository with such a step.
-export function settleSteps() {
+export function settleSteps(poll: Pick<Memory, 'seen'>) {
   let all: Noticed;
   try { all = readJson<Noticed>(NOTICES, {}); } catch (e) { log(`notices.json not read, no owner step settled: ${message(e)}`, 'error'); return; }
   const repos = new Map<string, { id: string; step: string; n: number }[]>();
@@ -38,13 +38,14 @@ export function settleSteps() {
   for (const [repo, steps] of repos) try {
     const name = labelsOf(repo).needsHuman;
     // An outside tracker has no pull requests of its own.
-    const pulls = mappedOf(repo) ? [] : repositoryOf(repo).openPullRequestList(repo, PULLS);
+    const pulls = mappedOf(repo) ? [] : repositoryOf(repo).pullRequests(repo, { state: 'open', limit: PULLS });
     const issues = trackerOf(repo).list(repo, { state: 'open', label: name, limit: ISSUES });
+    poll.seen.delete(`${repo} owner steps`);
     if (pulls.length >= PULLS || issues.length >= ISSUES) continue;
     const held = new Set([...issues, ...pulls.filter((p) => p.labels.some((l) => sameLabel(l.name, name)))].map((i) => i.number));
     const open = new Set(pulls.map((p) => p.number));
     settled.push(...steps.filter((s) => !(s.step === 'step failed' ? open : held).has(s.n)).map((s) => s.id));
-  } catch (e) { log(`${repo} owner steps: not read, so none is settled: ${message(e)}`, 'warn'); }
+  } catch (e) { note(poll, `${repo} owner steps`, `not read, so none is settled: ${message(e)}`, 'warn'); }
   if (!settled.length) return;
   for (const id of settled) sentSteps.delete(id);
   try { writeJson(NOTICES, Object.fromEntries(Object.entries(readJson<Noticed>(NOTICES, {})).filter(([id]) => !settled.includes(id)))); } catch (e) { log(`notices.json not written, settled owner steps stay: ${message(e)}`, 'error'); }

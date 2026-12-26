@@ -129,6 +129,8 @@ export function flowEnded(state: RunState, again = false) {
         const answers = answersOf(repo);
         const leftOpen = answerAt(answers, 'questions', 'critical') !== 'ask' ? { self: state.tracker === null ? issueLoginAt(repo, {}) : null, since: state.startedAt ?? '' } : undefined;
         const said = !leftOpen && again && trackerOf(home).comments(home, n, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
+        // The first try asked, before a later call of it failed.
+        asked ||= said;
         // A failure that the questions row at its class would have retried is asked there, any other end at critical, as an outside tracker's.
         if (toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), leftOpen)) {
           // Left open, the issue got no needs-human, so nobody was asked.
@@ -241,7 +243,10 @@ function alertRunEnded(state: RunState, again: boolean) {
   const repo = state.repo ?? '', branch = state.branch ?? '', at = `${repo} flow run ${state.runId}`;
   try {
     const { alerts, retries } = alertsOf(state);
-    if (!alerts.length) return unsettled(state.runId, true);
+    if (!alerts.length) {
+      tellFailed(state, repo, state.pr, 'pull request');
+      return unsettled(state.runId, true);
+    }
     // A pull request the run opened whose number its journal missed (a lost answer of the create) is found by its branch.
     const pr = state.pr ?? openedOn(repo, branch, state.startedAt ?? '');
     if (pr !== null) {
@@ -282,6 +287,8 @@ function alertRunEnded(state: RunState, again: boolean) {
 // The end of a red fix's flow run (red.mts redRunEnded).
 function redEnded(state: RunState, red: { oid: string }) {
   redRunEnded(state, red);
+  // Its commit's owner step (red.mts redRun) is a note, which sends no notice.
+  tellFailed(state, state.repo ?? '', state.pr, 'pull request');
   unsettled(state.runId, true);
 }
 // The issues of state's home that another flow run holds, or took since state ended; a trigger's run settles no label (triggerRunEnded).

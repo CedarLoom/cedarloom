@@ -224,7 +224,7 @@ export function cycle(memory: Memory) {
   const p: JobsPoll = { cfg, on, memory, jobs, caps, takes, appBot, wall, before, dropped, ends, running, waiting, aside, merging };
   endUnlisted(jobs, (j) => j.unlisted === true);
   // Before anything of this poll labels: a label set again after its step was settled is told again.
-  settleSteps();
+  settleSteps(memory);
   pollJobs(p);
   // After the jobs, whose poll ends a worker that a run's end could not stop.
   clearEndedRuns(memory);
