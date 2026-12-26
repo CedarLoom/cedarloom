@@ -450,7 +450,7 @@ test('stopping an agent asks once by keyboard, shows a refusal as an error and n
     await dialog.getByRole('button', { name: 'Stop it' }).press('Enter');
     await expect(dialog.getByRole('alert')).toContainText('not stopped: provider refuses stop');
     await expect(dialog.getByRole('alert')).toBeFocused();
-    await expect(page.getByText('Stopped', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Stopped', { exact: true }).filter({ visible: true })).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Stop it' }).press('Enter');
     await expect(dialog).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'Stopped: the agent of acme/app#12' })).toBeFocused();

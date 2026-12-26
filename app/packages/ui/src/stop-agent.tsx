@@ -135,13 +135,19 @@ const StopButton = ({ job, stop: { ask, stopped, home } }: { job: RunningJob; st
       className="agent-stop"
       size="compact-sm"
       variant="default"
-      // As wide as its longer word, so the change moves nothing.
       miw="6rem"
       aria-label={text('ui.stop.action-task', { done: String(done), task: job.task })}
       aria-disabled={done}
       {...(done ? { 'data-disabled': true } : { onClick: () => ask(job) })}
     >
-      {text('ui.stop.action', { done: String(done) })}
+      {/* Both words lie in one cell, so the change moves no text. */}
+      <span className="agent-stop-words">
+        {[false, true].map((word) => (
+          <span key={String(word)} data-shown={word === done}>
+            {text('ui.stop.action', { done: String(word) })}
+          </span>
+        ))}
+      </span>
     </Button>
   );
 };
