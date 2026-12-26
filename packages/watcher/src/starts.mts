@@ -1,8 +1,7 @@
 // Starting workers: which candidate a start takes and whether the host has room for it (admitted), the start queue and its scopes,
 // the worker's start through its session provider (startWorker), and the reads of a job's status, end and waits.
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { PickedAccount } from '@cedarloom/contracts/accounts';
 import { pickAccount } from '@cedarloom/providers/accounts/registry';
 import { agent } from '@cedarloom/hosts/agent/contract';
@@ -14,7 +13,7 @@ import { parseCapabilities, type Capabilities, type Status } from '@cedarloom/co
 import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';
 import { budget, provider as registered } from '@cedarloom/providers/registry';
 import { belowHigh, RISKS, type Risk } from '@cedarloom/shared/ranks';
-import { claudeProjects, copilotSessions } from '@cedarloom/shared/state';
+import { copilotSessions, lastWrite } from '@cedarloom/shared/state';
 import { heldBy, roomOf, routed, signedInOnly, unpaused, type Usage } from '@cedarloom/config/account-usage';
 import { busyServers, ensureServer, hostedCandidates, planServer, provisionServer, type AnyCandidate } from './model-servers.mts';
 import { bucketKeyOf, pickModel } from '@cedarloom/config/model-pick';
@@ -109,7 +108,7 @@ function exitOf(job: Job, say: (line: string, level: Level) => void = log): stri
   let at: number | null;
   // The log names no folder: a session profile's name can hold an address.
   // Beside each config folder's, the projects folders of the jobs' private homes, where a sandboxed worker's sessions land.
-  try { at = lastWrite(job.worktree, [...configDirs().map((dir) => join(dir, 'projects')), ...claudeProjects().slice(1)]); } catch (e) { say(`${job.repo}: job ${job.job}: exit time not read: ${(e as NodeJS.ErrnoException).code ?? 'unreadable'}`, 'warn'); return null; }
+  try { at = lastWrite(job.worktree); } catch (e) { say(`${job.repo}: job ${job.job}: exit time not read: ${(e as NodeJS.ErrnoException).code ?? 'unreadable'}`, 'warn'); return null; }
   return at !== null && at >= Date.parse(job.started) ? new Date(at).toISOString() : null;
 }
 export type EndedUsage = { exitAt: string | null } & ReturnType<typeof spent>;
@@ -514,7 +513,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       const marked = `${poll.cfg.sandbox}: ${candidate.agent} workers in a container sandbox are experimental, untested live to a commit`;
       if (!experimentalSandboxLogged.has(marked)) { log(marked, 'warn'); experimentalSandboxLogged.add(marked); }
     }
-    const record: Job = { ...job, job: started.job, sessionProvider, sandbox: sandboxOf(sessionProvider, poll.cfg.sandbox), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
+    const record: Job = { ...job, job: started.job, sessionProvider, sandbox: sandboxOf(sessionProvider, poll.cfg.sandbox), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, launched: new Date(begun).toISOString(), started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     if (capped?.waitedOut) {
       if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.handled = true; endWaits(capped, Date.now()); })) {
         delete capped.continued;
@@ -744,25 +743,3 @@ export function limitsBlock(job: Pick<Job, 'followUp' | 'conflict' | 'review' | 
 // The active time of job's run from its last progress to end, in milliseconds: activeOf is 0 up to its run's start, so a progress of
 // an earlier run, or none, counts from that start.
 export const quietOf = (job: Pick<Job, 'started' | 'begun' | 'waited' | 'lastProgress'>, end: number) => activeOf(job, end) - activeOf(job, Date.parse(job.lastProgress ?? job.started));
-// The newest write of a Claude Code transcript of worktree in any projects folder of dirs, its sessions' and their subagents'
-// (<folder>/<session>.jsonl and <session>/subagents/*.jsonl, the folder named as scan.mts's folderOf names it); null without one.
-// shortcut: Codex and Antigravity transcripts are not read, so their exit time is null; read them once it is needed.
-function lastWrite(worktree: string, dirs: string[]): number | null {
-  let newest: number | null = null;
-  for (const dir of dirs) {
-    const folder = join(dir, worktree.replace(/[^a-zA-Z0-9]/g, '-'));
-    let names: string[];
-    try { names = readdirSync(folder, { encoding: 'utf8', recursive: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue; throw e; }
-    for (const name of names) {
-      if (!name.endsWith('.jsonl')) continue;
-      try { newest = Math.max(newest ?? 0, statSync(join(folder, name)).mtimeMs); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-    }
-  }
-  return newest;
-}
-export const configDirs = () => {
-  const set = process.env['CLAUDE_CONFIG_DIR'];
-  const dirs = readdirSync(homedir()).filter((name) => name.startsWith('.claude')).map((name) => join(homedir(), name))
-    .filter((dir) => { try { return statSync(dir).isDirectory(); } catch { return false; } });
-  return set && isAbsolute(set) ? [...dirs, set] : dirs;
-};

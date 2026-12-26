@@ -92,6 +92,7 @@ function hooksOff(env: NodeJS.ProcessEnv): string | null {
 export const copilot = {
   program: host.program,
   flags,
+  streams: true,
   args: (w, how, text) => [...(how === 'print' ? ['--output-format=json'] : []), ...flags(w), '-p', text],
   prompt: (text) => text,
   // Its last session.error, by the error type GitHub's SDK names (session-events.ts); only this record counts, never the model's own text.

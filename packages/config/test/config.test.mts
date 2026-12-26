@@ -1568,7 +1568,7 @@ void test('config: app thresholds: a user config that sets one shows it with the
   const { project, env } = setup({ user: { app: { failedTaskHours: 48 } } });
   const shown = spawnSync(process.execPath, [script, project, '--json'], { env: { ...process.env, ...env }, encoding: 'utf8' });
   assert.equal(shown.status, 0, shown.stderr);
-  assert.deepEqual(JSON.parse(shown.stdout).app, { stalePollMinutes: 10, failedTaskHours: 48, usageNearPoints: 5 });
+  assert.deepEqual(JSON.parse(shown.stdout).app, { stalePollMinutes: 10, failedTaskHours: 48, usageNearPoints: 5, stuckMinutes: 30 });
   for (const [files, message] of [
     ...[0, -1, 2.5, '10'].map((minutes) => [{ user: { app: { stalePollMinutes: minutes } } }, /app\.stalePollMinutes: must be a whole number of 1 or more/]),
     [{ user: { app: { usageNearPoints: 0 } } }, /app\.usageNearPoints: must be a whole number of 1 or more/],

@@ -31,6 +31,7 @@ import type { Task } from './task-measures.ts';
 import { endOf } from './watcher-end.ts';
 import { firstRound } from './watcher-light.ts';
 import { LastPoll } from './watcher-state.tsx';
+import { useStuckMinutes } from './use-stuck-minutes.ts';
 import { useWatcherLight, watcherWord } from './use-watcher.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { useNow, When } from './when.tsx';
@@ -440,13 +441,14 @@ const Watcher = ({
   journal: components['schemas']['RunList'] | null;
 }): ReactNode => {
   const { since, health, inProgress, pullRequests, merged, held, next, findings } = overview;
+  const stuckMinutes = useStuckMinutes(client);
   // The sections show only after the data loads, so a link to one scrolls there once, when they first show.
   useEffect(() => {
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }, []);
   return (
     <WithFindings findings={[...findings, ...(journal?.findings ?? [])]}>
-      <FactoryMap overview={overview} tasks={allTasks} journal={journal} />
+      <FactoryMap overview={overview} tasks={allTasks} journal={journal} stuckMinutes={stuckMinutes} />
       <Health client={client} watched={watched} health={health} checks={checks} runs={runs} />
       <InProgress jobs={inProgress} />
       <PullRequests pulls={pullRequests} client={client} />

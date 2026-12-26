@@ -9,11 +9,11 @@ import { parseArgs } from 'node:util';
 import type { AccountProviderName, WrappedCommand } from '@cedarloom/contracts/accounts';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { hostPlugin } from '@cedarloom/hosts/agent/installs';
-import { workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
+import { HOSTS, workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
 import { startShortAnswers } from '@cedarloom/hosts/short-answers';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { requireProgram } from '@cedarloom/shared/lock';
-import { stateFolder, userFolder } from '@cedarloom/shared/state';
+import { lastWrite, stateFolder, userFolder } from '@cedarloom/shared/state';
 import { accountsProvider } from '../accounts/registry.mts';
 import { telemetrySettings } from './otel.mts';
 import { mainCheckout, REPO_VARS } from './pinned-env.mts';
@@ -97,6 +97,19 @@ export function checkReads(reads: readonly string[]) {
 export const NUDGE = `Your turn ended without ${RESULT}. Go on with ${BRIEF} until its work is done, then write ${RESULT} as it says; if you cannot go on, write the file with your question or your reason.`;
 
 // The line a continued run's brief ends with.
+// When the agent of the worker in worktree last wrote its session's transcripts (ISO); null for an agent whose transcripts lie in no
+// folder per project, and where none is there or readable. The error names no folder: a session profile's name can hold an address.
+export function transcriptTime(agent: Agent, worktree: string): string | null {
+  if (!HOSTS[agent].projectFolders) return null;
+  try {
+    const at = lastWrite(worktree);
+    return at === null ? null : new Date(at).toISOString();
+  } catch (e) {
+    console.error(`last output not read: ${(e as NodeJS.ErrnoException).code ?? 'unreadable'}`);
+    return null;
+  }
+}
+
 const CONTINUE = 'The previous run stopped before its end; continue from the worktree\'s state.';
 // A continued run's brief: the --brief-file's text (file), else the old job's copy (the file at copy) with CONTINUE added once.
 export function continuedBrief(file: string | undefined, copy: string) {

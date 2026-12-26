@@ -17,8 +17,8 @@ const LOG_LEVEL: LogLevel = 'info';
 // The hours a pull request with cl:session and no worker on it stays unchanged, or an issue claim goes without a heartbeat, before the watcher removes the label.
 const SESSION_HOURS = 2;
 // When the app's Home marks the watcher red (no sign of life for these minutes), a task that gave up red (within these hours)
-// and an account amber (within these points of its usage line).
-const APP_THRESHOLDS = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
+// and an account amber (within these points of its usage line), and when the app calls a running task stuck (no output for these minutes).
+const APP_THRESHOLDS = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, stuckMinutes: 30 };
 type AppThresholds = typeof APP_THRESHOLDS;
 const APP_KEYS = Object.keys(APP_THRESHOLDS) as (keyof AppThresholds)[];
 // The most workers maxWorkers may allow, here and in host.json (host.mts), and the clamp of "auto".
@@ -232,6 +232,7 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
       stalePollMinutes: named('Minutes until watcher red', ruled(POSITIVE, whole(RANGE.positive, 'The minutes without a sign of life from the watcher after which Home marks it red.', d.app.stalePollMinutes))),
       failedTaskHours: named('Hours failures stay red', ruled(POSITIVE, whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours))),
       usageNearPoints: named('Warn this close to a limit', ruled(POSITIVE, whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints))),
+      stuckMinutes: named('Minutes until a task is stuck', ruled(POSITIVE, whole(RANGE.positive, 'The minutes without output from its agent after which the app calls a running task stuck.', d.app.stuckMinutes))),
     }, 'The thresholds of the app\'s Home.')),
     priority: named('Start priority', { enum: [...PRIORITY] }),
     limits: named('Watcher limits', LIMITS),

@@ -47,7 +47,9 @@ type Common = { program: string; models?: (file: string) => Promise<string[]>; r
 // resume: the arguments that go on with such a session. modeCheck: a command that shows whether the signed-in account has the worker's
 // mode, without a model turn, and why not from its stderr (null: it has it); null for a mode that needs no check. token: the user config key under workers
 // of a sandboxed worker's token and the variable its CLI reads it from (experimental: true when untested live); an agent without one runs in no sandbox but none.
+// streams: a print run writes its JSON output as it works, not once at its end.
 export type WorkerProvider = Common & {
+  streams?: true;
   flags: (w: Worker) => string[];
   args: (w: Worker, how: 'print' | 'session', text: string, extra?: string[]) => string[];
   prompt: (text: string) => string;

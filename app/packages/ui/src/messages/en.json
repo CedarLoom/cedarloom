@@ -2027,13 +2027,14 @@
           "review": ["In review"],
           "needs": ["Needs you"],
           "shipped": ["Merged, 24 h"],
-          "stuck": ["Stuck over 12h"],
+          "stuck": ["Stuck"],
           "other": [["item"]]
         }
       ]
     ],
     "ui.factory.live": ["Live"],
     "ui.factory.open-details": ["Open details"],
+    "ui.factory.output-unknown": ["last output unknown"],
     "ui.factory.queued-for": ["queued ", ["age"]],
     "ui.factory.repos": ["Projects"],
     "ui.factory.scope-all": ["All projects. Pick one to focus it."],
@@ -2066,7 +2067,7 @@
         }
       ]
     ],
-    "ui.factory.stuck": ["stuck"],
+    "ui.factory.stuck": ["Stuck, silent ", ["minutes"], " min"],
     "ui.factory.summary": [
       ["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
       " across ",

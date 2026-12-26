@@ -9,6 +9,7 @@
     "issue": 12,
     "status": "running",
     "metrics": { "tokens": { "used": 120000, "cap": 2000000 } },
+    "lastOutput": "2026-11-19T05:57:00.000Z",
     "active": 18,
     "waits": { "owner": 0, "limit": 0, "unwatched": 0 }
   },
@@ -21,6 +22,7 @@
     "issue": 9,
     "status": "waited out",
     "metrics": { "tokens": { "used": 640000, "cap": 2000000 } },
+    "lastOutput": null,
     "active": 41,
     "waits": { "owner": 1260, "limit": 0, "unwatched": 0 }
   }

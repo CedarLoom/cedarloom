@@ -1,5 +1,6 @@
 import { pageOf, shortRepoOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
+import { isStuck, longestSilence, type Silence } from './silence.ts';
 import { itemOf } from './starts.tsx';
 import { type Task, taskKey } from './task-measures.ts';
 import { recentDone } from './work-board.ts';
@@ -27,6 +28,7 @@ export interface FactoryTask {
   title: string;
   state: TaskState;
   stuck: boolean;
+  silence: Silence;
   agent: string | null;
   ageMs: number | null;
   detail: string | null;
@@ -51,8 +53,6 @@ export interface FactoryTotals {
   shipped: number;
 }
 
-// Working jobs past 12 hours show the stuck ring.
-const STUCK_MS = 12 * 3_600_000;
 const MINUTE_MS = 60_000;
 
 // Base two-letter code from a repository's short name: compound brand name, initials of hyphenated words, or first two letters.
@@ -156,6 +156,7 @@ interface Collector {
   codes: Map<string, string>;
   records: Map<string, Task>;
   runs: Set<string>;
+  stuckMinutes: number | null;
   now: number;
 }
 
@@ -201,6 +202,7 @@ const collectNeedsAndReview = (overview: Watched, collector: Collector): void =>
       title: pull.title === '' ? ref : pull.title,
       state: 'needs',
       stuck: false,
+      silence: null,
       agent: null,
       ageMs: elapsed(record?.start, collector.now),
       detail: pull.needsOwner ?? pull.watcher,
@@ -219,11 +221,18 @@ const titleOf = (
   return title === '' ? (records.get(refKey(repo, numbers[index] ?? null))?.title ?? null) : title;
 };
 
+// The jobs on `number` of `repo`: a task can have more than one, as when two reviews run at the same time.
+const jobsOn = ({ inProgress }: Watched, repo: string, number: number): Watched['inProgress'] =>
+  inProgress.filter((job) => job.numbers.some((own) => refKey(job.repo, own) === refKey(repo, number)));
+
 const collectWorking = (overview: Watched, collector: Collector): void => {
   for (const job of overview.inProgress) {
     const state: TaskState = job.status === 'needs-you' ? 'needs' : 'working';
     const ageMs = elapsed(job.started, collector.now);
-    const stuck = state === 'working' && ageMs !== null && ageMs > STUCK_MS;
+    const outputOf = (jobs: Watched['inProgress']): Pick<FactoryTask, 'silence' | 'stuck'> => {
+      const silence = state === 'working' ? longestSilence(overview, jobs, collector.now) : null;
+      return { silence, stuck: isStuck(silence, collector.stuckMinutes) };
+    };
     if (job.numbers.length === 0) {
       pushTask(collector, {
         key: `working:${job.job}`,
@@ -232,7 +241,7 @@ const collectWorking = (overview: Watched, collector: Collector): void => {
         ref: job.repo,
         title: job.kind,
         state,
-        stuck,
+        ...outputOf([job]),
         agent: null,
         ageMs,
         detail: null,
@@ -249,7 +258,7 @@ const collectWorking = (overview: Watched, collector: Collector): void => {
         ref,
         title: titleOf(collector, job, index) ?? ref,
         state,
-        stuck,
+        ...outputOf(jobsOn(overview, job.repo, number)),
         agent: null,
         ageMs,
         detail: null,
@@ -271,6 +280,7 @@ const collectOpenReviews = (overview: Watched, collector: Collector): void => {
       title: pull.title === '' ? ref : pull.title,
       state: 'review',
       stuck: false,
+      silence: null,
       agent: null,
       ageMs: elapsed(record?.start, collector.now),
       detail: pull.watcher,
@@ -292,6 +302,7 @@ const collectQueued = (overview: Watched, queue: Queued | null, collector: Colle
         title: start.title === '' ? ref : start.title,
         state: 'queued',
         stuck: false,
+        silence: null,
         agent: null,
         ageMs: null,
         detail: start.held,
@@ -310,6 +321,7 @@ const collectQueued = (overview: Watched, queue: Queued | null, collector: Colle
         title: issue.title === '' ? ref : issue.title,
         state: 'queued',
         stuck: false,
+        silence: null,
         agent: null,
         ageMs: null,
         detail: null,
@@ -335,6 +347,7 @@ const collectShipped = (overview: Watched, collector: Collector): void => {
       title: pull.title === '' ? ref : pull.title,
       state: 'shipped',
       stuck: false,
+      silence: null,
       agent: null,
       ageMs: elapsed(pull.mergedAt, collector.now),
       detail: null,
@@ -350,7 +363,13 @@ const collectShipped = (overview: Watched, collector: Collector): void => {
  */
 export const factoryTasks = (
   overview: Watched,
-  options: { queue?: Queued | null; tasks?: readonly Task[] | null; journal?: Journal | null; now: number },
+  options: {
+    queue?: Queued | null;
+    tasks?: readonly Task[] | null;
+    journal?: Journal | null;
+    stuckMinutes: number | null;
+    now: number;
+  },
 ): FactoryTask[] => {
   const repos = [
     ...overview.inProgress.map(({ repo }) => repo),
@@ -365,6 +384,7 @@ export const factoryTasks = (
     codes: repoCodes(repos),
     records: indexTasks(options.tasks ?? null),
     runs: indexRuns(options.journal ?? null),
+    stuckMinutes: options.stuckMinutes,
     now: options.now,
   };
   collectNeedsAndReview(overview, collector);

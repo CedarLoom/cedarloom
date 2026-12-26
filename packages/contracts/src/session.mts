@@ -40,9 +40,10 @@ export function parseCapabilities(raw: unknown): Capabilities {
 }
 
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
-// failed status that ends as a refused start (docs/providers/session.md#command).
+// failed status that ends as a refused start (docs/providers/session.md#command); lastOutput: when a running worker's agent last put
+// anything out (ISO), null where the provider cannot tell.
 export type Limit = { agent: Agent; resetsAt: string | null };
-export type Status = { job?: string; status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; branch?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: unknown; decisionChange?: string | null } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
+export type Status = { job?: string; status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; branch?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: unknown; decisionChange?: string | null } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true; lastOutput?: string | null };
 
 // containers: those a cleanup removes, each with its label folder that matched, whether it runs (running, paused or restarting), when
 // it was created or last stopped, whichever is later (ms, NaN when unread), and which image repositories were built for it; kept: a

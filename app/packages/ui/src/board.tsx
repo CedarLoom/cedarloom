@@ -13,6 +13,7 @@ import { itemOf } from './starts.tsx';
 import { hostRoom } from './health-measures.ts';
 import { RoomLine } from './room-line.tsx';
 import type { Task } from './task-measures.ts';
+import { useStuckMinutes } from './use-stuck-minutes.ts';
 import { useNow } from './when.tsx';
 
 type Schemas = components['schemas'];
@@ -67,6 +68,7 @@ const useBoardReads = (client: Api) => ({
   overviewRead: useOverview(client),
   queueRead: useAnswer(['queue'], () => client.GET('/api/queue')),
   journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered),
+  stuckMinutes: useStuckMinutes(client),
 });
 
 /**
@@ -74,17 +76,17 @@ const useBoardReads = (client: Api) => ({
  * watcher's poll; null until the overview and the start order are read.
  */
 export const useBoardMatrix = (client: Api, tasks: readonly Task[]): BoardMatrixData | null => {
-  const { overviewRead, queueRead, journal } = useBoardReads(client);
+  const { overviewRead, queueRead, journal, stuckMinutes } = useBoardReads(client);
   const now = useNow();
   const overview = dataOf(overviewRead.answered);
   const queue = dataOf(queueRead.answered);
   if (overview === null || queue === null) return null;
-  return (overviewRead.partial ? partialMatrix : boardMatrix)(overview, { queue, tasks, journal, now });
+  return (overviewRead.partial ? partialMatrix : boardMatrix)(overview, { queue, tasks, journal, stuckMinutes, now });
 };
 
 /** Repository-by-state task matrix across the watched repositories, with worker slots and a task detail side panel. */
 export const Board = ({ client }: { client: Api }): ReactNode => {
-  const { overviewRead, queueRead, journal } = useBoardReads(client);
+  const { overviewRead, queueRead, journal, stuckMinutes } = useBoardReads(client);
   // Tasks reads the local task records: the board shares its answer.
   const tasksRead = useAnswer(['tasks'], () => client.GET('/api/tasks'));
   const now = useNow();
@@ -101,7 +103,7 @@ export const Board = ({ client }: { client: Api }): ReactNode => {
       {({ overview, queue }) => (
         <Scoped refs={boardRefs(overview, queue)}>
           {(keep) => {
-            const data = matrixOf(overview, { queue, tasks, journal, now, keep });
+            const data = matrixOf(overview, { queue, tasks, journal, stuckMinutes, now, keep });
             return (
               <WithFindings findings={[...overview.findings, ...queue.findings, ...(journal?.findings ?? [])]}>
                 <Slots data={data} room={hostRoom(overview)} />
