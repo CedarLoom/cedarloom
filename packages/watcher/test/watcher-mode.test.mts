@@ -40,7 +40,7 @@ case "$*" in
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":${branch},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "issue list -R ${REPO} --label cl:ready-for-agent "*) printf '%s\\n' '[${issue(2)}]' ;;
   "pr list -R ${REPO} --state open"*) printf '%s\\n' '[${pr}]' ;;
-  "pr list"*|"issue list"*) echo '[]' ;;
+  "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *repos/${REPO}/dependabot/alerts*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n%s\\n' '${alert}' ;;
   *repos/${REPO}/automated-security-fixes*) echo '{"enabled":false,"paused":false}' ;;

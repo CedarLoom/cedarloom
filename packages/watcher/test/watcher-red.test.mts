@@ -85,7 +85,7 @@ case "$*" in
   "issue view 6 -R o/r --json state,"*) echo '{"state":"OPEN","stateReason":"","title":"Workflow failed: .github/workflows/refresh.yml","body":"","labels":[],"milestone":null,"createdAt":"2026-12-07T00:00:00Z","updatedAt":"2026-12-07T00:00:00Z"}' ;;
   "run rerun "*) if [ -e '${refusedFile}' ]; then echo 'run 12 cannot be rerun' >&2; exit 1; fi ;;
   "issue create -R o/g "*) echo 'https://gitlab.com/o/g/-/issues/9' ;;
-  "pr list"*|"issue list"*) echo '[]' ;;
+  "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   *) ;;
 esac
 `, { mode: 0o755 });

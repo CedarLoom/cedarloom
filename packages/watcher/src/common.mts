@@ -488,11 +488,11 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
   } catch { return { state, pushOnly: null, failed: null }; }
 }
 // seen: the last line logged per pull request; green: the head each pull request was last seen with and since when, across polls;
-// labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
+// labelled: the repositories whose labels the watcher read; alerted: when each repository's alerts were last read; issuesRead:
 // when each repository's ready issues were last read; asked: a `poll` came since the last poll began; beat: writes the watcher's sign of life and ends it where a stop is pending (loop.mts); save: writes the round's jobs before that end;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
 // watcher's gh login; unanswered: each needs-human pull request that waits, by the state it was last read at (its updatedAt, merge
-// state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors, the follow-up cap and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and ready label the watcher made sure of;
+// state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors, the follow-up cap and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each label the watcher knows is there, by repository and name;
 // labelers: who last added each issue's ready label, by issue and label, and the updatedAt it was read at; retried: whether each issue has the watcher's retry comment, by issue, and the updatedAt it was read at; red: each repository whose
 // default branch was red at its last read, with that commit, checked: its rerun was decided, adopted: the open pull request adopted as its fix, contains: which pull request heads contain oid, and fixed: its fix flow run started; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); enqueued: the head the watcher last
@@ -532,10 +532,10 @@ const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as co
 export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: OwnerLists; reviewBots?: string[]; cut?: boolean; answers?: HostAnswers };
 export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
-// configs: each repository's config as its default branch sets it, by its name in lower case, read once per poll (committedConfig).
+// configs: each repository's config as its default branch sets it, by its name in lower case, read once per poll (committedConfig). logins: the login at each repository provider (loginAt).
 // runFiles: the files the issue of each open flow run without a pull request names, by the key of the slot it holds (flow-runner.mts
 // holdRunSlots), which area limits count.
-export type Poll = Memory & { begun: number; cfg: Config; configs: Map<string, Config>; runFiles: Map<string, string[]>; jobs: Job[]; caps: Caps; takes: TakesSnapshot; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; claimed?: boolean; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; serverPools: ServerPools };
+export type Poll = Memory & { begun: number; cfg: Config; configs: Map<string, Config>; logins: Map<string, string>; runFiles: Map<string, string[]>; jobs: Job[]; caps: Caps; takes: TakesSnapshot; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; claimed?: boolean; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; serverPools: ServerPools };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry; head: the queue's
 // first entry starts it; tracker: the outside tracker (providers.issueMap) that holds it, absent for an issue of the repository itself,
 // and key: its entry is KEY-number.

@@ -45,7 +45,7 @@ case "$*" in
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*name=a) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/a --state open"*) ${cat(prs)} ;;
-  "pr list"*|"issue list"*) echo '[]' ;;
+  "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   "api repos/o/a/commits/${HEAD} "*) echo ${T0} ;;
   "api -i repos/o/a/issues/5/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'comments-5'))} ;;
   "api -i repos/o/a/issues/6/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'comments-6'))} ;;

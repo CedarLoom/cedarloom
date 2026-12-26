@@ -718,10 +718,10 @@ export type IssueProvider = {
   canCloseAsDuplicate(): boolean;
 
   // Adds a label to an issue; repo gets the label where it has none of that name. Removes one, and throws an HTTP 404
-  // where it has none. Creates a label in repo; force updates one of that name.
+  // where it has none. Creates a label in repo.
   addLabel(repo: string, n: number, name: string): void;
   removeLabel(repo: string, n: number, name: string): void;
-  createLabel(repo: string, label: { name: string; description: string; color?: string }, force?: boolean): void;
+  createLabel(repo: string, label: { name: string; description: string; color?: string }): void;
   // The names of repo's labels; null where the tracker keeps no list of them.
   labelNames(repo: string): string[] | null;
 

@@ -47,6 +47,7 @@ writeFileSync(join(bin, 'gh'), `#!/bin/sh
 in=$(cat)
 case "$*" in
   "api user --jq .login") echo me ;;
+  "label list"*) echo '[]' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}}}}' ;;
   *userContentEdits*) cat '${join(root, 'edits.json')}' 2>/dev/null || echo '${UNEDITED}' ;;
   *closedByPullRequestsReferences*name=tracker*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 5","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;

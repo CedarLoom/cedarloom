@@ -41,7 +41,7 @@ case "$*" in
   "api -i repos/o/c/issues/1/comments?per_page=100 "*) printf 'HTTP/2.0 200 OK\\r\\nEtag: "e1"\\r\\n\\r\\n1\\n{"n":1}\\n' ;;
   "api -i repos/o/c/issues/2/comments?per_page=100 "*) printf 'HTTP/2.0 200 OK\\r\\nEtag: "e2"\\r\\n\\r\\n100\\n{"n":1}\\n' ;;
   "api --paginate repos/o/c/issues/2/comments?per_page=100 "*) printf '{"n":1}\\n{"n":2}\\n' ;;
-  "pr list"*|"issue list"*|"api --paginate"*) echo '[]' ;;
+  "pr list"*|"issue list"*|"label list"*|"api --paginate"*) echo '[]' ;;
   *) ;;
 esac
 `, { mode: 0o755 });

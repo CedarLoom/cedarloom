@@ -148,7 +148,7 @@ test('gitea writes: create, edit, duplicate close, label by id, timeline and dep
       'milestones', 'issue', 'labels', 'labels', 'labels', 'no-content',
       'comment-create', 'labels', 'label-create', 'labels', 'issue', 'issue',
       'labels', 'labels', 'labels', 'no-content', 'labels',
-      'label-create', 'labels', 'label-create',
+      'label-create',
       'comments', JSON.stringify({ status: 304, headers: {}, body: '' }), 'comment-create',
       'timeline', 'timeline',
       'dependencies', 'issue', 'issue',
@@ -171,13 +171,10 @@ test('gitea writes: create, edit, duplicate close, label by id, timeline and dep
     assert.match(calls[17]!.url, /\/issues\/42\/labels\/314$/);
     assert.throws(() => p.removeLabel('octocat/Hello-World', 42, 'absent'), /HTTP 404/);
     p.createLabel('octocat/Hello-World', { name: 'duplicate', description: 'Dup', color: '428bca' });
-    p.createLabel('octocat/Hello-World', { name: 'kind/bug', description: 'Bug', color: '#ee0701' }, true);
-    assert.equal(calls[21]!.method, 'PATCH');
-    assert.match(calls[21]!.url, /\/labels\/314$/);
     const c1 = p.comments('octocat/Hello-World', 42, true);
     const c2 = p.comments('octocat/Hello-World', 42, true);
     assert.deepEqual(c2, c1);
-    assert.equal(calls[23]!.headers['If-None-Match'], '"gt-cmt-1"');
+    assert.equal(calls[21]!.headers['If-None-Match'], '"gt-cmt-1"');
     assert.equal(p.comment('octocat/Hello-World', 42, 'Hi'), 'https://code.example.org/octocat/Hello-World/issues/42#issuecomment-901');
     const expectedEvents = [
       { event: 'labeled', label: 'cl:ready', actor: 'octocat', at: '2026-06-05T09:00:00Z' },
@@ -188,10 +185,10 @@ test('gitea writes: create, edit, duplicate close, label by id, timeline and dep
     assert.deepEqual(p.timeline('octocat/Hello-World', 42), expectedEvents);
     assert.deepEqual(p.blockers('octocat/Hello-World', 42, false), [{ repo: 'octocat/Hello-World', number: 10, state: 'OPEN' }]);
     p.addBlocker('octocat/Hello-World', 42, 'octocat/Hello-World#10');
-    assert.deepEqual(calls[28]!.body, { owner: 'octocat', repo: 'Hello-World', index: 10 });
+    assert.deepEqual(calls[26]!.body, { owner: 'octocat', repo: 'Hello-World', index: 10 });
     p.removeBlocker('octocat/Hello-World', 42, 'octocat/Hello-World#10');
-    assert.equal(calls[29]!.method, 'DELETE');
-    assert.deepEqual(calls[29]!.body, { owner: 'octocat', repo: 'Hello-World', index: 10 });
+    assert.equal(calls[27]!.method, 'DELETE');
+    assert.deepEqual(calls[27]!.body, { owner: 'octocat', repo: 'Hello-World', index: 10 });
     // Non-owner commenters (including instance admins) must fail closed with association NONE.
     const adminBody = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
     const nonOwnerAdmin = replay([JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ ...adminBody, user: { login: 'site-admin', is_admin: true }, repository: { full_name: 'other/Hello-World' } }) })]);

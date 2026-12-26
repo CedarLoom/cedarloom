@@ -189,12 +189,10 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     assert.throws(() => p.removeLabel('ENG', 42, 'absent'), /HTTP 404/);
   }
   {
-    const { run, calls } = replay(['team', 'create-label', 'team', 'update-label']);
+    const { run, calls } = replay(['team', 'create-label']);
     const p = linearIssues(run);
     p.createLabel('ENG', { name: 'security', description: 'Security issues', color: 'ef4444' });
     assert.deepEqual(calls[1]!.body.variables.input, { teamId: '9cfb482a-81e3-4154-b5b9-2c805e70a02d', name: 'security', description: 'Security issues', color: '#ef4444' });
-    p.createLabel('ENG', { name: 'bug', description: 'Updated', color: '#ff0000' }, true);
-    assert.equal(calls[3]!.body.variables.id, 'lbl-bug');
   }
   {
     const { run } = replay(['comments', 'comment']);

@@ -20,7 +20,7 @@ Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root,
 // gh lists pull request #7 as open and gives a green default branch without a cedarloom.json; no repository is watched.
 const bin = join(root, 'bin');
 mkdirSync(bin);
-writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}'; exit ;; esac\necho '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]'\n`, { mode: 0o755 });
+writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in "label list"*) echo '[]' ;; *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}'; exit ;; esac\necho '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]'\n`, { mode: 0o755 });
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 // A session provider: the old job stopped at the claude usage limit, which resets at 14:00; continue starts the new job.
 const runs = join(root, 'provider.log');

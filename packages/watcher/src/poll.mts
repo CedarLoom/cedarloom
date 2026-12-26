@@ -10,11 +10,12 @@ import { ownersOf } from './merge/reviewers.mts';
 import { pollRed } from './poll/default-branch.mts';
 import { pollDue } from './poll/due-reads.mts';
 import { endPullNotes, pollPull } from './poll/pull.mts';
-import { branchReads, countOpen, createLabels, dueOf, listCut, openPulls, type RepoPoll } from './poll/repo.mts';
+import { branchReads, countOpen, dueOf, LABELS, listCut, openPulls, type RepoPoll } from './poll/repo.mts';
 import { sessionReads } from './poll/sessions.mts';
 import { retireClosed } from './records/closed.mts';
 import type { Pr } from './records/pull-request.mts';
 import { pruneRecords } from './review-record.mts';
+import { createLabels } from './select/issue-reads.mts';
 
 export { merge, mergeBase, mergedPast } from './merge/land.mts';
 export { cappedRun } from './starts/follow-up.mts';
@@ -52,7 +53,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // Made or checked only once a worker starts or a merge lists its files.
   let dir: string | undefined;
   const clone = () => (dir ??= cloneOf(repo, path));
-  createLabels(repo, names, poll);
+  // Before the watcher first sets one or a session looks for cl:session.
+  createLabels(repo, LABELS.map(([role, description]) => [names[role], description]), poll);
   const writes = writers((login) => repositoryOf(repo).permission(repo, login));
   // Follow-ups and merges only for the watcher's login, its configured GitHub App's bot (on GitHub repositories), a trustedAuthors login or a code owner (watch.mts outsider).
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];

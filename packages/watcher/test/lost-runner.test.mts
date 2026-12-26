@@ -101,7 +101,7 @@ case "$*" in
   *"r0: repository"*) ${text({ data: { r0: { defaultBranchRef: { target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } } } } })} ;;
   *defaultBranchRef*) ${text({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } }, f0: null, f1: null, f2: null, f3: null } } })} ;;
   "pr list -R o/a --state open"*) ${text([pr])} ;;
-  "pr list"*|"issue list"*|"pr view "*"closingIssuesReferences "*) echo '[]' ;;
+  "pr list"*|"issue list"*|"label list"*|"pr view "*"closingIssuesReferences "*) echo '[]' ;;
   "api repos/o/a/actions/runs/41 "*) echo o/a ;;
   "api --paginate repos/o/a/actions/runs?head_sha="*) ${text(run)} ;;
   "api --paginate repos/o/a/actions/runs/41/jobs?"*'== "cancelled"'*) ${text(...others.filter((j) => j.conclusion === 'cancelled').map((j) => ({ id: j.id, name: j.name, labels: ['macos-latest'], endedAt: end, ran: j.steps.length > 0 })))} ;;

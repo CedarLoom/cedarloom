@@ -452,16 +452,8 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       http.send('PUT', `${project(repo)}/issues/${n}`, { body: { remove_labels: name } });
     },
 
-    createLabel: (repo, { name, description, color }, force = false) => {
+    createLabel: (repo, { name, description, color }) => {
       const hex = color === undefined ? '#428BCA' : color.startsWith('#') ? color : `#${color}`;
-      if (force) {
-        const list = getJson<GitLabLabel[]>(`${project(repo)}/labels?search=${encodeURIComponent(name)}`);
-        const existing = list.find((l) => l.name === name);
-        if (existing) {
-          http.send('PUT', `${project(repo)}/labels/${existing.id}`, { body: { new_name: name, description, color: hex } });
-          return;
-        }
-      }
       http.send('POST', `${project(repo)}/labels`, { body: { name, description, color: hex } });
     },
 
