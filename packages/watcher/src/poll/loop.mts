@@ -1,5 +1,5 @@
 // The watcher process: it polls, cleans up daily, advances its flow runs and waits for the next poll or a change.
-import { rmSync, unlinkSync } from 'node:fs';
+import { existsSync, rmSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { extensionNotify } from '@cedarloom/extensions/notify';
@@ -18,7 +18,7 @@ import { pollUsage } from '../capacity.mts';
 import { prober, waker } from '../events.mts';
 import { advanceFlowRuns } from '../flow-runner.mts';
 import { heartbeat, writeNotes } from '../records/pulls.mts';
-import { alive, isStopIntent, matchesTargets, resources, SUPERVISOR, takeStopIntent, type TargetProc } from '../records/watcher-process.mts';
+import { alive, isStopIntent, matchesTargets, readOwn, resources, SUPERVISOR, takeStopIntent, type TargetProc } from '../records/watcher-process.mts';
 import { keepPoll, withoutCpu } from '../resources.mts';
 import { unsandboxed } from '../run-journal.mts';
 import { fileHealthIssues } from '../runs.mts';
@@ -96,7 +96,7 @@ export async function run(level: LogLevel) {
   const probe = prober((repo, numbers) => repositoryOf(repo).pullRequestDigest(repo, numbers), (line) => log(line, 'warn'), budget.paused);
   const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), sessionSeen: new Map(), machine: { incident: null } };
   // The last poll of the watcher before stays in watcher.json until this one ends a poll, so a crash before then loses no unwatched time.
-  const last = readJson<Watcher | null>(WATCHER, null)?.polled;
+  const last = readOwn<Watcher>(WATCHER)?.polled;
   const polled = Date.parse(last ?? '');
   if (last !== undefined && !Number.isNaN(polled)) { memory.polled = polled; self.polled = last; }
   // `poll` wakes it as a change does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
@@ -114,7 +114,7 @@ export async function run(level: LogLevel) {
     // A failed poll observed no branch, so it leaves the last record and its time, and health reads the branches as stale in time; a record that cannot be read is logged.
     try {
       if (!failed) {
-        const before = readJson<{ rounds?: string[]; red?: Record<string, { oid: string; since: string }> } | null>(POLL_STATE, null);
+        const before = readOwn<{ rounds?: string[]; red?: Record<string, { oid: string; since: string }> }>(POLL_STATE);
         writeJson(POLL_STATE, { at: new Date().toISOString(), ms: Date.now() - pollBegan, rounds: [...(before?.rounds ?? []), new Date(pollBegan).toISOString()].slice(-3), red: Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) });
       }
     } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
@@ -138,6 +138,8 @@ export async function run(level: LogLevel) {
   };
   for (;;) {
     endIfAsked();
+    // An update of Node.js deleted this one, which each worker and script would start by: the supervisor starts the watcher on the new one.
+    if (!existsSync(process.execPath)) { end(`${process.execPath} is gone`); process.exit(1); }
     pollDone = false;
     pollBegan = Date.now();
     self.began = self.beat = new Date(pollBegan).toISOString();
