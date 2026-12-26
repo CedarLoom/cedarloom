@@ -1,0 +1,536 @@
+/* The flow picker. No height is written in px or rem: every text that changes shares its cell with all it can become (.hold), and the
+   list lies over a hidden list of the default flow (.window), so no choice moves anything at any width or font size. */
+/* Doubled classes outrank the docs theme's .markdown rules for lists, tables and headings. */
+.picker {
+  container: picker / inline-size;
+  margin: 1.5rem 0;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-lg);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.picker > * {
+  padding: 1rem;
+}
+
+.picker > * + * {
+  border-top: 1px solid var(--cl-line);
+}
+
+.picker.picker :is(p, h3, ol, ul, fieldset) {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.controls,
+.sides {
+  display: grid;
+  gap: 1rem 1.5rem;
+  border-radius: var(--cl-radius-lg) var(--cl-radius-lg) 0 0;
+  background: var(--cl-raised);
+}
+
+.picker label,
+.picker legend {
+  font-weight: var(--cl-font-weight-strong);
+}
+
+.picker legend {
+  padding: 0;
+}
+
+.picker fieldset {
+  min-width: 0;
+  border: 0;
+}
+
+.picker select {
+  display: block;
+  width: 100%;
+  min-height: var(--cl-size-target-coarse);
+  margin: 0.25rem 0;
+  padding: 0 0.5rem;
+  border: 1px solid var(--cl-control-line);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-surface);
+  color: inherit;
+  font: inherit;
+  font-weight: var(--cl-font-weight-body);
+}
+
+/* Risk and autonomy on one grid: each level stands under the highest risk it decides alone. */
+.scale {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+}
+
+.risks label:first-child {
+  grid-column: 2;
+}
+
+.scale label {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: var(--cl-size-target-coarse);
+  padding: 0.25rem 0;
+  border: 1px solid var(--cl-control-line);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-surface);
+  font-size: min(1em, 3.6cqi);
+  font-weight: var(--cl-font-weight-body);
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.scale label:has(:checked) {
+  border-color: var(--cl-accent);
+  background: var(--cl-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--cl-accent);
+}
+
+.scale label:has(:focus-visible) {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+}
+
+.scale input {
+  margin: 0;
+  outline: 0;
+  accent-color: var(--cl-accent);
+}
+
+/* Whether the level decides at each risk: a solid bar where it does, a dashed one where it asks. */
+.decides {
+  margin: 0.35rem 0 0.75rem;
+  /* No word breaks or outgrows its column, at a large font on a phone too. */
+  font-size: min(0.72rem, 3.2cqi);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.decides span:first-child {
+  color: var(--cl-ink-2);
+  text-align: left;
+}
+
+.decides span + span {
+  padding-top: 0.1rem;
+  border-top: 3px solid var(--cl-accent);
+}
+
+.decides .asking {
+  border-top-style: dashed;
+}
+
+.decides .on {
+  font-weight: var(--cl-font-weight-strong);
+}
+
+.hold {
+  display: grid;
+  min-width: 0;
+}
+
+.hold > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.hold > [aria-hidden] {
+  visibility: hidden;
+}
+
+.lead {
+  font-size: 1rem;
+  font-weight: var(--cl-font-weight-strong);
+}
+
+.chip {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  padding: 0 0.4rem;
+  border: 1px solid var(--cl-control-line);
+  border-radius: var(--cl-radius-sm);
+  font-size: 0.75rem;
+  font-weight: var(--cl-font-weight-strong);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.chip.human {
+  border: 1px dashed var(--cl-accent);
+  background: var(--cl-accent-soft);
+  color: var(--cl-accent);
+}
+
+.chip.out {
+  padding-left: 0;
+  border-color: transparent;
+  color: var(--cl-ink-2);
+}
+
+/* The diagram: a lane per role, a column per step. */
+.box {
+  overflow-x: auto;
+}
+
+.picker > .box {
+  padding: 0.5rem 0;
+}
+
+.lanes {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto repeat(4, minmax(2.25rem, auto));
+  grid-template-columns: auto repeat(var(--n), minmax(1.45rem, 1fr));
+  min-width: max-content;
+}
+
+.lane {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  border-top: 1px solid var(--cl-line);
+}
+
+.lane > span {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  padding: 0 0.3rem;
+  background: var(--cl-surface);
+  font-size: 0.72rem;
+  font-weight: var(--cl-font-weight-strong);
+  line-height: 1.4;
+}
+
+.lane.human,
+.lane.human > span {
+  background: var(--cl-accent-soft);
+}
+
+.lane svg {
+  display: none;
+}
+
+/* The lanes span every column, so the widest lane name sizes the first one from here. */
+.lanes::before {
+  content: 'Reviewer';
+  grid-area: 1 / 1;
+  height: 0;
+  padding: 0 0.3rem;
+  overflow: hidden;
+  font-size: 0.72rem;
+  font-weight: var(--cl-font-weight-strong);
+}
+
+.name {
+  display: none;
+}
+
+.path {
+  position: absolute;
+  inset: 0;
+  grid-row: 2 / 6;
+  grid-column: 2 / -1;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--cl-accent);
+}
+
+.path path {
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.path .asks {
+  stroke-dasharray: 3 4;
+}
+
+.disc {
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  place-self: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 2px solid var(--cl-accent);
+  border-radius: 50%;
+  background: var(--cl-accent);
+  color: var(--cl-on-accent);
+  font-size: 0.72rem;
+  font-weight: var(--cl-font-weight-strong);
+  line-height: 1;
+}
+
+.disc.sometimes,
+.disc.question {
+  background: var(--cl-surface);
+  color: var(--cl-accent);
+}
+
+.disc.question {
+  border-width: 1.5px;
+  border-style: dashed;
+}
+
+.disc.human {
+  outline: 2px dashed var(--cl-accent);
+  outline-offset: 1px;
+}
+
+.disc.gone {
+  border-style: dotted;
+  border-color: var(--cl-control-line);
+  background: none;
+  color: var(--cl-ink-2);
+}
+
+/* The steps that run at the same time, in one capsule. */
+.together {
+  place-self: center;
+  width: calc(100% - 100% / var(--span) + 1.75rem);
+  height: 1.9rem;
+  border: 1px solid var(--cl-accent);
+  border-radius: 1rem;
+  background: var(--cl-accent-soft);
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  color: var(--cl-ink-2);
+}
+
+.picker > .key {
+  padding-top: 0.25rem;
+  border-top: 0;
+}
+
+.key > span {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.picker > .window {
+  position: relative;
+  padding: 0;
+  border-top: 0;
+}
+
+.size {
+  visibility: hidden;
+}
+
+/* The shadows at the top and the bottom show that more follows: a cover that scrolls with the list hides them at its ends. */
+.view {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  border-radius: 0 0 var(--cl-radius-lg) var(--cl-radius-lg);
+  background:
+    linear-gradient(var(--cl-surface) 40%, transparent) top / 100% 2rem,
+    linear-gradient(transparent, var(--cl-surface) 60%) bottom / 100% 2rem,
+    linear-gradient(var(--cl-control-line), transparent) top / 100% 0.5rem,
+    linear-gradient(transparent, var(--cl-control-line)) bottom / 100% 0.5rem;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
+}
+
+.view:focus-visible {
+  outline-offset: -2px;
+}
+
+.picker > .count {
+  padding-bottom: 0.5rem;
+  font-weight: var(--cl-font-weight-strong);
+}
+
+.picker.picker h3 {
+  padding: 0.75rem 1rem 0.25rem;
+  color: var(--cl-ink-2);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.picker.picker.picker li {
+  display: grid;
+  grid-template-columns: 1.375rem minmax(0, 1fr);
+  gap: 0 0.6rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--cl-line);
+}
+
+.picker li > .disc {
+  place-self: start;
+}
+
+.picker li > :is(b, .hold) {
+  grid-column: 2;
+}
+
+.sides {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.sides label {
+  display: block;
+  margin-top: 0.35rem;
+  font-weight: var(--cl-font-weight-body);
+}
+
+.picker.picker table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  overflow: visible;
+  border: 0;
+  border-spacing: 0;
+  border-collapse: separate;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  table-layout: fixed;
+}
+
+.picker.picker.picker :is(tr, th, td) {
+  border: 0;
+  background: none;
+}
+
+.picker.picker.picker :is(th, td) {
+  padding: 0.4rem 1rem;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+  vertical-align: top;
+}
+
+.picker.picker.picker tbody th {
+  border-top: 1px solid var(--cl-line);
+}
+
+.picker.picker.picker thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--cl-accent-soft);
+}
+
+.picker.picker.picker td {
+  padding-top: 0;
+  padding-bottom: 0.6rem;
+}
+
+.differs :is(th, td:first-child) {
+  box-shadow: inset 4px 0 var(--cl-ink);
+}
+
+.mark {
+  padding: 0 0.4rem;
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-ink);
+  color: var(--cl-surface);
+  font-size: 0.75rem;
+}
+
+.same {
+  color: var(--cl-ink-2);
+  font-weight: var(--cl-font-weight-body);
+}
+
+@container picker (min-width: 38rem) {
+  .controls {
+    grid-template-columns: 2fr 3fr;
+  }
+
+  .lanes {
+    grid-template-rows: auto repeat(4, minmax(2.5rem, auto));
+  }
+
+  .lane > span,
+  .lanes::before {
+    padding: 0 0.6rem;
+  }
+
+  .lane svg {
+    display: block;
+  }
+
+  .lanes::before {
+    padding-left: 1.7rem;
+  }
+
+  /* A name shows where its column has room for it: in Full's 18 columns the numbers stand alone. */
+  .name {
+    container: step / inline-size;
+    display: grid;
+    grid-row: 1;
+    align-items: end;
+    min-height: 2lh;
+    margin-bottom: 0.35rem;
+    font-size: 0.72rem;
+    font-weight: var(--cl-font-weight-strong);
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  .name.gone {
+    color: var(--cl-ink-2);
+    font-weight: var(--cl-font-weight-body);
+    text-decoration: line-through;
+  }
+
+  .name > span {
+    display: none;
+  }
+
+  .picker.picker.picker li {
+    grid-template-columns: 1.375rem 8.5rem minmax(0, 1fr);
+  }
+
+  .picker li > .hold {
+    grid-column: 3;
+  }
+}
+
+@container step (min-width: 2.9rem) {
+  .name > span {
+    display: block;
+  }
+}
+
+/* The table of the page without JavaScript: it scrolls in its own box, its step names stay in view. */
+.scroll {
+  overflow-x: auto;
+}
+
+.scroll.scroll table {
+  display: table;
+  min-width: 44rem;
+  font-size: 0.875rem;
+}
+
+.scroll.scroll tbody th {
+  position: sticky;
+  left: 0;
+  background: var(--cl-surface);
+}
+
+.scroll td:nth-child(3) {
+  min-width: 15rem;
+}

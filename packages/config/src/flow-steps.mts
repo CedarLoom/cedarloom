@@ -229,6 +229,18 @@ export type FlowStep = (
   | MergeFlowStep
 ) & { stage?: string | undefined };
 
+// Who acts in a step: the agent that does the work, a reviewer that did not write it, the watcher, or the human an owner or spec gate waits for.
+export type Actor = 'agent' | 'reviewer' | 'watcher' | 'human';
+const REVIEWS: ReadonlySet<StepRole | undefined> = new Set<StepRole>(['review', 'securityReview', 'recheck']);
+// merges: whether the watcher merges the run's pull request itself (merge on, and no ask at its risk); else its merged gate waits for the
+// human. null for a step in which nobody acts: an end, and a parallel step, whose branches' steps act.
+export function actorOf(step: FlowStep, merges: boolean): Actor | null {
+  if (step.kind === 'end' || step.kind === 'parallel') return null;
+  if (step.kind === 'script') return 'watcher';
+  if (step.kind !== 'gate') return REVIEWS.has(step.role) ? 'reviewer' : 'agent';
+  return step.gateKind === 'owner' || step.gateKind === 'spec' || (step.gateKind === 'merged' && !merges) ? 'human' : 'watcher';
+}
+
 export type PartialGate = Partial<Gate>;
 export type FlowLayer = 'builtin' | 'extension' | 'user' | 'project';
 
