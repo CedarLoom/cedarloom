@@ -100,7 +100,7 @@ export const claude = {
   },
   // https://code.claude.com/docs/en/code-review-local#let-claude-start-the-review and https://code.claude.com/docs/en/commands
   reviewCommands: {
-    review: { how: ({ base }) => `\`/code-review high ${base}...HEAD\`, started with your Skill tool` },
+    review: { how: ({ base }) => `\`/code-review high --include-nits --include-pre-existing ${base}...HEAD\`, started with your Skill tool` },
     securityReview: { how: () => '`/security-review`, started with your Skill tool', against: 'origin/HEAD' },
     replacedIn: ['.claude/skills', '.claude/commands'],
   },

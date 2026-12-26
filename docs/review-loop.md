@@ -52,8 +52,8 @@ A review and a security review step of a [flow run](watcher/index.md#flow-runs) 
 
 | Agent | Review | Security review |
 |---|---|---|
-| Claude Code | `/code-review high <base>...HEAD` ([docs](https://code.claude.com/docs/en/code-review-local)) | `/security-review`, against origin's default branch, where the change starts there, else the skill ([docs](https://code.claude.com/docs/en/commands)) |
-| Codex | `codex exec review --base <base>` ([docs](https://developers.openai.com/codex/cli/reference)); under a container sandbox the skill | the skill |
+| Claude Code | `/code-review high --include-nits --include-pre-existing <base>...HEAD` ([docs](https://code.claude.com/docs/en/code-review-local)) | `/security-review`, against origin's default branch, where the change starts there, else the skill ([docs](https://code.claude.com/docs/en/commands)) |
+| Codex | `codex exec review --base <base>` ([docs](https://developers.openai.com/codex/cli/reference)); under a container sandbox the skill. A worker of the plain or terminal provider adds `--dangerously-bypass-hook-trust`, as it runs with it ([Command](providers/session.md#command)) | the skill |
 | Copilot CLI | its `code-review` agent, which `/review` runs ([docs](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)); untested live | its `security-review` agent; untested live |
 | Antigravity, OpenCode | the skill | the skill |
 
