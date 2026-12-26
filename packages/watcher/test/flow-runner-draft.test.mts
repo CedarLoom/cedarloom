@@ -388,3 +388,20 @@ test('flow draft failure and resume: a failed middle step leaves the draft uncha
   assert.deepEqual(readDraft(tree), committed);
   drop(runId);
 });
+
+test('flow draft: a draft that a step which writes the worktree leaves unreadable is not taken, and the step keeps its end', async () => {
+  const cfg = resolveConfig({ project: null, repo: 'o/r' });
+  const runId = startFlowRun(start('skill-build'));
+  const tree = flowWorktree(runId);
+  await advanceFlowRun(runId);
+  const build = localSteps(runId, cfg, {})[0]!;
+  // The shape of the brief, filled in by a worker with no ticket text.
+  writeDraft(tree, { ticket: {}, parts: [], decisions: ['passed on by nobody'] } as never);
+  build.end({ status: 'done', result: { summary: 'built', question: null, reason: null } });
+  const ended = stateOf(runId).steps.find((s) => s.step === 'build')!;
+  assert.equal(ended.transition, 'ok');
+  assert.match(ended.reason!, /draft\.json.*ticket\.body/);
+  assert.equal(runDraft(stateOf(runId)), null);
+  assert.equal(existsSync(join(tree, DRAFT_FILE)), false);
+  drop(runId);
+});
