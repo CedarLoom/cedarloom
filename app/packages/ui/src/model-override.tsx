@@ -540,7 +540,9 @@ const cellOf = (override: Override | undefined | null, grades: Grades): string =
 export const ModelCell = ({ client, issue, read }: { client: Api; issue: string; read: OverridesRead }): ReactNode => {
   const override = overrideOf(read, issue);
   const label =
-    read.failure === null ? cellOf(override, gradesOf(read.overrides?.grades, issue)) : text('ui.model.unread');
+    read.failure === null || override !== null
+      ? cellOf(override, gradesOf(read.overrides?.grades, issue))
+      : text('ui.model.unread');
   return (
     <Popover position="bottom-end" withinPortal trapFocus>
       <Popover.Target>

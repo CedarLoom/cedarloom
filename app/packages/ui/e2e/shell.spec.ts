@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, type Route, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -20,6 +20,9 @@ import {
   tasksView,
   usageAccount,
   usageAgent,
+  polled,
+  postsOf,
+  unmoved,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -342,7 +345,7 @@ test('the sidebar footer stays pinned at short heights and exposes the footer li
   const bugBody = new URL(bugHref).searchParams.get('environment') ?? '';
   expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.15\.0[\s\S]*- OS:[\s\S]*- Watcher: watching/);
   expect(bugBody).not.toContain('acme');
-  await checkPinnedSidebar(page, 780, 600);
+  await checkPinnedSidebar(page, 901, 600);
   await checkPinnedSidebar(page, 1280, 500);
   await page.setViewportSize({ width: 1280, height: 720 });
   expect(await listScrolls(page)).toBe(false);
@@ -523,4 +526,88 @@ test('full chip: every view says that CedarLoom decides on its own, linking to t
   await page.reload();
   await expect(page.getByRole('main').getByRole('tab', { selected: true })).toBeVisible();
   await expect(badge).toHaveCount(0);
+});
+
+test('a lost connection keeps the last list, says since when in the line under the title and sends no change', async ({
+  page,
+}) => {
+  await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/board?tab=queue');
+  const link = page.getByRole('link', { name: '#14' });
+  await expect(link).toBeVisible();
+  const status = page.getByRole('contentinfo');
+  await expect(status).toContainText('Everything is sent');
+  await expect(status.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await page.route('**/api/**', (route) => route.abort());
+  const note = page.getByRole('main').getByRole('alert');
+  await unmoved(page, async () => {
+    await polled(page);
+    await expect(note).toContainText('No connection since');
+  });
+  await expect(link).toBeVisible();
+  await expect(status).toContainText('Nothing can be sent');
+  const again = note.getByRole('button', { name: 'Connect again' });
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await again.evaluate((button) => button.scrollWidth - button.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // The app answers again, but the page still shows the old list: a move on it is not sent.
+  const sent = postsOf(page);
+  await page.getByRole('button', { name: 'To top: acme/app#14' }).click();
+  await expect(page.getByRole('tabpanel').getByText('The CedarLoom app does not answer.')).toBeVisible();
+  expect(sent).toEqual([]);
+  await fitsEverywhere(page);
+});
+
+const cut = (route: Route) => route.abort();
+
+test('the line under the title goes once the app answers again, and nothing moves', async ({ page }) => {
+  await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/board?tab=queue');
+  await expect(page.getByRole('link', { name: '#14' })).toBeVisible();
+  await page.route('**/api/**', cut);
+  await polled(page);
+  const note = page.getByRole('main').getByRole('alert');
+  await expect(note).toBeVisible();
+  await accessibleInBoth(page);
+  await page.unroute('**/api/**', cut);
+  await unmoved(page, async () => {
+    await note.getByRole('button', { name: 'Connect again' }).press('Enter');
+    await expect(note).toHaveCount(0);
+  });
+});
+
+test('? lists the keys, and Settings switches the keys of one character off', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await viewWith(page, dashboards, '/settings?tab=display');
+  const list = page.getByRole('dialog', { name: 'Keys' });
+  const toggle = page.getByRole('switch', { name: 'Keys of a single character' });
+  await expect(toggle).toBeChecked();
+  await page.keyboard.press('?');
+  await expect(list.locator('kbd')).toHaveCount(9);
+  await accessibleInBoth(page);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await toggle.press('Space');
+  await expect(toggle).not.toBeChecked();
+  await toggle.blur();
+  await page.keyboard.press('?');
+  await page.keyboard.press('t');
+  await expect(list).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  // The list stays reachable by its button.
+  await page.getByRole('contentinfo').getByRole('button', { name: 'Keys' }).press('Enter');
+  await expect(list).toBeVisible();
+});
+
+test('unmoved names a control that was drawn anew in another place', async ({ page }) => {
+  await viewWith(page, dashboards, '/settings?tab=display');
+  await expect(page.getByRole('switch')).toBeVisible();
+  const redraw = () =>
+    page.evaluate(() => {
+      const old = document.querySelector('h1');
+      const anew = old?.cloneNode(true);
+      if (!(anew instanceof HTMLElement)) return;
+      anew.style.marginLeft = '20px';
+      old?.replaceWith(anew);
+    });
+  await expect(unmoved(page, redraw)).rejects.toThrow(/H1 Settings/);
 });

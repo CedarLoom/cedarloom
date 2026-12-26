@@ -164,7 +164,7 @@ const TASKS: Task[] = [
       await user.click(main(page).getByRole('button', { name: /survey-cli, Working/ }));
       const panel = main(page).getByRole('complementary');
       await user.click(panel.getByRole('button', { name: `Stop the agent of ${STUCK}` }));
-      await user.click(page.getByRole('dialog').getByRole('button', { name: 'Stop it' }));
+      await user.click(page.getByRole('complementary').getByRole('button', { name: 'Stop it' }));
     },
   },
   {

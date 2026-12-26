@@ -1,6 +1,7 @@
 import { Box, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
+import { KeysSwitch } from './frame.tsx';
 import { Section } from './section.tsx';
 import { ThemeSwitch } from './theme-switch.tsx';
 import { UsageSwitch } from './usage-shows.tsx';
@@ -16,6 +17,9 @@ export const Display = (): ReactNode => (
       <Box maw={320}>
         <UsageSwitch />
       </Box>
+    </Section>
+    <Section title={text('ui.keys')}>
+      <KeysSwitch />
     </Section>
   </Stack>
 );

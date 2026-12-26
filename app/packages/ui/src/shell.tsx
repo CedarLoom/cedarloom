@@ -23,9 +23,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type Api, api, staleCsrf } from './api.ts';
+import { type Api, api, nothingWhile, staleCsrf } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
+import { FrameSlots, InNote, LostContext, PageNote, StatusLine, unansweredLeft, useLostSince } from './frame.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { CommandPalette } from './command-palette.tsx';
 import { usePaletteActions } from './palette-actions.tsx';
@@ -161,7 +162,7 @@ const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
 };
 
 // A phone's width, where the navigation and the filter move into a drawer.
-const NARROW = '(max-width: 48em)';
+const NARROW = '(max-width: 56.25em)';
 
 export type Session = () => Promise<Answer<{ csrf: string; readOnly: boolean }>>;
 
@@ -188,9 +189,12 @@ const useSession = (session: Session) => {
   const client = useMemo(() => {
     if (csrf === undefined) return null;
     const made = api({ 'x-cedarloom-csrf': csrf });
-    made.use(staleCsrf(renew));
+    made.use(
+      staleCsrf(renew),
+      nothingWhile(() => unansweredLeft(queries)),
+    );
     return made;
-  }, [csrf, renew]);
+  }, [csrf, renew, queries]);
   const router = useRouter();
   useEffect(() => (client === null ? undefined : reportMetrics(client, router)), [client, router]);
   const watched = useWatchedRepos(client);
@@ -204,7 +208,18 @@ const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): Reac
       <ClientContext value={client}>
         <ReadOnlyContext value={readOnly}>
           <WatchedContext value={watched}>
-            {client !== null && <CliCompatBanner client={client} />}
+            {client !== null && (
+              <InNote>
+                <CliCompatBanner client={client} />
+              </InNote>
+            )}
+            {readOnly && (
+              <InNote>
+                <Text size="sm" c="dimmed">
+                  {text('ui.read-only')}
+                </Text>
+              </InNote>
+            )}
             <PageTabs>
               <Outlet />
             </PageTabs>
@@ -566,6 +581,40 @@ const Sidebar = ({
   );
 };
 
+// The view under its title and fixed line, and the status line at the end of the window.
+const Content = ({
+  main,
+  title,
+  toolbar,
+  offer,
+  opened,
+}: {
+  main: RefObject<HTMLElement | null>;
+  title: string | undefined;
+  toolbar: ReactNode;
+  offer: (next: Offer | null) => void;
+  opened: ReturnType<typeof useSession>;
+}): ReactNode => {
+  const [note, setNote] = useState<HTMLElement | null>(null);
+  const [undo, setUndo] = useState<HTMLElement | null>(null);
+  const slots = useMemo(() => ({ note, undo }), [note, undo]);
+  const lost = useLostSince();
+  return (
+    <LostContext value={lost !== null}>
+      <FrameSlots value={slots}>
+        <main id="main" tabIndex={-1} ref={main}>
+          <PageHeader title={title} toolbar={toolbar} />
+          <PageNote since={lost} ref={setNote} />
+          <OfferContext value={offer}>
+            <Views {...opened} />
+          </OfferContext>
+        </main>
+      </FrameSlots>
+      <StatusLine lost={lost !== null} undoRef={setUndo} />
+    </LostContext>
+  );
+};
+
 // The shell: the sidebar with views, filter and footer links, the top bar, command palette, and the active view.
 const Shell = (): ReactNode => {
   useTheme();
@@ -576,6 +625,7 @@ const Shell = (): ReactNode => {
   const extensions = useExtensionLinks(opened.client);
   const footer = useFooterLinks(opened.watched);
   const palette = usePaletteControl(extensions, footer);
+  const toolbar = Toolbar !== undefined && opened.client !== null ? <Toolbar client={opened.client} /> : null;
   const sideNav = (picked?: () => void): ReactNode => (
     <Nav client={opened.client} extensions={extensions} picked={picked} />
   );
@@ -602,15 +652,7 @@ const Shell = (): ReactNode => {
               onOpenPalette={palette.open}
             />
           )}
-          <main id="main" tabIndex={-1} ref={main}>
-            <PageHeader
-              title={title}
-              toolbar={Toolbar !== undefined && opened.client !== null ? <Toolbar client={opened.client} /> : null}
-            />
-            <OfferContext value={setOffer}>
-              <Views {...opened} />
-            </OfferContext>
-          </main>
+          <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} />
         </div>
         <ShellPalette client={opened.client} watched={opened.watched} palette={palette} />
       </div>

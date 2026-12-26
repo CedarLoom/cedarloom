@@ -411,10 +411,49 @@ export const fitsEverywhere = async (page: Page): Promise<void> => {
   if (before !== null) await page.setViewportSize(before);
 };
 
-// Nothing on the page moves while `act` runs, after a click too. Only Chromium records layout shifts.
-export const unmoved = async (page: Page, act: () => Promise<void>): Promise<void> => {
+// Where each control of the page stands, by its kind and name; names that more than one control has are left out.
+const places = (page: Page, asked: string): Promise<[string, string][]> =>
+  page.evaluate((moves) => {
+    const seen = new Map<string, string | null>();
+    for (const control of document.querySelectorAll(
+      '.shell :is(a[href], button, input, select, textarea, h1, h2, h3)',
+    )) {
+      // The status line's Undo takes the place of its idle one.
+      if (!control.checkVisibility() || control.closest('.status-line') !== null) continue;
+      if (moves !== '' && control.closest(moves) !== null) continue;
+      const name = control.getAttribute('aria-label') ?? control.textContent.trim();
+      if (name === '') continue;
+      const key = `${control.tagName} ${name}`;
+      const { x, y } = control.getBoundingClientRect();
+      // On screen, then on the page: a scroll changes one, a sticky bar keeps the first.
+      const at = [x, y, x + window.scrollX, y + window.scrollY].map((n) => String(Math.round(n))).join(',');
+      seen.set(key, seen.has(key) ? null : at);
+    }
+    return [...seen].flatMap(([key, at]) => (at === null ? [] : [[key, at] as [string, string]]));
+  }, asked);
+
+// Whether a place differs both on screen and on the page.
+const elsewhereFrom = (was: string, at: string): boolean => {
+  const [a, b] = [was.split(','), at.split(',')];
+  return (a[0] !== b[0] || a[1] !== b[1]) && (a[2] !== b[2] || a[3] !== b[3]);
+};
+
+// Nothing on the page moves while `act` runs, after a click too: no control stands elsewhere afterwards, also one drawn
+// anew, and Chromium records no layout shift. `asked` selects what `act` asks to move, as the rows it filters.
+export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''): Promise<void> => {
+  // The page answers a resize just before in its next frame, which is not of `act`.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const before = new Map(await places(page, asked));
+  const stayed = async (): Promise<void> => {
+    const elsewhere = (await places(page, asked)).flatMap(([key, at]) => {
+      const was = before.get(key);
+      return was === undefined || !elsewhereFrom(was, at) ? [] : [`${key}: ${was} to ${at}`];
+    });
+    expect(elsewhere).toEqual([]);
+  };
   if (page.context().browser()?.browserType().name() !== 'chromium') {
     await act();
+    await stayed();
     return;
   }
   const recording = await page.evaluateHandle(() => {
@@ -449,6 +488,7 @@ export const unmoved = async (page: Page, act: () => Promise<void>): Promise<voi
     });
   });
   expect(shifts).toEqual([]);
+  await stayed();
 };
 
 // The page in a color scheme passes axe.

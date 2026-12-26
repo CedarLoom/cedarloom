@@ -56,6 +56,9 @@ export const BackLink = ({
         component="button"
         type="button"
         size="xs"
+        // A 24 px target, so the status line may stand right under it; the margin keeps the row's height.
+        py={4}
+        my={-4}
         aria-label={`${label}: ${name}`}
         disabled={disabled}
         onClick={onClick}

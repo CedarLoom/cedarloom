@@ -3,8 +3,9 @@ import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { RefusalAction } from './cli-update.tsx';
+import { InNote } from './frame.tsx';
 import { text } from './message.ts';
-import { CONFIG_READS } from './watcher-events.tsx';
+import { clockText } from './task-format.ts';
 import { relativeText, useNow } from './when.tsx';
 
 export type Answer<T> = { response: Response } & ({ data: T; error?: never } | { data?: never; error: Refusal });
@@ -45,14 +46,20 @@ const keptOf = ({ headers }: Response, arrived: number): Kept | null => {
 export interface Received<T> {
   answer: Answer<T>;
   kept: Kept | null;
-  /** A later read of a config that was refused, under which the answer before it stays. */
-  refused?: Answer<T>;
+  /** When it arrived. */
+  arrived?: number;
+  /** A later read that failed, under which the answer before it stays: refused, or without an answer. */
+  refused?: Answer<T> | 'unreachable';
 }
 
 /** `answer` as it arrived now. */
-export const received = <T,>(answer: Answer<T>): Received<T> => ({ answer, kept: keptOf(answer.response, Date.now()) });
+export const received = <T,>(answer: Answer<T>): Received<T> => ({
+  answer,
+  kept: keptOf(answer.response, Date.now()),
+  arrived: Date.now(),
+});
 
-// A config file that is half written or refused leaves what the page showed, with the refusal beside it.
+// A refused read, as of a half written config file, leaves what the page showed, with the refusal beside it.
 const overLast = <T,>(last: Received<T> | undefined, next: Received<T>): Received<T> =>
   next.answer.response.ok || last?.answer.response.ok !== true ? next : { ...last, refused: next.answer };
 
@@ -60,8 +67,9 @@ const overLast = <T,>(last: Received<T> | undefined, next: Received<T>): Receive
 export type Answered<T> = Received<T> | 'unreachable' | null;
 
 /**
- * A query's answer as it shows. A read that failed stays unreachable while it is asked again until an answer arrives,
- * since a refetch turns a query that never had data pending again; a reset clears the failure and shows it loading.
+ * A query's answer as it shows. An answer stays under a later read that failed. A first read that failed stays
+ * unreachable while it is asked again until an answer arrives, since a refetch turns a query that never had data pending
+ * again; a reset clears the failure and shows it loading.
  */
 export const answeredOf = <T,>({
   status,
@@ -71,7 +79,10 @@ export const answeredOf = <T,>({
   status: 'pending' | 'error' | 'success';
   data: Received<T> | undefined;
   errorUpdatedAt: number;
-}): Answered<T> => (status === 'error' || (data === undefined && errorUpdatedAt > 0) ? 'unreachable' : (data ?? null));
+}): Answered<T> => {
+  if (data === undefined) return status === 'error' || errorUpdatedAt > 0 ? 'unreachable' : null;
+  return status === 'error' ? { ...data, refused: 'unreachable' } : data;
+};
 
 /** An answer as it shows, and how to ask for it again in place. */
 export interface Asked<T> {
@@ -106,7 +117,7 @@ export const useAnswer = <T,>(
     ...(request !== null && {
       queryFn: async (): Promise<Received<T>> => {
         const next = received(await request());
-        return CONFIG_READS.has(queryKey[0]) ? overLast(queries.getQueryData(queryKey), next) : next;
+        return overLast(queries.getQueryData(queryKey), next);
       },
     }),
     staleTime: every ?? 0,
@@ -159,6 +170,7 @@ export const failureOf = <T,>(answered: Answered<T>): string | null => {
   if (answered === null) return null;
   if (answered === 'unreachable') return text('ui.unreachable');
   const answer = answered.refused ?? answered.answer;
+  if (answer === 'unreachable') return text('ui.unreachable');
   return answer.response.ok && answer.data !== undefined ? null : refusalText(answer.error);
 };
 
@@ -231,8 +243,19 @@ export const Shown = <T,>({
   // The same tree with and without the age, so the data's views keep their state when it shows.
   return (
     <>
-      <Note kept={kept} partial={partial} reads={reads} />
-      {answered.refused !== undefined && alert}
+      <InNote>
+        <Note kept={kept} partial={partial} reads={reads} />
+      </InNote>
+      {answered.refused !== undefined && (
+        <InNote>
+          {alert}
+          {answered.arrived !== undefined && (
+            <Text size="sm" c="dimmed" className="page-age">
+              {text('ui.stale', { time: clockText(new Date(answered.arrived).toISOString(), Date.now()) })}
+            </Text>
+          )}
+        </InNote>
+      )}
       {children(shown.data)}
     </>
   );
@@ -242,7 +265,8 @@ export const Shown = <T,>({
 export const FailedAnswer = ({ answered, again, focus = false }: Asked<unknown> & { focus?: boolean }): ReactNode => {
   const message = failureOf(answered);
   if (message === null) return null;
-  const error = answered === null || answered === 'unreachable' ? null : (answered.refused ?? answered.answer).error;
+  const latest = answered === null || answered === 'unreachable' ? null : (answered.refused ?? answered.answer);
+  const error = latest === null || latest === 'unreachable' ? null : latest.error;
   const parsed = Refusal.safeParse(error);
   const action = parsed.success ? <RefusalAction refusal={parsed.data} /> : undefined;
   return <Failed message={message} focus={focus} again={again} action={action} />;
@@ -301,7 +325,7 @@ const Note = ({
 }): ReactNode => {
   if (!partial) return kept !== null && <Age kept={kept} />;
   return (
-    <Text size="sm" c="dimmed" mb="md" role="status">
+    <Text size="sm" c="dimmed" mb="md" role="status" className="page-age">
       {reads === undefined ? text('ui.loading') : text('ui.reading', { reads })}
     </Text>
   );
@@ -312,13 +336,13 @@ const Age = ({ kept }: { kept: Kept }): ReactNode => {
   const note = keptText(kept, useNow());
   if (kept.failure === null) {
     return (
-      <Text size="sm" c="dimmed" mb="md">
+      <Text size="sm" c="dimmed" mb="md" className="page-age">
         {note}
       </Text>
     );
   }
   return (
-    <Alert color="yellow" role="status" mb="md">
+    <Alert color="yellow" role="status" mb="md" className="page-age">
       <Stack gap="xs" align="flex-start">
         {note}
         {kept.refusal !== null && <RefusalAction refusal={kept.refusal} />}
@@ -369,7 +393,7 @@ export const Failed = ({
   again?: () => void;
   action?: ReactNode;
 }): ReactNode => (
-  <Alert color="red" role="alert" tabIndex={-1} ref={focus ? focused : undefined}>
+  <Alert className="failed" color="red" role="alert" tabIndex={-1} ref={focus ? focused : undefined}>
     {again === undefined && action === undefined ? (
       message
     ) : (

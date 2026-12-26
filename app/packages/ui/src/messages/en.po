@@ -5482,3 +5482,47 @@ msgstr "{done, select, true {Stopped} other {Stop}}"
 #. js-lingui-explicit-id
 msgid "ui.stop.action-task"
 msgstr "{done, select, true {Stopped: the agent of {task}} other {Stop the agent of {task}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.offline"
+msgstr "No connection since {since}. Nothing can be changed."
+
+#. js-lingui-explicit-id
+msgid "ui.offline.again"
+msgstr "Connect again"
+
+#. js-lingui-explicit-id
+msgid "ui.read-only"
+msgstr "This window only reads. To change something, start cedarloom-app in a terminal of your own."
+
+#. js-lingui-explicit-id
+msgid "ui.stale"
+msgstr "You see the answer of {time}."
+
+#. js-lingui-explicit-id
+msgid "ui.status.lost"
+msgstr "Nothing can be sent"
+
+#. js-lingui-explicit-id
+msgid "ui.status.sent"
+msgstr "{count, plural, =0 {Everything is sent} one {# change is being sent} other {# changes are being sent}}"
+
+#. js-lingui-explicit-id
+msgid "ui.keys"
+msgstr "Keys"
+
+#. js-lingui-explicit-id
+msgid "ui.keys.close"
+msgstr "Close the list of keys"
+
+#. js-lingui-explicit-id
+msgid "ui.keys.switch"
+msgstr "Keys of a single character"
+
+#. js-lingui-explicit-id
+msgid "ui.keys.off"
+msgstr "Keys of a single character can be switched off in Settings, Display."
+
+#. js-lingui-explicit-id
+msgid "ui.keys.does"
+msgstr "{does, select, find {Find a view, an action or a setting} keys {List the keys} theme {Switch the theme} undo {Undo the last change} rows {Next and previous row in the Inbox} move {Move through a list or a chart} open {Open, or take the marked entry} close {Close what is open} delete {Delete what is selected in a flow drawing} other {{does}}}"

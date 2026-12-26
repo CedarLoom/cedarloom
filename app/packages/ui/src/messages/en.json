@@ -3431,6 +3431,28 @@
     ],
     "ui.kept": ["From the last read, ", ["ago"], "."],
     "ui.kept.failed": ["The newest read failed: ", ["reason"], " This answer is from the read before, ", ["ago"], "."],
+    "ui.keys": ["Keys"],
+    "ui.keys.close": ["Close the list of keys"],
+    "ui.keys.does": [
+      [
+        "does",
+        "select",
+        {
+          "find": ["Find a view, an action or a setting"],
+          "keys": ["List the keys"],
+          "theme": ["Switch the theme"],
+          "undo": ["Undo the last change"],
+          "rows": ["Next and previous row in the Inbox"],
+          "move": ["Move through a list or a chart"],
+          "open": ["Open, or take the marked entry"],
+          "close": ["Close what is open"],
+          "delete": ["Delete what is selected in a flow drawing"],
+          "other": [["does"]]
+        }
+      ]
+    ],
+    "ui.keys.off": ["Keys of a single character can be switched off in Settings, Display."],
+    "ui.keys.switch": ["Keys of a single character"],
     "ui.loading": ["Loading"],
     "ui.logs.cut": [
       "Only the newest ",
@@ -3603,6 +3625,8 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
+    "ui.offline": ["No connection since ", ["since"], ". Nothing can be changed."],
+    "ui.offline.again": ["Connect again"],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.overview.health": [
       [
@@ -4177,6 +4201,7 @@
       ]
     ],
     "ui.queue.unreached": ["Queued, not reached by the last poll"],
+    "ui.read-only": ["This window only reads. To change something, start cedarloom-app in a terminal of your own."],
     "ui.reading": [
       [
         "reads",
@@ -4734,7 +4759,20 @@
       ]
     ],
     "ui.skip": ["Skip to the main content"],
+    "ui.stale": ["You see the answer of ", ["time"], "."],
     "ui.start.started": ["Started"],
+    "ui.status.lost": ["Nothing can be sent"],
+    "ui.status.sent": [
+      [
+        "count",
+        "plural",
+        {
+          "0": ["Everything is sent"],
+          "one": ["#", " change is being sent"],
+          "other": ["#", " changes are being sent"]
+        }
+      ]
+    ],
     "ui.steps.answer": ["Answer in the Inbox"],
     "ui.steps.empty": ["No open steps."],
     "ui.steps.machine": ["This machine"],

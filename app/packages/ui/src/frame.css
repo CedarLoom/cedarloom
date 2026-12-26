@@ -1,0 +1,237 @@
+:root {
+  /* What the status line takes at the window's end; sticky bars of a page stand above it. */
+  --status-line: 2.5rem;
+}
+
+/* Its height holds a message of one line with its button, and three on a phone, so none pushes the page. Only a longer one,
+   as of a failed command, grows it. */
+.page-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  gap: 0 var(--cl-space-sm);
+  min-height: 1.625rem;
+}
+
+.page-note > * {
+  margin: 0;
+}
+
+.page-note .mantine-Alert-root {
+  padding: 0 var(--cl-space-sm);
+}
+
+/* A failed read stands as red words beside its button: a box around them takes more than the line's height. */
+.page-note .failed {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.page-note .failed .mantine-Alert-message {
+  color: var(--cl-danger-text);
+  font-weight: 600;
+}
+
+.page-note :is(.mantine-Alert-message, .mantine-Text-root) {
+  line-height: 1.25rem;
+}
+
+.page-note .mantine-Button-root {
+  height: 1.625rem;
+}
+
+.page-note .mantine-Stack-root,
+.page-offline {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: var(--cl-space-2xs) var(--cl-space-sm);
+}
+
+.page-note .failed .mantine-Stack-root {
+  flex-wrap: nowrap;
+}
+
+.page-offline {
+  color: var(--cl-danger-text);
+}
+
+.page-note button {
+  flex: none;
+}
+
+/* Without a connection its message stands alone; of the ages of several reads the first shows. */
+.page-note:has(> .page-offline) > :not(.page-offline),
+.page-note > .page-age ~ .page-age {
+  display: none;
+}
+
+/* Fixed, not sticky: a page of a fractional height would put it between two pixels, which rounds either way between two
+   screenshots. */
+.status-line {
+  position: fixed;
+  right: var(--removed-body-scroll-bar-size, 0px);
+  bottom: 0;
+  left: var(--side);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-sm);
+  min-height: var(--status-line);
+  /* The top pixel evens out the border, and what stands in the line has an even height, so it is centered on a whole pixel. */
+  padding: 1px clamp(1rem, 4vw, 3rem) 0;
+  border-top: 1px solid var(--cl-line);
+  background: var(--cl-page);
+}
+
+.keys-open kbd {
+  height: 1.125rem;
+  padding-block: 0;
+  border-width: 1px;
+  line-height: 1rem;
+}
+
+/* A fixed width, so no new words move its start. */
+.status-line .sent {
+  flex: none;
+  width: 16rem;
+  margin-left: auto;
+  line-height: 1.25rem;
+}
+
+.undo-slot:empty,
+.undo-slot:not(:empty) + .undo-idle,
+.undo-slot > :not(:last-child) {
+  display: none;
+}
+
+.side-pane {
+  position: fixed;
+  top: 2.75rem;
+  right: 0;
+  bottom: var(--status-line);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: 25rem;
+  border-left: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow-raised);
+}
+
+.side-pane-head,
+.side-pane-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  padding: var(--cl-space-sm) var(--cl-space-md);
+}
+
+.side-pane-head {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--cl-line);
+}
+
+.side-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--cl-space-md);
+}
+
+.side-pane-foot {
+  justify-content: flex-end;
+  border-top: 1px solid var(--cl-line);
+}
+
+.keys > div {
+  display: flex;
+  gap: var(--cl-space-sm);
+  padding: var(--cl-space-2xs) 0;
+}
+
+.keys dt {
+  flex: none;
+  min-width: 8rem;
+}
+
+.keys dd {
+  margin: 0;
+}
+
+html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
+  visibility: hidden;
+}
+
+/* Beside the menu the time of what stays takes a second line. */
+@media (max-width: 68.6875em) {
+  .page-note {
+    min-height: 2.875rem;
+  }
+}
+
+@media (max-width: 85.3125em) {
+  .side-pane {
+    width: 21.75rem;
+  }
+}
+
+@media (max-width: 56.25em) {
+  .side-pane {
+    width: 100vw;
+    border-left: 0;
+  }
+
+  .status-line {
+    gap: var(--cl-space-xs);
+    padding: 1px var(--cl-space-xs) 0;
+  }
+
+  .status-line .keys-open {
+    padding-inline: var(--cl-space-xs);
+  }
+
+  .status-line .mantine-Button-section {
+    display: none;
+  }
+
+  .status-line .sent {
+    flex: 0 1 7rem;
+    min-width: 0;
+    font-size: var(--cl-type-caption-font-size);
+    line-height: 1rem;
+  }
+}
+
+@media (max-width: 56.25em), (pointer: coarse) {
+  .page-note {
+    min-height: 4rem;
+  }
+
+  .page-offline {
+    flex-wrap: nowrap;
+  }
+
+  .status-line button,
+  .side-pane button,
+  .page-note button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}
+
+@media (max-width: 56.25em), (pointer: coarse) {
+  :root {
+    --status-line: 3rem;
+  }
+}
+
+@media (max-width: 22.5em) {
+  .page-note {
+    min-height: 5rem;
+  }
+}

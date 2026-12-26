@@ -144,7 +144,7 @@
 /* Dense tables for the component and worker breakdowns so the overview fits above the desktop fold. */
 .resources-table th,
 .resources-table td {
-  padding-block: 0.2rem;
+  padding-block: 0.15rem;
   font-size: var(--cl-type-ui-small-font-size);
   line-height: 1.3;
 }

@@ -620,7 +620,7 @@ test('flows edit: the palette adds a step, undo and redo step through it, Delete
   await expect(page).not.toHaveURL(/step=/);
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect(added).toHaveCount(1);
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Undo' }).click();
   await expect(added).toHaveCount(0);
   await page.getByRole('button', { name: 'Redo' }).click();
   await added.focus();

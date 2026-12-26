@@ -1,11 +1,12 @@
 import './stop-agent.css';
-import { Button, Group, Modal, Stack, Text } from '@mantine/core';
+import { Button, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import type { RunningJob } from './board-matrix.ts';
 import { useReadOnly } from './client-context.ts';
-import { Failed } from './load.tsx';
+import { SidePane, useLost } from './frame.tsx';
+import { Failed, focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
 
@@ -21,50 +22,43 @@ export interface AgentStop {
   home: RefObject<HTMLElement | null>;
 }
 
-const Dialog = ({
+const Question = ({
   job,
-  open,
   close,
-  home,
   sending,
   failed,
   stop,
 }: {
-  job: RunningJob | null;
-  open: boolean;
+  job: RunningJob;
   close: () => void;
-  home: AgentStop['home'];
   sending: boolean;
   failed: string | null;
   stop: (job: RunningJob) => Promise<void>;
-}): ReactNode => (
-  <Modal
-    opened={open}
-    onClose={close}
-    className="agent-dialog"
-    title={text('ui.stop.ask')}
-    closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
-    onExitTransitionEnd={() => {
-      if (document.activeElement === document.body) home.current?.focus({ preventScroll: true });
-    }}
-  >
-    {job !== null && (
-      <Stack gap="md">
-        <Text size="sm">{text('ui.stop.lost', { task: job.task })}</Text>
-        <Group gap="xs" justify="flex-end">
+}): ReactNode => {
+  const lost = useLost();
+  return (
+    <SidePane
+      title={text('ui.stop.ask')}
+      onClose={close}
+      foot={
+        <>
           {/* The focus starts on Cancel, so a held Enter key stops nothing. */}
-          <Button size="xs" variant="default" disabled={sending} onClick={close} data-autofocus>
+          <Button size="xs" variant="default" disabled={sending} onClick={close} ref={focusedInPlace}>
             {text('ui.feature.cancel')}
           </Button>
-          <Button size="xs" color="red.9" loading={sending} onClick={() => void stop(job)}>
+          <Button size="xs" color="red.9" loading={sending} disabled={lost} onClick={() => void stop(job)}>
             {text('ui.stop.confirm')}
           </Button>
-        </Group>
+        </>
+      }
+    >
+      <Stack gap="md">
+        <Text size="sm">{text('ui.stop.lost', { task: job.task })}</Text>
         {failed !== null && <Failed message={failed} focus />}
       </Stack>
-    )}
-  </Modal>
-);
+    </SidePane>
+  );
+};
 
 const useReadAnew = (): (() => Promise<unknown>) => {
   const queries = useQueryClient();
@@ -98,14 +92,13 @@ export const useAgentStop = (client: Api): AgentStop => {
       setOpen(true);
     },
     stopped,
-    dialog: (
-      <Dialog
+    dialog: asked !== null && open && (
+      <Question
+        key={asked.job}
         job={asked}
-        open={open}
         close={() => {
           if (!stopping.sending) setOpen(false);
         }}
-        home={home}
         sending={stopping.sending}
         failed={stopping.error}
         stop={stop}
@@ -120,6 +113,7 @@ export const StopAgent = ({ job, stop }: { job: RunningJob | null; stop: AgentSt
   useReadOnly() || job === null ? null : <StopButton job={job} stop={stop} />;
 
 const StopButton = ({ job, stop: { ask, stopped, home } }: { job: RunningJob; stop: AgentStop }): ReactNode => {
+  const lost = useLost();
   const button = useRef<HTMLButtonElement>(null);
   const done = stopped.some((one) => one.job === job.job);
   useLayoutEffect(() => {
@@ -137,8 +131,8 @@ const StopButton = ({ job, stop: { ask, stopped, home } }: { job: RunningJob; st
       variant="default"
       miw="6rem"
       aria-label={text('ui.stop.action-task', { done: String(done), task: job.task })}
-      aria-disabled={done}
-      {...(done ? { 'data-disabled': true } : { onClick: () => ask(job) })}
+      aria-disabled={done || lost}
+      {...(done || lost ? { 'data-disabled': true } : { onClick: () => ask(job) })}
     >
       {/* Both words lie in one cell, so the change moves no text. */}
       <span className="agent-stop-words">

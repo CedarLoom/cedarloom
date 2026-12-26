@@ -321,7 +321,7 @@ const pickHigh = async (page: Page, answer: 'ask' | 'notify'): Promise<void> => 
   await actions.getByRole('combobox', { name: 'Merge risky changes, High' }).selectOption(answer);
   await accessibleInBoth(page);
   await actions.getByRole('button', { name: 'Make the change' }).click();
-  await expect(actions.getByRole('button', { name: 'Undo: autonomy.actions' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo: autonomy.actions' })).toBeVisible();
 };
 
 test('project: the actions of autonomy have their table, for this machine and in the repository', async ({ page }) => {

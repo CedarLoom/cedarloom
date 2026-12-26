@@ -134,10 +134,14 @@ for (const width of [1280, 390]) {
       return boxes.map(({ x, y, width: wide, height }) => [x, y - (boxes[0]?.y ?? 0), wide, height].map(Math.round));
     };
     const before = await places();
-    await unmoved(page, async () => {
-      await panel.getByLabel('Created by').selectOption({ label: 'Outside (2)' });
-      await expect(names).toHaveText(['acme/site#11', 'acme/site#7']);
-    });
+    await unmoved(
+      page,
+      async () => {
+        await panel.getByLabel('Created by').selectOption({ label: 'Outside (2)' });
+        await expect(names).toHaveText(['acme/site#11', 'acme/site#7']);
+      },
+      'tbody',
+    );
     await panel.getByRole('button', { name: 'More filters' }).click();
     await page.getByLabel('Problem').selectOption({ label: 'First checks red (1)' });
     await expect(names).toHaveText(['acme/site#7']);
@@ -435,7 +439,7 @@ test('stopping an agent asks once by keyboard, shows a refusal as an error and n
   const panel = await runningView(page, { 'POST /api/watcher/stop': () => replies.shift() ?? [500, {}] });
   const sent = postsOf(page);
   const stop = panel.getByRole('button', { name: STOP });
-  const dialog = page.getByRole('dialog', { name: 'Stop this agent?' });
+  const dialog = page.getByRole('complementary', { name: 'Stop this agent?' });
   await expect(stop).toBeVisible();
   await stop.focus();
   await unmoved(page, async () => {
@@ -477,7 +481,7 @@ test('the board stops an agent from its side panel, which takes the focus once t
   );
   await panel.getByRole('button', { name: /acme\/app, Working: 2/ }).click();
   await panel.getByRole('button', { name: STOP }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Stop it' }).click();
+  await page.getByRole('complementary', { name: 'Stop this agent?' }).getByRole('button', { name: 'Stop it' }).click();
   await expect(panel.getByRole('button', { name: /the agent of acme\/app#12/ })).toHaveCount(0);
   await expect(panel.getByRole('complementary')).toBeFocused();
 });
@@ -539,8 +543,9 @@ for (const [locale, open] of [
         await expect(panel.getByRole('button', { name: open.stop })).toBeVisible();
         await fits(page);
         await accessibleInBoth(page);
-        const dialog = page.getByRole('dialog');
         for (const name of [open.stop, open.limit]) {
+          // The question before a stop stands in the side column, the token limit in a dialog.
+          const dialog = page.getByRole(name === open.stop ? 'complementary' : 'dialog').last();
           // oxlint-disable-next-line no-await-in-loop -- one page shows the dialogs in turn
           await panel.getByRole('button', { name }).click();
           if (name === open.stop) {

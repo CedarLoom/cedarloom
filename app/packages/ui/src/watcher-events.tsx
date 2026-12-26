@@ -8,7 +8,7 @@ const RUNS = [{ queryKey: ['journal'] }, { queryKey: ['task-runs'] }];
 const STORE_KEYS = ['overview', 'pulls', 'pull', 'todo', 'projects', 'queue', 'tasks', 'kaizen-auto'];
 const STORE = STORE_KEYS.map((key) => ({ queryKey: [key] }));
 /** The first part of the key of each read that hangs on a config file or host.json. */
-export const CONFIG_READS: ReadonlySet<unknown> = new Set([
+const CONFIG_READS: ReadonlySet<unknown> = new Set([
   'settings',
   'features',
   'agents',
