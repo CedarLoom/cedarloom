@@ -30,7 +30,7 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
    The first line adds CedarLoom's plugin marketplace; the second installs `cedarloom` and with it `cedarloom-skills`, the skills its flows use. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
 3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` or `/cedarloom-skills:` to see the new commands.
 4. Type `/workflow` with a change, for example `/workflow Fix the broken link in the README`. The guide [Your first change with CedarLoom](https://cedarloom.github.io/cedarloom/guides/your-first-change) takes you through one.
-5. Optional, once per repository: run `cedarloom setup` in its folder ([command](docs/cli/setup.md)). It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/setup` is one guided sequence around it, which ends with the `cedarloom setup` command for you to run: it finds what is missing on this computer and offers to install it, asks which areas to set up (CedarLoom's settings, sandbox, issue tracker, models, review bots, rules, dev container, `AGENTS.md`, releases) and in which scope (user, project or local, as in Claude Code), then asks only the questions your answers open. `/setup <area>` starts with that area, such as `agents-md`, `devcontainer` or `release`.
+5. Optional, once per repository: install the `cedarloom` command with `npm install --global @cedarloom/cli`, then run `cedarloom setup` in the repository's folder ([command](docs/cli/setup.md)). It needs a remote named `origin` and a signed-in `gh`. It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/setup` is one guided sequence around it, which ends with the `cedarloom setup` command for you to run: it finds what is missing on this computer and offers to install it, asks which areas to set up (CedarLoom's settings, sandbox, issue tracker, models, review bots, rules, dev container, `AGENTS.md`, releases) and in which scope (user, project or local, as in Claude Code), then asks only the questions your answers open. `/setup <area>` starts with that area, such as `agents-md`, `devcontainer` or `release`.
 
 ## What happens next
 
@@ -86,14 +86,8 @@ How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarl
 ## Requirements
 
 - [Claude Code](https://code.claude.com/docs/en/setup) 2.1.345 or later. Check with `claude --version`.
-- [Node.js](https://nodejs.org/) on the PATH: 22.18.0 or later in the 22 line, or 24.3.0 or later; an LTS release (22 or 24) is recommended. On a Mac, the build from nodejs.org starts about 40 ms faster per hook than Homebrew's. Check with `node --version` in the shell Claude Code starts from. The plugins run TypeScript files directly in Node.js ([type stripping](https://nodejs.org/api/typescript.html#type-stripping)), which older versions cannot do.
+- [Node.js](https://nodejs.org/) on the PATH: 22.18.0 or later in the 22 line, or 24.3.0 or later; Node.js 26, an LTS release, is recommended, as the optional [app](https://cedarloom.github.io/cedarloom/app/getting-started) needs it. On a Mac, the build from nodejs.org starts about 40 ms faster per hook than Homebrew's. Check with `node --version` in the shell Claude Code starts from. Other versions are not supported.
 - [Git](https://git-scm.com/) and the [GitHub CLI](https://cli.github.com/) (`gh`), signed in with `gh auth login`.
-
-If something fails:
-
-- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`. The question tool, plan mode and every shell call stay refused (in Antigravity, and in a Codex that predates its `onFailure` setting, the shell calls go ahead unchecked by the guard).
-- Node.js 23.6.0 to 24.2.x runs the scripts but is not supported: it prints an extra two-line `ExperimentalWarning` before each error.
-- Node.js does not run these files from a path that contains a `node_modules` folder, so keep the plugin out of one.
 
 ## Install
 
@@ -217,12 +211,26 @@ When `cedarloom update` stops partway, update the command first, then run it aga
 
 ## Uninstall
 
+If you started the watcher, stop it first. This also removes the service that starts it again, and works only while the plugin is installed:
+
+```sh
+cedarloom stop
+```
+
+Then remove the plugin in Claude Code:
+
 ```text
 /plugin uninstall cedarloom@cedarloom
 /plugin marketplace remove cedarloom
 ```
 
-Removing the marketplace uninstalls the plugin. Files the plugin wrote into your repositories stay, for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom` folder. Delete them yourself if you do not want them.
+Removing the marketplace uninstalls the plugin. Last, remove the `cedarloom` command and the app, if you installed them:
+
+```sh
+npm uninstall --global @cedarloom/cli @cedarloom/app
+```
+
+Files the plugin wrote into your repositories stay, for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom` folder. So do your settings and CedarLoom's state on this computer ([where they are](docs/architecture.md#state)). Delete them yourself if you do not want them.
 
 ## More
 

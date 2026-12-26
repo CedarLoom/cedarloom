@@ -11,7 +11,7 @@ CedarLoom is a plugin (`cedarloom`) with its skills (`cedarloom-skills`) and one
 
 ## Install
 
-Requirements: Node.js 22.18.0 or later in the 22 line (or 24.3.0 or later), Git and `gh`. Claude Code requires version 2.1.345 or later; tests run on Linux and macOS (Windows is untested).
+Requirements: Node.js 22.18.0 or later in the 22 line (or 24.3.0 or later), Git and `gh`. Node.js 26 is recommended, as the optional [app](/app/getting-started) needs it. Claude Code requires version 2.1.345 or later; tests run on Linux and macOS (Windows is untested).
 
 Install the plugin in Claude Code from a shell:
 
@@ -28,6 +28,8 @@ Optional CLI for the watcher, setup and config edits:
 npm install --global @cedarloom/cli
 cedarloom setup
 ```
+
+Run `cedarloom setup` in the folder of a repository with a remote named `origin`, with `gh` signed in.
 
 Install steps for [Codex](/reference#codex), [Antigravity](/reference#antigravity), [OpenCode](/reference#opencode) and [Copilot CLI](/reference#github-copilot-cli), updates and full requirements: [Get started](/reference#install).
 
@@ -60,7 +62,7 @@ All hosts run the same hook scripts and skills, with host-specific limits ([full
 
 | Section | Covers |
 |---|---|
-| [Install and requirements](/reference#install) | Plugin install for all four hosts, requirements, updates and uninstall |
+| [Install and requirements](/reference#install) | Plugin install for all five hosts, requirements, updates and uninstall |
 | [Concepts](/concepts) | Risk classes, default and critical flows, review loop and glossary of terms |
 | [Architecture](../../docs/architecture.md) | Components, issue-to-merge flow, state layout and trust boundaries |
 | [Lifecycle](/lifecycle) | How a ready GitHub issue moves from build to merge |
