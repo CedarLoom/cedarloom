@@ -525,6 +525,23 @@ test('guard: an agent\'s comment on a watched repository needs the agent line; o
   assert.equal(await dispatchRepo({ watch: { repos: { 'o/r': { workMode: 'off' } } } }).run('cd /tmp && gh issue comment 1 --body "Fixed."'), null);
 });
 
+test('guard: a session\'s approving review is refused where the watcher approves under the owner\'s login, and only there', async () => {
+  const on = (approve: boolean) => dispatchRepo({ workers: { tokens: { github: { app: { client: 'Iv23liEXAMPLE', key: { file: '/none/key.pem' }, approve } } } } }).run;
+  const asks = on(true), off = on(false);
+  for (const command of [
+    'gh pr review 1 --approve', 'gh pr review -a 1 -b "Good."', 'gh pr review 1', 'gh pr review 1 $KIND -b "Good."',
+    'gh api repos/o/r/pulls/1/reviews -f event=APPROVE', 'gh api repos/o/r/pulls/1/reviews/2/events -f event=APPROVE', 'gh api repos/o/r/pulls/1/reviews --input review.json',
+    `curl -X POST https://api.github.com/repos/o/r/pulls/1/reviews -d '{"event":"APPROVE"}'`,
+    `gh api graphql -f query='mutation { addPullRequestReview(input: {pullRequestId: "x", event: APPROVE}) { clientMutationId } }'`,
+    `gh api graphql -f query='mutation($e: PullRequestReviewEvent!) { submitPullRequestReview(input: {pullRequestReviewId: "x", event: $e}) { clientMutationId } }' -f e=APPROVE`,
+  ]) assert.match(await asks(command) ?? '', / \[(github-merge|shell-unread)\]$/, command);
+  for (const command of ['gh pr review 1 --approve', 'gh api repos/o/r/pulls/1/reviews -f event=APPROVE']) assert.equal(await off(command), null, command);
+  for (const command of [
+    'gh pr review 1 --comment -b "Fixed."', 'gh pr review 1 -rb "Not yet."', 'gh api repos/o/r/pulls/1/reviews -f event=COMMENT -f body=ok', 'gh api repos/o/r/pulls/1/reviews',
+    `gh api graphql -f query='mutation { addPullRequestReview(input: {pullRequestId: "x", event: COMMENT}) { clientMutationId } }'`,
+  ]) assert.equal(await asks(command), null, command);
+});
+
 test('guard: gh workflow run of an allowed file on a pushed branch other than the default branch passes', async () => {
   const { dir, run } = dispatchRepo();
   for (const command of ['gh workflow run snapshots.yml --ref feat/x', 'gh workflow run snapshots.yml --ref=feat/x']) assert.equal(await run(command), null, command);

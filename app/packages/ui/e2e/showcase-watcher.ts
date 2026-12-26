@@ -76,6 +76,7 @@ export const overview = {
       status: 'running',
       job: `build-${FIELD.replace('/', '-')}-52`,
       metrics: { tokens: { used: 1_640_000, cap: 2_000_000 } },
+      lastOutput: minutesBefore(3),
     },
     {
       kind: 'follow_up',
@@ -87,6 +88,7 @@ export const overview = {
       status: 'running',
       job: `follow-up-${TIDE.replace('/', '-')}-106`,
       metrics: { tokens: { used: 310_000, cap: 2_000_000 } },
+      lastOutput: minutesBefore(2),
     },
   ],
   pullRequests: [

@@ -7,7 +7,6 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { detectMode } from '../lib/detect.mts';
 import { GIT, NO_FSMONITOR, gitOptions } from '../lib/git.mts';
-import { readyCheck } from '../lib/ready-check.mts';
 import {
   applyPlan,
   fetchIssues,
@@ -26,22 +25,6 @@ const SCRIPT = join(SKILL_DIR, 'scripts/backlog.mts');
 
 const now = () => new Date('2026-12-01T10:00:00Z');
 const PLANNED = '2026-11-30T09:00:00Z';
-
-const VALID_SPEC = [
-  '**Goal:** Port backlog cleanup with standalone tracker core and local ledger.',
-  '',
-  '**Done when:**',
-  '- Standalone fetch, apply dry-run, panel, spec and ready-check pass. Check: `node --test test/backlog.test.mjs`',
-  '- Skill manifests and checks pass. Check: `node .github/scripts/check.mjs`',
-  '',
-  '**Risk:** high (adds new plugin and updates host manifests)',
-  '',
-  '**Size:** M',
-  '',
-  '**Not in scope:** CedarLoom IssueProvider backends.',
-  '',
-  '**Links:** Issue CedarLoom/cedarloom#9.',
-].join('\n');
 
 function withTempDir(prefix, fn) {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -183,17 +166,6 @@ const ghPage = (numbers, next) => JSON.stringify({
       },
     },
   },
-});
-
-test('backlog.mts --help exits 0 and prints usage without cedarloom on PATH', () => {
-  const r = runCli(SCRIPT, ['--help']);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /Usage: node backlog\.mts fetch/);
-  assert.match(r.stdout, /node backlog\.mts apply/);
-  assert.match(r.stdout, /node backlog\.mts panel/);
-  assert.match(r.stdout, /node backlog\.mts spec/);
-  assert.match(r.stdout, /node backlog\.mts ready-check/);
-  assert.match(r.stdout, /node backlog\.mts mode/);
 });
 
 test('detectMode returns standalone without cedarloom and cedarloom mode when capabilities succeed', () => {
@@ -727,43 +699,6 @@ test('panel merges verdict files with strict majority and specCheck scores crite
 
     assert.equal(runCli(SCRIPT, ['spec', okSpec], { cwd: dir }).status, 0);
     assert.equal(runCli(SCRIPT, ['spec', lowSpec], { cwd: dir }).status, 1);
-  });
-});
-
-test('built-in ready-check validates specs and rejects Size L, missing Check:, em dashes and bare issue numbers', () => {
-  const ok = readyCheck(VALID_SPEC);
-  assert.equal(ok.ok, true);
-  assert.equal(ok.size, 'M');
-  assert.equal(ok.doneCount, 2);
-
-  const sizeL = readyCheck(VALID_SPEC.replace('**Size:** M', '**Size:** XL'));
-  assert.equal(sizeL.ok, false);
-
-  const dirty = readyCheck([
-    '**Goal:** Fix #12 \u2014 should we change the API?',
-    '<!-- leftover',
-    '**Done when:**',
-    '- Missing check item.',
-    '**Risk:** medium',
-    '**Size:** S',
-  ].join('\n'));
-  assert.equal(dirty.ok, false);
-  assert.ok(dirty.problems.some((p) => p.includes('done[0]: no Check:')));
-  assert.ok(dirty.problems.some((p) => p.includes('open question')));
-  assert.ok(dirty.problems.some((p) => p.includes('HTML comment')));
-  assert.ok(dirty.problems.some((p) => p.includes('em dash')));
-  assert.ok(dirty.problems.some((p) => p.includes('#12 names no repository')));
-
-  withTempDir('backlog-ready-', (dir) => {
-    const good = join(dir, 'good.md');
-    const bad = join(dir, 'bad.md');
-    writeFileSync(good, VALID_SPEC);
-    writeFileSync(bad, VALID_SPEC.replace('**Size:** M', '**Size:** XL'));
-    const rGood = runCli(SCRIPT, ['ready-check', good, '--json'], { cwd: dir });
-    assert.equal(rGood.status, 0, rGood.stderr);
-    assert.equal(JSON.parse(rGood.stdout).ok, true);
-    const rBad = runCli(SCRIPT, ['ready-check', bad], { cwd: dir });
-    assert.equal(rBad.status, 1);
   });
 });
 

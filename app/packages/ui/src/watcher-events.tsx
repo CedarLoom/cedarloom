@@ -17,6 +17,7 @@ export const CONFIG_READS: ReadonlySet<unknown> = new Set([
   'guard',
   'replay',
   'kaizen-auto',
+  'thresholds',
 ]);
 const CONFIG = [...CONFIG_READS].map((key) => ({ queryKey: [key] }));
 // One on its way as the page opens the stream reads what is there now: asked twice, a page would load twice.

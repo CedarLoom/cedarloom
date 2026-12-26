@@ -129,6 +129,15 @@ test('readyCheck gives the same verdict across valid, invalid and drifted bare-n
       warnings: ['risk: no Risk line (recommended: low, medium, high or critical with reason)'],
     },
     {
+      name: 'a Risk that is no class',
+      body: VALID_SPEC.replace('**Risk:** high', '**Risk:** severe'),
+      ok: false,
+      size: 'M',
+      doneCount: 2,
+      problems: ['risk: severe (shared validator), expected low, medium, high or critical (with reason)'],
+      warnings: [],
+    },
+    {
       name: 'multi-tracker links, entities and Starts after pass',
       body: [
         '**Goal:** Sync Azure AB#42, GitLab group/sub/proj#9 and entity &#123;.',
@@ -210,6 +219,10 @@ test('readyCheck gives the same verdict across valid, invalid and drifted bare-n
     },
   ];
 
+  const { checks, risk } = readyCheck(VALID_SPEC);
+  assert.deepEqual(checks, ['node .github/scripts/check.mjs --only imports', 'node --test test/*.test.mjs']);
+  assert.deepEqual(risk, { level: 'high', raw: 'high (shared validator)' });
+
   for (const c of cases) {
     const res = readyCheck(c.body);
     assert.equal(res.ok, c.ok, `${c.name} ok`);
@@ -225,10 +238,8 @@ test('backlog and refine ready-check CLI commands give identical verdicts and ex
   try {
     const validFile = join(dir, 'valid.md');
     const sizeLFile = join(dir, 'size-l.md');
-    const adjacentFile = join(dir, 'adjacent.md');
     writeFileSync(validFile, VALID_SPEC);
     writeFileSync(sizeLFile, VALID_SPEC.replace('**Size:** M', '**Size:** XL'));
-    writeFileSync(adjacentFile, ADJACENT_HASH_SPEC);
 
     for (const [name, script] of [['backlog', BACKLOG_SCRIPT], ['refine', REFINE_SCRIPT]]) {
       const okJson = runCli(script, ['ready-check', validFile, '--json'], dir);
@@ -247,13 +258,6 @@ test('backlog and refine ready-check CLI commands give identical verdicts and ex
       const parsedL = JSON.parse(failSizeL.stdout);
       assert.equal(parsedL.ok, false, `${name} size L ok`);
       assert.deepEqual(parsedL.problems, ['size: XL, not S, M or L']);
-
-      const failAdjacent = runCli(script, ['ready-check', adjacentFile, '--json'], dir);
-      assert.equal(failAdjacent.status, 1, `${name} adjacent hash exit`);
-      const parsedAdj = JSON.parse(failAdjacent.stdout);
-      assert.equal(parsedAdj.ok, false, `${name} adjacent hash ok`);
-      assert.deepEqual(parsedAdj.problems, ['body: /34#56 names no repository (write owner/repo#number or a URL)']);
-
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

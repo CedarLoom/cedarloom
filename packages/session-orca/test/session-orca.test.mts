@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -13,9 +13,9 @@ import type { FakeState } from './fake-orca.mts';
 const SCRIPT = fileURLToPath(new URL('../src/orca.mts', import.meta.url));
 const FAKE = fileURLToPath(new URL('./fake-orca.mts', import.meta.url));
 const PANE = 'ce762b9f:ee50f848';
-// The published schema of a session provider: what each subcommand may print.
+// The published schema of a session provider: what each subcommand may print; lastOutput is of the built-in providers alone.
 const { $defs: PUBLISHED } = JSON.parse(readFileSync(new URL('../../../cli/contract/providers/session.schema.json', import.meta.url), 'utf8')) as { $defs: Record<string, object> };
-const fits = (subcommand: string, out: object) => assert.deepEqual(validateSchema(PUBLISHED[`${subcommand}.output`], out), [], subcommand);
+const fits = (subcommand: string, { lastOutput: _at, ...out }: Partial<Status>) => assert.deepEqual(validateSchema(PUBLISHED[`${subcommand}.output`], out), [], subcommand);
 
 type Out = Partial<Status> & { job: string; worktree: string; nudged?: boolean };
 
@@ -103,8 +103,11 @@ test('orca provider: status maps Orca agent states and the result file', () => {
   const exited = terminals.map(({ agentIdentity: _agent, ...t }) => t);
 
   orca({ agents: [agent('working')] });
-  assert.equal(status().status, 'running');
-  orca({ agents: [agent('blocked')] });
+  assert.deepEqual([status().status, status().lastOutput], ['running', null]);
+  // Without a transcript, the terminal's last output.
+  orca({ terminals: terminals.map((t) => ({ ...t, lastOutputAt: Date.parse('2026-12-11T14:00:00.000Z') })) });
+  assert.equal(status().lastOutput, '2026-12-11T14:00:00.000Z');
+  orca({ agents: [agent('blocked')], terminals });
   assert.equal(status().status, 'needs-you');
   orca({ agents: [agent('waiting')] });
   assert.equal(status().status, 'needs-you');
@@ -342,8 +345,22 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   // The watcher's follow-up of a capped run brings its own brief.
   provider('stop', next.out.job);
   writeFileSync(join(root, 'follow-up.md'), 'the follow-up\n');
-  assert.equal(provider('continue', next.out.job, '--agent', 'claude', '--brief-file', join(root, 'follow-up.md')).code, 0);
+  const last = provider('continue', next.out.job, '--agent', 'claude', '--brief-file', join(root, 'follow-up.md'));
+  assert.equal(last.code, 0);
   assert.equal(prompts().at(-1), '--prompt=the follow-up\n');
+
+  // The transcript of a run before it does not hide the terminal's output; its own comes first.
+  provider.env['CLAUDE_CONFIG_DIR'] = join(root, 'claude');
+  const transcripts = join(root, 'claude', 'projects', worktree.replace(/[^a-zA-Z0-9]/g, '-')), transcript = join(transcripts, 's.jsonl');
+  mkdirSync(transcripts, { recursive: true });
+  writeFileSync(transcript, `${JSON.stringify({ type: 'user', cwd: worktree })}\n`);
+  const at = (path: string, time: string) => utimesSync(path, new Date(time), new Date(time));
+  orca({ terminals: orca().terminals.map((t) => ({ ...t, lastOutputAt: Date.parse('2099-12-11T14:00:00.000Z') })) });
+  const output = () => provider('status', last.out.job).out.lastOutput;
+  at(transcript, '2026-12-11T13:00:00.000Z');
+  assert.equal(output(), '2099-12-11T14:00:00.000Z');
+  at(transcript, '2099-12-11T13:00:00.000Z');
+  assert.equal(output(), '2099-12-11T13:00:00.000Z');
 });
 
 test('orca provider: short answers: a Claude Code worker keeps Concise when continued, until the user picks a style in the main checkout', () => {

@@ -616,11 +616,14 @@ describe('the watcher routes', () => {
   });
 
   it("answers GET /api/thresholds with Home's thresholds as config show prints them under app", async () => {
-    const shown = { models: {}, app: { stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 8 } };
+    const shown = {
+      models: {},
+      app: { stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 8, stuckMinutes: 45 },
+    };
     const { send } = await served({ 'cedarloom config show --json --local': JSON.stringify(shown) });
     expect(await send('GET', '/api/thresholds')).toEqual([
       200,
-      { stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 8 },
+      { stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 8, stuckMinutes: 45 },
     ]);
   });
 

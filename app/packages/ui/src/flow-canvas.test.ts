@@ -4,7 +4,7 @@ import { changeIn, stepAt } from './flow-branches.ts';
 import { FlowDiagram } from './flow-diagram.tsx';
 import { type FlowTemplate, updateStep } from './flow-draft.ts';
 import { layoutFlow } from './flow-layout.ts';
-import { type FlowRun, marksOf, runsByStep, takenLines } from './flow-runs.ts';
+import { type FlowRun, marksOf, runsByStep, takenLines, withStuck } from './flow-runs.ts';
 import type { FlowStep } from './flow-step.ts';
 import { renderView } from './render-view.ts';
 
@@ -224,11 +224,55 @@ it('flows runs: the marked lines are the way the run took, through a step its ri
   expect(taken(ran('ready', 'check'))).toEqual(['ready:build', 'build:check']);
 });
 
-it('flows runs: a task is stuck on a question or after 12 hours, comes first, and tries again on a second round', () => {
+it('flows runs: a task is stuck on a question or while its agent is silent, comes first, and tries again on a second round', () => {
   const asks: FlowRun = { ...ran('build'), waiting: { kind: 'question', reason: 'Which one?' } };
-  const now = Date.parse('2026-12-24T09:00:00.000Z');
-  expect(marksOf([ran('build'), ran('fix', 'gate', 'fix'), asks], now)).toEqual(['stuck', 'again', 'running']);
-  expect(marksOf([ran('build')], now + 12 * 3_600_000)).toEqual(['stuck']);
+  expect(marksOf([ran('build'), ran('fix', 'gate', 'fix'), asks])).toEqual(['stuck', 'again', 'running']);
+  const job = {
+    kind: 'worker',
+    repo: 'acme/app',
+    numbers: [11],
+    titles: [],
+    sessionProvider: 'plain',
+    started: '2026-12-24T08:00:00.000Z',
+    status: 'running',
+    job: 'w1',
+    metrics: {},
+    lastOutput: '2026-12-24T08:30:00.000Z',
+  };
+  const health = {
+    running: true,
+    pid: 42,
+    polled: null,
+    began: null,
+    beat: null,
+    ended: null,
+    sessionProvider: 'plain',
+    maxWorkers: 4,
+  };
+  const read = { health, inProgress: [job] };
+  const at = (time: string) =>
+    marksOf(
+      withStuck([{ ...ran('build'), repo: 'acme/app', issue: 11 }], {
+        overview: read,
+        stuckMinutes: 30,
+        now: Date.parse(time),
+      }),
+    );
+  expect([at('2026-12-24T08:59:00.000Z'), at('2026-12-24T09:00:00.000Z')]).toEqual([['running'], ['stuck']]);
+  // Runs of no issue and no pull request: only the one the silent worker works for is stuck.
+  const bare = { repo: 'acme/app', issue: null, pr: null };
+  const unnumbered = withStuck(
+    [
+      { ...ran('build'), ...bare },
+      { ...ran('fix'), ...bare },
+    ],
+    {
+      overview: { health, inProgress: [{ ...job, numbers: [], run: ran('build').runId }] },
+      stuckMinutes: 30,
+      now: Date.parse('2026-12-24T09:00:00.000Z'),
+    },
+  );
+  expect(unnumbered.map(({ stuck }) => stuck)).toEqual([true, false]);
 });
 
 it('flows runs: a run in a branch counts at its parallel step', () => {

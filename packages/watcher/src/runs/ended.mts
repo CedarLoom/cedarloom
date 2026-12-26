@@ -2,7 +2,7 @@
 import { answerAt, takenAt } from '@cedarloom/config/config';
 import { CHAIN_GO_ON } from '@cedarloom/config/flow';
 import { ANALYZE_FLOW } from '@cedarloom/config/triggers';
-import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
+import { failsAt, holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
 import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -155,7 +155,7 @@ function needsHumanHolds(repo: string, pr: number, verdicts: RunState['verdicts'
   const { labelled, unlabelled } = ownerAnswer(repo, pr, label, repoConfig(repo)?.cfg.trustedAuthors ?? [], loginAt(repo, {}));
   return holdsHuman(ownerCleared(verdicts, labelled, unlabelled));
 }
-// A run that ended escalated after its pull request opened, or in its review loop (endedInLoop), or failed on a failing verdict, as after a review of a head a follow-up
+// A run that ended escalated after its pull request opened, or in its review loop (endedInLoop), or failed with a reviewer's last verdict a fail (failsAt: on its head, or on any while none stands there), as after a review of a head a follow-up
 // moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed. So does a run you
 // cancelled, with needs-human at every level, as you stopped it yourself. Where
 // the questions row does not ask at critical it stays open without needs-human, as at the safety stop, with one comment per run; the poll neither merges nor
@@ -165,7 +165,7 @@ type Left = { asked: boolean; stop: () => void };
 const NOT_ASKED: Left = { asked: false, stop: () => {} };
 function leavePullRequest(state: RunState): Left {
   const { repo, pr } = state, cancelled = state.outcome === 'stopped' && state.reason === CANCELLED;
-  if (repo === null || pr === null || !(cancelled || state.outcome === 'escalated' || endedInLoop(state) || (state.outcome === 'failed' && (state.verdicts.at(-1)?.verdict === 'fail' || needsHumanHolds(repo, pr, state.verdicts.filter((v) => v.headSha === state.prHead), labelsOf(repo).needsHuman))))) return NOT_ASKED;
+  if (repo === null || pr === null || !(cancelled || state.outcome === 'escalated' || endedInLoop(state) || (state.outcome === 'failed' && (failsAt(state.verdicts, state.prHead) || needsHumanHolds(repo, pr, state.verdicts.filter((v) => v.headSha === state.prHead), labelsOf(repo).needsHuman))))) return NOT_ASKED;
   // Closing or merging it ends its loop too.
   if ((cancelled || endedInLoop(state)) && repositoryOf(repo).pullRequest(repo, pr).state !== 'OPEN') return NOT_ASKED;
   const answers = answersOf(repo);

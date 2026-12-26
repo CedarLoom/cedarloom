@@ -1,4 +1,4 @@
-import { NativeSelect, Stack, Textarea, TextInput } from '@mantine/core';
+import { NativeSelect, Stack, Switch, Textarea, TextInput } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
 import { fitsCommand, fitsText, NO_TOKEN, type TokenBy, type TokenDraft, type TokenForms } from './token-source.ts';
@@ -13,9 +13,48 @@ interface TokenControlProps {
   edit: (next: TokenDraft) => void;
 }
 
+// The fields of an app: its client ID, the source of its private key and whether the watcher approves with it.
+const AppFields = ({
+  app,
+  draft,
+  disabled,
+  edit,
+}: Pick<TokenControlProps, 'draft' | 'disabled' | 'edit'> & { app: NonNullable<TokenForms['app']> }): ReactNode => {
+  const { client, key, approve } = draft;
+  return (
+    <>
+      <TextInput
+        disabled={disabled}
+        spellCheck={false}
+        autoComplete="off"
+        label={text('ui.settings.token', { part: 'client' })}
+        description={app.client.description}
+        error={client !== '' && !fitsText(app.client, client)}
+        value={client}
+        onChange={(event) => edit({ ...draft, client: event.currentTarget.value })}
+      />
+      <TokenControl
+        naming={{ label: text('ui.settings.token', { part: 'key' }) }}
+        description={undefined}
+        forms={app.key}
+        draft={key ?? NO_TOKEN}
+        disabled={disabled}
+        edit={(next) => edit({ ...draft, key: next })}
+      />
+      <Switch
+        label={text('ui.settings.token', { part: 'approve' })}
+        description={app.approve.description}
+        disabled={disabled}
+        checked={approve ?? app.approve.default === true}
+        onChange={(event) => edit({ ...draft, approve: event.currentTarget.checked })}
+      />
+    </>
+  );
+};
+
 // The fields of the picked source; a text that does not fit is marked.
 const Fields = ({ forms, draft, disabled, edit }: Omit<TokenControlProps, 'naming' | 'description'>): ReactNode => {
-  const { by, file, command, client, key } = draft;
+  const { by, file, command } = draft;
   const shared = { disabled, spellCheck: false, autoComplete: 'off' };
   if (by === 'file')
     return (
@@ -41,26 +80,8 @@ const Fields = ({ forms, draft, disabled, edit }: Omit<TokenControlProps, 'namin
         onChange={(event) => edit({ ...draft, command: event.currentTarget.value })}
       />
     );
-  if (by === '' || forms.app === null) return null;
-  return (
-    <>
-      <TextInput
-        {...shared}
-        label={text('ui.settings.token', { part: 'client' })}
-        description={forms.app.client.description}
-        error={client !== '' && !fitsText(forms.app.client, client)}
-        value={client}
-        onChange={(event) => edit({ ...draft, client: event.currentTarget.value })}
-      />
-      <TokenControl
-        naming={{ label: text('ui.settings.token', { part: 'key' }) }}
-        description={undefined}
-        forms={forms.app.key}
-        draft={key ?? NO_TOKEN}
-        disabled={disabled}
-        edit={(next) => edit({ ...draft, key: next })}
-      />
-    </>
+  return by === '' || forms.app === null ? null : (
+    <AppFields app={forms.app} draft={draft} disabled={disabled} edit={edit} />
   );
 };
 

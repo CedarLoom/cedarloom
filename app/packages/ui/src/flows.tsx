@@ -26,17 +26,19 @@ import {
   saveFlow,
 } from './flow-draft.ts';
 import { type History, historyOf, record, redo, undo } from './flow-history.ts';
-import { openGateCount } from './flow-runs.ts';
+import { openGateCount, withStuck } from './flow-runs.ts';
 import { chainable, NeedsYouDrawer, TemplateList } from './flow-panels.tsx';
 import { type DeleteTarget, FlowDeleteModal, FlowPreviewModal } from './flow-preview-modal.tsx';
 import { type Answered, dataOf, Load, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { isStepFlow } from './trigger-step.ts';
+import { useStuckMinutes } from './use-stuck-minutes.ts';
 import { type FlowsSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { UnsavedModal, useUnsaved } from './flow-unsaved.tsx';
 import { FlowStage } from './flow-workspace.tsx';
+import { useNow } from './when.tsx';
 
 export type RunList = components['schemas']['RunList'];
 type FlowList = components['schemas']['FlowList'];
@@ -502,7 +504,10 @@ const useFlowsBody = (props: BodyProps) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [keyed, setKeyed] = useState<KeyedDraft | null>(null);
   const { lastShown, onSyncDraft } = useShownSync(search.clone);
-  const runs = dataOf(journal)?.runs ?? [];
+  const overview = dataOf(useAnswer(['overview'], () => client.GET('/api/overview')).answered);
+  const stuckMinutes = useStuckMinutes(client);
+  const now = useNow();
+  const runs = withStuck(dataOf(journal)?.runs ?? [], { overview, stuckMinutes, now });
   const activeId = activeIdOf(templates, search.id);
   const matched = matchShown(lastShown, search.clone, activeId);
   const entry = matchesKey(keyed, search.clone, activeId);

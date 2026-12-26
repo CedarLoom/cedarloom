@@ -95,7 +95,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
   };
   // A credential's command shows its program alone: its arguments stay out, as in the text.
   const shownSecret = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
-  const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { client: source.app.client, key: shownSecret(source.app.key) } } : shownSecret(source));
+  const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { ...source.app, key: shownSecret(source.app.key) } } : shownSecret(source));
   const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSecret(result.workers[key])])) };
   const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
   // instructionLimit: the bytes the instructions share in the session context. repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
@@ -256,7 +256,7 @@ function main() {
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   // The form and its path or program only: a command's arguments stay out.
   const experimentalSecrets = new Set<string>(AGENTS.flatMap((a) => { const t = agent(a).token; return t?.experimental ? [t.key] : []; }));
-  const form = (source: TokenSource | null): string => (!source ? 'not set' : 'app' in source ? `app ${shown(source.app.client)} (${form(source.app.key)})` : 'file' in source ? `file ${shown(source.file)}` : `command ${shown(source.command[0] ?? '')}`);
+  const form = (source: TokenSource | null): string => (!source ? 'not set' : 'app' in source ? `app ${shown(source.app.client)} (${form(source.app.key)})${source.app.approve ? ', approves what it may merge' : ''}` : 'file' in source ? `file ${shown(source.file)}` : `command ${shown(source.command[0] ?? '')}`);
   for (const key of SECRETS) console.log(`workers.${key}: ${form(result.workers[key])}${result.workers[key] && experimentalSecrets.has(key) ? ' (experimental)' : ''}`);
   const tokens = Object.entries(result.workers.tokens);
   if (!tokens.length) console.log('workers.tokens: none');
@@ -271,7 +271,7 @@ function main() {
   console.log(`modelServers: ${servers.length ? servers.map(([id, ref]) => `${id} ${ref}`).join(', ') : 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
   console.log(`sessionHours: ${result.sessionHours}`);
-  console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}`);
+  console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}, stuckMinutes ${result.app.stuckMinutes}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   console.log(`stacks: ${result.stacks ? 'on' : 'off'}`);
   console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);

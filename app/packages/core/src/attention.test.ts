@@ -42,6 +42,7 @@ const job = {
   status: 'running',
   job: 'job-1',
   metrics: {},
+  lastOutput: null,
 };
 const task = {
   repo: 'acme/app',
@@ -58,7 +59,7 @@ const task = {
   waits: NO_WAITS,
   ...UNREAD,
 };
-const thresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
+const thresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, stuckMinutes: 30 };
 // The watcher in one run since two days, and an account well under its lines.
 const runs = {
   running: true,
@@ -280,7 +281,7 @@ const polled = (minutes: number, config: unknown): AttentionReads => ({
 // A config show document whose app holds these thresholds over the defaults 10, 24 and 5.
 const shown = (app: object) => ({
   models: {},
-  app: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, ...app },
+  app: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, stuckMinutes: 30, ...app },
 });
 
 // A last poll 40 minutes ago and a sign of life `beat` minutes ago, with the health checks of the last poll beside them.
@@ -300,7 +301,12 @@ const signed = (beat: number, began: string | null): AttentionReads => {
 describe('attention thresholds', () => {
   it('keeps a 20-minute-old poll calm with app.stalePollMinutes at 30, and marks it red at 31 minutes', () => {
     const config = shown({ stalePollMinutes: 30 });
-    expect(ConfigThresholds.parse(config)).toEqual({ stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 5 });
+    expect(ConfigThresholds.parse(config)).toEqual({
+      stalePollMinutes: 30,
+      failedTaskHours: 24,
+      usageNearPoints: 5,
+      stuckMinutes: 30,
+    });
     expect(attentionItems(polled(20, config), NOW)).toEqual([]);
     expect(attentionItems(polled(31, config), NOW)).toEqual([
       { code: 'attention.poll-stale', severity: 'error', params: { minutes: 31, limit: 30 } },

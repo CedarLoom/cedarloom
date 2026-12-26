@@ -1,11 +1,12 @@
 // The decision on one open pull request: what watch.mts decide reads, and what a flow run or a take changes of it.
 import { answerAt } from '@cedarloom/config/config';
-import { holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
+import { failsAt, holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { Check } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { answersOf, COMMIT, commitDate, headChecks, message, note, noTriesOf, own, repositoryOf, sameLabel } from '../common.mts';
 import { labelTimes, ownerAnswer, texts } from '../ends.mts';
+import { approvable, asApproved } from '../merge/approve.mts';
 import { conflicted } from '../merge/comments.mts';
 import { failedJobs, mayQueue, type QueueState } from '../merge/merge-queue.mts';
 import { newObjection, settled } from '../merge/objection.mts';
@@ -70,7 +71,8 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   const seen = poll.green.get(at);
   // What its base's rules hold that no check could judge is said where it merges; the host judges the merge too.
   const unchecked = new Set<string>();
-  const rules = (part: RulePart, clean: boolean, recent?: boolean) => { const found = ruleCheck(p, part, clean, recent); for (const u of found.unchecked) unchecked.add(u); return found; };
+  const approves = skipped ? null : approvable(p), shown = approves ? asApproved(p) : p;
+  const rules = (part: RulePart, clean: boolean, recent?: boolean) => { const found = ruleCheck(shown, part, clean, recent); for (const u of found.unchecked) unchecked.add(u); return found; };
   const contextOf = () => read ??= ((): Parameters<typeof decide>[1] => {
     readAt = Date.now();
     const all = texts(repo, pr.number);
@@ -83,7 +85,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
     // gets a full review whatever its verdicts say.
     const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? gate : undefined;
-    return { threads: openThreads, rules, headSeen: seen?.head === pr.headRefOid ? seen.since : undefined, lastEnd: () => lastEnd(repo, pr.headRefOid, headChecks(repo, pr.headRefOid, repositoryOf(repo).commitChecks(repo, pr.headRefOid)), cfg.reviewBots.logins.map(authorLogin), pr.isCrossRepository), texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, watchOnly, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, unpushed, answers: cfg.answers, risk: riskOf(), release, followUps: cfg.flow.followUps, contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
+    return { threads: openThreads, approves, rules, headSeen: seen?.head === pr.headRefOid ? seen.since : undefined, lastEnd: () => lastEnd(repo, pr.headRefOid, headChecks(repo, pr.headRefOid, repositoryOf(repo).commitChecks(repo, pr.headRefOid)), cfg.reviewBots.logins.map(authorLogin), pr.isCrossRepository), texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, watchOnly, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, unpushed, answers: cfg.answers, risk: riskOf(), release, followUps: cfg.flow.followUps, contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
   })();
   if (skipped) {
     d = { action: 'skip', reason: skipped };
@@ -95,7 +97,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // A job that never got a runner says nothing of the code: its check counts as pending, and what follows is decided by why it got none.
     const { checks, lost, all } = checksOf(r, pr);
     unstarted = lost;
-    const judged: Pr = { ...pr, isDraft: pr.isDraft && !drafted, checks: asPending(checks, lost) };
+    const judged: Pr = { ...shown.pr, isDraft: pr.isDraft && !drafted, checks: asPending(checks, lost) };
     const context = { ...contextOf(), lost, authored: all };
     d = decide(judged, context);
     if (d.action === 'merge' || d.action === 'follow-up') {
@@ -131,13 +133,13 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
       const why = unapproved(runsBehind(poll, repo, pr), (run) => unsandboxed(poll.jobs, run.startedAt ?? ''), repo, pr.number, pr.headRefOid);
       if (why) d = { action: 'wait', reason: why };
     }
-    // Where the questions row does not ask at critical, a run that ended escalated, or on a failing verdict, leaves its pull request open without needs-human
+    // Where the questions row does not ask at critical, a run that ended escalated, or failed with a reviewer's last verdict a fail (failsAt: on its head, or on any while none stands there), leaves its pull request open without needs-human
     // (runs/ended.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
     // by the usual rules. Elsewhere its needs-human label holds it.
     // One that ended in its review loop (endedInLoop) is left open there at every level, until its owner takes the label off.
     const left = flowRuns.at(-1), inLoop = left?.status === 'ended' && endedInLoop(left);
     if (d.action !== 'skip' && inLoop && left.prHead === pr.headRefOid && !(Date.parse(ownerAnswered().unlabelled ?? '') > Date.parse(left.endedAt ?? ''))) d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} in its review loop at this head, left to its owner` };
-    if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (left.verdicts.at(-1)?.verdict === 'fail' || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && answerAt(answersOf(repo), 'questions', 'critical') !== 'ask') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open without asking` };
+    if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (failsAt(left.verdicts, left.prHead) || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && answerAt(answersOf(repo), 'questions', 'critical') !== 'ask') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open without asking` };
     // The watcher's own draft is ready again once its objections are settled, whatever comes next, a run that waits for its checks too: a
     // workflow may run only then. Not in the work mode watch, which changes nothing.
     if (drafted && !watchOnly && !running && !waits) {

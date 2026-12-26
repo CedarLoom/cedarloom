@@ -10,7 +10,7 @@ import { hosted } from '@cedarloom/providers/registry';
 import { azureLinks, azureRepository } from '../src/repository.mts';
 import { ownChecks } from '@cedarloom/config/merge';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, staleApprovals: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure/', import.meta.url));
 const THREADS_SCRIPT = fileURLToPath(new URL('../../../plugins/cedarloom/skills/workflow/scripts/threads.mts', import.meta.url));
@@ -266,6 +266,8 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.throws(() => call('dequeuePullRequest', repo, 22), /unsupported/i);
     call('uploadPullRequestImages', repo, 22, fileURLToPath(import.meta.url), []);
     for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => call(op, repo, 22, 23), /no stacked pull requests/, op);
+    assert.throws(() => call('approvePullRequest', repo, 22, HEAD_SHA, ''), /approves no pull request/);
+    assert.throws(() => call('dismissApprovals', repo, 22, 'me', null), /approves no pull request/);
     for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => call(op, []), /reads no p/, op);
 
     // Checks (statuses latest iteration + uniterated + policy evaluations, and ownChecks verifies build-policy runId)

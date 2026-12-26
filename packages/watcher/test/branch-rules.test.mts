@@ -72,7 +72,7 @@ test('branch rules kept: an entry kept without a rule the watcher reads is read 
   const key = '["https://git.example.com/o/r.git","worker-bot","main"]';
   // The rules as 0.59.0 kept them, an hour old: no bound and no queue.
   const old = {
-    signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: ['test'], approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [],
+    signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: ['test'], approvals: 0, codeOwners: false, lastPushApproval: false, staleApprovals: false, resolvedThreads: false, requiredReviewers: [],
     commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [],
   };
   writeFileSync(file, JSON.stringify({ [key]: { at: '2026-12-21T09:00:00.000Z', rules: old } }));

@@ -17,11 +17,11 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 119 | 104 | 89 | 84 | 90 |
+| native | 122 | 104 | 89 | 84 | 90 |
 | emulated | 4 | 9 | 9 | 11 | 9 |
 | host lacks | 0 | 4 | 17 | 23 | 18 |
-| not built | 0 | 4 | 6 | 3 | 4 |
-| n/a | 0 | 2 | 2 | 2 | 2 |
+| not built | 0 | 5 | 7 | 4 | 5 |
+| n/a | 0 | 4 | 4 | 4 | 4 |
 
 ### Repository operations
 
@@ -34,6 +34,7 @@ Each cell says how the provider supports the row:
 | `alertUpdates` | native | host lacks | host lacks | host lacks | host lacks |
 | `alerts` | native | native | host lacks | host lacks | native |
 | `applyRuleChange` | native | native | native | native | native |
+| `approvePullRequest` | native | n/a | n/a | n/a | n/a |
 | `blobText` | native | native | native | native | native |
 | `branchHead` | native | native | native | native | native |
 | `branchRules` | native | native | native | native | native |
@@ -54,6 +55,7 @@ Each cell says how the provider supports the row:
 | `defaultBranchHead` | native | native | native | native | native |
 | `dequeuePullRequest` | native | native | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | host lacks | host lacks |
 | `disableAutoMerge` | native | native | native | native | native |
+| `dismissApprovals` | native | n/a | n/a | n/a | n/a |
 | `editPullRequestBody` | native | native | native | native | native |
 | `enqueuePullRequest` | native | native | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | host lacks | host lacks |
 | `folderFiles` | native | native | native | native | native |
@@ -124,11 +126,13 @@ Each cell says how the provider supports the row:
 - `alertUpdates` on GitLab, Azure DevOps: host lacks, its alerts, as read, name no patched version, so no fix run waits for a tool that opens one.
 - `alertUpdates` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
 - `alerts` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
+- `approvePullRequest` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the watcher approves on GitHub alone, where a GitHub App opens the pull request.
 - `commitVerifications` on Azure DevOps: host lacks, no commit signature verification; each commit reads unverified (unverified).
 - `comparedFiles` on Gitea ([docs](https://gitea.com/swagger.v1.json)): emulated, read from the raw diff of the comparison.
 - `comparedFiles` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, read from the raw diff of its one commit, or of the open pull request from base to head; any other comparison gives no files, as no API serves its diff.
 - `dequeuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `dequeuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
+- `dismissApprovals` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the watcher approves on GitHub alone, where a GitHub App opens the pull request.
 - `enqueuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
 - `enqueuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `identity` on GitHub: emulated, GitHub does not say whether a fine-grained or app token may push.
@@ -212,6 +216,7 @@ Each cell says how the provider supports the row:
 | Required approving reviews | native | native | native | native | native |
 | Code owner review | native | native | host lacks | host lacks | host lacks |
 | Approval after the last push | native | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | host lacks | host lacks | native |
+| Approvals dropped on a push | native | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) |
 | Resolved review threads | native | native | host lacks | host lacks | native |
 | Required reviewers by file pattern | native | native | host lacks | host lacks | native |
 | Commit message pattern | native | native | host lacks | host lacks | host lacks |
@@ -236,6 +241,9 @@ Each cell says how the provider supports the row:
 - Code owner review on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops)): host lacks, no CODEOWNERS file; the automatically included reviewers policy is requiredReviewers.
 - Approval after the last push on GitLab: not built, the approval setting that removes approvals on a push, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
 - Approval after the last push on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, stale approvals can be dismissed on a push, which is no approval after the last push (unverified).
+- Approvals dropped on a push on GitLab: not built, the approval setting that removes approvals on a push, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
+- Approvals dropped on a push on Gitea, Forgejo: not built, the setting that dismisses stale approvals, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
+- Approvals dropped on a push on Azure DevOps: not built, the policy setting that resets votes on a push, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
 - Resolved review threads on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no rule requires resolved review threads (unverified).
 - Required reviewers by file pattern on Gitea ([docs](https://docs.gitea.com/usage/code-owners)), Forgejo ([docs](https://docs.gitea.com/usage/code-owners)): host lacks, CODEOWNERS requests reviews and requires none.
 - Commit message pattern on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no commit message rule (unverified).

@@ -2121,13 +2121,14 @@
           "review": ["Im Review"],
           "needs": ["Braucht Sie"],
           "shipped": ["Gemergt, 24 h"],
-          "stuck": ["Festgefahren über 12h"],
+          "stuck": ["Hängt"],
           "other": [["item"]]
         }
       ]
     ],
     "ui.factory.live": ["Aktiv"],
     "ui.factory.open-details": ["Details öffnen"],
+    "ui.factory.output-unknown": ["letzte Ausgabe unbekannt"],
     "ui.factory.queued-for": ["wartet ", ["age"]],
     "ui.factory.repos": ["Projekte"],
     "ui.factory.scope-all": ["Alle Projekte. Wählen Sie eines zum Fokussieren."],
@@ -2160,7 +2161,7 @@
         }
       ]
     ],
-    "ui.factory.stuck": ["steckt fest"],
+    "ui.factory.stuck": ["Hängt, ", ["minutes"], " Min. still"],
     "ui.factory.summary": [
       ["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
       " in ",
@@ -4961,6 +4962,7 @@
           "path": ["Pfad der Datei"],
           "client": ["Client-ID der App"],
           "key": ["Privater Schlüssel der App"],
+          "approve": ["Pull Requests unter Ihrem Login genehmigen"],
           "other": ["Programm und Argumente, je eine Zeile"]
         }
       ]

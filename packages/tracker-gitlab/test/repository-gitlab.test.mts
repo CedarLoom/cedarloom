@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { gitlab, gitlabLinks, inert } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
-const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
+const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: null, requiredChecks: [], upToDate: false, approvals: 0, codeOwners: false, lastPushApproval: false, staleApprovals: false, resolvedThreads: false, requiredReviewers: [], commitPattern: [], branchPattern: [], pathLimits: { paths: [], extensions: [], maxPathLength: null, maxFileSize: null }, queue: null, noDeletion: false, noForcePush: false, bypassed: [], bypassable: [], other: [], unread: [], bound: [] };
 
 // The example response of each operation in GitLab's API docs (https://docs.gitlab.com/api/rest/), by its path.
 const API = JSON.parse(readFileSync(new URL('./fixtures/gitlab/api.json', import.meta.url), 'utf8'));
@@ -211,6 +211,8 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   callOp('uploadPullRequestImages', 'o/r', 133, fileURLToPath(import.meta.url), []);
   assert.equal(callOp('mergeStack', 'o/r', 133, SHA), 'merged');
   assert.throws(() => callOp('stackPullRequest', 'o/r', 133, 134), /not on the branch of an open !133/);
+  assert.throws(() => callOp('approvePullRequest', 'o/r', 133, SHA, ''), /approves no merge request/);
+  assert.throws(() => callOp('dismissApprovals', 'o/r', 133, 'me', null), /approves no merge request/);
   for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => callOp(op, []), /reads no p/, op);
   callOp('disableAutoMerge', 'o/r', 133);
   callOp('enqueuePullRequest', 'o/r', 133, SHA);

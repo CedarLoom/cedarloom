@@ -231,6 +231,8 @@ export const WatcherOverview = z.object({
     z.object({
       kind: z.string(),
       repo: z.string(),
+      // The flow run whose step it runs; absent for a job of none.
+      run: z.string().optional(),
       numbers: z.array(z.int()),
       titles: z.array(z.string()),
       sessionProvider: z.string(),
@@ -238,6 +240,8 @@ export const WatcherOverview = z.object({
       status: z.string(),
       job: z.string(),
       metrics: z.object({ tokens: CappedUse.optional() }),
+      // When its agent last put anything out, as of the watcher's last poll; null where the session provider named no time.
+      lastOutput: z.string().nullable(),
     }),
   ),
   pullRequests: z.array(

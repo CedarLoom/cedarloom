@@ -13,10 +13,14 @@ import { executable, hookFreeGit } from '@cedarloom/shared/git';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { stateFolder } from '@cedarloom/shared/state';
+import { REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
+import { watcherEnv } from '@cedarloom/shared/child';
 import { links } from '../registry.mts';
 import { sandbox } from '../sandbox/registry.mts';
 import { writeAppToken } from '../sandbox/srt.mts';
+import type { AppRights } from '@cedarloom/contracts/session';
 import { apiBase, appSync, mintInChild } from '../tracker/github/app.mts';
+import { github, runner } from '../tracker/github/repository.mts';
 import { appRepository } from './origin.mts';
 import { git, inside, realOr, refusal } from './worker.mts';
 
@@ -156,12 +160,23 @@ export function configuredApp() {
 
 // The bot login of app, <slug>[bot], from GitHub's GET /app on the host gh asks, with the App's key read as a sandboxed worker's start
 // reads it (readSecret). An error names no secret.
-export function appBotLogin(app: NonNullable<ReturnType<typeof configuredApp>>): string {
+export const appBotLogin = (app: ConfiguredApp): string => withKey(app, (key, ms) => appSync('login', key, ms));
+type ConfiguredApp = NonNullable<ReturnType<typeof configuredApp>>;
+// What call gives with app's client ID, key and API, in the time the secret commands and one call of the App share.
+function withKey<T>(app: ConfiguredApp, call: (key: { client: string; privateKeyPem: string; api: string }, ms: number) => T): T {
   const resolved = resolveConfig({ project: null, skipProject: true, env: process.env });
   const gh = executable('gh');
   const deadline = Date.now() + COMMANDS_MS;
-  const pem = readSecret('tokens.github.app.key', app.key, workerFolders(sandbox(resolved.sandbox), null, gh ? [gh] : [], [], resolved.watch), deadline, (why) => new Error(why)).toString('utf8');
-  return appSync('login', { client: app.client, privateKeyPem: pem, api: apiBase(process.env['GH_HOST'] || 'github.com') }, deadline - Date.now());
+  const privateKeyPem = readSecret('tokens.github.app.key', app.key, workerFolders(sandbox(resolved.sandbox), null, gh ? [gh] : [], [], resolved.watch), deadline, (why) => new Error(why)).toString('utf8');
+  return call({ client: app.client, privateKeyPem, api: apiBase(process.env['GH_HOST'] || 'github.com') }, deadline - Date.now());
+}
+// app's rights and its installation on each of repos.
+export const appRights = (app: ConfiguredApp, repos: string[]): AppRights => withKey(app, (key, ms) => appSync('rights', { ...key, repos }, ms));
+// GitHub as app, with a token minted for repo alone: it opens the pull request of a branch the watcher pushed.
+export function asApp(app: ConfiguredApp, repo: string): Pick<ReturnType<typeof github>, 'createPullRequest'> {
+  const { token } = withKey(app, (key, ms) => appSync('mint', { ...key, ownerRepo: repo, permissions: { contents: 'read', pull_requests: 'write' } }, ms));
+  const env = REPOSITORY_PROVIDERS['github']!.env.token(process.env['GH_HOST']);
+  return github(runner({ env: () => ({ ...watcherEnv(), [env]: token }) }));
 }
 
 function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, programs: string[], folders: string[], bound: string | undefined, refuse: (why: string) => Error): Credentials {
