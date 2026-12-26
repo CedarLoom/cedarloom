@@ -290,7 +290,9 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
         // ends with an error naming the step that failed it: no session or no finished work stands behind it.
         const last = state.steps.findLast((s) => s.status === 'failed' || s.transition === 'fail' || s.transition === 'escalated');
         const why = state.reason ?? (last === undefined ? null : `${last.step}: ${last.reason ?? 'failed'}`);
-        if (state.outcome === 'escalated') out.escalated = why ?? 'no step named';
+        // Where no step failed, a review's findings had no fix round left.
+        const open = state.steps.findLast((s) => s.transition === 'findings');
+        if (state.outcome === 'escalated') out.escalated = why ?? (open === undefined ? 'no step named' : `${open.step}: ${open.reason ?? 'findings left open'}`);
         if (!['merged', 'done', 'escalated'].includes(state.outcome ?? '')) out.error ??= `the flow run ended ${state.outcome}${why === null ? '' : ` at ${why}`}`;
         break;
       }
