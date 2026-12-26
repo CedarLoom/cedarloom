@@ -46,7 +46,8 @@ type Reserve = { at: number; job: string };
 type MemorySamples = { swap: { swapped: number; at: number }[]; reserves: Reserve[]; matched: number[]; samples: Sample[] };
 // A process tree outside the agent sessions, by its first process's program name.
 export type Tree = { name: string; bytes: number };
-type LimitedBy = 'ceiling' | 'memory' | 'cpu' | 'load' | 'busy' | 'disk' | UsageTerm['by'];
+// fault: a failure of the computer that lets none start (HostFault in starts.mts).
+type LimitedBy = 'ceiling' | 'fault' | 'memory' | 'cpu' | 'load' | 'busy' | 'disk' | UsageTerm['by'];
 export type Decision = { limit: number; limitedBy: LimitedBy; reason: string; numbers: string[] };
 // The last start check, for `status` and `overview`; other: the largest program outside the workers, while memory holds a start.
 export type Room = Pick<Decision, 'limit' | 'limitedBy' | 'reason'> & { other: Tree | null };

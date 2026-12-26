@@ -4481,6 +4481,7 @@
         "select",
         {
           "ceiling": ["Worker-Obergrenze"],
+          "fault": ["ein Fehler auf diesem Computer"],
           "memory": ["Speicher"],
           "cpu": ["Prozessor"],
           "load": ["Prozessorlast"],
@@ -5294,6 +5295,7 @@
         "select",
         {
           "ceiling": ["Es laufen so viele Aufgaben, wie gleichzeitig laufen dürfen"],
+          "fault": ["Wegen eines Fehlers auf diesem Computer kann keine Aufgabe starten"],
           "memory": ["Der Computer hat zu wenig Arbeitsspeicher frei"],
           "cpu": ["Der Computer ist ausgelastet"],
           "load": ["Der Computer ist ausgelastet"],

@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { gitProgram } from '@cedarloom/shared/git';
-import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { breakPlugins, installSessionProvider } from '../../shared/test/ext-provider.mts';
 import type { FlowStart } from '../src/runs/facts.mts';
 import { root, gh, calls, status, advanceFlowRun, flowWorktree, startFlowRun, stopFlowRun, acquireClaim, appendEvent, releaseClaim, QUESTION, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs } from './flow-runner-env.mts';
 
@@ -457,6 +457,26 @@ console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, 
   poll();
   const look = stateOf(runId).steps.find((s) => s.step === 'look')!;
   assert.deepEqual([look?.transition, /cannot give a worker an earlier step's output to read \(no read capability\)/.test(look?.reason ?? '')], ['fail', true], JSON.stringify(look));
+  drop(runId);
+});
+
+test('flow runner host fault: a step whose worker would load an agent plugin that fails its check waits with the run open, on its repository\'s own session provider, and starts once the check passes', async (t) => {
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  t.after(() => writeFileSync(config, before));
+  const loads = installSessionProvider(`const args = process.argv.slice(2);
+console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true } : args[0] === 'start' ? { job: 'loads-1', worktree: args[args.indexOf('--worktree') + 1] } : { job: args[1], status: 'running', result: null }));
+`, { id: 'loads-session' });
+  const doc = JSON.parse(before);
+  doc.watch.repos['o/r'].session = loads;
+  writeFileSync(config, JSON.stringify(doc));
+  const runId = startFlowRun(start('skill-look'));
+  await advanceFlowRun(runId);
+  const mend = breakPlugins();
+  poll();
+  mend();
+  assert.deepEqual([stateOf(runId).status, stateOf(runId).steps.map((s) => s.status), jobs().filter((j) => j.flow?.run === runId)], ['open', ['running'], []]);
+  poll();
+  assert.deepEqual(jobs().filter((j) => j.flow?.run === runId).map((j) => j.job), ['loads-1']);
   drop(runId);
 });
 
