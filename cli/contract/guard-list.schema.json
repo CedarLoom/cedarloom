@@ -137,6 +137,14 @@
               "allow"
             ]
           },
+          "ships": {
+            "type": "string",
+            "enum": [
+              "refuse",
+              "ask",
+              "allow"
+            ]
+          },
           "row": {
             "type": [
               "string",
@@ -194,6 +202,25 @@
                         "path",
                         "text"
                       ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "tool": {
+                          "type": "string"
+                        },
+                        "input": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "tool",
+                        "input"
+                      ]
                     }
                   ]
                 }
@@ -218,6 +245,25 @@
                       "required": [
                         "path",
                         "text"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "tool": {
+                          "type": "string"
+                        },
+                        "input": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "tool",
+                        "input"
                       ]
                     }
                   ]
@@ -284,6 +330,7 @@
           "kind",
           "match",
           "action",
+          "ships",
           "row",
           "reason",
           "logs",

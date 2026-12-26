@@ -21,7 +21,7 @@ function machineConfig(machine = {}) {
 type Context = Parameters<typeof shim.setup>[0];
 type Skill = Parameters<Parameters<Parameters<Context['skill']['transform']>[0]>[0]['add']>[0] & { autoinvoke?: boolean };
 // The hooks and skills setup registers with a fake OpenCode context in a new project folder.
-async function plugin() {
+async function plugin(servers: unknown = [{ name: 'my.box' }]) {
   let before: Parameters<Context['tool']['hook']>[1] | undefined;
   let request: Parameters<Context['session']['hook']>[1] | undefined;
   const skills = new Map<string, Skill>();
@@ -30,6 +30,7 @@ async function plugin() {
     location: { directory: mkdtempSync(join(tmpdir(), 'opencode-project-')) },
     skill: { transform: async (fn) => fn(editor) },
     tool: { hook: async (_name, fn) => { before = fn; } },
+    mcp: { list: async () => servers },
     session: { hook: async (_name, fn) => { request = fn; } },
   });
   // The system text one model request of session gets.
@@ -47,6 +48,14 @@ test('opencode shim: a guard refusal rejects the call with a reason, and a call 
   const { call } = await plugin();
   await assert.rejects(call('shell', { command: 'gh pr merge 1' }), (error: Error) => error.message.length > 0);
   await call('shell', { command: 'echo hi' });
+});
+
+test('opencode shim: a call of an MCP tool reaches the guard, also where the servers are not known, and a tool of OpenCode does not', async () => {
+  machineConfig();
+  const { call } = await plugin();
+  await assert.rejects(call('my_box_start_process', { command: 'gh pr merge 1' }), /\[github-merge\]/);
+  await assert.rejects((await plugin(null)).call('my_box_start_process', { command: 'gh pr merge 1' }), /\[github-merge\]/);
+  await call('own_tool', { command: 'gh pr merge 1' });
 });
 
 test('opencode shim: each request of a session gets the start context, which loses the working rules while the feature is off', async () => {

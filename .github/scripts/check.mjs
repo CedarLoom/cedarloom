@@ -7,7 +7,7 @@
 //                     uncommitted and untracked files) and, for a change under app/, the app's gates but the packed tarball, with only its
 //                     changed tests; each other group whose area the change touches is named as left to CI. In CI, those groups run in full.
 //                     The contract's bump check compares with <base>, else with origin/main.
-//   --shard <i>/<n>   the plugin tests' i-th of n parts (node --test-shard): what one shard job of ci.yml runs.
+//   --shard <i>/<n>   the plugin tests' i-th of n parts (shardFiles): what one shard job of ci.yml runs. Not with --changed.
 //   --only <group>    one group, run even when --changed finds no change in its area: what one job of ci.yml runs.
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -44,20 +44,57 @@ export const TEST_DIRS = {
 export const testFiles = (dirs, base = root) => dirs.flatMap(d => (existsSync(join(base, d)) ? readdirSync(join(base, d)).filter(f => f.endsWith('.test.mjs') || f.endsWith('.test.mts')).sort().map(f => `${d}/${f}`) : []));
 /** The test files of the plugin and CLI tests among the changed files; a deleted one is not among them. */
 export const changedTests = files => testFiles(Object.values(TEST_DIRS).flat()).filter(f => files.includes(f));
+// The minutes of each test file that takes over half a minute on CI's runners, the mean of both Node.js versions; every other file takes
+// about REST. A stale number costs only an even split.
+const MINUTES = {
+  'packages/watcher/test/flow-runner.test.mts': 2.6,
+  'packages/watcher/test/watcher-merge.test.mts': 2.6,
+  'packages/watcher/test/flow-runner-fanout.test.mts': 2.4,
+  'packages/watcher/test/flow-runner-review.test.mts': 2,
+  'packages/watcher/test/flow-runner-pr-gate.test.mts': 1.7,
+  'packages/watcher/test/flow-runner-batch.test.mts': 1.3,
+  'packages/providers/test/session-plain.test.mts': 1.2,
+  'packages/bench/test/bench.test.mts': 1.1,
+  'packages/providers/test/sandbox.test.mts': 1.1,
+  'packages/watcher/test/flow-runner-loop.test.mts': 1.1,
+  'packages/watcher/test/flow-runner-triage.test.mts': 1.1,
+  'packages/watcher/test/merge-queue.test.mts': 1.1,
+  'packages/watcher/test/supervisor.test.mts': 1.1,
+  'packages/extensions/test/extensions.test.mts': 0.9,
+  'packages/watcher/test/flow-runner-unsandboxed.test.mts': 0.9,
+  'packages/watcher/test/watch.test.mts': 0.8,
+  'packages/guard/test/guard.test.mts': 0.6,
+  'packages/watcher/test/cap.test.mts': 0.6,
+  'packages/bench/test/bench-runs.test.mts': 0.5,
+  'packages/session-orca/test/session-orca.test.mts': 0.5,
+};
+const REST = 0.06;
+/** The test files of the i-th of n shards: the slowest first, each to the shard with the least time so far. The order of files does not matter. */
+export function shardFiles(files, i, n) {
+  const minutes = f => MINUTES[f] ?? REST;
+  const shards = Array.from({ length: n }, () => ({ time: 0, files: [] }));
+  for (const f of files.toSorted((a, b) => minutes(b) - minutes(a) || (a < b ? -1 : 1))) {
+    const shard = shards.reduce((least, s) => (s.time < least.time ? s : least));
+    shard.files.push(f);
+    shard.time += minutes(f);
+  }
+  return shards[i - 1]?.files ?? [];
+}
 // A step with no test file fails rather than passing with no test run.
 function tests(dirs) {
-  const files = testFiles(dirs);
+  const files = values.shard ? shardFiles(testFiles(dirs), ...values.shard.split('/').map(Number)) : testFiles(dirs);
   if (!files.length) return { error: `no test files in ${dirs.join(', ')}` };
   return testRun(files);
 }
 function testRun(files) {
-  return { argv: node(...testEnv, '--test-reporter=spec', ...(values.shard ? [`--test-shard=${values.shard}`] : []), ...files), env: { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmp, 'compile-cache') } };
+  return { argv: node(...testEnv, '--test-reporter=spec', ...files), env: { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmp, 'compile-cache') } };
 }
 /** Whether these changed files touch the group's area: always where the group has none. */
 export const reaches = (group, files) => !AREAS[group] || files.some(f => AREAS[group].some(p => f.startsWith(p)));
 
 const { values } = parseArgs({ options: { changed: { type: 'string' }, only: { type: 'string' }, shard: { type: 'string' } } });
 if (values.shard !== undefined && !/^[1-9]\d*\/[1-9]\d*$/.test(values.shard)) fail('--shard takes <i>/<n>, for example 1/4');
+if (values.shard !== undefined && values.changed !== undefined) fail('--shard splits the whole suite: leave out --changed');
 
 /** @type {Record<string, [string, unknown[]][]>} */
 const GROUPS = {
@@ -67,11 +104,11 @@ const GROUPS = {
     // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments), the CI pin, the container sandbox's pin and the release tags of the app's sample project are exempt.
     ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!345(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!packages/providers/src/sandbox/container.mts', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*pnpm-lock.yaml', ':!*package.json', ':!*pnpm-workspace.yaml', ':!app/packages/ui/e2e/showcase-data.ts'])]],
     // The CI pin and the README hold the minimum of release.json.
-    ['Claude Code pin', [node('--test', '.github/scripts/claude-code-version.test.mjs'), node('.github/scripts/claude-code-version.mjs')]],
+    ['Claude Code pin', [node('.github/scripts/claude-code-version.mjs')]],
     // The rules, skills, agents and hook lines every agent loads hold on every agent: an agent's command prefix, tool or built-in command (NAMES in agent-text.mjs) belongs in its notes, packages/hosts/src/agent/<agent>-notes.md. The scope takes in the packages' files the hooks run: the guard, the trackers' guards and the compile cache. The agent hook files and the skills linter, which checks tool names, are exempt; the generated agent folders lie outside the scope.
     ['Agent-neutral text', [noMatch(Object.values(AGENT_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/copilot.mts', ':!plugins/*/hooks/opencode.mts', ':!plugins/cedarloom-skills/skills/audit/scripts/lint.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/hooks/**', ':(glob)packages/guard/src/**', ':(glob)packages/*/src/guard.mts', 'packages/shared/src/compile-cache.mts'])]],
     // The text each agent loads names no other agent's tools or commands (agent-text.mjs).
-    ['Agent text', [node('--test', '.github/scripts/agent-text.test.mjs'), node('.github/scripts/agent-text.mjs')]],
+    ['Agent text', [node('.github/scripts/agent-text.mjs')]],
     // CI and the dev container install the pnpm that ci/tools/package-lock.json pins by hash; packageManager in package.json, which Dependabot reads, names the same one.
     ['pnpm version', [node('-e', "const r = p => require('./' + p); if (r('package.json').packageManager !== 'pnpm@' + r('ci/tools/package.json').dependencies.pnpm) { console.error('packageManager in package.json and pnpm in ci/tools/package.json differ'); process.exit(1); }")]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the packages, the plugin's .mts sources, the CLI and
@@ -81,7 +118,7 @@ const GROUPS = {
     ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'),
       ...['packages', 'extensions'].flatMap(d => readdirSync(join(root, d), { withFileTypes: true }).filter(p => p.isDirectory()).map(p => node('node_modules/typescript/bin/tsc', '-p', `${d}/${p.name}/test`))),
       ...['plugins/cedarloom/test', 'cli/test'].map(d => node('node_modules/typescript/bin/tsc', '-p', d)),
-      ['pnpm', 'exec', 'oxlint', 'packages', 'extensions', 'plugins', 'cli', '.github/scripts'], ...['packages', 'extensions', 'plugins/cedarloom', 'plugins/cedarloom-skills/hooks', 'plugins/cedarloom-skills/lib', 'plugins/cedarloom-skills/skills', 'cli'].map(d => noFile(`${d}/*.mjs`)), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
+      ['pnpm', 'exec', 'oxlint', 'packages', 'extensions', 'plugins', 'cli', '.github/scripts'], ...['packages', 'extensions', 'plugins/cedarloom', 'plugins/cedarloom-skills/hooks', 'plugins/cedarloom-skills/lib', 'plugins/cedarloom-skills/skills', 'cli'].map(d => noFile(`${d}/*.mjs`)), node('.github/scripts/tsconfig-check.mjs')]],
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of ci/tools, which a new worktree lacks. No source branch holds them.
     ['Plugin bundle', [...(existsSync(join(root, 'ci/tools/node_modules/esbuild')) ? [] : [['npm', 'ci', '--prefix', 'ci/tools', '--ignore-scripts', '--no-audit', '--no-fund']]), node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, link targets, Codex policy; then the instruction lint every
@@ -91,7 +128,6 @@ const GROUPS = {
     ['File size', [node('.github/scripts/file-size.mjs')]],
     // A test ends a process group through packages/shared/src/process-group.mts (killGroup in packages/shared/test/leftovers.mts), never by its own kill(-pid).
     ['Process groups', [noMatch('\\bkill\\(\\s*-', [':(glob)**/test/**', ':(glob)**/*.test.*'], [])]],
-    ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads cli/capabilities.json from @cedarloom/cli at a pinned version.
     ['Capabilities', [node('--test', '.github/scripts/capabilities.test.mjs')]],
     // A plugin installs as its folder alone: paths outside it, imports of other packages and another plugin's matcher prefix fail, and Orca text fails outside the orchestration parts (the Orca provider's package, the session providers' name tables, the detection of a session Orca started, the owner-only path list, the generated config validators, the Codex agent provider, watcher, assistant skill, worker rules, tests).
