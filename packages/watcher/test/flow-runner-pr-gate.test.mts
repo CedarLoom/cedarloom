@@ -126,51 +126,44 @@ test('flow runner checks gate app: a check its base branch binds to an app passe
   const page = (items: object[]) => `HTTP/2.0 200 OK\n\n${items.length}\n${items.map((i) => JSON.stringify(i)).join('\n')}`;
   const required = (parameters: object) => ['repos/o/r/rules/branches/main', page([{ type: 'required_status_checks', parameters }])];
   const branch = (checks: object) => ['repos/o/r/branches/main', page([{ protected: false, checks }])];
-  const run = async (answers: unknown[], checks: object[]) => {
+  // The run's state after each of reads, in turn, under the rules of answers.
+  const run = async (answers: unknown[], ...reads: object[][]) => {
     const s = start('checks');
     const origin = join(root, `origin-${n}`);
     gh({ origin, branch: s.branch, checks: [], answers });
     const runId = startFlowRun(s);
     git(flowWorktree(runId), 'commit', '-q', '--allow-empty', '-m', 'Change a');
     await advanceFlowRun(runId);
-    gh({ origin, branch: s.branch, checks, answers });
-    return advanceFlowRun(runId);
+    const states = [];
+    for (const checks of reads) {
+      gh({ origin, branch: s.branch, checks, answers });
+      const { outcome, steps } = await advanceFlowRun(runId);
+      states.push([outcome, steps.at(-1)!.status, steps.at(-1)!.transition]);
+    }
+    return states;
   };
+  const waits = [null, 'running', undefined], passes = ['done', 'ok', 'approved'];
   const status = { context: 'build', state: 'SUCCESS' };
   const fromApp = (id: number) => ({ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS', checkSuite: { app: { slug: 'some-app', databaseId: id }, workflowRun: null } });
   const bound = [required({ required_status_checks: [{ context: 'build', integration_id: 15368 }] }), branch({})];
-  const waiting = await run(bound, [status]);
-  assert.deepEqual([waiting.outcome, waiting.steps.at(-1)!.status], [null, 'running']);
-  const other = await run(bound, [status, fromApp(1)]);
-  assert.deepEqual([other.outcome, other.steps.at(-1)!.status], [null, 'running']);
   // The bound app's own failed run is not hidden by a newer green run of the name from another app.
   const failedRun = { ...fromApp(15368), conclusion: 'FAILURE', startedAt: '2026-12-01T10:00:00Z' };
-  const newer = { ...fromApp(1), startedAt: '2026-12-01T10:05:00Z' };
-  const hidden = await run(bound, [failedRun, newer]);
-  assert.deepEqual([hidden.outcome, hidden.steps.at(-1)!.status], [null, 'running']);
-  const passed = await run(bound, [status, fromApp(15368)]);
-  assert.deepEqual([passed.outcome, passed.steps.at(-1)!.transition], ['done', 'approved']);
+  const newer = (id: number) => ({ ...fromApp(id), startedAt: '2026-12-01T10:05:00Z' });
+  assert.deepEqual(await run(bound, [status], [status, fromApp(1)], [failedRun, newer(1)], [status, fromApp(15368)]), [waits, waits, waits, passes]);
   // Two apps bound to one name are each judged: the newer green run of one does not hide the failed run of the other.
   const twoApps = [required({ required_status_checks: [{ context: 'build', integration_id: 15368 }, { context: 'build', integration_id: 7 }] }), branch({})];
-  const failedA = { ...fromApp(15368), conclusion: 'FAILURE', startedAt: '2026-12-01T10:00:00Z' };
-  const greenB = { ...fromApp(7), startedAt: '2026-12-01T10:05:00Z' };
-  const split = await run(twoApps, [failedA, greenB]);
-  assert.deepEqual([split.outcome, split.steps.at(-1)!.status], [null, 'running']);
-  const both = await run(twoApps, [fromApp(15368), greenB]);
-  assert.deepEqual([both.outcome, both.steps.at(-1)!.transition], ['done', 'approved']);
+  assert.deepEqual(await run(twoApps, [failedRun, newer(7)], [fromApp(15368), newer(7)]), [waits, passes]);
   // Classic protection binds by app_id; -1 and null take any source.
   const classic = (app_id: number | null) => [required({ required_status_checks: [] }), branch({ enforcement_level: 'everyone', contexts: ['build'], checks: [{ context: 'build', app_id }] })];
-  assert.equal((await run(classic(15368), [status])).steps.at(-1)!.status, 'running');
-  assert.equal((await run(classic(-1), [status])).steps.at(-1)!.transition, 'approved');
+  assert.deepEqual(await run(classic(15368), [status]), [waits]);
+  assert.deepEqual(await run(classic(-1), [status]), [passes]);
   // A review bot's checks hold no run: not one bound to the bot's own app, and not the bot's status of a name another app's bound run carries.
   const botConfig = ['defaultBranchRef', { data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: { text: JSON.stringify({ reviewBots: { logins: ['review-bot[bot]'] } }), isTruncated: false } } } }];
   const test = { name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS', checkSuite: { app: null, workflowRun: { databaseId: 1, workflow: { name: 'CI' } } } };
   const botRun = { ...fromApp(77), conclusion: 'FAILURE', checkSuite: { app: { slug: 'review-bot', databaseId: 77 }, workflowRun: null } };
-  const own = await run([botConfig, required({ required_status_checks: [{ context: 'build', integration_id: 77 }] }), branch({})], [botRun, test]);
-  assert.deepEqual([own.outcome, own.steps.at(-1)!.transition], ['done', 'approved']);
+  assert.deepEqual(await run([botConfig, required({ required_status_checks: [{ context: 'build', integration_id: 77 }] }), branch({})], [botRun, test]), [passes]);
   const botStatus = { context: 'build', state: 'FAILURE', creator: { kind: 'Bot', login: 'review-bot' } };
-  const collision = await run([botConfig, ...bound], [botStatus, { ...fromApp(15368), conclusion: 'FAILURE' }, test]);
-  assert.deepEqual([collision.outcome, collision.steps.at(-1)!.status], [null, 'running']);
+  assert.deepEqual(await run([botConfig, ...bound], [botStatus, { ...fromApp(15368), conclusion: 'FAILURE' }, test]), [waits]);
 });
 
 test('flow runner hidden file: a review step whose run worktree holds a file that differs from the head, hidden from git by the index, fails before its worker starts and names the file', async () => {

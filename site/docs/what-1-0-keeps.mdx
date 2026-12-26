@@ -1,0 +1,34 @@
+---
+slug: /what-1-0-keeps
+title: What 1.0 keeps
+description: What stays stable in CedarLoom from version 1.0 on, and what may change.
+---
+
+# What 1.0 keeps
+
+From version 1.0 on, an update within one major version does not stop what you set up from working. A change that would need you to change something comes only with a new major version, and the [changelog](../../CHANGELOG.md) marks it as breaking. Before 1.0, a minor version can hold such a change.
+
+## Stays stable
+
+| What | Such as |
+|---|---|
+| Your config | the keys and values of `cedarloom.json` and `host.json` ([Settings](/settings)) |
+| Commands | the `cedarloom` commands, their arguments and the plugin's skill names |
+| File formats and documented interfaces | flow templates and extension manifests ([Extensions](/extensions)) |
+| State on your computer | what an installed version left on disk keeps working after an update |
+| The JSON contract | the `--json` documents promised to other programs, with their own version ([JSON contract](../../cli/README.md#json-contract)) |
+
+## May change in any release
+
+- Everything on the [Experimental](/experimental) page.
+- Text written for people: messages, comments, pages of the app.
+- A `--json` document that only the app reads.
+- The internals of the plugin and the watcher.
+
+## When a setting changes in a major version
+
+CedarLoom rewrites none of your settings by itself. It refuses an old setting and names it. Where one command can set the new one, the message names that command, for example:
+
+```text
+autonomy.level: must be one of none, low, medium, high, full; "always" is now "none": cedarloom config set autonomy.level none
+```

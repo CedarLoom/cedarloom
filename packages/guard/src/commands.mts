@@ -31,6 +31,9 @@ function installed(path: string, before: string[][]) {
 }
 // An assignment that chooses which program a name runs, how a shell splits a word or what a program loads or runs beside its work.
 const STEERS = /^(?:(?:f|cd|module_)?path|IFS|ENV|HOME|ZDOTDIR|PS4|PROMPT_COMMAND|XDG_\w*|BASH_\w*|LD_\w*|DYLD_\w*|GIT_\w*|NODE_\w*|PYTHON\w*|PERL\w*|AWK\w*|LESS\w*|\w*(?:SHELL|PAGER|EDITOR|VISUAL|BROWSER|OPTS|OPTIONS))\+?=/i;
+// Those of them that steer node or python alone, which run their own code without them too: with a value that runs no command itself.
+const OWN_CODE = /^(?:XDG_|NODE_|PYTHON)\w*\+?=(?:[^$`<>()]|\$\w|\$\{\w+\})*$/;
+const steered = (words: string[], head: string) => words.some((w) => STEERS.test(w) && !(OWN_CODE.test(w) && /^(?:node|python3?)$/.test(head)));
 // How a shell reads a redirection: what may stand before its < or > (descriptor digits, {name}, the & of &>), whether & before >
 // starts one, and whether zsh's ! or | after > or >& belongs to the operator.
 type Reading = { prefix: RegExp; amp: boolean; zsh: boolean };
@@ -61,8 +64,9 @@ export const freshBudget = () => { scanned = 0; };
 // The targets of the command's redirections, which its calls do not hold (namesOwnerFile); written: those an operator with > may write.
 export let redirects: string[] = [];
 export let written: string[] = [];
-// Whether a here-document of the command read as data.
+// Whether a here-document of the command read as data; beside: the first program the guard does not know, which may run one.
 export let data = false;
+export let beside = '';
 export const charge = (n: number) => {
   if ((scanned += n) > BUDGET) throw OVER;
 };
@@ -74,6 +78,7 @@ export const forgetRedirects = () => {
   redirects = [];
   written = [];
   data = false;
+  beside = '';
 };
 // The simple commands of a shell line as word lists without their redirections, split at ; & | ( ) and newlines. A substitution
 // ($(...), ${ ...; }, `...`) stays in its word, which counts as filled, and its text goes into subs; an unquoted expansion marks its
@@ -247,7 +252,10 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
       const run = unwrap(words);
       const lead = typeof run === 'string' ? words : words.slice(0, words.length - run.filter((w) => w !== RUN_FILL).length);
       const head = typeof run === 'string' ? '' : run[0] ?? '';
-      if (lead.some((w, k) => w.startsWith('-') && !(head && w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || words.some((w) => STEERS.test(w)) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) code = true;
+      if (lead.some((w, k) => w.startsWith('-') && !(head && w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || steered(words, head) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) {
+        code = true;
+        if (skip && typeof run !== 'string' && !SAFE.has(program(head))) beside ||= [head, ...(SHELLS.has(program(head)) ? run.slice(1, 2) : [])].map((w) => shown(w).split('/').pop()).join(' ');
+      }
       if (typeof run !== 'string') {
         const sub = run.findIndex((w, k) => k > 0 && !w.startsWith('-') && !GIT_VALUES.has(run[k - 1]!));
         if (program(head) === 'git' && run.slice(0, sub < 0 ? undefined : sub).some((w) => w.startsWith('-c') || w.startsWith('--config-env'))) code = true;

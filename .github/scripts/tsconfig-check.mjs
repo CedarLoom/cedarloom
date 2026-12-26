@@ -34,7 +34,7 @@ function chain(file) {
 
 // The errors of the config at file, each named by its path from root; a solution config's are those of the configs it references (a
 // folder's tsconfig.json), each read once.
-export function tsconfigErrors(file, root, seen = new Set()) {
+function tsconfigErrors(file, root, seen = new Set()) {
   if (seen.has(file)) return [];
   seen.add(file);
   const { config, options, packages } = chain(file);

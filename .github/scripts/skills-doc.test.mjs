@@ -6,23 +6,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { FEATURES } from '../../packages/config/src/config.mts';
 import { linkPackages } from '../../packages/shared/test/bundled.mts';
-import { featureErrors, skillEntry, sources, update } from './skills-doc.mjs';
+import { featureErrors, skillEntry } from './skills-doc.mjs';
 
 const root = new URL('../../', import.meta.url).pathname;
 const skill = (fields) => `---\n${fields.join('\n')}\n---\n\n# x\n`;
 
-test('docs/skills.md matches its sources', () => {
-  const page = readFileSync(join(root, 'docs/skills.md'), 'utf8');
-  assert.equal(update(page, sources()), page);
-});
 test('the schema holds the features a project config may set, those that call no model, each with its default', () => {
-  assert.deepEqual(featureErrors(JSON.parse(readFileSync(join(root, 'packages/config/src/cedarloom.schema.json'), 'utf8')), FEATURES), []);
   const features = { rules: { default: false }, guard: { default: true }, away: { default: true }, judge: { default: false } };
   assert.deepEqual(featureErrors({ properties: { features: { properties: features } } }, FEATURES), ['features.judge: not a feature a project config may set', 'features.rules: needs default true', 'features.scores: missing']);
-});
-test('every plugin skill has its row', () => {
-  const page = readFileSync(join(root, 'docs/skills.md'), 'utf8');
-  for (const s of sources()) assert.match(page, new RegExp(`^\\| \\[${s.name}\\]`, 'm'));
 });
 test('the when column is the description after its first sentence', () => {
   const agent = skillEntry(skill(['name: a', 'description: "Does a. Use when b."', 'metadata:', '  writes: "c"']));

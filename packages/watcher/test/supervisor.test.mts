@@ -10,6 +10,7 @@ import { lasting, runsOf, supervise } from '../src/supervisor.mts';
 import { stopAfter } from '../../shared/test/leftovers.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
+const SERVICE = new URL('../src/service.mts', import.meta.url).href;
 // Only a guard against a hang: a wait ends with its event, which a busy machine can take minutes to reach.
 const HANG = 3 * 60_000;
 const until = async (done: () => boolean) => { for (const end = Date.now() + HANG; !done() && Date.now() < end;) await sleep(20); };
@@ -119,7 +120,7 @@ test('watcher: start makes the state and clones folders their owner\'s only and 
   assert.equal(log().match(/ started\n/g)!.length, 1);
 });
 
-test('watcher: service start and stop: start writes and loads the launchd agent, else the systemd user unit of a lingering user, and stop unloads and removes it', () => {
+test('watcher: service start and stop: start writes and loads the launchd agent, else the systemd user unit of a lingering user, and stop unloads and removes it; the cleanup takes the state folder it names, and no other, for the installed service\'s', () => {
   const uid = process.getuid!();
   for (const kind of ['launchd', 'systemd']) {
     const root = mkdtempSync(join(tmpdir(), `service-${kind}-`));
@@ -142,7 +143,9 @@ test('watcher: service start and stop: start writes and loads the launchd agent,
     const dir = join(root, 'state', 'cedarloom', 'watcher');
     const log = join(dir, 'watcher.log');
     const called = () => readFileSync(calls, 'utf8').split('\n').filter(Boolean);
+    const serves = () => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `const { serves } = await import(${JSON.stringify(SERVICE)}); console.log(JSON.stringify(process.argv.slice(1).map(serves)))`, dir, join(root, 'other', 'watcher')], { env, encoding: 'utf8' }).stdout);
     const started = run('start');
+    assert.deepEqual(serves(), [true, false]);
     if (kind === 'launchd') {
       const file = join(root, 'Library', 'LaunchAgents', 'cedarloom.watcher.plist');
       assert.deepEqual(started, { service: file, log });

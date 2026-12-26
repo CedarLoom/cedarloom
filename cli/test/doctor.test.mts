@@ -533,3 +533,9 @@ test('cli: doctor names what keeps an approval by the owner\'s App from holding,
   assert.deepEqual(check(true), ['app fail', 'approval:o/free warn', 'approval:o/keeps warn', 'approval:o/open warn', 'sandbox:approval warn']);
   assert.deepEqual(check(false), []);
 });
+
+test('cli: doctor notes that no project is watched, and fails nothing for the watcher then', () => {
+  const { cli } = setup('{}');
+  const watcher = JSON.parse(cli('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'watcher');
+  assert.deepEqual([watcher.status, watcher.text], ['advice', 'no project is watched; to watch one: cedarloom watch add <owner/repo> <path>']);
+});

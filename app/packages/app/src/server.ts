@@ -73,12 +73,13 @@ const errors = (app: FastifyInstance, log: (text: string) => void): void => {
 };
 
 const Exchange = z.strictObject({ token: z.string() }).meta({ id: 'SessionExchange' });
-const Csrf = z.strictObject({ csrf: z.string() }).meta({ id: 'SessionCsrf' });
+// readOnly: whether the app refuses every change, so the page offers none that cannot be taken back.
+const Csrf = z.strictObject({ csrf: z.string(), readOnly: z.boolean() }).meta({ id: 'SessionCsrf' });
 const Proof = z.strictObject({ proof: z.string().nullable() }).meta({ id: 'SessionProof' });
 
 /** POST exchanges the URL token for the cookie and the CSRF value; GET gives the CSRF value again for the cookie; the proof
  *  is the one a restart handed this app, which the page checks without a session before it sends the token. */
-const sessionRoutes = (app: FastifyInstance, session: Session): void => {
+const sessionRoutes = (app: FastifyInstance, session: Session, readOnly: boolean): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.post(
     '/api/session',
@@ -89,12 +90,12 @@ const sessionRoutes = (app: FastifyInstance, session: Session): void => {
       const name = cookieName(portOf(app.server));
       return reply
         .header('set-cookie', `${name}=${grant.cookie}; HttpOnly; SameSite=Strict; Path=/`)
-        .send({ csrf: grant.csrf });
+        .send({ csrf: grant.csrf, readOnly });
     },
   );
   routes.get('/api/session', { schema: { response: { 200: Csrf, ...ERRORS } } }, async (req, reply) => {
     const grant = session.grantFor(cookieValues(req.headers.cookie, cookieName(portOf(app.server))));
-    return grant === null ? reply.code(401).send(refusal('session.cookie')) : { csrf: grant.csrf };
+    return grant === null ? reply.code(401).send(refusal('session.cookie')) : { csrf: grant.csrf, readOnly };
   });
   routes.get('/api/session/proof', { schema: { response: { 200: Proof, ...ERRORS } } }, async () => ({
     proof: session.proof,
@@ -206,7 +207,7 @@ export const buildServer = async ({
     if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
   });
   errors(app, log);
-  sessionRoutes(app, session);
+  sessionRoutes(app, session, readOnly);
   // One watch list in memory, which the watcher routes show.
   const repos = lastAnswer(() => watchedRepos(machine.exec), machine, machine.stored.of('repos', WatchedClones));
   const stale = watcherRoutes(app, machine, repos, (error) => log(printed(error)));

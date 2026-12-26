@@ -902,6 +902,50 @@ describe('the job cap route', () => {
   });
 });
 
+describe('the job stop route', () => {
+  it('runs cedarloom cancel for the one job of a checked task, then reads the overview anew, and passes a refusal on', async () => {
+    const overview = 'cedarloom overview --json';
+    const refused = { exitCode: 1, stdout: '', stderr: 'acme/site#12: worker w-2 already ended\n' };
+    const { send, ran } = await served({
+      [overview]: readFileSync(new URL('../../use-cases/src/fixtures/overview.json', import.meta.url), 'utf8'),
+      'cedarloom list --json': '[]',
+      'cedarloom cancel acme/site#12 --job w-1': 'acme/site#12: job w-1 cancelled\n',
+      'cedarloom cancel acme/site#12 --job w-2': refused,
+    });
+    await send('GET', '/api/overview');
+    expect(await send('POST', '/api/watcher/stop', { task: 'acme/site#12', job: 'w-1' })).toEqual([
+      200,
+      { output: 'acme/site#12: job w-1 cancelled\n' },
+    ]);
+    await send('GET', '/api/overview');
+    expect(ran.filter((line) => line === overview)).toHaveLength(2);
+    expect(await send('POST', '/api/watcher/stop', { task: 'acme/site#12', job: 'w-2' })).toEqual([
+      502,
+      {
+        code: 'command.failed',
+        params: {
+          command: 'cedarloom cancel acme/site#12 --job w-2',
+          exitCode: 1,
+          message: 'acme/site#12: worker w-2 already ended',
+        },
+      },
+    ]);
+    const bad = [
+      { task: 'acme/site#12' },
+      { task: 'acme/site#12', job: '--help' },
+      { task: 'acme/site#12', job: '' },
+      { task: 'acme/site', job: 'w-1' },
+      { task: '--all/x#1', job: 'w-1' },
+    ];
+    const answers = await Promise.all(bad.map((body) => send('POST', '/api/watcher/stop', body)));
+    expect(answers.map(([status]) => status)).toEqual(bad.map(() => 400));
+    expect(ran.filter((line) => line.startsWith('cedarloom cancel'))).toEqual([
+      'cedarloom cancel acme/site#12 --job w-1',
+      'cedarloom cancel acme/site#12 --job w-2',
+    ]);
+  });
+});
+
 describe('the model override routes', () => {
   it("model routes: set as the app's and clear run only with the session and CSRF value, an issue and choice texts", async () => {
     const overrides = {

@@ -28,7 +28,7 @@ The page offers Open board on macOS only: CedarLoom runs extension code without 
 
 ## The flows
 
-Nothing starts either flow until your own config names it, also with the extension on. Both need [the pinned package](#the-pinned-package): their skills tell a worker to print Ponytail's skill from it with `cedarloom ext run`, and a worker that cannot, as in a sandbox that hides the plugin's folder or the package, ends its step with the reason.
+Nothing starts either flow until your own config names it, also with the extension on. Both need [the pinned package](#the-pinned-package) and the [`cedarloom` command](../../cli/README.md), which the plugin does not install: their skills tell a worker to print Ponytail's skill from the package with `cedarloom ext run`. Have the command on the worker's `PATH`, and run these workers on the host with your own agent config: set no `sandbox` and no account for them. A sandboxed worker, or a Claude Code worker on an account, does not see your installed plugin, so the command fails there, and a container sandbox does not add the command at all. A worker that cannot print the skill ends its step with the reason.
 
 ### Ponytail review
 

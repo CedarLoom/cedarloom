@@ -3,9 +3,8 @@
 // Usage: node .github/scripts/changes.mjs <event> <base>  prints one `<job>=true|false` line per job of JOBS, for $GITHUB_OUTPUT:
 //   pull_request  each job whose paths the change since <base> reaches
 //   push          the same, for pages.yml's deploy of a site change on main
-//   merge_group   the same for plugin, app, devcontainer and site; cli and srt always, since the queue is the full test of what reaches main;
-//                 macos never, since a job GitHub finds no Mac for would drop the entry
-//   schedule      every job but macos, on unchanged code
+//   merge_group   the same, but cli always
+//   schedule      every job, on unchanged code
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
@@ -68,32 +67,30 @@ const cliImports = () => reach([...sourceGraph().keys()].filter((f) => /^(?:pack
 
 // The area of each test group of check.mjs, as path prefixes; its core group always runs.
 export const AREAS = {
-  // hosts.test.mts reads this repository's own config.
-  get plugin() { return ['plugins/', 'packages/', 'extensions/', ...cliImports(), 'cedarloom.json', ...TEST_ENV]; },
+  // hosts.test.mts reads this repository's own config, export.test.mts docs/cli/export.md, and that one, session-orca.test.mts and
+  // detect.test.mjs schemas of cli/contract/.
+  get plugin() { return ['plugins/', 'packages/', 'extensions/', ...cliImports(), 'cli/contract/', 'docs/cli/export.md', 'cedarloom.json', ...TEST_ENV]; },
   // doctor.test.mts builds the plugin.
   cli: ['cli/', 'plugins/', 'packages/', 'extensions/', '.github/scripts/build.mjs', ...TEST_ENV],
   contract: ['cli/', 'plugins/', 'packages/', 'extensions/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)],
   get app() { return ['app/', ...appImports(), 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'ci/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs']; },
 };
 
-// The live srt tests and what they import, statically or by import(), through the packages and the plugin's own files: a file they reach only as a
-// spawned program or a hook of the Claude Code they start is missed here, and the merge queue, which always runs srt-linux, holds it.
+// The live srt tests and what they import, statically or by import(), through the packages and the plugin's own files. What they reach only
+// as a spawned program, a file read or the plugin the Claude Code they start loads is named in JOBS.srt.
 const SRT_TESTS = ['packages/providers/test/sandbox.test.mts', 'packages/providers/test/proxy.test.mts'];
 function srtFiles() {
   for (const t of SRT_TESTS) if (!sourceGraph().has(t)) throw new Error(`${t} is gone: name the live srt tests in SRT_TESTS`);
   return reach(SRT_TESTS);
 }
 
-/** The plugin tests that only a Mac runs in full: what plugin-tests-macos of ci.yml runs off the release pull request. */
-const MAC_TESTS = ['packages/providers/test/sandbox.test.mts', 'packages/watcher/test/watcher-merge.test.mts'];
-
 /** The path prefixes of each path-scoped job of ci.yml. */
 const JOBS = {
-  // Scopes plugin-tests on a draft alone: every other run has them.
+  // Scopes plugin-tests on a pull request: the release pull request runs them whatever the change, the merge queue in plugin-tests-queue.
   plugin: () => [...AREAS.plugin, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   app: () => [...AREAS.app, SETUP, '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
-  srt: () => [...srtFiles(), 'packages/providers/src/session/', ...TEST_ENV, ...INSTALL, 'ci/srt/', '.github/claude-code/', ...SELF],
+  srt: () => [...srtFiles(), 'packages/providers/src/', 'packages/config/src/', ...['.claude-plugin/', 'hooks/', 'release.json'].map((f) => `plugins/cedarloom/${f}`), ...TEST_ENV, ...INSTALL, 'ci/srt/', '.github/claude-code/', ...SELF],
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [
     ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/'].map((f) => `packages/providers/src/${f}`),
@@ -101,8 +98,6 @@ const JOBS = {
     'packages/contracts/src/sandbox.mts', 'packages/providers/test/devcontainer-engine.test.mts', 'packages/providers/test/container-engine.test.mts', 'packages/shared/test/git-repo.mts', 'packages/shared/src/git.mts', 'packages/shared/src/lock.mts',
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],
-  // The plugin tests on macOS: the job itself with its setup, and MAC_TESTS.
-  macos: () => ['.github/workflows/ci.yml', SETUP, ...MAC_TESTS],
   // What the site in site/ renders: its own sources, the pages it publishes from the repository, the skill front matter of the
   // Skills page (skills-doc.mjs reads plugins/), the config schema of the Settings page, the steps, gates and levels of the flow picker (packages/config, packages/flow, packages/shared), the agents' names, the extension contract
   // and schemas of the extension reference (extension-docs.mjs), and the app screenshots the pages bundle.
@@ -111,15 +106,11 @@ const JOBS = {
     '.github/scripts/skills-doc.mjs', '.github/scripts/extension-docs.mjs', '.github/scripts/main.mjs', '.github/workflows/pages.yml', ...INSTALL, ...SELF,
   ],
 };
-// The jobs the merge queue runs whatever the change.
-const QUEUE_ALWAYS = new Set(['cli', 'srt']);
 
 /** Each job of JOBS: whether it runs for this event and these changed files. */
 export function decide(event, changed) {
   return Object.fromEntries(Object.entries(JOBS).map(([job, paths]) => {
-    if (event === 'schedule') return [job, job !== 'macos'];
-    if (event === 'merge_group' && job === 'macos') return [job, false];
-    if (event === 'merge_group' && QUEUE_ALWAYS.has(job)) return [job, true];
+    if (event === 'schedule' || (event === 'merge_group' && job === 'cli')) return [job, true];
     const prefixes = paths();
     return [job, changed.some((f) => prefixes.some((p) => f.startsWith(p)))];
   }));

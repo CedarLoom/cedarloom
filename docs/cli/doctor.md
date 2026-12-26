@@ -42,7 +42,7 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
   - with Jira or Linear as an issue provider, a `note` line that the host's own limits on deleting work items and on the agents' key are not read;
   - on GitHub, in each of those repositories with `alerts.enabled` on, each kind of security alert (Dependabot, code scanning, secret scanning) the watcher cannot see: a `note` line for one that is switched off, a `WARN` line for one it cannot read, with the reason. GitLab and Azure DevOps answer such a read with no alert, so it is not named there.
   - in each repository with a `watch` entry, the open issues that carry a risk label by a class's former name (`cl:risk:routine`, which counts as medium, and `cl:risk:elevated`, which counts as high): a `WARN` line per label with their numbers and the label to rename it to, as label filters and block lists name the new labels alone;
-  - the watcher;
+  - the watcher: it fails while it is not running; with no watched project, a `note` line in place of that says so, with `cedarloom watch add <owner/repo> <path>`;
   - the hooks of each agent with the plugin that the user config's `agents` lists, and of the plugin agent; another agent's hooks get a `skip` line.
 - It runs these reads at once, and prints its lines in a fixed order once all are read.
 - For the hooks, an agent fails where `config compare` finds the plugin or its hooks off or untrusted there (its `enabled` and `hooks` rows).
