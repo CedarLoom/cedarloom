@@ -9,6 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { isMain } from './main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const UI = 'app/packages/ui';
@@ -113,7 +114,7 @@ function load() {
   return { graph, map, specFiles };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const { values, positionals: [command, ...more] } = parseArgs({ allowPositionals: true, options: { all: { type: 'boolean' }, base: { type: 'string' } } });
   const base = values.base;
   const { graph, map, specFiles } = load();

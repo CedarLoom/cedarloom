@@ -123,7 +123,6 @@ export { historyEntries, historyRevert } from './history.ts';
 export { extensionRuns } from './extension-run.ts';
 export { kaizenRuns } from './kaizen-run.ts';
 export { readConfigFile } from './config-file.ts';
-export { stateDir } from './state-dir.ts';
 export type { Opened } from './opened.ts';
 export { cedarloomState, userConfigFile } from './cedarloom-state.ts';
 export {
