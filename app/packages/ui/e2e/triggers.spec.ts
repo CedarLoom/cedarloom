@@ -206,3 +206,36 @@ test('the trigger form asks when first, then saves one instruction as a flow of 
   expect(sent[0]?.body).toMatchObject({ scope: 'user', expect: 'none', template: { id } });
   expect(sent[1]?.body).toMatchObject({ scope: 'user', enabled: true, trigger: 'pr.opened', flow: id });
 });
+
+test('the focus goes back to the button after a confirm or cancel on a trigger card, and to the result after a delete', async ({
+  page,
+}) => {
+  const greet = shipped('greet', 'schedule', 'quick-fix', { builtin: false, layer: 'user', enabledLayer: 'user' });
+  let triggers = [...TRIGGERS, greet];
+  await viewWith(
+    page,
+    {
+      ...formServer().routes,
+      'GET /api/triggers': () => [200, { repo: 'acme/app', triggers }],
+      'POST /api/triggers/greet/remove': () => {
+        triggers = TRIGGERS;
+        return [200, { removed: true }];
+      },
+    },
+    '/triggers?clone=acme/app',
+  );
+  const card = page.getByRole('group', { name: 'greet', exact: true });
+  const tryNow = card.getByRole('button', { name: 'Try it now' }).first();
+  const remove = card.getByRole('button', { name: 'Delete' }).first();
+  await tryNow.press('Enter');
+  await card.getByRole('group').getByRole('button', { name: 'Try it now' }).press('Enter');
+  await expect(card).toContainText('flow-1');
+  await expect(tryNow).toBeFocused();
+  await remove.press('Enter');
+  await card.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(remove).toBeFocused();
+  await remove.press('Enter');
+  await card.getByRole('group').getByRole('button', { name: 'Delete' }).press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect(page.locator(':focus')).toHaveText('Deleted greet from the user config.');
+});
