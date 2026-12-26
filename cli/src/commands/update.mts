@@ -18,9 +18,7 @@ import { isObject, printable, real, same } from '../values.mts';
 import { endAfterPoll, start } from './start.mts';
 
 // Best-effort read of the latest release version (releasedTag), null when it is not read or its tag names no version.
-async function latestReleaseVersion(): Promise<string | null> {
-  try { return /^v?(\d+\.\d+\.\d+)$/.exec(await releasedTag(15_000))?.[1] ?? null; } catch { return null; }
-}
+const latestReleaseVersion = (): Promise<string | null> => releasedTag(15_000).then((tag) => /^v?(\d+\.\d+\.\d+)$/.exec(tag)?.[1] ?? null, () => null);
 
 // Where an update is, and the command that gets the user further should it stop there.
 type Step = { at?: string; next?: string; ended?: boolean };
