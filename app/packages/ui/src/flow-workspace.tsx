@@ -1,7 +1,7 @@
 import './flows.css';
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { type KeyboardEvent, type ReactNode, useEffect } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
 import { useDraftCheck } from './flow-check.ts';
@@ -77,6 +77,8 @@ interface Editing {
   onAddStep: (kind: string) => void;
   onRename: (stepId: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  /** Gives the element that takes the keys the focus a removed step or line held. */
+  takeFocus: () => void;
 }
 
 const isTyping = (target: EventTarget): boolean =>
@@ -110,7 +112,7 @@ const keyActionOf = (event: KeyboardEvent, editable: boolean, selected: boolean)
   return event.key === 'F2' && selected ? 'rename' : undoKeyOf(event);
 };
 
-const useEditing = (p: WorkspaceProps, selected: string | undefined): Editing => {
+const useEditing = (p: WorkspaceProps, selected: string | undefined, takeFocus: () => void): Editing => {
   const { draft, onChange, onPickStep, history } = p;
   const check = useDraftCheck(p.client, p.clone, draft);
   const mutate: Mutate = (fn) => {
@@ -142,6 +144,7 @@ const useEditing = (p: WorkspaceProps, selected: string | undefined): Editing =>
         transitions.reduce((acc, e) => setTransition(acc, e.from, e.outcome, ''), removed.reduce(removeStep, t)),
       );
       if (selected !== undefined && removed.includes(selected)) onPickStep(undefined);
+      if (removed.length > 0 || transitions.length > 0) takeFocus();
     },
     onAddStep: (kind) => {
       const beside = stepAt(draft.template, selected);
@@ -157,6 +160,7 @@ const useEditing = (p: WorkspaceProps, selected: string | undefined): Editing =>
       focusIdField();
     },
     onKeyDown,
+    takeFocus,
   };
 };
 
@@ -299,6 +303,7 @@ const WorkspacePanel = ({
         else {
           mutate((t) => removeStep(t, id));
           p.onPickStep(scope.split('/').slice(0, -2).join('/'));
+          editing.takeFocus();
         }
       }}
       onPatchMeta={(patch) => mutate((t) => updateMeta(t, patch))}
@@ -313,7 +318,8 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
   const { template } = draft;
   const selected = stepAt(template, p.stepId);
   const place = selected === undefined ? undefined : p.stepId;
-  const editing = useEditing(p, place);
+  const keys = useRef<HTMLDivElement>(null);
+  const editing = useEditing(p, place, () => keys.current?.focus({ preventScroll: true }));
   const runsMap = runsByStep(p.runs, shown?.id ?? template.id, template.steps);
   // The overview takes the whole width: a click on a step opens it beside its panel in the view Steps.
   const whole = p.tab === undefined || p.tab === 'overview';
@@ -327,8 +333,8 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
         checks={shown?.extensionChecks ?? []}
         facts={<TasksLegend count={[...runsMap.values()].reduce((sum, runs) => sum + runs.length, 0)} />}
       />
-      {/* Focusable by click alone, so the keys reach it after a click on the canvas background. */}
-      <div className="flows-workspace" data-whole={whole} tabIndex={-1} onKeyDown={editing.onKeyDown}>
+      {/* Focusable by click alone, so the keys reach it after a click on the canvas background, and after a removal. */}
+      <div ref={keys} className="flows-workspace" data-whole={whole} tabIndex={-1} onKeyDown={editing.onKeyDown}>
         <FlowTabs p={p} selected={place} editing={editing} runsMap={runsMap} />
         {!whole && <WorkspacePanel p={p} selected={selected} editing={editing} runsMap={runsMap} />}
       </div>

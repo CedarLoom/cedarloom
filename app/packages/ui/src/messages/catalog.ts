@@ -636,6 +636,9 @@ export const MESSAGE_IDS = [
   'ui.flows.tasks-read',
   'ui.flows.transitions',
   'ui.flows.triggers-link',
+  'ui.flows.unsaved.discard',
+  'ui.flows.unsaved.prompt',
+  'ui.flows.unsaved.title',
   'ui.flows.uses.kind',
   'ui.flows.uses.none',
   'ui.flows.uses.reading',
@@ -1986,6 +1989,9 @@ export interface MessagePlaceholders {
   'ui.flows.tasks-read': 'count' | 'stuck';
   'ui.flows.transitions': never;
   'ui.flows.triggers-link': never;
+  'ui.flows.unsaved.discard': never;
+  'ui.flows.unsaved.prompt': 'names';
+  'ui.flows.unsaved.title': never;
   'ui.flows.uses.kind': 'kind';
   'ui.flows.uses.none': never;
   'ui.flows.uses.reading': never;

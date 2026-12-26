@@ -3712,6 +3712,18 @@ msgid "ui.flows.edit.copy-name"
 msgstr "{name} (copy)"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.unsaved.title"
+msgstr "Unsaved changes"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.unsaved.prompt"
+msgstr "The changes to {names} are not saved. Discard them?"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.unsaved.discard"
+msgstr "Discard changes"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.edit.stale-notice"
 msgstr "This flow changed on disk while you were editing."
 

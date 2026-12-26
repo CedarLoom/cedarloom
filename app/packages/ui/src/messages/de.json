@@ -2633,6 +2633,9 @@
     ],
     "ui.flows.transitions": ["Ergebnisse"],
     "ui.flows.triggers-link": ["Auslöser"],
+    "ui.flows.unsaved.discard": ["Änderungen verwerfen"],
+    "ui.flows.unsaved.prompt": ["Die Änderungen an ", ["names"], " sind nicht gespeichert. Verwerfen?"],
+    "ui.flows.unsaved.title": ["Nicht gespeicherte Änderungen"],
     "ui.flows.uses.kind": [
       [
         "kind",
