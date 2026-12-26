@@ -1,12 +1,13 @@
 // One poll: the watcher's jobs, then each watched repository, then the starts (loop.mts runs it).
 import { readFileSync } from 'node:fs';
+import { notice } from '@cedarloom/contracts/notify';
 import type { Status } from '@cedarloom/contracts/session';
 import { effectiveClaimKeys, listRuns, releaseClaim } from '@cedarloom/flow/journal';
 import { budget, calls } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
 import { loginAt } from '../branch-rules.mts';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
-import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log, type Memory, message, note, notes, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
+import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log, type Memory, message, note, notes, pending, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
 import { endUnpolled } from '../dequeue.mts';
 import { continueLimited, uncapped } from '../ends.mts';
 import { queueFlowSteps } from '../flow-runner.mts';
@@ -75,17 +76,20 @@ export function unwatched(memory: Pick<Memory, 'clock' | 'slept' | 'polled'>, jo
 
 // The repositories (lower case) that failed on each config file, until the file reads without errors; a file refused before any repository polls has none.
 export const refusedBy = new Map<string, Set<string>>();
-// A failed end without a result file adds to its agent's ends in a row; any other end clears them. The NO_RESULT_ENDS-th holds the agent's starts for an hour (admitted).
+// A failed end without a result file adds to its agent's ends in a row; any other end clears them. The NO_RESULT_ENDS-th and each after it hold the
+// agent's starts for an hour (admitted), and the first hold sends a notice. An end found at a watcher's first poll says nothing of the agent: a shutdown ends every worker.
 function noResultEnds(p: JobsPoll) {
   const { memory, ends } = p;
+  if (p.before === p.wall) return;
   const noResult = (memory.noResult ??= new Map());
   for (const [job, s] of ends) {
     if (!job.handled || !job.agent) continue;
     const was = noResult.get(job.agent) ?? { ends: 0, until: 0 };
     const count = crashed(p, job, s) ? was.ends + 1 : 0;
-    if (count < NO_RESULT_ENDS) { noResult.set(job.agent, { ...was, ends: count }); continue; }
-    noResult.set(job.agent, { ends: 0, until: Date.now() + HOUR });
-    log(`${job.agent}: ${NO_RESULT_ENDS} workers in a row ended without a result, no start on ${job.agent} for an hour`, 'warn');
+    noResult.set(job.agent, { ends: count, until: count < NO_RESULT_ENDS ? was.until : Date.now() + HOUR });
+    if (count < NO_RESULT_ENDS) continue;
+    if (count === NO_RESULT_ENDS) pending.push(notice('agent held', `CedarLoom starts no worker on ${job.agent} for an hour, and for another after each further failure: its last ${count} workers ended without a result. Check on the watcher's machine that ${job.agent} is signed in and starts.`));
+    log(`${job.agent}: ${count} workers in a row ended without a result, no start on ${job.agent} for an hour`, 'warn');
   }
 }
 // An end that failed part-way keeps its job, to be ended again next poll. One with a pull request stays, handled, until it merges

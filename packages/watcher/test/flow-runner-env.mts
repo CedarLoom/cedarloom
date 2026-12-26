@@ -15,7 +15,8 @@ const git = gitProgram()!;
 export const root = mkdtempSync(join(tmpdir(), 'cedarloom-flow-runner-'));
 process.env['XDG_STATE_HOME'] = join(root, 'state');
 process.env['XDG_CONFIG_HOME'] = join(root, 'config');
-Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
+// A home that does not exist: the host check cannot read the machine and allows 2, whatever this machine's memory and load; git keeps its config.
+Object.assign(process.env, { HOME: join(root, 'no-home'), GIT_CONFIG_GLOBAL: join(root, '.gitconfig'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 test.after(() => rmSync(root, { recursive: true, force: true }));
 // gh answers a call whose arguments hold a part of gh.json's answers with its output, refused where that is REFUSED; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
 // comments gh.json sets, gives the default branch, with a cedarloom.json of the autonomy gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
@@ -165,10 +166,9 @@ export function clone() {
 }
 // A clone as clone() makes, whose HTTPS origin, as a sandboxed run needs, the user's git config sends to its local repository.
 export const https = () => {
-  const dir = clone(), home = process.env['HOME']!, url = `https://git.example.invalid/o/r-${n}.git`;
+  const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
   execFileSync(git, ['-C', dir, 'remote', 'set-url', 'origin', url]);
-  mkdirSync(home, { recursive: true });
-  appendFileSync(join(home, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
+  appendFileSync(join(root, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
   return dir;
 };
 // The config of o/r as a start reads it, with over set.
@@ -190,16 +190,7 @@ execFileSync(git, ['-C', watched, 'init', '-q']);
 execFileSync(git, ['-C', watched, 'remote', 'add', 'origin', 'https://github.com/o/r.git']);
 mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
 writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: { 'o/r': { path: watched, workMode: 'build' } } } }));
-// The host's CPU use, load, memory and usage hold no start, and small seeded memory samples keep Linux runners with low os.freemem() from holding parallel starts under the 3 GiB default seed.
 mkdirSync(watcher, { recursive: true });
-writeFileSync(join(watcher, 'host.json'), JSON.stringify({ maxWorkers: 4, memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, cpu: { holdPct: 100, hardPct: 100 }, load: { holdPerCore: 20, hardPerCore: 20 }, usage: { enabled: false } }));
-const seedNow = Date.now();
-writeFileSync(join(watcher, 'worker-memory.json'), JSON.stringify({
-  swap: [],
-  reserves: [],
-  matched: [],
-  samples: Array.from({ length: 20 }, (_, i) => ({ pid: i + 1, bytes: 1024, at: seedNow - 60_000 })),
-}));
 // One watcher poll, each with the memory of a watcher just started; the provider's starts, each a line of its arguments.
 // The labels made, kept over the polls of a file: making them again costs a dozen processes a poll.
 const made = { labelled: new Set<string>(), readyLabelled: new Set<string>() };

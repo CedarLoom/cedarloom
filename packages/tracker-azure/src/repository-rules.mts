@@ -345,6 +345,9 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
       return { admin: self().viewerPermission(repo) === 'ADMIN', defaultBranch: stripRef(meta.defaultBranch) || 'main' };
     },
     repositorySettings: () => ({}),
+    ruleOffer: () => ({ why: "CedarLoom does not set Azure DevOps' branch policies yet" }),
+    applyRuleChange: () => { throw new Error("the Azure DevOps provider sets no branch policy"); },
+    identity: () => null,
     // A repository has its project's visibility.
     isPublic: (repo) => getRepoMeta(repo).project?.visibility !== 'private',
 

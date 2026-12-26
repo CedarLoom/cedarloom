@@ -49,6 +49,7 @@ export function record(what: Action, error: string | undefined, config: ConfigCh
     const out = run(process.execPath, [pluginScript('packages/watcher/src/history.mts'), 'record', JSON.stringify(row)]);
     if (out.status !== 0) throw new Error(out.stderr.trim() || `exit status ${out.status}`);
   } catch (e) {
-    console.error(`warning: the action was not recorded: ${(e as Error).message}`);
+    // What refused the command, such as a missing plugin, refuses its record too: said once.
+    if ((e as Error).message !== error) console.error(`warning: the action was not recorded: ${(e as Error).message}`);
   }
 }

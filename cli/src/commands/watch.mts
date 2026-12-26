@@ -28,6 +28,7 @@ async function watchList(json: boolean) {
     const at = await folders;
     return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...at[r.repo] })), reads: reads() }, null, 2));
   }
+  if (!repos.length && !process.exitCode) console.log('no watched repositories; to watch one: cedarloom watch add <owner/repo> <path>');
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  ${r.workMode.padEnd(5)}  merge ${r.merge ? 'on' : 'off'}`);
 }

@@ -148,6 +148,8 @@ export type JournalEventPayload =
   | {
       event: 'verdict.recorded';
       step: string;
+      // The parallel branches the step ran in (StepPlace), as a step id is unique in its graph alone.
+      branchPath?: string[] | undefined;
       reviewer: string;
       reason?: string;
       verdict: VerdictValue;
@@ -365,6 +367,7 @@ export type ArtifactState = {
 
 export type VerdictState = {
   step: string;
+  branchPath?: string[] | undefined;
   reviewer: string;
   reason?: string;
   verdict: VerdictValue;

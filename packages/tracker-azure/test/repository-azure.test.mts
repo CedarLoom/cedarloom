@@ -370,6 +370,10 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.deepEqual([calls.at(-1)!.method, calls.at(-1)!.body], ['PATCH', { isDraft: true }]);
     assert.equal(call('pullRequestDraftedAt', repo, 22), null);
 
+    assert.ok('why' in call('ruleOffer', repo, 'pull', { branch: 'main', tag: null }));
+    assert.throws(() => call('applyRuleChange', repo, { method: 'POST', path: 'x', body: {} }), /sets no branch policy/);
+    assert.equal(call('identity', repo, true), null);
+
     // Assert every single RepositoryProvider operation was exercised.
     const missing = Object.keys(on).filter((k) => !exercised.has(k));
     assert.deepEqual(missing, []);

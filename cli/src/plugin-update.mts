@@ -7,6 +7,7 @@ import { NPM_LIMITS } from './npm.mts';
 import { claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeInstall, claudeUserMarketplaceRef, copilotHome, installOf, MARKETPLACE, missingFile, PLUGIN, PLUGIN_AGENTS, type PluginAgent, scriptIn, SKILLS_PLUGIN, stateFolder } from './plugin.mts';
 import { run } from './process.mts';
 import { codexTables } from './skills-bundle.mts';
+import { complain } from './update-log.mts';
 
 // The release and its marketplace tag; step.next, the command that gets the user further should the update stop; run, a command of the
 // host's CLI, which a failure names.
@@ -24,7 +25,7 @@ function runAll(u: Updating, agent: PluginAgent, commands: Args[], at: SpawnSync
 const OLD_SKILLS = 'cedarloom-skills';
 function dropOldSkills(u: Updating, agent: PluginAgent, commands: string[][], at: SpawnSyncOptions = {}) {
   for (const args of commands) {
-    if (u.run(args, { stdio: 'inherit', ...NPM_LIMITS, ...at }).status !== 0) console.error(`warning: ${PLUGIN_AGENTS[agent].program} ${args.join(' ')} failed: the earlier skills plugin stays beside the new one until you run it`);
+    if (u.run(args, { stdio: 'inherit', ...NPM_LIMITS, ...at }).status !== 0) complain(`warning: ${PLUGIN_AGENTS[agent].program} ${args.join(' ')} failed: the earlier skills plugin stays beside the new one until you run it`);
   }
 }
 // Returns the settings file that kept Claude Code at another version, if one did.
@@ -45,7 +46,7 @@ function updateClaude(u: Updating): string | undefined {
     const declaredAt = (): string | undefined => {
       // Settings that cannot be written, such as a link into a read-only folder, keep the ref: the marketplace then updates there.
       try { return claudeUserMarketplaceRef(MARKETPLACE, REPOSITORY, u.tag, /^plugin-v\d+\.\d+\.\d+$/); } catch (e) {
-        console.error(`warning: ${MARKETPLACE} not moved to ${u.tag}, the Claude Code user settings were not written: ${(e as Error).message}`);
+        complain(`warning: ${MARKETPLACE} not moved to ${u.tag}, the Claude Code user settings were not written: ${(e as Error).message}`);
         return undefined;
       }
     };
@@ -75,7 +76,7 @@ function updateClaude(u: Updating): string | undefined {
     const installedClaude = installOf('claude')?.version;
     if (extraFile && installedClaude && installedClaude !== u.version) {
       drifted = extraFile;
-      console.error(`warning: Claude Code installed ${installedClaude} instead of ${u.version} because extraKnownMarketplaces in ${extraFile} declares ${MARKETPLACE}`);
+      complain(`warning: Claude Code installed ${installedClaude} instead of ${u.version} because extraKnownMarketplaces in ${extraFile} declares ${MARKETPLACE}`);
     }
     // A marketplace kept at another version may hold a release without the skills.
     if (!drifted) {
@@ -111,7 +112,7 @@ function hooksToTrust() {
   const check = run(process.execPath, [scriptIn(folder, 'packages/hosts/src/agent/codex.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
   let trust: { trusted?: unknown; fix?: unknown } | null = null;
   try { trust = JSON.parse(check.stdout); } catch { /* no answer */ }
-  if (trust?.trusted === false) console.error(`warning: Codex does not run the plugin's hooks as they are now: ${String(trust.fix)}. Until then Codex can run shell commands and file edits without the guard, or refuse them with "PreToolUse hook failed".`);
+  if (trust?.trusted === false) complain(`warning: Codex does not run the plugin's hooks as they are now: ${String(trust.fix)}. Until then Codex can run shell commands and file edits without the guard, or refuse them with "PreToolUse hook failed".`);
 }
 // Antigravity has no update command: installing again replaces its copy of the same name, wherever that came from.
 function updateAntigravity(u: Updating) {

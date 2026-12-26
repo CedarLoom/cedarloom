@@ -3,7 +3,8 @@ import { lstatSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { PACKAGE } from './plugin.mts';
 import { run } from './process.mts';
-import { LIMITS, printable, readJson, warn } from './values.mts';
+import { complain } from './update-log.mts';
+import { LIMITS, printable, readJson } from './values.mts';
 
 export const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
 
@@ -38,6 +39,11 @@ function appAt(npm: string, command: string): string | null {
     throw new Error(`npm view ${APP} failed: ${printable(out.stderr.split('\n')[0] ?? '')}`);
   }
   return out.stdout.trim() === command ? command : null;
+}
+// A failed step of the app's update: the update goes on and exits 1.
+function warn(text: string) {
+  process.exitCode = 1;
+  complain(`warning: ${text}`);
 }
 // Installs, where npm's global folder holds a registry install of the CedarLoom app, the app at command, the cedarloom version installed
 // after this update: the app reads the documents of its own version.

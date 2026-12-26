@@ -29,16 +29,18 @@ export function planStep(steps: readonly FlowStep[], id: string): FlowStep | und
 }
 const writes = (steps: readonly FlowStep[]): boolean => steps.some((s) => s.writeAccess === 'workspace');
 
-// The worktree of a step in the parallel branches of branchPath: the run's, unless its innermost branch reads only, which runs in a side
+// The worktree of a step in the parallel branches of branchPath: the run's for a branch that writes, and for the first branch of a top-level
+// parallel step that writes nothing, as nothing changes the run's worktree meanwhile. Any other branch reads only and runs in a side
 // worktree of its own, so its steps never see another branch's writes in the middle of a step and run beside them.
 export function branchTree(runId: string, plan: FlowPlan, branchPath: readonly string[]): string {
   const innermost = branchPath.at(-1);
   if (innermost === undefined) return flowWorktree(runId);
   const [parallel = '', branch = ''] = innermost.split(':');
   const step = planStep(plan.steps, parallel);
-  const steps = step?.kind === 'parallel' ? step.branches.find((b) => b.id === branch)?.steps : undefined;
+  const branches = step?.kind === 'parallel' ? step.branches : [], steps = branches.find((b) => b.id === branch)?.steps;
   if (!steps) throw new FlowValidationError(`no parallel branch ${innermost} in the run's plan`);
-  return writes(steps) ? flowWorktree(runId) : join(sideRoot(runId), `branch-${parallel}.${branch}`);
+  const first = branchPath.length === 1 && branches[0]?.id === branch && !branches.some((b) => writes(b.steps));
+  return first || writes(steps) ? flowWorktree(runId) : join(sideRoot(runId), `branch-${parallel}.${branch}`);
 }
 export const targetTree = (runId: string, step: string, occurrence: number, index: number) => join(sideRoot(runId), `${step}.${occurrence}.t${index}`);
 

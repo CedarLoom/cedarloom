@@ -25,6 +25,7 @@ import { refOf } from '../queue.mts';
 import { threadText, workerRules } from '../ready.mts';
 import { flowOf } from '../run-journal.mts';
 import { decisionIssue, decisionStateOf, owesDecisionRecord, questionOn } from './decisions.mts';
+import { acceptedVerdicts } from './changes.mts';
 import { DATA_LINE, dataBlock, DRAFT_BRIEF_MAX, draftBriefLines, runDraft, writesDraft } from './draft.mts';
 import { bodyOf, closingOf, issueHome, issueSize, issuesOf, runSandbox, runStart, TEXT, unbuilt } from './facts.mts';
 import { type AgentStep, mergeTargetsOf, type Place, placeName, planStep } from './places.mts';
@@ -136,16 +137,24 @@ const howLines = ({ command, others }: ReviewHow, verdict: string): string[] => 
   ...(others !== null ? [`- The config names more reviewers than you, the one on ${others}: run the others by steps 2 and 3 of \`${join(PLUGIN, 'skills', 'workflow', 'references', 'reviewers.md')}\` on \`.cedarloom/brief.md\`, ${verdict}.`] : []),
 ];
 
+// Whether another branch of the parallel step that holds place starts with the plugin's own flow-review, whose review.mts before stops the
+// run for both: another skill of that role, or a repository's own of that name, may not make the call.
+function besideReview(state: RunState, place: Place): boolean {
+  const [parallel = '', branch] = place.branchPath.at(-1)?.split(':') ?? [], step = planStep(runPlan(state).steps, parallel);
+  return step?.kind === 'parallel' && step.branches.some((b) => b.id !== branch && b.steps.some((s) => s.id === b.entry && s.kind === 'skill' && s.role === 'review' && s.skill === 'flow-review' && stepSkill(s.skill, runStart(state)).layer === 'core'));
+}
+
 // What a review, security review or recheck step's brief adds: the change, how it is reviewed and the call that records the verdict. The
 // reviewer is the step's own name, so no other step's pass stands for its fail; a recheck answers for each reviewer whose latest verdict fails.
 function reviewLines({ state, step, place, occurrence }: AgentStep, how: ReviewHow): string[] {
   const { base } = runStart(state), scripts = join(PLUGIN, 'skills', 'workflow');
   if (base === null) throw new Error('the run recorded no base commit');
-  const failing = step.role === 'recheck' ? [...new Map(state.verdicts.filter((v) => v.verdict !== 'void').map((v) => [v.reviewer, v.verdict]))].flatMap(([name, verdict]) => (verdict === 'fail' ? [name] : [])) : [];
+  const failing = step.role === 'recheck' ? acceptedVerdicts(state, place).flatMap((v) => (v.verdict === 'fail' ? [v.reviewer] : [])) : [];
   // Quoted for the shell: a reviewer's name is what its worker recorded.
   const names = (failing.length ? failing : [placeName(step.id, place)]).map((n) => `'${n.replaceAll("'", "'\\''")}'`);
   return [
     `- The change is \`git diff ${base}...HEAD\`: \`${base}\` is the base and ${runPlan(state).risk} the risk class of each call below and in the skill.`,
+    ...(step.role === 'securityReview' && besideReview(state, place) ? ["- `review.mts before` runs here in a worktree without installed dependencies, and the code review beside you makes the same call: where it exits 2 as `review.before` steps did not pass, go on with this brief and say so in your report. The code review's stop ends the run."] : []),
     // The run's gates and fix step decided that this recheck runs, also one past fixRounds that a moved head asks for, which review.mts would refuse.
     ...(step.role === 'recheck' ? [`- Context call: \`node ${join(scripts, 'scripts', 'review.mts')} before ${base} .cedarloom/brief.md --risk ${runPlan(state).risk} --round ${Math.min(occurrence, runPlan(state).gate.fixRounds)} --blocking-fixed\`.`] : howLines(how, 'and record a verdict for each under its own name')),
     `- Record your verdict on the worktree's head, ${names.length > 1 ? `one call for each of the reviewers ${names.map((n) => `\`${n}\``).join(', ')}` : 'once'}: \`node ${join(scripts, 'scripts', 'review.mts')} verdict ${base} --risk ${runPlan(state).risk} --reviewer ${names.length > 1 ? '<name>' : names[0]}${step.role === 'recheck' ? ` --round ${Math.min(occurrence, 99)}` : ''} --findings <file>\`, or \`--void\` in place of \`--findings\` for a review that gave no result. It goes into \`${VERDICTS}\`: the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`,
@@ -205,6 +214,8 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
     ...(state.trigger !== null && state.issue === null && state.taskKeys.length > 0 ? ['', `Event: flow trigger ${state.trigger} fired on pull request ${state.taskKeys.join(', ')}.${bodyOf(state) === '' ? '' : ` ${DATA_LINE} its description:`}`, ...(bodyOf(state) === '' ? [] : ['', dataBlock(bodyOf(state))])] : []),
     ...(state.issue === null && state.trigger === null && !runStart(state).red && !runStart(state).alerts.length ? ['', "Task: the run's own text, the only task to follow.", '', bodyOf(state)] : []),
     ...draftBriefLines(currentDraft, draftReadPath),
+    // A provider's own worktree holds the pushed commit alone.
+    ...(hand !== null && (step.role === 'fix' || step.role === 'recheck') ? ['', `${DATA_LINE} the run's reviewers, each one's last verdict, which this worktree's \`${VERDICTS}\` lacks: read it here.`, '', dataBlock(acceptedVerdicts(state, place).map((v) => JSON.stringify(v)).join('\n'))] : []),
     ...(step.text ? ['', fillText(step.text, state.runId, state, outputs)] : []),
     ...(step.kind === 'instruction' && step.file !== undefined ? ['', fillText(instructionOf(state, step.file), state.runId, state, outputs)] : []),
     ...(round === undefined ? [] : loopBrief(state, step, round)),

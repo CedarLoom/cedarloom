@@ -18,7 +18,7 @@ import type { Pr } from '../records/pull-request.mts';
 import { issueHome, openFlowRuns, stackParent } from '../runs/facts.mts';
 import { pickAt, pickReadyFlow, triages } from '../runs/plan.mts';
 import { lowerOf, stackOn, stacksOn } from '../stack.mts';
-import { admitted, areaScopes, hostRoom, queue, QUEUE_READ } from '../starts.mts';
+import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, slotsTaken } from '../starts.mts';
 import { type ReadyStart, startReady } from '../starts/ready-start.mts';
 import { textToOwner, labelerOf, openBlockers, taskRisk } from './issue-reads.mts';
 import { type ListedIssue, overrideOf, pulledBy, type ReadyInput, readyList, type ReadyList, retried, trustOf, unbatched } from './ready-list.mts';
@@ -54,7 +54,7 @@ function readyRoom(l: ReadyList): Limit | null {
   }).eligible;
   // A models.build that names no candidate at all waits for no room: each issue's start holds it alone.
   const cap = (allCandidates.length ? admitted : hostRoom)(poll, { build: { ...flatBuild, candidates: allCandidates }, session: sessionOf(cfg.watch, repo, cfg.session) });
-  const room = allCandidates.length ? Math.max(cap.limit - poll.running.size, serverFree ? 1 : 0) : Infinity;
+  const room = allCandidates.length ? Math.max(cap.limit - slotsTaken(poll), serverFree ? 1 : 0) : Infinity;
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
     if (queued.length) poll.issuesRead.delete(QUEUE_READ);

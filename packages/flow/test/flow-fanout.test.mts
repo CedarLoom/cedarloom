@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { FlowValidationError } from '@cedarloom/config/flow';
-import { executeFlow, WorkerLimiter } from '../src/flow-exec.mts';
+import { executeFlow } from '../src/flow-exec.mts';
+import { WorkerLimiter } from '../src/worker-limiter.mts';
 
 const deferred = () => Promise.withResolvers<void>();
 

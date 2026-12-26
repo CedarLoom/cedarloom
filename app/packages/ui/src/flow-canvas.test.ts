@@ -232,5 +232,19 @@ it('flows runs: a task is stuck on a question or after 12 hours, comes first, an
 });
 
 it('flows runs: a run in a branch counts at its parallel step', () => {
-  expect([...runsByStep([runAt('t2')], 'custom', PARALLEL_STEPS).keys()]).toEqual(['par']);
+  // A second parallel step holds the same step ids: the run's record says which of the two it ran.
+  const [par] = PARALLEL_STEPS;
+  const steps = [
+    agent('start', { ok: 'other', findings: 'par' }),
+    { ...par, id: 'other', kind: 'parallel', writeAccess: 'read-only' },
+    ...PARALLEL_STEPS,
+  ];
+  const [start, inner] = ran('start', 't2').steps ?? [];
+  const inBranch = {
+    ...runAt('t2'),
+    steps: [start, inner && { ...inner, branchPath: ['par:test'] }].filter((s) => s !== undefined),
+  };
+  const byStep = runsByStep([inBranch], 'custom', steps);
+  expect([...byStep.keys()]).toEqual(['par']);
+  expect([...takenLines(steps, byStep)]).toEqual(['start:par']);
 });

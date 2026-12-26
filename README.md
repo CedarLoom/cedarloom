@@ -187,7 +187,7 @@ You type `/<name>`, such as `/setup`; where Copilot has a command of that name, 
 | `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
 | `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |
 | `/kaizen` | Prints the watcher's task measures for this week and the one before, headed by tokens per merged change, ranks the mishap log's causes, and proposes changes for you to decide. |
-| `cedarloom <command>` | In a terminal: starts, stops and checks the [watcher](docs/watcher/index.md) and edits the user config; `cedarloom start`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](docs/cli/), installed with `npm install --global @cedarloom/cli`. |
+| `cedarloom <command>` | In a terminal: starts, stops and checks the [watcher](docs/watcher/index.md) and edits the user config; `cedarloom start`, `restart`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](docs/cli/), installed with `npm install --global @cedarloom/cli`. |
 
 Each command also runs by its long form, which works even where another plugin has a command of the same name: `/cedarloom:<name>` for `cedarloom` skills (such as `/cedarloom:setup`) and `/cedarloom-skills:<name>` for `@cedarloom/skills` skills (such as `/cedarloom-skills:spec`). What each command writes: [Skills](docs/skills.md).
 

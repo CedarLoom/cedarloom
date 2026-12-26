@@ -254,14 +254,14 @@ export const FlowHeader = ({
   </Stack>
 );
 
-// What the CLI, the live check and the journal say of the step at `place`: they name the flow's own steps alone, none of a branch.
+// What the CLI, the live check and the journal say of the step at `place`; the last two name the flow's own steps alone, none of a branch.
 const factsOf = (
   p: WorkspaceProps,
   place: string,
   check: Editing['check'],
   runsMap: ReadonlyMap<string, FlowRun[]>,
 ) => ({
-  shown: place.includes('/') ? null : p.shown,
+  shown: p.shown,
   runs: runsMap.get(place) ?? [],
   error: check.state === 'invalid' && check.step === place ? check.message : undefined,
 });

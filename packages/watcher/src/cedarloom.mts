@@ -57,6 +57,8 @@ try {
   const [name = '', ...rest] = process.argv.slice(2);
   const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
   if (!command?.takes(rest)) throw new Error((await import('./commands/usage.mts')).USAGE);
+  // A log line that a full disk or a closed pipe takes no more is lost, and the watcher and its supervisor go on.
+  if (name === 'run' || name === 'supervise') process.stdout.on('error', () => {});
   const out = await command.run(rest);
   if (out !== undefined) console.log(JSON.stringify(out));
 } catch (e) {
