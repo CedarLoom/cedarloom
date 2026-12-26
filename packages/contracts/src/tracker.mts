@@ -12,8 +12,8 @@
 // gitlab, gitea, forgejo and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
 // org/project/repo). A pull request's labels and comments are the repository provider's. With cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
-import { REPOSITORY_VARS } from '@cedarloom/shared/child';
-import type { HostedProvider, ProviderEnv, Support } from './names.mts';
+import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV, JIRA_ENV, LINEAR_ENV } from './env.mts';
+import type { HostedProvider, Support } from './names.mts';
 import type { AnswerInput } from '@cedarloom/shared/question';
 import type { EventReader, TriggerEvent } from './trigger-events.mts';
 
@@ -21,21 +21,6 @@ import type { EventReader, TriggerEvent } from './trigger-events.mts';
 // stdout and stderr. GitHub's is gh. of: the runner of another provider's tool by its program name, under the same environment, limits
 // and stderr; a runner without it, as a test's, runs every tool.
 export type Run = ((args: string[], input?: string) => string) & { of?: (tool: string) => Run };
-
-// gh's variables, which GitHub's repository and issue providers share: it reads its token from GH_ENTERPRISE_TOKEN for a GitHub
-// Enterprise Server host, from GH_TOKEN for github.com and *.ghe.com (https://cli.github.com/manual/gh_help_environment).
-const GH_ENV: ProviderEnv = {
-  token: (host) => (!host || /^(github\.com|[^:]+\.ghe\.com)(:\d+)?$/i.test(host) ? 'GH_TOKEN' : 'GH_ENTERPRISE_TOKEN'),
-  host: 'GH_HOST',
-  config: ['GH_CONFIG_DIR'],
-  repo: [REPOSITORY_VARS.gh],
-};
-
-// glab's variables, which GitLab's repository and issue providers share: one token for any host, plus GITLAB_SUBFOLDER for subpath instances (https://docs.gitlab.com/cli/).
-const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', extra: ['GITLAB_SUBFOLDER'], config: ['GLAB_CONFIG_DIR'], repo: [REPOSITORY_VARS.glab] };
-const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
-const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
-const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
 
 // The trigger events each repository provider reports, which its triggerEvents reads.
 const REPOSITORY_EVENTS: readonly TriggerEvent[] = [
@@ -80,6 +65,8 @@ const FORGEJO_API = 'https://codeberg.org/swagger.v1.json';
 const GITEA_RETARGET = 'https://github.com/go-gitea/gitea/blob/main/services/pull/pull.go';
 const FORGEJO_RETARGET = 'https://forgejo.org/docs/latest/admin/config-cheat-sheet/';
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
+// Gitea and Forgejo name no editor of a comment or review, so one is told apart by its update time, which counts seconds.
+const COMMENT_SECOND = { level: 'emulated', note: 'no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen' } as const;
 // A forge with no stack feature takes sequential pull requests: the next part starts once the one below merged.
 const STACKS = { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' } as const;
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 3248 }) as const;
@@ -157,7 +144,10 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
-    comparedFiles: { level: 'unbuilt', note: 'its comparison lists no files, the raw diff alone has them, so what needs them is not judged', source: GITEA_API, issue: 2520 },
+    comparedFiles: { level: 'emulated', note: 'read from the raw diff of the comparison', source: GITEA_API },
+    pullRequestComments: COMMENT_SECOND,
+    reviewComments: COMMENT_SECOND,
+    reviews: COMMENT_SECOND,
     reviewPullRequest: ONE_COMMENT,
     setPullRequestDraft: WIP_TITLE,
     enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
@@ -169,7 +159,10 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
   } },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
-    comparedFiles: { level: 'emulated', note: 'paths and status without patches, a rename as a file added and one removed', source: FORGEJO_API },
+    comparedFiles: { level: 'emulated', note: 'read from the raw diff of its one commit, or of the open pull request from base to head; any other comparison gives no files, as no API serves its diff', source: FORGEJO_API },
+    pullRequestComments: COMMENT_SECOND,
+    reviewComments: COMMENT_SECOND,
+    reviews: COMMENT_SECOND,
     replyInThread: { level: 'emulated', note: 'a comment of the same review on the same line', source: FORGEJO_API },
     resolveThread: { level: 'host', note: 'no API that resolves a review thread', source: FORGEJO_API },
     reviewPullRequest: ONE_COMMENT,
@@ -414,7 +407,7 @@ export type DefaultBranch = { name: string; head: { oid: string; state: CheckSta
 // for a repository with no commits.
 export type OpenPullRequests = { count: number | null; prs: (OpenPullRequest & Partial<ListedPullRequest>)[] | null; head: { oid: string; state: CheckState } | null };
 
-// The provider's links, which need no call: they read the provider's host from the environment at each call.
+// The provider's links, which need no call but for a Forgejo run's page: they read the provider's host from the environment at each call.
 export type RepositoryLinks = {
   // The link of a page of repo, and the URL git clones repo from.
   webUrl(repo: string, page: Page): string;
@@ -608,9 +601,6 @@ export type RepositoryProvider = RepositoryLinks & {
   pullRequestDigest(repo: string, numbers: number[]): string;
 };
 
-const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
-const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', extra: ['JIRA_EMAIL'], config: [], repo: [] };
-
 // The trigger events each issue provider reports, which its triggerEvents reads.
 const GITHUB_ISSUE_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.assigned', 'issue.commented', 'issue.closed', 'issue.reopened', 'issue.matched'];
 // The trackers with a workflow give status changes; each tracker takes an issue.matched query in its own language: GitLab's filter as JSON, Gitea's search text, WIQL, JQL, a Linear IssueFilter as JSON.
@@ -631,6 +621,7 @@ const GITEA_ISSUE_SUPPORT: Partial<Record<IssueRow, Support>> = {
   close: { level: 'emulated', note: 'a duplicate gets the duplicate label and is closed' },
   origins: { level: 'emulated', note: 'one request per issue' },
   authorBot: { level: 'emulated', note: 'by the login: one that ends in [bot] and the Actions user' },
+  comments: COMMENT_SECOND,
 };
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables of its
@@ -651,7 +642,7 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
     authorBot: { level: 'emulated', note: 'by the login GitLab gives the bot user of an access token' },
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: { ...GITEA_ISSUE_SUPPORT, read: COMMENT_SECOND } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
     authorBot: { level: 'emulated', note: 'by a login that ends in [bot]; a service account reads as a person' },

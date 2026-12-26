@@ -28,6 +28,7 @@ import { ALERT_POLL } from '../select/alert-runs.mts';
 import { dropUnpolledReady } from '../select/ready-list.mts';
 import type { HostAnswers } from '@cedarloom/contracts/tracker';
 import { expireRefusals, NO_RESULT_ENDS, QUEUE_READ, readCaps, scopesNow, startAll, workersByAgent } from '../starts.mts';
+import { settleSteps } from '../unsent-steps.mts';
 import { pollJobs } from './job-poll.mts';
 import { crashed, type JobsPoll } from './jobs.mts';
 import { restContainers } from './machine-checks.mts';
@@ -119,6 +120,7 @@ function readRuns(poll: Poll, listedRepos: Listed) {
   // Unread run slots would let ready issues start past the limits, so no ready or queued issue is read until the next read period.
   try { holdRunSlots(poll, listedRepos); } catch (e) {
     poll.asked = false;
+    poll.slotsUnread = true;
     poll.queued.clear();
     for (const [repo] of listedRepos) poll.issuesRead.set(repo.toLowerCase(), Date.now());
     poll.issuesRead.set(QUEUE_READ, Date.now());
@@ -192,6 +194,33 @@ function reapServers({ jobs, running, serverPools: pools }: Poll) {
     if (reaped.action === 'stopped' && key !== id) delete pools[key];
   }
 }
+// Marks the unhandled jobs for the takes read (markTaken), and writes jobs.json where one changed.
+function markTakes(jobs: Job[], takes: Poll['takes']) {
+  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(takes, j, jobs), takenStopped(takes, j, jobs), Date.now(), releaseOf(takes, j))).includes(true)) writeJobs(jobs);
+}
+function queueSteps(poll: Poll, repos: Listed) {
+  try { queueFlowSteps(poll, repos, { ...flowHooks, untrusted: (run) => unsandboxed(poll.jobs, run.startedAt ?? '') }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
+}
+// Starts the workers of the steps that became ready after the poll's starts, as its flow runs advanced: by the same order and checks,
+// from what the poll read of the repositories. What a command may have changed since is read again. Gives the scopes and workers after them.
+function startNewSteps(poll: Poll, listedRepos: Listed, repos: Listed) {
+  poll.starts = [];
+  // A run the poll started counts by its slot and then its worker, no longer as its one claim.
+  poll.claimed = false;
+  try {
+    poll.jobs = readJobs().jobs;
+    poll.takes = readActiveTakes();
+    // A take since the poll marked its jobs is in these takes, so the fence of a start (takeMoved) would not see it.
+    markTakes(poll.jobs, poll.takes);
+    poll.caps = readCaps();
+    // A run that ended or opened its pull request as it advanced holds its slot no more, which holdRunSlots gives the others again.
+    for (const slot of poll.runFiles.keys()) if (!poll.jobs.some((j) => !j.handled && live(j) === slot)) poll.running.delete(slot);
+    holdRunSlots(poll, listedRepos);
+    queueSteps(poll, repos);
+    startAll(poll);
+  } catch (e) { note(poll, 'flow runs', `new steps not started, tried again next poll: ${message(e)}`, 'error'); }
+  return { scopes: scopesNow(poll), workers: workersByAgent(poll) };
+}
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader();
@@ -206,7 +235,7 @@ export function cycle(memory: Memory) {
   uncapped(memory, jobs, caps);
   const takes = readActiveTakes();
   for (const run of takes.runs) if (run.status === 'open' && run.claim.active && run.claim.state === 'taking') finishTake(run, jobs);
-  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(takes, j, jobs), takenStopped(takes, j, jobs), Date.now(), releaseOf(takes, j))).includes(true)) writeJobs(jobs);
+  markTakes(jobs, takes);
   const dropped = new Set<Job>();
   const running = new Set<string>();
   const waiting = new Map<string, Job>();
@@ -222,6 +251,8 @@ export function cycle(memory: Memory) {
   const unhandled = jobs.filter((j) => !j.handled);
   const p: JobsPoll = { cfg, on, memory, jobs, caps, takes, appBot, wall, before, dropped, ends, running, waiting, aside, merging };
   endUnlisted(jobs, (j) => j.unlisted === true);
+  // Before anything of this poll labels: a label set again after its step was settled is told again.
+  settleSteps(memory);
   pollJobs(p);
   // After the jobs, whose poll ends a worker that a run's end could not stop.
   clearEndedRuns(memory);
@@ -251,6 +282,7 @@ export function cycle(memory: Memory) {
   memory.unobjected ??= new Map();
   memory.undrafted ??= new Map();
   memory.stopped ??= new Map();
+  memory.openBefore ??= new Map();
   const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
   readRuns(poll, listedRepos);
   // The repositories whose poll failed, which the change probe keeps reading, and those of them the last poll logged no such error for.
@@ -262,7 +294,7 @@ export function cycle(memory: Memory) {
   try { dropUnpolledReady(repos.map(([repo]) => repo)); } catch (e) { note(poll, 'ready', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   if (queueDue) try { endUnpolled(repos.map(([repo]) => repo), unread, poll); } catch (e) { note(poll, 'queued tasks', message(e), 'warn'); }
   memory.beat?.();
-  try { queueFlowSteps(poll, repos, { ...flowHooks, untrusted: (run) => unsandboxed(poll.jobs, run.startedAt ?? '') }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
+  queueSteps(poll, repos);
   continueLimited(poll);
   startAll(poll);
   if (poll.lastReady) memory.lastReady = poll.lastReady;
@@ -281,5 +313,5 @@ export function cycle(memory: Memory) {
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
-  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), scopes: scopesNow(poll), machine: host.machine, workers: workersByAgent(poll) };
+  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), scopes: scopesNow(poll), machine: host.machine, startNewSteps: () => startNewSteps(poll, listedRepos, repos) };
 }

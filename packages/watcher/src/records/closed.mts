@@ -11,7 +11,7 @@ import { closeOutside, labelEvents, texts } from '../ends.mts';
 import { comparedSince } from '../merge/review-gate.mts';
 import { isFlowRun, issuesElsewhere, stackParent } from '../runs/facts.mts';
 import { ended, endWaits, provider } from '../starts.mts';
-import { botThreads, closing, FIX_DAYS, fixesAfter, read as readTasks, REVERT_DAYS, reverts } from '../tasks.mts';
+import { botThreads, closing, FIX_DAYS, fixesAfter, fixTitle, read as readTasks, REVERT_DAYS, reverts, titleOf } from '../tasks.mts';
 import { flowRunsOf, runsOf } from './flow-runs.mts';
 import type { Pr } from './pull-request.mts';
 import { closedTakes, releaseClosed } from './takes.mts';
@@ -63,14 +63,17 @@ export function pollAfterMerge(repo: string, clone: () => string, base: string) 
   // no name can hold the record mark or a line break; the quotes go, so a lockfile's name still ends its path, and such a file matches no
   // change. A rename lists both names.
   const from = new Date(Date.parse(oldest) - 24 * HOUR).toISOString();
-  const changed = git('-c', 'core.quotePath=false', 'log', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--format=%x1e%H%x1f%cI', `--since=${from}`, `refs/remotes/origin/${base}`).split('\x1e').filter(Boolean).map((c) => {
-    const [head = '', ...files] = c.split('\n');
-    const [oid = '', at = ''] = head.split('\x1f');
-    return { oid, at, files: files.filter(Boolean).map((f) => (f.startsWith('"') ? f.slice(1, -1) : f)) };
+  const changed = git('-c', 'core.quotePath=false', 'log', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--format=%x1e%H%x1f%cI%x1f%s%x1f%b%x1f', `--since=${from}`, `refs/remotes/origin/${base}`).split('\x1e').filter(Boolean).map((c) => {
+    const [oid = '', at = '', subject = '', body = '', files = ''] = c.split('\x1f');
+    return { oid, at, title: titleOf(subject, body), files: files.split('\n').filter(Boolean).map((f) => (f.startsWith('"') ? f.slice(1, -1) : f)) };
   });
-  for (const e of fixesAfter(unfixed, changed, (oid, file) => replaced(git, oid, file, from))) {
+  const recent = git('log', '-z', '--first-parent', '-100', '--format=%s%x1f%b', `refs/remotes/origin/${base}`).split('\0').filter(Boolean).map((c) => {
+    const [subject = '', body = ''] = c.split('\x1f');
+    return titleOf(subject, body);
+  });
+  for (const e of fixesAfter(unfixed, changed, (oid, file) => replaced(git, oid, file, from), fixTitle(recent))) {
     record(e, `${repo}#${e.pr}`);
-    log(`${repo}#${e.pr}: changed again within ${FIX_DAYS} days of its merge by ${e.commit.slice(0, 7)}`);
+    log(`${repo}#${e.pr}: fixed within ${FIX_DAYS} days of its merge by ${e.commit.slice(0, 7)}`);
   }
 }
 // The closed event of pull request n of repo (tasks.mts closing): its times, the Actions runs of its commits on its branch, its texts and

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { heldRows, statesStatus } from '../src/issue-text.mts';
+import { holds } from '../src/log.mts';
 
 // A row this misses merges a pull request that says it is not done, and nothing else would tell.
 test('heldRows: the rows a Done when section says are not met or not checked, in each form a person or a tool writes them, and none of a met row, a code block or a comment', () => {
@@ -29,4 +30,14 @@ test('heldRows: the rows a Done when section says are not met or not checked, in
   for (const [section, rows] of held) assert.deepEqual(heldRows(`Uses \`\`\` once.\r\n\n## Done when\n\n${section}\n\n## Risk\n\n--> - Not checked: Windows. \`\`\``), rows, section);
   assert.deepEqual(heldRows('**Done when:**\n**Not met:** o\n\n**Risk:** low\n- Not met: p'), ['Not met: o']);
   assert.deepEqual([statesStatus('- It builds'), statesStatus('- It builds,\n  in a wrapped line: met, `t` passes')], [false, true]);
+});
+
+test('holds: a line about the work mode of a project holds no start', () => {
+  const lines = [
+    'o/r: held: not picked in work mode watch',
+    'o/r trigger nightly: fix held: not picked in work mode fix',
+    'o/r#1: not picked: it waits, the project is in work mode watch',
+    'o/r#2: held: blocked by #3',
+  ].map((line) => `2026-12-01T00:00:00.000Z info ${line}`);
+  assert.deepEqual(holds(lines.join('\n')).map((h) => h.key), ['o/r#2']);
 });

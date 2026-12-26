@@ -10,7 +10,7 @@ import { ownersOf } from './merge/reviewers.mts';
 import { pollRed } from './poll/default-branch.mts';
 import { pollDue } from './poll/due-reads.mts';
 import { endPullNotes, pollPull } from './poll/pull.mts';
-import { branchReads, countOpen, dueOf, LABELS, listCut, openPulls, type RepoPoll } from './poll/repo.mts';
+import { branchReads, countOpen, dueOf, LABELS, listCut, MOST, openPulls, type RepoPoll } from './poll/repo.mts';
 import { sessionReads } from './poll/sessions.mts';
 import { retireClosed } from './records/closed.mts';
 import type { Pr } from './records/pull-request.mts';
@@ -26,6 +26,14 @@ const experimentalLogged = new Set<string>();
 export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const names = labelsOf(repo);
   const prs = openPulls(repo, poll);
+  // A pull request seen open before and gone now was merged or closed, which may free a ready issue: they are read this poll. A full
+  // list may leave out pull requests that are still open, also by a count read before it. While the slots of the flow runs are unread no
+  // ready issue may start. Until a poll compares them and comes to its ready read, all seen open stay, so a later one finds it.
+  const at = repo.toLowerCase(), readable = !poll.slotsUnread, compared = readable && prs.length < MOST;
+  const before = poll.openBefore?.get(at) ?? [];
+  if (compared && before.some((n) => !prs.some((pr) => pr.number === n))) poll.issuesRead.delete(at);
+  poll.openBefore?.set(at, [...new Set([...before, ...prs.map((pr) => pr.number)])]);
+  // After those are kept, as it throws where the flow runs cannot be read.
   const scoped = countOpen(repo, prs, poll);
   // Before the config read, so a refused config frees the jobs of merged and closed pull requests too.
   retireClosed(repo, prs, poll);
@@ -80,5 +88,13 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     ...(listCut(repo, prs, poll) ? { cut: true } : {}),
     prs: prs.filter((pr) => !r.mergedNumbers.has(pr.number)),
   });
+  // Its own merges free ready issues in this poll too, and are no news to the next one.
+  const open = prs.filter((pr) => !r.mergedNumbers.has(pr.number));
+  if (r.mergedNumbers.size && readable) {
+    r.prs = open;
+    r.issuesDue = true;
+    poll.issuesRead.set(at, Date.now());
+  }
+  if (compared) poll.openBefore?.set(at, open.map((pr) => pr.number));
   pollDue(r);
 }
