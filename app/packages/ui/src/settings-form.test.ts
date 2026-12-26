@@ -35,7 +35,9 @@ const read: SettingsRead = {
   repo: null,
   host: { file: '/state/host.json', values: {}, error: null },
 };
-const render = (field: string) => renderView('/', () => createElement(SettingsForm, { client, read, field }), []);
+const none = { blocks: {}, actionsOf: () => null };
+const render = (field: string) =>
+  renderView('/', () => createElement(SettingsForm, { client, read, field, ...none }), []);
 
 it('a switch the user config does not set shows the value that applies, not the shipped default', async () => {
   const html = await render('stacks');

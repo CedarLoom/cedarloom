@@ -1,5 +1,6 @@
 import { type ProjectSettings, type SchemaNode, type SettingsRead } from '@cedarloom/core';
 import { expect, it } from 'vitest';
+import { guardRulesText } from './back-link.tsx';
 import { ownerRows, projectRows, type SettingRow } from './setting-rows.ts';
 
 const count: SchemaNode = { type: 'integer' };
@@ -19,7 +20,12 @@ const schema: SchemaNode = {
     autonomy: {
       properties: { level: risk, actions: whole },
       'x-scopes': ['user', 'project'],
-      'x-project': { properties: { level: risk, actions: { properties: { merge: risk, release: risk } } } },
+      'x-project': {
+        properties: {
+          level: risk,
+          actions: { ...whole, propertyNames: { enum: ['merge', 'release'] }, properties: { release: risk } },
+        },
+      },
     },
     merge: { type: 'boolean', 'x-scopes': ['user', 'owner', 'local', 'project'] },
     maxOpenPullRequests: { ...count, default: 20, 'x-scopes': ['user'] },
@@ -88,6 +94,31 @@ it('a row names where its value comes from and what the place holds', () => {
   expect(shown(ownerRows(read, 'Acme'), 'maxWorkers')).toEqual(['auto', 'default', undefined]);
 });
 
+it('a project counts the guard rules of every config that holds, and lists no part of an own one', () => {
+  const rule: SchemaNode = { properties: { enabled: { type: 'boolean' }, action: { enum: ['refuse', 'ask'] } } };
+  const guard: SchemaNode = {
+    properties: { rules: { patternProperties: { '^(?!custom-)': rule, '^custom-': rule } } },
+    'x-scopes': ['user', 'owner', 'local', 'project'],
+  };
+  const own = { match: [{ command: 'psql' }] };
+  const values: SettingsRead['values'] = {
+    user: { guard: { rules: { '//': 'mine', 'github-merge': { action: 'ask' }, 'custom-a': own, 'custom-b': own } } },
+    owner: { guard: { rules: { 'custom-a': { action: 'refuse' }, 'github-merge': { action: 'refuse' } } } },
+    local: {},
+    project: { guard: { rules: { 'custom-b': own, 'git-tag-push': { action: 'refuse' } } } },
+  };
+  const rows = projectRows(
+    { ...read, values, schema: { properties: { ...schema.properties, guard } } },
+    project,
+    'local',
+  );
+  const row = rows.find(({ id }) => id === 'guard.rules');
+  expect(guardRulesText(row?.value)).toBe('2 rules changed, 3 own rules');
+  expect(row?.origin).toBe('project');
+  expect(guardRulesText(row?.back.value)).toBe('2 rules changed, 3 own rules');
+  expect(rows.filter(({ id }) => id.includes('custom-'))).toEqual([]);
+});
+
 const back = (rows: SettingRow[], id: string): unknown => rows.find((one) => one.id === id)?.back;
 
 it('what applies without the value of a place is the next one that sets it, else the default', () => {
@@ -122,7 +153,7 @@ it('the level of autonomy of an entry goes over the one of the user config', () 
   expect(level?.field?.path).toEqual(['autonomy', 'level']);
 });
 
-it('actions show what each layer sets, whole for this machine and by action in the repository', () => {
+it('actions show what each layer sets, as one setting for this machine and in the repository', () => {
   const actions = { merge: { critical: 'ask' }, release: 'ask' };
   const site = { autonomy: { actions } };
   const watch = { owners: { acme: { autonomy: { actions: { merge: 'notify' } }, repos: { 'acme/site': site } } } };
@@ -136,5 +167,7 @@ it('actions show what each layer sets, whole for this machine and by action in t
     ],
   ]);
   const inRepository = projectRows(set, project, 'project').filter(({ id }) => id.startsWith('autonomy.actions'));
-  expect(inRepository.map(({ id }) => id)).toEqual(['autonomy.actions.merge', 'autonomy.actions.release']);
+  expect(inRepository.map(({ id, field }) => [id, field?.path])).toEqual([
+    ['autonomy.actions', ['autonomy', 'actions']],
+  ]);
 });

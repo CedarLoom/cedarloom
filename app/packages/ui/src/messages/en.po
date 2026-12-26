@@ -2005,7 +2005,7 @@ msgstr "No Undo: this changed elsewhere since."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
-msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ● marks your own answer, which holds at every level. A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
+msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. {of, select, user {● marks your own answer, which holds at every level.} level {● marks an answer this level sets. An action it leaves out asks at every risk.} entry {● marks an answer set here. The others follow what applies without it.} other {● marks an answer cedarloom.json sets. It only ever asks more: where your own settings are stricter, they count.}} A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer"
@@ -2025,19 +2025,47 @@ msgstr "{group, select, merges {Merges} work {Work on issues} other {Issues, rel
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.cell"
-msgstr "{action}, {risk}{own, select, true {, your own answer} other {}}"
+msgstr "{action}, {risk}{own, select, true {, your own answer} here {, set here} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.cell.hint"
 msgstr "{preview, select, true {Save or cancel the level above to change a cell.} other {A pick asks first, then saves that one cell.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.cell.said"
-msgstr "{said, select, asked {{undo, select, true {Take back: } other {}}} other {{undo, select, true {Taken back. } other {Saved. }}}}{to, select, cell {{action} at {risk}: {answer}.} cellLevel {{action} at {risk} follows the level.} row {{action} has its own answers.} other {{action} follows the level.}}{said, select, asked { It changes what runs and merges without you.} other {}}"
+msgid "ui.autonomy.said"
+msgstr "{said, select, asked {{undo, select, true {Take back: } other {}}} other {{undo, select, true {Taken back. } other {Saved. }}}}{level, select, none {} other {{level}: }}{to, select, cell {{action} at {risk}: {answer}.} cellLevel {{action} at {risk} follows the level.} cellUnder {{action} at {risk} is no longer set here.} row {{action} has its own answers.} rowLevel {{action} follows the level.} rowUnder {{action} is no longer set here.} list {{action} has its lists changed.} lifted {{action} no longer has its own list here of the only things it may take. A more general list applies, or it may take anything.} several {{count, plural, one {# action} other {# actions}} changed.} added {The level is added.} other {The level is removed.}}{to, select, added {} removed {} other {{said, select, asked { It changes what runs and merges without you.} other {}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.back"
 msgstr "{action, select, none {Use level} other {Use level: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.reset"
+msgstr "{action, select, none {Reset} other {Reset: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.lists"
+msgstr "{action, select, none {Lists} other {Lists: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.list"
+msgstr "{list, select, allow {{action}: only these} other {{action}: always ask about these}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.own.about"
+msgstr "A level of your own answers for every action. Add one, set its answers, then pick it above."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.own.name"
+msgstr "Name of the new level"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.own.refused"
+msgstr "{taken, select, true {A level {name} is there already.} other {{name} cannot be the name of a level: start with a small letter, use up to 32 letters, digits and hyphens, and no name of a built-in level.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.own.hint"
+msgstr "A change asks first, then saves that one level."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.read-at"
@@ -2049,7 +2077,7 @@ msgstr "{only, select, all {} other {Only {allow}. }}{never, select, none {} oth
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.narrowed"
-msgstr "Stricter in every project, as one of them or an organization sets it so."
+msgstr "{of, select, user {Stricter in every project, as one of them or an organization sets it so.} other {The guard asks here all the same: it decides this for every project at once, so the strictest of your settings holds.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.replay"
@@ -2170,6 +2198,10 @@ msgstr "{kind, select, run {Command} ext {Extension} other {{kind}}}"
 #. js-lingui-explicit-id
 msgid "ui.settings.unfinished"
 msgstr "Not saved yet: fill in each row, at least the fields marked with *."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.no-control"
+msgstr "The app has no control for a value of this form. Set it in a terminal:"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.remove"
@@ -4538,6 +4570,14 @@ msgstr "Waiting for output."
 #. js-lingui-explicit-id
 msgid "ui.settings.models-link"
 msgstr "Edit models in the Agents tab"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.guard-rules"
+msgstr "{changed, plural, one {# rule changed} other {# rules changed}}{own, plural, =0 {} one {, # own rule} other {, # own rules}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.guards-link"
+msgstr "Edit guard rules in the Guards tab"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.triggers-link"

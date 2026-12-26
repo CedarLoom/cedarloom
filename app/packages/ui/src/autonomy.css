@@ -131,6 +131,15 @@
   color: var(--cl-accent);
 }
 
+/* The lists of an action belong to the row above them. */
+.autonomy-table tbody .autonomy-lists {
+  border-top: 0;
+}
+
+.autonomy-table .autonomy-lists > td {
+  padding-bottom: var(--cl-space-md);
+}
+
 /* The focused control stays clear of the bar that sticks to the bottom. */
 .autonomy-table :is(select, button) {
   scroll-margin-block: 1rem 4rem;
@@ -174,6 +183,10 @@
   }
 
   .autonomy-table .autonomy-group {
+    grid-column: 1 / -1;
+  }
+
+  .autonomy-table .autonomy-lists > td {
     grid-column: 1 / -1;
   }
 

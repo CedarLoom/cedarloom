@@ -1,5 +1,5 @@
 import './extension-actions.css';
-import type { JsonValue, SettingField } from '@cedarloom/core';
+import type { JsonValue } from '@cedarloom/core';
 import { Button, Checkbox, Code, Group, Menu, Modal, Notification, Paper, Portal, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
@@ -22,14 +22,14 @@ type Key = string | number;
 // A JSON argument as a shell takes it, in single quotes.
 const quoted = (value: Key | JsonValue): string => `'${JSON.stringify(value).replaceAll("'", `'\\''`)}'`;
 
-// The command line the action runs, as its confirmation shows it.
-const commandLine = (id: string, action: string, row: Key | undefined, input: JsonValue | undefined): string =>
+// The command line the action runs, as its confirmation shows it; `input` as a shell takes it.
+const commandLine = (id: string, action: string, row: Key | undefined, input: string | undefined): string =>
   [
     'cedarloom ext run',
     id,
     action,
     ...(row === undefined ? [] : ['--row', quoted(row)]),
-    ...(input === undefined ? [] : ['--input', quoted(input)]),
+    ...(input === undefined ? [] : ['--input', input]),
     '--confirm',
     '--json',
   ].join(' ');
@@ -37,21 +37,31 @@ const commandLine = (id: string, action: string, row: Key | undefined, input: Js
 // The value an action with an input asks for, from the control its schema picks, `initial` at first; undefined while it holds
 // none.
 const useInput = (
-  action: Action,
+  { id, action, row }: Pick<ActionProps, 'id' | 'action' | 'row'>,
   initial?: JsonValue,
 ): {
-  field: SettingField | null;
+  field: ReturnType<typeof extensionField> | null;
   draft: FieldDraft | null;
   edit: (next: FieldDraft) => void;
   value: JsonValue | undefined;
+  /** The command line that runs the action with the value. */
+  line: string;
 } => {
+  const lineWith = (input?: string): string => commandLine(id, action.name, row, input);
   const [field] = useState(() =>
     action.input === undefined
       ? null
-      : extensionField({ name: action.name, description: action.description, schema: action.input, value: initial }),
+      : extensionField({
+          name: action.name,
+          description: action.description,
+          schema: action.input,
+          value: initial,
+          command: lineWith("'<value as JSON>'"),
+        }),
   );
   const [draft, edit] = useState<FieldDraft | null>(() => field && initialDraft(field));
-  return { field, draft, edit, value: field && draft ? currentDraftValue(field, draft) : undefined };
+  const value = field && draft ? currentDraftValue(field, draft) : undefined;
+  return { field, draft, edit, value, line: value === undefined ? lineWith() : lineWith(quoted(value)) };
 };
 
 type Named = { id: string; action: string; row: string };
@@ -66,13 +76,11 @@ const askText = (row: Key | undefined, named: Named): { label: string; prompt: s
 const ActionInput = ({
   action,
   row,
-  named,
   input,
   disabled,
 }: {
   action: Action;
   row: Key | undefined;
-  named: Named;
   input: ReturnType<typeof useInput>;
   disabled: boolean;
 }): ReactNode => (
@@ -82,7 +90,7 @@ const ActionInput = ({
     ) : (
       row !== undefined && <Text size="sm">{action.description}</Text>
     )}
-    <Code fz="xs">{commandLine(named.id, action.name, row, input.value)}</Code>
+    {input.draft?.kind !== 'none' && <Code fz="xs">{input.line}</Code>}
   </>
 );
 
@@ -108,7 +116,7 @@ const ActionAsk = ({
   onRun: (input: JsonValue | undefined, remember: boolean) => void;
   onCancel: () => void;
 }): ReactNode => {
-  const input = useInput(action, initial);
+  const input = useInput({ id: named.id, action, row }, initial);
   const [remember, setRemember] = useState(false);
   return (
     <ConfirmBox
@@ -120,7 +128,7 @@ const ActionAsk = ({
       onConfirm={() => onRun(input.value, remember)}
       onCancel={onCancel}
     >
-      <ActionInput action={action} row={row} named={named} input={input} disabled={sending} />
+      <ActionInput action={action} row={row} input={input} disabled={sending} />
       {offerGrant && action.input === undefined && (
         <Checkbox
           size="xs"
@@ -199,13 +207,12 @@ const LongActionAsk = ({
   initial,
   onCancel,
   onBusy,
-}: Omit<DialogProps, 'row'> & {
-  row?: Key | undefined;
+}: DialogProps & {
   named: Named;
   onCancel: () => void;
   onBusy?: (busy: boolean) => void;
 }): ReactNode => {
-  const input = useInput(action, initial);
+  const input = useInput({ id, action, row }, initial);
   const run = useExtensionRun({ client, id, action: action.name, row, refresh });
   const lines = useRef<HTMLDivElement>(null);
   // The dialog stays open from Run on: a run started and then left could not be stopped.
@@ -222,7 +229,7 @@ const LongActionAsk = ({
         onConfirm={() => void (run.running ? run.stop() : run.start(input.value))}
         onCancel={onCancel}
       >
-        <ActionInput action={action} row={row} named={named} input={input} disabled={run.sending || run.running} />
+        <ActionInput action={action} row={row} input={input} disabled={run.sending || run.running} />
         <RunLines action={action.name} lines={run.lines} ref={lines} />
         {action.reply !== undefined && (
           <RunReply
@@ -230,6 +237,7 @@ const LongActionAsk = ({
             lines={run.lines}
             asking={run.asking}
             schema={action.reply}
+            command={input.line}
             sending={run.sending}
             onSend={(value, ask) => void run.reply(value, ask).then((taken) => taken && lines.current?.focus())}
           />

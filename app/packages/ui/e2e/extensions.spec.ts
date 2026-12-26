@@ -495,10 +495,9 @@ test('extension row action asks first: each row runs it for its own key, with th
   ]);
 });
 
-test('extension action input: a schema with a required key beside its key pattern takes JSON, so every accepted value can be entered', async ({
+test('extension action input: a schema with a required key beside its key pattern has no control, so its confirmation names the command that runs it', async ({
   page,
 }) => {
-  const sent = postsOf(page);
   const listed = extensionFixture('ext-list.json');
   if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
   const input = { type: 'object', patternProperties: { '^x': { type: 'string' } }, required: ['account'] };
@@ -508,17 +507,15 @@ test('extension action input: a schema with a required key beside its key patter
     {
       ...extensions,
       'GET /api/extensions': () => [200, [{ ...listed[0], actions: [tag] }, ...listed.slice(1)]],
-      'POST /api/extensions/cswap/actions/tag': () => [200, { output: '{}' }],
     },
     '/x/cswap/accounts',
   );
   const main = page.getByRole('main');
   await main.getByRole('button', { name: 'tag' }).click();
   const ask = main.getByRole('group', { name: 'Confirm the action tag' });
-  await ask.getByRole('textbox', { name: 'tag' }).fill('{"account":"alice"}');
-  await ask.getByRole('button', { name: 'Run' }).click();
-  await expect(main.locator(':focus')).toContainText('{}');
-  expect(sent).toEqual([['/api/extensions/cswap/actions/tag', { confirm: true, input: { account: 'alice' } }]]);
+  await expect(ask.getByRole('textbox')).toHaveCount(0);
+  await expect(ask).toContainText("cedarloom ext run cswap tag --input '<value as JSON>' --confirm --json");
+  await expect(ask.getByRole('button', { name: 'Run' })).toBeDisabled();
 });
 
 test('extension long-running action: its confirmation lists its lines and links, asks for its reply in place, and nothing above its lines moves', async ({

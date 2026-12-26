@@ -1,14 +1,15 @@
 import { JsonValue, type SchemaNode, type SettingField } from '@cedarloom/core';
 
-/** How a setting is entered: toggle, enum choice, number, text, string list, or fallback JSON. */
-export type DraftKind = 'boolean' | 'enum' | 'integer' | 'number' | 'string' | 'list' | 'json';
+/** How a setting is entered: toggle, enum choice, number, text or string list; none for a form no control of one input enters. */
+export type DraftKind = 'boolean' | 'enum' | 'integer' | 'number' | 'string' | 'list' | 'none';
 
 /** What a control of one input holds; undefined is a value the scope does not set. */
 export type SimpleDraft =
   | { kind: 'boolean'; value: boolean | undefined }
   | { kind: 'list'; items: string[] | undefined }
   | { kind: 'string'; text: string | undefined }
-  | { kind: 'enum' | 'integer' | 'number' | 'json'; text: string };
+  | { kind: 'enum' | 'integer' | 'number'; text: string }
+  | { kind: 'none' };
 
 const isStringList = (node: SchemaNode): boolean =>
   node.type === 'array' &&
@@ -51,15 +52,15 @@ export const draftKind = (node: SchemaNode): DraftKind => {
     return node.type;
   if (isStringOrEnumAnyOf(node)) return 'string';
   if (isStringList(node)) return 'list';
-  return 'json';
+  return 'none';
 };
 
-/** A scalar/JSON setting's value as its control text, empty where the scope sets none. */
+/** A setting's value as the text of its control, a choice as JSON, empty where the scope sets none. */
 export const draftOf = (kind: DraftKind, value: JsonValue | undefined): string => {
   if (value === undefined) return '';
   if (kind === 'string' && typeof value === 'string') return value;
   if ((kind === 'integer' || kind === 'number') && typeof value === 'number') return String(value);
-  return JSON.stringify(value, null, kind === 'json' ? 2 : undefined);
+  return JSON.stringify(value);
 };
 
 // JSON text's value, undefined where it is no JSON.
@@ -74,7 +75,7 @@ const parsed = (text: string): JsonValue | undefined => {
   return value.success ? value.data : undefined;
 };
 
-/** The value a scalar/JSON control's text sends, undefined while it holds none of its kind. */
+/** The value a control's text sends, undefined while it holds none of its kind. */
 export const draftValue = (kind: DraftKind, draft: string): JsonValue | undefined => {
   if (kind === 'string') return draft === '' ? undefined : draft;
   if (kind === 'integer' || kind === 'number') {
@@ -116,7 +117,7 @@ export const simpleDraft = (node: SchemaNode, value: JsonValue | undefined): Sim
   if (kind === 'boolean') return { kind, value: booleanDraftOf(value) };
   if (kind === 'list') return { kind, items: listDraftOf(value) };
   if (kind === 'string') return { kind, text: value === undefined ? undefined : draftOf(kind, value) };
-  return { kind, text: draftOf(kind, value) };
+  return kind === 'none' ? { kind } : { kind, text: draftOf(kind, value) };
 };
 
 /** The value a control of one input holds, undefined while it holds none of its kind. */
@@ -124,6 +125,7 @@ export const simpleValue = (node: SchemaNode, draft: SimpleDraft): JsonValue | u
   if (draft.kind === 'boolean') return draft.value;
   if (draft.kind === 'list') return draft.items;
   if (draft.kind === 'string') return stringDraftValue(node, draft.text);
+  if (draft.kind === 'none') return undefined;
   return draftValue(draft.kind, draft.text);
 };
 

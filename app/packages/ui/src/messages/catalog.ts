@@ -75,7 +75,6 @@ export const MESSAGE_IDS = [
   'ui.autonomy.back',
   'ui.autonomy.cell',
   'ui.autonomy.cell.hint',
-  'ui.autonomy.cell.said',
   'ui.autonomy.first',
   'ui.autonomy.group',
   'ui.autonomy.level',
@@ -83,8 +82,14 @@ export const MESSAGE_IDS = [
   'ui.autonomy.level.blocked',
   'ui.autonomy.level.hint',
   'ui.autonomy.level.said',
+  'ui.autonomy.list',
+  'ui.autonomy.lists',
   'ui.autonomy.moved',
   'ui.autonomy.narrowed',
+  'ui.autonomy.own.about',
+  'ui.autonomy.own.hint',
+  'ui.autonomy.own.name',
+  'ui.autonomy.own.refused',
   'ui.autonomy.read-at',
   'ui.autonomy.replay',
   'ui.autonomy.replay.about',
@@ -92,6 +97,8 @@ export const MESSAGE_IDS = [
   'ui.autonomy.replay.hint',
   'ui.autonomy.replay.result',
   'ui.autonomy.replay.unknown',
+  'ui.autonomy.reset',
+  'ui.autonomy.said',
   'ui.autonomy.scope',
   'ui.autonomy.stale',
   'ui.autonomy.yours',
@@ -999,6 +1006,8 @@ export const MESSAGE_IDS = [
   'ui.settings.description',
   'ui.settings.effect',
   'ui.settings.first-match',
+  'ui.settings.guard-rules',
+  'ui.settings.guards-link',
   'ui.settings.held',
   'ui.settings.host-refused',
   'ui.settings.intro',
@@ -1010,6 +1019,7 @@ export const MESSAGE_IDS = [
   'ui.settings.map-value',
   'ui.settings.model',
   'ui.settings.models-link',
+  'ui.settings.no-control',
   'ui.settings.no-matches',
   'ui.settings.none',
   'ui.settings.not-number',
@@ -1351,11 +1361,10 @@ export interface MessagePlaceholders {
   'ui.attention.show-resolved': 'count';
   'ui.autonomy.action': never;
   'ui.autonomy.answer': 'answer';
-  'ui.autonomy.answers.about': never;
+  'ui.autonomy.answers.about': 'of';
   'ui.autonomy.back': 'action';
   'ui.autonomy.cell': 'action' | 'own' | 'risk';
   'ui.autonomy.cell.hint': 'preview';
-  'ui.autonomy.cell.said': 'action' | 'answer' | 'risk' | 'said' | 'to' | 'undo';
   'ui.autonomy.first': 'answer' | 'at' | 'of' | 'risk';
   'ui.autonomy.group': 'group';
   'ui.autonomy.level': 'level';
@@ -1363,8 +1372,14 @@ export interface MessagePlaceholders {
   'ui.autonomy.level.blocked': 'action' | 'at' | 'higher' | 'lower' | 'of';
   'ui.autonomy.level.hint': never;
   'ui.autonomy.level.said': 'level' | 'said' | 'undo';
+  'ui.autonomy.list': 'action' | 'list';
+  'ui.autonomy.lists': 'action';
   'ui.autonomy.moved': never;
-  'ui.autonomy.narrowed': never;
+  'ui.autonomy.narrowed': 'of';
+  'ui.autonomy.own.about': never;
+  'ui.autonomy.own.hint': never;
+  'ui.autonomy.own.name': never;
+  'ui.autonomy.own.refused': 'name' | 'taken';
   'ui.autonomy.read-at': 'risk';
   'ui.autonomy.replay': never;
   'ui.autonomy.replay.about': 'place';
@@ -1372,6 +1387,8 @@ export interface MessagePlaceholders {
   'ui.autonomy.replay.hint': never;
   'ui.autonomy.replay.result': 'allow' | 'ask' | 'changed' | 'found' | 'level' | 'notify' | 'replayed';
   'ui.autonomy.replay.unknown': 'count';
+  'ui.autonomy.reset': 'action';
+  'ui.autonomy.said': 'action' | 'answer' | 'count' | 'level' | 'risk' | 'said' | 'to' | 'undo';
   'ui.autonomy.scope': 'allow' | 'block' | 'never' | 'only';
   'ui.autonomy.stale': never;
   'ui.autonomy.yours': never;
@@ -2279,6 +2296,8 @@ export interface MessagePlaceholders {
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
   'ui.settings.first-match': never;
+  'ui.settings.guard-rules': 'changed' | 'own';
+  'ui.settings.guards-link': never;
   'ui.settings.held': 'held' | 'value';
   'ui.settings.host-refused': 'file' | 'reason';
   'ui.settings.intro': 'file';
@@ -2290,6 +2309,7 @@ export interface MessagePlaceholders {
   'ui.settings.map-value': 'entry' | 'key';
   'ui.settings.model': never;
   'ui.settings.models-link': never;
+  'ui.settings.no-control': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
   'ui.settings.not-number': 'key' | 'kind';

@@ -11,9 +11,9 @@ import {
 import { Anchor, Button, Code, Group, Paper, Stack, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, use, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, type ReactNode, use, useEffect, useId, useRef, useState } from 'react';
 import type { Api } from './api.ts';
-import { BackLink, valueText } from './back-link.tsx';
+import { BackLink, guardRulesText, valueText } from './back-link.tsx';
 import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { FoldSection } from './fold-section.tsx';
@@ -64,6 +64,14 @@ export const initialDraft = (field: SettingField): FieldDraft => {
     simpleDraft(field.node, field.value)
   );
 };
+
+/** Whether a setting is the actions of autonomy of a config or a `watch` entry, which a table of their own edits. */
+export const isActions = ({ path }: Pick<SettingField, 'path'>): boolean =>
+  path.at(-2) === 'autonomy' && path.at(-1) === 'actions';
+
+/** The command that sets the setting `key` in `scope`, for a value whose form has no control. */
+export const setCommand = (scope: SettingScope, key: string): string =>
+  `cedarloom config set --scope ${scope} ${key} '<value as JSON>'`;
 
 // Whether the last row of a table went that takes no empty list.
 const isEmptied = ({ node }: SettingField, draft: FieldDraft): boolean =>
@@ -345,7 +353,7 @@ const SAVES = {
   table: 'button',
   fields: 'button',
   token: 'button',
-  json: 'button',
+  none: 'button',
 } as const satisfies Record<Exclude<FieldDraft['kind'], 'offOr'>, 'now' | 'left' | 'button'>;
 
 // How the setting's control saves: a secret list by its Save button, as the page never gets the items it would add one to; off or a
@@ -494,7 +502,7 @@ const typedState = (field: SettingField, typed: Typed | null, value: JsonValue |
 
 /**
  * A setting's control that saves by itself, and the change it makes: a switch, a choice and a list save at once, a text or
- * number as its field is left, rows, JSON, a token's source or a secret list by its Save button, and a row that is removed or only a key at once.
+ * number as its field is left, rows, a token's source or a secret list by its Save button, and a row that is removed or only a key at once.
  * `shown` is the setting with the value the control starts from. What was typed stays after a refusal; a switch or choice shows
  * what the scope holds.
  */
@@ -598,7 +606,10 @@ const Setting = ({ client, read, field, scope }: SettingProps): ReactNode => {
   return (
     <Stack gap={4} align="stretch" role="group" aria-label={field.path.join('.')}>
       <SettingName id={id} title={field.node.title} settingKey={field.path.join('.')} />
-      <SavingControl {...control} field={{ ...control.field, headedBy: namedBy(id) }} />
+      <SavingControl
+        {...control}
+        field={{ ...control.field, headedBy: namedBy(id), command: setCommand(scope, field.path.join('.')) }}
+      />
       <Held field={field} />
       {scope === 'user' ? <Overridden settingKey={field.path.join('.')} /> : <UserWins read={read} field={field} />}
       {asked !== null && (
@@ -627,6 +638,7 @@ interface SectionProps {
   forceOpen: boolean;
   /** What edits the group in place of a control per setting. */
   block?: ReactNode;
+  actionsOf: (field: SettingField) => ReactNode;
 }
 
 // The Agents tab is the one editor of models.
@@ -635,6 +647,24 @@ const ModelsLink = (): ReactNode => (
     {text('ui.settings.models-link')}
   </Anchor>
 );
+
+// The Guards tab edits the guard's rules, so their row only counts those the config sets.
+const GuardRules = ({ read }: { read: SettingsRead }): ReactNode => {
+  const id = useId();
+  const field = settingFields(read, 'user').find((one) => isOfGuardRules(one));
+  if (field === undefined) return null;
+  return (
+    <Stack gap={4} align="stretch" role="group" aria-label="guard.rules">
+      <SettingName id={id} title={field.node.title} settingKey="guard.rules" />
+      <Text size="sm" c="dimmed">
+        {guardRulesText(field.value)}
+      </Text>
+      <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ tab: 'guards' }} {...props} />}>
+        {text('ui.settings.guards-link')}
+      </Anchor>
+    </Stack>
+  );
+};
 
 /** The link to the Triggers page, which edits the triggers, of the picked clone. */
 export const TriggersLink = (): ReactNode => {
@@ -646,6 +676,15 @@ export const TriggersLink = (): ReactNode => {
   );
 };
 
+/** Whether the setting is the guard rules or of one of them, which the Guards tab edits. */
+export const isOfGuardRules = ({ path }: SettingField): boolean => path[0] === 'guard' && path[1] === 'rules';
+
+// What leads from a section to the page or tab that edits the settings it leaves out.
+const OtherEditor = ({ name, read }: { name: string; read: SettingsRead }): ReactNode => {
+  if (name === 'flow') return <TriggersLink />;
+  return name === 'guard' && <GuardRules read={read} />;
+};
+
 // How many of a section's rows are set, blank for one that shows only its link.
 const countOf = (rows: readonly SettingField[]): string => {
   const [section] = settingSections(rows);
@@ -653,10 +692,10 @@ const countOf = (rows: readonly SettingField[]): string => {
 };
 
 // Collapsible section for one top-level key, with its count, effects, description and fields.
-const Section = ({ client, read, name, fields, forceOpen, block }: SectionProps): ReactNode => {
+const Section = ({ client, read, name, fields, forceOpen, block, actionsOf }: SectionProps): ReactNode => {
   const id = `settings-${name}`;
   const top = settingSection(read.schema, name, 'user');
-  const rows = fields.filter((field) => !onTriggersPage(field));
+  const rows = fields.filter((field) => !onTriggersPage(field) && !isOfGuardRules(field));
   return (
     <FoldSection
       id={id}
@@ -675,10 +714,12 @@ const Section = ({ client, read, name, fields, forceOpen, block }: SectionProps)
       {name === 'models' ? <ModelsLink /> : block}
       {name !== 'models' &&
         block === undefined &&
-        rows.map((field) => (
-          <Setting key={field.path.join('.')} client={client} read={read} field={field} scope="user" />
-        ))}
-      {name === 'flow' && <TriggersLink />}
+        rows.map((field) => {
+          const key = field.path.join('.');
+          if (isActions(field)) return <Fragment key={key}>{actionsOf(field)}</Fragment>;
+          return <Setting key={key} client={client} read={read} field={field} scope="user" />;
+        })}
+      <OtherEditor name={name} read={read} />
     </FoldSection>
   );
 };
@@ -689,7 +730,9 @@ interface SettingsFormProps {
   /** The key the search starts filtered to. */
   field?: string | undefined;
   /** What edits a whole group, by its top-level key. */
-  blocks?: Partial<Record<string, ReactNode>>;
+  blocks: Partial<Record<string, ReactNode>>;
+  /** What edits the actions of a `watch` entry. */
+  actionsOf: (field: SettingField) => ReactNode;
 }
 
 /**
@@ -698,7 +741,7 @@ interface SettingsFormProps {
  * security/merge confirmations. A setting some project or organization sets itself names them. The limits of this computer,
  * which host.json holds, come last.
  */
-export const SettingsForm = ({ client, read, field, blocks = {} }: SettingsFormProps): ReactNode => {
+export const SettingsForm = ({ client, read, field, blocks, actionsOf }: SettingsFormProps): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
   const [setOnly, setSetOnly] = useState(false);
   const isLast = useIsLast();
@@ -733,6 +776,7 @@ export const SettingsForm = ({ client, read, field, blocks = {} }: SettingsFormP
           fields={fields}
           forceOpen={forceOpen}
           block={blocks[name]}
+          actionsOf={actionsOf}
         />
       ))}
       {(host.length > 0 || read.host.error !== null) && (

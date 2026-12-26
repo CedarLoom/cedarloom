@@ -125,6 +125,7 @@ const ProjectForm = ({
       <ScopeSettings
         client={client}
         read={read}
+        entry={project.settings.workMode.key.slice(0, -1)}
         rows={projectRows(read, project, place)}
         clone={clone}
         owner={ownerOf(repo)}
@@ -200,7 +201,7 @@ export const OwnerSettings = ({
   const save: SaveRow = async ({ entry }, { path, value }) => {
     const at = entry === null || read === null ? null : ownerEntry(read, owner);
     if (entry === null || at === null) return saveSetting(client, queries, { path, scope: 'owner', value }, clone);
-    const failed = await saveSetting(client, queries, { path: [...at, entry], scope: 'user', value }, clone);
+    const failed = await saveSetting(client, queries, { path: [...at, ...path], scope: 'user', value }, clone);
     if (failed === null) changed();
     return failed;
   };
@@ -214,6 +215,7 @@ export const OwnerSettings = ({
             <ScopeSettings
               client={client}
               read={read}
+              entry={ownerEntry(read, owner)}
               rows={ownerRows(read, owner)}
               clone={reads.clone}
               owner={owner}

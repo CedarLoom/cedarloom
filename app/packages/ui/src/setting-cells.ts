@@ -56,7 +56,7 @@ const autoAt = ({ path, node }: Cell, value: JsonValue): JsonValue | undefined =
 
 // Whether a field takes one input: null, "" or an object among its choices does not, as an input holds those for nothing or no value.
 const takesInput = (node: SchemaNode): boolean =>
-  draftKind(node) !== 'json' && (node.enum ?? []).every((one) => one !== '' && typeof one !== 'object');
+  draftKind(node) !== 'none' && (node.enum ?? []).every((one) => one !== '' && typeof one !== 'object');
 
 // Whether a field takes inputs. An optional object with fields it requires does not, as they are needed only once it is there, nor does
 // one that may be null, as its fields would make it an object.
@@ -105,7 +105,7 @@ const shortOf = ({ anyOf = [] }: SchemaNode): { node: SchemaNode; short: string 
   if (anyOf.length !== 2 || value === undefined || node?.required?.length !== 1) return null;
   const [short = ''] = node.required;
   const kind = draftKind(value);
-  return kind !== 'json' && fieldKind(node, short) === kind ? { node, short } : null;
+  return kind !== 'none' && fieldKind(node, short) === kind ? { node, short } : null;
 };
 
 // Whether each input has a name of its own: a field "a.b" beside a field b of an object a shares one.

@@ -37,7 +37,7 @@ export type FieldDraft =
   | { kind: 'token'; forms: TokenForms; source: TokenDraft; touched: boolean };
 
 interface SettingControlProps {
-  field: SettingField & Pick<Entered, 'headedBy'>;
+  field: SettingField & Pick<Entered, 'headedBy' | 'command'>;
   draft: FieldDraft;
   disabled: boolean;
   onChange: (next: FieldDraft, change?: RowChange) => void;

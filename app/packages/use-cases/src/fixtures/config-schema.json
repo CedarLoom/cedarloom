@@ -181,7 +181,7 @@
             "title": "Check account usage",
             "enum": ["auto", false],
             "default": "auto",
-            "description": "auto: the watcher reads each agent's account usage and holds starts near its usage lines. false: it does not."
+            "description": "auto: the watcher reads each agent's account usage and holds starts near its usage lines. Off: it does not."
           }
         },
         "description": "The account usage check.",

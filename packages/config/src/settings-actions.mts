@@ -2,7 +2,7 @@
 import { globMatcher } from '@cedarloom/shared/glob';
 import { actionsOf, autonomyOf, entryOf, type Watch as Watched } from '@cedarloom/shared/order';
 import { type Answer, ANSWERS, ASKS_FROM, AUTONOMY, type Autonomy, PROJECT_LEVELS, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Action, ACTION_TITLES, ACTIONS, type ActionScope, type Answers, type AnswerRow, BUILT_IN, type Context, contextsOf, everywhere, GUARDED, type Guarded, type Match, MATCH_FIELDS, mergedRow, type Overrides, ownLevels, presetRow, rowOrderErrors, rowOver, SCOPED, type Scoped, scopeOf, type Setting, settingOf, stricter } from './action-rows.mts';
+import { type Action, ACTION_TITLES, ACTIONS, type ActionScope, type Answers, type AnswerRow, BUILT_IN, type Context, contextsOf, everywhere, GUARDED, type Guarded, isLevelName, type Match, MATCH_FIELDS, mergedRow, type Overrides, ownLevels, presetRow, rowOrderErrors, rowOver, SCOPED, type Scoped, scopeOf, type Setting, settingOf, stricter } from './action-rows.mts';
 import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, Refused, type Schema, shown, type Sources, unknownKeys } from './values.mts';
 
 // A thing of a multi-field action by field: a value or several (an issue's labels), null where the call names the field and the guard
@@ -92,7 +92,7 @@ const actionsErrors = (value: unknown, path: string, project = false): string[] 
 const levelsErrors = (value: unknown, path: string): string[] => {
   if (value === undefined) return [];
   if (!isObject(value)) return [`${path}: must be an object of level names to their actions`];
-  return entries(value).flatMap(([name, table]) => (BUILT_IN.includes(name) || !/^[a-z][A-Za-z0-9-]{0,31}$/.test(name) ? [`${path}[${JSON.stringify(shown(name))}]: must be a name of letters, digits and - that starts with a lowercase letter and is not ${BUILT_IN.join(', ')}`] : actionsErrors(table, `${path}.${name}`)));
+  return entries(value).flatMap(([name, table]) => (!isLevelName(name) ? [`${path}[${JSON.stringify(shown(name))}]: must be a name of letters, digits and - that starts with a lowercase letter and is not ${BUILT_IN.join(', ')}`] : actionsErrors(table, `${path}.${name}`)));
 };
 
 // The keys autonomy took the place of. A config that still holds one is refused with one error that says where each stands: a project

@@ -282,16 +282,18 @@ export const RunLines = ({
 const ReplyField = ({
   action,
   schema,
+  command,
   sending,
   onSend,
 }: {
   action: string;
   schema: unknown;
+  command: string;
   sending: boolean;
   onSend: (value: JsonValue) => void;
 }): ReactNode => {
   const [field] = useState(() =>
-    extensionField({ name: action, description: text('ui.extension.reply'), schema, value: undefined }),
+    extensionField({ name: action, description: text('ui.extension.reply'), schema, value: undefined, command }),
   );
   const [draft, edit] = useState<FieldDraft>(() => initialDraft(field));
   const value = currentDraftValue(field, draft);
@@ -324,6 +326,7 @@ export const RunReply = ({
   lines,
   asking,
   schema,
+  command,
   sending,
   onSend,
 }: {
@@ -331,6 +334,7 @@ export const RunReply = ({
   lines: readonly Line[];
   asking: boolean;
   schema: unknown;
+  command: string;
   sending: boolean;
   onSend: (value: JsonValue, ask: number) => void;
 }): ReactNode => {
@@ -343,6 +347,7 @@ export const RunReply = ({
         key={open ? at : -1}
         action={action}
         schema={schema}
+        command={command}
         sending={sending}
         onSend={(value) => onSend(value, at)}
       />

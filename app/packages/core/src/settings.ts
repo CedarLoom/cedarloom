@@ -196,8 +196,9 @@ const patternsOf = (node: SchemaNode): [RegExp, SchemaNode][] =>
     .filter(([pattern]) => !pattern.startsWith('^//'))
     .map(([pattern, child]) => [new RegExp(pattern, 'u'), child]);
 
-// A setting the view may edit whole: anything but an object of fixed keys, a map of entries included.
-const isField = (node: SchemaNode): boolean => node.properties === undefined;
+// A setting the view may edit whole: anything but an object of fixed keys; a map of entries, also one that spells some of its names
+// out as the actions of cedarloom.json, is one.
+const isField = (node: SchemaNode): boolean => node.properties === undefined || node.propertyNames !== undefined;
 
 const fitsNames = (names: SchemaNode | undefined, key: string): boolean =>
   (names?.enum === undefined || names.enum.includes(key)) &&
@@ -284,7 +285,8 @@ export const settingFields = (read: SettingsRead, scope: SettingScope): SettingF
         resolved: scope === 'host' ? undefined : unsetValue(read, key),
       });
     }
-    for (const [key, child] of Object.entries(node.properties ?? {}))
+    // The names a map spells out are entries of it, which it holds itself.
+    for (const [key, child] of Object.entries(isField(node) ? {} : (node.properties ?? {})))
       walk(resolved(schema, child), [...path, key], isObject(value) ? own(value, key) : undefined, effects);
     for (const { key, entry, child } of heldEntries(node, value)) {
       const entryNode = resolved(schema, child);

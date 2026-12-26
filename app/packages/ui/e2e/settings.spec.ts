@@ -936,10 +936,11 @@ test('the view of agents edits model roles in the user config', async ({ page })
 // What another level would have done: two of seven decisions otherwise, and 41 that cannot be compared.
 const replayed = Object(recordedRead('choices-as.json'));
 
-// All settings with the autonomy group of a user config that a POST changes as `cedarloom config set` does, and the bodies it was sent.
-const autonomyWith = async (page: Page, autonomy: object) => {
+// All settings with the autonomy group of a user config, and what it watches, that a POST changes as `cedarloom config set` does, and
+// the bodies it was sent.
+const autonomyWith = async (page: Page, autonomy: object, watch: object = {}) => {
   const sent: unknown[] = [];
-  let user = { ...settingsRead.values.user, autonomy };
+  let user = { ...settingsRead.values.user, watch, autonomy };
   const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
   await viewWith(
     page,
@@ -1038,6 +1039,78 @@ test('autonomy: a picked level shows its answers before it is saved, moves nothi
   await page.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('Saved. The level is careful.')).toBeFocused();
   expect(sent).toEqual([{ path: 'autonomy.level', value: 'careful' }]);
+});
+
+test('autonomy: the actions of a watched organization have the same table, and a pick, a list and Undo write them whole', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { repos: {} } } });
+  const key = 'watch.owners.acme.autonomy.actions';
+  const actions = page.getByRole('group', { name: key, exact: true });
+  await actions.getByRole('button', { name: `Change ${key}` }).press('Enter');
+  const cell = actions.getByRole('combobox', { name: 'Merge risky changes, High' });
+  await expect(cell).toHaveValue('ask');
+  await cell.selectOption('notify');
+  const ask = page.getByRole('group', { name: 'Confirm the change' });
+  await expect(ask.locator(':focus')).toContainText('Merge risky changes at High: Tell.');
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(cell).toHaveAccessibleName('Merge risky changes, High, set here');
+
+  const lists = actions.getByRole('button', { name: 'Lists: Start other workflows' });
+  await lists.press('Enter');
+  const block = actions.getByRole('group', { name: 'Start other workflows: always ask about these' });
+  await block.getByRole('button', { name: `Add a row to ${key}.dispatch.block` }).click();
+  await expect(block.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await block.getByRole('textbox').fill('deploy.yml');
+  await fits(page);
+  await accessibleInBoth(page);
+  await block.getByRole('button', { name: 'Save' }).click();
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(actions.getByText('Saved. Start other workflows has its lists changed.')).toBeFocused();
+  await actions.getByRole('button', { name: `Undo: ${key}` }).click();
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(block.getByRole('textbox')).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await inBothSchemes(page, 'autonomy');
+  const merge = { high: 'notify' };
+  expect(sent).toEqual([
+    { path: key, value: { merge } },
+    { path: key, value: { merge, dispatch: { block: [{ workflow: 'deploy.yml' }] } } },
+    { path: key, value: { merge } },
+  ]);
+});
+
+test('autonomy: an own level is added by its name, gets its answers in the same table and is removed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const { sent } = await autonomyWith(page, { level: 'medium' });
+  const name = page.getByRole('textbox', { name: 'Name of the new level' });
+  await name.fill('high');
+  await name.press('Enter');
+  await expect(page.getByText('high cannot be the name of a level')).toBeVisible();
+  await name.fill('careful');
+  await name.press('Enter');
+  const ask = page.getByRole('group', { name: 'Confirm the change' });
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  const level = page.getByRole('group', { name: 'careful', exact: true });
+  const cell = level.getByRole('combobox', { name: 'Merge risky changes, Low' });
+  await expect(cell).toHaveValue('ask');
+  await cell.selectOption('allow');
+  await expect(ask).toContainText('careful: Merge risky changes at Low: Do.');
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(cell).toHaveAccessibleName('Merge risky changes, Low, set here');
+  await fits(page);
+  await accessibleInBoth(page);
+  await level.getByRole('button', { name: 'Remove careful from autonomy.levels' }).click();
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(level).toHaveCount(0);
+  expect(sent).toEqual([
+    { path: 'autonomy.levels.careful', value: {} },
+    { path: 'autonomy.levels.careful', value: { merge: { low: 'allow' } } },
+    { path: 'autonomy.levels.careful', value: null },
+  ]);
 });
 
 test('autonomy: a cell asked about is not written once the actions changed elsewhere', async ({ page }) => {
