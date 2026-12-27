@@ -540,7 +540,7 @@ test('an approval shows its proof and leaves out each line without data and the 
     head: HEAD,
     status: 'open',
     reviews: [{ ...span, findings: { blocking: 0, important: 1, minor: 2 } }],
-    task: { issue: 1, tracker: null, title: null, outcome: null, score: null, cost_usd: 2.31 },
+    task: { issue: 1, tracker: null, title: null, outcome: null, risk: 'medium', score: null, cost_usd: 2.31 },
   });
   const { card } = await waiting(page, { 'GET /api/pulls/view': () => [200, { ...pull, findings: [] }] });
   const facts = card.locator('dt');

@@ -66,10 +66,12 @@ async function view(ref: Ref) {
   // The reads of todo (prOf, blocked) and overview (the comments).
   const [[, , pr], labels, record, jobs] = await Promise.all([prOf(target), labelsFor(repo), taskOf(ref), jobsNow()]);
   const read = pr as typeof pr & Read;
-  const [login, bots, comments] = await Promise.all([
+  const [login, bots, comments, paths] = await Promise.all([
     host<string>('repository', 'login', null),
     repoConfig(repo).then((cfg) => cfg.reviewBots.logins, (e: Error) => { warn(`${target}: review bots not read: ${e.message}`); return []; }),
     host<{ author: string | null; body: string }[]>('issues', 'comments', repo, repo, n, false).catch((e: Error) => { warn(`${target}: comments not read: ${e.message}`); return null; }),
+    // Its size: the paths its files have and had.
+    host<string[]>('repository', 'pullRequestFiles', repo, repo, n).catch((e: Error) => { warn(`${target}: changed files not read: ${e.message}`); return null; }),
   ]);
   const { owned, watcher } = watcherState();
   const open = read.state === 'OPEN';
@@ -86,11 +88,12 @@ async function view(ref: Ref) {
     mergeState: read.mergeStateStatus.toLowerCase(),
     // What the base branch still asks for, as todo names it; null where nothing is known to.
     unmet: !open ? null : read.mergeStateStatus === 'BLOCKED' ? await blocked(repo, n) : read.mergeStateStatus === 'CLEAN' || await passes(repo, pr).catch(() => null) ? null : UNMERGEABLE[read.mergeStateStatus] ?? null,
+    changedPaths: paths?.length ?? null,
     head: read.headRefOid, checks: checksState(own), runs: runs(own), botRuns: runs(read.checks.filter(isBot)),
     review: read.reviewDecision ? read.reviewDecision.toLowerCase() : null,
     watcher: watcher(target.toLowerCase()),
     followUps: comments ? followUpsOf(comments, login) : null,
-    task: record && { issue: record.issue, tracker: record.tracker, title: record.title, outcome: record.outcome, score: record.score, cost_usd: record.cost_usd },
+    task: record && { issue: record.issue, tracker: record.tracker, title: record.title, outcome: record.outcome, risk: record.risk, score: record.score, cost_usd: record.cost_usd },
     ci: record?.phases.ci ?? [], reviews: record?.phases.review ?? [], botThreads: record?.bots ?? [],
     workers, jobs: record?.jobs ?? [],
     timeline: timeline(record, workers, read.createdAt, closed),

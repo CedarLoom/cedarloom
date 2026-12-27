@@ -1,9 +1,10 @@
-import { Anchor, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { Anchor, Group, Skeleton, Stack, Text, VisuallyHidden } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
 import { None } from './listing.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { costText } from './task-format.ts';
 import { When } from './when.tsx';
 
 type State = components['schemas']['ProjectStates']['projects'][number];
@@ -78,8 +79,54 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }): ReactN
   </Stack>
 );
 
+const Cost = ({ cost }: { cost: number | null | undefined }): ReactNode => {
+  if (cost === undefined) return <Skeleton h={16} w={60} />;
+  return cost === null ? <None /> : <Text size="sm">{costText(cost)}</Text>;
+};
+
+// The clone's state, the branch it is on where that is another, and its folder.
+const LocalCopy = ({
+  clone,
+  defaultBranch,
+  path,
+}: Pick<State, 'clone' | 'defaultBranch'> & { path: string | null }): ReactNode => (
+  <Fact name={text('ui.project.fact', { fact: 'clone' })}>
+    {clone === null ? (
+      <None />
+    ) : (
+      <>
+        <Group gap="xs" title={text('ui.projects.fetched')}>
+          <CloneSync clone={clone} />
+          <VisuallyHidden>{text('ui.projects.fetched')}</VisuallyHidden>
+          <Uncommitted clone={clone} />
+        </Group>
+        {clone.branch !== null && clone.branch !== defaultBranch && (
+          <Text size="xs" c="dimmed" ff="monospace">
+            <VisuallyHidden>{`${text('ui.projects.clone-branch')} `}</VisuallyHidden>
+            {clone.branch}
+          </Text>
+        )}
+      </>
+    )}
+    {path !== null && (
+      <Text size="xs" c="dimmed" ff="monospace" style={{ overflowWrap: 'anywhere' }}>
+        {path}
+      </Text>
+    )}
+  </Fact>
+);
+
 /** What GitHub and the clone at `path` say of a project: its main branch's checks, the last release with the changes since it, and the local copy. */
-export const ProjectFacts = ({ state, path }: { state: State; path: string | null }): ReactNode => {
+export const ProjectFacts = ({
+  state,
+  path,
+  cost,
+}: {
+  state: State;
+  path: string | null;
+  /** The median cost of a merged pull request, null where none is known, undefined while it is read. */
+  cost: number | null | undefined;
+}): ReactNode => {
   const { checks, defaultBranch, release, unreleased, clone } = state;
   return (
     <Group gap="xl" align="flex-start">
@@ -94,30 +141,10 @@ export const ProjectFacts = ({ state, path }: { state: State; path: string | nul
       <Fact name={text('ui.project.fact', { fact: 'release' })}>
         <Release release={release} unreleased={unreleased} />
       </Fact>
-      <Fact name={text('ui.project.fact', { fact: 'clone' })}>
-        {clone === null ? (
-          <None />
-        ) : (
-          <>
-            <Group gap="xs" title={text('ui.projects.fetched')}>
-              <CloneSync clone={clone} />
-              <VisuallyHidden>{text('ui.projects.fetched')}</VisuallyHidden>
-              <Uncommitted clone={clone} />
-            </Group>
-            {clone.branch !== null && clone.branch !== defaultBranch && (
-              <Text size="xs" c="dimmed" ff="monospace">
-                <VisuallyHidden>{`${text('ui.projects.clone-branch')} `}</VisuallyHidden>
-                {clone.branch}
-              </Text>
-            )}
-          </>
-        )}
-        {path !== null && (
-          <Text size="xs" c="dimmed" ff="monospace" style={{ overflowWrap: 'anywhere' }}>
-            {path}
-          </Text>
-        )}
+      <Fact name={text('ui.project.fact', { fact: 'cost' })}>
+        <Cost cost={cost} />
       </Fact>
+      <LocalCopy clone={clone} defaultBranch={defaultBranch} path={path} />
     </Group>
   );
 };

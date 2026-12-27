@@ -34,8 +34,8 @@ test('cli: pr <ref> --json joins the pull request with its task, the running wor
     status: 'open', needsOwner: 'cl:needs-human: a conflict', capped: false, cap: null, mergeState: 'dirty', unmet: 'a merge conflict',
     head: 'abc9', checks: 'success',
     runs: [{ name: 'ci', workflow: 'w', state: 'completed', conclusion: 'SUCCESS', url: 'https://github.com/o/r/actions/runs/9/job/1', startedAt: '2026-01-01T00:00:00Z', completedAt: '' }],
-    botRuns: [], review: null, watcher: null, followUps: 2,
-    task: { issue: 5, tracker: null, title: null, outcome: null, score: null, cost_usd: 4 },
+    botRuns: [], review: null, watcher: null, followUps: 2, changedPaths: 1,
+    task: { issue: 5, tracker: null, title: null, outcome: null, risk: null, score: null, cost_usd: 4 },
     ci: [], reviews: [], botThreads: [],
     timeline: [
       { at: '2026-01-01T00:00:00Z', end: null, event: 'opened', detail: null },

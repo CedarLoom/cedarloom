@@ -1,0 +1,28 @@
+/* Long text wraps in its own box; a table and a code block scroll in theirs. */
+.pull-text {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* The Inbox's card in the side column, which scrolls as one. */
+.pull-pane .inbox-card-parts {
+  height: auto;
+  overflow: visible;
+}
+
+.pull-pane .inbox-card-body {
+  overflow: visible;
+}
+
+.pull-pane .inbox-card-body,
+.pull-pane .inbox-card-parts > * {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+@media (max-width: 56.25em) {
+  .pulls-filters .mantine-Chip-label {
+    height: 2.5rem;
+  }
+}
