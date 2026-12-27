@@ -60,7 +60,7 @@ export { whenUnmet } from './flow-when.mts';
 export { canReach, canReachInclusive, everyStep, type FlowLoop, GATE_PASS_OUTCOMES, loopOf, loopRounds, maxConcurrentWorkers, placedSteps, reachableIds, startsReview, stepWorkerDemand } from './flow-graph.mts';
 export { skipsReview, stepAt, templateAt, effectiveGateFor, verifyWriteDominance, verifyTightenOnly } from './flow-checks.mts';
 export { RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf, namedOutputs, fillPlaceholders, verifyPlaceholders } from './flow-placeholders.mts';
-export { type ValidateFlowOptions, validateFlowTemplate, type FlowChain, CHAIN_GO_ON, isChain, validateChain, isInstructionName } from './flow-schema.mts';
+export { type ValidateFlowOptions, validateFlowTemplate, type FlowChain, CHAIN_GO_ON, isChain, validateChain, isInstructionName, MERGE_CHECKPOINT_ROLES } from './flow-schema.mts';
 export {
   MAX_FLOW_BYTES,
   FlowAccessError,
