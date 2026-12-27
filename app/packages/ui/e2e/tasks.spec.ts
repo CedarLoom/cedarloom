@@ -139,7 +139,7 @@ for (const width of [1280, 390]) {
         ]);
       },
       // The bar of the ticked rows, the numbers and the trends follow the list.
-      'tbody, .listing-bar, [aria-label="Key numbers"], [aria-label="Key numbers"] ~ *',
+      'tbody, .listing-bar, :has(> [aria-label="Key numbers"]), :has(> [aria-label="Key numbers"]) ~ *',
     );
     await panel.getByRole('button', { name: 'More filters' }).click();
     await page.getByLabel('Problem').selectOption({ label: 'First checks red (1)' });
@@ -658,8 +658,8 @@ for (const locale of ['en-US', 'de-DE']) {
           await expect(page.getByRole('complementary', { name: /^(Task|Aufgabe)$/ })).toBeVisible();
         });
         await fits(page);
-        // In between, the top bar covers half of a row's box.
-        await page.evaluate(() => window.scrollTo(0, 0));
+        // The whole page at once, as a bar that stays in sight can cover half of a row's button.
+        await page.setViewportSize({ width, height: 8000 });
         await accessibleInBoth(page);
       });
     }
@@ -790,6 +790,8 @@ for (const locale of ['en-US', 'de-DE']) {
           await expect(box).toBeChecked();
         });
         await fits(page);
+        // The whole page at once, as a bar that stays in sight can cover half of a row's button.
+        await page.setViewportSize({ width, height: 8000 });
         await accessibleInBoth(page);
       });
     }
