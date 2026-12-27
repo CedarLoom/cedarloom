@@ -334,11 +334,12 @@ function record(folder: string, pidText: string) {
   return { job: job.job, pid };
 }
 
-function status(id: string): Status {
+// A dry run ends nothing the worker left.
+function status(id: string, dryRun = false): Status {
   const job = readJob<Job>(jobsDir(), id);
   const dir = join(jobsDir(), id);
   const runs = alive(job);
-  if (!runs && job.pid !== undefined) endLeftovers(dir, 'launch.log');
+  if (!dryRun && !runs && job.pid !== undefined) endLeftovers(dir, 'launch.log');
   let result: Result | null = null;
   let error: string | null = null;
   let writing = false;
@@ -410,7 +411,7 @@ function stop(id: string) {
 // A done or failed worker's session stays open until cleanup ends it, a dry run's too; a running or waiting one is refused.
 function cleanup(id: string, mode: Mode) {
   const job = readJob<Job>(jobsDir(), id);
-  const { status: now } = status(id);
+  const { status: now } = status(id, mode.dryRun);
   if (now === 'running' || now === 'needs-you') return { job: id, removed: false, reason: 'the worker is running; stop it first' };
   if (alive(job) && !mode.dryRun) end(job);
   return removeJob(jobsDir(), id, job, mode);
@@ -426,7 +427,7 @@ async function main() {
   try {
     const out = command === 'capabilities' ? capabilities(rest)
       : command === 'start' ? start(rest)
-      : command === 'status' ? status(rest[0] ?? '')
+      : command === 'status' ? status(rest[0] ?? '', rest[1] === '--dry-run')
       : command === 'stop' ? stop(rest[0] ?? '')
       : command === 'pause' ? pause(rest[0] ?? '')
       : command === 'resume' ? resume(rest[0] ?? '')
@@ -439,7 +440,8 @@ async function main() {
   } catch (e) {
     // Text from git or the worker could steer the terminal: control characters go.
     console.error(String((e as Error).message).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
-    process.exitCode = (e as { refused?: unknown }).refused ? 3 : 2;
+    const { refused, mayRun } = e as { refused?: unknown; mayRun?: unknown };
+    process.exitCode = refused ? 3 : mayRun ? 4 : 2;
   }
 }
 

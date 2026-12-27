@@ -15,7 +15,7 @@ import { wakeNow } from './wake.mts';
 type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: 'remove' | 'salvage' | 'prune dependencies' | 'keep'; reason: string };
 
 // The cleanup's verdict on each job folder it covers (cleanup), changing nothing: each jobs.json job, then each job folder of
-// UNLISTED_PROVIDERS that no record lists, then each folder of the state folder that no part of CedarLoom uses. A built-in provider answers through its cleanup's --dry-run; an extension session provider, whose
+// UNLISTED_PROVIDERS that no record lists, then each folder of the state folder that no part of CedarLoom uses. A built-in provider answers through its status's and its cleanup's --dry-run; an extension session provider, whose
 // cleanup may not know that flag, is not asked.
 export function cleanPlan(): CleanRow[] {
   const now = Date.now(), day = 24 * HOUR;
@@ -36,7 +36,7 @@ export function cleanPlan(): CleanRow[] {
     try {
       if (!PROVIDERS.includes(job.sessionProvider)) { row(null, 'keep', 'not checked: an extension session provider'); continue; }
       const { daysKept: days } = loader(job.repo);
-      const s = provider(job.sessionProvider, 'status', job.job) as Status;
+      const s = provider(job.sessionProvider, 'status', job.job, '--dry-run') as Status;
       const bytes = size(s.worktree);
       const pr = job.pr === undefined ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
       const why = job.pr === undefined || job.closed ? retire(job, s.status, pr?.state ?? null, now, days) : null;
@@ -72,7 +72,7 @@ export function cleanPlan(): CleanRow[] {
           if (out.salvage === true && quiet(own, now, daysKept, () => open)) { row('salvage', `no jobs.json record lists it; ${out.reason}, saved to ${join(SALVAGE, job)} first`); continue; }
           keep = [out.reason ?? 'refused', ...(out.salvage === true ? [`salvaged ${daysKept} days after the last change in its worktree`] : typeof out.salvage === 'string' ? [out.salvage] : [])].join('; ');
         }
-        const dependencies = own ? pruneUnlisted(job, own, root, () => jobsAt(roots), listed, (id) => provider(name, 'status', id) as Status, () => open ?? [], false).removed : [];
+        const dependencies = own ? pruneUnlisted(job, own, root, () => jobsAt(roots), listed, (id) => provider(name, 'status', id, '--dry-run') as Status, () => open ?? [], false).removed : [];
         if (dependencies.length) row(...pruned(dependencies)); else row('keep', keep);
       } catch (e) { row('keep', keep ?? `not checked: ${message(e)}`); }
     }

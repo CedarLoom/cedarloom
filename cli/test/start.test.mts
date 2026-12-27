@@ -43,8 +43,8 @@ test('cli: start and restart in a worker on another account act on its listed in
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "\${CEDARLOOM_PLUGIN_DIR-unset} \${CEDARLOOM_SKILLS_DIR-unset} \${TMPDIR-unset}" >> '${seen}'\necho "[]"\n`, { mode: 0o755 });
   // No service manager answers, so start runs the supervisor itself.
   for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  // The end of the worker kills each process that carries its temp folder.
-  const temp = join(home, 'state', 'cedarloom', 'session', 'plain', 'job', 'tmp');
+  // The end of the worker kills each process that carries its temp folder, here one in another state folder than the watcher's.
+  const temp = join(home, 'other', 'session', 'plain', '00000000-0000-4000-8000-000000000000', 'tmp');
   mkdirSync(temp, { recursive: true });
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CEDARLOOM_PLUGIN_DIR: join(PLUGINS, 'cedarloom'), TMPDIR: temp });
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json'), listed = readFileSync(list, 'utf8');

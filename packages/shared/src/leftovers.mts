@@ -5,7 +5,7 @@
 // (packages/shared/test/leftovers.mts, the test env), by the bench harness and by the session providers (endLeftovers); Windows has no such listing and reports none.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 type Left = { pid: number; pgid: number; node: boolean; text: string };
 const isNode = (program: string) => /^node(js)?$/.test(basename(program));
@@ -30,10 +30,12 @@ function listed(): Left[] {
   });
 }
 
-// The node processes other than this one whose environment or command line names folder.
-function leftovers(folder: string): { pid: number; pgid: number }[] {
+// The node processes other than this one whose environment or command line names folder, as given or with its parent's links resolved;
+// never what folder itself links to, as a worker that put a link to / in its place would have every process ended. Throws where the
+// listing fails.
+export function leftovers(folder: string): { pid: number; pgid: number }[] {
   const names = new Set([folder]);
-  try { names.add(realpathSync(folder)); } catch { /* gone */ }
+  try { names.add(join(realpathSync(dirname(folder)), basename(folder))); } catch { /* gone */ }
   return listed().filter((p) => p.node && p.pid !== process.pid && [...names].some((n) => p.text.includes(n))).map(({ pid, pgid }) => ({ pid, pgid }));
 }
 

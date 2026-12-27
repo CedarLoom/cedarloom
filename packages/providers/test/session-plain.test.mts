@@ -1114,6 +1114,8 @@ printf '{"pr":null,"summary":"built","followUps":[]}\\n' > .cedarloom/result.jso
   const crashed = await worker('wait', 'feat/crashed');
   killGroup(crashed.pid);
   assert.equal(await gone(crashed.pid), true);
+  assert.equal(run('status', crashed.job, '--dry-run').status, 'failed');
+  assert.equal(groupAlive(crashed.left), true);
   assert.equal(run('status', crashed.job).status, 'failed');
   await ended(crashed);
 

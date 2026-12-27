@@ -105,19 +105,19 @@ function lastOutputOf(id: string, job: Job): string | null {
   return output?.size ? output.mtime.toISOString() : null;
 }
 
-// A worker job's status names its session link, its sandbox and the repository it started from.
-export function status(id: string): Status {
+// A worker job's status names its session link, its sandbox and the repository it started from. A dry run ends nothing the worker left.
+export function status(id: string, dryRun = false): Status {
   const job = readJob<Job>(jobsDir(), id);
-  const out = statusOf(id, job);
+  const out = statusOf(id, job, dryRun);
   const session = sessionOf(id, job);
   return 'script' in job ? { ...out, session: null } : { ...out, session, sandbox: job.sandbox, repo: job.repo };
 }
 
-function statusOf(id: string, job: Job): Status {
+function statusOf(id: string, job: Job, dryRun: boolean): Status {
   // A run that only waits for the processes its CLI left (endLingering) reports the result; cleanup and continue still refuse it.
   if (running(job) && !existsSync(join(jobsDir(), id, GRACE))) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, lastOutput: lastOutputOf(id, job) };
   // Its runner carries the job's temp folder too, so endLeft waits for its end.
-  if (running(job)) endSandbox(id, job); else endLeft(id, job);
+  if (!dryRun) { if (running(job)) endSandbox(id, job); else endLeft(id, job); }
   // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
   // of the commands it runs in the worktree.
   let result: Result | null;

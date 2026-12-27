@@ -137,7 +137,8 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
   }
   // A stop ends what is left itself, once the group had its time.
   if (signalled) return;
-  const left = () => { if (!box.engine) endLeftovers(dirname(output), 'worker.log'); };
+  // One that may still run is status's to end, which reports no end until it did (endLeft).
+  const left = () => { if (!box.engine) try { endLeftovers(dirname(output), 'worker.log'); } catch (e) { console.error(`${new Date().toISOString()} ${(e as Error).message}`); } };
   if (existsSync(join(job.worktree, RESULT))) await endLingering(dirname(output), hidden, left);
   left();
 }
