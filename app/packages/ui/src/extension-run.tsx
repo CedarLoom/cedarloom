@@ -1,4 +1,5 @@
 import './extension-run.css';
+import './live-log.css';
 import { type JsonValue, Refusal } from '@cedarloom/core';
 import { Anchor, Box, Button, Stack, Text } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -252,7 +253,7 @@ export const RunLines = ({
     <Box
       ref={area}
       tabIndex={0}
-      className="extension-run-lines"
+      className="live-log extension-run-lines"
       role="log"
       aria-label={text('ui.extension.run-lines', { action })}
     >
