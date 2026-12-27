@@ -1217,7 +1217,7 @@
         "state",
         "select",
         {
-          "queued": ["Start now"],
+          "queued": ["Start order"],
           "working": ["Watch"],
           "review": ["Open review"],
           "needs": ["Decide"],
@@ -1226,29 +1226,11 @@
         }
       ]
     ],
-    "ui.board.matrix.all": ["All"],
     "ui.board.matrix.details": ["Details"],
-    "ui.board.matrix.empty-cell": ["Nothing here. Click another cell."],
-    "ui.board.matrix.hint": ["Click any cell to list its tasks here."],
-    "ui.board.matrix.repo": ["Project"],
-    "ui.board.matrix.state": [
-      [
-        "state",
-        "select",
-        {
-          "queued": ["Ready"],
-          "working": ["Working"],
-          "review": ["In review"],
-          "needs": ["Needs you"],
-          "shipped": ["Merged, 24 h"],
-          "other": [["state"]]
-        }
-      ]
-    ],
-    "ui.board.matrix.table": ["Tasks by project and state"],
-    "ui.board.matrix.tasks": [["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }]],
+    "ui.board.matrix.empty-cell": ["Nothing in this cell"],
     "ui.board.next": [["next", "select", { "null": ["Next start: none"], "other": ["Next start: ", ["next"]] }]],
     "ui.board.next-label": ["Next start:"],
+    "ui.board.none": ["No project is watched."],
     "ui.board.size": ["Size ", ["size"]],
     "ui.board.slots": [
       [
@@ -1260,6 +1242,7 @@
         }
       ]
     ],
+    "ui.board.stuck": ["stuck"],
     "ui.board.tokens": [
       ["cap", "select", { "null": ["Tokens ", ["used"], ", no cap"], "other": ["Tokens ", ["used"], " of ", ["cap"]] }]
     ],
@@ -1631,6 +1614,15 @@
           "host": ["At the host"],
           "cedarloom": ["CedarLoom"],
           "in_force": ["In force"],
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged, 24 h"],
+          "new_work": ["New work"],
+          "place": ["Place"],
+          "starts": ["Starts"],
+          "why": ["Why here"],
           "other": [["column"]]
         }
       ]
@@ -2022,7 +2014,6 @@
         }
       ]
     ],
-    "ui.factory.legend": ["Task states"],
     "ui.factory.output-unknown": ["last output unknown"],
     "ui.factory.show": ["Show"],
     "ui.factory.stuck": ["Stuck, silent ", ["minutes"], " min"],
@@ -3615,6 +3606,12 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
+    "ui.new-work.label": ["New work in ", ["repo"]],
+    "ui.new-work.said": [
+      ["repo"],
+      ": ",
+      ["on", "select", { "true": ["new work starts"], "other": ["no new work, running tasks end"] }]
+    ],
     "ui.offline": ["No connection since ", ["since"], ". Nothing can be changed."],
     "ui.offline.again": ["Connect again"],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
@@ -4180,19 +4177,32 @@
     "ui.pull.unmet": ["Not ready to merge: ", ["rules"]],
     "ui.pull.watcher": ["The watcher: ", ["said"]],
     "ui.pulls.empty": ["You have no open pull request in the watched projects."],
-    "ui.queue.all": [["filter", "select", { "repo": ["All projects"], "other": ["All states"] }]],
-    "ui.queue.empty": ["No queued items match the filters."],
-    "ui.queue.filter": [["filter", "select", { "repo": ["Project"], "other": ["State"] }]],
-    "ui.queue.later": ["The start order shows this after the watcher's next poll."],
-    "ui.queue.move": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }]],
-    "ui.queue.move-label": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }], ": ", ["issue"]],
-    "ui.queue.moved": [
-      ["issue"],
-      " moves to the ",
-      ["to", "select", { "top": ["top"], "other": ["bottom"] }],
-      " of your queue."
-    ],
+    "ui.queue.all": ["All states"],
+    "ui.queue.empty": ["No ticket matches. Clear the search or pick all states."],
+    "ui.queue.filter": ["State"],
+    "ui.queue.find": ["Title, project or number"],
+    "ui.queue.move": [["to", "select", { "top": ["Put first"], "other": ["To bottom"] }]],
+    "ui.queue.none": ["No ticket is ready. A ticket gets ready when its goal and its checks are written."],
     "ui.queue.order": ["Start order"],
+    "ui.queue.reorder": ["Show in the new order"],
+    "ui.queue.said-end": [
+      ["issue"],
+      ": ",
+      ["edit", "select", { "top": ["first"], "other": ["last"] }],
+      " in your queue"
+    ],
+    "ui.queue.said-hold": [
+      ["issue"],
+      ": ",
+      ["edit", "select", { "hold": ["held"], "other": ["released"] }],
+      ", keeps its place"
+    ],
+    "ui.queue.said-many": [
+      ["count", "plural", { "one": ["#", " ticket"], "other": ["#", " tickets"] }],
+      " ",
+      ["edit", "select", { "top": ["put first"], "hold": ["held"], "release": ["released"], "other": ["put last"] }]
+    ],
+    "ui.queue.said-place": [["issue"], ": place ", ["place"], " now"],
     "ui.queue.state": [
       [
         "state",
@@ -4203,11 +4213,13 @@
           "blocked": ["Blocked"],
           "needs_owner": ["Needs you"],
           "held": ["Held"],
+          "unreached": ["Not reached yet"],
+          "off": ["New work off"],
           "other": [["state"]]
         }
       ]
     ],
-    "ui.queue.unreached": ["Queued, not reached by the last poll"],
+    "ui.queue.why": [["why", "select", { "queue": ["In your queue"], "high": ["High priority"], "other": ["By age"] }]],
     "ui.read-only": ["This window only reads. To change something, start cedarloom-app in a terminal of your own."],
     "ui.reading": [
       [

@@ -29,11 +29,11 @@ npm install --global @cedarloom/cli
 
 The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
 
-The app imports no plugin code, and these views change files only through eight kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Use for builds on a bench run, which sets the models, reviewers and flow `cedarloom bench use` names in your user config, Start, Stop, Run again and Score again of a bench run, the watcher actions of the command palette, the work mode menu in Projects, which changes your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced. Open in the editor under Rule texts changes nothing itself.
+The app imports no plugin code, and these views change files only through eight kinds of buttons, which run commands: Put first, To bottom, Hold and Release in the start order, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Use for builds on a bench run, which sets the models, reviewers and flow `cedarloom bench use` names in your user config, Start, Stop, Run again and Score again of a bench run, the watcher actions of the command palette, the work mode menu in Projects and New work on the Board, which change your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced. Open in the editor under Rule texts changes nothing itself.
 
 ## Filter
 
-The Filter button under the brand narrows Home (all but its attention list), Board, Queue, Pull requests, History, Tasks, Cost, Usage report, Metrics, Bench, Choices made for you, Kaizen and the Logs tab of Health to the organizations and projects you choose. With none chosen, they show everything. The button names the choice: All projects, an organization with how many projects it holds, such as `acme (4)`, one project, or how many.
+The Filter button under the brand narrows Home (all but its attention list), Board, the start order, Pull requests, History, Tasks, Cost, Usage report, Metrics, Bench, Choices made for you, Kaizen and the Logs tab of Health to the organizations and projects you choose. With none chosen, they show everything. The button names the choice: All projects, an organization with how many projects it holds, such as `acme (4)`, one project, or how many.
 
 - The button opens a panel with a search, which has the focus. It lists the projects the watcher polls, grouped by organization, and any other the current view holds; once the view's items arrive, each shows how many it has, where the view counts them. While the watched projects load, the panel says so.
 - Pick an organization to take all its projects, or single projects. Only, or Shift+Enter, keeps just that one; Clear empties the choice. Apply takes it; Esc closes the panel without it and gives the focus back to the button.
@@ -139,28 +139,30 @@ Latest warnings and errors shows the newest four warning and error lines of the 
 
 Follow every issue from ready to merged across your projects.
 
-![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-light.png#gh-light-mode-only)![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-dark.png#gh-dark-mode-only)
+![The Board: a row per project with its ready, working, reviewed, waiting and merged tasks, and its New work switch.](../../../app/docs/screenshots/board-light.png#gh-light-mode-only)![The Board: a row per project with its ready, working, reviewed, waiting and merged tasks, and its New work switch.](../../../app/docs/screenshots/board-dark.png#gh-dark-mode-only)
 
-From `cedarloom overview` and `queue`, read again as each poll of the watcher ends:
+From `cedarloom overview`, `queue` and `watch list`, read again as each poll of the watcher ends: one row per watched project, with how many of its issues are ready, at work, in review, waiting on you, and merged in the last 24 hours. A stuck task counts apart, with a red triangle. The heads show the totals. A number opens its tasks beside the list: a ready one with its size, its blockers and how many issues it unblocks, one at work with its age and tokens, a pull request with why it waits on you.
 
-- Ready: issues in start order, each with its `cl:p` rank, its size and how many issues it unblocks. Blocked issues follow with their blockers.
-- In progress: each job with its age, and each job the watcher set aside, from `cedarloom list`.
-- Review: each pull request with its checks, its follow-ups and why it waits on you.
-- Done: the merges in the overview's period.
+New work is the project's work mode as one switch: on is Build, off is Fix, in which nothing new starts while running tasks and their pull requests still end. Undo restores the mode it had. The mode menu in Projects also offers Watch and Off.
 
-A line above shows the workers against their cap and the next start.
+A line below shows the workers against their cap and the next start.
 
-In the panel of a cell, and on a task's page, a task whose agent runs has Stop. It asks once, as the running step is lost, then runs `cedarloom cancel` for that one job; the other agents go on, and a refusal of the command shows in the question. An app that an agent's session started only reads and has no Stop. Change cap opens the token limit of the task: it takes only a limit above what the job used, and says after how many more tokens the job stops.
+Beside a cell's number, and on a task's page, a task whose agent runs has Stop. It asks once, as the running step is lost, then runs `cedarloom cancel` for that one job; the other agents go on, and a refusal of the command shows in the question. An app that an agent's session started only reads and has no Stop. Change cap opens the token limit of the task: it takes only a limit above what the job used, and says after how many more tokens the job stops.
 
 Narrow the Board, or any view the Filter covers, to the projects you care about.
 
 ![The Board filtered to one project: the note above it names the project and how many items the counts cover.](../../../app/docs/screenshots/board-filtered-light.png#gh-light-mode-only)![The Board filtered to one project: the note above it names the project and how many items the counts cover.](../../../app/docs/screenshots/board-filtered-dark.png#gh-dark-mode-only)
 
-### Queue
+### Start order
 
 Decide what the watcher starts next.
 
-From `cedarloom queue`: what starts next from every source, in start order. To top and To bottom move an entry of your local queue with `cedarloom queue move`; both are off while the local queue holds one entry.
+The second tab of the Board, from `cedarloom queue`: what starts next from every source, with each ticket's place, when it starts or why it waits, why it stands there, and its risk. A ticket of a project without new work says so and never that it starts now.
+
+- Put first moves a ticket of your local queue to its top with `cedarloom queue move`; one that is not in the queue yet goes there with `cedarloom queue add`.
+- Hold and Release run `cedarloom hold` and `cedarloom release`. Tick several rows to put them first, hold or release them at once.
+- A row stays where it is and says its new place, until you sort the list or press Show in the new order. Undo takes the last change back.
+- A click on a ticket opens it beside the list: the reason it is held, its blockers, its model, and To bottom for an entry of your local queue.
 
 ### Pull requests
 

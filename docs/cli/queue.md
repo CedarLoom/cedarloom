@@ -4,7 +4,7 @@
 
 Prints what starts next from every source, in the watcher's [start order](../watcher/start-order.md#start-order) as its last poll wrote it to `order.json`: each start's class, source (`queue` marks your local queue's entries), priority, what it starts (a ready issue as the queue writes it, `owner/repo#12` or `PROJ-12`, else repository and number) and title, with its held reason or `started` under it. Then the entries of the local queue ([Queue](../watcher/start-order.md#queue)) that poll did not reach.
 
-- `--json` prints `{ "starts", "unreached" }`: each start with `issue`, a ready start's issue as the queue writes it, else `null`.
+- `--json` prints `{ "starts", "queue", "unreached" }`: each start with `issue`, a ready start's issue as the queue writes it, else `null`; `queue`, every entry of the local queue, the first to start first; and `unreached`, those of them the poll did not reach.
 
 ## `cedarloom queue add <entry> [<position>]`
 

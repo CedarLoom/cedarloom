@@ -193,6 +193,7 @@ const freeView = async (page: Page, workMode = 'build', over: Answers = {}): Pro
         200,
         {
           starts: [start(14, 'Ready ticket', 'label'), start(15, 'Held ticket', 'label', 'blocked by #14')],
+          queue: [],
           unreached: [],
           findings: [],
         },
@@ -250,7 +251,7 @@ test.describe('in UTC', () => {
   test('no ticket starts now while every project only watches', async ({ page }) => {
     await freeView(page, 'watch');
     const ready = page.getByRole('listitem').filter({ hasText: 'Ready ticket' });
-    await expect(ready).toContainText('Paused');
+    await expect(ready).toContainText('New work off');
     await expect(ready).not.toContainText('Starts now');
   });
 
@@ -343,7 +344,7 @@ test('in tables numbers align right, an empty cell reads none and references lin
     'href',
     'https://github.com/acme/app/issues/14',
   );
-  await expect(page.getByRole('link', { name: 'acme/site#3' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: '#3', exact: true })).toHaveAttribute(
     'href',
     'https://github.com/acme/site/issues/3',
   );
@@ -502,8 +503,9 @@ test('a lost connection keeps the last list, says since when in the line under t
   await page.setViewportSize({ width: 1280, height: 720 });
   // The app answers again, but the page still shows the old list: a move on it is not sent.
   const sent = postsOf(page);
-  await page.getByRole('button', { name: 'To top: acme/app#14' }).click();
-  await expect(page.getByRole('tabpanel').getByText('The CedarLoom app does not answer.')).toBeVisible();
+  const first = page.getByRole('button', { name: 'Put first: acme/app#15' });
+  await expect(first).toBeDisabled();
+  await first.press('Enter');
   expect(sent).toEqual([]);
   await fitsEverywhere(page);
 });

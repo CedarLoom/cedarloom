@@ -228,18 +228,14 @@ export const MESSAGE_IDS = [
   'ui.board.blocked-by',
   'ui.board.done-more',
   'ui.board.matrix.action',
-  'ui.board.matrix.all',
   'ui.board.matrix.details',
   'ui.board.matrix.empty-cell',
-  'ui.board.matrix.hint',
-  'ui.board.matrix.repo',
-  'ui.board.matrix.state',
-  'ui.board.matrix.table',
-  'ui.board.matrix.tasks',
   'ui.board.next',
   'ui.board.next-label',
+  'ui.board.none',
   'ui.board.size',
   'ui.board.slots',
+  'ui.board.stuck',
   'ui.board.tokens',
   'ui.board.tokens-meter',
   'ui.board.unblocks',
@@ -398,7 +394,6 @@ export const MESSAGE_IDS = [
   'ui.extension.unapproved',
   'ui.extension.yes-no',
   'ui.factory.filter',
-  'ui.factory.legend',
   'ui.factory.output-unknown',
   'ui.factory.show',
   'ui.factory.stuck',
@@ -881,6 +876,8 @@ export const MESSAGE_IDS = [
   'ui.nav.close',
   'ui.nav.group',
   'ui.nav.open',
+  'ui.new-work.label',
+  'ui.new-work.said',
   'ui.offline',
   'ui.offline.again',
   'ui.organization.link',
@@ -1017,13 +1014,17 @@ export const MESSAGE_IDS = [
   'ui.queue.all',
   'ui.queue.empty',
   'ui.queue.filter',
-  'ui.queue.later',
+  'ui.queue.find',
   'ui.queue.move',
-  'ui.queue.move-label',
-  'ui.queue.moved',
+  'ui.queue.none',
   'ui.queue.order',
+  'ui.queue.reorder',
+  'ui.queue.said-end',
+  'ui.queue.said-hold',
+  'ui.queue.said-many',
+  'ui.queue.said-place',
   'ui.queue.state',
-  'ui.queue.unreached',
+  'ui.queue.why',
   'ui.read-only',
   'ui.reading',
   'ui.refresh',
@@ -1625,18 +1626,14 @@ export interface MessagePlaceholders {
   'ui.board.blocked-by': 'blocker';
   'ui.board.done-more': 'count';
   'ui.board.matrix.action': 'state';
-  'ui.board.matrix.all': never;
   'ui.board.matrix.details': never;
   'ui.board.matrix.empty-cell': never;
-  'ui.board.matrix.hint': never;
-  'ui.board.matrix.repo': never;
-  'ui.board.matrix.state': 'state';
-  'ui.board.matrix.table': never;
-  'ui.board.matrix.tasks': 'count';
   'ui.board.next': 'next';
   'ui.board.next-label': never;
+  'ui.board.none': never;
   'ui.board.size': 'size';
   'ui.board.slots': 'max' | 'workers';
+  'ui.board.stuck': never;
   'ui.board.tokens': 'cap' | 'used';
   'ui.board.tokens-meter': 'job';
   'ui.board.unblocks': 'count';
@@ -1795,7 +1792,6 @@ export interface MessagePlaceholders {
   'ui.extension.unapproved': 'builtIn';
   'ui.extension.yes-no': 'value';
   'ui.factory.filter': 'filter';
-  'ui.factory.legend': never;
   'ui.factory.output-unknown': never;
   'ui.factory.show': never;
   'ui.factory.stuck': 'minutes';
@@ -2278,6 +2274,8 @@ export interface MessagePlaceholders {
   'ui.nav.close': never;
   'ui.nav.group': 'group';
   'ui.nav.open': never;
+  'ui.new-work.label': 'repo';
+  'ui.new-work.said': 'on' | 'repo';
   'ui.offline': 'since';
   'ui.offline.again': never;
   'ui.organization.link': 'owner';
@@ -2411,16 +2409,20 @@ export interface MessagePlaceholders {
   'ui.pull.unmet': 'rules';
   'ui.pull.watcher': 'said';
   'ui.pulls.empty': never;
-  'ui.queue.all': 'filter';
+  'ui.queue.all': never;
   'ui.queue.empty': never;
-  'ui.queue.filter': 'filter';
-  'ui.queue.later': never;
+  'ui.queue.filter': never;
+  'ui.queue.find': never;
   'ui.queue.move': 'to';
-  'ui.queue.move-label': 'issue' | 'to';
-  'ui.queue.moved': 'issue' | 'to';
+  'ui.queue.none': never;
   'ui.queue.order': never;
+  'ui.queue.reorder': never;
+  'ui.queue.said-end': 'edit' | 'issue';
+  'ui.queue.said-hold': 'edit' | 'issue';
+  'ui.queue.said-many': 'count' | 'edit';
+  'ui.queue.said-place': 'issue' | 'place';
   'ui.queue.state': 'state';
-  'ui.queue.unreached': never;
+  'ui.queue.why': 'why';
   'ui.read-only': never;
   'ui.reading': 'reads';
   'ui.refresh': never;
