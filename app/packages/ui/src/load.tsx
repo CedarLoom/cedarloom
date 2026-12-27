@@ -165,8 +165,8 @@ export const dataOf = <T,>(answered: Answered<T>): T | null =>
     ? null
     : (answered.answer.data ?? null);
 
-/** The message of an answer that failed, else null; a view asks `useFailureOf`. */
-export const failureOf = <T,>(answered: Answered<T>): string | null => {
+// The message of an answer that failed, else null; a view asks `useFailureOf`.
+const failureOf = <T,>(answered: Answered<T>): string | null => {
   if (answered === null) return null;
   if (answered === 'unreachable') return text('ui.unreachable');
   const answer = answered.refused ?? answered.answer;
