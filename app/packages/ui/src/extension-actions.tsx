@@ -195,6 +195,13 @@ type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; actio
  */
 type ColumnProps = ActionProps & { initial?: JsonValue | undefined; offerGrant?: boolean };
 
+// A start's body: the confirmation, and the row key and input where the action takes them.
+const startOf = (row: Key | undefined, input: JsonValue | undefined) => ({
+  confirm: true as const,
+  ...(row === undefined ? {} : { row }),
+  ...(input === undefined ? {} : { input }),
+});
+
 // A long-running action's confirmation: Run starts it, and the confirmation stays to list its lines, ask for its reply where
 // it asks, and offer Stop in place of Run while it runs, with Cancel off; its output or refusal shows when it ends.
 const LongActionAsk = ({
@@ -213,7 +220,15 @@ const LongActionAsk = ({
   onBusy?: (busy: boolean) => void;
 }): ReactNode => {
   const input = useInput({ id, action, row }, initial);
-  const run = useExtensionRun({ client, id, action: action.name, row, refresh });
+  const run = useExtensionRun({
+    client,
+    refresh,
+    begin: (value) =>
+      client.POST('/api/extensions/{id}/actions/{action}/runs', {
+        params: { path: { id, action: action.name } },
+        body: startOf(row, value),
+      }),
+  });
   const lines = useRef<HTMLDivElement>(null);
   // The question stays open from Run on: a run started and then left could not be stopped.
   const busy = run.sending || run.running;

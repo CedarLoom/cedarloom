@@ -7,7 +7,7 @@ import type { Opened } from './opened.ts';
 // The runs kept: past it, the oldest ended run goes, and while this many still run a start is refused.
 const KEPT = 20;
 
-// A stdout line of `ext run` on a long-running action: progress, a question, or its checked output, last.
+// A stdout line of a run: progress, a question, or its checked output, last.
 const Line = z.preprocess(
   (text: string) => {
     try {
@@ -31,7 +31,7 @@ const unknown = (run: string): Opened<ExtensionRunState> => ({
 
 type Run = { state: ExtensionRunState; child: Spawned; stopped: boolean };
 
-// Reads a run's lines until `ext run` ends; a line of another shape is left out, and the exit says why a run failed.
+// Reads a run's lines until its command ends; a line of another shape is left out, and the exit says why a run failed.
 const follow = async (run: Run, args: readonly string[]): Promise<void> => {
   const { state, child } = run;
   for await (const text of child.lines) {
@@ -68,17 +68,17 @@ const unreadable = (run: Run, args: readonly string[]): void => {
 };
 
 /**
- * The runs of long-running extension actions this app started: each one's state as `ext run` reports it, the reply it
- * waits for and its stop. `spawn` starts `cedarloom`, and `newId` names a run.
+ * The runs this app started of long-running extension actions (`ext run`) and of sign-ins (`sign-in`), which print the same
+ * lines: each one's state, the reply it waits for and its stop. `spawn` starts `cedarloom`, and `newId` names a run.
  */
 export const extensionRuns = (spawn: Spawn, newId: () => string) => {
   const runs = new Map<string, Run>();
   return {
-    /** Starts `cedarloom ext run` with args and answers the new run, its first lines read as they come. */
+    /** Starts `cedarloom` with args and `--json` and answers the new run, its first lines read as they come. */
     start: (args: readonly string[]): Opened<ExtensionRunState> => {
       if ([...runs.values()].filter((one) => !one.state.ended).length >= KEPT)
         return { ok: false, refusal: { code: 'extension.runs-busy', params: { limit: KEPT } } };
-      const command = ['ext', 'run', ...args, '--json'];
+      const command = [...args, '--json'];
       const child = spawn('cedarloom', command);
       if (child === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
       const one: Run = { state: { run: newId(), lines: [], asking: false, ended: false }, child, stopped: false };
@@ -94,7 +94,7 @@ export const extensionRuns = (spawn: Spawn, newId: () => string) => {
       return found === undefined ? unknown(run) : { ok: true, value: found.state };
     },
     /**
-     * Passes value to a run that asks, as one JSON line `ext run` checks against the action's reply schema; `ask` is the
+     * Passes value to a run that asks, as one JSON line the command checks; `ask` is the
      * index of the question it answers, so a late reply to an earlier question is refused.
      */
     reply: (run: string, value: JsonValue, ask: number): Opened<ExtensionRunState> => {
@@ -107,13 +107,13 @@ export const extensionRuns = (spawn: Spawn, newId: () => string) => {
       found.state.asking = false;
       return { ok: true, value: found.state };
     },
-    /** Stops a run: `ext run` ends and stops the action's process group. */
+    /** Stops a run: the command ends and stops the process group it started. */
     stop: (run: string): Opened<ExtensionRunState> => {
       const found = runs.get(run);
       if (found === undefined) return unknown(run);
       if (!found.state.ended) {
         found.stopped = true;
-        // A run being stopped takes no reply, even before `ext run` exits.
+        // A run being stopped takes no reply, even before its command exits.
         found.state.asking = false;
       }
       found.child.stop();

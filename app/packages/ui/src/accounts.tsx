@@ -12,6 +12,7 @@ import { dataOf, focusedInPlace, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
+import { SignInState, useSignIn } from './sign-in.tsx';
 import { clockText, timeText } from './task-format.ts';
 import { useAccounts } from './use-accounts.ts';
 import { FOCUS_TOO, UsageBar } from './usage-lines.tsx';
@@ -405,31 +406,15 @@ const meteredOf = (accounts: Account[]): boolean =>
     [account, ...Object.values(account.models)].some((windows) => windowsOf(windows, account.lines).length > 0),
   );
 
-// An agent's accounts as a table under where its reading comes from, where its lines come from and what a bar's tick marks;
-// or why its reading is unknown.
-const AgentAccounts = ({
-  client,
-  listed,
-  header,
-  ...shown
-}: Omit<TableProps, 'parts'> & { client: Api; listed: Listed; header: Parts }) => {
-  const { agent } = shown;
-  const { agent: name, reader, state, why, accounts } = agent;
-  const parts = slotted(listed, 'accounts.row', [contextOf(agent)]).filter((part) => part.actions.length > 0);
+// Where an agent's reading comes from, where its lines come from and what a bar's tick marks, above its accounts as a table.
+const Reading = ({ parts, ...shown }: TableProps): ReactNode => {
+  const { reader, accounts } = shown.agent;
   const metered = meteredOf(accounts);
   // Where the lines come from, only where a window has one.
   const from = metered ? accounts[0]?.lines.from : undefined;
   const shows = useUsageShows();
-  const controls = <SectionControls client={client} parts={header} />;
-  if (state === 'unknown') {
-    return (
-      <Section title={name} aside={controls}>
-        <Text size="sm">{text('ui.accounts.unknown', { why: why ?? '' })}</Text>
-      </Section>
-    );
-  }
   return (
-    <Section title={name} aside={controls}>
+    <>
       <Text size="sm" c="dimmed">
         {text('ui.accounts.source', { reader })}
         {from !== undefined && ` ${text('ui.accounts.lines', { from })}`}
@@ -441,7 +426,42 @@ const AgentAccounts = ({
         </Text>
       )}
       {accounts.length === 0 ? <Empty>{text('ui.accounts.none')}</Empty> : <AccountsTable parts={parts} {...shown} />}
-    </Section>
+    </>
+  );
+};
+
+// Whether why an agent's usage is unread says more than its sign-in: not where it is signed out, not installed or unread for the same reason.
+const ownWhy = ({ signIn, why }: Agent): boolean =>
+  signIn === null || signIn.state === 'signed-in' || (signIn.state === 'unread' && signIn.why !== why);
+
+// An agent's section: the state of its own account, with its sign-in, where no extension provides its accounts, then its accounts,
+// or why its reading is unknown.
+const AgentAccounts = ({
+  client,
+  listed,
+  header,
+  ...shown
+}: Omit<TableProps, 'parts'> & { client: Api; listed: Listed; header: Parts }) => {
+  const { agent } = shown;
+  const parts = slotted(listed, 'accounts.row', [contextOf(agent)]).filter((part) => part.actions.length > 0);
+  const { button, question } = useSignIn(client, agent);
+  const aside = (
+    <Group gap="xs">
+      <SectionControls client={client} parts={header} />
+      {button}
+    </Group>
+  );
+  return (
+    <>
+      <Section title={agent.agent} aside={aside}>
+        {agent.signIn !== null && <SignInState signIn={agent.signIn} />}
+        {agent.state === 'read' && agent.signIn?.state !== 'not-installed' && <Reading parts={parts} {...shown} />}
+        {agent.state === 'unknown' && ownWhy(agent) && (
+          <Text size="sm">{text('ui.accounts.unknown', { why: agent.why ?? '' })}</Text>
+        )}
+      </Section>
+      {question}
+    </>
   );
 };
 

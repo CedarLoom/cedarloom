@@ -1372,6 +1372,65 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/accounts/{agent}/sign-in': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          agent: 'claude' | 'codex' | 'antigravity' | 'opencode' | 'copilot';
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExtensionConfirmInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/extension-runs/{run}': {
     parameters: {
       query?: never;
@@ -11662,6 +11721,13 @@ export interface components {
         /** @enum {string} */
         state: 'read' | 'unknown';
         why?: string;
+        signIn: {
+          /** @enum {string} */
+          state: 'signed-in' | 'signed-out' | 'not-installed' | 'unread';
+          why?: string;
+          command: string;
+          app: boolean;
+        } | null;
         accounts: {
           id: string;
           name: string | null;
@@ -17119,6 +17185,13 @@ export interface components {
         /** @enum {string} */
         state: 'read' | 'unknown';
         why?: string;
+        signIn: {
+          /** @enum {string} */
+          state: 'signed-in' | 'signed-out' | 'not-installed' | 'unread';
+          why?: string;
+          command: string;
+          app: boolean;
+        } | null;
         accounts: {
           id: string;
           name: string | null;

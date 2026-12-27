@@ -27,6 +27,7 @@ const agent: components['schemas']['Accounts']['agents'][number] = {
   vendor: null,
   listed: true,
   state: 'read',
+  signIn: null,
   accounts: [account],
 };
 

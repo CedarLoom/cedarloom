@@ -5,6 +5,7 @@ import {
   ExtensionReviewPath,
   ExtensionSettingPath,
   ExtensionViewPath,
+  SignInPath,
 } from '@cedarloom/core';
 import {
   extensionAction,
@@ -84,7 +85,8 @@ const extensionManageRoutes = (app: FastifyInstance, { exec, version }: Machine,
 };
 
 // POST /api/extensions/{id}/actions/{action}/runs starts a confirmed long-running action as a run the page follows; GET
-// /api/extension-runs/{run} reads it, POST /api/extension-runs/{run}/reply answers its question, and /stop stops it.
+// /api/extension-runs/{run} reads it, POST /api/extension-runs/{run}/reply answers its question, and /stop stops it. POST
+// /api/accounts/{agent}/sign-in starts a confirmed sign-in to the agent's own system account as such a run.
 const extensionRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -95,6 +97,10 @@ const extensionRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Mach
   const start = { schema: { params: ExtensionActionPath, body: BODIES.extensionRun, response: state } };
   routes.post('/api/extensions/:id/actions/:action/runs', start, async ({ params, body }, reply) =>
     answer(reply, await extensionRunStart(exec, runs, params, body)),
+  );
+  const signIn = { schema: { params: SignInPath, body: BODIES.extensionConfirm, response: state } };
+  routes.post('/api/accounts/:agent/sign-in', signIn, async ({ params }, reply) =>
+    answer(reply, runs.start(['sign-in', params.agent, '--confirm'])),
   );
   routes.get(
     '/api/extension-runs/:run',

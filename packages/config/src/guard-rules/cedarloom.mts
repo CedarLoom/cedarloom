@@ -8,6 +8,7 @@ export const cedarloom = {
   'cedarloom-model': { kind: 'check' },
   'cedarloom-ext-approve': { kind: 'pattern' },
   'cedarloom-ext-run': { kind: 'check' },
+  'agent-sign-in': { kind: 'pattern' },
   'cedarloom-ready': { kind: 'check', action: 'ready' },
   'cedarloom-owner-label': { kind: 'check' },
   'cedarloom-host-call': { kind: 'check' },

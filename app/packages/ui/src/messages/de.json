@@ -5238,6 +5238,29 @@
         }
       ]
     ],
+    "ui.sign-in.ask": [
+      "Bei ",
+      ["agent"],
+      " anmelden? Das führt dessen eigenen Befehl auf diesem Rechner aus. Das angemeldete Konto ersetzt das bisherige von ",
+      ["agent"],
+      ", für jede Sitzung und jeden Worker."
+    ],
+    "ui.sign-in.button": ["Anmelden"],
+    "ui.sign-in.by-hand": ["Zum Anmelden dies in einem Terminal ausführen:"],
+    "ui.sign-in.code": ["Anmeldecode"],
+    "ui.sign-in.done": [["agent"], " ist angemeldet."],
+    "ui.sign-in.of": ["Anmelden bei ", ["agent"]],
+    "ui.sign-in.state": [
+      [
+        "state",
+        "select",
+        {
+          "signed_in": ["Angemeldet."],
+          "signed_out": ["Abgemeldet."],
+          "other": ["Auf diesem Rechner nicht installiert."]
+        }
+      ]
+    ],
     "ui.skip": ["Zum Hauptinhalt springen"],
     "ui.stale": ["Sie sehen den Stand von ", ["time"], "."],
     "ui.start.started": ["Gestartet"],

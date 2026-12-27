@@ -836,6 +836,34 @@ msgid "ui.accounts.limit-line"
 msgstr "{window, select, fiveHour {5 Stunden} other {7 Tage}}: neue Arbeit stoppt bei {line}"
 
 #. js-lingui-explicit-id
+msgid "ui.sign-in.state"
+msgstr "{state, select, signed_in {Angemeldet.} signed_out {Abgemeldet.} other {Auf diesem Rechner nicht installiert.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.by-hand"
+msgstr "Zum Anmelden dies in einem Terminal ausführen:"
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.button"
+msgstr "Anmelden"
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.of"
+msgstr "Anmelden bei {agent}"
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.ask"
+msgstr "Bei {agent} anmelden? Das führt dessen eigenen Befehl auf diesem Rechner aus. Das angemeldete Konto ersetzt das bisherige von {agent}, für jede Sitzung und jeden Worker."
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.code"
+msgstr "Anmeldecode"
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.done"
+msgstr "{agent} ist angemeldet."
+
+#. js-lingui-explicit-id
 msgid "ui.extension.actions-of"
 msgstr "Aktionen von {id}"
 

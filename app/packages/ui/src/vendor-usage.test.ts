@@ -17,7 +17,7 @@ const account = (number: number, fiveHour: number, sevenDay: number, resets: [st
   sevenDay: { pct: sevenDay, resetsAt: resets[1] },
   lines: { fiveHour: 95, weekly: 95, from: 'default' as const },
 });
-const read = { provider: 'signed-in', reader: '', vendor: null, listed: true, state: 'read' as const };
+const read = { provider: 'signed-in', reader: '', vendor: null, signIn: null, listed: true, state: 'read' as const };
 
 it('picks the account with the most room and says when the first account of a limited agent is free again', () => {
   const report = {

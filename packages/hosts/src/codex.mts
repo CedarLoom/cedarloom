@@ -56,6 +56,12 @@ export const codex = {
   agents: { file: (agent) => `codex/agents/cedarloom-${agent}.toml`, tools: null },
   install: (ref) => [`codex plugin marketplace add ${REPOSITORY}@${ref}`, `codex plugin add ${PLUGIN_ID}`],
   repair: null,
+  // The page hands the sign-in back to a port of this machine, so it needs no code.
+  signIn: {
+    args: ['login'], also: [],
+    state: { args: ['login', 'status'], signedIn: /^Logged in/m, signedOut: /^Not logged in/m },
+    app: { pages: ['auth.openai.com'], code: false },
+  },
   projectFolders: false,
   marksSubagents: true,
   envVersion: () => null,

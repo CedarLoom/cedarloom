@@ -1199,6 +1199,13 @@ export const MESSAGE_IDS = [
   'ui.show-all',
   'ui.show-more',
   'ui.sidebar.link',
+  'ui.sign-in.ask',
+  'ui.sign-in.button',
+  'ui.sign-in.by-hand',
+  'ui.sign-in.code',
+  'ui.sign-in.done',
+  'ui.sign-in.of',
+  'ui.sign-in.state',
   'ui.skip',
   'ui.stale',
   'ui.start.started',
@@ -2662,6 +2669,13 @@ export interface MessagePlaceholders {
   'ui.show-all': 'count';
   'ui.show-more': 'count' | 'step';
   'ui.sidebar.link': 'link';
+  'ui.sign-in.ask': 'agent';
+  'ui.sign-in.button': never;
+  'ui.sign-in.by-hand': never;
+  'ui.sign-in.code': never;
+  'ui.sign-in.done': 'agent';
+  'ui.sign-in.of': 'agent';
+  'ui.sign-in.state': 'state';
   'ui.skip': never;
   'ui.stale': 'time';
   'ui.start.started': never;

@@ -4938,6 +4938,25 @@
         }
       ]
     ],
+    "ui.sign-in.ask": [
+      "Sign in to ",
+      ["agent"],
+      "? This runs its own command on this machine. The account that signs in replaces the one ",
+      ["agent"],
+      " uses now, for every session and worker."
+    ],
+    "ui.sign-in.button": ["Sign in"],
+    "ui.sign-in.by-hand": ["To sign in, run this in a terminal:"],
+    "ui.sign-in.code": ["Sign-in code"],
+    "ui.sign-in.done": [["agent"], " is signed in."],
+    "ui.sign-in.of": ["Sign in to ", ["agent"]],
+    "ui.sign-in.state": [
+      [
+        "state",
+        "select",
+        { "signed_in": ["Signed in."], "signed_out": ["Signed out."], "other": ["Not installed on this machine."] }
+      ]
+    ],
     "ui.skip": ["Skip to the main content"],
     "ui.stale": ["You see the answer of ", ["time"], "."],
     "ui.start.started": ["Started"],
