@@ -6,7 +6,7 @@ import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-ev
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { type Editor, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
-import { editorsOf, giteaAccess, isBotLogin, permOf } from './api.mts';
+import { editorsOf, giteaAccess, isBotLogin, permOf, repoPath } from './api.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
 type GiteaLabel = { id: number; name: string; color?: string; description?: string };
@@ -67,15 +67,6 @@ const associationOf = (user: GiteaUser | undefined, repo: string) => {
   const [owner = ''] = repo.split('/');
   return owner && user.login.toLowerCase() === owner.toLowerCase() ? 'OWNER' : 'NONE';
 };
-
-// Validates and encodes an owner/repo path into two URL-safe segments so repo values cannot inject paths or queries.
-function repoPath(repo: string): string {
-  const parts = repo.split('/');
-  if (parts.length !== 2 || !parts[0] || !parts[1] || parts.some((p) => p === '.' || p === '..')) {
-    throw new Error(`Invalid Gitea/Forgejo repository: ${repo}`);
-  }
-  return `${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}`;
-}
 
 // Parses a blocker reference ("owner/repo#n" or "n") into Gitea/Forgejo IssueMeta fields.
 function parseIssueMeta(fallbackRepo: string, id: string): { owner: string; repo: string; index: number } {
