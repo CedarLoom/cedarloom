@@ -47,5 +47,5 @@ export function regressionsOf(all: Run[], percentOf: (repo: string | null) => nu
 const UNITS = { solved: ['solve rate', 'share'], tokensPerSolved: ['tokens per solved task', 'tokens'], usdPerSolved: ['cost per solved task', 'usd'] } as const;
 export const regressionLine = (r: Regression): string => {
   const [name, unit] = UNITS[r.measure];
-  return `regression: ${escaped(r.suite)} ${r.setup}, ${r.risk} risk: ${name} ${shown(r.was, unit)} to ${shown(r.now, unit)}: cedarloom bench diff ${r.before} ${r.after}`;
+  return `regression: ${escaped(r.suite)} ${escaped(r.setup)}, ${r.risk} risk: ${name} ${shown(r.was, unit)} to ${shown(r.now, unit)}: cedarloom bench diff ${r.before} ${r.after}`;
 };
