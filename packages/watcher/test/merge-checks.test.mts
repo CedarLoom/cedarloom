@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { gitProgram } from '@cedarloom/shared/git';
+import { advanceFlowRun, flowWorktree, gh, n, root, start, startFlowRun } from './flow-runner-env.mts';
 import { addedDependencies, linkedManifests, manifestChanges, ownerOnly, unsafe } from '../src/merge-checks.mts';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
 
@@ -93,4 +97,25 @@ test('merge checks: manifest scripts or pnpm settings changed, or a manifest tha
   // A file a base link named package.json opens is that manifest, and a changed base link may name another manifest or folder.
   assert.deepEqual(linkedManifests(['pkg/base.json', 'pkg/other.js'], [['pkg/package.json', () => 'base.json']]), ['pkg/base.json']);
   assert.deepEqual(linkedManifests(['pkg/package.json', 'web', 'docs/a.md'], [['pkg/package.json', () => 'base.json'], ['web', () => 'apps/web']]), ['pkg/package.json', 'web']);
+});
+
+test('merge checks: a head that reports no check passes its flow run\'s checks gate 10 minutes after its push where the base requires none, and fails it where the base requires one', async (t) => {
+  const real = Date.now;
+  let minutes = 0;
+  t.mock.method(Date, 'now', () => real() + minutes * 60_000);
+  const page = (items: object[]) => `HTTP/2.0 200 OK\n\n${items.length}\n${items.map((i) => JSON.stringify(i)).join('\n')}`;
+  // The outcome of a run whose head never reports a check, 9 and 11 minutes after its push.
+  const outcomes = async (required: object[]) => {
+    minutes = 0;
+    const s = start('checks');
+    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], answers: [['repos/o/r/rules/branches/main', page(required)], ['repos/o/r/branches/main', page([{ protected: false, checks: {} }])]] });
+    const runId = startFlowRun(s);
+    execFileSync(gitProgram()!, ['-C', flowWorktree(runId), '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'Change a']);
+    await advanceFlowRun(runId);
+    const seen: (string | null)[] = [];
+    for (minutes of [9, 11]) seen.push((await advanceFlowRun(runId)).outcome);
+    return seen;
+  };
+  assert.deepEqual(await outcomes([]), [null, 'done']);
+  assert.deepEqual(await outcomes([{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'check' }] } }]), [null, 'failed']);
 });
