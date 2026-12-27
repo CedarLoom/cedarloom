@@ -247,8 +247,8 @@ const TASKS: Task[] = [
     name: 'find why a pull request does not merge',
     run: async (user, page) => {
       await user.click(viewLink(page, 'Pull requests'));
-      await user.click(main(page).getByRole('link', { name: 'Paginate the station readings endpoint' }));
-      await user.see(main(page).getByText('unit-tests is not green'));
+      await user.click(main(page).getByRole('button', { name: 'Paginate the station readings endpoint' }));
+      await user.see(page.getByRole('complementary', { name: 'Pull request' }).getByText('unit-tests is not green'));
     },
   },
   {

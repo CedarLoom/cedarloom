@@ -26,7 +26,8 @@ export const useGatePull = (client: Api, gate: OpenGate, follows = false): Renew
 /** Whether a read pull request is merged. */
 export const isMerged = (answered: Answered<Pull>): boolean => dataOf(answered)?.status === 'merged';
 
-const Fact = ({ name, children }: { name: string; children: ReactNode }): ReactNode => (
+/** One line of what an approval or a merge rests on. */
+export const Fact = ({ name, children }: { name: string; children: ReactNode }): ReactNode => (
   <div>
     <dt>{text('ui.inbox.fact', { fact: name })}</dt>
     <dd>{children}</dd>
@@ -34,7 +35,7 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }): ReactN
 );
 
 // The checks as one state, the skipped ones left out; null without any.
-const checksOf = (runs: Pull['runs']): { state: string; passed: number; total: number } | null => {
+export const checksOf = (runs: Pull['runs']): { state: string; passed: number; total: number } | null => {
   const states = runs.map(runState).filter((state) => state !== 'skipped');
   if (states.length === 0) return null;
   const passed = states.filter((state) => state === 'success').length;

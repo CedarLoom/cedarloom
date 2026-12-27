@@ -104,6 +104,8 @@ export const PullView = Pull.extend({
   // What the base branch still asks for.
   unmet: z.string().nullable(),
   head: z.string(),
+  // How many paths its files have and had (a rename counts both), null where unread.
+  changedPaths: z.int().nonnegative().nullable(),
   runs: z.array(CheckRun),
   botRuns: z.array(CheckRun),
   // null without a task record.
@@ -113,6 +115,7 @@ export const PullView = Pull.extend({
       tracker: z.string().nullable(),
       title: z.string().nullable(),
       outcome: z.string().nullable(),
+      risk: z.string().nullable(),
       score: z.number().nullable(),
       cost_usd: z.number().nonnegative().nullable(),
     })
