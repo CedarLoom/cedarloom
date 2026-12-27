@@ -2347,6 +2347,7 @@
     "ui.flows.edit.changed": ["Changed"],
     "ui.flows.edit.command-project": ["A flow of a project runs no command: a cloned repository would choose it."],
     "ui.flows.edit.copy-name": [["name"], " (copy)"],
+    "ui.flows.edit.custom-description": ["One work step, then the end."],
     "ui.flows.edit.custom-name": ["Custom flow"],
     "ui.flows.edit.delete": ["Delete"],
     "ui.flows.edit.delete-confirm": [
@@ -2490,6 +2491,10 @@
     "ui.flows.panel.duplicate": ["Duplicate to edit"],
     "ui.flows.panel.go-to": ["Go to step ", ["id"]],
     "ui.flows.panel.settings": ["Flow settings"],
+    "ui.flows.reason.length": ["needs 1 to ", ["max"], " characters"],
+    "ui.flows.reason.no-outcome": ["needs at least one outcome"],
+    "ui.flows.reason.step": ["Step ", ["name"]],
+    "ui.flows.reason.unreachable": ["no outcome leads to it"],
     "ui.flows.resolved-instruction": ["Instruction file"],
     "ui.flows.resolved-skill": ["Resolved skill"],
     "ui.flows.risk": ["Risk level"],
@@ -2502,8 +2507,10 @@
     ],
     "ui.flows.running": [["count"], " running"],
     "ui.flows.saved.all": ["Saved. Running tasks keep the flow they started with."],
+    "ui.flows.saved.done": ["Saved ", ["name"]],
     "ui.flows.saved.not": ["Not saved. The changes stay in this browser when you leave the page."],
     "ui.flows.saved.other": ["Not saved: ", ["name"]],
+    "ui.flows.saved.waits": ["Save waits: ", ["reason"]],
     "ui.flows.saved.window": [
       "Not saved. This browser cannot keep the changes: they are lost when you close the window."
     ],

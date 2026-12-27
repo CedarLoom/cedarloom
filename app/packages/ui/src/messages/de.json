@@ -2478,6 +2478,7 @@
       "Ein Flow eines Projekts führt keinen Befehl aus: ein geklontes Repository würde ihn wählen."
     ],
     "ui.flows.edit.copy-name": [["name"], " (Kopie)"],
+    "ui.flows.edit.custom-description": ["Ein Arbeitsschritt, dann das Ende."],
     "ui.flows.edit.custom-name": ["Eigener Flow"],
     "ui.flows.edit.delete": ["Löschen"],
     "ui.flows.edit.delete-confirm": [
@@ -2621,6 +2622,10 @@
     "ui.flows.panel.duplicate": ["Zum Bearbeiten duplizieren"],
     "ui.flows.panel.go-to": ["Zu Schritt ", ["id"]],
     "ui.flows.panel.settings": ["Flow-Einstellungen"],
+    "ui.flows.reason.length": ["braucht 1 bis ", ["max"], " Zeichen"],
+    "ui.flows.reason.no-outcome": ["braucht mindestens ein Ergebnis"],
+    "ui.flows.reason.step": ["Schritt ", ["name"]],
+    "ui.flows.reason.unreachable": ["kein Ergebnis führt hierher"],
     "ui.flows.resolved-instruction": ["Anweisungsdatei"],
     "ui.flows.resolved-skill": ["Aufgelöster Skill"],
     "ui.flows.risk": ["Risikostufe"],
@@ -2639,10 +2644,12 @@
     ],
     "ui.flows.running": [["count"], " laufen"],
     "ui.flows.saved.all": ["Gespeichert. Laufende Aufgaben behalten ihren Flow."],
+    "ui.flows.saved.done": [["name"], " gespeichert"],
     "ui.flows.saved.not": [
       "Nicht gespeichert. Die Änderungen bleiben in diesem Browser, wenn Sie die Seite verlassen."
     ],
     "ui.flows.saved.other": ["Nicht gespeichert: ", ["name"]],
+    "ui.flows.saved.waits": ["Speichern wartet: ", ["reason"]],
     "ui.flows.saved.window": [
       "Nicht gespeichert. Dieser Browser kann die Änderungen nicht behalten: Beim Schließen des Fensters gehen sie verloren."
     ],

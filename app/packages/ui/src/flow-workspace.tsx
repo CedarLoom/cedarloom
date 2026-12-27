@@ -4,17 +4,17 @@ import { Link } from '@tanstack/react-router';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
-import { useDraftCheck } from './flow-check.ts';
+import type { DraftCheck } from './flow-check.ts';
 import type { HistoryControls } from './flow-controls.tsx';
 import { changeIn, type FoundStep, stepAt } from './flow-branches.ts';
 import { FlowDiagram } from './flow-diagram.tsx';
 import {
-  addStep,
   draftFromShown,
   type FlowCatalog,
   type FlowDraft,
   type FlowShowResult,
   type FlowTemplate,
+  insertStep,
   type KnownModels,
   nextStepId,
   parseDefinitionJson,
@@ -30,7 +30,6 @@ import { FlowOverview } from './flow-overview.tsx';
 import { TasksLegend } from './flow-parts.tsx';
 import { useRiskSkips } from './flow-risk.tsx';
 import { type FlowRun, runsByStep } from './flow-runs.ts';
-import { stepField } from './flow-step.ts';
 import { DefinitionPanel, ExtensionChecks } from './flow-panels.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
@@ -48,8 +47,9 @@ interface WorkspaceProps {
   catalog: FlowCatalog | null;
   knownModels: KnownModels;
   clone: string | undefined;
-  hasClone: boolean;
   history: HistoryControls;
+  /** The live check of the draft. */
+  check: DraftCheck;
   onDuplicate: () => void;
   onPickStep: (step: string | undefined) => void;
   /** Opens a step in the view Steps. */
@@ -72,7 +72,7 @@ type Mutate = (fn: (template: FlowTemplate) => FlowTemplate) => void;
 
 interface Editing {
   mutate: Mutate;
-  check: ReturnType<typeof useDraftCheck>;
+  check: DraftCheck;
   invalidStep: string | undefined;
   onDelete: (stepIds: readonly string[], transitions: readonly { from: string; outcome: string }[]) => void;
   onAddStep: (kind: string) => void;
@@ -114,8 +114,7 @@ const keyActionOf = (event: KeyboardEvent, editable: boolean, selected: boolean)
 };
 
 const useEditing = (p: WorkspaceProps, selected: string | undefined, takeFocus: () => void): Editing => {
-  const { draft, onChange, onPickStep, history } = p;
-  const check = useDraftCheck(p.client, p.clone, draft);
+  const { draft, onChange, onPickStep, history, check } = p;
   const mutate: Mutate = (fn) => {
     const next = fn(draft.template);
     if (next !== draft.template) onChange({ ...draft, template: next, dirty: true });
@@ -151,9 +150,7 @@ const useEditing = (p: WorkspaceProps, selected: string | undefined, takeFocus: 
       const beside = stepAt(draft.template, selected);
       const scope = beside?.scope ?? '';
       const id = nextStepId((beside?.template ?? draft.template).steps, kind);
-      mutate((t) =>
-        changeIn(t, scope, (inside) => addStep(inside, id, kind, beside && stepField(beside.step, 'stage'))),
-      );
+      mutate((t) => changeIn(t, scope, (inside) => insertStep(inside, id, kind, beside?.step.id)));
       onPickStep(`${scope}${id}`);
     },
     onRename: (stepId) => {
@@ -312,7 +309,7 @@ const WorkspacePanel = ({
       {...factsOf(p, `${scope}${step?.id ?? ''}`, editing.check, runsMap)}
       catalog={p.catalog}
       knownModels={p.knownModels}
-      hasClone={p.hasClone}
+      hasClone={p.clone !== undefined}
       onPick={onPickStep}
       onDuplicate={p.onDuplicate}
       onPatchStep={(id, patch) => {
@@ -367,7 +364,7 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
   );
 };
 
-interface StageProps extends Omit<WorkspaceProps, 'draft' | 'shown' | 'hasClone' | 'clone'> {
+interface StageProps extends Omit<WorkspaceProps, 'draft' | 'shown' | 'clone'> {
   client: Api;
   clone: string | undefined;
   activeId: string | undefined;
@@ -396,6 +393,7 @@ export const FlowStage = (p: StageProps): ReactNode => {
   const shared = {
     client: p.client,
     history: p.history,
+    check: p.check,
     onDuplicate: p.onDuplicate,
     tab: p.tab,
     stepId: p.stepId,
@@ -403,7 +401,6 @@ export const FlowStage = (p: StageProps): ReactNode => {
     catalog: p.catalog,
     knownModels: p.knownModels,
     clone: p.clone,
-    hasClone: p.clone !== undefined,
     onPickStep: p.onPickStep,
     onOpenStep: p.onOpenStep,
     onChange: p.onChange,

@@ -25,6 +25,9 @@ const LAYER_TONE: Record<ListEntry['layer'], string> = {
   builtin: 'neutral',
 };
 
+// The list is a strip that scrolls on a narrow page: the row that becomes the shown one comes into view.
+const intoView = (row: HTMLElement | null): void => row?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
 const TemplateRow = ({
   entry,
   selected,
@@ -49,6 +52,7 @@ const TemplateRow = ({
   ) : (
     <div role="listitem">
       <button
+        ref={selected ? intoView : undefined}
         type="button"
         className="flows-item"
         aria-current={selected ? 'true' : undefined}

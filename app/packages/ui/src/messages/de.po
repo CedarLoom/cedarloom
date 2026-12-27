@@ -5854,3 +5854,31 @@ msgstr "{row, select, theme {Auch die Taste t wechselt es.} usage {In der rechte
 #. js-lingui-explicit-id
 msgid "ui.config.undo-ask"
 msgstr "Den Stand von {key} von vorher zurückholen? Das betrifft die Sicherheit."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.custom-description"
+msgstr "Ein Arbeitsschritt, dann das Ende."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.done"
+msgstr "{name} gespeichert"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.waits"
+msgstr "Speichern wartet: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.step"
+msgstr "Schritt {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.length"
+msgstr "braucht 1 bis {max} Zeichen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.no-outcome"
+msgstr "braucht mindestens ein Ergebnis"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.unreachable"
+msgstr "kein Ergebnis führt hierher"
