@@ -94,7 +94,7 @@ export function sandboxOf(worker: Worker, name: string | undefined, plugins: str
   const own = agent(worker.agent).token;
   if (!own) throw refusal(`refused start: ${box.name}: runs no ${worker.agent} worker`);
   const credentials = credentialsOf(box, own, repo, cli ? [cli] : [], [plugin, ...dirs], bound);
-  const checked = box.check(credentials.writable);
+  const checked = box.check(credentials.writable, credentials.runtime);
   if ('refused' in checked) throw refusal(`refused start: ${box.name}: ${checked.refused}`);
   return { box, plugin, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
 }
@@ -152,7 +152,7 @@ export const runEnv = (k: string) => RUN_VARS.test(k) || ENGINE_VARS.has(k) || P
 
 // The sandbox job of a job in folder dir, its worktree and clone (repo), with what sandboxOf gave for it. It holds no token.
 export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, dirs, credentials, program: boxProgram }: Pick<ReturnType<typeof sandboxOf>, 'plugin' | 'dirs' | 'credentials' | 'program'>, reads: string[] = []): SandboxJob =>
-  ({ dir, worktree, repo, plugin, scripts: PLUGIN, plugins: dirs, read: [process.execPath], ...(reads.length ? { outputs: reads } : {}), configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) });
+  ({ dir, worktree, repo, plugin, scripts: PLUGIN, plugins: dirs, read: [process.execPath], ...(reads.length ? { outputs: reads } : {}), configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(credentials?.runtime ? { runtime: credentials.runtime } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) });
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
 // with workerSettings in the job's settings.json, inside box (sandboxOf) with its credentials, and writes job.json. The signing key is

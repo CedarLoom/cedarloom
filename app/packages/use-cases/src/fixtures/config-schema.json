@@ -18572,6 +18572,14 @@
       "x-scopes": ["user"],
       "x-effect": ["security"]
     },
+    "sandboxRuntime": {
+      "title": "Container runtime",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+      "description": "The OCI runtime a worker in a container sandbox runs under, as runsc for gVisor (experimental); unset, the engine's default.",
+      "x-scopes": ["user"],
+      "x-effect": ["security"]
+    },
     "terminalCommand": {
       "title": "Command opening a terminal",
       "type": "array",

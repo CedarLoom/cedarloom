@@ -3,7 +3,7 @@
 // (defaultConfig), and mounts the worktree, the job's home and temp folder at the paths the worker is given, with its settings, signing
 // key, brief, plugins and user config read-only. The agent's CLI, gh and Node.js are pinned Linux builds that the runner downloads,
 // checks against their SHA-256 or SHA-512 pin and copies into the engine's tools volume, which the container mounts read-only, never
-// filled from an image (nocopy). The container joins the engine's own network, or the one sandboxNetwork names. Its tokens reach it through the engine's exec --env NAME,
+// filled from an image (nocopy). The container joins the engine's own network, or the one sandboxNetwork names, and runs under the engine's default runtime, or the one sandboxRuntime names (experimental). Its tokens reach it through the engine's exec --env NAME,
 // never in an argument. Usage of the runner, which wrap's command runs: node container.mts run <spec JSON>.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -60,9 +60,9 @@ type BoxedAgent = Agent & Tool;
 const isBoxed = (agent: Agent): agent is BoxedAgent => HOSTS[agent].container !== null && agent in TOOLS;
 
 // What the runner gets from wrap, none of it a secret: the engine's real file, the job folder, the worktree, the clone the job came
-// from, the mounts and network of the container, the CLI's variables but its tokens, the names of its tokens, which it takes from its own environment, the tool of
+// from, the mounts, network and runtime of the container, the CLI's variables but its tokens, the names of its tokens, which it takes from its own environment, the tool of
 // the agent and its arguments. app: where the github token is a GitHub App's, the variable the job's gh puts it in (srt.mts appGh).
-type Spec = { engine: string; dir: string; worktree: string; repo: string; mounts: string[]; network?: string; env: Record<string, string>; secrets: string[]; agent: BoxedAgent; args: string[]; app?: string };
+type Spec = { engine: string; dir: string; worktree: string; repo: string; mounts: string[]; network?: string; runtime?: string; env: Record<string, string>; secrets: string[]; agent: BoxedAgent; args: string[]; app?: string };
 // The job's container, as the first run's start found it, kept in the job folder for the resume: its id, user, folder and processor.
 type Started = { id: string; user: string; folder: string; arch: Arch };
 
@@ -128,15 +128,18 @@ function prepare(dir: string, points: { path: string; folder: boolean }[]) {
   for (const sub of ['home', 'tmp']) if (!lstatSync(join(dir, sub)).isDirectory()) throw new Error(`${join(dir, sub)} is no folder: the worker replaced it`);
 }
 
+// The names in Docker's list of runtimes, none for any other answer.
+const knownRuntimes = (json: string) => { try { return Object.keys(JSON.parse(json) as object); } catch { return []; } };
+
 // A container sandbox provider on engine: wrap's command is this script's runner with the job's spec, and the tokens in its
 // environment by name.
 function provider(engine: string): SandboxProvider {
   return {
     name: engine,
     engine,
-    // The engine from PATH, as its real file, which no worker can change, and which answers; the dev container CLI, which starts the
+    // The engine from PATH, as its real file, which no worker can change, and which answers and knows runtime, where one is given; the dev container CLI, which starts the
     // container, and tar, which unpacks the tools, from PATH.
-    check(writable) {
+    check(writable, runtime) {
       if (process.platform !== 'darwin' && process.platform !== 'linux') return { refused: `${engine} runs workers on macOS and Linux only, and this machine runs ${process.platform}` };
       const found = executable(engine);
       const file = found ? real(found) : null;
@@ -144,8 +147,14 @@ function provider(engine: string): SandboxProvider {
       const shut = writable.find((folder) => within(file, folder) || within(folder, file));
       if (shut !== undefined) return { refused: `${engine}'s ${file} lies in ${shut}, which a worker can write` };
       for (const tool of ['devcontainer', 'tar']) if (!executable(tool)) return { refused: `${tool} is in no absolute folder of PATH, and a ${engine} sandbox needs it` };
-      const ran = spawnSync(file, ['info'], { env: engineEnv(process.env), stdio: 'ignore', timeout: 10_000, killSignal: 'SIGKILL' });
-      if (ran.status !== 0) return { refused: `${engine} info ${ran.error ? `failed (${ran.error.message})` : `exited with ${ran.status ?? ran.signal}`}: start the engine` };
+      // Podman takes the runtime for this call and names the one it would use; Docker lists those its daemon knows.
+      const args = !runtime ? ['info'] : engine === 'podman' ? ['--runtime', runtime, 'info', '--format', '{{.Host.OCIRuntime.Name}}'] : ['info', '--format', '{{json .Runtimes}}'];
+      const ran = spawnSync(file, args, { env: engineEnv(process.env), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL' });
+      // Podman's remote client, the only one on macOS, has no --runtime.
+      if (runtime && /unknown flag: --runtime/.test(ran.stderr)) return { refused: `this ${engine} is a remote client, as on macOS, and cannot choose a container's runtime: unset sandboxRuntime, or run the worker on Linux` };
+      const said = runtime ? ran.stderr?.trim().split('\n').at(-1)?.slice(0, 300) : '';
+      if (ran.status !== 0) return { refused: `${engine} info ${ran.error ? `failed (${ran.error.message})` : `exited with ${ran.status ?? ran.signal}`}: ${runtime ? `start the engine and give it the runtime ${runtime}, which sandboxRuntime names${said ? ` (${said})` : ''}` : 'start the engine'}` };
+      if (runtime && !(engine === 'podman' ? ran.stdout.trim() === runtime : knownRuntimes(ran.stdout).includes(runtime))) return { refused: `${engine} knows no runtime ${runtime}, which sandboxRuntime names: add it to the engine` };
       return { program: file };
     },
     // A Claude Code, Codex or Antigravity worker on its configured tokens, gh, identity and signing key, which it refuses without, and
@@ -189,7 +198,7 @@ function provider(engine: string): SandboxProvider {
         ...hostVars(command.env),
         HOME: home, TMPDIR: tmp, ...host.env(home), XDG_CONFIG_HOME: job.configHome, ...git, CEDARLOOM_SANDBOX: engine,
       };
-      const spec: Spec = { engine: job.program, dir, worktree, repo: job.repo, mounts, ...(job.network ? { network: job.network } : {}), env, secrets: Object.keys(secrets), agent, args: [...own.args, ...command.args], ...(app ? { app: PROVIDER_ENV['github']!.token(command.env['GH_HOST'] || undefined) } : {}) };
+      const spec: Spec = { engine: job.program, dir, worktree, repo: job.repo, mounts, ...(job.network ? { network: job.network } : {}), ...(job.runtime ? { runtime: job.runtime } : {}), env, secrets: Object.keys(secrets), agent, args: [...own.args, ...command.args], ...(app ? { app: PROVIDER_ENV['github']!.token(command.env['GH_HOST'] || undefined) } : {}) };
       return { file: process.execPath, args: [SCRIPT, 'run', JSON.stringify(spec)], env: { ...engineEnv(command.env), ...secrets } };
     },
     reach: (_env, _programs, configHome) => configReads(configHome),
@@ -211,7 +220,7 @@ async function start(spec: Spec): Promise<Started> {
   const former = call(spec, ['ps', '-a', '-q', '--filter', `label=devcontainer.local_folder=${spec.worktree}`]).split('\n').filter(Boolean);
   if (former.length) call(spec, ['rm', '-f', ...former]);
   const sandbox = join(spec.dir, 'sandbox.json');
-  writeFileSync(sandbox, JSON.stringify({ mounts: spec.mounts, volumes: [TOOLS_MOUNT], repo: spec.repo, root, ...(spec.network ? { network: spec.network } : {}) }), { mode: 0o600 });
+  writeFileSync(sandbox, JSON.stringify({ mounts: spec.mounts, volumes: [TOOLS_MOUNT], repo: spec.repo, root, ...(spec.network ? { network: spec.network } : {}), ...(spec.runtime ? { runtime: spec.runtime } : {}) }), { mode: 0o600 });
   const up = spawnSync(process.execPath, [DEVCONTAINER, 'up', '--workspace-folder', spec.worktree, '--config', config, '--docker-path', spec.engine, '--remove-existing-container', '--sandbox', sandbox], { cwd: spec.worktree, env: engineEnv(process.env), encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 << 20 });
   if (up.status !== 0) throw new Error(`the container did not start: devcontainer.mts up ${up.error ? up.error.message : `exited with ${up.status ?? up.signal}`}`);
   const out = JSON.parse(up.stdout.trim().split('\n').at(-1) ?? '') as { outcome?: string; containerId?: string; remoteUser?: string; remoteWorkspaceFolder?: string };
@@ -257,18 +266,27 @@ async function install(spec: Spec, id: string, image: string, tool: Tool, arch: 
   }
 }
 
+// Removes the container id and throws unless the engine itself says it runs under the spec's runtime, in Podman's field or else
+// Docker's: the worker and its tokens reach none under another.
+function holdRuntime(spec: Spec, id: string) {
+  if (!spec.runtime) return;
+  const [found] = JSON.parse(call(spec, ['inspect', '--type', 'container', id])) as { OCIRuntime?: string; HostConfig?: { Runtime?: string } }[];
+  const runtime = found?.OCIRuntime ?? found?.HostConfig?.Runtime;
+  if (runtime === spec.runtime) return;
+  call(spec, ['rm', '-f', id]);
+  throw new Error(`the container ran under the runtime ${runtime ?? 'unknown'}, not ${spec.runtime}, which sandboxRuntime names, and was removed`);
+}
+
 // The runner: starts the job's container at its first run, kept in container.json in the job folder, then runs the agent's CLI there
 // with the spec's variables, its tokens by name from this process's environment and the pinned tools first on PATH, after the job's
 // own gh where its github token is a GitHub App's. The resume runs
 // in the container the first run started, never one a changed config would start. Its exit code is the CLI's.
 async function run(spec: Spec) {
   const file = join(spec.dir, 'container.json');
-  let started: Started;
   const kept = regular(file);
-  if (kept === null) {
-    started = await start(spec);
-    writeFileSync(file, JSON.stringify(started), { mode: 0o600, flag: 'wx' });
-  } else started = JSON.parse(kept) as Started;
+  const started = kept === null ? await start(spec) : JSON.parse(kept) as Started;
+  holdRuntime(spec, started.id);
+  if (kept === null) writeFileSync(file, JSON.stringify(started), { mode: 0o600, flag: 'wx' });
   if (spec.app) writeAppGh(spec.dir, join(toolBin('gh', started.arch), 'gh'), spec.app);
   const path = [...(spec.app ? [join(spec.dir, 'app')] : []), toolBin(spec.agent, started.arch), toolBin('gh', started.arch), toolBin('node', started.arch)].join(':');
   const vars = [...Object.entries(spec.env).flatMap(([k, v]) => ['--env', `${k}=${v}`]), ...spec.secrets.flatMap((k) => ['--env', k])];

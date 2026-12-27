@@ -294,17 +294,20 @@ export function composeBuildConfig(config: Record<string, unknown>, baseImage: s
 }
 
 // A container sandbox's container (container.mts), from the file --sandbox names: the engine mounts, as its --mount takes them, the
-// volumes, as its -v takes them, the engine network it joins instead of its own, the clone the job came from, whose image the
+// volumes, as its -v takes them, the engine network it joins instead of its own, the OCI runtime it runs under instead of the engine's default, the clone the job came from, whose image the
 // container shares, and the top folder its config was exported into, which stands for the repository's top in the image key.
-type Sandbox = { mounts: string[]; volumes: string[]; network?: string; repo: string; root: string };
-// The engine options that pick a container's network, which a sandbox's network replaces.
-const NETWORK_ARGS = /^--(network|net)(=|$)/;
+type Sandbox = { mounts: string[]; volumes: string[]; network?: string; runtime?: string; repo: string; root: string };
+// The engine options that pick a container's network, or its runtime and that runtime's flags, which a sandbox's own replace.
+const NETWORK_ARGS = ['--network', '--net'];
+const RUNTIME_ARGS = ['--runtime', '--runtime-flag'];
+// args without the options names, given as --name value or --name=value.
+const without = (args: string[], names: string[]) => args.filter((a, i) => !names.includes(a.split('=')[0] as string) && !names.includes(args[i - 1] ?? ''));
 
 // The config the container starts from: the workspace's, read and substituted by the dev container CLI, without what the image holds
 // and the initializeCommand, which up ran, with from (the image, or the Compose files that start each service that builds from its
 // shared image), the package cache volume and the variables that point npm and pnpm at it, which `up` merges with the image's. The
 // volume is external: a Compose project would prefix its name with the project's, one volume per worktree; the dev container CLI
-// ignores the key for a single container. A sandbox's container adds its mounts and volumes, joins its network, and mounts the
+// ignores the key for a single container. A sandbox's container adds its mounts and volumes, joins its network, runs under its runtime, and mounts the
 // workspace's real folder at the path the worker's job files name it by.
 export function containerConfig(config: Record<string, unknown>, from: Record<string, unknown>, packages: string, sandbox?: Sandbox & { workspace: string; source: string }) {
   const runArgs = (Array.isArray(config['runArgs']) ? config['runArgs'] as unknown[] : []).map(String);
@@ -317,9 +320,10 @@ export function containerConfig(config: Record<string, unknown>, from: Record<st
       workspaceMount: `type=bind,source=${sandbox.source},target=${sandbox.workspace}`,
       workspaceFolder: sandbox.workspace,
       runArgs: [
-        ...(sandbox.network ? runArgs.filter((a, i) => !NETWORK_ARGS.test(a) && !/^--(network|net)$/.test(runArgs[i - 1] ?? '')) : runArgs),
+        ...without(runArgs, [...(sandbox.network ? NETWORK_ARGS : []), ...(sandbox.runtime ? RUNTIME_ARGS : [])]),
         ...sandbox.volumes.flatMap((v) => ['-v', v]),
         ...(sandbox.network ? [`--network=${sandbox.network}`] : []),
+        ...(sandbox.runtime ? [`--runtime=${sandbox.runtime}`] : []),
       ],
     } : {}),
   };
