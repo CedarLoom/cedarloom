@@ -111,7 +111,7 @@ test('mishap detect: a gate below its floor, a push the merge queue refused and 
     'The spec names a file that does not exist.',
   ];
   // Each agent's row of three ends in one of the texts, as the watcher classes it.
-  writeFileSync(join(watcher, 'tasks.jsonl'), texts.flatMap((text, i) => [1, 2, 3].map((n) => JSON.stringify({ event: 'ended', at: `2026-11-0${i + 1}T0${n}:00:00.000Z`, repo: 'o/r', issue: n, pr: null, agent: `a${i}`, model: 'm', outcome: 'failed', reason: reasonOf({}, 'failed', { status: 'failed', result: { reason: text }, reason: null }) }))).join('\n') + '\n');
+  writeFileSync(join(watcher, 'tasks.jsonl'), texts.flatMap((text, i) => [1, 2, 3].map((n) => JSON.stringify({ event: 'ended', at: `2026-11-0${i + 1}T0${n}:00:00.000Z`, repo: 'o/r', issue: n, pr: null, agent: `a${i}`, model: 'm', outcome: 'failed', reason: reasonOf({}, 'failed', { status: 'failed', result: { reason: text, question: null } }) }))).join('\n') + '\n');
   const run = (script: string, ...args: string[]) => {
     const r = spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
