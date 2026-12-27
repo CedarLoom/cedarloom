@@ -10,6 +10,7 @@
     "./config": "./src/config.mts",
     "./files": "./src/files.mts",
     "./flow": "./src/flow.mts",
+    "./flow-outcomes": "./src/flow-outcomes.mts",
     "./flow-select": "./src/flow-select.mts",
     "./grade": "./src/grade.mts",
     "./guard-calls": "./src/guard-calls.mts",
