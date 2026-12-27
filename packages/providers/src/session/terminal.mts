@@ -18,7 +18,7 @@ import { accountOf, accountPlugins, pluginDirs, pluginFolders, pluginsOf, prepar
 import { boxJobOf, probe, runEnv, sandboxOf, startJob } from './start.mts';
 import { telemetryArgs, telemetryLines } from './otel.mts';
 import { quoted, repinEnv } from './pinned-env.mts';
-import { capabilitiesAgent, composeProject, endLeftovers, git, refusal, stateDir, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
+import { capabilitiesAgent, composeProject, endLeftovers, git, METER_HOOK, refusal, stateDir, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
 import { groupAlive, signalGroup } from '@cedarloom/shared/process-group';
 import { readJob, writeJob } from './process.mts';
@@ -108,7 +108,7 @@ function start(argv: string[]) {
         Notification: [{ matcher: 'permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog', hooks: [{ type: 'command', command: write('state', 'needs-you') }] }],
         UserPromptSubmit: [working],
         PreToolUse: [{ matcher: '*', ...working }],
-        PostToolUse: [{ matcher: '*', ...working }],
+        PostToolUse: [{ matcher: '*', ...working }, METER_HOOK],
       },
     };
     // shortcut: Codex, Antigravity and OpenCode sessions get no such hooks, so they read as running until they end; add their hooks once a

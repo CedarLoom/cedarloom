@@ -16,6 +16,7 @@
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { configFacts } from '@cedarloom/config/config';
+import { gradeOf } from '@cedarloom/config/model-override';
 import { BRANCH_SUCCESS_OUTCOMES, type FlowStep, FlowValidationError, isAgentStep, loopOf, namedOutputs, whenOf } from '@cedarloom/config/flow';
 import type { Status } from '@cedarloom/contracts/session';
 import type { TerminalOutcome } from '@cedarloom/contracts/trigger-events';
@@ -507,7 +508,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         asks = topLevel(p) && cfg.resumeOnReply && state.tracker === null;
         // The step's own outputs folder, made anew: only the outputs its text names are copied in (valueOf).
         rmSync(outputs, { recursive: true, force: true });
-        text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead, how);
+        text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage, step.role ?? '') : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead, how, gradeOf(cfg.grades, room.candidate) === 'frontier');
       } catch (e) { return failed(e); }
       let pushed = false;
       try {
@@ -563,7 +564,7 @@ export function localSteps(runId: string, cfg: Resolved, hooks: FlowHooks): { st
     excludeIn(p.tree, EXCLUDED);
     clearRun(p.tree);
     recordStart(p);
-    const how = reviewHow(p, cfg, candidates[0]!, 'plain'), brief = briefOf(p, null, '', false, null, null, true, how);
+    const how = reviewHow(p, cfg, candidates[0]!, 'plain'), brief = briefOf(p, null, '', false, null, null, true, how, gradeOf(cfg.grades, candidates[0]!) === 'frontier');
     writeBrief(p.tree, brief);
     const job = { job: `${runId}-${p.step.id}-${p.occurrence}`, flow: { run: runId, step: p.step.id, occurrence: p.occurrence, ...placeFields(p.place), ...(how.command === null ? {} : { reviewCommand: { against: how.command.against } }) } } as Job & { flow: NonNullable<Job['flow']> };
     return { step: p.step.id, role: isAgentStep(p.step) || p.step.kind === 'merge' ? (p.step.role ?? null) : null, tree: p.tree, brief, candidates, end: (s) => flowStepEnded(job, s, hooks) };

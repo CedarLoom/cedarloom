@@ -17,6 +17,15 @@ export const WAIT_HOURS = 24;
 // Each metric as texts name it.
 export const NAMES: Record<Metric, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
 
+// A worker's use of each metric so far against its cap in force, as its session shows it; null where no use was read.
+export function meterLine(used: Metrics, caps: Metrics): string | null {
+  const parts = METRICS.flatMap((m) => (used[m] === undefined ? [] : [`${used[m]}${caps[m] === undefined ? '' : ` of ${caps[m]}`} ${NAMES[m]}`]));
+  return parts.length ? `Used so far: ${parts.join(', ')}` : null;
+}
+const PART = `[0-9]+( of [0-9]+)? (${Object.values(NAMES).join('|')})`;
+// What a meterLine matches whole, as grep -E reads it: a worker can write its file, and no other text of it reaches a session.
+export const METER_LINE = `Used so far: ${PART}(, ${PART})*`;
+
 // The metrics caps switches on.
 export const onOf = (caps: Record<Metric, boolean>): Metric[] => METRICS.filter((m) => caps[m]);
 

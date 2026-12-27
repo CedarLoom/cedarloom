@@ -766,20 +766,21 @@ export function ciWaited(job: Pick<Job, 'started' | 'begun' | 'waited'>, watches
 }
 // The block every brief ends with: the UTC minute the watcher stops job when it started at start (its
 // minutes cap), its usage cap of each other metric that has one (caps: its caps in force; owner: the owner's cap of its
-// task, which names the caps it set), the stall stop where job has stall minutes (stalled), and where a problem goes. A run that continues
+// task, which names the caps it set), the stall stop where job has stall minutes (stalled). A run that continues
 // after its usage limit keeps this block and its cap (continueLimited); its time counts again from its own start (timesOf).
 // What each token metric counts, as a brief names it.
-const USES: Record<Exclude<Metric, 'minutes'>, string> = { tokens: 'tokens weighed by their price (input 1, cache writes 1.25, output 5, cache reads 0.025 to 0.1 by model)', outputTokens: 'output tokens' };
-export function limitsBlock(job: Pick<Job, 'followUp' | 'conflict' | 'review' | 'flow' | 'stall'>, start: number, caps: Metrics, owner: Cap | null = null): string {
+const USES: Record<Exclude<Metric, 'minutes'>, string> = { tokens: 'tokens, weighed by price', outputTokens: 'output tokens' };
+export function limitsBlock(job: Pick<Job, 'stall'>, start: number, caps: Metrics, owner: Cap | null = null): string {
   const { minutes } = caps;
-  const source = owner?.minutes !== undefined ? 'the cap the owner set for this task' : `from the active time of up to the last 50 ended ${kindOf(job)} runs`;
+  const by = (m: Metric) => (owner?.[m] === undefined ? '' : ', set by the owner');
   return [
     '## Limits',
     '',
-    minutes === undefined ? '- Time: no time limit.' : `- Time: the watcher stops you as capped after ${minutes} minutes of active time, ${source}, at ${new Date(start + minutes * 60_000).toISOString().slice(0, 16)}Z at the earliest. Time you wait for an answer, for CI checks in a foreground call on Claude Code, and time no watcher runs do not count; any other wait inside your session does. A run that continues after a usage limit gets ${minutes} minutes from its own start.`,
-    ...Object.entries(caps).flatMap(([m, n]) => (m === 'minutes' ? [] : [`- Usage cap, ${NAMES[m as Metric]}: the watcher stops you as capped once your ${USES[m as Exclude<Metric, 'minutes'>]} pass ${n}, ${owner?.[m as Metric] !== undefined ? 'the cap the owner set for this task' : `1.5 times the 99th percentile of up to the last 50 ended ${kindOf(job)} runs, at least 4 times their median, rounded up`}.`])),
-    ...(job.stall === undefined ? [] : [`- Stall: the watcher stops you after ${job.stall} active minutes without progress: no new commit and no change in what \`git status\` lists or in the files it lists, as during one long command or wait.`]),
-    '- A problem you cannot solve: put why in `reason` in `.cedarloom/result.json`, then end.',
+    'The watcher stops you past each:',
+    '',
+    minutes === undefined ? '- Time: no time limit.' : `- Time: ${minutes} minutes of active time${by('minutes')}, at ${new Date(start + minutes * 60_000).toISOString().slice(0, 16)}Z at the earliest. Waiting for an answer does not count. A run that continues after a usage limit counts anew.`,
+    ...Object.entries(caps).flatMap(([m, n]) => (m === 'minutes' ? [] : [`- Usage cap: ${n} ${USES[m as Exclude<Metric, 'minutes'>]}${by(m as Metric)}.`])),
+    ...(job.stall === undefined ? [] : [`- Stall: ${job.stall} active minutes without a new commit or a changed file in \`git status\`.`]),
     '',
   ].join('\n');
 }

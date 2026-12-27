@@ -277,8 +277,9 @@ function progressOf(worktree: string, unread: (e: unknown) => void): string {
   }
   return hash(`${head}\0${listed}\0${newest}`);
 }
-// The folders a walk of a worktree's files skips: git's, and the dependency and build folders a worker's tools fill.
-const UNWALKED = new Set(['.git', 'node_modules', '.pnpm-store', '.venv', 'venv', '__pycache__', 'target', 'dist', 'build', '.next', '.cache']);
+// The folders a walk of a worktree's files skips: git's, CedarLoom's, whose meter the watcher writes itself, and the dependency and build
+// folders a worker's tools fill.
+const UNWALKED = new Set(['.git', '.cedarloom', 'node_modules', '.pnpm-store', '.venv', 'venv', '__pycache__', 'target', 'dist', 'build', '.next', '.cache']);
 // The newest change time of a file below root, its folders' entries included, in milliseconds; a walk that reaches WALK_LIMIT entries
 // stops there. Links are not followed.
 // shortcut: a worktree with more files than WALK_LIMIT outside UNWALKED reads only part of them; list them from the index if that bites.

@@ -97,17 +97,9 @@ async function looped(polled: boolean) {
   let fixes = 0;
   const fixed = async (answers: Answer[], commits = true) => { if (commits) commit(`x\ny${++fixes}\n`); await ends('fix', { answers }); };
   commit('x\ny\n');
-  const build = await briefOf('build');
   await ends('build');
-  return { runId, build, briefOf, reviews, fixed };
+  return { runId, briefOf, reviews, fixed };
 }
-
-test('build brief: the worker runs the single test files it touched and leaves a browser test and a full suite to a CI job it names', async () => {
-  const { build, briefOf } = await looped(false);
-  const sentence = /Run the single test files you touched; a browser test or a full suite is answered by CI on the pull request, and a Done when item that asks for one is met with the job that runs it there named as its proof\./;
-  assert.match(build, sentence);
-  assert.doesNotMatch(await briefOf('review'), sentence);
-});
 
 test('review loop: a public pull request gets the findings as one review, a security one without its details, and the answers in the threads; the next round knows the rejected finding, a person\'s rejected thread stays open, and what one wrote while the fix worked reaches the next fix', async () => {
   const { runId, briefOf, reviews, fixed } = await looped(true);

@@ -630,7 +630,7 @@ test('flow runner step question: a step worker\'s question goes to the issue\'s 
   gh({});
   await poll();
   const first = jobs().find((j) => j.flow?.run === runId)!;
-  assert.match(readFileSync(join(root, `brief-${first.job}`), 'utf8'), /"question"/);
+  assert.match(readFileSync(join(root, `brief-${first.job}`), 'utf8'), /The owner's reply continues you here/);
   const question = { text: 'Which way?', options: { A: { label: 'One way' }, B: { label: 'Other way' } }, recommended: 'A', why: 'simpler' };
   status(first.job, { status: 'done', result: { summary: null, question, reason: null } });
   await poll();

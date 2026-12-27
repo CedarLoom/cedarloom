@@ -173,7 +173,7 @@ test('cap restarts: on a pull request whose worker the watcher stopped past its 
   const begun = readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l): { run: string; of: string; brief: string } => JSON.parse(l));
   // The follow-up continues in the stopped worker's worktree.
   assert.deepEqual(begun.map((s) => [s.run, s.of]), [['continue', 'k5']]);
-  assert.match(begun[0]!.brief, /\bpass 3000\b/);
+  assert.match(begun[0]!.brief, /Usage cap: 3000 /);
   assert.ok(jobs.some((j) => j.job === 'started' && j.pr === 5 && j.followUp), JSON.stringify(jobs));
 });
 

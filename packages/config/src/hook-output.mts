@@ -8,6 +8,7 @@ import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { type Autonomy, RISKS } from '@cedarloom/shared/ranks';
 import type { Usage } from './account-usage.mts';
 import type { Flow } from './flow.mts';
+import { REVIEWS } from './model-override.mts';
 import { openRoutes, readAccounts } from './provider-reads.mts';
 import type { Resolved } from './resolve.mts';
 import { commandLabel, pickReviewer, type Routes, rowsOn, SANDBOXED_REVIEW } from './role-picks.mts';
@@ -121,20 +122,22 @@ export const gatesLine = ({ gates, reviewCommand }: Flow) => `CedarLoom gates: $
 
 // What a worker may decide in place of asking at each level of autonomy (docs/watcher/config.md), the one place a brief takes it from.
 const ownerSteps = (risks: string) => `A question of ${risks} task, and one on security, data, money, publishing, access or a gate, still goes in \`question\`.`;
-const READING = 'a question about reading the issue\'s text (a done check\'s path or wording, the scope a done check settles) that has a reversible recommendation is not asked: build that reading and write it as `default` in the result file.';
+const READING = 'a question on how to read the issue\'s text (such as a done check\'s path, wording or scope) with a reversible recommendation is not asked: build that reading and write it as `default`.';
 const ASK_RULES: Record<Autonomy, string> = {
   none: 'a question goes in `question`.',
   low: `${READING} ${ownerSteps('a medium-, high- or critical-risk')}`,
   medium: `${READING} ${ownerSteps('a high- or critical-risk')}`,
-  high: `${READING} A reversible product choice with a recommendation is taken the same way, as \`default\`. ${ownerSteps('a critical-risk')}`,
-  full: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals while autonomy.actions.removals asks, files the guard keeps from you) goes in `question`.',
+  high: `${READING} So is a reversible product choice with a recommendation. ${ownerSteps('a critical-risk')}`,
+  full: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default`. Only work the owner alone can do (secrets, settings, removals that ask, files the guard keeps from you) goes in `question`.',
 };
 
-// The config facts of a watcher's worker brief for a worker on agent (starts/brief.mts brief, runs/briefs.mts briefOf): the model line, the gates line, each
-// reviewer with its run line where it has one, trustedAuthors and the level of autonomy with what it lets the worker decide, so the
-// worker reads no config for them. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
+// The config facts of a watcher's worker brief for a worker on agent (starts/brief.mts brief, runs/briefs.mts briefOf): the level of autonomy
+// with what it lets the worker decide, and what else it uses, so it reads no config for that. role: a flow step's, none for a follow-up,
+// which gets all: a review step gets the model line, the gates line, each reviewer with its run line where it has one, trustedAuthors and
+// reviewBots; a build or fix step, which edits no issue, no line on removals. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
 // pick needing an agent the reading lacks is left open.
-export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
+export function configFacts(result: Facts, agent: Agent, usage: Usage, role?: string): string {
+  const reviews = role === undefined || REVIEWS.has(role);
   const read = (agents: Agent[]) => {
     const got = agents.map((h) => (usage.state === 'on' ? usage.agents.find((u) => u.agent === h) : undefined));
     return got.every((u) => u !== undefined) ? got : null;
@@ -143,13 +146,15 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run && c.agent !== agent ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
     : `${commandLabel(r)} by run line \`${r.run}\``);
   return [
-    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node "' + join(PLUGIN, 'hooks', 'config.mts') + '" . --get <key>` prints any other value:',
-    `- ${modelLine(result, agent, read)}`,
-    `- ${gatesLine(result.flow)}`,
-    ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
-    `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
-    `- reviewBots: ${result.reviewBots.logins.join(', ') || 'none'}; follow-ups fix their findings`,
+    'Config facts; `node "' + join(PLUGIN, 'hooks', 'config.mts') + '" . --get <key>` prints any other value:',
+    ...(reviews ? [
+      `- ${modelLine(result, agent, read)}`,
+      `- ${gatesLine(result.flow)}`,
+      ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
+      `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
+      `- reviewBots: ${result.reviewBots.logins.join(', ') || 'none'}; follow-ups fix their findings`,
+    ] : []),
     `- autonomy: ${result.autonomy.level}: ${ASK_RULES[levelOf(result.answers.questions)]}`,
-    `- autonomy.actions.removals: ${result.passes.removals ? 'on: the guard lets you remove an issue or a Done when item without the consent label; first comment on the issue what you remove and why.' : 'off: a removal of an issue or a Done when item is the owner\'s.'}`,
+    ...(role === 'build' || role === 'fix' ? [] : [`- autonomy.actions.removals: ${result.passes.removals ? 'on: the guard lets you remove an issue or a Done when item without the consent label; first comment on the issue what you remove and why.' : 'off: a removal of an issue or a Done when item is the owner\'s.'}`]),
   ].join('\n');
 }
