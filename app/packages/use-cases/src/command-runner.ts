@@ -314,8 +314,8 @@ export const execIn =
   };
 
 // The cedarloom commands that only read, by their first word or two. `watch list` is none: a write asks it which clones are watched now.
+// Nor is `accounts`: a followed run, such as a sign-in, changes them past this runner, and the read after it must be its own.
 const READS = new Set([
-  'accounts',
   'capabilities',
   'choices',
   'doctor',

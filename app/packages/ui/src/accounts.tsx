@@ -492,7 +492,7 @@ const useSideColumn = (client: Api) => {
 };
 
 /**
- * Each agent's accounts as its accounts provider reads them now, with where the reading comes from: a row per account with
+ * Each agent's accounts as its accounts provider last read them, with where the reading comes from: a row per account with
  * its name, opaque id and state, its use of each window against its lines (amber within `app.usageNearPoints`) and when it is
  * full again, with a meter per quota bucket of its models, and the row actions of approved extensions; an account opens in the
  * side column with its lines and its other actions. Then the `accounts.section` slot.

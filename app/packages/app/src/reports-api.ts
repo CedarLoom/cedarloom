@@ -145,7 +145,7 @@ export const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owner
 
 // The remembered reads of one route, one per key its request names, stored as `name` and that key.
 // shortcut: keeps one answer per key until the app ends, drop the oldest once keys grow past a user's picks.
-const readsOf = <T>(name: string, schema: z.ZodType<T>, { stored, ...machine }: Machine) => {
+export const readsOf = <T>(name: string, schema: z.ZodType<T>, { stored, ...machine }: Machine) => {
   // The read is a fixed method, so no call goes to a value a request's key looked up.
   const reads = new Map<string, { read: Remembered<T> }>();
   return {

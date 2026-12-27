@@ -1998,6 +1998,21 @@ describe('the bench add routes', () => {
     expect([commands(ran), folders]).toEqual([['watch list', 'bench add'], [APP_CLONE]]);
   });
 
+  it('suggests tasks from the last read until one is added to a suite', async () => {
+    const task = { task: 'acme/app#7', title: 'Fix it', kind: 'fix', size: 'S', risk: 'low', reason: 'merged at once' };
+    const { send, ran } = await served({
+      ...IN_APP,
+      'cedarloom bench suggest --pick 12 --json': [JSON.stringify([task]), '[]'],
+      'cedarloom bench add acme/app#7 --suite smoke --scope project': 'added acme/app#7\n',
+    });
+    const suggested = () => send('GET', '/api/bench/suggested?repo=acme%2Fapp');
+    expect((await suggested())[1]).toHaveLength(1);
+    expect((await suggested())[1]).toHaveLength(1);
+    expect(commands(ran).filter((name) => name === 'bench suggest')).toHaveLength(1);
+    await send('POST', '/api/bench/add', { issue: 'acme/app#7', suite: 'smoke', scope: 'project' });
+    expect(await suggested()).toEqual([200, []]);
+  });
+
   it('refuses a project suite of an issue whose repository has no watched clone, and runs no bench add', async () => {
     const { send, ran } = await served(IN_APP);
     expect(await send('POST', '/api/bench/add', { issue: 'acme/site#7', suite: 'smoke', scope: 'project' })).toEqual([
@@ -2418,6 +2433,25 @@ describe('the accounts route', () => {
     await send('POST', '/api/watcher/poll');
     const [, body] = await send('GET', '/api/accounts');
     expect(body.past[0].at).toBe('2026-12-14T10:00:00.000Z');
+  });
+
+  it('shows no reading from before the end of a sign-in, one taken while it ran included', async () => {
+    let end = (_done: { exitCode: number; stderr: string }): void => undefined;
+    const exited = new Promise<{ exitCode: number; stderr: string }>((resolve) => {
+      end = resolve;
+    });
+    const spawn: Machine['spawn'] = () => ({
+      lines: (async function* () {})(),
+      write: () => undefined,
+      stop: () => undefined,
+      exited,
+    });
+    const { send } = await served(twoReadings(), {}, undefined, { spawn });
+    expect((await send('POST', '/api/accounts/claude/sign-in', { confirm: true }))[0]).toBe(200);
+    expect((await send('GET', '/api/accounts'))[1].past[0].at).toBe('2026-12-14T08:00:00.000Z');
+    end({ exitCode: 0, stderr: '' });
+    await exited;
+    expect((await send('GET', '/api/accounts'))[1].past[0].at).toBe('2026-12-14T10:00:00.000Z');
   });
 });
 
