@@ -152,6 +152,19 @@
   text-align: right;
 }
 
+/* The font's 1 is half as wide as its 0, also with tabular-nums, so the text with a 0 holds the width.
+   shortcut: holds one digit, reserve two when ten critical approvals at once are common. */
+.way-critical {
+  display: grid;
+}
+
+.way-critical::after {
+  content: attr(data-widest);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
 .way[data-way="problems"][data-waiting="true"] {
   border-color: var(--cl-danger);
   color: var(--cl-danger-text);

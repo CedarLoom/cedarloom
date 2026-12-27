@@ -591,6 +591,8 @@ test('settings: a row of a table picks its kind first, which decides its fields'
   await expect(row.getByLabel('New item for run')).toHaveCount(0);
   await row.getByLabel('ext').fill('acme/check');
   await fits(page);
+  // axe measures every target, so none may lie under the top bar.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await accessible(page);
   await checks.getByRole('button', { name: 'Save' }).click();
   await checks.getByRole('button', { name: 'Make the change' }).click();

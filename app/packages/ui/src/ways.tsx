@@ -273,7 +273,11 @@ export const Ways = ({ client }: { client: Api }): ReactNode => {
           onClick={() => setOpened(opened === way ? null : way)}
         >
           <span>{text('ui.ways.name', { way })}</span> <b>{countOf(way)}</b>
-          {way === 'approvals' && <span className="way-critical">{text('ui.ways.critical', { count: critical })}</span>}
+          {way === 'approvals' && (
+            <span className="way-critical" data-widest={text('ui.ways.critical', { count: 0 })}>
+              {text('ui.ways.critical', { count: critical })}
+            </span>
+          )}
           <Kbd aria-hidden>{KEY[way]}</Kbd>
         </button>
       ))}
