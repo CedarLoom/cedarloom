@@ -424,6 +424,9 @@ jobs:
         env:
           WORKSPACE: ${{ github.workspace }}
           GIT_COMMON: ${{ github.workspace }}/.git
+          # shortcut: Buildx refuses the Dockerfile the dev container CLI writes outside the build context
+          # (https://github.com/devcontainers/cli/issues/1320); remove this once the runner has Docker Compose 5.7.0
+          BUILDX_BAKE_ENTITLEMENTS_FS: '0'
         run: devcontainer build --workspace-folder .
 
   # The site in site/ (docs/development.md#site), where the change reaches it: its types, tests and a build, which fails on a broken link,
