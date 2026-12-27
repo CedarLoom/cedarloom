@@ -2469,7 +2469,7 @@
           "gate_merged": ["waits for the merge"],
           "gate_review": ["waits for the review"],
           "gate_spec": ["waits for the spec"],
-          "parallel": [["count", "plural", { "one": ["#", " branch"], "other": ["#", " branches at the same time"] }]],
+          "parallel": [["count", "plural", { "one": ["#", " branch"], "other": ["#", " in parallel"] }]],
           "fanOut": [["count", "plural", { "one": ["#", " model"], "other": ["#", " models on one task"] }]],
           "merge": ["one result from several"],
           "end": ["ends the run"],

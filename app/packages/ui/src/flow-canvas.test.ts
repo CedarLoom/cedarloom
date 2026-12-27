@@ -193,7 +193,7 @@ it('flows branches: an edit of a step in a branch changes that branch alone, and
 
 it('flows canvas: a parallel and a fanOut step say how many run at once, and only a draft connects steps', async () => {
   const html = await renderDiagram({ name: 'Parallel', steps: PARALLEL_STEPS, entry: 'par', readOnly: false });
-  expect(html).toContain('2 branches at the same time');
+  expect(html).toContain('2 in parallel');
   expect(html).toContain('2 models on one task');
   expect(html).toContain('connectionindicator');
   expect(await renderDiagram({ name: 'Parallel', steps: PARALLEL_STEPS, entry: 'par' })).not.toContain(

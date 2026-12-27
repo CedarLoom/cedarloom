@@ -3373,7 +3373,7 @@ msgstr "Enden"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.step-line"
-msgstr "{step, select, script {Skript} agent {Agent} writer {Agent, schreibt Code} gate_owner {du entscheidest} gate_checks {wartet auf die Checks} gate_merged {wartet auf den Merge} gate_review {wartet auf das Review} gate_spec {wartet auf die Spec} parallel {{count, plural, one {# Zweig} other {# Zweige gleichzeitig}}} fanOut {{count, plural, one {# Modell} other {# Modelle an einer Aufgabe}}} merge {ein Ergebnis aus mehreren} end {beendet den Lauf} other {{step}}}"
+msgstr "{step, select, script {Skript} agent {Agent} writer {Agent, schreibt Code} gate_owner {du entscheidest} gate_checks {wartet auf die Checks} gate_merged {wartet auf den Merge} gate_review {wartet auf das Review} gate_spec {wartet auf die Spec} parallel {{count, plural, one {# Zweig} other {# parallel}}} fanOut {{count, plural, one {# Modell} other {# Modelle an einer Aufgabe}}} merge {ein Ergebnis aus mehreren} end {beendet den Lauf} other {{step}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.step-line-when"

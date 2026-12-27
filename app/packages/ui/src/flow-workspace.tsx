@@ -219,6 +219,7 @@ export const FlowHeader = ({
   clone,
   checks,
   facts,
+  picker,
 }: {
   name: string;
   description: string | undefined;
@@ -227,6 +228,8 @@ export const FlowHeader = ({
   checks: NonNullable<WorkspaceProps['shown']>['extensionChecks'];
   /** What runs in it, beside its name. */
   facts: ReactNode;
+  /** What marks its steps, before the link. */
+  picker?: ReactNode;
 }): ReactNode => (
   <Stack gap={4}>
     <Group justify="space-between" align="center" wrap="wrap" gap="xs">
@@ -236,20 +239,23 @@ export const FlowHeader = ({
         </Text>
         {facts}
       </Group>
-      {templateId !== '' && (
-        <Anchor
-          size="sm"
-          renderRoot={(linkProps) => (
-            <Link
-              to="/triggers"
-              search={{ flow: templateId, ...(clone === undefined ? {} : { clone }) }}
-              {...linkProps}
-            />
-          )}
-        >
-          {text('ui.flows.triggers-link')}
-        </Anchor>
-      )}
+      <Group gap="sm">
+        {picker}
+        {templateId !== '' && (
+          <Anchor
+            size="sm"
+            renderRoot={(linkProps) => (
+              <Link
+                to="/triggers"
+                search={{ flow: templateId, ...(clone === undefined ? {} : { clone }) }}
+                {...linkProps}
+              />
+            )}
+          >
+            {text('ui.flows.triggers-link')}
+          </Anchor>
+        )}
+      </Group>
     </Group>
     <Text size="sm" c="dimmed">
       {description}
@@ -350,8 +356,8 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
         clone={p.clone}
         checks={shown?.extensionChecks ?? []}
         facts={<TasksLegend count={[...runsMap.values()].reduce((sum, runs) => sum + runs.length, 0)} />}
+        picker={picker}
       />
-      {picker}
       {/* Focusable by click alone, so the keys reach it after a click on the canvas background, and after a removal. */}
       <div ref={keys} className="flows-workspace" data-whole={whole} tabIndex={-1} onKeyDown={editing.onKeyDown}>
         <FlowTabs p={p} selected={place} editing={editing} runsMap={runsMap} skipped={skipped} />

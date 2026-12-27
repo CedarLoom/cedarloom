@@ -2600,7 +2600,7 @@
           "gate_merged": ["wartet auf den Merge"],
           "gate_review": ["wartet auf das Review"],
           "gate_spec": ["wartet auf die Spec"],
-          "parallel": [["count", "plural", { "one": ["#", " Zweig"], "other": ["#", " Zweige gleichzeitig"] }]],
+          "parallel": [["count", "plural", { "one": ["#", " Zweig"], "other": ["#", " parallel"] }]],
           "fanOut": [["count", "plural", { "one": ["#", " Modell"], "other": ["#", " Modelle an einer Aufgabe"] }]],
           "merge": ["ein Ergebnis aus mehreren"],
           "end": ["beendet den Lauf"],

@@ -36,7 +36,7 @@ export const useRiskSkips = (client: Api, clone: string | undefined, template: F
     return skippedAt(template, risk, gate);
   };
   const picker: ReactNode = (
-    <Box maw={240}>
+    <Box className="flows-risk">
       <Choice<RiskLevel | ''>
         name={text('ui.flows.risk')}
         value={risk}

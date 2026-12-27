@@ -631,9 +631,20 @@ const templateToolbar = (s: ReturnType<typeof useFlowsBody>) => ({
 // The flows a chain may link, without those a trigger's form wrote.
 const linkable = (templates: BodyProps['templates']) => chainable(templates).filter((t) => !isStepFlow(t.id));
 
+// A new draft shows once the address names it, in a panel of its own: it takes the focus that went with the panel before.
+const useCopyFocus = (unlisted: boolean): void => {
+  const before = useRef(unlisted);
+  useEffect(() => {
+    if (unlisted && !before.current && document.activeElement === document.body)
+      document.querySelector<HTMLElement>('.flows-inspector')?.focus({ preventScroll: true });
+    before.current = unlisted;
+  }, [unlisted]);
+};
+
 const FlowsBody = (props: BodyProps): ReactNode => {
   const { client, watched, search, templates, journal, catalog, knownModels, onUpdate } = props;
   const s = useFlowsBody(props);
+  useCopyFocus(s.unlisted);
   return (
     <>
       <FlowsToolbar
@@ -645,7 +656,6 @@ const FlowsBody = (props: BodyProps): ReactNode => {
         onNewChain={s.chain.onNew}
         onOpenDrawer={() => s.setDrawerOpen(true)}
       />
-      <SavedLine s={s} />
       <div className="flows-shell">
         <TemplateList templates={templates} chains={props.chains} selectedId={shownIdOf(s)} onSelect={s.onSelect} />
         {s.chain.open ? (
@@ -674,6 +684,7 @@ const FlowsBody = (props: BodyProps): ReactNode => {
           />
         )}
       </div>
+      <SavedLine s={s} />
       <FlowsOverlays client={client} journal={journal} s={s} />
     </>
   );
