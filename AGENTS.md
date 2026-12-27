@@ -34,7 +34,7 @@ This repository follows the [LandinHaus handbook](https://github.com/LandinHaus/
 - Clean slate, in code, schemas, file formats, docs and instruction text: remove the old form in the same pull request, with every reference to it. No shims, aliases, redirects, fallbacks, deprecation or "renamed from" notes, migrations, version checks, flags for old behavior or commented-out code. A review finding "old path kept" or "dead code left" ranks Important.
 - Breaking (`feat!`, `fix!`) means only this: a user's existing config, command, file format, documented interface or the state an installed version left on disk stops working until they change something. An internal refactor or rename, a new required check in this repository's CI and a rename of what no release shipped are not breaking.
 - JSON contract: never edit `cli/contract/contract.json`, the release derives it. A shape break of a document in `cli/contract/documents.json` ships as `feat!` ([rules](cli/README.md#json-contract)).
-- Platforms: Linux and macOS, Windows untested. Run the tests of platform-specific code on a Mac before the push: only the release pull request's CI runs there, and it alone runs Windows, Firefox and Node.js 22.
+- Platforms: Linux and macOS, Windows untested. Run the tests of platform-specific code on a Mac before the push: only the release pull request's CI runs there, and it alone runs Firefox and the CLI on Windows. Node.js 22 and the app on Windows run there and weekly.
 - Read before you change that area: [git and child processes](docs/agents/git-and-processes.md), [the OpenCode host](docs/agents/opencode.md), [releases](docs/releasing.md).
 
 ## Public content

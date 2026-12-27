@@ -222,7 +222,7 @@ const issueBody = (repo: string, plan: number, i: Stored, removalOk: string, own
 // login with write access or of trustedAuthors, after the plan was filed, and the body holds all its items; else the plan gets one
 // comment saying why and loses the label, so the owner fixes it and adds the label again. Its accepted items are the ticked ones and those an `accept` answer of a
 // trusted author (packages/shared/src/precheck.mts), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
-// labelled ready where ready holds (the default trigger implement on) and its body passes the ready check, else plan; the plan records its number at once, so a rerun
+// labelled ready where ready holds (the default trigger implement on) and its body hides no comment, else plan; the plan records its number at once, so a rerun
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
 export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], appBot }: { repo: string; n: number; gh: Run; ready: boolean; trustedAuthors?: string[]; appBot?: string | null | undefined }) {
   const hosts = hostsOf(repo, gh);
@@ -275,10 +275,10 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], a
 
 // The marker line an item's issue body holds, by which a rerun finds the issue a run filed and did not record.
 const filedLine = (repo: string, n: number, i: Stored) => `From item ${i.n} of the plan ${repo}#${n},`;
-// Files each of the accepted items of plan n as an ordinary issue, labelled ready where readyOn holds and the item's body passes the
-// ready check, else plan, and closes the plan as completed with a comment naming what was filed and what was dropped, after lead. An
+// Files each of the accepted items of plan n as an ordinary issue, labelled ready where readyOn holds and the item's body hides no
+// comment, else plan: its start judges the text, as any ready issue's (select/ready-issues.mts). It then takes needsHuman off the plan and closes it as completed with a comment naming what was filed and what was dropped, after lead. An
 // issue an earlier run filed and did not record (it stopped between the two) is found by its marker line among the newest issues, of a
-// trusted account, and recorded instead of filed again. batch: the ready issues of items with a risk class, which build together. Where own, the plan is read again before each record: items another run added
+// trusted account, and recorded instead of filed again. batch: the ready issues of items with a risk class whose body passes the ready check, which build together. Where own, the plan is read again before each record: items another run added
 // since are kept, and the plan stays open for them (the run stops, and the next poll files them).
 function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own = false, lead = '' }: { repo: string; n: number; hosts: ReturnType<typeof hostsOf>; names: Labels; list: (Stored & { ticked?: boolean })[]; accepted: Stored[]; readyOn: boolean; trust: IssueTrust; own?: boolean; lead?: string }) {
   const { repository, issues: tracker } = hosts;
@@ -309,7 +309,7 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own 
     tracker.edit(repo, n, { body: planBody(list, names) });
   };
   // A comment in agent text is hidden from the owner who accepts it, so the item is never ready.
-  const isReady = (body: string) => readyOn && !body.includes('<!--') && !ready(body).length;
+  const isReady = (body: string) => readyOn && !body.includes('<!--');
   for (const i of accepted) {
     if (i.issue) continue;
     const found = earlier(i);
@@ -337,8 +337,11 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own 
     accepted.length ? `Filed: ${accepted.map((i) => `item ${i.n} as #${i.issue}`).join(', ')}.` : 'No item was accepted: nothing was filed.',
     ...(dropped.length ? [`Dropped: items ${dropped.map((i) => i.n).join(', ')}.`] : []),
   ].join(' ');
+  tracker.edit(repo, n, { removeLabels: [names.needsHuman] });
   tracker.close(repo, n, { reason: 'completed', comment: agentPost(said) });
-  const batch = accepted.filter((i) => i.risk && isReady(issueBody(repo, n, i, names.removalOk, own))).map((i) => i.issue!);
+  // The batch's flow, picked by its highest class, may lack a triage step, so only bodies in the ready form join.
+  const inBatch = (body: string) => isReady(body) && !ready(body).length;
+  const batch = accepted.filter((i) => i.risk && inBatch(issueBody(repo, n, i, names.removalOk, own))).map((i) => i.issue!);
   return { plan: n, filed: accepted.map((i) => ({ n: i.n, issue: i.issue! })), dropped: dropped.map((i) => i.n), ...(batch.length > 1 ? { batch } : {}) };
 }
 
