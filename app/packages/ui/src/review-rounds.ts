@@ -1,6 +1,6 @@
 import type { components } from './openapi.d.ts';
 import { findingsSum } from './score-parts.ts';
-import { jobTokens, type Task } from './task-measures.ts';
+import { jobTokens, type FullTask } from './task-measures.ts';
 
 type Run = components['schemas']['TaskRuns']['runs'][number];
 
@@ -20,7 +20,7 @@ const sumOf = (counts: readonly (number | null)[]): number | null =>
 
 // The tokens of the workers of `steps`, null until each is among `jobs`: a worker is listed once it ended, a little after its step.
 // A loop holds only worker and script steps.
-const workerTokens = (steps: Run['steps'], jobs: Task['jobs']): number | null =>
+const workerTokens = (steps: Run['steps'], jobs: FullTask['jobs']): number | null =>
   steps.every(
     ({ step, kind, status, endedAt }) =>
       endedAt !== null && (kind === 'script' || status === 'skipped' || jobs.some((job) => job.step === step)),
@@ -29,7 +29,7 @@ const workerTokens = (steps: Run['steps'], jobs: Task['jobs']): number | null =>
     : null;
 
 /** The rounds of the review loop of `run`, oldest first: a verdict or worker of `jobs` counts in the round it began in. */
-export const reviewRounds = (run: Run, jobs: Task['jobs']): ReviewRound[] =>
+export const reviewRounds = (run: Run, jobs: FullTask['jobs']): ReviewRound[] =>
   [...new Set(run.steps.flatMap(({ round }) => (round === undefined ? [] : [round])))].map((round) => {
     const first = run.steps.findIndex((step) => step.round === round);
     const last = run.steps.findLastIndex((step) => step.round === round);

@@ -188,7 +188,7 @@ const routeTree = root.addChildren([
         component: () => {
           const picked = useSearch({ from: '/inbox', select: ({ group }) => group });
           // Each pick opens anew, so the items marked in one leave it once another opens.
-          return <InboxView key={picked ?? 'all'} client={useClient()} picked={picked} />;
+          return <InboxView key={picked ?? 'all'} client={useClient()} watched={useWatched()} picked={picked} />;
         },
       }),
     ),

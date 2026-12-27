@@ -827,6 +827,8 @@ test('flow step kinds: with the keyboard, a person adds Command, Skill and File 
   await route(page, 'skill-1', 'fail', 'failed');
   await route(page, 'instruction-1', 'ok', 'build');
   await route(page, 'instruction-1', 'fail', 'failed');
+  // A key pressed before the live check answered is lost.
+  await expect(page.getByRole('button', { name: 'Preview & save' })).toBeEnabled();
   await page.getByRole('button', { name: 'Preview & save' }).press('Enter');
   const save = page.getByRole('dialog').getByRole('button', { name: 'Save' });
   // Disabled until the preview is read, and a key pressed on a disabled button is lost.
@@ -856,6 +858,31 @@ test('flow step kinds: with the keyboard, a person adds Command, Skill and File 
           transitions: { ok: 'build', fail: 'failed' },
         }),
       ]),
+    },
+  });
+});
+
+test('flows edit: a new flow takes a step and a description and saves, without an error on the way', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  const saved: { body?: unknown } = {};
+  await viewWith(page, stepKindAnswers(saved), '/flows?id=quick&tab=steps');
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByRole('button', { name: /^Add step Skill/ }).press('Enter');
+  await page.keyboard.press('Escape');
+  await flowPanel(page).getByRole('textbox', { name: 'Description' }).fill('Builds, then looks again.');
+  await expect(page.locator('.flows-check')).toHaveAttribute('data-state', 'valid');
+  await page.getByRole('button', { name: 'Preview & save' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved Custom flow' })).toBeVisible();
+  expect(saved.body).toMatchObject({
+    template: {
+      steps: [
+        { id: 'work', transitions: { ok: 'skill-1' } },
+        { id: 'done' },
+        { id: 'skill-1', transitions: { ok: 'done' } },
+      ],
     },
   });
 });
@@ -1119,7 +1146,7 @@ test('flows validate: a changed draft is checked after a pause, and the error ma
   await expect(flowCard(page, 'build').locator('.flows-card')).toHaveAttribute('data-invalid', 'true');
   await status.click();
   await expect(page).toHaveURL(/step=build/);
-  await expect(flowPanel(page).locator('.flows-panel-error')).toContainText('cannot reach any end step');
+  await expect(flowPanel(page).locator('.flows-panel-error')).toContainText('no way from it leads to an end');
   await accessible(page);
 });
 
@@ -1144,6 +1171,11 @@ test('the Runs tab of Flows gives the failure rate, mean run time and count of t
   // Each run with its step, its result and its cost, which is none without a job of its task.
   await expect(panel.getByRole('row', { name: /acme\/app#1/ })).toContainText('mergeDone2M');
   await expect(panel.getByRole('row', { name: /acme\/app#2/ })).toContainText('Failed–none');
+  await expect(panel.getByRole('row', { name: /acme\/app#2/ })).toContainText('default');
+  await expect(panel.getByRole('row', { name: /acme\/app#2/ }).locator('time')).toHaveAttribute(
+    'datetime',
+    '2026-12-09T11:00:00.000Z',
+  );
   await panel.getByRole('button', { name: 'Failure rate' }).click();
   await expect(panel.getByRole('row', { name: /^(default|quick)/ }).first()).toContainText('quick');
   await accessibleInBoth(page);

@@ -100,6 +100,10 @@ msgid "command.failed"
 msgstr "{command} wurde mit dem Exit-Code {exitCode} beendet{message, select, null {. Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen.} other {: {message}}}"
 
 #. js-lingui-explicit-id
+msgid "login.missing"
+msgstr "Sie sind nicht bei GitHub angemeldet. Führen Sie {command} in einem Terminal aus und laden Sie diese Seite dann neu."
+
+#. js-lingui-explicit-id
 msgid "command.unreadable"
 msgstr "{command} hat eine Ausgabe geschrieben, die diese App nicht lesen kann. Aktualisieren Sie diesen Befehl und laden Sie diese Seite dann neu."
 

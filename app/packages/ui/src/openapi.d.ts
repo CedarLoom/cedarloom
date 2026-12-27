@@ -2574,7 +2574,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          since?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -2588,6 +2590,174 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['TaskList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tasks/names': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          since?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TaskNames'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tasks/tokens': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          since?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TaskTokenList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tasks/opened': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          repo: string;
+          issue?: number;
+          pr?: number;
+          start?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TaskOpened'];
           };
         };
         /** @description Default Response */
@@ -8001,6 +8171,7 @@ export interface components {
         | 'history.not-revertable'
         | 'journal.unreadable'
         | 'kaizen.running'
+        | 'login.missing'
         | 'node.version-unsupported'
         | 'project.clone-unknown'
         | 'rule-text.unknown'
@@ -8220,6 +8391,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -8325,6 +8497,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -8447,6 +8620,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -8807,6 +8981,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -8962,6 +9137,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -9220,6 +9396,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -9331,6 +9508,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -9616,6 +9794,107 @@ export interface components {
             start: string;
             end: string | null;
           } | null;
+          owner: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          }[];
+          ci: {
+            /** @enum {string} */
+            result: 'red' | 'green';
+          }[];
+        };
+        counts: {
+          followUps: number;
+          conflicts: number;
+        };
+        jobs: {
+          kind: string;
+          /** Format: date-time */
+          start: string;
+          agent: string | null;
+          reason: {
+            class: string;
+            text: string;
+          } | null;
+          ownerWaits: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+          }[];
+          tokens:
+            | {
+                model: string;
+                input_tokens: number;
+                output_tokens: number;
+                cache_creation_input_tokens: number;
+              }[]
+            | null;
+        }[];
+        score: number | null;
+      }[];
+    };
+    TaskNamesInput: {
+      tasks: {
+        repo: string;
+        issue: number | null;
+        pr: number | null;
+        /** Format: date-time */
+        start: string;
+        outcome: string | null;
+        inQueue: boolean;
+      }[];
+    };
+    TaskTokenListInput: {
+      tasks: {
+        repo: string;
+        issue: number | null;
+        pr: number | null;
+        jobs: {
+          /** Format: date-time */
+          start: string;
+          tokens: number | null;
+        }[];
+      }[];
+    };
+    TaskOpenedInput: {
+      task: {
+        repo: string;
+        issue: number | null;
+        pr: number | null;
+        title: string | null;
+        author: string | null;
+        authorGroup: ('team' | 'outside' | 'bot') | null;
+        priority: string | null;
+        flow: string | null;
+        risk: string | null;
+        outcome: string | null;
+        /** Format: date-time */
+        start: string;
+        end: string | null;
+        reverted: string | null;
+        phases: {
+          queued: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          claimed: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          build: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          push: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
           ci: {
             /** Format: date-time */
             start: string;
@@ -9705,7 +9984,10 @@ export interface components {
           ci: number;
           limit: number;
         };
-      }[];
+      } | null;
+      typical: {
+        [key: string]: number;
+      };
     };
     MergeCostsInput: {
       weeks: {
@@ -10104,6 +10386,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -10315,6 +10598,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -10468,6 +10752,7 @@ export interface components {
             | 'history.not-revertable'
             | 'journal.unreadable'
             | 'kaizen.running'
+            | 'login.missing'
             | 'node.version-unsupported'
             | 'project.clone-unknown'
             | 'rule-text.unknown'
@@ -10667,6 +10952,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -11480,6 +11766,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -11521,7 +11808,7 @@ export interface components {
       issue: string;
     };
     FeatureStatesInput: {
-      user: string;
+      user: string | null;
       repo: string | null;
       features: {
         [key: string]: {
@@ -11656,6 +11943,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -11696,7 +11984,7 @@ export interface components {
       on: boolean;
     };
     FeatureSwitchedInput: {
-      user: string;
+      user: string | null;
       repo: string | null;
       features: {
         [key: string]: {
@@ -11795,6 +12083,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -12107,6 +12396,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -12621,6 +12911,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -13292,6 +13583,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -13587,6 +13879,7 @@ export interface components {
         | 'history.not-revertable'
         | 'journal.unreadable'
         | 'kaizen.running'
+        | 'login.missing'
         | 'node.version-unsupported'
         | 'project.clone-unknown'
         | 'rule-text.unknown'
@@ -13806,6 +14099,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -13911,6 +14205,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -14033,6 +14328,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -14393,6 +14689,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -14548,6 +14845,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -14806,6 +15104,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -14917,6 +15216,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -15202,6 +15502,107 @@ export interface components {
             start: string;
             end: string | null;
           } | null;
+          owner: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          }[];
+          ci: {
+            /** @enum {string} */
+            result: 'red' | 'green';
+          }[];
+        };
+        counts: {
+          followUps: number;
+          conflicts: number;
+        };
+        jobs: {
+          kind: string;
+          /** Format: date-time */
+          start: string;
+          agent: string | null;
+          reason: {
+            class: string;
+            text: string;
+          } | null;
+          ownerWaits: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+          }[];
+          tokens:
+            | {
+                model: string;
+                input_tokens: number;
+                output_tokens: number;
+                cache_creation_input_tokens: number;
+              }[]
+            | null;
+        }[];
+        score: number | null;
+      }[];
+    };
+    TaskNames: {
+      tasks: {
+        repo: string;
+        issue: number | null;
+        pr: number | null;
+        /** Format: date-time */
+        start: string;
+        outcome: string | null;
+        inQueue: boolean;
+      }[];
+    };
+    TaskTokenList: {
+      tasks: {
+        repo: string;
+        issue: number | null;
+        pr: number | null;
+        jobs: {
+          /** Format: date-time */
+          start: string;
+          tokens: number | null;
+        }[];
+      }[];
+    };
+    TaskOpened: {
+      task: {
+        repo: string;
+        issue: number | null;
+        pr: number | null;
+        title: string | null;
+        author: string | null;
+        authorGroup: ('team' | 'outside' | 'bot') | null;
+        priority: string | null;
+        flow: string | null;
+        risk: string | null;
+        outcome: string | null;
+        /** Format: date-time */
+        start: string;
+        end: string | null;
+        reverted: string | null;
+        phases: {
+          queued: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          claimed: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          build: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          push: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
           ci: {
             /** Format: date-time */
             start: string;
@@ -15291,7 +15692,10 @@ export interface components {
           ci: number;
           limit: number;
         };
-      }[];
+      } | null;
+      typical: {
+        [key: string]: number;
+      };
     };
     MergeCosts: {
       weeks: {
@@ -15690,6 +16094,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -15901,6 +16306,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -16054,6 +16460,7 @@ export interface components {
             | 'history.not-revertable'
             | 'journal.unreadable'
             | 'kaizen.running'
+            | 'login.missing'
             | 'node.version-unsupported'
             | 'project.clone-unknown'
             | 'rule-text.unknown'
@@ -16253,6 +16660,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -17066,6 +17474,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -17107,7 +17516,7 @@ export interface components {
       issue: string;
     };
     FeatureStates: {
-      user: string;
+      user: string | null;
       repo: string | null;
       features: {
         [key: string]: {
@@ -17252,6 +17661,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -17292,7 +17702,7 @@ export interface components {
       on: boolean;
     };
     FeatureSwitched: {
-      user: string;
+      user: string | null;
       repo: string | null;
       features: {
         [key: string]: {
@@ -17391,6 +17801,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -17703,6 +18114,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -18217,6 +18629,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -18888,6 +19301,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'

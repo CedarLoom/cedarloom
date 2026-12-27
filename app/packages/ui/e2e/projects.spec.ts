@@ -11,6 +11,7 @@ import {
   viewLink,
   viewWith,
 } from './fixtures.ts';
+import { nothingSetUp } from './nothing-set-up.ts';
 import {
   agentsRead,
   extensionFixture,
@@ -56,6 +57,28 @@ test('projects: each repository shows its work mode, its one state and its open 
   await acme.getByRole('link', { name: 'app', exact: true }).press('Enter');
   await expect(page).toHaveURL(new URL('/projects/acme/app', target.url).href);
   await expect(page.getByRole('heading', { name: 'acme/app', level: 2 })).toBeVisible();
+});
+
+test('with nothing set up, Home leads to Projects, which names the command that adds one, and Pull requests the login', async ({
+  page,
+}) => {
+  const main = page.getByRole('main');
+  await viewWith(page, nothingSetUp, '/');
+  await expect(main.getByText('cedarloom watch add <owner/repo> <path>')).toBeVisible();
+  await expect(main.getByText('gh auth login', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await accessibleInBoth(page);
+  await fitsEverywhere(page);
+  await main.getByRole('link', { name: 'Projects', exact: true }).click();
+  await expect(page).toHaveURL(new URL('/projects', target.url).href);
+  await expect(main.getByText('cedarloom watch add <owner/repo> <path>')).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Copy' }).first()).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await accessibleInBoth(page);
+  await viewLink(page, 'Pull requests').click();
+  await expect(main.getByText('gh auth login', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await accessibleInBoth(page);
 });
 
 test('projects: the menu of a row sets the work mode of its repository', async ({ page }) => {

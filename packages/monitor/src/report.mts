@@ -7,7 +7,8 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hosted, runner } from '@cedarloom/providers/registry';
+import { aheadRunner, hosted } from '@cedarloom/providers/registry';
+import type { Run } from '@cedarloom/contracts/tracker';
 import { hookSettings, resolveConfig, USAGE_REPO } from '@cedarloom/config/config';
 import { skillScript } from '@cedarloom/shared/skills';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -23,8 +24,9 @@ node report.mts [--since <period>] [--agent <agent>] [--project <name>] [--by <g
   The options are those of scan.mts. It prints {"scan", "mishaps", "tasks", "held"}: only what scan.mts --json and
   mishap.mts list --json print, the watcher's finished tasks: per task its day, outcome, repository, score, hours to merge
   and from the ready label to the merge, rounds to merge, phase shares, model, agent, tokens per agent and model, work class,
-  issue and pull request; and the watcher log's held starts per reason. The ready label's time comes from GitHub through gh, one read per merged issue, for at most
-  2 minutes; a failed read ends the reads. Each time read is kept in report-ready.json in the state folder and not read again.`;
+  issue and pull request; and the watcher log's held starts per reason. The ready label's time comes from GitHub through gh, one read per merged issue, four at
+  once, for at most 2 minutes; a failed read ends the reads. Each time read is kept in report-ready.json in the state folder and not read
+  again. With --by nothing is read, and only the times kept are given.`;
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 // A repository name in lower case with --hash-projects: the first 12 hex digits of its SHA-256, as the scan hashes one.
@@ -49,11 +51,11 @@ function json(script: string, args: string[]): unknown {
 // class, issue and pull request; no other field reaches the data.
 type Row = { day: string; before: boolean; outcome: string; repo: string | null; score: number; hours: number | null; lead: number | null; rounds: number; shares: Shares; model: string | null; agent: string | null; tokens: Spent[] | null; work: 'issue' | 'fix' | 'follow-up'; issue: number | null; pr: number | null };
 type Spent = { agent: string; model: string; tokens: number };
-// The time the issue last got its label before the merge, null without one, read within ms; throws when GitHub cannot be read in time.
-type ReadyAt = (repo: string, issue: number, merged: string, ms: number) => string | null;
-// The reads of the ready label: ready, for the tasks of agent (all with undefined), until the time given by until (ms); known
+// The reads of the ready label: for the tasks of agent (all with undefined), until the time given by until (ms), none where it is null; known
 // holds the times read before, by repository, issue and merge time, and takes each new one.
-type Reads = { ready: ReadyAt; agent: string | undefined; until: number; known: Map<string, string | null> };
+type Reads = { agent: string | undefined; until: number | null; known: Map<string, string | null> };
+// A merged issue whose ready label's time is not known yet; key: its place in known.
+type Unread = { key: string; repo: string; issue: number; merged: string };
 
 // The key of rows with the most tokens, null without tokens.
 function most(rows: Tokens[], key: (r: Tokens) => string): string | null {
@@ -72,33 +74,64 @@ function spentOf(rows: Tokens[]): Spent[] {
   return [...sums.values()];
 }
 
-// The ready label's time from the issue's label events, read through the issue provider; the label and providers are resolved once
-// per repository.
+// The label and providers of a repository, resolved once.
 const configs = new Map<string, { label: string; providers: ReturnType<typeof resolveConfig>['providers'] }>();
-const readyAt: ReadyAt = (repo, issue, merged, ms) => {
+const configOf = (repo: string) => {
   let cfg = configs.get(repo);
   if (!cfg) {
     const resolved = resolveConfig({ project: null, repo, skipProject: true });
     cfg = { label: resolved.labels.ready.toLowerCase(), providers: resolved.providers };
     configs.set(repo, cfg);
   }
-  const events = hosted(cfg.providers, runner({ timeout: ms, maxBuffer: 1 << 20 })).issues.events(repo, issue, false);
+  return cfg;
+};
+// The time the issue last got its label before the merge, null without one, from its label events, read through the issue provider.
+const readyAt = ({ repo, issue, merged }: Unread, run: Run): string | null => {
+  const cfg = configOf(repo);
+  const events = hosted(cfg.providers, run).issues.events(repo, issue, false);
   return events.filter((e) => e.event === 'labeled' && e.label?.toLowerCase() === cfg.label && Date.parse(e.at) <= Date.parse(merged)).map((e) => e.at).sort().at(-1) ?? null;
 };
 // The first line of gh's error output, else of the error.
 const why = (e: unknown) => ((e as { stderr?: unknown }).stderr ? String((e as { stderr: unknown }).stderr).trim() : '').split('\n')[0] || (e instanceof Error ? e.message.split('\n')[0] : String(e));
 
+// Reads the ready label's time of each of unread into known until the given time, those on GitHub four at once; the first failed read ends
+// the reads. Gives why some were not read, '' where all were.
+function readReady(unread: Unread[], known: Reads['known'], until: number): string {
+  let stop = '';
+  const run = aheadRunner(() => {
+    const left = until - Date.now();
+    if (stop || left <= 0) throw new Error('the reads ran out of time');
+    return { timeout: Math.min(left, 30_000), maxBuffer: 1 << 20 };
+  });
+  const read = (u: Unread) => { known.set(u.key, readyAt(u, run)); };
+  const failed = (u: Unread, e: unknown) => { stop ||= `${u.repo}#${u.issue}: ${why(e)}`; };
+  const onGithub = ({ repo }: Unread) => { try { return configOf(repo).providers.issues === 'github'; } catch { return false; } };
+  const asks = unread.filter(onGithub).map((u) => {
+    // The first try only asks for the read; the next has its answer.
+    let asked = false;
+    return { repo: u.repo, reads: () => { try { read(u); } catch (e) { if (asked) failed(u, e); asked = true; } } };
+  });
+  try { run.ahead.read(asks); } catch { run.ahead.clear(); }
+  // Those of other providers, and what a slow answer left out.
+  for (const u of unread) {
+    if (known.has(u.key)) continue;
+    if (until <= Date.now()) stop ||= 'the reads ran out of time';
+    if (stop) break;
+    try { read(u); } catch (e) { failed(u, e); }
+  }
+  return stop;
+}
+
 // The watcher's tasks (watcher/tasks.jsonl) that ended from the start of the period before since (an ISO time; as long as since to
-// now) to today, so a view can compare the two; with since null, all, none before; one that ended in the queue has no row. reads gets a merged issue's ready label time, once
-// per task; after the first failed read and past its time, the lead is null, and a warning names the unread.
+// now) to today, so a view can compare the two; with since null, all, none before; one that ended in the queue has no row. reads gets each merged issue's ready label
+// time; the lead of one not read is null, and a warning counts those.
 function tasks(file: string, since: string | null, hash: boolean, reads: Reads): Row[] {
   const now = new Date().toISOString();
   const from = since ? new Date(2 * Date.parse(since) - Date.parse(now)).toISOString() : '';
-  let unread = 0, stop = '';
   const all = fold(read(file));
   const kinds = medians(all);
   const { scores } = hookSettings().features;
-  const rows = all.flatMap((t): Row[] => {
+  const ended = all.flatMap((t) => {
     // A clock that ran ahead can write an end after today.
     if (!t.end || !t.outcome || endedInQueue(t) || t.end.slice(0, 10) > now.slice(0, 10) || t.end < from) return [];
     // In lower case, as the scan names a repository.
@@ -106,28 +139,26 @@ function tasks(file: string, since: string | null, hash: boolean, reads: Reads):
     const repo = named && hash ? hashed(named) : named;
     const spent = t.jobs.flatMap((j) => j.tokens ?? []);
     const agent = most(spent, (r) => r.agent) ?? t.jobs.toSorted((a, b) => a.start.localeCompare(b.start)).find((j) => j.agent)?.agent ?? null;
-    let labelled: string | null = null;
     // A local/ repository has no issues on GitHub; a task --agent leaves out needs no read.
-    if (t.outcome === 'merged' && t.issue !== null && named && !named.startsWith('local/') && (reads.agent === undefined || agent === reads.agent)) {
-      const key = `${named}#${t.issue}@${t.end}`;
-      if (reads.known.has(key)) labelled = reads.known.get(key) ?? null;
-      else {
-        const left = reads.until - Date.now();
-        if (!stop && left <= 0) stop = 'the reads ran out of time';
-        if (stop) unread += 1;
-        else try { labelled = reads.ready(named, t.issue, t.end, Math.min(left, 30_000)); reads.known.set(key, labelled); } catch (e) { unread += 1; stop = `${named}#${t.issue}: ${why(e)}`; }
-      }
-    }
-    return [{
-      day: t.end.slice(0, 10), before: since !== null && t.end < since, outcome: t.outcome, repo: repo || null, score: score(t, kinds, scores)!, hours: hoursToMerge(t),
-      lead: labelled === null ? null : (Date.parse(t.end) - Date.parse(labelled)) / 3_600_000, rounds: rounds(t), shares: shares(t, now),
+    const labelled = t.outcome === 'merged' && t.issue !== null && named && !named.startsWith('local/') && (reads.agent === undefined || agent === reads.agent)
+      ? { key: `${named}#${t.issue}@${t.end}`, repo: named, issue: t.issue, merged: t.end } : null;
+    return [{ t, end: t.end, outcome: t.outcome, repo, spent, agent, labelled }];
+  });
+  if (reads.until !== null) {
+    const unread = ended.flatMap(({ labelled: l }) => (l && !reads.known.has(l.key) ? [l] : []));
+    const stop = readReady(unread, reads.known, reads.until);
+    if (stop) console.error(`report: the ready label of ${unread.filter((u) => !reads.known.has(u.key)).length} merged issues not read, their hours from ready to merge left out: ${stop}`);
+  }
+  return ended.map(({ t, end, outcome, repo, spent, agent, labelled }): Row => {
+    const ready = labelled && reads.known.get(labelled.key);
+    return {
+      day: end.slice(0, 10), before: since !== null && end < since, outcome, repo: repo || null, score: score(t, kinds, scores)!, hours: hoursToMerge(t),
+      lead: ready ? (Date.parse(end) - Date.parse(ready)) / 3_600_000 : null, rounds: rounds(t), shares: shares(t, now),
       model: most(spent, (r) => r.model), agent, tokens: tokensKnown(t) ? spentOf(spent) : null,
       // A fix job's records (kind fix) can carry its owner issue: its fix decides.
       work: t.jobs.some((j) => j.kind === 'fix') ? 'fix' : t.issue !== null ? 'issue' : 'follow-up', issue: t.issue, pr: t.pr,
-    }];
+    };
   }).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
-  if (unread) console.error(`report: the ready label of ${unread} merged issues not read, their hours from ready to merge left out: ${stop}`);
-  return rows;
 }
 
 // The starts the watcher log (watcher.log and its parts in dir) holds as held since the given time (null: all), counted per reason class. The watcher
@@ -161,7 +192,7 @@ function report(args: string[]) {
   const readyFile = join(dir, 'report-ready.json');
   const known = readyTimes(readyFile);
   const before = known.size;
-  const rows = tasks(join(dir, 'watcher', 'tasks.jsonl'), scan.since, values['hash-projects'] === true, { ready: readyAt, agent: values.agent, until: Date.now() + 120_000, known });
+  const rows = tasks(join(dir, 'watcher', 'tasks.jsonl'), scan.since, values['hash-projects'] === true, { agent: values.agent, until: values.by === undefined ? Date.now() + 120_000 : null, known });
   if (known.size > before) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     writeFileAtomic(readyFile, JSON.stringify(Object.fromEntries(known)));

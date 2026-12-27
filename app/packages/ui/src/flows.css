@@ -964,6 +964,14 @@ button.flows-overview-card {
   min-height: 2.75rem;
 }
 
+/* A save's answer, or why Save waits, stays in view above the status line. */
+.flows-saved[data-note] {
+  position: sticky;
+  bottom: var(--status-line);
+  z-index: 2;
+  background: var(--cl-page);
+}
+
 /* A phone takes the words and the button on several lines, whose room is there before there is anything to discard. */
 @media (max-width: 900px) {
   .flows-saved {

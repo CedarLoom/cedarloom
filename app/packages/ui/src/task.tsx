@@ -1,4 +1,4 @@
-import { roundsOf, statusOf } from '@cedarloom/core';
+import { type Phase, PHASES, phaseTime, roundsOf, statusOf, type TaskOpened } from '@cedarloom/core';
 import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, type RefObject, useRef } from 'react';
@@ -29,19 +29,17 @@ import {
   hoursToMerge,
   jobTokens,
   outliersOf,
-  type Phase,
-  PHASES,
-  phaseTime,
   phaseTokens,
   scoreCosts,
+  type FullTask,
   type Task,
   taskKey,
   tokensOf,
-  typicalTimes,
 } from './task-measures.ts';
 import { TaskArtifacts } from './task-artifacts.tsx';
 import { LiveLog, openRunOf } from './live-log.tsx';
 import { TaskLive, TaskSpec } from './task-live.tsx';
+import { type OpenedRead, useRecentTasks } from './task-reads.ts';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
@@ -124,7 +122,7 @@ const noPhaseText = (task: Task, card: MatrixTask | undefined): string => {
 
 // A lane per role that has a phase, with its time and its bars, then the gaps in which the task sat idle; a task without
 // a phase says why instead.
-const Lanes = ({ task, card, now }: { task: Task; card: MatrixTask | undefined; now: number }): ReactNode => {
+const Lanes = ({ task, card, now }: { task: FullTask; card: MatrixTask | undefined; now: number }): ReactNode => {
   const { lanes, idle } = timelineOf(task, now);
   if (lanes.every(({ bars }) => bars.length === 0)) return <Empty>{noPhaseText(task, card)}</Empty>;
   return (
@@ -163,9 +161,8 @@ const Lanes = ({ task, card, now }: { task: Task; card: MatrixTask | undefined; 
 // Each phase the task spent time in: its time, marked when over twice its typical time in the repository, that typical
 // time, its share of time and tokens, then the phases that cost the score's time part its points; the owner's wait apart,
 // as owner time, not agent time.
-const Phases = ({ task, tasks, now }: { task: Task; tasks: readonly Task[]; now: number }): ReactNode => {
+const Phases = ({ task, typical, now }: Pick<Detail, 'task' | 'typical' | 'now'>): ReactNode => {
   const tokens = phaseTokens(task);
-  const typical = typicalTimes(tasks, task.repo);
   const slow = outliersOf(task, typical, now);
   const shown = PHASES.filter((phase) => (task.shares.time[phase] ?? 0) > 0 || spansOf(task, phase).length > 0);
   const costs = scoreCosts(task);
@@ -236,7 +233,7 @@ const Artifacts = ({ task, client }: { task: Task; client: Api }): ReactNode =>
   );
 
 // Each worker of the task: its agent, the models and hashed accounts its tokens went to, and its tokens.
-const Metadata = ({ task }: { task: Task }): ReactNode => (
+const Metadata = ({ task }: { task: FullTask }): ReactNode => (
   <Listing
     columns={['kind', 'agent', 'model', 'account', 'tokens']}
     numbers={['tokens']}
@@ -256,8 +253,9 @@ const Metadata = ({ task }: { task: Task }): ReactNode => (
 type RubricFailure = components['schemas']['RubricScores']['failed'][number];
 
 type Detail = {
-  task: Task;
-  tasks: readonly Task[];
+  task: FullTask;
+  typical: TaskOpened['typical'];
+  read: OpenedRead;
   now: number;
   back: () => void;
   client: Api;
@@ -439,6 +437,12 @@ export const useBoardTask = (task: Task, tasks: readonly Task[], client: Api): B
   return { data, card };
 };
 
+// The board's card of a task its page read alone: the recent tasks need not hold it, as it can have ended earlier.
+const useOpenedBoard = (task: Task, client: Api): Board => {
+  const recent = dataOf(useRecentTasks(client).answered)?.tasks ?? [];
+  return useBoardTask(task, [task, ...recent], client);
+};
+
 // A task's score, time to merge, rounds and tokens in a line.
 const TaskSummary = ({ task }: { task: Task }): ReactNode => {
   const hours = hoursToMerge(task);
@@ -454,18 +458,18 @@ const TaskSummary = ({ task }: { task: Task }): ReactNode => {
   );
 };
 
-// A task's score, time to merge, rounds and tokens, its score's parts, and its time per phase against `tasks`.
+// A task's score, time to merge, rounds and tokens, its score's parts, and its time per phase against the typical one.
 const Scores = ({
   task,
-  tasks,
+  typical,
   now,
   client,
   rubricFailed,
-}: Pick<Detail, 'task' | 'tasks' | 'now' | 'client'> & { rubricFailed: readonly RubricFailure[] }): ReactNode => (
+}: Pick<Detail, 'task' | 'typical' | 'now' | 'client'> & { rubricFailed: readonly RubricFailure[] }): ReactNode => (
   <Stack gap="lg">
     <TaskSummary task={task} />
     <ScoreBreakdown client={client} task={task} rubricFailed={rubricFailed} />
-    <Phases task={task} tasks={tasks} now={now} />
+    <Phases task={task} typical={typical} now={now} />
   </Stack>
 );
 
@@ -503,33 +507,41 @@ const useTaskTab = (first: TaskTab): [TaskTab, (value: string | null) => void] =
   return [TASK_TABS.find((one) => one === tab) ?? first, pick];
 };
 
+// What the open run of the task puts out now.
+const RunningLog = ({ task, runs }: { task: Task; runs: readonly JournalRun[] }): ReactNode => {
+  const running = openRunOf(task, runs);
+  return (
+    running !== null && (
+      <Box w="100%">
+        <LiveLog runId={running.runId} step={running.step} />
+      </Box>
+    )
+  );
+};
+
 /**
  * A task's outcome and, for a task of an issue or pull request, the actions to add it to a bench suite or score it,
- * then tabs of its timeline, runs, scores, artifacts and metadata; its phase times compare with those of `tasks`; `back`
- * returns to the list.
+ * then tabs of its timeline, runs, scores, artifacts and metadata; its phase times compare with the
+ * `typical` ones of its repository; `read` asks for it again, and `back` returns to the list.
  */
 export const TaskDetail = ({
   task,
-  tasks,
+  typical,
+  read,
   now,
   back,
   client,
   defaultTab = 'timeline',
   rubricFailed = [],
 }: Detail): ReactNode => {
-  const board = useBoardTask(task, tasks, client);
+  const board = useOpenedBoard(task, client);
   const journalRuns = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs ?? [];
-  const running = openRunOf(task, journalRuns);
   const [tab, pick] = useTaskTab(defaultTab);
   return (
     <Stack align="flex-start">
       <TaskHeader task={task} board={board} back={back} client={client} />
       <LastOutput task={task} client={client} />
-      {running !== null && (
-        <Box w="100%">
-          <LiveLog runId={running.runId} step={running.step} />
-        </Box>
-      )}
+      <RunningLog task={task} runs={journalRuns} />
       <Tabs value={tab} onChange={pick} w="100%">
         <Tabs.List>
           {TASK_TABS.map((one) => (
@@ -542,10 +554,10 @@ export const TaskDetail = ({
           <Lanes task={task} card={board?.card} now={now} />
         </Tabs.Panel>
         <Tabs.Panel value="runs" pt="md">
-          <TaskRuns task={task} client={client} />
+          <TaskRuns task={task} read={read} client={client} />
         </Tabs.Panel>
         <Tabs.Panel value="scores" pt="md">
-          <Scores task={task} tasks={tasks} now={now} client={client} rubricFailed={rubricFailed} />
+          <Scores task={task} typical={typical} now={now} client={client} rubricFailed={rubricFailed} />
         </Tabs.Panel>
         <Tabs.Panel value="artifacts" pt="md">
           <Artifacts task={task} client={client} />

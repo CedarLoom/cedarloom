@@ -29,6 +29,7 @@ import { useInboxJournal } from './inbox-gates.tsx';
 import { FailedAnswer } from './load.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { text } from './message.ts';
+import { NoProject } from './no-project.tsx';
 import { ProposalsWaiting } from './proposals-waiting.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { RowAction } from './row-action.tsx';
@@ -36,6 +37,7 @@ import { attentionFix } from './row-actions.ts';
 import { useAsks } from './use-asks.ts';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
+import { type WatchedRepos, watchesNone } from './watched-repos.ts';
 import { When } from './when.tsx';
 
 const OWN_GROUPS: ReadonlySet<InboxPick> = new Set([...ASK_PICKS, 'problems', 'logs', 'dismissed']);
@@ -160,21 +162,24 @@ const noneOf = (picked: InboxPick | undefined): string => {
   return picked === 'dismissed' ? picked : 'group';
 };
 
-// The loader below what shows until the Inbox's reads arrive, then that nothing waits where nothing shows.
+// The loader below what shows until the Inbox's reads arrive, then, where nothing shows, that nothing waits, or how to add the
+// first project.
 const Waiting = ({
   loading,
   shown,
   picked,
+  watched,
 }: {
   loading: boolean;
   shown: number;
   picked: InboxPick | undefined;
-}): ReactNode =>
-  loading ? (
-    <Loader role="status" aria-label={text('ui.loading')} />
-  ) : (
-    picked !== 'logs' && shown === 0 && <Empty>{text('ui.inbox.none', { picked: noneOf(picked) })}</Empty>
-  );
+  watched: WatchedRepos;
+}): ReactNode => {
+  if (loading) return <Loader role="status" aria-label={text('ui.loading')} />;
+  if (picked === 'logs' || shown > 0) return null;
+  if (picked === undefined && watchesNone(watched)) return <NoProject link />;
+  return <Empty>{text('ui.inbox.none', { picked: noneOf(picked) })}</Empty>;
+};
 
 // The problems as cards, then the other groups' rows.
 const Sections = ({ problems, groups, of }: ReturnType<typeof shownOf> & { of: RowsOf }): ReactNode => (
@@ -270,6 +275,7 @@ interface GroupsProps {
   answers: Answers;
   picked: InboxPick | undefined;
   client: Api;
+  watched: WatchedRepos;
   journal: ReturnType<typeof useInboxJournal>;
   /** What `cedarloom todo` could not read. */
   findings: readonly Finding[];
@@ -278,7 +284,7 @@ interface GroupsProps {
 
 // What asks for the owner first, then the problems as cards, the other groups' sections and the log's warnings where asked.
 const Groups = (props: GroupsProps): ReactNode => {
-  const { attention, layout, asks, answers, picked, client, journal, keep } = props;
+  const { attention, layout, asks, answers, picked, client, watched, journal, keep } = props;
   const pick = usePicked();
   // The rows below wait for the asks above them, so those never push them down.
   const { problems, groups } = shownOf(layout, asks === null ? [] : props.rows, picked);
@@ -300,6 +306,7 @@ const Groups = (props: GroupsProps): ReactNode => {
         loading={attention.loading || asks === null}
         shown={kept.length + problems.length + groups.length}
         picked={picked}
+        watched={watched}
       />
       {(picked === undefined || picked === 'logs') && <LatestLogLines client={client} />}
       <Unread findings={[...journal.findings, ...props.findings]} />
@@ -331,12 +338,22 @@ const countsOf = ({
   ];
 };
 
+// The rows that wait, the steps as the list has them: their filters stand from its first row on, so none wraps the line over it later.
+const waitsOf = (listed: readonly InboxRow[], asks: readonly Ask[]): InboxRow[] => [
+  ...listed.filter((row) => !isStepRow(row)),
+  ...asks.flatMap(({ row }) => (row === null ? [] : [row])),
+];
+
 /**
  * Everything that waits for the owner in the repositories the filter keeps: the groups with their counts as filters in one
  * line, then what asks for an answer in one table, the critical approvals first, the problems and a table of the other
  * groups, oldest first; the dismissed items on their own.
  */
-export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick | undefined }): ReactNode => {
+export const InboxView = ({
+  client,
+  watched,
+  picked,
+}: Pick<GroupsProps, 'client' | 'watched' | 'picked'>): ReactNode => {
   const attention = useAttention(client, true);
   const resolves = picked === 'dismissed';
   // Failed tasks and a stopped watcher stand under Problems in the top bar; only Dismissed has them, to restore them.
@@ -346,11 +363,7 @@ export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick |
   const answers = useSentAnswers(client);
   const asked = useAsks(client, { attention, listed: listedAll, dismissed: dismissedAll }, journal);
   const asks = (resolves ? asked.dismissed : asked.listed).filter((ask) => picksAsk(picked, ask));
-  // The steps as the list has them: their filters stand from its first row on, so none wraps the line over it later.
-  const waits = [
-    ...listedAll.filter((row) => !isStepRow(row)),
-    ...asked.listed.flatMap(({ row }) => (row === null ? [] : [row])),
-  ];
+  const waits = waitsOf(listedAll, asked.listed);
   return (
     <Scoped refs={[...listedAll, ...dismissedAll, ...asked.listed].map(({ repo }) => repo)}>
       {(keep) => {
@@ -376,6 +389,7 @@ export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick |
               answers={answers}
               picked={picked}
               client={client}
+              watched={watched}
               journal={journal}
               findings={asked.findings}
               keep={keep}

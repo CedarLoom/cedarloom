@@ -1,4 +1,4 @@
-import { statusOf } from '@cedarloom/core';
+import { statusOf, type TaskOpened } from '@cedarloom/core';
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
@@ -16,11 +16,12 @@ import { itemOf } from './starts.tsx';
 import { TaskFilters } from './task-filters.tsx';
 import { statusText, TaskDetail } from './task.tsx';
 import { TaskPane } from './task-pane.tsx';
+import { type OpenedRead, openedRead } from './task-reads.ts';
 import { type Acted, TaskActions, TaskMenu } from './task-menu.tsx';
 import { numberText, percentText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
-import { filtered, sorted, type Task, taskKey, tasksTiles, tokensOf, weekly } from './task-measures.ts';
+import { filtered, taskOfKey, sorted, type Task, taskKey, tasksTiles, tokensOf, weekly } from './task-measures.ts';
 import { Tiles } from './tiles.tsx';
 import { Trends } from './trends.tsx';
 import { useVisit } from './use-visit.ts';
@@ -242,13 +243,13 @@ const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode
 };
 
 /**
- * The watcher's tasks from one read of `cedarloom tasks --json`, which reads only local files: the key numbers and weekly trends
+ * The watcher's tasks of all time from one read of `cedarloom tasks --json`, which reads only local files: the key numbers and weekly trends
  * of the shown tasks, their filters and order work on that read, without another request.
  */
 export const Tasks = ({ client }: { client: Api }): ReactNode => (
   <Load
     queryKey={['tasks']}
-    request={() => client.GET('/api/tasks')}
+    request={() => client.GET('/api/tasks', { params: { query: {} } })}
     pending={<ListingSkeleton columns={COLUMNS} lines={2} />}
   >
     {({ tasks }) => (
@@ -259,8 +260,8 @@ export const Tasks = ({ client }: { client: Api }): ReactNode => (
   </Load>
 );
 
-// One task of the shown tasks, or the way back to the list when they hold it no more.
-const Opened = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode => {
+// One task, or the way back to the list for a task that is there no more or out of the filter.
+const Opened = ({ opened, read, client }: { opened: TaskOpened | null; read?: OpenedRead; client: Api }): ReactNode => {
   const [now] = useState(Date.now);
   const { taskId } = useParams({ from: '/tasks/$taskId' });
   const navigate = useNavigate();
@@ -271,12 +272,13 @@ const Opened = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode =>
       search: (prev: ListSearch) => ({ ...prev, tab: undefined }),
       state: { task: taskId },
     });
-  const task = taskOf(tasks, taskId);
-  if (task !== undefined) {
+  const task = opened?.task ?? null;
+  if (opened !== null && task !== null && read !== undefined) {
     return (
       <TaskDetail
         task={task}
-        tasks={tasks}
+        typical={opened.typical}
+        read={read}
         now={now}
         back={back}
         client={client}
@@ -294,16 +296,19 @@ const Opened = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode =>
   );
 };
 
-/**
- * A task of `cedarloom tasks --json` by its key, under the filter as in the list: its phase times against those of the
- * other shown tasks.
- */
-export const TaskView = ({ client }: { client: Api }): ReactNode => (
-  <Load queryKey={['tasks']} request={() => client.GET('/api/tasks')}>
-    {({ tasks }) => (
-      <Scoped refs={tasks.map(({ repo }) => repo)}>
-        {(keep) => <Opened tasks={tasks.filter(({ repo }) => keep(repo))} client={client} />}
-      </Scoped>
-    )}
-  </Load>
-);
+/** A task of `cedarloom tasks --json` by its key, under the filter as in the list: its phase times against its repository's. */
+export const TaskView = ({ client }: { client: Api }): ReactNode => {
+  const { taskId } = useParams({ from: '/tasks/$taskId' });
+  const named = taskOfKey(taskId);
+  if (named === null) return <Opened opened={null} client={client} />;
+  const read = openedRead(client, named);
+  return (
+    <Load {...read}>
+      {(opened) => (
+        <Scoped refs={opened.task === null ? [] : [opened.task.repo]}>
+          {(keep) => <Opened opened={keep(named.repo) ? opened : null} read={read} client={client} />}
+        </Scoped>
+      )}
+    </Load>
+  );
+};

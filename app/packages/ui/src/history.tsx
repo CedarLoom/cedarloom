@@ -16,9 +16,13 @@ import { Listing, ListingSkeleton, None } from './listing.tsx';
 import { focusedInPlace, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
+import { ShowMore } from './show-more.tsx';
 import type { HistorySearch } from './view-search.ts';
 import { When } from './when.tsx';
 import { accepted, useRequest } from './request.ts';
+
+// The rows a long list shows before Show more: each one more takes time to draw.
+const FIRST = 100;
 
 const COLUMNS = ['time', 'actor', 'what', 'outcome'] as const;
 const WINDOWS = HistoryQuery.shape.since.options;
@@ -181,7 +185,11 @@ const Entries = ({
   const entry = listed.find((one) => keyOf(one) === open);
   return (
     <>
-      <Listing columns={COLUMNS} empty={text('ui.history.none')} rows={listed.map((one) => rowOf(one, setOpen))} />
+      <ShowMore items={listed} count={FIRST}>
+        {(first) => (
+          <Listing columns={COLUMNS} empty={text('ui.history.none')} rows={first.map((one) => rowOf(one, setOpen))} />
+        )}
+      </ShowMore>
       {entry !== undefined && (
         <Details key={open} client={client} entry={entry} entries={entries} done={done} close={() => setOpen(null)} />
       )}

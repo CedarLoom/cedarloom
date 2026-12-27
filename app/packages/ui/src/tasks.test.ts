@@ -1,6 +1,7 @@
+import { typicalTimes } from '@cedarloom/core';
 import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { describe, expect, it } from 'vitest';
-import { filtered, outliersOf, scoreCosts, type Task, tasksTiles, typicalTimes, weekly } from './task-measures.ts';
+import { filtered, outliersOf, scoreCosts, type FullTask, tasksTiles, weekly } from './task-measures.ts';
 import { timelineOf } from './task-timeline.ts';
 import { tasksSearch } from './view-search.ts';
 
@@ -8,7 +9,7 @@ import { tasksSearch } from './view-search.ts';
 const at = (hours: number): string => new Date(Date.UTC(2026, 11, 1) + hours * 3_600_000).toISOString();
 const span = (from: number, to: number) => ({ start: at(from), end: at(to) });
 
-const task: Task = {
+const task: FullTask = {
   repo: 'acme/app',
   issue: 1,
   pr: 2,
@@ -60,14 +61,14 @@ describe('task timeline', () => {
 });
 
 describe('task filters', () => {
-  const byRita: Task = {
+  const byRita: FullTask = {
     ...task,
     repo: 'acme/rita',
     author: 'rita',
     authorGroup: 'outside',
     end: '2026-12-09T10:00:00.000Z',
   };
-  const running: Task = { ...byRita, repo: 'acme/running', end: null };
+  const running: FullTask = { ...byRita, repo: 'acme/running', end: null };
   const now = Date.parse('2026-12-10T00:00:00.000Z');
 
   const listed = (picks: Parameters<typeof filtered>[1], period: Parameters<typeof filtered>[2]): string[] =>
@@ -105,7 +106,7 @@ describe('task filters', () => {
 });
 
 // A task of eight hours with its time shares; `shares` exact in binary, so the times are whole hours.
-const timed = (repo: string, time: Task['shares']['time'], ended = true): Task => ({
+const timed = (repo: string, time: FullTask['shares']['time'], ended = true): FullTask => ({
   ...task,
   repo,
   outcome: ended ? 'merged' : null,
@@ -136,7 +137,7 @@ describe('task phase times', () => {
 });
 
 // A merged task of eight hours, its CI rounds an hour and its needs-owner span half an hour of it, with its owner waits in hours.
-const waited = (owner: number): Task => ({
+const waited = (owner: number): FullTask => ({
   ...timed('acme/app', { build: 0.25, review: 0.125, ci: 0.125, owner: 0.375, wait: 0.125 }),
   waits: { queue: 0, owner, ci: 1, limit: 0 },
 });
@@ -161,7 +162,7 @@ describe('task score costs', () => {
   });
 });
 
-const spent = (tokens: number): Task['jobs'] => [
+const spent = (tokens: number): FullTask['jobs'] => [
   {
     kind: 'build',
     step: 'build',
@@ -174,7 +175,12 @@ const spent = (tokens: number): Task['jobs'] => [
     ownerWaits: [],
   },
 ];
-const ran = (outcome: string | null, score: number | null, ci: Task['phases']['ci'], jobs: Task['jobs']): Task => ({
+const ran = (
+  outcome: string | null,
+  score: number | null,
+  ci: FullTask['phases']['ci'],
+  jobs: FullTask['jobs'],
+): FullTask => ({
   ...task,
   outcome,
   score,

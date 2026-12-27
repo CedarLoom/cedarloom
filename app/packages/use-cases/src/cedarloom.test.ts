@@ -30,11 +30,11 @@ import {
 import {
   capTask,
   ownerSteps,
+  pullList,
   projectStates,
   holdIssue,
   queueMove,
   startQueue,
-  taskList,
   watchedRepos,
   watcherCommand,
   watcherOverview,
@@ -42,6 +42,7 @@ import {
 } from './watcher-control.ts';
 import { flowList } from './flows.ts';
 import { flow, report } from './reports.ts';
+import { taskList, taskOpened } from './tasks.ts';
 import {
   extensionApprove,
   extensionInstallUrl,
@@ -69,7 +70,8 @@ const printed = (stdout: string, exitCode = 0): Executed => ({ exitCode, stdout,
 const fake = (answers: Record<string, Executed | null>) => {
   const ran: string[] = [];
   const exec: Exec = async (command, args) => {
-    const line = [command, ...args].join(' ');
+    // The fields a read of the tasks names follow from its schema.
+    const line = [command, ...args].join(' ').replace(/ --fields \S+$/, '');
     ran.push(line);
     const answer = answers[line];
     if (answer === undefined) throw new Error(`not recorded: ${line}`);
@@ -464,7 +466,7 @@ describe('a document of another shape', () => {
       'cedarloom measures --json --since 30d --repo acme/hidden': printed(JSON.stringify(measured)),
       'cedarloom measures --json --since 30d --by day --repo acme/hidden': printed('[]'),
       'cedarloom measures --json --since 30d --rows': printed('[]'),
-      'cedarloom tasks --json --local': printed('[]'),
+      'cedarloom tasks --json --local --since 30d': printed('[]'),
       'cedarloom capabilities --json': printed('{"version": "0.48.0"}'),
     });
     const read = await flow(exec, '30d', { repos: ['acme/hidden'], owners: [] });
@@ -516,6 +518,18 @@ describe('the refusals', () => {
       ok: false,
       refusal: { code: 'command.failed', params: { command: 'cedarloom todo --json', exitCode: 1, message: null } },
     });
+  });
+
+  it('names the login a command stopped for, and warns of it alone where a read went on without it', async () => {
+    const said = 'To get started with GitHub CLI, please run:  gh auth login\n';
+    const { exec } = fake({
+      'cedarloom pr --json': { ...printed('{"error":{"code":"failed","params":{}}}', 1), stderr: said },
+      'cedarloom todo --json': { ...printed(recorded('todo.json'), 1), stderr: `warning: login: ${said}` },
+    });
+    const missing = { code: 'login.missing', params: { command: 'gh auth login' } };
+    expect(await pullList(exec)).toEqual({ ok: false, refusal: missing });
+    const steps = await ownerSteps(exec);
+    expect(steps.ok && steps.value.findings).toEqual([{ ...missing, severity: 'warning' }]);
   });
 
   it('refuses output that is no JSON', async () => {
@@ -912,7 +926,7 @@ describe('the hold of a start', () => {
 describe('the task records', () => {
   it('gives the task records with their scores, and refuses a tasks that exits 1', async () => {
     const { exec } = fake({ 'cedarloom tasks --json --local': printed(recorded('tasks.json')) });
-    const read = await taskList(exec);
+    const read = await taskList(exec, {});
     expect(read.ok && read.value.tasks.map(({ repo, issue, outcome, score }) => [repo, issue, outcome, score])).toEqual(
       [
         ['acme/app', 12, 'merged', 98],
@@ -923,13 +937,31 @@ describe('the task records', () => {
       ],
     );
     const failing = fake({ 'cedarloom tasks --json --local': printed('', 1) });
-    expect(await taskList(failing.exec)).toEqual({
-      ok: false,
-      refusal: {
-        code: 'command.failed',
-        params: { command: 'cedarloom tasks --json --local', exitCode: 1, message: null },
-      },
+    expect(await taskList(failing.exec, {})).toMatchObject({ ok: false, refusal: { code: 'command.failed' } });
+  });
+});
+
+describe('the record of one task', () => {
+  const [opened, site] = [recorded('tasks.json'), 'cedarloom tasks --json --local --repo acme/site'];
+  const { exec, ran } = fake({
+    [site]: printed(opened),
+    [`${site} --search acme/site#7 acme/site#9`]: printed(opened),
+  });
+  const start = '2026-11-30T09:00:00.000Z';
+
+  it.each([{ issue: 7, pr: 9, start }, { issue: 7, start }, { pr: 9 }])('is found by %j', async (query) => {
+    const read = await taskOpened(exec, { repo: 'acme/site', ...query });
+    expect(read.ok && [read.value.task?.issue, read.value.task?.phases.review.length]).toEqual([7, 1]);
+    expect(read.ok && read.value.typical['build']).toBeGreaterThan(0);
+  });
+
+  it('is none for a task that is not there, without a second read', async () => {
+    ran.length = 0;
+    expect(await taskOpened(exec, { repo: 'acme/site', issue: 7, pr: 10, start })).toEqual({
+      ok: true,
+      value: { task: null, typical: {} },
     });
+    expect(ran).toEqual([site]);
   });
 });
 
@@ -997,7 +1029,7 @@ const flowOf = (
     [`${since}${flags}`]: printed(total),
     [`${since} --by day${flags}`]: printed(JSON.stringify(byDay)),
     [`${since} --rows`]: printed(recorded('measures-rows.json')),
-    'cedarloom tasks --json --local': printed(tasks),
+    'cedarloom tasks --json --local --since 7d': printed(tasks),
   });
   return flow(exec, '7d', scope);
 };

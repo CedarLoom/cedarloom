@@ -15,6 +15,7 @@ import { Scoped } from './repo-scope.tsx';
 import { itemOf } from './starts.tsx';
 import { hostRoom } from './health-measures.ts';
 import { RoomLine } from './room-line.tsx';
+import { useRecentTasks } from './task-reads.ts';
 import type { Task } from './task-measures.ts';
 import { useStuckMinutes } from './use-stuck-minutes.ts';
 import { modeIn, type WatchedRepos } from './watched-repos.ts';
@@ -97,8 +98,7 @@ const buildsIn = (watched: WatchedRepos, repo: string): boolean => {
 /** One row per watched project: its tasks by state, listed in the side column, and whether it takes new work. */
 export const Board = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const { overviewRead, queueRead, journal, stuckMinutes } = useBoardReads(client);
-  // Tasks reads the local task records: the board shares its answer.
-  const tasksRead = useAnswer(['tasks'], () => client.GET('/api/tasks'));
+  const tasksRead = useRecentTasks(client);
   const tasks = dataOf(tasksRead.answered)?.tasks ?? null;
   const now = useNow();
   const newWork = useNewWork(client, watched);

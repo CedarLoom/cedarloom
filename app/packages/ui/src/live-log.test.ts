@@ -6,11 +6,11 @@ import { appendLines, followLiveLog, type LiveLogChunk, LiveLogList, openRunOf }
 import type { components } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
 import { TaskDetail } from './task.tsx';
-import type { Task } from './task-measures.ts';
+import type { FullTask } from './task-measures.ts';
 
 type JournalRun = components['schemas']['RunList']['runs'][number];
 
-const runningTask: Task = {
+const runningTask: FullTask = {
   repo: 'acme/app',
   issue: 42,
   pr: null,
@@ -49,13 +49,14 @@ const openRun: JournalRun = {
   gates: {},
 };
 
-const renderTaskPage = (task: Task, runs: JournalRun[]): Promise<string> =>
+const renderTaskPage = (task: FullTask, runs: JournalRun[]): Promise<string> =>
   renderView(
     '/',
     () =>
       createElement(TaskDetail, {
         task,
-        tasks: [task],
+        typical: {},
+        read: { queryKey: ['tasks', 'opened'], request: () => Promise.reject(new Error('not asked')) },
         now: Date.parse('2026-12-19T10:05:00.000Z'),
         back: () => undefined,
         client: api(),

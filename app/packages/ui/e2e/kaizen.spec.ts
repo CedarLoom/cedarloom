@@ -16,7 +16,7 @@ import {
   kaizenAnswers,
   postsOf,
 } from './fixtures.ts';
-import { settingsRead } from './view-fixtures.ts';
+import { featuresOf, settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -522,7 +522,7 @@ test('kaizen cards: own scores and proposals wait with their counts and no cost'
     page,
     {
       ...kaizenAnswers,
-      'GET /api/tasks': () => [200, { tasks: [finished, { ...finished, issue: 43, end: '2026-11-01T12:00:00.000Z' }] }],
+      'GET /api/tasks/names?since=7d': () => [200, { tasks: [{ ...finished, inQueue: false }] }],
       'GET /api/proposals': () => [200, recordedRead('proposals.json')],
     },
     '/kaizen',
@@ -537,6 +537,25 @@ test('kaizen cards: own scores and proposals wait with their counts and no cost'
   await expect(decide).toContainText('2 proposals wait for you.Free: no model runs');
   await decide.getByRole('link', { name: 'Show the proposals' }).click();
   await expect(page).toHaveURL(/tab=proposals/);
+});
+
+test('kaizen cards: while Kaizen is off, its switch stands in place of finding causes, which is not asked for', async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+  await viewWith(
+    page,
+    { ...kaizenAnswers, 'GET /api/features': () => [200, { ...featuresOf(false, 'default'), user: null }] },
+    '/kaizen',
+  );
+  const main = page.getByRole('main');
+  const notice = main.getByRole('group', { name: 'The kaizen feature is off' });
+  await expect(notice.getByRole('link', { name: 'Enable in Settings' })).toHaveAttribute('href', /tab=features/);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(asked).not.toContain('/api/causes/plan');
+  await accessibleInBoth(page);
+  await fitsEverywhere(page);
 });
 
 test('kaizen auto: switching it on asks for the tokens, and its rules show only then, with the stop at the limit', async ({

@@ -5,7 +5,9 @@ import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-ev
 import { azureViewer } from './viewer.mts';
 import { UNKNOWN_EDITOR, type Editor, type Run } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch } from '@cedarloom/providers/tracker/http';
-import { azureAccess } from './access.mts';
+import { azureAccess, signedIn } from './access.mts';
+import { batchVersion, commentText, commentToSend, describe, fieldText, itemVersion } from './texts.mts';
+import { type AzurePr, prArtifactParts, prBaseRepo, repoForProject, targetOf, workItemIdFromUrl } from './work-item-addresses.mts';
 
 type AzureIdentity = { displayName?: string; uniqueName?: string; id?: string } | null;
 type AzureRelation = { rel: string; url: string; attributes?: Record<string, unknown> };
@@ -31,6 +33,8 @@ type AzureWorkItem = {
     'System.CommentCount'?: number;
   };
   relations?: AzureRelation[];
+  // The format of each large text field, markdown or html.
+  multilineFieldsFormat?: Record<string, string>;
 };
 type AzureUpdate = {
   id: number;
@@ -43,21 +47,8 @@ type AzureUpdate = {
     'System.AssignedTo'?: { oldValue?: AzureIdentity; newValue?: AzureIdentity };
   };
 };
-type AzureComment = { id?: number; commentId?: number; version?: number; text: string; createdDate: string; createdBy?: AzureIdentity; modifiedDate?: string; modifiedBy?: AzureIdentity };
+type AzureComment = { id?: number; commentId?: number; version?: number; text: string; format?: string; createdDate: string; createdBy?: AzureIdentity; modifiedDate?: string; modifiedBy?: AzureIdentity };
 type AzureRevision = { rev?: number; fields: { 'System.Title'?: string; 'System.Description'?: string; 'System.ChangedBy'?: AzureIdentity } };
-type AzurePr = {
-  pullRequestId: number;
-  title?: string;
-  status: string;
-  closedDate?: string;
-  url?: string;
-  sourceRefName?: string;
-  lastMergeSourceCommit?: { commitId?: string };
-  lastMergeTargetCommit?: { commitId?: string };
-  lastMergeCommit?: { commitId?: string };
-  repository?: { name?: string; project?: { name?: string } };
-  forkSource?: unknown;
-};
 type AzurePrChange = { item?: { path?: string }; changeType?: string };
 
 const API_VERSION = '7.1';
@@ -67,7 +58,6 @@ const PATCH_TYPE = 'application/json-patch+json';
 const PREDECESSOR_REL = 'System.LinkTypes.Dependency-Reverse';
 const SUCCESSOR_REL = 'System.LinkTypes.Dependency-Forward';
 const DUPLICATE_REL = 'System.LinkTypes.Duplicate-Reverse';
-const PR_ARTIFACT_PREFIX = 'vstfs:///Git/PullRequestId/';
 const DEFAULT_CLOSED_NAMES = ['Closed', 'Done', 'Resolved', 'Completed', 'Removed'];
 const CLOSED_STATES = new Set(DEFAULT_CLOSED_NAMES.map((s) => s.toLowerCase()));
 
@@ -75,70 +65,8 @@ const stateOf = (state?: string, closed: Set<string> = CLOSED_STATES) => (closed
 const identityLogin = (id?: AzureIdentity): string | null => id?.uniqueName || id?.id || null;
 const parseTags = (raw?: string): string[] => (raw ?? '').split(';').map((t) => t.trim()).filter(Boolean);
 const formatTags = (tags: string[]) => tags.join('; ');
+const bodyOf = (wi: AzureWorkItem): string => fieldText(wi.fields['System.Description'] ?? '', wi.multilineFieldsFormat?.['System.Description']);
 const escapeWiql = (value: string) => value.replace(/'/g, "''");
-
-// Resolves organization/collection base URL, project and git repository name from AZURE_DEVOPS_ORG_URL and repo.
-function targetOf(repo: string) {
-  const parts = repo.split('/').filter(Boolean);
-  const envRaw = process.env['AZURE_DEVOPS_ORG_URL']?.trim().replace(/\/+$/, '');
-  const envUrl = envRaw ? (/^https?:\/\//i.test(envRaw) ? envRaw : `https://${envRaw}`) : undefined;
-  if (envUrl) {
-    const parsed = new URL(envUrl);
-    const segs = parsed.pathname.split('/').filter(Boolean);
-    if (parts.length >= 3 && segs.length === 0) {
-      return { base: `${envUrl}/${encodeURIComponent(parts[0]!)}`, project: parts[1]!, gitRepo: parts[2]! };
-    }
-    if (parts.length >= 3) {
-      return { base: envUrl, project: parts[1]!, gitRepo: parts[2]! };
-    }
-    if (parts.length === 2) {
-      return segs.length === 0
-        ? { base: `${envUrl}/${encodeURIComponent(parts[0]!)}`, project: parts[1]!, gitRepo: parts[1]! }
-        : { base: envUrl, project: parts[0]!, gitRepo: parts[1]! };
-    }
-    return { base: envUrl, project: parts[0] ?? repo, gitRepo: parts[0] ?? repo };
-  }
-  const [org = '', project = '', gitRepo = project] = parts;
-  return { base: `https://dev.azure.com/${encodeURIComponent(org)}`, project, gitRepo };
-}
-
-function workItemIdFromUrl(url: string): number | null {
-  const m = /\/workitems\/(\d+)(?:[/?#]|$)/i.exec(url);
-  return m?.[1] ? Number(m[1]) : null;
-}
-
-function prArtifactParts(url: string): { projectId: string; repoId: string; prId: number } | null {
-  if (!url.startsWith(PR_ARTIFACT_PREFIX)) return null;
-  const decoded = decodeURIComponent(url.slice(PR_ARTIFACT_PREFIX.length));
-  const [projectId, repoId, prRaw] = decoded.split('/');
-  const prId = Number(prRaw);
-  if (!projectId || !repoId || !Number.isSafeInteger(prId) || prId < 1) return null;
-  return { projectId, repoId, prId };
-}
-
-function repoForProject(currentRepo: string, teamProject: string | undefined): string {
-  if (!teamProject) return currentRepo;
-  const parts = currentRepo.split('/').filter(Boolean);
-  const envRaw = process.env['AZURE_DEVOPS_ORG_URL']?.trim().replace(/\/+$/, '');
-  const envUrl = envRaw ? (/^https?:\/\//i.test(envRaw) ? envRaw : `https://${envRaw}`) : undefined;
-  const hasOrgInEnv = envUrl ? new URL(envUrl).pathname.split('/').filter(Boolean).length > 0 : false;
-  if (parts.length >= 3) return `${parts[0]}/${teamProject}/${parts[2]}`;
-  if (parts.length === 2) return hasOrgInEnv ? `${teamProject}/${parts[1]}` : `${parts[0]}/${teamProject}`;
-  return teamProject;
-}
-
-function prBaseRepo(currentRepo: string, pr: AzurePr): string | null {
-  const projName = pr.repository?.project?.name;
-  const repoName = pr.repository?.name;
-  if (!projName || !repoName) return null;
-  const parts = currentRepo.split('/').filter(Boolean);
-  const envRaw = process.env['AZURE_DEVOPS_ORG_URL']?.trim().replace(/\/+$/, '');
-  const envUrl = envRaw ? (/^https?:\/\//i.test(envRaw) ? envRaw : `https://${envRaw}`) : undefined;
-  const hasOrgInEnv = envUrl ? new URL(envUrl).pathname.split('/').filter(Boolean).length > 0 : false;
-  if (parts.length >= 3 && !hasOrgInEnv) return `${parts[0]}/${projName}/${repoName}`;
-  if (parts.length >= 3) return `${parts[0]}/${projName}/${repoName}`;
-  return `${projName}/${repoName}`;
-}
 
 function isConflict(error: unknown): boolean {
   const e = error as { status?: unknown; stderr?: unknown; message?: unknown };
@@ -175,7 +103,7 @@ function updatesToEvents(updates: AzureUpdate[], closed: Set<string> = CLOSED_ST
 const etags: EtagCache = new Map();
 
 export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
-  const http = httpClient(run, azureAccess, { etags });
+  const http = httpClient(run, azureAccess, { etags, around: signedIn });
 
   // The accounts that changed a work item's title or description, from its revisions; unknown where they are not all read. A failed call throws.
   const textEditors = (base: string, project: string, n: number): Editor[] => {
@@ -189,10 +117,15 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
   const getJson = <T,>(url: string, cached = false, cacheable?: (data: T) => boolean): T => http.get<T>(url, { cached, cacheable });
 
   const patchItem = (base: string, project: string, n: number, ops: Record<string, unknown>[]) =>
-    http.send<AzureWorkItem>('PATCH', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`, {
+    http.send<AzureWorkItem>('PATCH', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${itemVersion()}`, {
       headers: { 'Content-Type': PATCH_TYPE },
       body: ops,
     }).data;
+
+  const postComment = (base: string, project: string, n: number, body: string): AzureComment => {
+    const { format, text } = commentToSend(body);
+    return http.send<AzureComment>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?format=${format}&api-version=${COMMENTS_API_VERSION}`, { body: { text } }).data;
+  };
 
   // Conditions read-modify-write patches on /rev and retries on HTTP 412 conflict so concurrent edits are never overwritten.
   const patchWithRev = (base: string, project: string, n: number, expandRelations: boolean, build: (wi: AzureWorkItem) => Record<string, unknown>[] | null) => {
@@ -262,7 +195,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     const byId = new Map<number, AzureWorkItem>();
     for (let i = 0; i < ids.length; i += 200) {
       const chunk = ids.slice(i, i + 200);
-      const { data } = http.send<{ value: (AzureWorkItem | null)[] }>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${API_VERSION}`, {
+      const { data } = http.send<{ value: (AzureWorkItem | null)[] }>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${batchVersion()}`, {
         body: { ids: chunk, fields, ...(errorPolicy ? { errorPolicy } : {}) },
       });
       for (const wi of data.value) if (wi) byId.set(wi.id, wi);
@@ -357,7 +290,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         number: wi.id,
         title: wi.fields['System.Title'] ?? '',
         state: stateOf(wi.fields['System.State'], closedLower),
-        body: wi.fields['System.Description'] ?? '',
+        body: bodyOf(wi),
         url: htmlUrl(base, project, wi),
         labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
         createdAt: wi.fields['System.CreatedDate'] ?? '',
@@ -395,7 +328,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         try {
           const { data } = http.send<{ value: AzureWorkItem[] }>(
             'POST',
-            `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${API_VERSION}`,
+            `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${batchVersion()}`,
             { body: { ids: chunk, $expand: 'relations' } },
           );
           const byId = new Map(data.value.map((wi) => [wi.id, wi]));
@@ -428,7 +361,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
             if (all.length > 100) failures.push({ at: `issue ${wi.id}`, error: `100 of ${all.length} comments fetched` });
             commentNodes = all.slice(0, 100).map((c) => ({
               author: { login: identityLogin(c.createdBy) },
-              body: c.text,
+              body: commentText(c),
               createdAt: c.createdDate,
               url: commentUrl(base, project, wi.id, c),
             }));
@@ -458,7 +391,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           issues.push({
             number: wi.id,
             title: wi.fields['System.Title'] ?? '',
-            body: wi.fields['System.Description'] ?? '',
+            body: bodyOf(wi),
             state: closed ? 'CLOSED' : 'OPEN',
             stateReason,
             url: htmlUrl(base, project, wi),
@@ -482,7 +415,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       const issues = new Map<number, SolvedIssue>();
       for (const n of numbers) {
         let wi: AzureWorkItem;
-        try { wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`); } catch (e) {
+        try { wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${itemVersion()}`); } catch (e) {
           if (isNotFound(e)) continue;
           throw e;
         }
@@ -514,7 +447,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
             })),
           });
         }
-        issues.set(n, { title: wi.fields['System.Title'] ?? '', body: wi.fields['System.Description'] ?? '', labels: parseTags(wi.fields['System.Tags']), closedBy });
+        issues.set(n, { title: wi.fields['System.Title'] ?? '', body: bodyOf(wi), labels: parseTags(wi.fields['System.Tags']), closedBy });
       }
       return { repo, issues };
     },
@@ -536,7 +469,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     view: (repo, n) => {
       const { base, project } = targetOf(repo);
-      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`);
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${itemVersion()}`);
       const closed = stateOf(wi.fields['System.State'], closedSetFor(base, project).lower) === 'CLOSED';
       const hasDup = (wi.relations ?? []).some((r) => r.rel === DUPLICATE_REL);
       const reason = wi.fields['System.Reason'] ?? '';
@@ -545,7 +478,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         state: closed ? 'CLOSED' : 'OPEN',
         stateReason,
         title: wi.fields['System.Title'] ?? '',
-        body: wi.fields['System.Description'] ?? '',
+        body: bodyOf(wi),
         labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
         milestone: wi.fields['System.IterationPath'] ?? null,
         createdAt: wi.fields['System.CreatedDate'] ?? '',
@@ -555,13 +488,13 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     read: (repo, n) => {
       const { base, project } = targetOf(repo);
-      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${itemVersion()}`);
       const author = identityLogin(wi.fields['System.CreatedBy']);
       return {
         author,
         association: 'NONE',
         editors: textEditors(base, project, n),
-        body: wi.fields['System.Description'] ?? '',
+        body: bodyOf(wi),
         at: wi.fields['System.CreatedDate'] ?? '',
         url: htmlUrl(base, project, wi),
         number: wi.id,
@@ -586,7 +519,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     issue: (repo, n) => {
       const { base, project } = targetOf(repo);
       let wi: AzureWorkItem;
-      try { wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`); } catch (e) {
+      try { wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${itemVersion()}`); } catch (e) {
         if (isNotFound(e)) return null;
         throw e;
       }
@@ -594,7 +527,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       return {
         state: stateOf(wi.fields['System.State'], closedSetFor(base, project).lower),
         title: wi.fields['System.Title'] ?? '',
-        body: wi.fields['System.Description'] ?? '',
+        body: bodyOf(wi),
         createdAt: wi.fields['System.CreatedDate'] ?? '',
         updatedAt: wi.fields['System.ChangedDate'] ?? '',
         labels: parseTags(wi.fields['System.Tags']),
@@ -621,7 +554,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       const { base, project } = targetOf(repo);
       return new Map(batchRead(base, project, numbers, ['System.Title', 'System.Description', 'System.CreatedBy', 'System.Tags'], 'Omit').map((wi) => {
         const author = identityLogin(wi.fields['System.CreatedBy']);
-        return [wi.id, { title: wi.fields['System.Title'] ?? '', author, association: null, bot: /\[bot\]$/i.test(author ?? ''), labels: parseTags(wi.fields['System.Tags']), body: wi.fields['System.Description'] ?? '' }];
+        return [wi.id, { title: wi.fields['System.Title'] ?? '', author, association: null, bot: /\[bot\]$/i.test(author ?? ''), labels: parseTags(wi.fields['System.Tags']), body: bodyOf(wi) }];
       }));
     },
 
@@ -634,19 +567,20 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     lastComment: (repo, n) => {
       const { base, project } = targetOf(repo);
       const data = getJson<{ comments: AzureComment[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?order=desc&$top=1&api-version=${COMMENTS_API_VERSION}`);
-      return (data.comments ?? [])[0]?.text ?? '';
+      const [last] = data.comments ?? [];
+      return last ? commentText(last) : '';
     },
 
     create: (repo, title, labels, body) => {
       const { base, project } = targetOf(repo);
       const ops: Record<string, unknown>[] = [
         { op: 'add', path: '/fields/System.Title', value: title },
-        { op: 'add', path: '/fields/System.Description', value: body },
+        ...describe(body),
       ];
       if (labels.length) ops.push({ op: 'add', path: '/fields/System.Tags', value: formatTags(labels) });
       // The type differs by process template: Issue (Basic), User Story (Agile), Product Backlog Item (Scrum), Requirement (CMMI).
       const { defaultWorkItemType } = getJson<{ defaultWorkItemType: { name: string } }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitemtypecategories/Microsoft.RequirementCategory?api-version=${API_VERSION}`);
-      const { data } = http.send<AzureWorkItem>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/$${encodeURIComponent(defaultWorkItemType.name)}?api-version=${API_VERSION}`, {
+      const { data } = http.send<AzureWorkItem>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/$${encodeURIComponent(defaultWorkItemType.name)}?api-version=${itemVersion()}`, {
         headers: { 'Content-Type': PATCH_TYPE },
         body: ops,
       });
@@ -657,7 +591,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       const { base, project } = targetOf(repo);
       const staticOps: Record<string, unknown>[] = [];
       if (title !== undefined) staticOps.push({ op: 'add', path: '/fields/System.Title', value: title });
-      if (body !== undefined) staticOps.push({ op: 'add', path: '/fields/System.Description', value: body });
+      if (body !== undefined) staticOps.push(...describe(body));
       if (milestone !== undefined) staticOps.push(milestone === null ? { op: 'remove', path: '/fields/System.IterationPath' } : { op: 'add', path: '/fields/System.IterationPath', value: milestone });
       if (addLabels.length || removeLabels.length) {
         patchWithRev(base, project, n, false, (wi) => {
@@ -677,11 +611,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
       const workItemType = wi.fields['System.WorkItemType'] ?? '';
       const targetState = resolveWorkflowState(base, project, workItemType, true, reason);
-      if (comment !== undefined) {
-        http.send('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${COMMENTS_API_VERSION}`, {
-          body: { text: comment },
-        });
-      }
+      if (comment !== undefined) postComment(base, project, n, comment);
       const ops: Record<string, unknown>[] = [{ op: 'add', path: '/fields/System.State', value: targetState }];
       if (duplicateOf !== undefined) {
         ops.push({ op: 'add', path: '/relations/-', value: { rel: DUPLICATE_REL, url: `${base}/${encodeURIComponent(project)}/_apis/wit/workItems/${duplicateOf}` } });
@@ -746,16 +676,13 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           const edited = c.modifiedDate !== c.createdDate || (c.version ?? 1) > 1;
           // It names the last editor only: of a comment's first edit, its second version, the only one.
           const editors = edited ? [c.modifiedBy && c.version === 2 ? { author: identityLogin(c.modifiedBy), association: 'NONE' } : UNKNOWN_EDITOR] : [];
-          return { author, association: 'NONE', editors, body: c.text, at: c.createdDate, url: commentUrl(base, project, n, c) };
+          return { author, association: 'NONE', editors, body: commentText(c), at: c.createdDate, url: commentUrl(base, project, n, c) };
         });
     },
 
     comment: (repo, n, body) => {
       const { base, project } = targetOf(repo);
-      const { data } = http.send<AzureComment>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${COMMENTS_API_VERSION}`, {
-        body: { text: body },
-      });
-      return commentUrl(base, project, n, data);
+      return commentUrl(base, project, n, postComment(base, project, n, body));
     },
 
     ...azureViewer(getJson, targetOf, identityLogin, () => issues),

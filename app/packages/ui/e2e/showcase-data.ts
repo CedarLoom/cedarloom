@@ -30,7 +30,7 @@ import {
   SetupChecks,
   WatchedRepos,
   StartQueueResult,
-  TaskList,
+  TaskRecords,
   UsageResult,
   WatcherOverviewResult,
   WatcherRunsResult,
@@ -136,7 +136,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/resources': Resources.parse(resources),
   'GET /api/accounts': UsageResult.parse(usage),
   'GET /api/watcher/runs': WatcherRunsResult.parse(watcherRuns),
-  'GET /api/tasks': TaskList.parse({ tasks }),
+  'GET /api/tasks': { tasks: TaskRecords.parse(tasks) },
   // What the last days cost, the most for the API.
   'GET /api/report': Report.parse({
     sessions: [],
@@ -647,6 +647,15 @@ export const ANSWERS: Record<string, unknown> = {
       },
     ],
   }),
+};
+
+const features = FeatureStates.parse(ANSWERS['GET /api/features']);
+/** Kaizen switched on, for its page. */
+export const KAIZEN: Record<string, unknown> = {
+  'GET /api/features': {
+    ...features,
+    features: { ...features.features, kaizen: { ...features.features['kaizen'], on: true, layer: 'user' } },
+  },
 };
 
 // The organization is watched as a whole, with a limit for all its projects and their session provider, and the web app sets its own number of workers.

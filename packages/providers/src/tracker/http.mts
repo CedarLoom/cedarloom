@@ -1,5 +1,6 @@
 // The HTTP client of the forges without a CLI (Gitea and Forgejo, Azure DevOps, Jira, Linear), synchronous over Run
-// (packages/contracts/src/tracker.mts). Secrets stay in input, never in args; redirect: 'error' keeps credentials from crossing hosts.
+// (packages/contracts/src/tracker.mts). Secrets stay in input, never in args; a redirect is not followed, so credentials
+// never cross hosts: it throws as any answer but a 2xx does.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, relative, sep } from 'node:path';
@@ -202,8 +203,9 @@ type Reply<T> = { status: number; headers: Record<string, string>; data: T };
 
 // A forge's client over run. A path is below access's api, or a whole URL. cached reads go through etags, which keep the responses
 // cacheable takes. After a 429 no request goes to its host before the time Retry-After names: each throws a 429 of its own instead.
-// answered gets the headers of each answer and, after a 429, when its host takes requests again.
-export function httpClient(run: Run, access: () => Access, { etags = new Map(), now = Date.now, answered }: { etags?: EtagCache; now?: () => number; answered?: (headers: Record<string, string>, pausedUntil?: number) => void } = {}) {
+// answered gets the headers of each answer and, after a 429, when its host takes requests again. around runs each request, for a forge
+// with an error text of its own.
+export function httpClient(run: Run, access: () => Access, { etags = new Map(), now = Date.now, answered, around = (call) => call() }: { etags?: EtagCache; now?: () => number; answered?: (headers: Record<string, string>, pausedUntil?: number) => void; around?: <R>(call: () => R) => R } = {}) {
   const paused = pauses.get(run) ?? new Map<string, number>();
   pauses.set(run, paused);
   const at = (path: string) => {
@@ -216,7 +218,7 @@ export function httpClient(run: Run, access: () => Access, { etags = new Map(), 
     const held = paused.get(host) ?? 0;
     if (now() < held) throw limited('rate limit active', held);
     try {
-      const res = call(url, headers);
+      const res = around(() => call(url, headers));
       answered?.(res.headers);
       return res;
     } catch (e) {

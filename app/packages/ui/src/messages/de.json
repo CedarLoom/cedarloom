@@ -2195,9 +2195,15 @@
         "scope",
         "select",
         {
-          "user": ["in Ihrer Benutzerkonfiguration ", ["file"]],
-          "owner": ["im Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration ", ["file"]],
-          "local": ["im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration ", ["file"]],
+          "user": ["in Ihrer Benutzerkonfiguration", ["file", "select", { "null": [], "other": [" ", ["file"]] }]],
+          "owner": [
+            "im Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration",
+            ["file", "select", { "null": [], "other": [" ", ["file"]] }]
+          ],
+          "local": [
+            "im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration",
+            ["file", "select", { "null": [], "other": [" ", ["file"]] }]
+          ],
           "other": ["in der cedarloom.json des Repositorys"]
         }
       ],
@@ -2212,6 +2218,9 @@
         {
           "bench": [
             "Eingeschaltet lässt die Bench Worker an den Aufgaben einer Suite arbeiten, damit Sie Modelle und Einstellungen nach Erfolgsquote, Tokens und Zeit vergleichen können. Ihre Läufe verbrauchen die Nutzung dieses Rechners."
+          ],
+          "kaizen": [
+            "Eingeschaltet findet ein Modell die Ursachen der Fehlschläge in Ihren Projekten und schlägt Änderungen vor. Seine Läufe verbrauchen die Nutzung dieses Rechners."
           ],
           "other": [["feature"]]
         }
@@ -2478,6 +2487,7 @@
       "Ein Flow eines Projekts führt keinen Befehl aus: ein geklontes Repository würde ihn wählen."
     ],
     "ui.flows.edit.copy-name": [["name"], " (Kopie)"],
+    "ui.flows.edit.custom-description": ["Ein Arbeitsschritt, dann das Ende."],
     "ui.flows.edit.custom-name": ["Eigener Flow"],
     "ui.flows.edit.delete": ["Löschen"],
     "ui.flows.edit.delete-confirm": [
@@ -2565,7 +2575,7 @@
     "ui.flows.invalid": ["Ungültig"],
     "ui.flows.keys.delete": ["Den ausgewählten Schritt oder das ausgewählte Ergebnis entfernen (auch Rücktaste)"],
     "ui.flows.keys.escape": ["Die Auswahl aufheben und die Flow-Einstellungen zeigen"],
-    "ui.flows.keys.palette": ["Auf einem Palette-Eintrag: diesen Schritt in die Phase des ausgewählten einfügen"],
+    "ui.flows.keys.palette": ["Auf einem Palette-Eintrag: diesen Schritt nach dem ausgewählten einfügen"],
     "ui.flows.keys.redo": ["Die rückgängig gemachte Änderung wiederholen"],
     "ui.flows.keys.rename": ["Den ausgewählten Schritt umbenennen (auch per Doppelklick)"],
     "ui.flows.keys.select": ["Den fokussierten Schritt oder das fokussierte Ergebnis auswählen"],
@@ -2621,6 +2631,21 @@
     "ui.flows.panel.duplicate": ["Zum Bearbeiten duplizieren"],
     "ui.flows.panel.go-to": ["Zu Schritt ", ["id"]],
     "ui.flows.panel.settings": ["Flow-Einstellungen"],
+    "ui.flows.reason.id": ["braucht Kleinbuchstaben, Ziffern und -, mit einem Buchstaben am Anfang"],
+    "ui.flows.reason.instruction": ["braucht einen Text oder eine Anweisungsdatei"],
+    "ui.flows.reason.length": ["braucht 1 bis ", ["max"], " Zeichen"],
+    "ui.flows.reason.missing": ["fehlt"],
+    "ui.flows.reason.no-end": ["kein Weg von hier führt zu einem Ende"],
+    "ui.flows.reason.no-outcome": ["braucht mindestens ein Ergebnis"],
+    "ui.flows.reason.program": ["braucht den Namen eines Programms im PATH"],
+    "ui.flows.reason.script": ["braucht ein Skript oder einen Befehl"],
+    "ui.flows.reason.step": ["Schritt ", ["name"]],
+    "ui.flows.reason.unchecked": [
+      "er schreibt Code, also muss vor dem Ende ",
+      ["check", "select", { "gate": ["ein Gate"], "review": ["ein Review"], "other": ["ein Sicherheits-Review"] }],
+      " bestehen"
+    ],
+    "ui.flows.reason.unreachable": ["kein Ergebnis führt hierher"],
     "ui.flows.resolved-instruction": ["Anweisungsdatei"],
     "ui.flows.resolved-skill": ["Aufgelöster Skill"],
     "ui.flows.risk": ["Risikostufe"],
@@ -2639,10 +2664,12 @@
     ],
     "ui.flows.running": [["count"], " laufen"],
     "ui.flows.saved.all": ["Gespeichert. Laufende Aufgaben behalten ihren Flow."],
+    "ui.flows.saved.done": [["name"], " gespeichert"],
     "ui.flows.saved.not": [
       "Nicht gespeichert. Die Änderungen bleiben in diesem Browser, wenn Sie die Seite verlassen."
     ],
     "ui.flows.saved.other": ["Nicht gespeichert: ", ["name"]],
+    "ui.flows.saved.waits": ["Speichern wartet: ", ["reason"]],
     "ui.flows.saved.window": [
       "Nicht gespeichert. Dieser Browser kann die Änderungen nicht behalten: Beim Schließen des Fensters gehen sie verloren."
     ],
@@ -4439,7 +4466,9 @@
       ["count", "plural", { "one": ["Arbeitet an 1 Ticket"], "other": ["Arbeitet an ", "#", " Tickets"] }]
     ],
     "ui.projects.clone-branch": ["Branch des Clones"],
-    "ui.projects.empty": ["Der Watcher beobachtet noch kein Projekt."],
+    "ui.projects.empty": [
+      "Der Watcher beobachtet noch kein Projekt. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
+    ],
     "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
     "ui.projects.sync": [
       [
@@ -5126,7 +5155,7 @@
     ],
     "ui.settings.intro": [
       "Ein Schalter gilt sofort, für jedes Projekt auf diesem Rechner. Er steht in ",
-      ["file"],
+      ["file", "select", { "null": ["Ihrer Benutzerkonfiguration"], "other": [["file"]] }],
       "."
     ],
     "ui.settings.list-add": ["Hinzufügen"],

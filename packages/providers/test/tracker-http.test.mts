@@ -30,7 +30,7 @@ test('tracker http: the default runner answers each request in turn with its sta
   const form = http.send<{ body: string }>('POST', '/echo', fileForm('attachment', join(dir, 'a.png'))).data.body;
   assert.match(form, /^--(\S+)\r\nContent-Disposition: form-data; name="attachment"; filename="a\.png"\r\nContent-Type: application\/octet-stream\r\n\r\n\x89P\0\xff\n\r\n--\1--\r\n$/);
   assert.throws(() => http.get('/missing'), { status: 404 });
-  assert.throws(() => http.get('/moved'), /fetch failed/);
+  assert.throws(() => http.get('/moved'), { status: 302 });
   assert.deepEqual(http.get('/echo'), { body: '', token: 'token t' });
   assert.throws(() => httpRunner()(['GET', 'http://example.com/']), /use https/);
   // A token with a line break is refused, and no error quotes it.

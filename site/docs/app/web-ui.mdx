@@ -48,7 +48,7 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 
 ## Reads
 
-- A read that fails says why, with Try again, which reads again in place.
+- A read that fails says why, with Try again, which reads again in place. Where it stops for a missing login to GitHub, it shows `gh auth login` with a copy button in place of the failed command, as an Inbox entry or a check of Health that waits for the login does.
 - An answer from the app's memory stays when the read after it fails, with a note that says why and no Try again, since the app starts that read again at most once a minute. Until a first answer arrives, a failed read stands for that minute, so Try again within it shows the same failure.
 - When a read of Home, Board, Pull requests or Health runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
 - What the watcher stores is read again as each of its polls ends, or every minute once the last one is six minutes old, the rest every minute where its section says so. Both wait while their browser tab is hidden, and read once it shows again.
@@ -82,7 +82,7 @@ See whether the watcher is healthy and what it is working on.
 
 The first view when the app opens, at `/`. On top stand the tasks merged and failed in the last 24 hours, what the tokens cost today (the day in UTC) and in the last 7 days, which opens Cost by group, and the project that cost the most of those. The cost comes from `cedarloom report`, which is slow: the app shows its last answer while it reads anew, and a dash before the first.
 
-"Running now" has one line per agent: its state, step, task, project, how long it runs, its tokens against the cap, its agent and its model. All, Working, In review and Stuck filter the lines. A running task whose agent put nothing out for `app.stuckMinutes` (default 30) shows as stuck, with how long it is silent, here, on the Board and on its page. Without a time, as from a [session provider](../../../docs/providers/session.md#command) that gives none or while the watcher is stopped, its last output shows as unknown. Stuck ones stand first when the page opens. Later no line moves by itself: an agent that ended keeps its line, and the line under the title says how many ended and started, with "Show them" to renew the list. A click on a task, or Enter, opens it beside the page, with the way to its page. "Finished" lists the tasks that ended, newest first, and opens them the same way.
+"Running now" has one line per agent: its state, step, task, project, how long it runs, its tokens against the cap, its agent and its model. All, Working, In review and Stuck filter the lines. A running task whose agent put nothing out for `app.stuckMinutes` (default 30) shows as stuck, with how long it is silent, here, on the Board and on its page. Without a time, as from a [session provider](../../../docs/providers/session.md#command) that gives none or while the watcher is stopped, its last output shows as unknown. Stuck ones stand first when the page opens. Later no line moves by itself: an agent that ended keeps its line, and the line under the title says how many ended and started, with "Show them" to renew the list. A click on a task, or Enter, opens it beside the page, with the way to its page. "Finished" lists the tasks that ended in the last 14 days, newest first, and opens them the same way.
 
 A read that one of its parts needs and that fails says why at the top. What needs you opens from the top bar and stands in the [Inbox](#inbox).
 
@@ -222,7 +222,7 @@ See what was done in CedarLoom, by whom, and take back a config edit.
 
 ![History: what was done by the command line, the app and the watcher, newest first, with filters.](../../../app/docs/screenshots/history-light.png#gh-light-mode-only)![History: what was done by the command line, the app and the watcher, newest first, with filters.](../../../app/docs/screenshots/history-dark.png#gh-dark-mode-only)
 
-From `cedarloom history`: every write command of the `cedarloom` command, by the command line or this app, the watcher's task events and the defaults it took for you, newest first. Filters narrow the window (24 hours, 7 days or 30 days), the actor (terminal, app or watcher), the project and the kind (action, task or choice). An entry opens in the side column with when, who, what and its result; a config edit shows its value before and after as a diff, and a secret value is not shown.
+From `cedarloom history`: every write command of the `cedarloom` command, by the command line or this app, the watcher's task events and the defaults it took for you, newest first. Filters narrow the window (24 hours, 7 days or 30 days), the actor (terminal, app or watcher), the project and the kind (action, task or choice). The list starts with the newest 100, and Show more adds the next ones below. An entry opens in the side column with when, who, what and its result; a config edit shows its value before and after as a diff, and a secret value is not shown.
 
 - Revert on a config edit of your user config runs `cedarloom config set` with the value it replaced, so the config loader checks it like any edit.
 - Only a config edit reverts. An edit of a secret, of another config, one that was refused and one a later edit of the same key, or of a key above or below it, followed has no Revert.
@@ -235,6 +235,8 @@ See what each project needs, and set how CedarLoom works on it.
 ![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-light.png#gh-light-mode-only)![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-dark.png#gh-dark-mode-only)
 
 At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Watch, Fix or Build, which opens the menu that changes it; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do.
+
+While the watcher watches no project, Projects shows the `cedarloom watch add` command with a copy button, and so do Home, and the Inbox where nothing waits, with a link to Projects.
 
 A project's name opens its page, `/projects/<owner>/<repo>`, with three tabs:
 
@@ -262,6 +264,7 @@ From `cedarloom flow`, for your user folder or the project you pick:
 - A click on a step opens Steps, the view to follow and edit a flow: one column of stages beside the settings, with ways back to an earlier step on the left and ways past steps on the right. In a narrow window a picked step opens in the side column over the page.
 - Risk level greys out the steps a run of that risk skips, in Overview and in Steps, by the gates of your config and of the flow.
 - A changed flow or chain stays in the browser while you work elsewhere, also over a reload, and a line below it says that it is not saved, until you save it or discard it.
+- New starts a flow with a work step that leads to an end, and a step you add is connected after the selected one. The page checks a flow of your own as you edit: Preview & save waits until it is valid, and the line below the flow names the step and the field to change.
 - A review step has Review rounds: pick 1 to 10 and it starts a [review loop](../../../docs/review-loop.md#the-review-loop-of-a-flow), Not set for a single review.
 - A chain opens as its flows in order, each with its stages, their running tasks as in Overview and a link to its editor, and what starts the next one.
 - Built-in flows and chains, and the flows of an [extension](/extensions/where-to-hook-in#flows), are read-only: Duplicate to edit makes a copy of your own.
@@ -300,7 +303,7 @@ Scores, the first tab, for the last 7, 30 or 90 days:
 - What you can do, a card each with how many wait. The two that call a model show their estimated input tokens and ask once, at the foot of the side column; a run goes on when you leave the page, one of each kind at a time, and Stop takes the place of its button.
   - Score finished tasks: the finished tasks of the last 7 days without a score, or the ones you pick, up to 50 in one run of `cedarloom score`. Each task shows its result as it ends.
   - Give your own scores: the tasks finished in the window without a score of yours, each with its Score button. Free.
-  - Find causes: `cedarloom kaizen improve find` for the project you pick, which needs a clone the watcher knows and an instruction file such as `AGENTS.md`. It fills the causes below and adds local proposals; it files nothing.
+  - Find causes: `cedarloom kaizen improve find` for the project you pick, which needs a clone the watcher knows and an instruction file such as `AGENTS.md`. It fills the causes below and adds local proposals; it files nothing. While `features.kaizen` is off, a notice with the way to its switch in Settings stands in its place.
   - Decide proposals: how many wait on the Proposals tab. Free.
 - Kaizen may work by itself, a switch that is off at first: nothing paid runs without a click then. Switching it on asks for the tokens it may spend in 7 days. Its rules show only while it is on: that limit, which of the two paid actions it takes, in which projects and at which hours, with the tokens it spent so far and whether it stopped at the limit. The watcher does the work ([Kaizen by itself](../../../docs/watcher/scheduled.md#kaizen-by-itself)); it never files a ticket.
 - From `cedarloom scores`: each rubric scorer's passed and failed runs per UTC day as stacked bars, with a sentence above and the numbers in a table below, and its graded and passed runs and pass rate of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.

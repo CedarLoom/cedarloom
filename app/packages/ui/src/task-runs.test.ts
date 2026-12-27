@@ -4,14 +4,14 @@ import { expect, it } from 'vitest';
 import { api } from './api.ts';
 import type { components } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
-import type { Task } from './task-measures.ts';
+import type { FullTask } from './task-measures.ts';
 import { TaskRuns, taskRunsKey } from './task-runs.tsx';
 
 type Run = components['schemas']['TaskRuns']['runs'][number];
 
 const NOW = Date.parse('2026-12-11T11:00:00.000Z');
 
-const task: Task = {
+const task: FullTask = {
   repo: 'acme/site',
   issue: null,
   pr: 71,
@@ -51,10 +51,12 @@ const run = (steps: Run['steps'], verdicts: Run['verdicts'] = []): Run => ({
   artifacts: [],
 });
 
+const read = { queryKey: ['tasks', 'opened'], request: () => Promise.reject(new Error('not asked')) };
+
 const shown = (runs: Run[]): Promise<string> =>
   renderView(
     '/',
-    () => createElement(TaskRuns, { task, client: api() }),
+    () => createElement(TaskRuns, { task, read, client: api() }),
     [[taskRunsKey(task), okAnswer({ runs, findings: [] })]],
     NOW,
   );

@@ -2349,7 +2349,7 @@ msgstr "Close"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.intro"
-msgstr "A switch holds at once, for every project on this computer. It is kept in {file}."
+msgstr "A switch holds at once, for every project on this computer. It is kept in {file, select, null {your user config} other {{file}}}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.area"
@@ -2393,7 +2393,7 @@ msgstr "The {feature} feature is off"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.does"
-msgstr "{feature, select, bench {With it on, the bench runs workers on the tasks of a suite, so you can compare models and settings by pass rate, tokens and time. Its runs spend this machine's usage.} other {{feature}}}"
+msgstr "{feature, select, bench {With it on, the bench runs workers on the tasks of a suite, so you can compare models and settings by pass rate, tokens and time. Its runs spend this machine's usage.} kaizen {With it on, a model finds the causes of your projects' failures and proposes changes. Its runs spend this machine's usage.} other {{feature}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.source"
@@ -2409,7 +2409,7 @@ msgstr "Enable in Settings"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.change"
-msgstr "This sets {key} to {value} in {scope, select, user {your user config, {file},} owner {the entry of the repository's owner in your user config, {file},} local {the entry of the repository here in your user config, {file},} other {the repository's cedarloom.json}} and wakes the watcher so it reads the change."
+msgstr "This sets {key} to {value} in {scope, select, user {your user config{file, select, null {} other {, {file},}}} owner {the entry of the repository's owner in your user config{file, select, null {} other {, {file},}}} local {the entry of the repository here in your user config{file, select, null {} other {, {file},}}} other {the repository's cedarloom.json}} and wakes the watcher so it reads the change."
 
 #. js-lingui-explicit-id
 msgid "ui.feature.cancel"
@@ -3369,7 +3369,7 @@ msgstr "Settings for all {owner} projects"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
-msgstr "The watcher watches no project yet."
+msgstr "The watcher watches no project yet. Name a repository and the folder of its clone in this command and run it in a terminal:"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"
@@ -3941,7 +3941,7 @@ msgstr "Redo the undone change"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.palette"
-msgstr "On a palette entry: add that step to the stage of the selected one"
+msgstr "On a palette entry: add that step after the selected one"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.check.idle"
@@ -5898,3 +5898,59 @@ msgstr "{row, select, theme {The key t switches it too.} usage {In the right col
 #. js-lingui-explicit-id
 msgid "ui.config.undo-ask"
 msgstr "Bring back what {key} held before? It affects security."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.custom-description"
+msgstr "One work step, then the end."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.done"
+msgstr "Saved {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.waits"
+msgstr "Save waits: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.step"
+msgstr "Step {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.length"
+msgstr "needs 1 to {max} characters"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.no-outcome"
+msgstr "needs at least one outcome"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.unreachable"
+msgstr "no outcome leads to it"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.instruction"
+msgstr "needs a text or an instruction file"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.script"
+msgstr "needs a script or a command"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.program"
+msgstr "needs the name of a program on PATH"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.missing"
+msgstr "is missing"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.id"
+msgstr "needs lowercase letters, digits and -, starting with a letter"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.no-end"
+msgstr "no way from it leads to an end"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.unchecked"
+msgstr "it writes code, so a {check, select, gate {gate} review {review} other {security review}} must pass before the end"
