@@ -1,4 +1,4 @@
-import type { KnownAgent } from '@cedarloom/core';
+import { AGENT_NAMES } from '@cedarloom/core';
 import { text } from './message.ts';
 
 /** Each active agent's models per grade, as the grade table lists them (`/api/agents`). */
@@ -15,16 +15,7 @@ export const partsOf = (choice: string): { kind: string; scope: string; value: s
     : { kind, scope: 'task', value: [first, ...rest].join(':') };
 };
 
-// The vendors' names, the same in every language.
-const VENDORS: ReadonlyMap<string, string> = new Map(
-  Object.entries({
-    claude: 'Claude',
-    codex: 'Codex',
-    antigravity: 'Antigravity',
-    opencode: 'OpenCode',
-    copilot: 'Copilot CLI',
-  } satisfies Record<(typeof KnownAgent.options)[number], string>),
-);
+const VENDORS: ReadonlyMap<string, string> = new Map(Object.entries(AGENT_NAMES));
 const vendorName = (vendor: string): string => VENDORS.get(vendor) ?? vendor;
 
 /** A model id as a name: its last path part in words after its vendor, the parts of its version joined by a point. */

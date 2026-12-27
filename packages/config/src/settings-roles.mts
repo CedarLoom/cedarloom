@@ -4,6 +4,7 @@ import { agent } from '@cedarloom/hosts/agent/contract';
 import { EFFORTS, FABLE, rank } from '@cedarloom/hosts/claude';
 import { AGENTS, type Agent, DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
 import { type Risk, RISKS, SIZES } from '@cedarloom/shared/ranks';
+import { AGENT_NAMES } from './agent-names.mts';
 import { MODEL_ROLES, type ModelFloor, MONITOR_ROLES } from './flow.mts';
 import { onlyInLowerLevel, sameModel } from './model-pick.mts';
 import { COMMAND, type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, pattern, Refused, type Schema, unknownKeys } from './values.mts';
@@ -465,7 +466,6 @@ export function resolveRoles({ found, user }: Layers): { settings: RoleSettings;
 }
 
 const MONITOR_TITLES: Record<(typeof MONITOR_ROLES)[number], string> = { judge: 'Model that grades jobs', improve: 'Model for Kaizen', analyze: 'Model for weekly analysis', triage: 'Model that sorts issues' };
-const AGENT_TITLES: Record<Agent, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', copilot: 'Copilot CLI' };
 const GRADE_TITLES: Record<Grade, string> = { fast: 'Fast grade', standard: 'Standard grade', frontier: 'Frontier grade' };
 
 // shipped: models.json's value of each role. A role a project config takes has its default in cedarloom.schema.json.
@@ -488,7 +488,7 @@ export function roleForms(d: RoleSettings, shipped: Record<string, unknown>): Re
       ...Object.fromEntries(MONITOR_ROLES.map((r) => [r, named(MONITOR_TITLES[r], { ...role, default: shipped[r] })])),
     }, 'The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.'))),
     agents: named('Agents for graded roles', inCode('each agent needs its grades row, and the validators take no contains', { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: DEFAULT_AGENT }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' })),
-    grades: named('Models behind each grade', inCode('as models', fields(Object.fromEntries(AGENTS.map((agent) => [agent, named(`${AGENT_TITLES[agent]} models`, HOSTS[agent].grade === 'openModels'
+    grades: named('Models behind each grade', inCode('as models', fields(Object.fromEntries(AGENTS.map((agent) => [agent, named(`${AGENT_NAMES[agent]} models`, HOSTS[agent].grade === 'openModels'
       ? fields(Object.fromEntries(GRADES.map((g) => [g, named(GRADE_TITLES[g], { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string', pattern: OPEN_MODEL.source } } } })])), 'The open models of each grade, each by its Hugging Face repo id, first one first; each runs on the first model provider that takes it.')
       : HOSTS[agent].grade === 'models'
         ? fields(Object.fromEntries(GRADES.map((g) => [g, named(GRADE_TITLES[g], { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string' } } } })])), 'The antigravity models of each grade, each scored against its own quota group.')

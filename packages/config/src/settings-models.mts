@@ -12,10 +12,10 @@ import { OPENCODE_MODEL } from '@cedarloom/hosts/opencode';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/shared/git';
+import { AGENT_NAMES } from './agent-names.mts';
 import { candidatesOf, GRADES, type Grades, gradeTable, rowsOf } from './settings-roles.mts';
 import { entries, type Env, type Found, inCode, isObject, keyed, named, pattern, Refused, type Schema } from './values.mts';
 
-const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', copilot: 'Copilot CLI' };
 // The model a role without a candidate on agent runs there, as the model line and review.mts name it.
 export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default model`;
 const AGENT_RUN = fileURLToPath(new URL('../../hosts/src/agent/run.mts', import.meta.url));
