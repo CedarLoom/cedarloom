@@ -1,0 +1,89 @@
+---
+slug: /guides/see-what-is-going-on
+title: Open the app and see what is going on
+description: Start the CedarLoom app and read from its first page what runs, what ended and what waits for you.
+---
+
+# Open the app and see what is going on
+
+At the end, the CedarLoom app is open in your browser, and you can tell what runs, what ended and whether something needs you.
+
+The app shows the same work as the `cedarloom` command, on pages instead of in a terminal. It is optional: the watcher works without it.
+
+## Before you start
+
+You need:
+
+- Node.js 26 or later (`node --version`)
+- the CedarLoom plugin and the `cedarloom` command (`npm install --global @cedarloom/cli`)
+- a project that the watcher looks after, such as `trail-notes` from [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets), and a watcher that runs (`cedarloom start`)
+
+## Step 1: Start the app
+
+Open a terminal of your own and run:
+
+```sh
+npx @cedarloom/app
+```
+
+It prints a link that starts with `http://127.0.0.1:` and opens it in your browser. You should see the page **Home**.
+
+The app runs on your computer only, until you press Ctrl+C in that terminal. If you close the browser tab, open the printed link again in the same browser.
+
+## Step 2: Check that CedarLoom works
+
+Look at the word at the top left of the page, beside the sidebar:
+
+| Word | Means |
+|---|---|
+| **Working** | The watcher runs and has tasks. |
+| **Waiting** | The watcher runs and starts nothing at the moment. |
+| **Paused** | The watcher runs, but no project lets it work: each one is in the mode **Watch** or **Off**. |
+| **Stopped** | The watcher does not run. `cedarloom start` starts it. |
+| **Needs a look** | Something stops the work or puts it at risk. |
+
+Point at the word to read why. A click on it opens **Health**, where **Failed checks** says what to do about each problem.
+
+## Step 3: See what runs
+
+On **Home**, **Running now** has one line for each agent at work, with its task, its project, how long it has run and how many tokens it has used.
+
+Click the name of a task. It opens at the right, with the newest output of the agent under **Live output**. **Open the task** leads to its own page, and Escape closes the column.
+
+An agent that has been silent for 30 minutes counts as stuck. The button **Stuck** above the list shows only those.
+
+## Step 4: See what ended
+
+The line at the top of **Home** counts the tasks that were merged and that failed in the last 24 hours, and what the work cost. **Finished** lists the tasks that ended in the last 14 days, the newest first. Click a failed one to read how it ended.
+
+## Step 5: See what waits for you
+
+Four buttons at the top of every page count what needs you:
+
+| Button | Key | What it counts |
+|---|---|---|
+| **Questions** | `q` | what an agent asks you |
+| **Approvals** | `n` | changes that wait for your yes |
+| **Your steps** | `s` | what only you can do, such as a merge |
+| **Problems** | `p` | what went wrong, such as a failed task |
+
+If all four show 0, nothing waits for you. Otherwise click a button, or press its key: the first entry opens at the right. [Answer what waits for you](/guides/answer-what-waits-for-you) goes through them.
+
+## Step 6: See what comes next
+
+The column **Free now** at the right shows how many agents run and how many may run at once, how much of your computer is free, and what could start next. In a narrow window, the button **Free now** at the top opens it.
+
+If you have many projects, the button under **Filter** in the sidebar narrows the pages to the ones you pick. Choose the projects, then **Apply**.
+
+What every page shows, in full: [Web UI](/app/web-ui).
+
+## If it does not work
+
+- **`The cedarloom command is not installed or not on the PATH of cedarloom-app`**: install the command as above, then load the page again.
+- **`This window only reads`**: the app was started by an agent, or in a terminal that an agent opened. It then changes nothing. Start it in a terminal of your own.
+- **`The watcher watches no project yet`**: [add a project](/guides/add-a-project).
+- **The page says that the app does not answer.** Start the app again and open the link it prints.
+
+## Next
+
+[Add a project in the app](/guides/add-a-project): choose what CedarLoom does there.

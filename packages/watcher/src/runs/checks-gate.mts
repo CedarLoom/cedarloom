@@ -25,6 +25,8 @@ import { openedByApp, runGit } from './push.mts';
 
 // How long a head may lack a check its base branch requires, or report none, after its push and the end of its last check and workflow run (lastEnd).
 const FIRST_CHECK_MS = 10 * 60_000;
+// When this process first read the checks of each head (ms): its push's time where the run's journal cannot be trusted with it.
+const firstRead = new Map<string, number>();
 
 // The run's pull request as the forge has it, the watcher's login, the default branch a stacked run's pull request goes to once the part below
 // it merged, where that branch's rules apply to it, and whether the pull request is the run's: by that login or, where the App opens them, by the App's bot, from its branch, into its base.
@@ -50,9 +52,12 @@ export function lastEnd(repo: string, head: string, checks: Check[], bots: strin
   return Math.max(0, ...[...judged.filter((c) => c.conclusion !== 'SKIPPED').map((c) => c.completedAt || c.startedAt), ...runs.filter((r) => r.conclusion !== 'skipped').map((r) => r.updatedAt)].map((at) => Date.parse(at) || 0));
 }
 
-// What the forge says of the checks of push's head; a required check missing, or none reported, for FIRST_CHECK_MS throws.
-function checksAt(state: RunState, push: Pick<Pushed, 'headSha' | 'at'>, { number: pr, isDraft: draft }: { number: number; isDraft: boolean }, login: string, landing: string | null): 'green' | 'pending' | 'red' {
+// What the forge says of the checks of push's head. After FIRST_CHECK_MS a required check still missing throws, or waits on where the push's
+// time is not known (at null), and a head that reports none is green where its base branch requires none.
+function checksAt(state: RunState, push: { headSha: string; at: string | null }, { number: pr, isDraft: draft }: { number: number; isDraft: boolean }, login: string, landing: string | null): 'green' | 'pending' | 'red' {
   const repo = state.repo ?? '', { baseBranch } = runStart(state), provider = repositoryOf(repo);
+  const head = `${repo.toLowerCase()} ${push.headSha}`, since = firstRead.get(head) ?? Date.now();
+  firstRead.set(head, since);
   // A review bot's check holds no run once reported (withoutBots), nor does a check bound to a review bot's own app.
   let botLogins: string[] | undefined;
   const bots = () => (botLogins ??= (repoConfig(repo)?.cfg.reviewBots.logins ?? []).map(authorLogin));
@@ -69,10 +74,12 @@ function checksAt(state: RunState, push: Pick<Pushed, 'headSha' | 'at'>, { numbe
   const missing = [...rules.requiredChecks.filter((name) => !reported.includes(name) && !bound.some((b) => b.check === name)), ...bound.filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
   const judged = [...checks, ...bound.flatMap((b) => checkStates(all.filter((c) => c.name === b.check && c.appId === b.app && !bots().includes(authorLogin(c.by)))))];
   if (!reported.length || missing.length) {
-    const fresh = (since: number) => Date.now() - since < FIRST_CHECK_MS;
+    const fresh = (from: number) => Date.now() - from < FIRST_CHECK_MS;
     // A draft's workflows may run only once it is ready again.
-    if (draft || fresh(readyAt(repo, pr)) || fresh(Date.parse(push.at)) || fresh(read(`the workflow runs of ${push.headSha}`, () => lastEnd(repo, push.headSha, all, bots())))) return 'pending';
-    throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were not` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push and the end of its last check and workflow run`);
+    if (draft || fresh(readyAt(repo, pr)) || fresh(push.at === null ? since : Date.parse(push.at)) || fresh(read(`the workflow runs of ${push.headSha}`, () => lastEnd(repo, push.headSha, all, bots())))) return 'pending';
+    if (!missing.length) return 'green';
+    if (push.at === null) return 'pending';
+    throw new Error(`the required checks ${missing.join(', ')} were not reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push and the end of its last check and workflow run`);
   }
   if (judged.some((c) => c.state === 'pending')) return 'pending';
   return judged.every((c) => c.state === 'green') ? 'green' : 'red';
@@ -112,7 +119,7 @@ export function forgePasses(state: RunState, gate: Pick<GateFlowStep, 'gateKind'
   }
   if (pr.state !== 'OPEN') throw new Error(`pull request #${push.pr} closed unmerged`);
   if (gate.gateKind === 'review') return approvedAt(repo, push.pr, pr.headRefOid);
-  return gate.gateKind === 'checks' && checksAt(state, { headSha: pr.headRefOid, at: new Date().toISOString() }, pr, login, landing) === 'green';
+  return gate.gateKind === 'checks' && checksAt(state, { headSha: pr.headRefOid, at: null }, pr, login, landing) === 'green';
 }
 
 // A checks, review or merged gate, on the run's pull request (pushPullRequest), which must be open, by the watcher's login, from the run's branch
@@ -120,8 +127,8 @@ export function forgePasses(state: RunState, gate: Pick<GateFlowStep, 'gateKind'
 // (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
 // passed and the head stands by the run's verdicts (restand); where one did not, the pull request follow-ups fix it as a build's (poll.mts), whose head the gate takes, and the gate waits,
 // rejected once the poll handed the pull request to the owner (cl:needs-human), which where nobody is asked leaves it open past its
-// follow-ups, the gate waiting with it; a head that lacks a required check (one its base branch binds to an app, from that app's check run), or reports none, 10
-// minutes after its push and the end of its last check and workflow run fails the step. A
+// follow-ups, the gate waiting with it; a head that lacks a required check (one its base branch binds to an app, from that app's check run) 10
+// minutes after its push and the end of its last check and workflow run fails the step, and one that reports none then passes where none is required. A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
 // decides. A merged gate waits on the pull request, which the poll merges by its own gates (poll.mts): approved once it merged at the
 // run's last push or a head a follow-up of it left, rejected once it closed unmerged; merged at a merge of the base branch into that push,

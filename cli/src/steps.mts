@@ -2,8 +2,9 @@
 import { isAbsolute } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { REPOSITORY } from '@cedarloom/hosts/host';
+import { refOf } from '@cedarloom/watcher/queue';
 import { Usage } from './arguments.mts';
-import { below, configuredHosts, host, installRead, type Labels, labelsFor, labelsOf, MARKETPLACE, otherIssueHosts, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginInstall, resolving, scriptIn, VERSION, versionOf, watcherAsync } from './plugin.mts';
+import { below, configuredHosts, host, hostEach, installRead, itemAt, type Labels, labelsFor, labelsOf, MARKETPLACE, otherIssueHosts, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginInstall, resolving, scriptIn, VERSION, versionOf, watcherAsync } from './plugin.mts';
 import { takenByMerge } from './open-pulls.mts';
 import { readPolledPulls } from './polled-pulls.mts';
 import { onPath, started } from './process.mts';
@@ -11,13 +12,13 @@ import { backText, blocked, comesBack, labelled, mergeable, mergeOn, openPrs, ow
 import { releasedTag } from './release.mts';
 import { watchedRepos } from './repositories.mts';
 import { storedAnswer, storedEach, storedLogin } from './stored.mts';
-import { type Doc, isObject, printable, warn } from './values.mts';
+import { type Doc, isObject, printable, same, warn } from './values.mts';
 import { endedByUpdate, watcherNotes } from './watcher-state.mts';
 
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
 // end. A new kind is one entry of TODO_KINDS; local, a kind whose steps the files of this machine give.
-type OpenQuestion = { id: string; recommended?: string; options: { letter: string; label: string; recommended?: boolean }[] };
+type OpenQuestion = { id: string; text?: string; recommended?: string; options: { letter: string; label: string; recommended?: boolean }[] };
 export type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number; createdAt?: string | null; at?: string; question?: OpenQuestion };
 // When a step last asked for the owner, where its read gives a time, and the open question of its issue or pull request.
 type Asked = { at?: string; question?: OpenQuestion };
@@ -89,7 +90,7 @@ export const TODO_KINDS: Kind[] = [
     command: async (t) => { const [repo, , pr] = await prOf(t); return takenByMerge(pr, t, (await labelsFor(repo)).needsHuman) ? ['cedarloom', 'merge'] : null; },
     page: async (t) => { const [repo, , pr] = await prOf(t); return takenByMerge(pr, t, (await labelsFor(repo)).needsHuman) ? null : pr.url; },
     createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
-    asked: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) && (await resolving()).providers?.['issues'] === 'github' ? readAsked(t) : {}; },
+    asked: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? pullAsked(t) : {}; },
   },
   {
     id: 'needs-human', local: true, targets: openPrs,
@@ -102,7 +103,7 @@ export const TODO_KINDS: Kind[] = [
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
     page: async (t) => { const [, , pr] = await prOf(t); return pr.url; },
     createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
-    asked: (t) => readAsked(t),
+    asked: (t) => pullAsked(t),
   },
   {
     // A step the running watcher left to the owner (its note held for the owner), as a failed push-only run on a default branch.
@@ -115,14 +116,14 @@ export const TODO_KINDS: Kind[] = [
     // An open issue that waits for the owner's answer, with its page; one with the deferred label the owner put off.
     id: 'owner-issue', targets: (notRead) => (listedIssues ??= readOwnerIssues(notRead)),
     open: async (t) => {
-      const [repo, , issue] = await issueOf(t);
+      const [repo, issue] = await issueOf(t);
       const l = await labelsFor(repo);
       const on = ownerIssueLabels(l).filter((name) => issue.labels.includes(name.toLowerCase()));
       return issue.state === 'OPEN' && on.length && !issue.labels.includes(l.deferred.toLowerCase()) ? printable(`labelled ${on.join(', ')}: ${issue.title}`) : null;
     },
-    page: async (t) => { const [, , issue] = await issueOf(t); return issue.url; },
-    createdAt: async (t) => { const [, , issue] = await issueOf(t); return issue.createdAt; },
-    asked: async (t) => { const [repo, , issue] = await issueOf(t); const l = await labelsFor(repo); return readAsked(t, !issue.labels.includes(l.needsHuman.toLowerCase())); },
+    page: async (t) => (await issueOf(t))[1].url,
+    createdAt: async (t) => (await issueOf(t))[1].createdAt,
+    asked: async (t) => { const [repo, issue] = await issueOf(t); const l = await labelsFor(repo); return readAsked(t, !issue.labels.includes(l.needsHuman.toLowerCase())); },
   },
 ];
 
@@ -138,20 +139,21 @@ function askedOf(labelled: string | null, open: OpenAsked | null): Asked {
   const { at, ...question } = open;
   return { ...askedAt(at, labelled), question };
 }
+// readAsked of a pull request: only on GitHub do pull requests share the numbers of the issues, whose provider reads the question.
+const pullAsked = async (target: string) => ((await resolving()).providers?.['issues'] === 'github' ? readAsked(target) : {});
 // Best-effort read of target: its active structured CedarLoom question through the installed plugin's question.mts open, and the newest
 // of that question and the last addition of the label that holds target. decides: that label is the decision label, whose issue
 // cedarloom answer takes no letter for, so it has no question.
 async function readAsked(target: string, decides = false): Promise<Asked> {
-  const m = /^(.+)#(\d+)$/.exec(target);
   const folder = pluginInstall()?.folder;
-  if (!m?.[1] || !REPO_NAME.test(m[1]) || !folder) return {};
+  if (!folder) return {};
   try {
-    const repo = m[1], n = Number(m[2]);
+    const { home, n, repo } = await itemAt(target);
     const l = await labelsFor(repo);
     const held = decides ? l.decision : l.needsHuman;
-    const kept = storedAnswer('page', 'asked', repo, [repo, n, held])?.value as { labelled: string | null; open: OpenAsked | null } | undefined;
+    const kept = storedAnswer('page', 'asked', home, [home, n, held])?.value as { labelled: string | null; open: OpenAsked | null } | undefined;
     if (kept) return askedOf(kept.labelled, decides ? null : kept.open);
-    const read = await host<{ needsHuman: { labelled: string | null } }>('issues', 'questionRead', repo, repo, n, held);
+    const read = await host<{ needsHuman: { labelled: string | null } }>('issues', 'questionRead', home, home, n, held);
     const label = askedOf(read.needsHuman.labelled, null);
     if (decides) return label;
     const out = await scriptGate(() => started(process.execPath, [scriptIn(folder, 'packages/shared/src/question.mts'), 'open'], { input: JSON.stringify(read) }));
@@ -165,47 +167,48 @@ async function readAsked(target: string, decides = false): Promise<Asked> {
 const ownerIssueLabels = (l: Labels) => [l.needsHuman, l.decision];
 type Issue = { title: string; state: string; labels: string[]; url: string; createdAt: string | null };
 type ListedIssue = { number: number; title: string; state: string; url: string; labels: { name: string }[]; createdAt?: string | null };
-// Issues by owner/repo#number: the listing's, read once per run.
+// Issues by owner/repo#number or KEY-number: the listing's, read once per run.
 const issues = new Map<string, Issue>();
 let listedIssues: Promise<string[]> | undefined;
-// The open issues of the watched repositories labelled with one of ownerIssueLabels, newest first, in the repositories' order: one
-// read per repository and label, the reads at once. A repository not read is named to notRead and left out.
+// The open issues of the watched repositories labelled with one of ownerIssueLabels, newest first, in the repositories' order, then
+// those of the outside trackers providers.issueMap maps to them, whose labels are their repository's: one
+// read per repository or tracker and label, the reads at once. One not read is named to notRead and left out.
 // shortcut: the newest 100 issues of a repository with each label; page when one holds more.
 async function readOwnerIssues(notRead: (text: string) => void): Promise<string[]> {
-  const repos = await watchedRepos(await resolving(), readPolledPulls());
+  const cfg = await resolving(), repos = await watchedRepos(cfg, readPolledPulls());
   const resolvedLabels = await labelsOf(repos);
-  const ok: [string, string[]][] = [];
+  const ok: { home: string; labels: string[] }[] = [], trackers: typeof ok = [];
   for (const repo of repos) {
     const own = resolvedLabels.get(repo);
-    if (!own || own instanceof Error) notRead(`${repo}: owner issues not read: ${own instanceof Error ? own.message : 'no config printed'}`);
-    else ok.push([repo, ownerIssueLabels(own)]);
+    if (!own || own instanceof Error) { notRead(`${repo}: owner issues not read: ${own instanceof Error ? own.message : 'no config printed'}`); continue; }
+    ok.push({ home: repo, labels: ownerIssueLabels(own) });
+    // A watched repository that is a key too is read once, as itself.
+    for (const [key, t] of Object.entries(cfg.issueMap ?? {})) if (same(t.repo, repo) && !repos.some((r) => same(r, key))) trackers.push({ home: key, labels: ownerIssueLabels(own) });
   }
-  const asks = ok.flatMap(([repo, labels]) => labels.map((label) => ({ repo, args: [repo, { state: 'open', label, limit: 100 }] })));
-  const read = await storedEach<ListedIssue[]>('issues', 'list', asks);
-  return ok.flatMap(([repo, labels], r) => {
+  const asks = (of: typeof ok) => of.flatMap(({ home, labels }) => labels.map((label) => ({ repo: home, args: [home, { state: 'open', label, limit: 100 }] })));
+  // The watcher stores no answer of an outside tracker, and a key is no repository whose read todo --json names.
+  const [own, outside] = await Promise.all([storedEach<ListedIssue[]>('issues', 'list', asks(ok)), trackers.length ? hostEach<ListedIssue[]>('issues', 'list', asks(trackers)) : []]);
+  const read = [...own, ...outside];
+  return [...ok, ...trackers].flatMap(({ home, labels }, r) => {
     const lists = labels.map((_, l) => read[r * labels.length + l]);
     const failed = lists.find((list) => list instanceof Error || list === undefined);
     if (failed !== undefined) {
-      notRead(`${repo}: owner issues not read: ${(failed as Error | undefined)?.message ?? 'no answer'}`);
+      notRead(`${home}: owner issues not read: ${(failed as Error | undefined)?.message ?? 'no answer'}`);
       return [];
     }
     const found = new Map((lists as ListedIssue[][]).flat().map((i) => [i.number, i]));
     return [...found.values()].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')).map((i) => {
-      const target = `${repo}#${i.number}`;
-      issues.set(target, { title: i.title, state: i.state, url: i.url, labels: i.labels.map((l) => l.name.toLowerCase()), createdAt: typeof i.createdAt === 'string' && i.createdAt ? i.createdAt : null });
+      const target = refOf(home, i.number, !home.includes('/'));
+      issues.set(target, issueIn(i));
       return target;
     });
   });
 }
-// An issue as owner/repo#number: the listing's, or the one the script checks.
-async function issueOf(target: string): Promise<[string, number, Issue]> {
-  const m = /^(.+)#(\d+)$/.exec(target);
-  if (!m?.[1] || !REPO_NAME.test(m[1])) throw new Usage(`not an issue as owner/repo#number: ${target}`);
-  const repo = m[1], n = Number(m[2]);
-  const listed = issues.get(target);
-  if (listed) return [repo, n, listed];
-  const read = await host<{ title: string; state: string; url: string; labels: { name: string }[]; createdAt?: string }>('issues', 'read', repo, repo, n);
-  return [repo, n, { title: read.title, state: read.state, url: read.url, labels: read.labels.map((l) => l.name.toLowerCase()), createdAt: typeof read.createdAt === 'string' && read.createdAt ? read.createdAt : null }];
+const issueIn = (i: Omit<ListedIssue, 'number'>): Issue => ({ title: i.title, state: i.state, url: i.url, labels: i.labels.map((l) => l.name.toLowerCase()), createdAt: typeof i.createdAt === 'string' && i.createdAt ? i.createdAt : null });
+// An issue as owner/repo#number or KEY-number, with the repository whose labels it takes: the listing's, or the one the script checks.
+async function issueOf(target: string): Promise<[string, Issue]> {
+  const { home, n, repo } = await itemAt(target);
+  return [repo, issues.get(target) ?? issueIn(await host<ListedIssue>('issues', 'read', home, home, n))];
 }
 const isItemTarget = (target: string) => { const m = /^(.+)#(\d+)$/.exec(target); return Boolean(m?.[1] && REPO_NAME.test(m[1])); };
 // Every kind of kinds and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.

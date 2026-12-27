@@ -460,6 +460,30 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   assert.deepEqual(shown(), [`a.png: ![x](https://github.com/user-attachments/assets/${png.length})`, 'b.jpg: N/A (picture not uploaded: the upload failed)', ...refusals]);
 });
 
+test('flow runner pull request body: an outage while the owner\'s templates are read leaves the ended build step to the next poll, and a refused read fails it', async () => {
+  const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const s = start('shipped', { body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n' });
+  const templates = (answer: string) => gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], answers: [['repos/o/.github/contents/', answer]] });
+  templates('OUTAGE');
+  const runId = startFlowRun(s), tree = flowWorktree(runId);
+  await advanceFlowRun(runId);
+  // The clone names the owner whose templates are read.
+  git(s.clone, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git');
+  poll();
+  git(tree, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');
+  mkdirSync(join(tree, '.cedarloom'), { recursive: true });
+  writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build it as asked', fields: { Summary: 'Builds it.' } }));
+  status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  assert.deepEqual(stateOf(runId).steps.map((x) => [x.step, x.status]), [['build', 'running']]);
+  templates('REFUSED');
+  poll();
+  const refused = stateOf(runId).steps.at(-1)!;
+  assert.equal(refused.status, 'failed');
+  assert.match(refused.reason!, /fail the template check: could not read the templates of o\/\.github \(.*HTTP 403/);
+  drop(runId);
+});
+
 test('flow runner checks gate red: a failed check waits for the pull request follow-ups, whose head the run takes and whose green checks approve it, and fails the step once the poll handed the pull request to the owner', async () => {
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const before = readFileSync(join(watcher, 'jobs.json'), 'utf8');

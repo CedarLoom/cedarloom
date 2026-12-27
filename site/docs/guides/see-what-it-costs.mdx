@@ -1,0 +1,78 @@
+---
+slug: /guides/see-what-it-costs
+title: See what the work costs
+description: Read in the CedarLoom app what your agents cost, where it goes, and which accounts have room for more work.
+---
+
+# See what the work costs
+
+At the end, you know what a merged change costs you, what the money goes to, and whether your accounts have room for more work.
+
+## Before you start
+
+You need the app, open as in [Open the app and see what is going on](/guides/see-what-is-going-on), and a few tasks that the watcher has finished.
+
+All amounts in dollars are estimates from public price lists. With a subscription you do not pay them. They still help to compare one week or one task with another.
+
+## Step 1: See the last days
+
+The line at the top of **Home** shows the cost of today and of the last 7 days, and the project that cost the most in that time. On the first start, a dash stands there until the app has read the figures.
+
+## Step 2: See what a merged change costs
+
+Open **Metrics and usage** in the sidebar and choose the tab **Cost**. Each bar is one week. Its height is the median cost of a merged pull request: half of them cost less, half cost more. The colors split it into build, review, fix and other.
+
+- **S and M** and **L** compare only tickets of that size.
+- **Tokens** shows tokens instead of dollars.
+- A dashed line marks a week in which you changed a setting or got a new version of CedarLoom. So you can see whether a change made the work cheaper.
+
+The line below the chart says what went into work that was never merged.
+
+## Step 3: See where it goes
+
+Choose the tab **Cost by group**. Pick the time under **Window**, and under **Per** what to group by: **Plugin**, **Skill**, **Subagent**, **MCP server**, **Model** or **Account**. **Model** is a good start, because it often explains the largest part.
+
+The first read takes a minute or more, because the app goes through all sessions of that time.
+
+## Step 4: Find the expensive tasks
+
+Open **Tasks** and set **Sort** to **Most tokens first**. Click a task to see its score, its tokens and its rounds. **Open the task** shows how much each phase used.
+
+Many rounds often mean that the ticket left too much open. [Write a ticket an agent can build](/guides/write-a-ticket) helps with that.
+
+## Step 5: See which accounts have room
+
+Open **Settings** and choose the tab **Accounts**. A subscription has limits for a time window, such as 5 hours or 7 days. Each account has one bar for each window, with the part that is used and the time when it is full again.
+
+The small line on each bar is where CedarLoom stops: from there, no new work starts on that account, and work that already runs goes on. By default that is 90% of the 5-hour window and 95% of the 7-day window.
+
+- An account below both lines has room.
+- **At its line until** names the time when new work can start again.
+- An account with an API key has no windows. It pays for what it uses.
+
+**Free now**, at the right of most pages, shows the same in short under **Usage spent**: for each account, the window with the least room.
+
+If you prefer to see what is left, open the tab **Display** and choose **% left**.
+
+## Step 6: Spend less
+
+| What to change | Where |
+|---|---|
+| fewer agents at once | [Change a setting](/guides/change-a-setting) uses this as its example |
+| no new tickets in one project | the switch under **New work** on the **Board** |
+| the model for each kind of work | **Settings**, tab **Agents** |
+| fewer reviews for simple tickets | [Decide how much gets checked](/guides/decide-how-much-gets-checked) |
+
+Look at the tab **Cost** again after a week or two. The dashed line shows where your change began.
+
+What each figure counts: [Cost per merged pull request](../../../docs/monitor.md#cost-per-merged-pull-request).
+
+## If it does not work
+
+- **The chart is empty.** No pull request of the watcher was merged in the last eight weeks, or a **Filter** in the sidebar hides the project.
+- **The tab Cost says that tasks are left out.** Their tokens or the price of their model are not known.
+- **An account shows no usage.** The line above its table says why. If the agent is signed out, the app offers **Sign in** there.
+
+## Next
+
+[Change a setting](/guides/change-a-setting): see what it does, and take it back.
