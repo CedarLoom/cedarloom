@@ -1531,7 +1531,7 @@ void test('config: gate.before steps from every layer in order, each with its la
   assert.deepEqual(merge, [{ run: ['licenses', '--all'], layer: 'user', atNever: 'merge' }, { ext: 'acme/check', layer: 'project', atNever: 'hold' }]);
   const review = resolveConfig(setup({ user: { flow: { points: { review: { findings: [{ ext: 'acme/hazards' }] } } } }, project: { flow: { points: { review: { before: [{ run: ['ticket-context'] }], findings: [{ run: ['auth-hazards', '--strict'] }] } } } } })).flow.points.review;
   assert.deepEqual(review, { before: [{ run: ['ticket-context'], layer: 'project' }], findings: [{ ext: 'acme/hazards', layer: 'user' }, { run: ['auth-hazards', '--strict'], layer: 'project' }] });
-  assert.deepEqual(resolveConfig(setup({})).flow.points, { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } });
+  assert.deepEqual(resolveConfig(setup({})).flow.points, { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [], redCiFix: [], conflictFix: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } });
   const run = spawnSync(process.execPath, [script, at.project], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(run.status, 0, run.stderr);
   assert.ok(run.stdout.includes('flow.points.gate.before: run oxlint on *.mts (user); run prettier --write (local); run knip (project)'), run.stdout);
@@ -1570,7 +1570,7 @@ void test('config: newer points: a project config ignores an unknown step or poi
 });
 
 void test('config: no project run at watcher points: a project run step at a point the watcher runs refuses the file', () => {
-  for (const point of ['followUp.conflict', 'followUp.redCi', 'merge.before', 'ready.before']) {
+  for (const point of ['followUp.conflict', 'followUp.redCi', 'followUp.redCiFix', 'followUp.conflictFix', 'merge.before', 'ready.before']) {
     const [step = '', name = ''] = point.split('.');
     const value = point === 'followUp.conflict' ? { steps: [{ run: ['make'] }], gate: { container: 'make test' } } : [{ run: ['make'] }];
     const at = point === 'followUp.conflict' ? 'flow\\.points\\.followUp\\.conflict\\.steps\\[0\\]' : `flow\\.points\\.${step}\\.${name}\\[0\\]`;
