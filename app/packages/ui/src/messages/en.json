@@ -2988,9 +2988,7 @@
           "answer": ["Answered"],
           "sending": ["Sending"],
           "failed": ["Not taken"],
-          "gone": ["No longer waits"],
-          "since": ["Asked"],
-          "other": ["Waits for you"]
+          "other": ["No longer waits"]
         }
       ]
     ],
@@ -3022,6 +3020,7 @@
         "group",
         "select",
         {
+          "critical": ["Critical approvals"],
           "questions": ["Questions"],
           "approvals": ["Approvals"],
           "steps": ["Your steps"],
