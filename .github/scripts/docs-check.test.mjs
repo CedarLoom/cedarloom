@@ -54,6 +54,7 @@ test('each stale path, command, option and unlinked page fails with its file and
     'plugins/p/skills/s/SKILL.md': '# S\n', 'plugins/p/skills/s/scripts/run.mts': '', 'plugins/p/skills/s/references/r.md': 'Run `scripts/gone.mts`.\n',
     'docs/cli/stop.md': '# cedarloom stop\n\n## `cedarloom stop` and `cedarloom stop --all`\n\n## `cedarloom gone`\n',
     'docs/lost.md': '# Lost\n',
+    'packages/providers/src/sandbox/srt.mts': "const SRT_VERSION = '0.0.84';\n", 'docs/cli/start.md': '# cedarloom start\n\n## `cedarloom start`\n\nsrt 0.0.84\n\n`srt --version` prints `0.0.83`\n',
     'plugins/p/flows/a.flow.json': flow('Run `cedarloom propose <file>` and `cedarloom stop --all`.'),
   });
   assert.equal(r.status, 1);
@@ -61,5 +62,6 @@ test('each stale path, command, option and unlinked page fails with its file and
     /docs\/guide\.md:3: `cli\/src\/old\.mts` /, /docs\/guide\.md:4: `cli\/old\.md` /, /docs\/ci\.md:1: .*\.github\/old\.mjs/, /references\/r\.md:1: .*scripts\/gone\.mts/,
     /docs\/cli\/status\.md:1: .*cedarloom status/, /docs\/cli\/stop\.md:5: .*cedarloom gone/, /docs\/cli\/stop\.md:3: `cedarloom stop --all`/, /docs\/lost\.md:1:/,
     /a\.flow\.json:3: `cedarloom propose` /, /a\.flow\.json:3: `cedarloom stop --all` /,
+    /docs\/cli\/start\.md:7: names srt 0\.0\.83/,
   ]) assert.match(r.out, finding);
 });
