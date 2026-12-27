@@ -16,7 +16,9 @@
     min-height: 2.5rem;
     line-height: 2.5rem;
   }
+}
 
+@container listing (max-width: 42.5rem) {
   .chart-numbers tbody th {
     display: block;
   }

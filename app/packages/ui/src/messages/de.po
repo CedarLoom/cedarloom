@@ -5589,7 +5589,7 @@ msgstr "Nicht jede Prüfung war lesbar, daher ist nicht sicher, ob CedarLoom arb
 
 #. js-lingui-explicit-id
 msgid "ui.health.verdict"
-msgstr "{failed, plural, =0 {{warned, plural, =0 {CedarLoom arbeitet. Nichts braucht Sie.} one {CedarLoom arbeitet. Eine Sache braucht bald einen Blick.} other {CedarLoom arbeitet. # Sachen brauchen bald einen Blick.}}} one {Eine Prüfung ist fehlgeschlagen und braucht Sie.} other {# Prüfungen sind fehlgeschlagen und brauchen Sie.}}"
+msgstr "{failed, plural, =0 {{warned, plural, =0 {CedarLoom arbeitet. Alle Prüfungen sind bestanden.} one {CedarLoom arbeitet. Eine Sache braucht bald einen Blick.} other {CedarLoom arbeitet. # Sachen brauchen bald einen Blick.}}} one {Eine Prüfung ist fehlgeschlagen und braucht Sie.} other {# Prüfungen sind fehlgeschlagen und brauchen Sie.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.runs.live-log-count"
@@ -5733,7 +5733,7 @@ msgstr "{fact, select, merged {gemergt in 24 Stunden} failed {gescheitert in 24 
 
 #. js-lingui-explicit-id
 msgid "ui.home.most"
-msgstr "am meisten: {repo}, {cost}"
+msgstr "am meisten: {repo}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.running"

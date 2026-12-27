@@ -3116,7 +3116,7 @@
               "warned",
               "plural",
               {
-                "0": ["CedarLoom arbeitet. Nichts braucht Sie."],
+                "0": ["CedarLoom arbeitet. Alle Prüfungen sind bestanden."],
                 "one": ["CedarLoom arbeitet. Eine Sache braucht bald einen Blick."],
                 "other": ["CedarLoom arbeitet. ", "#", " Sachen brauchen bald einen Blick."]
               }
@@ -3216,7 +3216,7 @@
         }
       ]
     ],
-    "ui.home.most": ["am meisten: ", ["repo"], ", ", ["cost"]],
+    "ui.home.most": ["am meisten: ", ["repo"]],
     "ui.home.none": [["filter", "select", { "all": ["Kein Agent läuft"], "other": ["Kein Agent in diesem Zustand"] }]],
     "ui.home.open-task": ["Aufgabe öffnen"],
     "ui.home.running": ["Läuft jetzt"],

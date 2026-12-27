@@ -11,6 +11,7 @@ import { ExtensionSlotSection } from './extension-slot.tsx';
 import { WithFindings } from './findings.tsx';
 import { checkList } from './health-measures.ts';
 import { type Trends, trendsOf } from './home-trends.ts';
+import { shortRepoOf } from './github-page.ts';
 import { Empty, Listing } from './listing.tsx';
 import { AttentionFailures, useAttentionAnswers } from './attention.tsx';
 import { dataOf, Shown, useAnswer } from './load.tsx';
@@ -49,13 +50,10 @@ const OTHER_COLORS = [1, 3, 4, 5].map(chartColor);
 const FIRST = 10;
 const REFRESH_MS = 60_000;
 
-// A count on top of the page, a dash until it is read, at a width that keeps what follows in place.
-const Fact = ({ value, money = false, label }: { value: string | null; money?: boolean; label: string }): ReactNode => (
-  <Text size="sm" span>
-    <b className="home-count" data-money={money || undefined}>
-      {value ?? '–'}
-    </b>{' '}
-    {label}
+// A number on top of the page over what it counts, a dash until it is read, so a longer one moves no other.
+const Fact = ({ value, label }: { value: string | null; label: string }): ReactNode => (
+  <Text size="sm" span className="home-fact">
+    <b>{value ?? '–'}</b> <span>{label}</span>
   </Text>
 );
 
@@ -81,25 +79,25 @@ const Facts = ({
   const last = (outcome: string): string | null =>
     trends === null ? null : numberText(trends.outcomes.find((one) => one.outcome === outcome)?.days.at(-1) ?? 0);
   const today = new Date(now).toISOString().slice(0, 10);
-  const [most] = [...Map.groupBy(spent ?? [], ({ repo }) => repo)]
+  const [most = { repo: '', usd: 0 }] = [...Map.groupBy(spent ?? [], ({ repo }) => repo)]
     .flatMap(([repo, rows]) => (repo === null ? [] : [{ repo, usd: costOf(rows) ?? 0 }]))
     .toSorted((a, b) => b.usd - a.usd);
   return (
-    <Group id="overview-facts" gap="lg" mih={24}>
+    <div id="overview-facts" className="home-facts">
       <Fact value={last('merged')} label={text('ui.home.fact', { fact: 'merged' })} />
       <Fact value={last('failed')} label={text('ui.home.fact', { fact: 'failed' })} />
       <Fact
         value={money(costOf(spent?.filter(({ day }) => day === today) ?? null))}
-        money
         label={text('ui.home.fact', { fact: 'today' })}
       />
       <Anchor c="inherit" underline="always" renderRoot={(props) => <Link to="/cost" {...props} />}>
-        <Fact value={money(costOf(spent))} money label={text('ui.home.fact', { fact: 'week' })} />
+        <Fact value={money(costOf(spent))} label={text('ui.home.fact', { fact: 'week' })} />
       </Anchor>
-      {most !== undefined && most.usd > 0 && (
-        <Text size="sm">{text('ui.home.most', { repo: most.repo, cost: costText(most.usd) })}</Text>
-      )}
-    </Group>
+      {/* Its place is there before it is known, so a row it takes on a phone moves nothing. */}
+      <div title={most.repo} style={{ visibility: most.usd === 0 ? 'hidden' : undefined }}>
+        <Fact value={costText(most.usd)} label={text('ui.home.most', { repo: shortRepoOf(most.repo) })} />
+      </div>
+    </div>
   );
 };
 

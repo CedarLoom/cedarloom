@@ -65,6 +65,7 @@ const useComparePick = (runs: readonly BenchRunSummary[]): Pick => {
           size="compact-sm"
           variant={keys.length === 2 ? 'filled' : 'default'}
           aria-disabled={keys.length !== 2}
+          {...(keys.length !== 2 && { 'data-disabled': true })}
           onClick={() => {
             if (keys.length === 2 && newer !== undefined && older !== undefined)
               void navigate({ to: '/bench/$run', params: { run: newer }, search: { vs: older } });
@@ -88,6 +89,7 @@ export const RunsList = ({ runs }: { runs: readonly BenchRunSummary[] }): ReactN
         <ShowMore items={runs} count={15}>
           {(shown) => (
             <Listing
+              dense
               columns={COLUMNS}
               pick={pick}
               numbers={['solved', 'tries', 'duration', 'tokens', 'cost']}

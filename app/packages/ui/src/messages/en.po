@@ -5589,7 +5589,7 @@ msgstr "Not every check could be read, so it is not certain that CedarLoom works
 
 #. js-lingui-explicit-id
 msgid "ui.health.verdict"
-msgstr "{failed, plural, =0 {{warned, plural, =0 {CedarLoom works. Nothing needs you.} one {CedarLoom works. One thing needs a look soon.} other {CedarLoom works. # things need a look soon.}}} one {One check failed and needs you.} other {# checks failed and need you.}}"
+msgstr "{failed, plural, =0 {{warned, plural, =0 {CedarLoom works. Every check passes.} one {CedarLoom works. One thing needs a look soon.} other {CedarLoom works. # things need a look soon.}}} one {One check failed and needs you.} other {# checks failed and need you.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.runs.live-log-count"
@@ -5733,7 +5733,7 @@ msgstr "{fact, select, merged {merged in 24 hours} failed {failed in 24 hours} t
 
 #. js-lingui-explicit-id
 msgid "ui.home.most"
-msgstr "most by {repo}: {cost}"
+msgstr "most by {repo}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.running"

@@ -2940,7 +2940,7 @@
               "warned",
               "plural",
               {
-                "0": ["CedarLoom works. Nothing needs you."],
+                "0": ["CedarLoom works. Every check passes."],
                 "one": ["CedarLoom works. One thing needs a look soon."],
                 "other": ["CedarLoom works. ", "#", " things need a look soon."]
               }
@@ -3036,7 +3036,7 @@
         }
       ]
     ],
-    "ui.home.most": ["most by ", ["repo"], ": ", ["cost"]],
+    "ui.home.most": ["most by ", ["repo"]],
     "ui.home.none": [["filter", "select", { "all": ["No agent runs"], "other": ["No agent in this state"] }]],
     "ui.home.open-task": ["Open the task"],
     "ui.home.running": ["Running now"],

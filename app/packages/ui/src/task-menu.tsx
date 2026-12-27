@@ -70,7 +70,7 @@ export const TaskActions = ({ client, tasks }: { client: Api; tasks: readonly Ac
           size="compact-sm"
           variant="default"
           aria-disabled={of.length === 0}
-          onClick={() => of.length > 0 && setAsked({ what, tasks: of })}
+          {...(of.length === 0 ? { 'data-disabled': true } : { onClick: () => setAsked({ what, tasks: of }) })}
         >
           {label}
         </Button>
