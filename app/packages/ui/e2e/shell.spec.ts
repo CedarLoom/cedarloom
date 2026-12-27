@@ -445,7 +445,7 @@ test('the pages group into Work, Automate, Improve and System, the main content 
   const nav = page.getByRole('navigation', { name: 'Views' });
   await expect(nav.getByRole('group', { name: 'Work' }).getByRole('link')).toHaveText([
     'Home',
-    'Inbox 2',
+    'Inbox 3',
     'Board',
     'Pull requests',
     'Tasks',
