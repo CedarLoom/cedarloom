@@ -1,34 +1,59 @@
-/* The Inbox: the groups as filters on the left, the rows on the right; one column on a phone. */
+/* The Inbox: the filters in one line above the rows. */
 .inbox {
   display: grid;
-  grid-template-columns: 12rem minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--cl-space-lg);
 }
 
 .inbox-groups ul {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cl-space-xs);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.inbox-groups a[aria-current="page"] {
-  background: var(--cl-raised);
-  box-shadow: inset 2px 0 0 var(--cl-accent);
+.inbox-groups a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  padding: 0 var(--cl-space-sm);
+  border: 1px solid var(--cl-line);
+  border-radius: 999px;
+  color: var(--cl-ink);
+  font-size: var(--cl-type-ui-small-font-size);
+  font-weight: 500;
+  text-decoration: none;
 }
 
-.inbox-groups a > :first-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
+/* `:where` lets the larger targets of a narrow screen win. */
+:where(.inbox-groups a) {
+  min-height: 1.75rem;
+}
+
+.inbox-groups a:hover {
+  background: var(--cl-raised);
+}
+
+.inbox-groups a[aria-current="page"] {
+  background: var(--cl-raised);
+  border-color: var(--cl-accent);
+  box-shadow: inset 0 0 0 1px var(--cl-accent);
+}
+
+.inbox-groups a:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .inbox-groups a[aria-current="page"] {
+    border-color: Highlight;
+  }
 }
 
 .inbox-rows {
-  grid-row: 1 / span 2;
-  grid-column: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--cl-space-lg);
@@ -53,138 +78,99 @@
   text-align: right;
 }
 
-/* Fixed columns, so each group's table lines up with the next and no row widens them. */
-.inbox-table {
+/* Fixed columns, so no row, answer or later read widens one; the tick column keeps its place without a box too. */
+.inbox-list table {
   table-layout: fixed;
   font-variant-numeric: tabular-nums;
 }
 
-/* The pick column fits its boxes; its name stays for screen readers only. */
-.inbox-table thead th:nth-child(1) {
-  width: 3rem;
-  font-size: 0;
+.inbox-list .listing-scroll .mantine-TableScrollContainer-scrollContainerInner {
+  min-width: 0;
 }
 
-.inbox-table thead th:nth-child(3) {
-  width: 7rem;
+.inbox-list td {
+  overflow-wrap: anywhere;
 }
 
-.inbox-table thead th:nth-child(4) {
-  width: 6rem;
-}
-
-.inbox-table thead th:nth-child(5) {
-  width: 9rem;
-}
-
-.inbox-table thead th:nth-child(6) {
-  width: 14.5rem;
-}
-
-.inbox-owner th,
-.inbox-repo th {
-  font-weight: 600;
-}
-
-.inbox-owner th {
-  background: var(--cl-surface);
-}
-
-.inbox-header {
-  display: flex;
-  align-items: center;
-  gap: var(--cl-space-sm);
-}
-
-/* A long repository name is cut, never its number. The age wraps in its column; the state keeps one line. */
 .inbox-ref {
-  display: flex;
+  font-size: 0.8125rem;
 }
 
-.inbox-ref > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* A fixed column keeps its width, whatever the least width of a name that opens. */
+.inbox-list td:has([data-opens]) {
+  min-width: 0;
 }
 
-.inbox-table td:nth-child(5) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.inbox-repo th {
-  padding-left: var(--cl-space-lg);
-}
-
-.inbox-groups a:focus-visible,
-[data-inbox-row]:focus-visible {
-  outline: 2px solid var(--cl-focus);
-  outline-offset: -2px;
-}
-
-@media (forced-colors: active) {
-  .inbox-groups a {
-    border-left: 2px solid transparent;
+@media (min-width: 56.26em) {
+  .inbox-list .listing-pick {
+    width: calc(1.75rem + 2 * var(--mantine-spacing-xs));
   }
 
-  .inbox-groups a[aria-current="page"] {
-    border-left-color: Highlight;
+  .inbox-list thead th:nth-child(3) {
+    width: 8rem;
+  }
+
+  .inbox-list thead th:nth-child(4) {
+    width: 6rem;
+  }
+
+  .inbox-list thead th:nth-child(5) {
+    width: 6.5rem;
+  }
+
+  .inbox-notices thead th:nth-child(5) {
+    width: 14.5rem;
+  }
+
+  /* The last row has the height of the others, so it keeps it when another follows. */
+  .inbox-ask-list tbody tr:last-of-type {
+    border-bottom: 1px solid transparent;
   }
 }
 
-@media (max-width: 48em) {
-  .inbox {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
+@media (min-width: 56.26em) and (pointer: coarse) {
+  .inbox-list .listing-pick {
+    width: calc(var(--cl-size-target-coarse) + 2 * var(--mantine-spacing-xs));
   }
+}
 
-  .inbox-rows {
-    grid-row: auto;
-    grid-column: auto;
-  }
-
-  /* Side by side, so what waits starts on the first screen. */
-  .inbox-groups ul {
+/* A row of a narrow screen: the box, then what waits over one line of the rest, the risk alone under its name. */
+@media (max-width: 56.25em) {
+  .inbox-list tbody tr:has(.listing-pick) {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--cl-space-md);
+    position: relative;
+    padding-inline-start: var(--cl-size-target-coarse);
   }
 
-  .inbox-groups .inbox-count {
-    min-width: 2ch;
-  }
-}
-
-/* Without room for the columns each row stacks as a card, its cells under their labels; the head keeps only its sort. */
-@media (max-width: 74.99em) {
-  .inbox-table thead th:not(:has(.listing-sort)) {
-    display: none;
+  .inbox-list tbody tr td.listing-pick {
+    position: absolute;
+    inset-inline-start: 0;
+    top: var(--mantine-spacing-xs);
   }
 
-  .inbox-table thead th:nth-child(n) {
-    width: auto;
-  }
-
-  .inbox-table :is(tr, tbody) {
+  .inbox-list tbody tr td:not(.listing-pick) {
     display: block;
+    padding: var(--cl-space-2xs) 0;
   }
 
-  .inbox-table td {
-    display: grid;
-    grid-template-columns: 6rem minmax(0, 1fr);
-    gap: var(--cl-space-xs);
-    justify-items: start;
-    border: 0;
-    overflow-wrap: anywhere;
+  .inbox-list tbody tr td:nth-child(2),
+  .inbox-notices tbody tr td:nth-child(5) {
+    flex: 0 0 100%;
   }
 
-  .inbox-table td::before {
-    color: var(--cl-ink-2);
-    content: attr(data-label);
+  .inbox-list td::before {
+    content: none;
   }
 
-  .inbox-table td > * {
-    grid-column: 2;
+  .inbox-list:not(.inbox-notices) td:nth-child(4)::before {
+    content: attr(data-label) ": ";
+  }
+
+  .inbox-list td:has(> .listing-none) {
+    display: none !important;
   }
 }
 
@@ -207,35 +193,22 @@
 }
 
 .inbox-ask-list {
-  align-content: start;
-  display: grid;
-  margin: 0;
-  padding: 0;
+  min-width: 0;
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-md);
-  list-style: none;
 }
 
-.inbox-ask {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--cl-space-xs);
-  padding-inline-start: var(--cl-space-sm);
-}
-
-.inbox-ask + .inbox-ask {
-  border-top: 1px solid var(--cl-line);
-}
-
-.inbox-ask-pick {
-  padding-top: var(--cl-space-sm);
+.inbox-asks tbody tr:has([aria-current="true"]) {
+  background: var(--cl-raised);
+  box-shadow: inset 2px 0 0 var(--cl-accent);
 }
 
 .inbox-ask-open {
   display: grid;
   gap: var(--cl-space-2xs);
+  width: 100%;
   min-width: 0;
-  padding: var(--cl-space-sm);
+  padding: 0;
   border: 0;
   background: none;
   color: inherit;
@@ -244,14 +217,16 @@
   text-align: start;
 }
 
-.inbox-ask-open[aria-current="true"] {
-  background: var(--cl-raised);
-  box-shadow: inset 2px 0 0 var(--cl-accent);
+@media (max-width: 56.25em), (pointer: coarse) {
+  .inbox-ask-open {
+    align-content: center;
+    min-height: var(--cl-size-target-coarse);
+  }
 }
 
 .inbox-ask-open:focus-visible {
   outline: 2px solid var(--cl-focus);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 .inbox-ask-title {
@@ -261,15 +236,13 @@
 
 .inbox-ask-line {
   color: var(--cl-ink-2);
-  font-size: var(--cl-type-small-font-size);
-  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
 }
 
-.inbox-ask-what {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--cl-space-xs);
+/* The second line of a row: its state, then the reason, which runs on below it. */
+.inbox-ask-why > [data-mark] {
+  margin-inline-end: var(--cl-space-xs);
+  vertical-align: middle;
 }
 
 .inbox-card-parts {
@@ -360,8 +333,9 @@
 
 @media (min-width: 75em) {
   .inbox-asks {
-    grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
-    grid-template-rows: 34rem;
+    grid-template-columns: minmax(0, 1fr) clamp(20rem, 28%, 24rem);
+    /* The card's buttons stand above the status line of a low window too. */
+    grid-template-rows: clamp(24rem, 100dvh - 22rem, 34rem);
   }
 
   .inbox-ask-list {

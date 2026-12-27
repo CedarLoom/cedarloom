@@ -1,6 +1,5 @@
 import { type AttentionReads, type Finding, restartedAt } from '@cedarloom/core';
 import { type AttentionLayout, GROUP_ORDER, type WarningGroup, type WarningRow } from './attention-groups.ts';
-import { ownerOf } from './github-page.ts';
 
 /** A group of the Inbox: the problems or a warning group's kind. */
 export type InboxGroup = 'problems' | WarningGroup['kind'];
@@ -22,17 +21,6 @@ export interface InboxRow {
   number: number | null;
   /** When the item began, where its read gives a time. */
   time: string | null;
-}
-
-/** The rows of one repository, and the repositories of one owner with their count. */
-interface RepoRows {
-  repo: string;
-  rows: InboxRow[];
-}
-export interface OwnerRows {
-  owner: string;
-  count: number;
-  repos: RepoRows[];
 }
 
 /** Oldest first or newest first; rows without a time follow by number. */
@@ -126,33 +114,3 @@ export const byAge =
     // A lower number was opened earlier in its repository; rows without a number follow numbered ones.
     return byTime !== 0 ? byTime : compareOptional(a.number, b.number, sign);
   };
-
-/** The rows with a repository by owner, then repository, each in name order and its rows by age. */
-export const byOwner = (rows: readonly InboxRow[], order: InboxOrder): OwnerRows[] => {
-  const owners = new Map<string, Map<string, InboxRow[]>>();
-  for (const row of rows) {
-    if (row.repo === null) continue;
-    const owner = ownerOf(row.repo);
-    const repos = owners.get(owner) ?? new Map<string, InboxRow[]>();
-    owners.set(owner, repos);
-    repos.set(row.repo, [...(repos.get(row.repo) ?? []), row]);
-  }
-  return [...owners]
-    .toSorted(([a], [b]) => a.localeCompare(b))
-    .map(([owner, repos]) => {
-      const sorted = [...repos]
-        .toSorted(([a], [b]) => a.localeCompare(b))
-        .map(([repo, kept]) => ({ repo, rows: kept.toSorted(byAge(order)) }));
-      return { owner, count: sorted.reduce((sum, { rows: kept }) => sum + kept.length, 0), repos: sorted };
-    });
-};
-
-/** Owner groups mapped to repository counts for collapsible repo navigation lists. */
-export const ownerRepoGroups = (
-  rows: readonly InboxRow[],
-): { owner: string; count: number; repos: { repo: string; count: number }[] }[] =>
-  byOwner(rows, 'oldest').map(({ owner, count, repos }) => ({
-    owner,
-    count,
-    repos: repos.map(({ repo, rows: kept }) => ({ repo, count: kept.length })),
-  }));

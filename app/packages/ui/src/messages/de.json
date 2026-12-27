@@ -3131,9 +3131,7 @@
           "answer": ["Beantwortet"],
           "sending": ["Wird gesendet"],
           "failed": ["Nicht angenommen"],
-          "gone": ["Wartet nicht mehr"],
-          "since": ["Gefragt"],
-          "other": ["Wartet auf Sie"]
+          "other": ["Wartet nicht mehr"]
         }
       ]
     ],
@@ -3171,6 +3169,7 @@
         "group",
         "select",
         {
+          "critical": ["Kritische Freigaben"],
           "questions": ["Fragen"],
           "approvals": ["Freigaben"],
           "steps": ["Ihre Schritte"],
