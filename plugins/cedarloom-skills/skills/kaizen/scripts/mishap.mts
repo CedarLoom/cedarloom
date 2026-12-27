@@ -107,7 +107,7 @@ node mishap.mts mode [--json]
   Checks for CedarLoom via \`cedarloom capabilities --json\`; reports cedarloom or standalone mode.
 
 The mishap folder: "monitor": { "folder": "<absolute path>" } in \${XDG_CONFIG_HOME:-~/.config}/cedarloom/cedarloom.json,
-else mishaps/ in the state folder: \$CEDARLOOM_STATE_DIR, else
+else mishaps/ in the state folder: $CEDARLOOM_STATE_DIR, else
 \${XDG_STATE_HOME:-~/.local/state}/cedarloom.`;
 
 class Refused extends Error {}
