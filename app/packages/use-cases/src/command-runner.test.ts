@@ -214,9 +214,11 @@ describe('execIn stdin', () => {
 });
 
 describe('execIn stopped by its signal', () => {
-  it('ends the command, which then counts as failed', async () => {
+  it('ends the command and what it started, which then counts as failed', async () => {
+    // The grandchild ignores SIGTERM, so only a SIGKILL to the group ends it.
+    const grandchild = `process.on('SIGTERM', () => {}); require('node:fs').writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000);`;
     const { bin, empty } = withCedarloom(
-      `require('node:fs').writeFileSync(process.argv[2], String(process.pid)); setInterval(() => {}, 1000);`,
+      `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}, process.argv[2]]); setInterval(() => {}, 1000);`,
     );
     vi.stubEnv('PATH', bin);
     const file = join(empty, 'pid');
@@ -229,8 +231,25 @@ describe('execIn stopped by its signal', () => {
     }, 5000);
     left.abort();
     expect(await run).toEqual({ exitCode: 130, stdout: '', stderr: '' });
-    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow('ESRCH'), 5000);
-  }, 15_000);
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow('ESRCH'), 10_000);
+  }, 20_000);
+});
+
+describe('stopCommands', () => {
+  it('lets a running update end, as one stopped halfway can leave no plugin or watcher', async () => {
+    const { bin, empty } = withCedarloom(
+      `const { writeFileSync } = require('node:fs'); writeFileSync('begun', ''); setTimeout(() => writeFileSync('ended', ''), 1000);`,
+    );
+    vi.stubEnv('PATH', bin);
+    // A runner of its own: once stopped, it starts no other command.
+    vi.resetModules();
+    const runner = await import('./command-runner.ts');
+    const update = runner.execIn(empty)('cedarloom', ['update']);
+    await vi.waitFor(() => expect(existsSync(join(empty, 'begun'))).toBe(true), 5000);
+    await runner.stopCommands();
+    expect(existsSync(join(empty, 'ended'))).toBe(true);
+    expect(await update).toEqual({ exitCode: 0, stdout: '', stderr: '' });
+  });
 });
 
 // The runs started, each by its folder and arguments, and how to end the oldest one still running.
