@@ -5,6 +5,7 @@ import {
   type Answers,
   viewWith,
   machine,
+  dashboards,
   accessibleInBoth,
   inBothSchemes,
   tasksView,
@@ -690,6 +691,7 @@ test('an extension that fails says so in its place on Home, and the rest of the 
   await viewWith(
     page,
     {
+      ...dashboards,
       ...slotAnswers,
       'GET /api/extensions': () => [200, two],
       'GET /api/extensions/pulse/views/today': () => [502, failing],
