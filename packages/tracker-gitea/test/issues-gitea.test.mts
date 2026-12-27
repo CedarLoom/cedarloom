@@ -297,6 +297,14 @@ test('gitea origins: each issue read, a missing one left out, a bot by its login
   ]);
 }));
 
+test('gitea and forgejo issues: a list by a label the host does not know, which it answers with every issue, is empty', () => {
+  for (const issues of [giteaIssues, forgejoIssues]) {
+    const listed = (label: string) => issues(replay(['list']).run).list('octocat/Hello-World', { state: 'open', label, limit: 20 }).map((i) => i.number);
+    assert.deepEqual(listed('cl:absent'), []);
+    assert.deepEqual(listed('CL:Ready'), [42]);
+  }
+});
+
 test('gitea issues: a timeline without entries, which the host answers with null, is empty', () => {
   const { run } = replay([JSON.stringify({ status: 200, headers: {}, body: 'null' })]);
   assert.deepEqual(giteaIssues(run).events('octocat/Hello-World', 42, false), []);
