@@ -5624,6 +5624,34 @@ msgid "ui.show-more"
 msgstr "Show {step} more of {count}"
 
 #. js-lingui-explicit-id
+msgid "ui.chart.numbers"
+msgstr "Numbers as a table"
+
+#. js-lingui-explicit-id
+msgid "ui.chart.point"
+msgstr "Point"
+
+#. js-lingui-explicit-id
+msgid "ui.health.unread"
+msgstr "Not every check could be read, so it is not certain that CedarLoom works."
+
+#. js-lingui-explicit-id
+msgid "ui.health.verdict"
+msgstr "{failed, plural, =0 {{warned, plural, =0 {CedarLoom works. Nothing needs you.} one {CedarLoom works. One thing needs a look soon.} other {CedarLoom works. # things need a look soon.}}} one {One check failed and needs you.} other {# checks failed and need you.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-count"
+msgstr "× {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-stopped"
+msgstr "Not following new output. Scroll to the end to follow again."
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.column"
+msgstr "{column, select, from {From} state {State} other {Duration}}"
+
+#. js-lingui-explicit-id
 msgid "ui.bench.about"
 msgstr "The bench tries setups on the same tasks. Open a run to see it against the run before."
 

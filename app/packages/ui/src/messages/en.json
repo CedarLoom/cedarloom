@@ -1384,6 +1384,8 @@
     "ui.cap.step": [["step", "select", { "less": ["Token limit: less"], "other": ["Token limit: more"] }]],
     "ui.cap.tokens": ["Token limit, in millions"],
     "ui.chart.none": ["Nothing in this time."],
+    "ui.chart.numbers": ["Numbers as a table"],
+    "ui.chart.point": ["Point"],
     "ui.chart.week": ["Week of ", ["week"]],
     "ui.check.many": [["name"], " in ", ["count"], " projects"],
     "ui.check.name": [
@@ -2924,6 +2926,28 @@
     "ui.health.session": ["Session provider: ", ["provider"]],
     "ui.health.tab": [
       ["tab", "select", { "overview": ["Overview"], "resources": ["Resources"], "logs": ["Logs"], "other": [["tab"]] }]
+    ],
+    "ui.health.unread": ["Not every check could be read, so it is not certain that CedarLoom works."],
+    "ui.health.verdict": [
+      [
+        "failed",
+        "plural",
+        {
+          "0": [
+            [
+              "warned",
+              "plural",
+              {
+                "0": ["CedarLoom works. Nothing needs you."],
+                "one": ["CedarLoom works. One thing needs a look soon."],
+                "other": ["CedarLoom works. ", "#", " things need a look soon."]
+              }
+            ]
+          ],
+          "one": ["One check failed and needs you."],
+          "other": ["#", " checks failed and need you."]
+        }
+      ]
     ],
     "ui.history.actor": [
       [
@@ -4584,7 +4608,9 @@
     "ui.runs.freshness": [
       ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
     ],
+    "ui.runs.live-log-count": ["× ", ["count"]],
     "ui.runs.live-log-label": ["Live output of step ", ["step"]],
+    "ui.runs.live-log-stopped": ["Not following new output. Scroll to the end to follow again."],
     "ui.runs.live-log-title": ["Live output: ", ["step"]],
     "ui.runs.live-log-waiting": ["Waiting for output."],
     "ui.runs.progress": ["Progress of the step ", ["step"]],
@@ -5688,6 +5714,7 @@
       " down, ",
       ["restarts", "plural", { "one": ["#", " restart"], "other": ["#", " restarts"] }]
     ],
+    "ui.uptime.column": [["column", "select", { "from": ["From"], "state": ["State"], "other": ["Duration"] }]],
     "ui.uptime.edge": [["edge", "select", { "start": ["7 days ago"], "other": ["now"] }]],
     "ui.uptime.planned.heading": ["Planned stops"],
     "ui.uptime.planned.item": [["reason"], " (", ["duration"], ")"],

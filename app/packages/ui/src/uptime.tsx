@@ -3,11 +3,12 @@ import { type Uptime as Week, uptimeOf } from '@cedarloom/core';
 import { Group, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
+import { ChartNumbers } from './chart-numbers.tsx';
 import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
 import { WithFindings } from './findings.tsx';
-import { durationText } from './task-format.ts';
+import { durationText, timeText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
 import { useNow } from './when.tsx';
 
@@ -127,6 +128,15 @@ const Band = ({ week, now }: { week: Week; now: number }): ReactNode => {
         </Text>
       </Group>
       <PlannedStops stretches={plannedStretches} />
+      <ChartNumbers
+        label={bandLabel(week, running, planned)}
+        columns={(['from', 'state', 'duration'] as const).map((column) => text('ui.uptime.column', { column }))}
+        rows={week.stretches.map(({ state, from, to }) => [
+          timeText(new Date(from).toISOString()),
+          text('ui.uptime.state', { state }),
+          durationText(to - from),
+        ])}
+      />
     </Stack>
   );
 };

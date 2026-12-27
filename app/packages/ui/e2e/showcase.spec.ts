@@ -139,7 +139,8 @@ for (const { name, path, answers, open } of SHOTS) {
       await page.goto(new URL(path, served()).href);
       await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
       await open?.(page);
-      await expect(page.getByRole('status')).toHaveCount(0);
+      // The live log keeps its note in place, empty while it follows.
+      await expect(page.getByRole('status').and(page.locator(':not(.live-log-note:empty)'))).toHaveCount(0);
       await expect(page.getByRole('alert')).toHaveCount(0);
       await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
       await expect(page).toHaveScreenshot(`${name}-${colorScheme}.png`);

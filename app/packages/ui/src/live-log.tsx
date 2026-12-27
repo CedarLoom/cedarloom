@@ -1,5 +1,5 @@
 import './live-log.css';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
@@ -112,18 +112,33 @@ export const openRunOf = (task: Task, runs: readonly JournalRun[]): (JournalRun 
   return found !== undefined && found.step !== null ? { ...found, step: found.step } : null;
 };
 
-/** Read-only `<ol role="log">` of a running flow step's output that keeps the newest line in view while at the bottom. */
+// Equal lines in a row as one, with how many there are.
+const countedRuns = (lines: readonly LogLine[]): (LogLine & { count: number })[] => {
+  const runs: (LogLine & { count: number })[] = [];
+  for (const line of lines) {
+    const last = runs.at(-1);
+    if (last?.text === line.text) last.count += 1;
+    else runs.push({ ...line, count: 1 });
+  }
+  return runs;
+};
+
+/**
+ * Read-only `<ol role="log">` of a running flow step's output, equal lines in a row counted, that keeps the newest line
+ * in view while at the bottom, and says so once the reader scrolled up.
+ */
 export const LiveLogList = ({ step, lines }: { step: string; lines: readonly LogLine[] }): ReactNode => {
   const listRef = useRef<HTMLOListElement | null>(null);
-  const followRef = useRef(true);
+  const [following, setFollowing] = useState(true);
   const lastId = lines.at(-1)?.id;
 
-  useEffect(() => {
+  // Before the browser paints: the scroll event of the last lines would else find new ones below and stop following.
+  useLayoutEffect(() => {
     const el = listRef.current;
-    if (el !== null && followRef.current && typeof el.scrollTo === 'function') {
+    if (el !== null && following && typeof el.scrollTo === 'function') {
       el.scrollTo({ top: el.scrollHeight });
     }
-  }, [lastId]);
+  }, [lastId, following]);
 
   return (
     <Section title={text('ui.runs.live-log-title', { step })}>
@@ -135,19 +150,26 @@ export const LiveLogList = ({ step, lines }: { step: string; lines: readonly Log
         aria-label={text('ui.runs.live-log-label', { step })}
         onScroll={(event) => {
           const el = event.currentTarget;
-          followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK_PX;
+          setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK_PX);
         }}
       >
         {lines.length === 0 ? (
           <li className="live-log-empty">{text('ui.runs.live-log-waiting')}</li>
         ) : (
-          lines.map((line) => (
+          countedRuns(lines).map((line) => (
             <li key={line.id} className="live-log-line">
               {line.text}
+              {line.count > 1 && (
+                <span className="live-log-count">{text('ui.runs.live-log-count', { count: line.count })}</span>
+              )}
             </li>
           ))
         )}
       </ol>
+      {/* Always there, so saying it moves nothing. */}
+      <p className="live-log-note" role="status">
+        {following ? '' : text('ui.runs.live-log-stopped')}
+      </p>
     </Section>
   );
 };
@@ -178,5 +200,5 @@ export const LiveLog = ({ runId, step }: { runId: string; step: string }): React
   }, [runId]);
 
   const activeStep = state.lines.length > 0 ? state.step : step;
-  return <LiveLogList step={activeStep} lines={state.lines} />;
+  return <LiveLogList key={activeStep} step={activeStep} lines={state.lines} />;
 };
