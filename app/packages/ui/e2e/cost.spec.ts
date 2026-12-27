@@ -258,7 +258,8 @@ test('details pages open for scored tasks, mishaps, held starts and tool rows wi
   await expect(page).toHaveURL(/\/health\/held\?/);
   await accessible(page);
   await page.goto(new URL('/kaizen?tab=mishaps', target.url).href);
-  await panel.getByRole('link', { name: 'ci-job-red-on-three-pull-requests' }).click();
+  await panel.getByRole('button', { name: 'ci-job-red-on-three-pull-requests' }).click();
+  await page.getByRole('link', { name: 'Open the whole page of this cause' }).click();
   await expect(page).toHaveURL(/\/kaizen\/mishaps\/ci-job-red-on-three-pull-requests/);
   await expect(panel.getByRole('link', { name: 'View on GitHub' })).toHaveAttribute(
     'href',

@@ -94,6 +94,7 @@ const MishapList = ({
           <ShowMore items={listed} count={SHOWN}>
             {(shown) => (
               <Listing
+                dense
                 columns={COLUMNS}
                 numbers={['days_7', 'days_14', 'seen', 'before', 'after']}
                 empty={empty}
