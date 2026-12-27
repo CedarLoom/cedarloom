@@ -1,5 +1,116 @@
 # Changelog
 
+## [0.69.0](https://github.com/CedarLoom/cedarloom/compare/v0.68.0...v0.69.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **providers:** a Jira or Linear ticket created with a label starts, and Jira Cloud accounts are named by id ([#3460](https://github.com/CedarLoom/cedarloom/issues/3460))
+* **kaizen:** mishaps follow CEDARLOOM_STATE_DIR ([#3394](https://github.com/CedarLoom/cedarloom/issues/3394))
+* only promised schemas are published, and a colab/ model candidate is no longer skipped ([#3342](https://github.com/CedarLoom/cedarloom/issues/3342))
+
+### Features
+
+* a new user learns what CedarLoom does, what it will not do yet and how to stop it ([#3349](https://github.com/CedarLoom/cedarloom/issues/3349)) ([26090e2](https://github.com/CedarLoom/cedarloom/commit/26090e2d556a6b7e844369d16642a6025d338669))
+* a running task shows as stuck after 30 minutes without output, not after 12 hours ([#3304](https://github.com/CedarLoom/cedarloom/issues/3304)) ([85acb70](https://github.com/CedarLoom/cedarloom/commit/85acb70a296240b6059eeb3da73f044ddc75a2c4))
+* **app,cli:** stop one agent from the app, and the token limit offers only what it can set ([#3307](https://github.com/CedarLoom/cedarloom/issues/3307)) ([d168517](https://github.com/CedarLoom/cedarloom/commit/d168517ca31f0fd54144f84a5ec25f41f3a5dccc))
+* **app:** a bench run asks with its cost before it starts and answers in one sentence ([#3374](https://github.com/CedarLoom/cedarloom/issues/3374)) ([cf92c49](https://github.com/CedarLoom/cedarloom/commit/cf92c49b8f08e53d7f5a9aff0b6b71459ef96cca))
+* **app:** a changed flow is kept until you save or discard it, and its drawing is readable on a phone ([#3377](https://github.com/CedarLoom/cedarloom/issues/3377)) ([b827e0d](https://github.com/CedarLoom/cedarloom/commit/b827e0d4d22ff72f4c0f93d3015d1f03178a55ce))
+* **app:** a guard rule is switched off only after a clear question, and accounts say when they are full again ([#3371](https://github.com/CedarLoom/cedarloom/issues/3371)) ([9c3269a](https://github.com/CedarLoom/cedarloom/commit/9c3269a96e419b37a28f076dc23e89f6cc2a97f8))
+* **app:** a pull request shows its proof first, a project all it holds ([#3375](https://github.com/CedarLoom/cedarloom/issues/3375)) ([5c4ef3a](https://github.com/CedarLoom/cedarloom/commit/5c4ef3a1477e1c987237b2467cf3d5356526dd8d))
+* **app:** a task opens beside its list, and a failed one says why ([#3368](https://github.com/CedarLoom/cedarloom/issues/3368)) ([74102a5](https://github.com/CedarLoom/cedarloom/commit/74102a54d4344175abdb6c5ef8741a6251b69435))
+* **app:** an answer can be taken back for 10 seconds ([#3378](https://github.com/CedarLoom/cedarloom/issues/3378)) ([ab82d01](https://github.com/CedarLoom/cedarloom/commit/ab82d01cfd89e2e794dbd22d787756a94bf22703))
+* **app:** each setting is one row that says from when it holds and how to undo it ([#3400](https://github.com/CedarLoom/cedarloom/issues/3400)) ([50b555b](https://github.com/CedarLoom/cedarloom/commit/50b555b45d468e9b02849b1b31a0fb20537f8a1d))
+* **app:** every list opens, ticks and moves by mouse, key or thumb ([#3366](https://github.com/CedarLoom/cedarloom/issues/3366)) ([fd52f24](https://github.com/CedarLoom/cedarloom/commit/fd52f2435e5b7496d3f853f431607c31045fbad0))
+* **app:** every page stands in one frame, where messages, questions and Undo move nothing ([#3357](https://github.com/CedarLoom/cedarloom/issues/3357)) ([1d50a2e](https://github.com/CedarLoom/cedarloom/commit/1d50a2e82146b814a9ff55ea76aa7bf3134ff3af))
+* **app:** from every page one key opens what waits for you ([#3364](https://github.com/CedarLoom/cedarloom/issues/3364)) ([1521021](https://github.com/CedarLoom/cedarloom/commit/1521021d4582b10e1d2526bdc2b5a297a9cdfdcf))
+* **app:** Health says in one sentence whether CedarLoom works, and an extension asks in the side column ([#3376](https://github.com/CedarLoom/cedarloom/issues/3376)) ([809dfea](https://github.com/CedarLoom/cedarloom/commit/809dfea8ea9379dabb1f0b501b8c4474cf744595))
+* **app:** Home shows in one look what runs, what hangs and what it costs ([#3370](https://github.com/CedarLoom/cedarloom/issues/3370)) ([2a74271](https://github.com/CedarLoom/cedarloom/commit/2a74271d9b868a55a2d1db15a5d550fa17cf8668))
+* **app:** Kaizen, Metrics and usage say what their figures show, and entries open beside the list ([#3372](https://github.com/CedarLoom/cedarloom/issues/3372)) ([dcaa5eb](https://github.com/CedarLoom/cedarloom/commit/dcaa5ebbe6f5792f6bf8408274ec511d7ac4f06f))
+* **app:** sign in to each agent's own system account on the Accounts page ([#3425](https://github.com/CedarLoom/cedarloom/issues/3425)) ([f69199f](https://github.com/CedarLoom/cedarloom/commit/f69199f9f6809125e205e2a12d4590afb2a461f5))
+* **app:** the Board lists every open ticket and sends one to be refined with one click ([#3478](https://github.com/CedarLoom/cedarloom/issues/3478)) ([4000790](https://github.com/CedarLoom/cedarloom/commit/4000790e3ce84b7763d85fa41ab144ebee5ce65c))
+* **app:** the board shows and sets what each project starts, and any ticket goes first ([#3373](https://github.com/CedarLoom/cedarloom/issues/3373)) ([1afc3ac](https://github.com/CedarLoom/cedarloom/commit/1afc3ac2b824cdb845094ea091dcfdad80ca859f))
+* **app:** the inbox shows what waits, its risk and its wait at a glance ([#3369](https://github.com/CedarLoom/cedarloom/issues/3369)) ([2205978](https://github.com/CedarLoom/cedarloom/commit/2205978610e90b3b73fd0f899d79854e105b791e))
+* **app:** what you answer while the connection is broken is kept and goes out once it is back ([#3390](https://github.com/CedarLoom/cedarloom/issues/3390)) ([706728e](https://github.com/CedarLoom/cedarloom/commit/706728e88ea742c0e22d2af12e61e5a9cc7d0d91))
+* **bench:** the report groups runs by what was active, two runs diff, and a regression becomes an attention entry ([#3414](https://github.com/CedarLoom/cedarloom/issues/3414)) ([ed429f2](https://github.com/CedarLoom/cedarloom/commit/ed429f20e03bd6585cb75643e3763474afe836e2))
+* **cli:** cedarloom tickets lists every open ticket with where it stands and why ([#3426](https://github.com/CedarLoom/cedarloom/issues/3426)) ([6060ad3](https://github.com/CedarLoom/cedarloom/commit/6060ad3976da71af85ea3e2c907b81ce0c1b1e2a))
+* **providers:** a Jira or Linear ticket created with a label starts, and Jira Cloud accounts are named by id ([#3460](https://github.com/CedarLoom/cedarloom/issues/3460)) ([6738526](https://github.com/CedarLoom/cedarloom/commit/6738526f094048e434862681f27eeb9a6eb566b3))
+* **providers:** Jira works with an API token with scopes, at Atlassian's gateway ([#3449](https://github.com/CedarLoom/cedarloom/issues/3449)) ([a1bdcce](https://github.com/CedarLoom/cedarloom/commit/a1bdcce11a36465c651a6155143f26ffde6930ef))
+* **sandbox:** a container worker can run under a stronger runtime such as gVisor ([#3428](https://github.com/CedarLoom/cedarloom/issues/3428)) ([40662bb](https://github.com/CedarLoom/cedarloom/commit/40662bb9e4aebfb3f52498c145fe1d2f91f419fe))
+* **watcher:** GitHub tells your approval from an agent's through your GitHub App ([#3314](https://github.com/CedarLoom/cedarloom/issues/3314)) ([df0c0be](https://github.com/CedarLoom/cedarloom/commit/df0c0bea8c96a61c1457a82bf03588d6a4b6a5ed))
+
+
+### Bug fixes
+
+* **app:** a list is laid out by its own box, not by the window ([#3379](https://github.com/CedarLoom/cedarloom/issues/3379)) ([076f9ed](https://github.com/CedarLoom/cedarloom/commit/076f9ed37fe78eb1ad3b5c93b99b5e6f63bcfad9))
+* **app:** a new flow is valid at once and the editor says what is missing ([#3448](https://github.com/CedarLoom/cedarloom/issues/3448)) ([4d74f5f](https://github.com/CedarLoom/cedarloom/commit/4d74f5fc2d04f9b0ccc5fe1469d1cf9ab50026da))
+* **app:** a timeout or abort stops the whole command, not only the CLI process ([#3399](https://github.com/CedarLoom/cedarloom/issues/3399)) ([30fd45f](https://github.com/CedarLoom/cedarloom/commit/30fd45f7dc6f012c71017a5c45336d81bb1deffb))
+* **app:** figures, titles, search and addresses lead where a reader expects ([#3446](https://github.com/CedarLoom/cedarloom/issues/3446)) ([32df99a](https://github.com/CedarLoom/cedarloom/commit/32df99a50a49617610622bedb858f0a3f2a36e94))
+* **app:** nothing moves while a page loads, and the top bar holds at every width ([#3479](https://github.com/CedarLoom/cedarloom/issues/3479)) ([f3d7481](https://github.com/CedarLoom/cedarloom/commit/f3d748102d264586cc871164f39298f685d26095))
+* **app:** opening another mishap keeps no error or spinner of the previous one ([#3422](https://github.com/CedarLoom/cedarloom/issues/3422)) ([70d9721](https://github.com/CedarLoom/cedarloom/commit/70d97215484edf55193ec924b8aad65feb2d2c9b))
+* **app:** opening the app no longer runs cedarloom doctor each minute ([#3463](https://github.com/CedarLoom/cedarloom/issues/3463)) ([985a45e](https://github.com/CedarLoom/cedarloom/commit/985a45e86332ee45f5c278e8ab0754b8d8281b14))
+* **app:** pnpm run screenshots refuses the pictures of a run of other code ([#3363](https://github.com/CedarLoom/cedarloom/issues/3363)) ([9778ab4](https://github.com/CedarLoom/cedarloom/commit/9778ab4379c2c796f4807fffa0c4ef033f82cd85))
+* **app:** Problems is one list in the top bar and the Inbox, and each card leads to its task ([#3477](https://github.com/CedarLoom/cedarloom/issues/3477)) ([73e5f69](https://github.com/CedarLoom/cedarloom/commit/73e5f6934f77583e4e9f255b2eb141da872309e2))
+* **app:** show the next step instead of an error before anything is set up ([#3445](https://github.com/CedarLoom/cedarloom/issues/3445)) ([74f7be8](https://github.com/CedarLoom/cedarloom/commit/74f7be829b3bf1256f86c3a9c6d76f817b840115))
+* **app:** Tasks and Metrics open with thousands of finished tasks, and every page loads less ([#3461](https://github.com/CedarLoom/cedarloom/issues/3461)) ([4750c43](https://github.com/CedarLoom/cedarloom/commit/4750c437494abbace21754688be8e126d28f5f42))
+* **app:** two answers to one gate in one request send only the last ([#3468](https://github.com/CedarLoom/cedarloom/issues/3468)) ([c2a64dd](https://github.com/CedarLoom/cedarloom/commit/c2a64ddda72fbef7926a71450eeee58b647ec918))
+* **app:** Undo in the status line stays on its pixel in Firefox ([#3481](https://github.com/CedarLoom/cedarloom/issues/3481)) ([3ace7c7](https://github.com/CedarLoom/cedarloom/commit/3ace7c7d42f71b1e8cddaae45f791ecaa4d9948a))
+* **app:** what you change or answer is no longer saved, lost or left unsent unsaid ([#3475](https://github.com/CedarLoom/cedarloom/issues/3475)) ([0ed9422](https://github.com/CedarLoom/cedarloom/commit/0ed94220805b750fe97deb7a89331493f043c5f6))
+* **azure:** find pull requests by author and label additions beyond the first page ([#3409](https://github.com/CedarLoom/cedarloom/issues/3409)) ([31d6606](https://github.com/CedarLoom/cedarloom/commit/31d6606a70b44237d1f999b145ea827961b46e6f))
+* **azure:** labels, states and types of Azure Boards tickets work in each process template ([#3442](https://github.com/CedarLoom/cedarloom/issues/3442)) ([f55adbd](https://github.com/CedarLoom/cedarloom/commit/f55adbd05110c954acb797e788028007ffe616c1))
+* **azure:** texts, long descriptions, queued merges and expired logins work as on GitHub ([#3459](https://github.com/CedarLoom/cedarloom/issues/3459)) ([6823776](https://github.com/CedarLoom/cedarloom/commit/6823776f83ea94ee7c18454d50d29d2c415a8fb1))
+* **cli:** a command finishes its work after its reader closes the pipe ([#3344](https://github.com/CedarLoom/cedarloom/issues/3344)) ([482b53e](https://github.com/CedarLoom/cedarloom/commit/482b53ea25ca540e4326ca79c8e5a44ff7eae995))
+* **cli:** config compare and doctor count only a folder OpenCode can load as its install ([#3473](https://github.com/CedarLoom/cedarloom/issues/3473)) ([524b78c](https://github.com/CedarLoom/cedarloom/commit/524b78cf91b1b47f1f2395afcdf2c527f88e2990))
+* **cli:** doctor, update and config compare read Codex's config with the plugin's reader ([#3470](https://github.com/CedarLoom/cedarloom/issues/3470)) ([ada4eab](https://github.com/CedarLoom/cedarloom/commit/ada4eab3f902842842eb86b677e083a3e5579cdf))
+* **guard:** reads with sed, find, rg, uniq and cut in a watcher worktree pass beside the word extensions ([#3420](https://github.com/CedarLoom/cedarloom/issues/3420)) ([7ec1f65](https://github.com/CedarLoom/cedarloom/commit/7ec1f650d49b07934721003daf1d657398af0b03))
+* **guard:** the guard reads more shell forms ([#3354](https://github.com/CedarLoom/cedarloom/issues/3354)) ([3262408](https://github.com/CedarLoom/cedarloom/commit/3262408aee4056c42dbb6319efea7ee760bd0a40))
+* **kaizen:** mishaps follow CEDARLOOM_STATE_DIR ([#3394](https://github.com/CedarLoom/cedarloom/issues/3394)) ([9844a19](https://github.com/CedarLoom/cedarloom/commit/9844a19939fcb8a276b2a53bdebd9277052aa3e1))
+* **providers:** a Gitea or Forgejo diff that ends in error-like JSON is read, not dropped ([#3417](https://github.com/CedarLoom/cedarloom/issues/3417)) ([eed882c](https://github.com/CedarLoom/cedarloom/commit/eed882cb7272a7b4413078bf5aaa4aa1a2f2a263))
+* **providers:** a Jira ticket keeps its checkboxes, and its links and done state mean what Jira shows ([#3444](https://github.com/CedarLoom/cedarloom/issues/3444)) ([7572cc5](https://github.com/CedarLoom/cedarloom/commit/7572cc5b011e0162ce0342b479e4c95f3a2c0f29))
+* **providers:** Gitea and Forgejo give a comparison's patches, a Forgejo run's page and events of older issues ([#3333](https://github.com/CedarLoom/cedarloom/issues/3333)) ([07eae44](https://github.com/CedarLoom/cedarloom/commit/07eae44d16efc0be72d5aa8db474c75535c1655f))
+* **providers:** GitLab works on a host with a port and reads replaced statuses, duplicates and blockers right ([#3356](https://github.com/CedarLoom/cedarloom/issues/3356)) ([abdff4b](https://github.com/CedarLoom/cedarloom/commit/abdff4b1be2e1787e52e159da9b5f30fe56a4344))
+* **providers:** Jira, Linear and Azure trackers wait out a rate limit and read a backlog in few requests ([#3467](https://github.com/CedarLoom/cedarloom/issues/3467)) ([b19bbeb](https://github.com/CedarLoom/cedarloom/commit/b19bbeb56bf7343ad06baffbbea8ae4088cf4093))
+* **session:** a worker on another account runs its cedarloom commands with the watcher's plugin ([#3358](https://github.com/CedarLoom/cedarloom/issues/3358)) ([a22ce5b](https://github.com/CedarLoom/cedarloom/commit/a22ce5b041726244e5d44cf0afc420d86c396f68))
+* status, health, logs and measures say what is true and useful in a terminal ([#3347](https://github.com/CedarLoom/cedarloom/issues/3347)) ([3e7c082](https://github.com/CedarLoom/cedarloom/commit/3e7c0821a4141e4c0a6e5d06cb49e7a3e462d36f))
+* **tracker-linear:** read every backlog within Linear's query limit and know its duplicate state ([#3443](https://github.com/CedarLoom/cedarloom/issues/3443)) ([fdf2bb9](https://github.com/CedarLoom/cedarloom/commit/fdf2bb92f727bde6cdbf9def6b48ea3abe0fb7d7))
+* **trackers:** Linear create fails instead of filing an issue without a label ([#3411](https://github.com/CedarLoom/cedarloom/issues/3411)) ([cb3f72f](https://github.com/CedarLoom/cedarloom/commit/cb3f72f6d36d22384d00d9a1b92505e2f5b0b9e2))
+* **watcher:** a failed run leaves its pull request to its owner whichever reviewer finished last ([#3323](https://github.com/CedarLoom/cedarloom/issues/3323)) ([41a171b](https://github.com/CedarLoom/cedarloom/commit/41a171b1999a6ac973d8bc29771b8143d2572af4))
+* **watcher:** a labelled ticket on Gitea and Forgejo builds instead of going to cl:needs-human ([#3471](https://github.com/CedarLoom/cedarloom/issues/3471)) ([285fa26](https://github.com/CedarLoom/cedarloom/commit/285fa266929043f93ac098765c152754511cfc8d))
+* **watcher:** a read-only step keeps its result when a file was only rewritten, and a backlog run's proposals get filed ([#3335](https://github.com/CedarLoom/cedarloom/issues/3335)) ([9763f96](https://github.com/CedarLoom/cedarloom/commit/9763f96c4112bc2f22311feb8caa31c8d10f8209))
+* **watcher:** a retry of finished work opens its pull request ([#3412](https://github.com/CedarLoom/cedarloom/issues/3412)) ([53c32bf](https://github.com/CedarLoom/cedarloom/commit/53c32bf4875c87553de04283b408402774210c8f))
+* **watcher:** a review command gets no more hook trust than its worker, and a failed Orca continue keeps the old answer ([#3332](https://github.com/CedarLoom/cedarloom/issues/3332)) ([30da3ad](https://github.com/CedarLoom/cedarloom/commit/30da3adca5cd03c543fb8026763d2b73d702c6bc))
+* **watcher:** a round with many open pull requests takes seconds ([#3464](https://github.com/CedarLoom/cedarloom/issues/3464)) ([7c183f9](https://github.com/CedarLoom/cedarloom/commit/7c183f9e31612dae653c97ac22e9831f6d1e48a7))
+* **watcher:** an accepted plan item gets the ready label whatever form its text has ([#3392](https://github.com/CedarLoom/cedarloom/issues/3392)) ([ece0d2d](https://github.com/CedarLoom/cedarloom/commit/ece0d2d53e3debd2e817e70ae6595d6f73520fc5))
+* **watcher:** keep each branch's rules 30 days, so a later read still names what changed ([#3418](https://github.com/CedarLoom/cedarloom/issues/3418)) ([1806f36](https://github.com/CedarLoom/cedarloom/commit/1806f3679830cab72ec8275196464c772134abea))
+* **watcher:** name brief files of three-part repository names directly in briefs/ ([#3395](https://github.com/CedarLoom/cedarloom/issues/3395)) ([024fda0](https://github.com/CedarLoom/cedarloom/commit/024fda04cacf2228a9f61d6f2ab17b2322ec9639))
+* **watcher:** pull requests on Gitea and Forgejo merge instead of ending in a failed step ([#3474](https://github.com/CedarLoom/cedarloom/issues/3474)) ([a69d47c](https://github.com/CedarLoom/cedarloom/commit/a69d47cd37ededbd59414086d3ff27dd26dc4a3a))
+* **watcher:** start, stop and update leave the service of another state folder alone ([#3355](https://github.com/CedarLoom/cedarloom/issues/3355)) ([428c21b](https://github.com/CedarLoom/cedarloom/commit/428c21b11b9501cb643d4360866a7ec03c6b176f))
+* **watcher:** the bottom part of a stack enters the merge queue ([#3416](https://github.com/CedarLoom/cedarloom/issues/3416)) ([9b53a2c](https://github.com/CedarLoom/cedarloom/commit/9b53a2c52abeb3c8bec4a0583cf84894c92e3f84))
+* **watcher:** work that can start no longer waits for the next round ([#3341](https://github.com/CedarLoom/cedarloom/issues/3341)) ([c885997](https://github.com/CedarLoom/cedarloom/commit/c885997283657a160dcaeac81e37a8d8e867de5a))
+* **watcher:** workers lose no time to hidden command limits, zsh patterns or a busy processor ([#3324](https://github.com/CedarLoom/cedarloom/issues/3324)) ([a364585](https://github.com/CedarLoom/cedarloom/commit/a36458578f8bc08521330c036f982bfc1c4f37c1))
+* **watcher:** you hear of every failed run, and of an owner step again once it was settled ([#3339](https://github.com/CedarLoom/cedarloom/issues/3339)) ([1efc98c](https://github.com/CedarLoom/cedarloom/commit/1efc98cba85b013fa03d874901e5cedefdd26944))
+
+
+### Performance
+
+* **app:** read the run state only when the live log has nothing new ([#3393](https://github.com/CedarLoom/cedarloom/issues/3393)) ([b0fb98b](https://github.com/CedarLoom/cedarloom/commit/b0fb98b7ec798fa912bc11268811e3785c81700f))
+* **cli:** report, score, kaizen and tickets answer in seconds with thousands of tasks ([#3462](https://github.com/CedarLoom/cedarloom/issues/3462)) ([39a3e8e](https://github.com/CedarLoom/cedarloom/commit/39a3e8ebc423c659fcbcd1e9f1e962d3fcb1774d))
+* **watcher:** judge an ended run by the config already read ([#3410](https://github.com/CedarLoom/cedarloom/issues/3410)) ([6dedda8](https://github.com/CedarLoom/cedarloom/commit/6dedda89fb82ae924f8848e36467caf0aa514caf))
+
+
+### Documentation
+
+* **app:** what a changed page has to hold for its tests ([#3365](https://github.com/CedarLoom/cedarloom/issues/3365)) ([c91f302](https://github.com/CedarLoom/cedarloom/commit/c91f302136bb9cb6d5ac18942d3620a7022b90b3))
+* **decisions:** each decision number names one record ([#3472](https://github.com/CedarLoom/cedarloom/issues/3472)) ([a4158f7](https://github.com/CedarLoom/cedarloom/commit/a4158f705dba31f5b1dd867cf354a0008363e366))
+* say the weekly run covers Node.js 22 and the app on Windows ([#3397](https://github.com/CedarLoom/cedarloom/issues/3397)) ([9226ca0](https://github.com/CedarLoom/cedarloom/commit/9226ca053cbaac26787efca542b701bcbb9e1d4f))
+* the ponytail flows name the command they need, and two pages match the parts and tabs there are ([#3348](https://github.com/CedarLoom/cedarloom/issues/3348)) ([eeaf2f1](https://github.com/CedarLoom/cedarloom/commit/eeaf2f119c2182fa3cb29177b9f47b58b64bb30d))
+* the README lists every command and every agent a worker runs on ([#3469](https://github.com/CedarLoom/cedarloom/issues/3469)) ([50b8918](https://github.com/CedarLoom/cedarloom/commit/50b891824aa53f654a537d6c6193547226206e40))
+
+
+### Refactoring
+
+* only promised schemas are published, and a colab/ model candidate is no longer skipped ([#3342](https://github.com/CedarLoom/cedarloom/issues/3342)) ([caeb000](https://github.com/CedarLoom/cedarloom/commit/caeb0001e71db57550f984990030d4af1dd914b2))
+
 ## [0.68.0](https://github.com/CedarLoom/cedarloom/compare/v0.67.0...v0.68.0) (2026-12-26)
 
 
