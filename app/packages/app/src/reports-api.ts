@@ -36,7 +36,7 @@ import {
   accountsReport,
   watcherRuns,
 } from '@cedarloom/use-cases';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
@@ -44,6 +44,7 @@ import { replies } from './replies.ts';
 import { type Kept, lastAnswer, type Remembered } from './last-answer.ts';
 import { type Machine } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
+import { writes } from './session.ts';
 
 // GET /api/choices: the defaults CedarLoom took in place of asking the owner in a window of the fixed list, newest first.
 // GET /api/choices/as: the decisions of the last 30 days another level of autonomy would have answered otherwise, one replay at a time.
@@ -81,9 +82,13 @@ export const accountsRoute = (app: FastifyInstance, machine: Machine, log: (erro
   const { kept } = replies(version);
   const accounts = lastAnswer(() => accountsReport(exec), machine, stored.of('accounts', BODIES.accounts));
   app.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => kept(reply, await accounts()));
-  // The page's own measures are a write that changes no account and comes with every visit.
+  // A request the guard or its schema refuses never gets to preHandler, so it drops nothing.
+  const admitted = new WeakSet<FastifyRequest>();
+  app.addHook('preHandler', async (req) => {
+    if (writes(req)) admitted.add(req);
+  });
   app.addHook('onSend', async (req) => {
-    if (req.method !== 'GET' && req.method !== 'HEAD' && req.routeOptions.url !== '/api/metrics') accounts.reset(log);
+    if (admitted.has(req)) accounts.reset(log);
   });
   const followed: Machine['spawn'] = (command, args) => {
     const child = spawn(command, args);
@@ -157,6 +162,8 @@ export const readsOf = <T>(name: string, schema: z.ZodType<T>, { stored, ...mach
     reset: (log: (error: unknown) => void): void => {
       for (const remembered of reads.values()) remembered.read.reset(log);
     },
+    // Also for a key no request asked for since the start, which reset does not know.
+    dropStored: (key: string): void => stored.of(`${name} ${key}`, schema).drop(),
   };
 };
 

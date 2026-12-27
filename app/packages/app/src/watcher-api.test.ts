@@ -2013,6 +2013,15 @@ describe('the bench add routes', () => {
     expect(await suggested()).toEqual([200, []]);
   });
 
+  it('an add drops the suggestions stored before a start, also where no request asked for them since', async () => {
+    const kept = new Map<string, unknown>([[`bench-suggested ${APP_CLONE}`, []]]);
+    const add = { 'cedarloom bench add acme/app#7 --suite smoke --scope user': 'added acme/app#7\n' };
+    const { send } = await served({ ...IN_APP, ...add }, {}, undefined, storeOf(kept));
+    const body = { issue: 'acme/app#7', suite: 'smoke', scope: 'user' };
+    expect((await send('POST', '/api/bench/add', body))[0]).toBe(200);
+    expect(kept.size).toBe(0);
+  });
+
   it('refuses a project suite of an issue whose repository has no watched clone, and runs no bench add', async () => {
     const { send, ran } = await served(IN_APP);
     expect(await send('POST', '/api/bench/add', { issue: 'acme/site#7', suite: 'smoke', scope: 'project' })).toEqual([
@@ -2399,7 +2408,18 @@ const reading = (at: string) =>
 // A fresh set per test, as a server takes each answer off its list.
 const twoReadings = () => ({
   'cedarloom accounts --json --since 24h': [reading('2026-12-14T08:00:00.000Z'), reading('2026-12-14T10:00:00.000Z')],
-  'cedarloom watcher poll': 'polled\n',
+  'cedarloom poll': 'watcher: polled\n',
+});
+
+describe('the accounts stored before a start', () => {
+  it('keeps the stored reading through a session exchange and a refused write', async () => {
+    const kept = new Map<string, unknown>([['accounts', { agents: [], past: [] }]]);
+    // served exchanges the session's token.
+    const { post, cookie } = await served({}, {}, undefined, storeOf(kept));
+    expect(kept.has('accounts')).toBe(true);
+    expect((await post('/api/watcher/poll', {}, { host: HOST, cookie }))[0]).toBe(403);
+    expect(kept.has('accounts')).toBe(true);
+  });
 });
 
 describe('the accounts route', () => {
@@ -2430,7 +2450,7 @@ describe('the accounts route', () => {
   it('shows no reading from before a write', async () => {
     const { send } = await served(twoReadings());
     await send('GET', '/api/accounts');
-    await send('POST', '/api/watcher/poll');
+    expect((await send('POST', '/api/watcher/poll'))[0]).toBe(200);
     const [, body] = await send('GET', '/api/accounts');
     expect(body.past[0].at).toBe('2026-12-14T10:00:00.000Z');
   });

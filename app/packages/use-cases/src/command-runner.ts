@@ -371,6 +371,8 @@ export const sharingReads = (exec: (cwd: string) => Exec): ((cwd: string) => Exe
   const running = new Map<string, ReturnType<Exec>>();
   return (cwd) => async (command, args, input, signal) => {
     if (command !== 'cedarloom') return exec(cwd)(command, args, input, signal);
+    // It changes nothing, so the reads under way stay shared.
+    if (args[0] === 'accounts') return exec(cwd)(command, args, input, signal);
     if (!reads(args)) return exec(cwd)(command, args, input, signal).finally(() => running.clear());
     // An abort must stop the caller's own run, never one that others wait for.
     if (signal !== undefined) return exec(cwd)(command, args, input, signal);

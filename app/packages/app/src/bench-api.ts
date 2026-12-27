@@ -210,10 +210,17 @@ export const benchAddRoutes = (
   });
   const add = { schema: { body: BODIES.benchAdd, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/bench/add', add, async ({ body }, reply) => {
-    const exec = await benchIn(machine, lists.write, repoOf(body.issue), body.scope);
+    const repo = repoOf(body.issue);
+    const list = await lists.write(repo);
+    const listed: Listed = async () => list;
+    const exec = await benchIn(machine, listed, repo, body.scope);
     if (!exec.ok) return output(reply, exec);
+    const root = await cloneRoot(listed, repo);
     // A refused or stopped add may have written the suite.
-    const done = await benchAdd(exec.value, body).finally(() => suggestions.reset(log));
+    const done = await benchAdd(exec.value, body).finally(() => {
+      suggestions.reset(log);
+      if (root.ok) suggestions.dropStored(root.value);
+    });
     return output(reply, done);
   });
   return suggestions.reset;
