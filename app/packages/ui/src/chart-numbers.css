@@ -1,0 +1,23 @@
+.chart-numbers summary {
+  cursor: pointer;
+  min-height: 1.5rem;
+  font-size: var(--cl-type-ui-small-font-size);
+  line-height: 1.5rem;
+}
+
+.chart-numbers :is(th, td) {
+  overflow-wrap: anywhere;
+  font-size: var(--cl-type-ui-small-font-size);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 56.25em) {
+  .chart-numbers summary {
+    min-height: 2.5rem;
+    line-height: 2.5rem;
+  }
+
+  .chart-numbers tbody th {
+    display: block;
+  }
+}

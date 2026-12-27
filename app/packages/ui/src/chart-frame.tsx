@@ -3,6 +3,7 @@ import './chart-figures.css';
 import { Group, Stack, Table, Text } from '@mantine/core';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useId, useState } from 'react';
 import { ChartCard } from './chart-card.tsx';
+import { ChartNumbers } from './chart-numbers.tsx';
 import { text } from './message.ts';
 
 /** A series by its name and color, as the legend and the tooltip name it, and its swatch where a square of its color is not. */
@@ -130,18 +131,22 @@ const Grid = ({ place: { left, plot, yOf }, y }: { place: Place; y: Ticks }): Re
     </g>
   ));
 
-// The x labels: under the bands, from the last one back as many as fit, or under each tick of a linear axis.
+// The x labels under the bands or the ticks of a linear axis, from the last one back as many as fit.
 const XLabels = ({ place, x }: { place: Place; x: XAxis }): ReactNode => {
-  const every = Math.ceil(LABEL / Math.max(place.band, 1));
   const labels =
+    'bands' in x ? x.bands.map((name, at) => ({ at, name })) : x.ticks.map((at) => ({ at, name: x.text(at) }));
+  const [apart, room] =
     'bands' in x
-      ? x.bands.flatMap((name, at) => ((x.bands.length - 1 - at) % every === 0 ? [{ at, name }] : []))
-      : x.ticks.map((at) => ({ at, name: x.text(at) }));
-  return labels.map(({ at, name }) => (
-    <text key={at} x={place.xOf(at)} y={place.base + 16} textAnchor="middle">
-      {name}
-    </text>
-  ));
+      ? [place.band, LABEL]
+      : [place.plot / Math.max(labels.length - 1, 1), Math.max(...labels.map(({ name }) => name.length)) * CHAR];
+  const every = Math.ceil(room / Math.max(apart, 1));
+  return labels
+    .filter((_, index) => (labels.length - 1 - index) % every === 0)
+    .map(({ at, name }) => (
+      <text key={at} x={place.xOf(at)} y={place.base + 16} textAnchor="middle">
+        {name}
+      </text>
+    ));
 };
 
 // The tooltip beside the band or point at `at`, growing away from the nearer edge of a chart `width` wide.
@@ -224,6 +229,29 @@ const Plot = ({
   </>
 );
 
+// The tips as a table: a row per tip, a column per series. Two series of one name keep a column each.
+const Numbers = ({ label, tips }: { label: string; tips: readonly Tip[] }): ReactNode => {
+  const rows = tips.map(({ title, values }) => {
+    const seen = new Map<string, number>();
+    const cells = values.map(({ name, value }) => {
+      const nth = seen.get(name) ?? 0;
+      seen.set(name, nth + 1);
+      return [JSON.stringify([name, nth]), { name, value }] as const;
+    });
+    return { title, cells: new Map(cells) };
+  });
+  const columns = new Map(rows.flatMap(({ cells }) => [...cells].map(([key, { name }]) => [key, name])));
+  return (
+    <ChartNumbers
+      label={label}
+      columns={[text('ui.chart.point'), ...columns.values()]}
+      rows={rows.map(({ title, cells }) =>
+        [title].concat(Array.from(columns.keys(), (key) => cells.get(key)?.value ?? '–')),
+      )}
+    />
+  );
+};
+
 // More value columns than this fit no page side by side.
 const MANY = 5;
 
@@ -294,6 +322,7 @@ const Summed = ({
  * A chart in one frame: the legend above it, y ticks with gridlines from a 0 baseline, x labels under the bands or the
  * ticks of a linear axis, all at the caption size whatever the width, and the marks `marks` draws. A band or point shows
  * its tooltip on hover and on keyboard focus, where the arrow keys, Home and End step through them and Escape closes it.
+ * With `numbers`, the tips also stand in a table folded under the chart.
  */
 export const ChartFrame = ({
   label,
@@ -304,6 +333,7 @@ export const ChartFrame = ({
   tips,
   marks,
   height = HEIGHT,
+  numbers = false,
   summary,
 }: {
   summary?: string | undefined;
@@ -315,33 +345,32 @@ export const ChartFrame = ({
   tips: readonly Tip[];
   marks: (place: Place) => ReactNode;
   height?: number;
+  numbers?: boolean;
 }): ReactNode => {
   const [width, measured] = useWidth();
   const id = useId();
   const place = placeOf(width, x, y, height);
   const { tip, handlers } = useTip(tips, place, 'bands' in x);
-  const chart = (
-    <ChartCard>
-      {legend.length > 0 && <Legend keys={legend} label={legendLabel} />}
-      <div ref={measured} className="chart">
-        <svg
-          width={width}
-          height={height}
-          role="img"
-          aria-label={label}
-          aria-describedby={tip && id}
-          tabIndex={0}
-          {...handlers}
-        >
-          {place.plot > 0 && <Plot place={place} x={x} y={y} tip={tip} marks={marks} />}
-        </svg>
-        {tip && <TipBox id={id} tip={tip} at={tipX(place, tip)} width={width} />}
-      </div>
-    </ChartCard>
-  );
   return (
     <Summed summary={summary} label={label} tips={tips}>
-      {chart}
+      <ChartCard>
+        {legend.length > 0 && <Legend keys={legend} label={legendLabel} />}
+        <div ref={measured} className="chart">
+          <svg
+            width={width}
+            height={height}
+            role="img"
+            aria-label={label}
+            aria-describedby={tip && id}
+            tabIndex={0}
+            {...handlers}
+          >
+            {place.plot > 0 && <Plot place={place} x={x} y={y} tip={tip} marks={marks} />}
+          </svg>
+          {tip && <TipBox id={id} tip={tip} at={tipX(place, tip)} width={width} />}
+        </div>
+        {numbers && <Numbers label={label} tips={tips} />}
+      </ChartCard>
     </Summed>
   );
 };

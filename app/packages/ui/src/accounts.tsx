@@ -3,7 +3,7 @@ import { type AccountRole, type Slotted, slotted, usageMeter, windowsOf } from '
 import { Anchor, Button, Code, Group, Stack, Switch, Text, Title, Tooltip, VisuallyHidden } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { ActionDialog } from './extension-actions.tsx';
+import { ActionColumn, useColumn } from './extension-actions.tsx';
 import { contextOf, rowContexts, sectionParts } from './accounts-slot.tsx';
 import { ExtensionSlotSection, ON_SCREEN, SectionControls } from './extension-slot.tsx';
 import { SidePane } from './frame.tsx';
@@ -270,74 +270,48 @@ const actionsOf = (parts: Parts) => {
   return { use, on, off, rest: found.filter((one) => !inline.has(one)) };
 };
 
-type ActionsProps = { client: Api; parts: Parts; account: Account };
-
-// The confirmation of an action of the account, in a dialog.
-const Confirm = ({
-  client,
-  account,
-  open,
-  close,
-}: Omit<ActionsProps, 'parts'> & { open: Found | null; close: () => void }) =>
-  open !== null && (
-    <ActionDialog
-      client={client}
-      id={open.id}
-      refresh={ON_SCREEN}
-      action={open.action}
-      row={account.id}
-      initial={open.action.role === 'set-limit' ? account.lines.fiveHour : undefined}
-      opened
-      onClose={close}
-    />
-  );
+type ActionsProps = Open & { parts: Parts };
 
 /** An account's actions in its row: use as its button, turn-on and turn-off as one switch; an action that is off says why. */
-const RowActions = ({ client, parts, account }: ActionsProps): ReactNode => {
-  const [open, setOpen] = useState<Found | null>(null);
+const RowActions = ({ parts, ...props }: ActionsProps): ReactNode => {
   const { use, on, off } = actionsOf(parts);
-  const props = { account, onOpen: setOpen };
   return (
     <Group gap="xs" wrap="nowrap">
       {(on ?? off) && <OnSwitch {...props} on={on} off={off} />}
       {use && <UseButton {...props} use={use} />}
-      <Confirm client={client} account={account} open={open} close={() => setOpen(null)} />
     </Group>
   );
 };
 
 // The other actions, each beside what it does or why it is off, remove in the danger color.
-const FootActions = ({ client, rest, account }: Omit<ActionsProps, 'parts'> & { rest: Found[] }): ReactNode => {
-  const [open, setOpen] = useState<Found | null>(null);
-  return (
-    <div className="account-actions">
-      {rest.map((one) => {
-        const why = whyOff(one.action.role, account);
-        return (
-          <div key={`${one.id}:${one.action.name}`}>
-            <Text size="sm" c="dimmed">
-              {why ?? one.action.description}
-            </Text>
-            <Button
-              size="xs"
-              variant="default"
-              {...(one.action.role === 'remove' && why === null && { c: 'var(--cl-danger-text)' })}
-              disabled={why !== null}
-              aria-label={named(one.action, account)}
-              onClick={() => setOpen(one)}
-            >
-              {one.action.name}
-            </Button>
-          </div>
-        );
-      })}
-      <Confirm client={client} account={account} open={open} close={() => setOpen(null)} />
-    </div>
-  );
-};
+const FootActions = ({ rest, account, onOpen }: Open & { rest: Found[] }): ReactNode => (
+  <div className="account-actions">
+    {rest.map((one) => {
+      const why = whyOff(one.action.role, account);
+      return (
+        <div key={`${one.id}:${one.action.name}`}>
+          <Text size="sm" c="dimmed">
+            {why ?? one.action.description}
+          </Text>
+          <Button
+            size="xs"
+            variant="default"
+            {...(one.action.role === 'remove' && why === null && { c: 'var(--cl-danger-text)' })}
+            disabled={why !== null}
+            aria-label={named(one.action, account)}
+            onClick={() => onOpen(one)}
+          >
+            {one.action.name}
+          </Button>
+        </div>
+      );
+    })}
+  </div>
+);
 
 type TableProps = {
-  client: Api;
+  /** Asks to run an action on an account. */
+  ask: (account: Account, found: Found) => void;
   parts: Parts;
   agent: Agent;
   near: number;
@@ -350,7 +324,7 @@ const keyOf = (agent: Agent, account: Account): string => `${agent.agent} ${acco
 
 // An account in the side column: where new work stops, each window with its models' own, and the actions its row leaves out.
 const AccountPane = ({
-  client,
+  ask,
   parts,
   agent: { agent },
   near,
@@ -367,7 +341,9 @@ const AccountPane = ({
     <SidePane
       title={`${agent} ${account.name ?? account.id}`}
       onClose={close}
-      foot={rest.length > 0 ? <FootActions client={client} rest={rest} account={account} /> : undefined}
+      foot={
+        rest.length > 0 ? <FootActions rest={rest} account={account} onOpen={(one) => ask(account, one)} /> : undefined
+      }
     >
       {/* The focus goes there, so Escape closes it. */}
       <Stack gap="md" tabIndex={-1} ref={focusedInPlace} className="account-pane">
@@ -393,7 +369,7 @@ const COLUMNS = ['account', 'five_hour', 'seven_day', 'action'] as const;
 
 // The table of an agent's accounts in the provider's order, a row per account; the Action column only where `parts` holds an action.
 const AccountsTable = ({ opened, show, ...shown }: TableProps): ReactNode => {
-  const { client, parts, agent, near } = shown;
+  const { ask, parts, agent, near } = shown;
   const open = agent.accounts.find((account) => keyOf(agent, account) === opened);
   const rowOf = (account: Account): [string, ...ReactNode[]] => {
     const buckets = bucketsOf(account);
@@ -401,7 +377,9 @@ const AccountsTable = ({ opened, show, ...shown }: TableProps): ReactNode => {
       <WindowCell key={span} agent={agent.agent} account={account} buckets={buckets} span={span} near={near} />
     );
     const actions =
-      parts.length > 0 ? [<RowActions key="action" client={client} parts={parts} account={account} />] : [];
+      parts.length > 0
+        ? [<RowActions key="action" parts={parts} account={account} onOpen={(one) => ask(account, one)} />]
+        : [];
     return [
       account.id,
       <AccountCell key="account" account={account} buckets={buckets} show={() => show(keyOf(agent, account))} />,
@@ -434,7 +412,7 @@ const AgentAccounts = ({
   listed,
   header,
   ...shown
-}: Omit<TableProps, 'parts'> & { listed: Listed; header: Parts }) => {
+}: Omit<TableProps, 'parts'> & { client: Api; listed: Listed; header: Parts }) => {
   const { agent } = shown;
   const { agent: name, reader, state, why, accounts } = agent;
   const parts = slotted(listed, 'accounts.row', [contextOf(agent)]).filter((part) => part.actions.length > 0);
@@ -462,13 +440,35 @@ const AgentAccounts = ({
           {text('ui.accounts.legend', { end: usageText(100, shows) })}
         </Text>
       )}
-      {accounts.length === 0 ? (
-        <Empty>{text('ui.accounts.none')}</Empty>
-      ) : (
-        <AccountsTable client={client} parts={parts} {...shown} />
-      )}
+      {accounts.length === 0 ? <Empty>{text('ui.accounts.none')}</Empty> : <AccountsTable parts={parts} {...shown} />}
     </Section>
   );
+};
+
+// What the side column holds: the opened account, and above it the page's one question, an action on an account to confirm.
+const useSideColumn = (client: Api) => {
+  const [opened, setOpened] = useState<string | null>(null);
+  const [asked, setAsked] = useState<{ account: Account; found: Found } | null>(null);
+  const column = useColumn();
+  const ask = (account: Account, found: Found): void => {
+    if (column.ask()) setAsked({ account, found });
+  };
+  // Another account would cover the question, so it opens only where the question can close.
+  const show = (key: string | null): void => {
+    if (column.leave()) setOpened(key);
+  };
+  const question = asked && (
+    <ActionColumn
+      client={client}
+      id={asked.found.id}
+      refresh={ON_SCREEN}
+      action={asked.found.action}
+      row={asked.account.id}
+      initial={asked.found.action.role === 'set-limit' ? asked.account.lines.fiveHour : undefined}
+      column={column}
+    />
+  );
+  return { opened, show, ask, question };
 };
 
 /**
@@ -479,7 +479,7 @@ const AgentAccounts = ({
  */
 export const Accounts = ({ client }: { client: Api }): ReactNode => {
   const accounts = useAccounts(client);
-  const [opened, setOpened] = useState<string | null>(null);
+  const { opened, show, ask, question } = useSideColumn(client);
   const thresholds = useAnswer(['thresholds'], () => client.GET('/api/thresholds'));
   const extensions = useAnswer(['extensions'], () => client.GET('/api/extensions'));
   const tables = ({ agents }: Report, near: number, listed: Listed) => {
@@ -492,7 +492,8 @@ export const Accounts = ({ client }: { client: Api }): ReactNode => {
         agent={agent}
         near={near}
         opened={opened}
-        show={setOpened}
+        show={show}
+        ask={ask}
         header={header.get(agent.agent) ?? []}
       />
     ));
@@ -521,6 +522,8 @@ export const Accounts = ({ client }: { client: Api }): ReactNode => {
         )}
       </Shown>
       <ExtensionSlotSection client={client} slot="accounts.section" contexts={rowContexts(dataOf(accounts.answered))} />
+      {/* Beside the account's own column, not in it, so Escape closes the question alone. */}
+      {question}
     </Stack>
   );
 };

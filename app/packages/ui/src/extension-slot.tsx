@@ -2,7 +2,7 @@ import { type ExtensionSlot as Slot, type SlotContext, type Slotted as SlottedOf
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { Fragment, type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { actionLabel, ExtensionActionMenu, ExtensionActions, ExtensionDialogAction } from './extension-actions.tsx';
+import { actionLabel, ExtensionActionMenu, ExtensionActions, ExtensionColumnAction } from './extension-actions.tsx';
 import { ListedSetting } from './extension-settings.tsx';
 import { ViewWithActions } from './extension-view.tsx';
 import { dataOf, failureOf, Load, useAnswer } from './load.tsx';
@@ -132,7 +132,7 @@ const SettingsDialog = ({
 };
 
 /**
- * What a toolbar slot mounts: each extension's actions as buttons whose confirmation opens in a dialog, labeled by `label`
+ * What a toolbar slot mounts: each extension's actions as buttons whose confirmation opens in the side column, labeled by `label`
  * or their names, its settings behind a button that opens them in one, then its `stat` views as compact figures, so the
  * toolbar keeps its height; nothing where none mounts.
  */
@@ -149,7 +149,7 @@ export const ToolbarParts = ({
     <Group className="page-toolbar" gap="sm" wrap="nowrap" role="group" aria-label={text('ui.extension.toolbar')}>
       {parts.flatMap(({ id, actions }) =>
         actions.map((action) => (
-          <ExtensionDialogAction
+          <ExtensionColumnAction
             key={`${id}:${action.name}`}
             client={client}
             id={id}
@@ -183,7 +183,7 @@ export const SectionControls = ({ client, parts }: { client: Api; parts: Slotted
           <Fragment key={id}>
             {more.length > 0 && <ExtensionActionMenu {...props} actions={actions} />}
             {first !== undefined && more.length === 0 && (
-              <ExtensionDialogAction {...props} action={first} label={actionLabel(first.name)} />
+              <ExtensionColumnAction {...props} action={first} label={actionLabel(first.name)} />
             )}
             {settings.length > 0 && <SettingsDialog client={client} id={id} settings={settings} />}
           </Fragment>

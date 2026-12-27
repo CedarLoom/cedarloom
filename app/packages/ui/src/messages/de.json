@@ -1463,6 +1463,8 @@
     "ui.cap.step": [["step", "select", { "less": ["Token-Limit: weniger"], "other": ["Token-Limit: mehr"] }]],
     "ui.cap.tokens": ["Token-Limit, in Millionen"],
     "ui.chart.none": ["In diesem Zeitraum gibt es nichts."],
+    "ui.chart.numbers": ["Zahlen als Tabelle"],
+    "ui.chart.point": ["Punkt"],
     "ui.chart.week": ["Woche ab ", ["week"]],
     "ui.check.many": [["name"], " in ", ["count"], " Projekten"],
     "ui.check.name": [
@@ -3101,6 +3103,28 @@
         "tab",
         "select",
         { "overview": ["Übersicht"], "resources": ["Ressourcen"], "logs": ["Logs"], "other": [["tab"]] }
+      ]
+    ],
+    "ui.health.unread": ["Nicht jede Prüfung war lesbar, daher ist nicht sicher, ob CedarLoom arbeitet."],
+    "ui.health.verdict": [
+      [
+        "failed",
+        "plural",
+        {
+          "0": [
+            [
+              "warned",
+              "plural",
+              {
+                "0": ["CedarLoom arbeitet. Nichts braucht Sie."],
+                "one": ["CedarLoom arbeitet. Eine Sache braucht bald einen Blick."],
+                "other": ["CedarLoom arbeitet. ", "#", " Sachen brauchen bald einen Blick."]
+              }
+            ]
+          ],
+          "one": ["Eine Prüfung ist fehlgeschlagen und braucht Sie."],
+          "other": ["#", " Prüfungen sind fehlgeschlagen und brauchen Sie."]
+        }
       ]
     ],
     "ui.history.actor": [
@@ -4827,7 +4851,9 @@
         { "true": ["Geprüft @ ", ["tree"]], "false": ["Veraltet"], "other": ["Kopf nicht gelesen"] }
       ]
     ],
+    "ui.runs.live-log-count": ["× ", ["count"]],
     "ui.runs.live-log-label": ["Live-Ausgabe des Schritts ", ["step"]],
+    "ui.runs.live-log-stopped": ["Neue Ausgabe wird nicht verfolgt. Zum Folgen ans Ende scrollen."],
     "ui.runs.live-log-title": ["Live-Ausgabe: ", ["step"]],
     "ui.runs.live-log-waiting": ["Warte auf Ausgabe."],
     "ui.runs.progress": ["Fortschritt des Schritts ", ["step"]],
@@ -5979,6 +6005,7 @@
       " ausgefallen, ",
       ["restarts", "plural", { "one": ["#", " Neustart"], "other": ["#", " Neustarts"] }]
     ],
+    "ui.uptime.column": [["column", "select", { "from": ["Seit"], "state": ["Zustand"], "other": ["Dauer"] }]],
     "ui.uptime.edge": [["edge", "select", { "start": ["vor 7 Tagen"], "other": ["jetzt"] }]],
     "ui.uptime.planned.heading": ["Geplante Stopps"],
     "ui.uptime.planned.item": [["reason"], " (", ["duration"], ")"],

@@ -1,12 +1,13 @@
 import './extension-actions.css';
 import type { JsonValue } from '@cedarloom/core';
-import { Button, Checkbox, Code, Group, Menu, Modal, Notification, Paper, Portal, Stack, Text } from '@mantine/core';
+import { Button, Checkbox, Code, Group, Menu, Notification, Paper, Portal, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 import { type ReactNode, type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
-import { ConfirmBox } from './confirm-box.tsx';
+import { ConfirmBox, FootContext } from './confirm-box.tsx';
+import { SidePane } from './frame.tsx';
 import { extensionField } from './extension-field.ts';
 import { RunLines, RunReply, useExtensionRun } from './extension-run.tsx';
 import { text } from './message.ts';
@@ -131,7 +132,7 @@ const ActionAsk = ({
       <ActionInput action={action} row={row} input={input} disabled={sending} />
       {offerGrant && action.input === undefined && (
         <Checkbox
-          size="xs"
+          size="sm"
           label={text('ui.extension.remember')}
           description={text('ui.extension.remember.hint')}
           checked={remember}
@@ -190,10 +191,10 @@ const RanToast = ({
 type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; action: Action; row?: Key | undefined };
 
 /**
- * A dialog's action, on `row` for a row action, its input starting at `initial`; with `offerGrant`, its confirmation offers
- * Do not ask again, for a caller that runs a granted action without the dialog.
+ * The side column's action, on `row` for a row action, its input starting at `initial`; with `offerGrant`, its confirmation offers
+ * Do not ask again, for a caller that runs a granted action without asking.
  */
-type DialogProps = ActionProps & { initial?: JsonValue | undefined; offerGrant?: boolean };
+type ColumnProps = ActionProps & { initial?: JsonValue | undefined; offerGrant?: boolean };
 
 // A long-running action's confirmation: Run starts it, and the confirmation stays to list its lines, ask for its reply where
 // it asks, and offer Stop in place of Run while it runs, with Cancel off; its output or refusal shows when it ends.
@@ -207,7 +208,7 @@ const LongActionAsk = ({
   initial,
   onCancel,
   onBusy,
-}: DialogProps & {
+}: ColumnProps & {
   named: Named;
   onCancel: () => void;
   onBusy?: (busy: boolean) => void;
@@ -215,7 +216,7 @@ const LongActionAsk = ({
   const input = useInput({ id, action, row }, initial);
   const run = useExtensionRun({ client, id, action: action.name, row, refresh });
   const lines = useRef<HTMLDivElement>(null);
-  // The dialog stays open from Run on: a run started and then left could not be stopped.
+  // The question stays open from Run on: a run started and then left could not be stopped.
   const busy = run.sending || run.running;
   useEffect(() => onBusy?.(busy), [busy, onBusy]);
   return (
@@ -310,18 +311,84 @@ const useGranted = ({ client, id, refresh, action, row }: ActionProps) => {
   };
 };
 
+// Closes the question that holds the side column, which holds one, and says whether it did: one whose run is under way stays.
+let leaveAsked: (() => boolean) | undefined;
+let turns = 0;
+
+/** A question's place in the side column: `turn` counts anew each time it opens and is null while it is closed. */
+export const useColumn = () => {
+  const [turn, setTurn] = useState<number | null>(null);
+  const busy = useRef(false);
+  const onBusy = useCallback((now: boolean) => {
+    busy.current = now;
+  }, []);
+  // Closing would stop a long run, and hide the answer of another.
+  const leave = useCallback((): boolean => {
+    if (!busy.current) setTurn(null);
+    return !busy.current;
+  }, []);
+  useEffect(
+    () => () => {
+      if (leaveAsked === leave) leaveAsked = undefined;
+    },
+    [leave],
+  );
+  /** Opens the question in place of the last one, or goes to that one where its run is under way; says whether it opened. */
+  const ask = (): boolean => {
+    if (leaveAsked?.() === false) {
+      document.querySelector<HTMLElement>('.side-pane .confirm-box [tabindex="-1"]')?.focus();
+      return false;
+    }
+    leaveAsked = leave;
+    turns += 1;
+    setTurn(turns);
+    return true;
+  };
+  return { turn, ask, leave, onBusy };
+};
+
+type Column = ReturnType<typeof useColumn>;
+
+// An action's question in the side column, with the question's buttons at its foot.
+const AskPane = ({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}): ReactNode => {
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
+  return (
+    <SidePane title={title} onClose={onClose} foot={<Group gap="xs" ref={setFoot} />}>
+      <FootContext value={foot}>{children}</FootContext>
+    </SidePane>
+  );
+};
+
+// An action's question beside its button `trigger`, which gets the focus back from Cancel, and the run it sends: an answer closes it.
+const useAskedRun = ({ client, id, refresh, action, row }: ActionProps) => {
+  const { turn, ask, leave, onBusy } = useColumn();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const done = (): void => {
+    onBusy(false);
+    leave();
+  };
+  const { running, run } = useRun({ client, id, refresh, action: action.name, row, done });
+  useEffect(() => onBusy(running.sending), [running.sending, onBusy]);
+  const cancel = (): void => {
+    if (leave()) trigger.current?.focus();
+  };
+  return { asking: turn !== null, ask, cancel, onBusy, trigger, running, run };
+};
+
 // An action's button, which asks first, and only the confirmation's Run sends the request, unless the action is granted; the
 // views of `refresh` read their data again after an answer. A row action's button names its row.
 const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
-  const [asking, setAsking] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
   const named = { id, action: action.name, row: String(row) };
-  const { running, run } = useRun({ client, id, refresh, action: action.name, row, done: () => setAsking(false) });
+  const { asking, ask, cancel, onBusy, trigger, running, run } = useAskedRun({ client, id, refresh, action, row });
   const granted = useGranted({ client, id, refresh, action, row });
-  const cancel = (): void => {
-    setAsking(false);
-    trigger.current?.focus();
-  };
   return (
     <Stack gap="xs" align="flex-start">
       <Group gap="sm" wrap="nowrap">
@@ -331,7 +398,7 @@ const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
           size="xs"
           aria-label={row === undefined ? undefined : text('ui.extension.row-action', named)}
           loading={granted.sending}
-          onClick={granted.start ?? (() => setAsking(true))}
+          onClick={granted.start ?? (() => void ask())}
         >
           {action.name}
         </Button>
@@ -341,20 +408,23 @@ const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
           </Text>
         )}
       </Group>
-      {asking &&
-        (action.timeout === undefined ? (
-          <ActionAsk
-            action={action}
-            row={row}
-            named={named}
-            offerGrant
-            sending={running.sending}
-            onRun={(input, remember) => void run(input, remember ? 'remember' : 'confirm')}
-            onCancel={cancel}
-          />
-        ) : (
-          <LongActionAsk {...{ client, id, refresh, action, row }} named={named} onCancel={cancel} />
-        ))}
+      {asking && (
+        <AskPane title={askText(row, named).label} onClose={cancel}>
+          {action.timeout === undefined ? (
+            <ActionAsk
+              action={action}
+              row={row}
+              named={named}
+              offerGrant
+              sending={running.sending}
+              onRun={(input, remember) => void run(input, remember ? 'remember' : 'confirm')}
+              onCancel={cancel}
+            />
+          ) : (
+            <LongActionAsk {...{ client, id, refresh, action, row }} named={named} onCancel={cancel} onBusy={onBusy} />
+          )}
+        </AskPane>
+      )}
       <SentAnswer shown={running.data} failed={running.error} focus />
       {granted.toast}
     </Stack>
@@ -426,8 +496,8 @@ export const ExtensionRowActions = ({
   </Group>
 );
 
-// A dialog's confirmation and then the answer, each time it opens with fresh state; a refusal keeps the value typed in it.
-const DialogBody = ({
+// The confirmation in the side column and then the answer, each time it opens with fresh state; a refusal keeps the value typed in it.
+const ColumnBody = ({
   client,
   id,
   refresh,
@@ -437,11 +507,16 @@ const DialogBody = ({
   offerGrant = false,
   close,
   onBusy,
-}: DialogProps & { close: () => void; onBusy: (busy: boolean) => void }) => {
+}: ColumnProps & { close: () => void; onBusy: (busy: boolean) => void }) => {
   const named = { id, action: action.name, row: row === undefined ? '' : String(row) };
   const { running, run } = useRun({ client, id, refresh, action: action.name, row, done: () => undefined });
   const answered = running.data !== undefined;
-  if (action.timeout !== undefined)
+  const long = action.timeout !== undefined;
+  // A long run says so itself.
+  useEffect(() => {
+    if (!long) onBusy(running.sending);
+  }, [long, running.sending, onBusy]);
+  if (long)
     return (
       <Stack gap="md">
         {row === undefined && <Text size="sm">{action.description}</Text>}
@@ -459,10 +534,7 @@ const DialogBody = ({
           initial={initial}
           offerGrant={offerGrant}
           sending={running.sending}
-          onRun={(input, remember) => {
-            onBusy(true);
-            void run(input, remember ? 'remember' : 'confirm').finally(() => onBusy(false));
-          }}
+          onRun={(input, remember) => void run(input, remember ? 'remember' : 'confirm')}
           onCancel={close}
         />
       )}
@@ -472,30 +544,24 @@ const DialogBody = ({
 };
 
 /**
- * An action's confirmation, input and answer in a dialog while `opened`, so the page around it keeps its height; it runs only
- * after the owner confirms it, and the dialog stays open while it runs.
+ * An action's confirmation, input and answer in its place `column` of the side column while open, so the page around it
+ * keeps its height; it runs only after the owner confirms it, and stays open while it runs, so its answer shows and it
+ * cannot be sent again before that.
  */
-export const ActionDialog = ({
-  opened,
-  onClose,
+export const ActionColumn = ({
+  column: { turn, leave, onBusy },
   ...props
-}: DialogProps & { opened: boolean; onClose: () => void }): ReactNode => {
-  // While the action runs the dialog stays open, so its answer shows and it cannot be sent again before that.
-  const [busy, setBusy] = useState(false);
-  const close = (): void => {
-    if (!busy) onClose();
-  };
-  return (
-    <Modal
-      opened={opened}
-      onClose={close}
+}: ColumnProps & { column: Column }): ReactNode =>
+  turn !== null && (
+    // Each question anew, so its input is its own and the focus goes back to the button that asked it.
+    <AskPane
+      key={turn}
       title={text('ui.extension.dialog', { id: props.id, action: props.action.name })}
-      closeButtonProps={{ 'aria-label': text('ui.extension.close') }}
+      onClose={leave}
     >
-      {opened && <DialogBody {...props} close={close} onBusy={setBusy} />}
-    </Modal>
+      <ColumnBody {...props} close={leave} onBusy={onBusy} />
+    </AskPane>
   );
-};
 
 /** An action's name as words in sentence case, as a manifest has no label: `add-key` reads `Add key`. */
 export const actionLabel = (name: string): string => {
@@ -504,39 +570,31 @@ export const actionLabel = (name: string): string => {
 };
 
 // What a button or menu entry does: `start` runs a granted action at once and else opens its confirmation; `parts` holds
-// that dialog and the toast, so it stays mounted while a menu closes.
-const useDialogAction = ({ client, id, refresh, action }: Omit<ActionProps, 'row'>) => {
-  const [open, setOpen] = useState(false);
+// that column and the toast, so it stays mounted while a menu closes.
+const useColumnAction = ({ client, id, refresh, action }: Omit<ActionProps, 'row'>) => {
+  const column = useColumn();
   const granted = useGranted({ client, id, refresh, action });
   return {
-    start: granted.start ?? (() => setOpen(true)),
+    start: granted.start ?? (() => void column.ask()),
     sending: granted.sending,
     parts: (
       <>
         {granted.toast}
-        <ActionDialog
-          client={client}
-          id={id}
-          refresh={refresh}
-          action={action}
-          offerGrant
-          opened={open}
-          onClose={() => setOpen(false)}
-        />
+        <ActionColumn client={client} id={id} refresh={refresh} action={action} offerGrant column={column} />
       </>
     ),
   };
 };
 
 /**
- * An action as a toolbar or card button, labeled with its name or `label`, whose confirmation opens in a dialog, or which runs
+ * An action as a toolbar or card button, labeled with its name or `label`, whose confirmation opens in the side column, or which runs
  * at once where it is granted, with its answer in a toast.
  */
-export const ExtensionDialogAction = ({
+export const ExtensionColumnAction = ({
   label,
   ...props
 }: Omit<ActionProps, 'row'> & { label?: string }): ReactNode => {
-  const { start, sending, parts } = useDialogAction(props);
+  const { start, sending, parts } = useColumnAction(props);
   return (
     <>
       <Button variant="default" size="xs" title={props.action.description} loading={sending} onClick={start}>
@@ -549,7 +607,7 @@ export const ExtensionDialogAction = ({
 
 type MenuHost = { start: () => void };
 
-// One menu entry's dialog and toast, outside the dropdown; the menu starts it and learns whether it is running.
+// One menu entry's column and toast, outside the dropdown; the menu starts it and learns whether it is running.
 const MenuAction = ({
   ref,
   onSending,
@@ -558,7 +616,7 @@ const MenuAction = ({
   ref: Ref<MenuHost>;
   onSending: (name: string, sending: boolean) => void;
 }): ReactNode => {
-  const { start, sending, parts } = useDialogAction(props);
+  const { start, sending, parts } = useColumnAction(props);
   useImperativeHandle(ref, () => ({ start }));
   useEffect(() => {
     if (sending) onSending(props.action.name, true);
@@ -567,23 +625,36 @@ const MenuAction = ({
   return parts;
 };
 
-/** Several of an extension's actions behind one menu button, each running as its own button would. */
-export const ExtensionActionMenu = ({
-  actions,
-  ...props
-}: Omit<ActionProps, 'row' | 'action'> & { actions: readonly Action[] }): ReactNode => {
-  const hosts = useRef(new Map<string, MenuHost | null>());
+// The names of the menu's actions that run now, as each entry says it starts and ends.
+const useRunning = () => {
   const [running, setRunning] = useState<readonly string[]>([]);
   const onSending = useCallback(
     (name: string, sending: boolean) =>
       setRunning((now) => (sending ? [...now, name] : now.filter((one) => one !== name))),
     [],
   );
+  return { running, onSending };
+};
+
+/** Several of an extension's actions behind one menu button, each running as its own button would. */
+export const ExtensionActionMenu = ({
+  actions,
+  ...props
+}: Omit<ActionProps, 'row' | 'action'> & { actions: readonly Action[] }): ReactNode => {
+  const hosts = useRef(new Map<string, MenuHost | null>());
+  const target = useRef<HTMLButtonElement>(null);
+  const start = (name: string): void => {
+    target.current?.focus();
+    hosts.current.get(name)?.start();
+  };
+  const { running, onSending } = useRunning();
   return (
     <>
-      <Menu position="bottom-end" withinPortal>
+      {/* Its own return of the focus comes after the question opened, and would take the focus from it. */}
+      <Menu position="bottom-end" withinPortal returnFocus={false}>
         <Menu.Target>
           <Button
+            ref={target}
             variant="default"
             size="xs"
             loading={running.length > 0}
@@ -594,7 +665,7 @@ export const ExtensionActionMenu = ({
         </Menu.Target>
         <Menu.Dropdown>
           {actions.map((action) => (
-            <Menu.Item key={action.name} onClick={() => hosts.current.get(action.name)?.start()}>
+            <Menu.Item key={action.name} onClick={() => start(action.name)}>
               <Text size="sm">{actionLabel(action.name)}</Text>
               <Text size="xs" c="dimmed" maw={280}>
                 {action.description}
