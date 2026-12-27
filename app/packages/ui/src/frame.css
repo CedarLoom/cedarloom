@@ -233,6 +233,16 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
     min-height: 2.75rem;
     min-width: 2.75rem;
   }
+
+  .side-pane .mantine-Input-input {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+
+  .side-pane .mantine-Switch-body {
+    align-items: center;
+    min-height: 2.75rem;
+  }
 }
 
 @media (max-width: 56.25em), (pointer: coarse) {

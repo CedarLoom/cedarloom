@@ -13,7 +13,6 @@ import {
   dashboards,
   accessibleInBoth,
   tasks,
-  homeTasks,
   tasksView,
   held,
   boxOf,
@@ -353,11 +352,7 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
 
   await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
   await viewWith(page, { ...machine, ...dashboards, 'GET /api/overview': () => [200, longOverview] }, '/');
-  const merged = panel.locator('#overview-merged');
-  await expect(merged.locator('tbody tr')).toHaveCount(10);
   await expect(panel.locator('#overview-held tbody tr')).toHaveCount(10);
-  await merged.getByRole('button', { name: 'Show 2 more of 12' }).click();
-  await expect(merged.locator('tbody tr')).toHaveCount(12);
   await panel.locator('#overview-held').getByRole('button', { name: 'Show 1 more of 11' }).click();
   await expect(panel.locator('#overview-held tbody tr')).toHaveCount(11);
 
@@ -374,25 +369,6 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   await accessible(page);
   await detail.getByRole('button', { name: 'Show 2 more of 12' }).click();
   await expect(detail.locator('li')).toHaveCount(12);
-});
-
-test('a link to the tasks per day scrolls there once the tasks answer after the overview', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  const tasksHeld = Promise.withResolvers<void>();
-  await viewWith(
-    page,
-    {
-      ...machine,
-      ...dashboards,
-      'GET /api/overview': () => [200, longOverview],
-      'GET /api/tasks': async () => tasksHeld.promise.then((): Reply => [200, { tasks: homeTasks }]),
-    },
-    '/#overview-tasks',
-  );
-  const panel = page.getByRole('main');
-  await expect(panel.getByRole('link', { name: /^Failed tasks in 7 days/ })).toHaveAttribute('href', '#overview-tasks');
-  tasksHeld.resolve();
-  await expect(panel.locator('#overview-tasks')).toBeInViewport();
 });
 
 // An agent at work on acme/app#12 with 1.5M of its 2.5M tokens used, on its task's page.

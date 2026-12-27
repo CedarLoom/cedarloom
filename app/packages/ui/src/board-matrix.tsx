@@ -61,12 +61,12 @@ const Cell = ({
       onClick={pick}
     >
       <VisuallyHidden>{`${row.repo}, ${text('ui.column', { column: state })}: `}</VisuallyHidden>
-      {state === 'needs' && count > 0 && <TaskSquare state="needs" size="sm" still />}
+      {state === 'needs' && count > 0 && <TaskSquare state="needs" />}
       {count}
       {stuck > 0 && (
         <span className="board-stuck">
           <VisuallyHidden>{`, ${text('ui.board.stuck')} `}</VisuallyHidden>
-          <TaskSquare state={state} size="sm" stuck still />
+          <TaskSquare state={state} stuck />
           {stuck}
         </span>
       )}
@@ -185,8 +185,8 @@ const PanelItem = ({ task, client, stop }: { task: MatrixTask; client: Api; stop
     <li className="board-task">
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
-          <TaskSquare state={task.state} size="sm" stuck={task.stuck} still />
-          <Anchor href={task.url} target="_blank" rel="noreferrer" ff="monospace" size="sm" fw={600}>
+          <TaskSquare state={task.state} stuck={task.stuck} />
+          <Anchor href={task.url} target="_blank" rel="noreferrer" ff="monospace" fw={600}>
             {ref}
           </Anchor>
         </Group>
@@ -196,9 +196,7 @@ const PanelItem = ({ task, client, stop }: { task: MatrixTask; client: Api; stop
           </Text>
         )}
       </Group>
-      <Text size="sm" fw={500}>
-        {task.title}
-      </Text>
+      <Text fw={500}>{task.title}</Text>
       {task.detail !== null && (
         <Text size="xs" c="dimmed">
           {task.detail}
@@ -251,11 +249,7 @@ const CellPane = ({
 // The merged ones older than the list counts.
 const DoneOlder = ({ count }: { count: number }): ReactNode =>
   count > 0 && (
-    <Anchor
-      size="sm"
-      w="fit-content"
-      renderRoot={(props) => <Link to="/tasks" search={{ status: 'merged' }} {...props} />}
-    >
+    <Anchor w="fit-content" renderRoot={(props) => <Link to="/tasks" search={{ status: 'merged' }} {...props} />}>
       {text('ui.board.done-more', { count })}
     </Anchor>
   );

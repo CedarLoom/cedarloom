@@ -1,15 +1,16 @@
 import './plugins.css';
 import { ExtensionId, type FeatureSwitched, isExtensionGitUrl } from '@cedarloom/core';
-import { Box, Button, Code, Group, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
+import { Anchor, Box, Button, Code, Group, Paper, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, type ReactNode, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import { ConfirmBox } from './confirm-box.tsx';
 import { useFeatureSwitch } from './feature-notice.tsx';
 import { WithFindings } from './findings.tsx';
+import { InNote, SidePane, useLost } from './frame.tsx';
 import { inTurn } from './in-turn.ts';
-import { type Answer, Failed, focused, Load, received } from './load.tsx';
+import { Listing, ListingSkeleton } from './listing.tsx';
+import { type Answer, dataOf, Failed, focused, focusedInPlace, Load, received, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { canInstallFromUrl, shortCommit } from './plugins-state.ts';
 import { accepted, useRequest } from './request.ts';
@@ -67,156 +68,6 @@ const FeedbackSlot = ({ write }: { write: ExtensionWrite }): ReactNode => (
   </Box>
 );
 
-// What an approval shows, from `ext approve --dry-run`, and the field for the id, which only a shown review has.
-const ApprovalReview = (props: {
-  client: Api;
-  extension: InstalledExtension;
-  typedId: string;
-  sending: boolean;
-  onTypedId: (value: string) => void;
-}): ReactNode => {
-  const { client, extension, typedId, sending, onTypedId } = props;
-  const { id } = extension;
-  const commit = reviewed(extension);
-  return (
-    <Load
-      queryKey={['extensions', id, 'review', commit]}
-      request={() => client.GET('/api/extensions/{id}/review/{commit}', { params: { path: { id, commit } } })}
-    >
-      {({ output }) => (
-        <Stack gap="xs">
-          <Code
-            block
-            tabIndex={0}
-            style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '55vh', overflow: 'auto' }}
-          >
-            {output}
-          </Code>
-          <TextInput
-            size="xs"
-            autoComplete="off"
-            spellCheck={false}
-            label={text('ui.plugins.confirm.type-id', { id })}
-            value={typedId}
-            disabled={sending}
-            onChange={(event) => onTypedId(event.currentTarget.value)}
-          />
-        </Stack>
-      )}
-    </Load>
-  );
-};
-
-const InstalledConfirm = (props: {
-  client: Api;
-  extension: InstalledExtension;
-  action: InstalledAction;
-  typedId: string;
-  sending: boolean;
-  onTypedId: (value: string) => void;
-  onConfirm: () => void;
-  onCancel: () => void;
-}): ReactNode => {
-  const { client, extension, action, typedId, sending, onTypedId, onConfirm, onCancel } = props;
-  const { id } = extension;
-  const needsTypedId = action === 'approve';
-  const disabled = needsTypedId && typedId.trim() !== id;
-  return (
-    <form
-      onSubmit={(e: FormEvent) => {
-        e.preventDefault();
-        if (!disabled && !sending) onConfirm();
-      }}
-    >
-      <ConfirmBox
-        label={text('ui.plugins.confirm.label', { action, id })}
-        prompt={text('ui.plugins.confirm.prompt', { action, id })}
-        sending={sending}
-        disabled={disabled}
-        confirmLabel={text('ui.plugins.confirm.button', { action })}
-        onConfirm={onConfirm}
-        onCancel={onCancel}
-      >
-        <Code fz="xs">{installedCommand(action, extension)}</Code>
-        {needsTypedId && (
-          <ApprovalReview
-            client={client}
-            extension={extension}
-            typedId={typedId}
-            sending={sending}
-            onTypedId={onTypedId}
-          />
-        )}
-      </ConfirmBox>
-    </form>
-  );
-};
-
-const InstalledHeader = (props: {
-  extension: InstalledExtension;
-  sending: boolean;
-  onAsk: (action: InstalledAction, button: HTMLButtonElement) => void;
-}): ReactNode => {
-  const { extension, sending, onAsk } = props;
-  const { id, version, approved, update } = extension;
-  return (
-    <Group gap="sm" justify="space-between" wrap="wrap">
-      <Group gap="sm">
-        <Title order={2} size="h4" id={`plugin-installed-${id}`}>
-          <Code fz="inherit">{id}</Code>
-        </Title>
-        <Text size="sm" c="dimmed">
-          {version}
-        </Text>
-        {!approved && (
-          <StatusBadge kind="feature" status="security">
-            {text('ui.extension.unapproved', { builtIn: 'false' })}
-          </StatusBadge>
-        )}
-        {update !== undefined && (
-          <StatusBadge kind="feature" status="security">
-            {text('ui.plugins.waiting', { version: update.version })}
-          </StatusBadge>
-        )}
-      </Group>
-      <Group gap="xs">
-        {(!approved || update !== undefined) && (
-          <Button size="xs" variant="light" disabled={sending} onClick={(e) => onAsk('approve', e.currentTarget)}>
-            {text('ui.plugins.approve')}
-          </Button>
-        )}
-        <Button size="xs" variant="default" disabled={sending} onClick={(e) => onAsk('update', e.currentTarget)}>
-          {text('ui.plugins.update')}
-        </Button>
-        <Button
-          size="xs"
-          variant="light"
-          color="red"
-          disabled={sending}
-          onClick={(e) => onAsk('remove', e.currentTarget)}
-        >
-          {text('ui.plugins.remove')}
-        </Button>
-      </Group>
-    </Group>
-  );
-};
-
-const ExtensionMeta = ({ source, commit }: { source: string | undefined; commit: string | undefined }): ReactNode => {
-  const commitShort = shortCommit(commit);
-  if (source === undefined && commitShort === null) return null;
-  return (
-    <Group gap="sm" wrap="wrap">
-      {source !== undefined && (
-        <Text size="xs" c="dimmed">
-          {source}
-        </Text>
-      )}
-      {commitShort !== null && <Code fz="xs">{commitShort}</Code>}
-    </Group>
-  );
-};
-
 const postInstalledAction = (
   client: Api,
   extension: InstalledExtension,
@@ -232,38 +83,155 @@ const postInstalledAction = (
   return client.POST('/api/extensions/{id}/remove', { params, body: { confirm: true } });
 };
 
-type InstalledRowProps = { client: Api; extension: InstalledExtension; onRemoved: (message: string) => void };
+type PaneProps = {
+  client: Api;
+  extension: InstalledExtension;
+  /** The question the extension opens with, as after it was added. */
+  asks: InstalledAction | null;
+  close: () => void;
+  onRemoved: (message: string) => void;
+};
 
-const useInstalledRow = ({ client, extension, onRemoved }: InstalledRowProps) => {
-  const [asking, setAsking] = useState<InstalledAction | null>(null);
+const useInstalled = ({ client, extension, asks, onRemoved }: PaneProps) => {
+  const [asking, setAsking] = useState(asks);
+  // The button that asked takes the focus back once its question is taken back.
+  const [returned, setReturned] = useState<InstalledAction | null>(null);
   // The typed id counts for the commit whose review showed when it was typed, never for one that waits since.
   const [typed, setTyped] = useState({ commit: '', id: '' });
+  const { id } = extension;
   const commit = reviewed(extension);
   const typedId = typed.commit === commit ? typed.id : '';
-  const setTypedId = (id: string): void => setTyped({ commit, id });
   const write = useExtensionWrite();
-  const opener = useRef<HTMLButtonElement | null>(null);
-  const open = (action: InstalledAction, button: HTMLButtonElement): void => {
-    opener.current = button;
+  // An approval answered meanwhile, as in a terminal, leaves nothing to ask.
+  const asked = asking === 'approve' && extension.approved && extension.update === undefined ? null : asking;
+  // What an approval shows, from `ext approve --dry-run`.
+  const review = useAnswer(
+    ['extensions', id, 'review', commit],
+    asked === 'approve'
+      ? () => client.GET('/api/extensions/{id}/review/{commit}', { params: { path: { id, commit } } })
+      : null,
+  );
+  const ask = (action: InstalledAction | null): void => {
+    setReturned(action === null ? asking : null);
     setAsking(action);
-    setTypedId('');
+    setTyped({ commit, id: '' });
   };
-  const close = (restoreFocus: boolean): void => {
-    setAsking(null);
-    setTypedId('');
-    if (restoreFocus) opener.current?.focus();
-  };
+  const isReady = asked !== 'approve' || (dataOf(review.answered) !== null && typedId.trim() === id);
   const confirm = async (): Promise<void> => {
-    if (asking === null) return;
-    const action = asking;
-    const done = text('ui.plugins.done', { action, id: extension.id });
-    const request = () => postInstalledAction(client, extension, action, typedId);
-    if (!(await write.send({ request, done, targetId: extension.id }))) return;
-    // A removed extension leaves the list with its row, so the list says it.
-    if (action === 'remove') onRemoved(done);
-    close(false);
+    if (asked === null || !isReady || write.sending) return;
+    const done = text('ui.plugins.done', { action: asked, id });
+    const request = () => postInstalledAction(client, extension, asked, typedId);
+    if (!(await write.send({ request, done, targetId: id }))) return;
+    // A removed extension leaves the list with its column, so the list says it.
+    if (asked === 'remove') onRemoved(done);
+    setAsking(null);
+    setTyped({ commit: '', id: '' });
   };
-  return { asking, typedId, setTypedId, write, open, close, confirm };
+  const type = (value: string): void => setTyped({ commit, id: value });
+  return { asked, returned, typedId, type, write, review, ask, isReady, confirm };
+};
+type Installed = ReturnType<typeof useInstalled>;
+
+// The field for the id an approval is confirmed with, off until what it approves shows above.
+const TypedId = ({
+  id,
+  installed: { typedId, type, write, review },
+}: {
+  id: string;
+  installed: Installed;
+}): ReactNode => (
+  <TextInput
+    size="xs"
+    autoComplete="off"
+    spellCheck={false}
+    label={text('ui.plugins.confirm.type-id', { id })}
+    value={typedId}
+    disabled={write.sending || dataOf(review.answered) === null}
+    onChange={(event) => type(event.currentTarget.value)}
+  />
+);
+
+// The question before an approval, an update or a removal, with the command it runs; an approval takes the typed id, once
+// what it approves shows above.
+const Question = ({
+  extension,
+  action,
+  installed,
+}: {
+  extension: InstalledExtension;
+  action: InstalledAction;
+  installed: Installed;
+}): ReactNode => {
+  const { id } = extension;
+  const { write, ask, isReady, confirm } = installed;
+  const lost = useLost();
+  return (
+    <form
+      className="plugins-question"
+      aria-label={text('ui.plugins.confirm.label', { action, id })}
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault();
+        void confirm();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        // Escape takes the question back, and only without one closes the column.
+        event.stopPropagation();
+        ask(null);
+      }}
+    >
+      <Text size="sm" fw={600}>
+        {text('ui.plugins.confirm.prompt', { action, id })}
+      </Text>
+      <Code fz="xs">{installedCommand(action, extension)}</Code>
+      {action === 'approve' && <TypedId id={id} installed={installed} />}
+      <Group gap="xs" justify="flex-end">
+        <Button size="xs" variant="default" disabled={write.sending} onClick={() => ask(null)} ref={focusedInPlace}>
+          {text('ui.feature.cancel')}
+        </Button>
+        <Button
+          type="submit"
+          size="xs"
+          loading={write.sending}
+          disabled={!isReady || lost}
+          {...(action === 'remove' && { color: 'red.9' })}
+        >
+          {text('ui.plugins.confirm.button', { action })}
+        </Button>
+      </Group>
+    </form>
+  );
+};
+
+const BUTTONS = [
+  ['remove', 'ui.plugins.remove'],
+  ['update', 'ui.plugins.update'],
+  ['approve', 'ui.plugins.approve'],
+] as const;
+
+const Buttons = ({
+  extension: { approved, update },
+  installed: { returned, write, ask },
+}: {
+  extension: InstalledExtension;
+  installed: Installed;
+}): ReactNode => {
+  const lost = useLost();
+  return BUTTONS.filter(([action]) => action !== 'approve' || !approved || update !== undefined).map(
+    ([action, label]) => (
+      <Button
+        key={action}
+        size="xs"
+        variant={action === 'approve' ? 'filled' : 'default'}
+        {...(action === 'remove' && { c: 'var(--cl-danger-text)' })}
+        disabled={write.sending || lost}
+        ref={returned === action ? focusedInPlace : undefined}
+        onClick={() => ask(action)}
+      >
+        {text(label)}
+      </Button>
+    ),
+  );
 };
 
 // The actions the app runs on a click without asking (`ext grant`), each with Revoke, after which it asks before each run
@@ -311,70 +279,112 @@ const GrantedActions = ({
   );
 };
 
-const InstalledRow = (props: InstalledRowProps): ReactNode => {
-  const { extension } = props;
-  const { asking, typedId, setTypedId, write, open, close, confirm } = useInstalledRow(props);
+// What an extension adds, by the names its manifest gives, and where it comes from.
+const Facts = ({ extension }: { extension: InstalledExtension }): ReactNode => {
+  const { version, source, commit, views, actions, settings } = extension;
+  const facts = [
+    ['version', version],
+    ['source', source],
+    ['commit', shortCommit(commit)],
+    ['views', views.map(({ name }) => name).join(', ')],
+    ['actions', actions.map(({ name }) => name).join(', ')],
+    ['settings', settings.map(({ name }) => name).join(', ')],
+  ] as const;
   return (
-    <Paper withBorder radius="md" p="md" role="group" aria-labelledby={`plugin-installed-${extension.id}`}>
-      <Stack gap="xs">
-        <InstalledHeader extension={extension} sending={write.sending} onAsk={open} />
-        <ExtensionMeta source={extension.source} commit={extension.commit} />
-        <GrantedActions client={props.client} extension={extension} write={write} />
-        {asking !== null && !(asking === 'approve' && extension.approved && extension.update === undefined) && (
-          <InstalledConfirm
-            client={props.client}
-            extension={extension}
-            action={asking}
-            typedId={typedId}
-            sending={write.sending}
-            onTypedId={setTypedId}
-            onConfirm={() => void confirm()}
-            onCancel={() => close(true)}
-          />
-        )}
-        <FeedbackSlot write={write} />
-      </Stack>
-    </Paper>
+    <dl className="plugins-facts">
+      {facts.map(
+        ([fact, value]) =>
+          value !== undefined &&
+          value !== null &&
+          value !== '' && (
+            <div key={fact}>
+              <dt>{text('ui.plugins.fact', { fact })}</dt>
+              <dd>{value}</dd>
+            </div>
+          ),
+      )}
+    </dl>
   );
 };
 
-// An extension that ships with CedarLoom: its feature switch in the user config, the copy whose place it takes and what it runs
-// without asking.
-const BuiltInRow = ({ client, extension }: { client: Api; extension: InstalledExtension }): ReactNode => {
-  const { id, version, approved, replaces } = extension;
+// An extension in the side column: what it is, what it runs without asking, and in the foot what can be done to it, each
+// asked there first. One that ships with CedarLoom has its switch in the list instead.
+const ExtensionPane = (props: PaneProps): ReactNode => {
+  const { client, extension, close } = props;
+  const { id, builtIn, replaces } = extension;
+  const installed = useInstalled(props);
+  const { asked, write, review } = installed;
+  const buttons =
+    asked === null ? (
+      <Buttons extension={extension} installed={installed} />
+    ) : (
+      <Question extension={extension} action={asked} installed={installed} />
+    );
+  return (
+    <SidePane title={id} onClose={close} footKey={asked} foot={builtIn === true ? undefined : buttons}>
+      {/* The focus goes there, so Escape closes it. */}
+      <Stack gap="sm" tabIndex={-1} ref={focusedInPlace} className="plugins-pane">
+        {builtIn === true && <Text size="sm">{text('ui.settings.description', { feature: id })}</Text>}
+        <StateBadge extension={extension} />
+        <Facts extension={extension} />
+        {replaces !== undefined && <Text size="sm">{text('ui.plugins.replaces', { id, source: replaces })}</Text>}
+        <GrantedActions client={client} extension={extension} write={write} />
+        <FeedbackSlot write={write} />
+        {asked === 'approve' && (
+          <Shown {...review}>
+            {({ output }) => (
+              <Code block tabIndex={0} className="plugins-review">
+                {output}
+              </Code>
+            )}
+          </Shown>
+        )}
+      </Stack>
+    </SidePane>
+  );
+};
+
+// Whether an extension runs: built in, approved, or what waits for the owner.
+const StateBadge = ({ extension: { builtIn, approved, update } }: { extension: InstalledExtension }): ReactNode => {
+  if (builtIn === true)
+    return (
+      <StatusBadge kind="trigger" status="builtin">
+        {text('ui.plugins.built-in')}
+      </StatusBadge>
+    );
+  if (approved && update === undefined)
+    return (
+      <StatusBadge kind="doctor" status="pass">
+        {text('ui.plugins.approved')}
+      </StatusBadge>
+    );
+  return (
+    <StatusBadge kind="feature" status="security">
+      {approved && update !== undefined
+        ? text('ui.plugins.waiting', { version: update.version })
+        : text('ui.extension.unapproved', { builtIn: 'false' })}
+    </StatusBadge>
+  );
+};
+
+// The feature switch in the user config of an extension that ships with CedarLoom; what it came to stands under the page's title.
+const BuiltInSwitch = ({ client, extension }: { client: Api; extension: InstalledExtension }): ReactNode => {
+  const { id, approved } = extension;
+  const lost = useLost();
   const run = useFeatureSwitch(client);
   const [switched, setSwitched] = useState<FeatureSwitched | null>(null);
   const switching = useRequest(async () => {
     setSwitched(await run(id, 'user', !approved));
   });
-  const write = useExtensionWrite();
   return (
-    <Paper withBorder radius="md" p="md" role="group" aria-labelledby={`plugin-installed-${id}`}>
-      <Stack gap="xs">
-        <Group gap="sm" justify="space-between" wrap="wrap">
-          <Group gap="sm">
-            <Title order={2} size="h4" id={`plugin-installed-${id}`}>
-              <Code fz="inherit">{id}</Code>
-            </Title>
-            <Text size="sm" c="dimmed">
-              {version}
-            </Text>
-            <StatusBadge kind="trigger" status="builtin">
-              {text('ui.plugins.built-in')}
-            </StatusBadge>
-          </Group>
-          <Switch
-            checked={approved}
-            disabled={switching.sending}
-            aria-labelledby={`plugin-installed-${id}`}
-            onChange={() => void switching.send()}
-          />
-        </Group>
-        <Text size="sm" c="dimmed">
-          {text('ui.settings.description', { feature: id })}
-        </Text>
-        {replaces !== undefined && <Text size="sm">{text('ui.plugins.replaces', { id, source: replaces })}</Text>}
-        <GrantedActions client={client} extension={extension} write={write} />
+    <>
+      <Switch
+        checked={approved}
+        disabled={switching.sending || lost}
+        aria-label={id}
+        onChange={() => void switching.send()}
+      />
+      <InNote>
         {switching.error !== null && <Failed message={switching.error} focus />}
         {!switching.sending && switching.error === null && switched !== null && (
           <WithFindings findings={switched.findings}>
@@ -383,35 +393,76 @@ const BuiltInRow = ({ client, extension }: { client: Api; extension: InstalledEx
             </Text>
           </WithFindings>
         )}
-        <FeedbackSlot write={write} />
-      </Stack>
-    </Paper>
+      </InNote>
+    </>
   );
+};
+
+const COLUMNS = ['name', 'what', 'state'] as const;
+
+const rowOf = (client: Api, extension: InstalledExtension, open: () => void): [string, ...ReactNode[]] => {
+  const { id, version, builtIn, views, actions } = extension;
+  return [
+    id,
+    <Stack key="name" gap={2}>
+      <Anchor component="button" type="button" size="sm" className="plugins-name" data-opens onClick={open}>
+        {id}
+      </Anchor>
+      <Text size="sm" c="dimmed">
+        {version}
+      </Text>
+    </Stack>,
+    builtIn === true
+      ? text('ui.settings.description', { feature: id })
+      : [...new Set([...views, ...actions].map(({ name }) => name))].join(', '),
+    <Group key="state" gap="xs">
+      {builtIn === true && <BuiltInSwitch client={client} extension={extension} />}
+      <StateBadge extension={extension} />
+    </Group>,
+  ];
 };
 
 const InstalledPlugins = ({ client }: { client: Api }): ReactNode => {
   const [notice, setNotice] = useState<string | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);
   return (
-    <Load queryKey={['extensions']} request={() => client.GET('/api/extensions')}>
-      {(extensions) => (
-        <Stack gap="md">
-          {notice !== null && (
-            <Text size="sm" role="status" tabIndex={-1} ref={focused}>
-              {notice}
+    <Load
+      queryKey={['extensions']}
+      request={() => client.GET('/api/extensions')}
+      pending={<ListingSkeleton columns={COLUMNS} lines={2} />}
+    >
+      {(extensions) => {
+        const extension = extensions.find(({ id }) => id === opened);
+        return (
+          <Stack gap="md">
+            {notice !== null && (
+              <InNote>
+                <Text size="sm" role="status" tabIndex={-1} ref={focused}>
+                  {notice}
+                </Text>
+              </InNote>
+            )}
+            <Text size="sm" c="dimmed">
+              {text('ui.plugins.installed.lead')}
             </Text>
-          )}
-          <Text size="sm" c="dimmed">
-            {text('ui.plugins.installed.lead')}
-          </Text>
-          {extensions.map((extension) =>
-            extension.builtIn === true ? (
-              <BuiltInRow key={extension.id} client={client} extension={extension} />
-            ) : (
-              <InstalledRow key={extension.id} client={client} extension={extension} onRemoved={setNotice} />
-            ),
-          )}
-        </Stack>
-      )}
+            <Listing
+              columns={COLUMNS}
+              empty={text('ui.plugins.none')}
+              rows={extensions.map((one) => rowOf(client, one, () => setOpened(one.id)))}
+            />
+            {extension !== undefined && (
+              <ExtensionPane
+                key={extension.id}
+                client={client}
+                extension={extension}
+                asks={null}
+                close={() => setOpened(null)}
+                onRemoved={setNotice}
+              />
+            )}
+          </Stack>
+        );
+      }}
     </Load>
   );
 };
@@ -501,7 +552,17 @@ const urlValidationErrors = (url: string, typedId: string, urlTouched: boolean, 
       : undefined,
 });
 
+// An extension just added, in the side column with the question whether it may run.
+const Added = ({ client, id, close }: { client: Api; id: string; close: () => void }): ReactNode => {
+  const extension = dataOf(useAnswer(['extensions'], () => client.GET('/api/extensions')).answered)?.find(
+    (one) => one.id === id,
+  );
+  if (extension === undefined) return null;
+  return <ExtensionPane client={client} extension={extension} asks="approve" close={close} onRemoved={close} />;
+};
+
 const AddPluginFromUrl = ({ client }: { client: Api }): ReactNode => {
+  const [added, setAdded] = useState<string | null>(null);
   const [url, setUrl] = useState('');
   const [typedId, setTypedId] = useState('');
   const [urlTouched, setUrlTouched] = useState(false);
@@ -519,6 +580,7 @@ const AddPluginFromUrl = ({ client }: { client: Api }): ReactNode => {
       targetId: cleanId,
     });
     if (ok) {
+      setAdded(cleanId);
       setUrl('');
       setTypedId('');
       setUrlTouched(false);
@@ -543,6 +605,7 @@ const AddPluginFromUrl = ({ client }: { client: Api }): ReactNode => {
         onBlurId={() => setIdTouched(true)}
         onInstall={() => void install()}
       />
+      {added !== null && <Added key={added} client={client} id={added} close={() => setAdded(null)} />}
     </Stack>
   );
 };

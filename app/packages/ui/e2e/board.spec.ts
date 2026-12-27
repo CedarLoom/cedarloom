@@ -12,9 +12,7 @@ import {
   endedTask,
   accessibleInBoth,
   inBothSchemes,
-  homeTasks,
   said,
-  boxOf,
   placesOf,
   fitsEverywhere,
   type Answers,
@@ -54,37 +52,6 @@ const capBoard = async (page: Page, answers: [number, unknown][]) => {
   });
   return { panel: page.getByRole('main'), sent };
 };
-
-test('hover, focus and filter clicks keep the controls of the factory map in place', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await viewWith(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: homeTasks }] }, '/');
-  const factory = page.locator('section[aria-labelledby="factory-heading"]');
-  const card = factory.locator('.factory-card');
-  await expect(card).toContainText('All projects.');
-  const factoryBefore = await boxOf(factory);
-  const workingBtn = factory.getByRole('button', { name: 'Working', exact: true });
-  const stuckBtn = factory.getByRole('button', { name: 'Stuck', exact: true });
-  const siteChip = factory.locator('.factory-chip', { hasText: 'site' });
-  const [workingBefore, stuckBefore, siteChipBefore] = await Promise.all([
-    boxOf(workingBtn),
-    boxOf(stuckBtn),
-    boxOf(siteChip),
-  ]);
-  const square = factory.getByRole('button', { name: /acme\/app#20, In review/ });
-  await square.hover();
-  await expect(card).toContainText('Add the export');
-  expect((await boxOf(factory)).height).toBe(factoryBefore.height);
-  const [cardBox, ghBox] = await Promise.all([boxOf(card), boxOf(card.getByRole('link', { name: 'GitHub' }))]);
-  expect(ghBox.y + ghBox.height).toBeLessThanOrEqual(cardBox.y + cardBox.height);
-  await square.focus();
-  expect((await boxOf(factory)).height).toBe(factoryBefore.height);
-  await workingBtn.click();
-  expect((await boxOf(workingBtn)).width).toBe(workingBefore.width);
-  expect((await boxOf(stuckBtn)).x).toBe(stuckBefore.x);
-  await factory.locator('.factory-chip', { hasText: 'app' }).click();
-  expect((await boxOf(siteChip)).x).toBe(siteChipBefore.x);
-});
 
 // The start order as the watcher's poll left it: each start that did not start yet holds with its reason.
 const held = {

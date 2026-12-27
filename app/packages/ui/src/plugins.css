@@ -15,3 +15,52 @@
   border-radius: var(--cl-radius-md);
   background: var(--cl-warn-fill);
 }
+
+.plugins-name {
+  justify-self: start;
+  text-align: left;
+}
+
+/* A long address or name wraps in the side column, whose frame shows where the focus is. */
+.plugins-pane {
+  overflow-wrap: anywhere;
+}
+
+.plugins-pane:focus {
+  outline: none;
+}
+
+.plugins-facts {
+  display: grid;
+  gap: var(--cl-space-2xs);
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.plugins-facts > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--cl-space-xs);
+}
+
+.plugins-facts dt {
+  color: var(--cl-ink-2);
+}
+
+.plugins-facts dd {
+  margin: 0;
+}
+
+.plugins-review {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.plugins-question {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--cl-space-xs);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
