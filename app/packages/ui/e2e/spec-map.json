@@ -40,7 +40,15 @@
     "metrics.spec.ts": ["flow.tsx", "kaizen.tsx"],
     "palette.spec.ts": "all",
     "plugins.spec.ts": ["plugins.tsx", "settings.tsx"],
-    "projects.spec.ts": ["cost-tabs.tsx", "history.tsx", "organization.tsx", "project.tsx", "projects.tsx"],
+    "projects.spec.ts": [
+      "cost-tabs.tsx",
+      "history.tsx",
+      "home.tsx",
+      "organization.tsx",
+      "project.tsx",
+      "projects.tsx",
+      "pulls.tsx"
+    ],
     "pulls.spec.ts": ["pull.tsx", "pulls.tsx"],
     "settings.spec.ts": ["board-tabs.tsx", "organization.tsx", "project.tsx", "projects.tsx", "settings.tsx"],
     "shell.spec.ts": "all",

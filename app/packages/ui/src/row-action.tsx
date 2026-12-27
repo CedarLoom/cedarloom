@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { CliUpdateButton } from './cli-update.tsx';
+import { CopyLine } from './copy-line.tsx';
 import { text } from './message.ts';
 import type { RowFix } from './row-actions.ts';
 import { accepted, useRequest } from './request.ts';
@@ -49,7 +50,7 @@ export const GuideButton = ({ guide, label }: { guide: string; label: string }):
   );
 };
 
-/** Renders a CLI fix button, the CLI update button, an owner-only GitHub link button, a manual guidance toggle, or nothing
+/** Renders a CLI fix button, the CLI update button, an owner-only GitHub link button, a command to copy, a manual guidance toggle, or nothing
  *  when `fix` is null. */
 export const RowAction = ({ client, fix }: { client: Api; fix: RowFix }): ReactNode => {
   if (fix === null) return null;
@@ -57,6 +58,7 @@ export const RowAction = ({ client, fix }: { client: Api; fix: RowFix }): ReactN
   if (fix.kind === 'cli') {
     return <CliFixButton client={client} fix={fix.fix} label={text('ui.fix.cli', { label: fix.label })} />;
   }
+  if (fix.kind === 'command') return <CopyLine line={fix.line} />;
   if (fix.kind === 'owner') {
     return (
       <Button component="a" href={fix.url} size="compact-xs" variant="default">

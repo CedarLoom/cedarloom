@@ -366,6 +366,11 @@
       ["kind", "select", { "score": ["A score run"], "causes": ["A search for causes"], "other": ["A run"] }],
       " is still going. Start another once it ends, or stop it."
     ],
+    "login.missing": [
+      "You are not logged in to GitHub. Run ",
+      ["command"],
+      " in a terminal, then load this page again."
+    ],
     "node.version-unsupported": [
       "Node.js ",
       ["found"],
