@@ -7,7 +7,7 @@
 //        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run | --jsonl]   (each task of the last 7 days (default) that neither a judge nor the owner scored)
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -21,7 +21,7 @@ import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
 import { CHILDREN, judgeOf, modelName, runChild, type Candidate, type Judge, type Tokens } from '@cedarloom/watcher/judges';
 import { scope } from '@cedarloom/config/scope';
-import { continued } from '@cedarloom/shared/task-record';
+import { continued, type Event } from '@cedarloom/shared/task-record';
 import { grouped, read, since as sinceOf } from '@cedarloom/watcher/tasks';
 import { checkKey, ownerScores, taskNames } from './owner-scores.mts';
 import { scorerOf, type Scorer } from './scorer-file.mts';
@@ -169,7 +169,7 @@ function verdict(answer: string, scorer: Scorer): { label: string; score: number
 // on, all where unset, as the watcher checks room on each (docs/watcher/scheduled.md#kaizen-by-itself); a run whose judge is on another waits.
 // task: grade only the jobs of that task, the issue or pull request n of repo, at any age and without the sample; it refuses while
 // features.judge is off there. plan: grade nothing, and add to it each run's job, its due scorers and the estimated tokens (ESTIMATE).
-// unreadable: takes the jobs whose transcript cannot be read.
+// unreadable: takes the jobs whose transcript cannot be read. shared: what a run over several tasks reads once (sharedReads), in place of env and project.
 // A batch runs every prompt of a pass on one model of a batch provider (packages/contracts/src/batch.mts) and answers each in order.
 type Batch = (c: Candidate, prompts: string[]) => Answer[];
 const runBatch: Batch = (c, prompts) => {
@@ -177,12 +177,84 @@ const runBatch: Batch = (c, prompts) => {
   if (!found) throw new Error(`${c.agent} ${c.model}: no batch provider runs it`);
   return found.provider.run(found.model, prompts);
 };
-type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agents?: string[]; judge?: Judge; batch?: Batch; now?: () => Date; log?: (line: string) => void; task?: { repo: string; n: number }; plan?: Planned[]; unreadable?: string[] };
+type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agents?: string[]; judge?: Judge; batch?: Batch; now?: () => Date; log?: (line: string) => void; shared?: Shared; task?: { repo: string; n: number }; plan?: Planned[]; unreadable?: string[] };
 // A run a plan would grade: its job, the scorers due, the estimated input tokens of their judge calls and the judge that takes them, where
 // one does.
 export type Planned = { job: string | null; scorers: string[]; tokens: number; judge?: string };
 // The characters per token of a plan's estimate: each judge call's prompt length over it, rounded up; output tokens are not counted.
 const ESTIMATE = 4;
+
+type Ended = Extract<Event, { event: 'ended' }>;
+export type Shared = ReturnType<typeof sharedReads>;
+// What grading reads that is the same for every task, for a run over several: the task events, each repository's config and scorers, and
+// the grades scores.jsonl holds, read again only once that file grew.
+export function sharedReads({ env = process.env, project = null }: Pick<Options, 'env' | 'project'> = {}) {
+  const projectRepo = project === null ? undefined : originRepo(project)?.toLowerCase();
+  const configs = new Map<string | null, ReturnType<typeof resolveConfig>>();
+  const configOf = (repo: string | null) => {
+    if (!configs.has(repo)) configs.set(repo, resolveConfig({ project: null, ...(repo === null ? {} : { repo }), env }));
+    return configs.get(repo)!;
+  };
+  let everywhere: Scorer[] | undefined;
+  const scorers = () => (everywhere ??= scorersOf(env, null));
+  // The scorers a run of repo runs, or why they cannot be read: the owner's scoring.scorers (all where unset), for a job of
+  // project's repository from its scorer folders too and narrowed by its project config's.
+  const chosen = new Map<string | null, { picked: Scorer[] } | { problem: string }>();
+  const selected = (repo: string | null) => {
+    const known = chosen.get(repo);
+    if (known) return known;
+    let all = scorers(), names = configOf(repo).scoring.scorers, found: { picked: Scorer[] } | { problem: string };
+    try {
+      if (repo !== null && repo.toLowerCase() === projectRepo) {
+        const own = resolveConfig({ project, repo, env });
+        const narrowed = own.sources['scoring'] === 'project' ? own.scoring.scorers : null;
+        if (narrowed) names = names ? names.filter((n) => narrowed.includes(n)) : narrowed;
+        all = scorersOf(env, project);
+      }
+      const missing = (names ?? []).filter((n) => !all.some((s) => s.name === n));
+      if (missing.length) throw new Error(`scoring.scorers: no scorer named ${missing.join(', ')}; the scorers are ${all.map((s) => s.name).join(', ')}`);
+      found = { picked: all.filter((s) => names?.includes(s.name) ?? true) };
+    } catch (e) { found = { problem: (e as Error).message }; }
+    chosen.set(repo, found);
+    return found;
+  };
+  const events = read(join(stateFolder(env), 'watcher', 'tasks.jsonl'));
+  const ended = events.flatMap((e) => (e.event === 'ended' && WORKERS.includes(e.kind) ? [e] : []));
+  const chains = Map.groupBy(ended, (e) => `${e.repo}\0${e.first ?? e.job}`);
+  // The ended jobs of each task as cedarloom tasks groups them, by its issue and by each pull request that issue joins.
+  let tasks: Map<string, Ended[]> | undefined;
+  const jobsOf = (repo: string, n: number) => {
+    if (!tasks) {
+      tasks = new Map();
+      const groups = new Map<Event, Ended[]>();
+      for (const group of grouped(events.toSorted((a, b) => a.at.localeCompare(b.at)))) {
+        const jobs: Ended[] = [];
+        for (const e of group) {
+          groups.set(e, jobs);
+          for (const ref of [e.issue, e.pr].map((of) => `${e.repo.toLowerCase()}#${of}`)) if (!tasks.has(ref)) tasks.set(ref, jobs);
+        }
+      }
+      for (const e of ended) groups.get(e)!.push(e);
+    }
+    return tasks.get(`${repo.toLowerCase()}#${n}`) ?? [];
+  };
+  let size = -1, done = new Set<string>(), doneIds = new Set<string>();
+  const graded = () => {
+    let fd: number;
+    try { fd = openSync(join(stateFolder(env), 'scores.jsonl'), 'r'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; return { done, doneIds }; }
+    try {
+      const now = fstatSync(fd).size;
+      if (now === size) return { done, doneIds };
+      [size, done, doneIds] = [now, new Set(), new Set()];
+      for (const line of readFileSync(fd, 'utf8').split('\n')) {
+        try { const row = JSON.parse(line) as Row; if (typeof row.scoreId === 'string') doneIds.add(row.scoreId); else done.add(gradeKey(row, row.scorer)); } catch { /* a line a crash cut off */ }
+      }
+    } finally { closeSync(fd); }
+    return { done, doneIds };
+  };
+  return { env, configOf, scorers, selected, events, ended, chainOf: (e: Ended) => chains.get(`${e.repo}\0${e.first ?? e.job}`)!, jobsOf, graded };
+}
+const gradeKey = (run: { job: string | null; sessions: string[] }, scorer: string) => `${run.job ?? run.sessions.join(' ')}\0${scorer}`;
 
 // Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. Each run takes features.judge, scoring and
 // models.judge from the user config and its repository's section, never from a project config, but for one
@@ -192,22 +264,16 @@ const ESTIMATE = 4;
 // that repository's jobs ungraded, not the others'. A session given is graded by every scorer of scoring.scorers. A worker job
 // that ended since since (7 days back by default) is graded in scoring.sample percent times the scorer's samplingRate,
 // once per scorer; a job that stopped at its usage limit is graded with the run that continued it, by all their sessions.
-export function score({ env = process.env, ...options }: Options = {}): Row[] {
+export function score({ shared, env = shared?.env ?? process.env, ...options }: Options = {}): Row[] {
   const folder = stateFolder(env);
   const file = join(folder, 'scores.jsonl');
-  if (options.plan) return scoreRows(file, { env, ...options });
+  const reads = shared ?? sharedReads({ env, project: options.project ?? null });
+  if (options.plan) return scoreRows(file, reads, options);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  return withLock(`${file}.lock`, () => scoreRows(file, { env, ...options }));
+  return withLock(`${file}.lock`, () => scoreRows(file, reads, options));
 }
 
-function scoreRows(file: string, { env = process.env, project = null, since, sessions = [], agents, judge = runChild, batch = runBatch, now = () => new Date(), log = console.error, task, plan, unreadable }: Options): Row[] {
-  const projectRepo = project === null ? undefined : originRepo(project)?.toLowerCase();
-  const inProject = (repo: string | null) => repo !== null && repo.toLowerCase() === projectRepo;
-  const configs = new Map<string | null, ReturnType<typeof resolveConfig>>();
-  const configOf = (repo: string | null) => {
-    if (!configs.has(repo)) configs.set(repo, resolveConfig({ project: null, ...(repo === null ? {} : { repo }), env }));
-    return configs.get(repo)!;
-  };
+function scoreRows(file: string, { env, configOf, scorers, selected, ended, chainOf, jobsOf, graded }: Shared, { since, sessions = [], agents, judge = runChild, batch = runBatch, now = () => new Date(), log = console.error, task, plan, unreadable }: Omit<Options, 'env' | 'project' | 'shared'>): Row[] {
   const off = new Set<string | null>();
   const on = (repo: string | null) => {
     if (configOf(repo).features.judge) return true;
@@ -215,54 +281,23 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
     off.add(repo);
     return false;
   };
-  const everywhere = scorersOf(env, null);
-  // The scorers a run of repo runs, undefined where they cannot be read: the owner's scoring.scorers (all where unset), for a job of
-  // project's repository from its scorer folders too and narrowed by its project config's.
-  const chosen = new Map<string | null, Scorer[] | undefined>();
-  const selected = (repo: string | null) => {
-    if (chosen.has(repo)) return chosen.get(repo);
-    let all = everywhere, names = configOf(repo).scoring.scorers, picked: Scorer[] | undefined;
-    try {
-      if (inProject(repo)) {
-        const own = resolveConfig({ project, repo: repo!, env });
-        const narrowed = own.sources['scoring'] === 'project' ? own.scoring.scorers : null;
-        if (narrowed) names = names ? names.filter((n) => narrowed.includes(n)) : narrowed;
-        all = scorersOf(env, project);
-      }
-      const missing = (names ?? []).filter((n) => !all.some((s) => s.name === n));
-      if (missing.length) throw new Error(`scoring.scorers: no scorer named ${missing.join(', ')}; the scorers are ${all.map((s) => s.name).join(', ')}`);
-      picked = all.filter((s) => names?.includes(s.name) ?? true);
-    } catch (e) { log(`${repo ?? 'local sessions'}: not graded: ${(e as Error).message}`); }
-    chosen.set(repo, picked);
-    return picked;
-  };
-  const key = (run: { job: string | null; sessions: string[] }, scorer: string) => `${run.job ?? run.sessions.join(' ')}\0${scorer}`;
-  const done = new Set<string>(), doneIds = new Set<string>();
-  try {
-    for (const line of readFileSync(file, 'utf8').split('\n')) {
-      try { const row = JSON.parse(line) as Row; if (typeof row.scoreId === 'string') doneIds.add(row.scoreId); else done.add(key(row, row.scorer)); } catch { /* a line a crash cut off */ }
-    }
-  } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const events = read(join(stateFolder(env), 'watcher', 'tasks.jsonl'));
-  const ended = events.flatMap((e) => (e.event === 'ended' && WORKERS.includes(e.kind) ? [e] : []));
+  // A scorer file of the plugin or the user that cannot be read refuses every run.
+  scorers();
+  const { done, doneIds } = graded();
   if (task && !configOf(task.repo).features.judge) throw new Error(`${task.repo}: features.judge is off. Turn it on in the user or local config: cedarloom config set features.judge true`);
-  // The events of the task as cedarloom tasks groups them: its issue's, and those of each pull request and job that issue joins.
-  const member = task && new Set<unknown>(grouped(events.toSorted((a, b) => a.at.localeCompare(b.at))).find((es) => es.some((e) => sameRepo(e.repo, task.repo) && (e.issue === task.n || e.pr === task.n))));
   const runs: (Run & { chain: string | null })[] = sessions.length
     ? (on(null) ? sessions : []).map((s) => {
       const transcript = s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : transcriptOf(env, s, 'claude');
       if (transcript === undefined) throw new Error(`--session ${s}: no Claude Code transcript of that id`);
       return { job: null, chain: null, repo: null, issue: null, pr: null, sessions: [s], builder: 'claude', transcripts: [transcript] };
     })
-    : ended.flatMap((e) => {
-      if (task) {
-        if (continued(e.outcome) || !member?.has(e)) return [];
-      } else if (continued(e.outcome) || e.at < (since ?? sinceOf('7d'))) return [];
+    : (task ? jobsOf(task.repo, task.n) : ended).flatMap((e) => {
+      if (continued(e.outcome) || (!task && e.at < (since ?? sinceOf('7d')))) return [];
       if (!on(e.repo)) return [];
       const chain = e.first ?? e.job;
       // By session id, as a run that continued another holds its session too: a chain can move from one agent to another.
       const found = new Map<string, string | undefined>();
-      for (const x of ended) if (x.repo === e.repo && (x.first ?? x.job) === chain && Array.isArray(x.sessions)) for (const id of x.sessions) if (!found.has(id)) found.set(id, isAgent(x.agent) ? transcriptOf(env, id, x.agent) : undefined);
+      for (const x of chainOf(e)) if (Array.isArray(x.sessions)) for (const id of x.sessions) if (!found.has(id)) found.set(id, isAgent(x.agent) ? transcriptOf(env, id, x.agent) : undefined);
       const ids = [...found.keys()], transcripts = [...found.values()];
       if (!Array.isArray(e.sessions) || !e.sessions.length || transcripts.includes(undefined)) { log(`${e.job}: a transcript of its sessions cannot be read, not graded`); unreadable?.push(e.job); return []; }
       return [{ job: e.job, chain, repo: e.repo, issue: e.issue, pr: e.pr, sessions: ids, builder: e.agent, transcripts: transcripts as string[] }];
@@ -296,9 +331,13 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
   const batched = new Map<string, { c: Candidate; asks: { run: Run; scorer: Scorer; prompt: string }[] }>();
   for (const run of runs) {
     const config = configOf(run.repo);
-    const all = selected(run.repo);
-    if (!all) continue;
-    const due = all.filter((s) => !((SCRIPTS.has(s) && doneIds.has(scoreIdOf(run, SCRIPTS.get(s)!))) || done.has(key(run, s.name))) && (task !== undefined || run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
+    const found = selected(run.repo);
+    if ('problem' in found) {
+      if (!off.has(run.repo)) log(`${run.repo ?? 'local sessions'}: not graded: ${found.problem}`);
+      off.add(run.repo);
+      continue;
+    }
+    const due = found.picked.filter((s) => !((SCRIPTS.has(s) && doneIds.has(scoreIdOf(run, SCRIPTS.get(s)!))) || done.has(gradeKey(run, s.name))) && (task !== undefined || run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
     if (!due.length) continue;
     // A script scorer needs no judge, so it grades where models.judge names none, and in a plan it costs no tokens.
     const scripts = due.filter((s) => SCRIPTS.has(s));
@@ -415,15 +454,14 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
 
 // The tasks, as owner/repo#n, with an ended worker job since since (7 days back by default) that the owner did not score and no
 // job of which a judge scored, as a script's grade alone (judge null) scores no task, of repo only where given: the issue of a job, else its pull request, oldest first.
-export function unscored({ env = process.env, since = sinceOf('7d'), repo }: { env?: Env; since?: string; repo?: string }): string[] {
+export function unscored({ env, events }: Shared, { since = sinceOf('7d'), repo }: { since?: string; repo?: string } = {}): string[] {
   const judged = new Set<string>();
   try {
     for (const line of readFileSync(join(stateFolder(env), 'scores.jsonl'), 'utf8').split('\n')) {
       try { const row = JSON.parse(line) as Row; if (typeof row.job === 'string' && row.judge) judged.add(row.job); } catch { /* a line a crash cut off */ }
     }
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const events = read(join(stateFolder(env), 'watcher', 'tasks.jsonl')), nameOf = taskNames(events);
-  const owner = ownerScores(env, events);
+  const nameOf = taskNames(events), owner = ownerScores(env, events);
   const tasks = new Map<string, boolean>();
   for (const e of events.toSorted((a, b) => a.at.localeCompare(b.at))) {
     const n = e.issue ?? e.pr;
@@ -454,14 +492,15 @@ function main() {
   if (values.task !== undefined || values.unscored || values['dry-run'] || values.jsonl) {
     if ((values.task === undefined && !values.unscored) || (values.jsonl && values['dry-run'])) throw new Error(usage);
     if (values.session || values.agent !== undefined || (values.unscored && values.task !== undefined) || (values.task !== undefined && (values.since !== undefined || values.repo)) || (values.repo?.length ?? 0) > 1) throw new Error(usage);
-    const refs = values.task ?? (values.unscored ? unscored({ ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), ...(values.repo ? { repo: values.repo[0]! } : {}) }) : []);
+    const shared = sharedReads({ project: projectHere() });
+    const refs = values.task ?? (values.unscored ? unscored(shared, { ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), ...(values.repo ? { repo: values.repo[0]! } : {}) }) : []);
     const gradeOne = (ref: string) => {
       const [, repo, n] = /^([^#\s]+\/[^#\s]+)#([1-9]\d{0,9})$/.exec(ref) ?? [];
       if (!repo || !n || !REPO_NAME.test(repo)) throw new Error(usage);
       const plan: Planned[] | undefined = values['dry-run'] ? [] : undefined, unreadable: string[] = [], problems: string[] = [];
       // One task refused (features.judge off for its repository) is its own answer, not the batch's; with --jsonl, any task that fails.
       try {
-        const rows = score({ project: projectHere(), task: { repo, n: Number(n) }, unreadable, ...(plan ? { plan } : {}), ...(values.jsonl ? { log: (line: string) => problems.push(line) } : {}) });
+        const rows = score({ shared, task: { repo, n: Number(n) }, unreadable, ...(plan ? { plan } : {}), ...(values.jsonl ? { log: (line: string) => problems.push(line) } : {}) });
         return plan ? { task: ref, jobs: plan.map(({ job, scorers, tokens }) => ({ job, scorers, tokens })), unreadable, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: ref, rows, unreadable, ...(values.jsonl ? { problems } : {}) };
       } catch (e) { if (!values.jsonl && !/features\.judge is off/.test((e as Error).message)) throw e; return { task: ref, error: (e as Error).message }; }
     };
