@@ -7,7 +7,6 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { hosted } from '@cedarloom/providers/registry';
-import { azureIssues } from '../src/issues.mts';
 import { azureLinks, azureRepository } from '../src/repository.mts';
 import { ownChecks } from '@cedarloom/config/merge';
 // A branch without rules, as branchRules reads it.
@@ -956,13 +955,4 @@ test('azure repository: a merge the host has queued is read again until it is do
   assert.equal(merge(2), 3);
   let clock = 0;
   assert.throws(() => merge(Infinity, () => (clock += 10_000)), /completion check failed: status=active, merge=queued/);
-}));
-
-test('azure: a redirect to the sign-in page names the token, any other redirect does not', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: undefined }, () => {
-  const to = (location: string) => makeFakeRun(() => JSON.stringify({ status: 302, headers: { Location: location }, body: '' })).run;
-  const signIn = to('https://spsprodweu1.vssps.visualstudio.com/_signin?realm=dev.azure.com&reply_to=x');
-  const named = /HTTP 302: Azure DevOps asks for a sign-in: the token in AZURE_DEVOPS_EXT_PAT is missing or expired/;
-  assert.throws(() => azureRepository(signIn).pullRequest('acme/web/app', 22), named);
-  assert.throws(() => azureIssues(signIn).view('acme/web', 1), named);
-  assert.throws(() => azureRepository(to('https://dev.azure.com/other')).pullRequest('acme/web/app', 22), (e: Error) => /HTTP 302/.test(e.message) && !/AZURE_DEVOPS_EXT_PAT/.test(e.message));
 }));

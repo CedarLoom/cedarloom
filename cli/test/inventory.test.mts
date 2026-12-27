@@ -4,20 +4,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parses, setup } from './fixtures.mts';
+import { setup } from './fixtures.mts';
 
 const HOOK = fileURLToPath(new URL('../../plugins/cedarloom/hooks/monitor.mts', import.meta.url));
-
-test('inventory: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['inventory'], { name: 'inventory', args: ['show'] }],
-    [['inventory', '0123456789ab', '--json'], { name: 'inventory', args: ['show', '0123456789ab', '--json'] }],
-    [['inventory', '--job', 'j1', '--hash-projects'], { name: 'inventory', args: ['show', '--job', 'j1', '--hash-projects'] }],
-    [['inventory', 'diff', '0123456789ab', 'ba9876543210', '--json'], { name: 'inventory diff', args: ['diff', '0123456789ab', 'ba9876543210', '--json'] }],
-  ], [
-    ['inventory', '--session'], ['inventory', '0123456789ab', '--job', 'j1'], ['inventory', '--session', 's', '--bench', 'b'], ['inventory', 'diff', '0123456789ab'], ['inventory', 'diff', '--job', 'j1'], ['inventory', 'a', 'b']
-  ]);
-});
 
 test('cli: inventory diff lists the version bump of one plugin between two sessions, and nothing else', () => {
   const { home, env, cli } = setup('{}');

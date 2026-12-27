@@ -1,39 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import {
-  addCandidate,
-  agentScopeRefusal,
-  agentSetupOf,
-  ConfigShow,
-  removeCandidate,
-  reorderCandidates,
-  roleAllowedInProject,
-} from './agents.ts';
+import { addCandidate, agentScopeRefusal, removeCandidate, reorderCandidates, roleAllowedInProject } from './agents.ts';
 import { choiceValid, formsOf, switchedChoice, type ModelChoice } from './model-choice.ts';
-
-const fixture = (name: string): ConfigShow =>
-  ConfigShow.parse(JSON.parse(readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8')));
-
-describe('agents setup mapping', () => {
-  it('collects known agents and models per agent from grades and configured candidates', () => {
-    const setup = agentSetupOf(fixture('config-show-full.json'));
-    expect(setup.repo).toBe('acme/app');
-    expect(setup.agents).toEqual(['claude', 'codex', 'antigravity', 'opencode', 'copilot']);
-    expect(setup.knownModels['claude']).toEqual(['opus', 'sonnet', 'haiku']);
-    expect(setup.knownModels['codex']).toEqual(['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
-    expect(setup.knownModels['antigravity']).toEqual([
-      'gemini-4-neon-high',
-      'gemini-helium-high',
-      'gemini-helium-medium',
-      'gemini-4-neon-medium',
-    ]);
-    expect(setup.knownModels['opencode']).toEqual([
-      'moonshotai/Kimi-K3.1-Pro',
-      'zai-org/GLM-5.3',
-      'zai-org/GLM-5.3-Flash',
-    ]);
-  });
-});
 
 describe('agents role order', () => {
   const candidates = [

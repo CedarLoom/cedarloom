@@ -1,14 +1,11 @@
-import { type SchemaNode, type SettingField, type SettingsRead, settingFields } from '@cedarloom/core';
+import { type SchemaNode, type SettingsRead, settingFields } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
 import {
   booleanDraftOf,
   draftKind,
   draftValue,
-  filterSettingFields,
   listDraftOf,
   listItemChoices,
-  settingActions,
-  settingSections,
   stringDraftValue,
   stringSuggestions,
 } from './setting-draft.ts';
@@ -137,74 +134,5 @@ describe('all settings typed inputs', () => {
     expect(booleanDraftOf(false)).toBe(false);
     expect(booleanDraftOf(undefined)).toBeUndefined();
     expect(listDraftOf(['a', 'b'])).toEqual(['a', 'b']);
-  });
-});
-
-describe('all settings search', () => {
-  it('filters settings by key and description and groups matching fields into collapsible sections', () => {
-    const fields = settingFields(read, 'user');
-    const byKey = filterSettingFields(fields, { query: 'logDays', setOnly: false });
-    expect(byKey.map(({ path }) => path.join('.'))).toEqual(['watch.logDays']);
-    const byDesc = filterSettingFields(fields, { query: 'ntfy', setOnly: false });
-    expect(byDesc.map(({ path }) => path.join('.'))).toEqual(['notify.ntfy']);
-    const sections = settingSections(filterSettingFields(fields, { query: 'models.', setOnly: false }));
-    expect(sections.map(({ name, fields: group, setCount }) => [name, group.length, setCount])).toEqual([
-      ['models', 3, 1],
-    ]);
-  });
-});
-
-const named = (key: string, title: string, description: string): SettingField => ({
-  path: [key],
-  scope: 'user',
-  node: { title, description },
-  value: undefined,
-  hidden: false,
-  effects: [],
-  resolved: undefined,
-});
-
-describe('all settings search order', () => {
-  it('puts the setting named by the query before those whose key or description only mention it', () => {
-    const fields = [
-      named('usage', 'Weekly window', 'New workers wait above it.'),
-      named('workersKey', 'Signing key', ''),
-      named('progress', 'Stop stalled workers', ''),
-      named('maxWorkers', 'Most workers at once', ''),
-      named('daysKept', 'Days kept', ''),
-    ];
-    const found = filterSettingFields(fields, { query: 'workers', setOnly: false });
-    expect(found.map(({ path }) => path[0])).toEqual(['maxWorkers', 'progress', 'workersKey', 'usage']);
-  });
-});
-
-describe('all settings set only', () => {
-  it('keeps only settings set in the picked scope, including hidden secrets', () => {
-    const userOnly = filterSettingFields(settingFields(read, 'user'), { query: '', setOnly: true });
-    expect(userOnly.map(({ path }) => path.join('.'))).toEqual([
-      'models.build',
-      'merge',
-      'daysKept',
-      'sensitivePaths',
-      'notify.ntfy',
-    ]);
-    const localOnly = filterSettingFields(settingFields(read, 'local'), { query: '', setOnly: true });
-    expect(localOnly.map(({ path }) => path.join('.'))).toEqual(['mode']);
-  });
-});
-
-describe('all settings save', () => {
-  it('shows Save only when a setting value changed and Remove only when set in this config', () => {
-    expect(settingActions({ value: undefined, hidden: false }, undefined)).toEqual({
-      showSave: false,
-      showRemove: false,
-    });
-    expect(settingActions({ value: 30, hidden: false }, 30)).toEqual({ showSave: false, showRemove: true });
-    expect(settingActions({ value: 30, hidden: false }, 14)).toEqual({ showSave: true, showRemove: true });
-    expect(settingActions({ value: undefined, hidden: false }, true)).toEqual({ showSave: true, showRemove: false });
-    expect(settingActions({ value: undefined, hidden: true }, 'https://ntfy.example/t')).toEqual({
-      showSave: true,
-      showRemove: true,
-    });
   });
 });

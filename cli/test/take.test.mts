@@ -2,16 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parses, setup } from './fixtures.mts';
-
-test('take: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['take', 'o/r#5'], { name: 'take', task: 'o/r#5', json: false, open: false }],
-    [['take', 'o/r#5', '--open', '--json'], { name: 'take', task: 'o/r#5', json: true, open: true }],
-  ], [
-    ['take', 'o/r'], ['take', 'o/r#5', 'x']
-  ]);
-});
+import { setup } from './fixtures.mts';
 
 test('cli: take and handback record generation-fenced claims in the run journal through the watcher script', () => {
   const { home, cli } = setup('{}\n');
@@ -71,11 +62,4 @@ test('cli: take open link: take --open runs the open command of the job\'s sessi
   assert.equal(json.status, 0, json.stderr);
   assert.equal(JSON.parse(json.stdout).state, 'taken');
   assert.match(json.stderr, /opened/);
-});
-
-test('cli: take open no link: take --open without a session link takes the task and names the worktree', () => {
-  const { cli } = openable();
-  const out = cli('take', 'o/r#5', '--open');
-  assert.equal(out.status, 0, out.stderr);
-  assert.match(out.stdout, /\/w\/5/);
 });

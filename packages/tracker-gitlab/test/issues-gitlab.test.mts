@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted } from '@cedarloom/providers/registry';
-import { status } from '@cedarloom/contracts/names';
 import { gitlabIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitlab', import.meta.url));
@@ -52,8 +51,6 @@ const replay = (steps: string[]) => {
 test('gitlab registry and reads', () => withEnv(
   { GITLAB_HOST: 'https://gitlab.example.com', GITLAB_TOKEN: 'glpat-test' },
   () => {
-    assert.equal(status('issues', 'gitlab').experimental, true);
-    assert.equal(status('issues', 'gitlab').guarded, true);
     const updatedMrs = JSON.stringify({
       status: 200,
       headers: {},

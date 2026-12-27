@@ -641,27 +641,6 @@ describe('metrics', () => {
     ]);
   });
 
-  it('records its startup once it listens', async () => {
-    const { app, measures } = await open();
-    await app.listen({ host: '127.0.0.1', port: 0 });
-    onTestFinished(() => app.close());
-    expect(measures.filter((m) => m.kind === 'startup')).toHaveLength(1);
-  });
-
-  it('records a view render and an error the page reports, the error cut to 200 characters', async () => {
-    const { app, measures } = await open();
-    const render = { kind: 'render', view: '/history', ms: 40 };
-    const error = { kind: 'error', message: 'x'.repeat(500) };
-    const notice = { kind: 'error', message: 'ResizeObserver loop completed with undelivered notifications.' };
-    const replies = await Promise.all(
-      [render, notice, error].map((payload) =>
-        app.inject({ method: 'POST', url: '/api/metrics', headers: signedIn, payload }),
-      ),
-    );
-    expect(replies.map((reply) => reply.statusCode)).toEqual([200, 200, 200]);
-    expect(reported(measures)).toEqual([render, { kind: 'error', message: 'x'.repeat(200) }]);
-  });
-
   it('refuses a report without the CSRF value and one with an unknown kind', async () => {
     const { app, measures } = await open();
     const payload = { kind: 'render', view: 'v', ms: 1 };

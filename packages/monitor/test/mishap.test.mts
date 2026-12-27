@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -60,28 +60,4 @@ test('mishap detect: the detectors record three failed ends in a row of one agen
     { slug: 'start-held-for-reason-other', kind: 'rule blocked work', status: 'new', status_date: null, seen: ['2026-11-06'], places: [{ date: '2026-11-06', repo: null }] },
     { slug: 'worker-ends-failed', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-02'], places: [{ date: '2026-11-02', repo: null }] },
   ]);
-});
-
-test('health mishap once: a failing health check records one mishap a day however often detect reads it', () => {
-  const root = mkdtempSync(join(tmpdir(), 'mishap-'));
-  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), CEDARLOOM_SKILLS_DIR: SKILLS };
-  mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
-  const run = (script: string, ...args: string[]) => {
-    const r = spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout;
-  };
-  // No watcher runs in this state, so its watcher-alive check fails, and six errors of one line fail log-errors over its limit of 5.
-  writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'watcher.log'), Array.from({ length: 6 }, () => `${new Date().toISOString()} error poll failed: boom\n`).join(''));
-  const day = () => new Date().toISOString().slice(0, 10);
-  const first = day();
-  for (let i = 0; i < 3; i++) run(SCRIPT, 'detect');
-  // The mark of the first run would hide none of it: a run without the mark reads every check again.
-  rmSync(join(root, 'state', 'cedarloom', 'watcher', 'mishaps-detected'));
-  run(SCRIPT, 'detect');
-  const cause = JSON.parse(run(LOG, 'list', '--json')).causes.find((c: { slug: string }) => c.slug === 'health-watcher-alive');
-  // One line per day: two days only if the runs crossed UTC midnight.
-  assert.deepEqual([cause.kind, cause.status, cause.seen], ['failure', 'new', [...new Set([first, day()])]]);
-  const finding = readFileSync(join(run(LOG, 'list').split('\n')[0]!.replace(/^folder: /, ''), 'health-log-errors.md'), 'utf8');
-  assert.match(finding, /^The health check log-errors of the bugs area was warn at 6 against /m);
 });

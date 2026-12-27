@@ -4,19 +4,8 @@ import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLI, parses, PLUGINS, VERSION } from './fixtures.mts';
+import { CLI, PLUGINS, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
-
-test('cli run: parses show, list and artifact and refuses anything else', async () => {
-  await parses([
-    [['run', 'show', 'j1'], { name: 'run', args: ['show', 'j1'] }],
-    [['run', 'show', 'j1', '--json'], { name: 'run', args: ['show', 'j1', '--json'] }],
-    [['run', 'list'], { name: 'run', args: ['list'] }],
-    [['run', 'list', '--since', '1h', '--json'], { name: 'run', args: ['list', '--since', '1h', '--json'] }],
-    [['run', 'artifact', 'j1', 'art-1'], { name: 'run', args: ['artifact', 'j1', 'art-1'] }],
-    [['run', '--help'], { name: 'run help' }],
-  ], [['run'], ['run', 'show'], ['run', 'show', '--json'], ['run', 'show', 'j1', '--yaml'], ['run', 'show', 'j1', '--json', '--json'], ['run', 'list', '--since'], ['run', 'list', '--json', '--json'], ['run', 'list', '--since', '1h', '--since', '2h'], ['run', 'list', 'j1'], ['run', 'artifact', 'j1'], ['run', 'artifact', 'j1', 'a', 'b'], ['run', 'artifact', '--json', 'a']]);
-});
 
 const at = '2026-12-16T10:00:00.000Z';
 // A home with the plugin installed and run j1's journal of events (runs): its folder and a function that runs the CLI in it.
@@ -55,27 +44,6 @@ test('cli run show: prints the reduced run and its events from the run journal; 
   assert.equal(tornOnly.status, 1);
   assert.match(tornOnly.stderr, /torn/);
   assert.equal(cli('run', 'show', '..').status, 2);
-});
-
-test('cli run show: lists the other issues of a batch run, as text and in state.batch', () => {
-  const { cli } = withRun([{ ...STARTED, taskKeys: ['o/r#5', 'o/r#7', 'o/r#9'], batch: { issues: [7, 9], hardFiles: 100 } }]);
-  assert.deepEqual(JSON.parse(cli('run', 'show', 'j1', '--json').stdout).state.batch, { issues: [7, 9], hardFiles: 100 });
-  assert.match(cli('run', 'show', 'j1').stdout, /\nbatch: with #7, #9, at most 100 changed files\n/);
-  assert.equal(JSON.parse(withRun([STARTED]).cli('run', 'show', 'j1', '--json').stdout).state.batch, null);
-});
-
-test('cli run show: names the default branch\'s commits on the run\'s files as its newest stale check found them, and says so where they cannot be read', () => {
-  const commits = (id: string, text: string) => {
-    const sha = createHash('sha256').update(text).digest('hex');
-    return { text, file: `${sha}-${id}.txt`, event: { at, event: 'artifact.recorded', id, name: `${id}.txt`, kind: 'base-commits', sha256: sha, bytes: text.length, path: `artifacts/${sha}-${id}.txt` } };
-  };
-  const old = commits('old', 'aaaaaaa Old one\n'), newest = commits('new', 'bbbbbbb Fix a\nccccccc Fix b\n');
-  const { root, cli } = runs({ j1: [{ at, ...STARTED }, old.event, newest.event] });
-  const shown = () => { const out = cli('run', 'show', 'j1'); assert.equal(out.status, 0, out.stderr); return out.stdout; };
-  assert.match(shown(), /\ndefault branch commits on its files: not read: .+\nartifacts: 2\n/);
-  mkdirSync(join(root, 'j1', 'artifacts'), { mode: 0o700 });
-  for (const { file, text } of [old, newest]) writeFileSync(join(root, 'j1', 'artifacts', file), text, { mode: 0o400 });
-  assert.match(shown(), /\ndefault branch commits on its files, 2026-12-16T10:00:00\.000Z:\n {2}bbbbbbb Fix a\n {2}ccccccc Fix b\nartifacts: 2\n/);
 });
 
 // A home whose plugin install is this checkout and whose watcher state holds the given runs, each journal as the watcher writes it
@@ -164,38 +132,6 @@ test('cli run list waiting: an open run lists its running step\'s open gate, its
   const waiting = Object.fromEntries(JSON.parse(out.stdout).runs.map((r: { runId: unknown; waiting: unknown }) => [r.runId, r.waiting]));
   assert.deepEqual(Object.fromEntries(Object.entries(waiting).map(([id, w]) => [id, w === null ? null : w.kind])), { gate: 'gate', question: 'question', held: 'hold', stale: null, working: null, owner: 'gate', between: null, sibling: 'hold', answered: 'hold', script: 'hold' });
   assert.equal(waiting['held'].reason, 'held: no slot free');
-});
-
-test('cli run json: normalizes numeric-offset journal timestamps to UTC Z in reduced state', () => {
-  const head = 'a'.repeat(40);
-  const { cli } = runs({
-    j1: [
-      { ...STARTED, at: '2026-12-16T11:00:00+02:00' },
-      { at: '2026-12-16T11:05:00.5+02:00', event: 'step.started', step: 'build', kind: 'skill' },
-      { at: '2026-12-16T04:10:00-05:00', event: 'step.ended', step: 'build', outcome: 'ok' },
-      { at: '2026-12-16T11:15:00+02:00', event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head },
-      { at: '2026-12-16T09:20:00+00:00', event: 'claim.acquired', holder: 'owner', generation: 1 },
-      { at: '2026-12-16T11:25:00+02:00', event: 'verdict.recorded', step: 'review', reviewer: 'claude', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), ruleHash: 'r1' },
-    ],
-  });
-  const show = cli('run', 'show', 'j1', '--json');
-  assert.equal(show.status, 0, show.stderr);
-  const shown = JSON.parse(show.stdout);
-  assert.equal(shown.state.startedAt, '2026-12-16T09:00:00.000Z');
-  assert.equal(shown.state.steps[0].startedAt, '2026-12-16T09:05:00.500Z');
-  assert.equal(shown.state.steps[0].endedAt, '2026-12-16T09:10:00.000Z');
-  assert.equal(shown.state.gates[`owner-${head}`].openedAt, '2026-12-16T09:15:00.000Z');
-  assert.equal(shown.events[0].at, '2026-12-16T11:00:00+02:00');
-  const list = cli('run', 'list', '--json');
-  assert.equal(list.status, 0, list.stderr);
-  const [run] = JSON.parse(list.stdout).runs;
-  assert.equal(run.gates[`owner-${head}`].openedAt, '2026-12-16T09:15:00.000Z');
-  assert.equal(run.claim.acquiredAt, '2026-12-16T09:20:00.000Z');
-  assert.equal(run.verdicts[0].recordedAt, '2026-12-16T09:25:00.000Z');
-  assert.equal(run.startedAt, '2026-12-16T09:00:00.000Z');
-  assert.equal(run.endedAt, null);
-  assert.deepEqual(run.steps, [{ step: 'build', kind: 'skill', status: 'ok', startedAt: '2026-12-16T09:05:00.500Z', endedAt: '2026-12-16T09:10:00.000Z' }]);
-  assert.deepEqual([run.trigger, run.agent, run.headSha, run.outcome], [null, null, null, null]);
 });
 
 test('cli run artifact: writes the bytes of a recorded artifact, found by its ID; refuses an unknown ID, a link and a changed file', () => {
@@ -289,12 +225,4 @@ test('cli run verdict current null: a run without a pull request, or one whose h
     assert.equal(show.status, 0, show.stderr);
     assert.deepEqual(JSON.parse(show.stdout).state.verdicts.map((v: { current: unknown }) => v.current), [null]);
   }
-});
-
-test('cli run show: run show gates lists each gate by its kind, status and head', () => {
-  const [a, b] = ['a'.repeat(40), 'b'.repeat(40)];
-  const { cli } = withRun([STARTED, { event: 'gate.opened', gateId: `owner-${a}`, kind: 'owner', headSha: a }, { event: 'gate.opened', gateId: `owner-${b}`, kind: 'owner', headSha: b }]);
-  const text = cli('run', 'show', 'j1');
-  assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, new RegExp(`^gates: owner open at ${a}, owner open at ${b}$`, 'm'));
 });

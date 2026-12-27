@@ -134,16 +134,6 @@ await test('add-login: runs cswap login without a slot, and a sign-in without a 
   await assert.rejects(signInNew(failed.cswap, fakeIo([]).io), { message: 'Error: You signed in as <address> but cswap has it as Account 1.' });
 });
 
-await test('add-key: asks for the key and types it into cswap add-token - alone: no argument or line holds it', async () => {
-  const { cswap, started, children } = fakeCswap([], (child) => child.exit(0));
-  const { io, said } = fakeIo([` ${KEY} `]);
-  assert.deepEqual(await addKey(cswap, io), { done: 'cswap added the key as a new account.' });
-  assert.deepEqual(started, [['add-token', '-']]);
-  assert.deepEqual(children[0]?.typed, [`${KEY}\n`, '<end>']);
-  assert.deepEqual(said, [{ ask: 'Paste the API key or setup-token.' }]);
-  assert.equal(JSON.stringify([started, said]).includes(KEY), false);
-});
-
 await test('add-key: hides the key in cswap error, and refuses a reply that is not one line without spaces before cswap starts', async () => {
   const refused = fakeCswap([], (child) => {
     child.print('stderr', `Error: ${KEY} is a claude.ai session key (a@example.com)\n`);

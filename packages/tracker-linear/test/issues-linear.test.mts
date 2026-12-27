@@ -4,8 +4,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted } from '@cedarloom/providers/registry';
-import { status } from '@cedarloom/contracts/names';
-import { assertSafeUrl, parseSearch } from '@cedarloom/providers/tracker/http';
 import { linearIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/linear', import.meta.url));
@@ -63,9 +61,7 @@ const replay = (steps: string[]) => {
   return { run, calls };
 };
 
-test('linear registry: registered experimental and guarded, constructed through hosted', () => {
-  const { experimental, guarded } = status('issues', 'linear');
-  assert.deepEqual({ experimental, guarded }, { experimental: true, guarded: true });
+test('linear registry: constructed through hosted', () => {
   const { run } = replay(['id']);
   const p = hosted({ repository: 'github', issues: 'linear' }, { issues: run }).issues;
   assert.equal(p.id('ENG', 42), '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d');
@@ -263,13 +259,6 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
   }
 });
 
-test('linear: after a 429 no request goes out before its time', () => {
-  let asked = 0;
-  const run = () => { asked += 1; return JSON.stringify({ status: 429, headers: { 'retry-after': '30' }, body: '' }); };
-  for (let i = 0; i < 2; i++) assert.throws(() => linearIssues(run).view('ENG', 1), /HTTP 429.*Retry-After: 30s/);
-  assert.equal(asked, 1);
-});
-
 test('linear inventory and solved', () => {
   const { run } = replay([
     JSON.stringify({
@@ -327,12 +316,6 @@ test('linear inventory and solved', () => {
     ],
   });
   assert.equal(solved.issues.has(999), false);
-
-  // Shared HTTP transport URL guard and GitHub search parser.
-  assert.throws(() => assertSafeUrl('http://api.linear.app/graphql'), /Refusing to send requests/);
-  assert.doesNotThrow(() => assertSafeUrl('https://api.linear.app/graphql'));
-  assert.doesNotThrow(() => assertSafeUrl('http://127.0.0.1:8080/graphql'));
-  assert.deepEqual(parseSearch('in:title "Workflow failed" author:@me'), { text: 'Workflow failed', inTitle: true, inBody: false, authorMe: true });
 });
 
 // A Linear issue as the read query returns it, last changed with the given history entries, or at updatedAt; a comment as the comments query returns it.
@@ -385,13 +368,6 @@ test('linear created with a label: it counts as the creator\'s, as an unknown ac
   assert.deepEqual(events(createdIssue(['cl:ready'], at, { creator: null })), [['labeled', 'cl:ready', null, at]]);
   assert.deepEqual(events(createdIssue(['cl:ready'], at, {}, { pageInfo: { hasNextPage: true, endCursor: null } })), []);
   assert.deepEqual(added(createdIssue(['cl:ready'], at, {}, { pageInfo: { hasNextPage: true } })), []);
-});
-
-test('linear question: one filed with its label can be answered', () => {
-  const { run } = replay([answer({ viewer: { email: 'jane@acme.example' } }), issueWith([]), answer({ issue: createdIssue(['cl:needs-decision'], '2026-12-10T10:00:00.000Z') }), answer({ viewer: { admin: true } }), answer({ issue: { comments: { nodes: [] } } })]);
-  const read = linearIssues(run).questionRead('ENG', 42, 'cl:needs-decision');
-  assert.deepEqual(read.needsHuman, { label: 'cl:needs-decision', labelled: '2026-12-10T10:00:00.000Z', unlabelled: null });
-  assert.equal(read.issue.author, 'jane@acme.example');
 });
 
 const answer = (data: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data }) });

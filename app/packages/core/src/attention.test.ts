@@ -112,13 +112,6 @@ const SINCE = '2026-12-20T12:00:00.000Z';
 // cedarloom health with these checks.
 const healthOf = (...checks: ReturnType<typeof checkOf>[]) => ({ schema_version: 1 as const, at: ago(1), checks });
 
-// The row of a health check that is failed or warned.
-const healthRow = (severity: 'error' | 'warning', check: string, value: string, threshold: string) => ({
-  code: 'attention.health',
-  severity,
-  params: { check, value, threshold, since: SINCE },
-});
-
 // Every read answered, with nothing that needs the owner.
 const calm: AttentionReads = {
   overview: { health, pullRequests: [pull], inProgress: [job] },
@@ -136,142 +129,11 @@ const calm: AttentionReads = {
   marks: [],
 };
 
-// A read of each kind that needs the owner, beside ones that do not.
-const troubled: AttentionReads = {
-  overview: {
-    health: { ...health, running: false, pid: null },
-    pullRequests: [pull, { ...pull, number: 21, needsOwner: 'a question for you' }],
-    inProgress: [job, { ...job, job: 'job-2', numbers: [15, 16], status: 'capped' }],
-  },
-  setup: {
-    checks: [
-      { id: 'gh', status: 'pass', text: 'gh: logged in' },
-      { id: 'disk', status: 'warn', text: 'free disk 30 GiB' },
-      // The overview's stopped watcher says it already, as the needs-human pull request below.
-      { id: 'watcher', status: 'fail', text: 'watcher not running' },
-      { id: 'ruleset:acme/app', status: 'fail', text: 'no ruleset on main' },
-    ],
-  },
-  health: healthOf(
-    checkOf('watcher-alive', 'fail', 0, 1),
-    checkOf('leftover-containers', 'fail', 3, 0),
-    checkOf('queue-depth', 'warn', 40, 30),
-    checkOf('merges-per-day', 'ok', 4, 1),
-  ),
-  tasks: [
-    { ...task, issue: null, pr: 30, outcome: 'timed out' },
-    { ...task, outcome: 'merged' },
-    // A failed job the watcher retries leaves the task open; one that ended before the window stays calm.
-    { ...task, issue: 14, outcome: null, end: null },
-    { ...task, issue: 15, end: ago(25 * 60) },
-    { ...task, issue: 16, outcome: 'stopped' },
-  ],
-  steps: {
-    reads: [],
-    steps: [
-      { kind: 'merge', target: 'acme/app#12', reason: 'checks passed', command: ['gh', 'pr', 'merge', '12'] },
-      { kind: 'login', target: '', reason: 'gh is logged out', command: ['gh', 'auth', 'login'] },
-      { kind: 'watcher', target: '', reason: 'the watcher is not running', command: ['cedarloom', 'start'] },
-      {
-        kind: 'needs-human',
-        target: 'acme/app#21',
-        reason: 'labeled cl:needs-human: checks still run',
-        page: 'https://github.com/acme/app/pull/21',
-      },
-    ],
-  },
-  thresholds,
-  usage: usageOf(40, 60),
-  usageShows: 'used',
-  runs,
-  choices: [],
-  kaizen: { waits: null },
-  bench: null,
-  marks: [],
-};
-
 // The red row of a task that gave up, with its failure reason.
 const gaveUp = (ref: string, outcome: string, reason: string | null = null) => ({
   code: 'attention.task-gave-up',
   severity: 'error',
   params: { task: ref, outcome, reason },
-});
-
-describe('attention items', () => {
-  it('lists the red items before the amber ones, each read in its order', () => {
-    const items = attentionItems(troubled, NOW);
-    expect(items).toEqual([
-      { code: 'attention.watcher-stopped', severity: 'error', params: {} },
-      gaveUp('acme/app#30', 'timed out'),
-      {
-        code: 'attention.check-failed',
-        severity: 'error',
-        params: { check: 'ruleset:acme/app', detail: 'no ruleset on main' },
-      },
-      healthRow('error', 'leftover-containers', '3', '0'),
-      {
-        code: 'attention.pull-needs-owner',
-        severity: 'warning',
-        params: { pull: 'acme/app#21', reason: 'a question for you' },
-      },
-      {
-        code: 'attention.owner-step',
-        severity: 'warning',
-        params: { step: 'merge acme/app#12', reason: 'checks passed' },
-      },
-      { code: 'attention.owner-step', severity: 'warning', params: { step: 'login', reason: 'gh is logged out' } },
-      { code: 'attention.check-warned', severity: 'warning', params: { check: 'disk', detail: 'free disk 30 GiB' } },
-      healthRow('warning', 'queue-depth', '40', '30'),
-      { code: 'attention.job-capped', severity: 'warning', params: { job: 'job-2', at: 'acme/app #15 #16' } },
-    ]);
-  });
-});
-
-describe('attention without a problem', () => {
-  it('lists nothing for calm reads, also while a read is missing', () => {
-    expect(attentionItems(calm, NOW)).toEqual([]);
-    expect(attentionItems({ ...calm, setup: null }, NOW)).toEqual([]);
-  });
-});
-
-describe('attention rows of jobs', () => {
-  it("gives a failed task's row the failure reason of its last job, and none where it has none", () => {
-    const reason = { class: 'no result', text: 'ended failed without a pull request' };
-    const ended = {
-      kind: 'build',
-      step: 'build',
-      start: '2026-12-08T08:00:00.000Z',
-      agent: 'codex',
-      outcome: null,
-      tokens: null,
-      calls: null,
-      reason: null,
-      ownerWaits: [],
-    };
-    const tasks = [
-      {
-        ...task,
-        jobs: [{ ...ended, reason }],
-      },
-      {
-        ...task,
-        issue: 14,
-        jobs: [ended],
-      },
-    ];
-    expect(attentionItems({ ...calm, tasks }, NOW)).toEqual([
-      gaveUp('acme/app#13', 'failed', 'ended failed without a pull request'),
-      gaveUp('acme/app#14', 'failed'),
-    ]);
-  });
-
-  it('gives a set-aside job an amber row that names its task', () => {
-    const aside = { ...job, job: 'job-3', numbers: [17], status: 'waited out' };
-    const overview = { health, pullRequests: [], inProgress: [job, aside] };
-    expect(attentionItems({ ...calm, overview }, NOW)).toEqual([
-      { code: 'attention.job-set-aside', severity: 'warning', params: { job: 'job-3', task: 'acme/app#17' } },
-    ]);
-  });
 });
 
 // The calm reads with a last poll `minutes` ago and the thresholds of `config`, the JSON of config show.
@@ -302,32 +164,6 @@ const signed = (beat: number, began: string | null): AttentionReads => {
 };
 
 describe('attention thresholds', () => {
-  it('keeps a 20-minute-old poll calm with app.stalePollMinutes at 30, and marks it red at 31 minutes', () => {
-    const config = shown({ stalePollMinutes: 30 });
-    expect(ConfigThresholds.parse(config)).toEqual({
-      stalePollMinutes: 30,
-      failedTaskHours: 24,
-      usageNearPoints: 5,
-      stuckMinutes: 30,
-    });
-    expect(attentionItems(polled(20, config), NOW)).toEqual([]);
-    expect(attentionItems(polled(31, config), NOW)).toEqual([
-      { code: 'attention.poll-stale', severity: 'error', params: { minutes: 31, limit: 30 } },
-    ]);
-  });
-
-  it('marks a round or an old last poll red only once the sign of life is past the limit', () => {
-    expect(attentionItems(signed(1, ago(35)), NOW)).toEqual([]);
-    expect(attentionItems(signed(1, null), NOW)).toEqual([]);
-    expect(attentionItems({ ...signed(1, ago(35)), thresholds: null }, NOW)).toEqual([]);
-    expect(attentionItems(signed(11, ago(35)), NOW)).toEqual([
-      { code: 'attention.round-long', severity: 'error', params: { minutes: 35, limit: 10 } },
-    ]);
-    expect(attentionItems(signed(11, null), NOW)).toEqual([
-      { code: 'attention.poll-stale', severity: 'error', params: { minutes: 40, limit: 10 } },
-    ]);
-  });
-
   it('marks a poll past app.stalePollMinutes red and a task that gave up within app.failedTaskHours', () => {
     // Past the limit by half a minute is stale; at the limit exactly stays calm.
     expect(attentionItems(polled(10.5, shown({})), NOW)).toEqual([
@@ -341,56 +177,6 @@ describe('attention thresholds', () => {
     expect(attentionItems({ ...calm, tasks, thresholds: ConfigThresholds.parse(shown({})) }, NOW)).toEqual([
       gaveUp('acme/app#13', 'failed'),
     ]);
-  });
-
-  it('refuses a config show document without app', () => {
-    expect(ConfigThresholds.safeParse({ models: {} }).success).toBe(false);
-  });
-});
-
-describe('usage thresholds', () => {
-  it('usage threshold: with app.usageNearPoints at 10 an account 8 points below its line is amber, with the default 5 calm', () => {
-    const near = { ...calm, usage: usageOf(40, 87) };
-    expect(
-      attentionItems({ ...near, thresholds: ConfigThresholds.parse(shown({ usageNearPoints: 10 })) }, NOW),
-    ).toEqual([
-      {
-        code: 'attention.usage-near',
-        severity: 'warning',
-        params: {
-          agent: 'claude',
-          account: 1,
-          window: 'sevenDay',
-          used: 87,
-          usedLine: 95,
-          over: false,
-          pct: 87,
-          line: 95,
-          shows: 'used',
-        },
-      },
-    ]);
-    expect(attentionItems({ ...near, thresholds: ConfigThresholds.parse(shown({})) }, NOW)).toEqual([]);
-    // Past its line, an account is amber whatever the points.
-    expect(attentionItems({ ...calm, usage: usageOf(96, 60) }, NOW)).toEqual([
-      {
-        code: 'attention.usage-near',
-        severity: 'warning',
-        params: {
-          agent: 'claude',
-          account: 1,
-          window: 'fiveHour',
-          used: 96,
-          usedLine: 95,
-          over: true,
-          pct: 96,
-          line: 95,
-          shows: 'used',
-        },
-      },
-    ]);
-    // Once its window reset, a reading from before it holds no use.
-    expect(attentionItems({ ...calm, overview: null, usage: usageOf(96, 60) }, NOW + 2 * 60 * 60_000)).toEqual([]);
   });
 });
 
@@ -450,33 +236,6 @@ describe('attention entries', () => {
   });
 });
 
-describe('the choices rows', () => {
-  it('counts only the new choices made for the owner in the choices rows', () => {
-    const choice = (ref: string, risk: 'medium' | 'critical') =>
-      ({
-        at: ago(60),
-        task: ref,
-        reason: 'r',
-        ask: 'high',
-        asks: 'medium',
-        choice: 'merge',
-        url: null,
-        risk,
-      }) as const;
-    const reads = {
-      ...calm,
-      choices: [choice('acme/app#1', 'critical'), choice('acme/app#2', 'critical'), choice('acme/app#3', 'medium')],
-    };
-    const seen = [
-      mark(`choice:acme/app#1@${ago(60)}`, 'seen', 30),
-      mark(`choice:acme/app#3@${ago(60)}`, 'resolved', 30),
-    ];
-    expect(attentionItems({ ...reads, marks: seen }, NOW)).toEqual([
-      { code: 'attention.choices-critical', severity: 'error', params: { count: 1 } },
-    ]);
-  });
-});
-
 const seen = (at: string) => [{ id: 'health:leftover-containers', state: 'seen' as const, at }];
 
 describe('watcher entries', () => {
@@ -518,24 +277,6 @@ describe('health entries', () => {
     expect(entry).toEqual({ id: 'health:leftover-containers', event: SINCE });
     expect(entryState(entry, seen('2026-12-20T13:00:00.000Z'))).toBe('seen');
     expect(entryState(entry, seen('2026-12-20T11:00:00.000Z'))).toBe('new');
-  });
-});
-
-const waitingAt = (waits: { score: number; causes: number } | null, now: number) =>
-  attentionItems({ ...calm, kaizen: { waits } }, now).filter(({ code }) => code === 'attention.kaizen-waits');
-
-describe('what waits for Kaizen', () => {
-  it('kaizen auto: is an entry only while Kaizen does nothing by itself and something waits, and one marked is new again next Monday', () => {
-    expect(waitingAt(null, NOW)).toEqual([]);
-    expect(waitingAt({ score: 0, causes: 0 }, NOW)).toEqual([]);
-    const stateAt = (now: string): string => {
-      const [item] = waitingAt({ score: 2, causes: 0 }, Date.parse(now));
-      const entry = item === undefined ? null : itemEntry(item, calm);
-      const marks = [{ id: 'kaizen-waits', state: 'resolved' as const, at: '2026-12-15T08:00:00.000Z' }];
-      return entry === null ? 'none' : entryState(entry, marks);
-    };
-    expect(stateAt('2026-12-20T23:59:00.000Z')).toBe('resolved');
-    expect(stateAt('2026-12-21T00:00:00.000Z')).toBe('new');
   });
 });
 

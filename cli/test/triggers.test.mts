@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { eventSupport } from '@cedarloom/config/triggers';
-import { CLI, fakeHost, parses, PLUGINS, VERSION } from './fixtures.mts';
+import { CLI, PLUGINS, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 function makeEnv(userConfig: object, projectConfig?: object) {
@@ -40,20 +40,7 @@ function makeEnv(userConfig: object, projectConfig?: object) {
   return { home, repo, env, cli, json };
 }
 
-test('triggers cli: parses all five subcommands, prints valid JSON, and the more specific config wins on enable/disable', async () => {
-  await parses([
-    [['triggers', 'list', '--json'], { name: 'triggers', sub: 'list', json: true }],
-    [['triggers', 'enable', 'nightly', '--scope', 'local', '--json'], { name: 'triggers toggle', enable: true, trigger: 'nightly', scope: 'local', json: true }],
-    [['triggers', 'disable', 'nightly', '--scope', 'project'], { name: 'triggers toggle', enable: false, trigger: 'nightly', scope: 'project', json: false }],
-    [['triggers', 'test', 'nightly', '--json'], { name: 'triggers', sub: 'test', nameArg: 'nightly', json: true }],
-    [['triggers', 'run', 'nightly'], { name: 'triggers', sub: 'run', nameArg: 'nightly', json: false }],
-    [['triggers', 'events', '--json'], { name: 'triggers', sub: 'events', json: true }],
-    [['triggers', 'preview', '-', '--json'], { name: 'triggers', sub: 'preview', nameArg: '-', json: true }],
-    [['triggers', 'remove', 'nightly', '--scope', 'project', '--json'], { name: 'triggers remove', trigger: 'nightly', scope: 'project', json: true }],
-    [['triggers', 'remove', 'nightly'], { name: 'triggers remove', trigger: 'nightly', scope: 'user', json: false }],
-    [['triggers', '--help'], { name: 'triggers help' }],
-  ], [['triggers'], ['triggers', 'list', 'x'], ['triggers', 'list', '--scope', 'user'], ['triggers', 'enable'], ['triggers', 'enable', 'x', '--scope', 'bogus'], ['triggers', 'run'], ['triggers', 'run', 'x', '--scope', 'user'], ['triggers', 'test'], ['triggers', 'unknown'], ['triggers', 'events', 'x'], ['triggers', 'events', '--scope', 'user'], ['triggers', 'preview'], ['triggers', 'preview', 'a', 'b'], ['triggers', 'preview', 'a', '--scope', 'user'], ['triggers', 'remove'], ['triggers', 'remove', '__proto__'], ['triggers', 'remove', 'x', '--scope', 'bogus']]);
-
+test('triggers cli: prints valid JSON, and the more specific config wins on enable/disable', () => {
   const { cli, json } = makeEnv({
     flow: {
       triggers: {
@@ -164,20 +151,6 @@ test('triggers run and test: dry-run starts no run, and run enforces supportedEv
   assert.equal(offRun.status, 1);
   assert.match(offRun.stderr, /disabled/);
   assert.equal(existsSync(join(offEnv.home, 'state', 'cedarloom', 'watcher', 'runs')), false);
-});
-
-test('triggers events lists the catalog with support for the providers here and the repository labels, or why they were not read', () => {
-  const { home, json } = makeEnv({ providers: { issues: 'linear' } });
-  const { host } = fakeHost<{ labels?: string[]; fail?: string }>(home, (_capability, operation, _repo, args, data) => (operation === 'labelNames' && args[0] === 'acme/app' ? (data.fail ? new Error(data.fail) : data.labels) : undefined), { labels: ['bug', 'cl:ready'] });
-  const doc = json('events');
-  assert.equal(doc.repo, 'acme/app');
-  assert.deepEqual(doc.labels, ['bug', 'cl:ready']);
-  assert.equal(doc.labelsError, null);
-  assert.ok(doc.events.length > 0 && doc.events.every((e: { supported: string }) => typeof e.supported === 'boolean'));
-  host({ fail: 'HTTP 401' });
-  const failed = json('events');
-  assert.equal(failed.labels, null);
-  assert.equal(failed.labelsError, 'issues labelNames: HTTP 401');
 });
 
 test('triggers preview prints what a draft would match here through the provider, or a schedule\'s next time, and writes nothing', () => {

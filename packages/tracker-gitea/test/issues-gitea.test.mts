@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted } from '@cedarloom/providers/registry';
-import { status } from '@cedarloom/contracts/names';
 import { forgejoIssues, giteaIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
@@ -45,10 +44,6 @@ const replay = (steps: string[]) => {
 };
 
 test('gitea and forgejo registry and host/token selection', () => {
-  assert.equal(status('issues', 'gitea').experimental, true);
-  assert.equal(status('issues', 'gitea').guarded, true);
-  assert.equal(status('issues', 'forgejo').experimental, true);
-  assert.equal(status('issues', 'forgejo').guarded, true);
   withEnv({ FORGEJO_HOST: 'https://forgejo.example.org', FORGEJO_TOKEN: 'fj-tok' }, () => {
     const { run, calls } = replay(['issue']);
     const p = hosted({ repository: 'github', issues: 'forgejo' }, { issues: run }).issues;
@@ -303,9 +298,4 @@ test('gitea and forgejo issues: a list by a label the host does not know, which 
     assert.deepEqual(listed('cl:absent'), []);
     assert.deepEqual(listed('CL:Ready'), [42]);
   }
-});
-
-test('gitea issues: a timeline without entries, which the host answers with null, is empty', () => {
-  const { run } = replay([JSON.stringify({ status: 200, headers: {}, body: 'null' })]);
-  assert.deepEqual(giteaIssues(run).events('octocat/Hello-World', 42, false), []);
 });

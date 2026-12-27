@@ -8,13 +8,13 @@ import type { Task } from './task-measures.ts';
 type JournalRun = components['schemas']['RunList']['runs'][number];
 
 /** One line in the live log list, with a monotonic id so trimmed buffers keep stable keys. */
-export interface LogLine {
+interface LogLine {
   id: number;
   text: string;
 }
 
 /** One chunk delivered by a `log` event on `GET /api/live/runs/:runId/log`. */
-export interface LiveLogChunk {
+interface LiveLogChunk {
   step: string;
   text: string;
   next: number;
@@ -27,7 +27,7 @@ const MAX_LOG_LINES = 2000;
 const BOTTOM_SLACK_PX = 24;
 
 /** Splits a chunk of whole lines and appends them to `current`, capping at `MAX_LOG_LINES`. */
-export const appendLines = (
+const appendLines = (
   current: readonly LogLine[],
   chunk: string,
   nextId: number,
@@ -68,7 +68,7 @@ const parseLogChunk = (raw: unknown): LiveLogChunk | null => {
  * Subscribes to `open`, `log` and `end` events from a live-log `EventSource`, closing the source on `end` so the
  * browser does not reconnect to a finished run and calling `onReconnect` when an already-opened source reconnects.
  */
-export const followLiveLog = (
+const followLiveLog = (
   source: EventTarget & { close: () => void },
   {
     onChunk,
@@ -157,7 +157,7 @@ const noteOf = (read: ReadState, ended: boolean, empty: boolean): string | null 
  * Read-only `role="log"` of a flow step's output, equal lines in a row counted, that keeps the newest line in view while
  * at the bottom, and for a running step says so once the reader scrolled up.
  */
-export const LiveLogList = ({
+const LiveLogList = ({
   step,
   lines,
   ended = false,

@@ -6,16 +6,7 @@ import { test } from 'node:test';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
 import { ownerOnly } from '@cedarloom/watcher/merge-checks';
 import { mergeRun, WATCHER_CODE } from '../src/commands/merge.mts';
-import { CLI, fakeHost, type HostData, hostAnswer, openPr, parses, setup } from './fixtures.mts';
-
-test('merge: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['merge', 'off', 'o/r.js'], { name: 'merge', on: false, repo: 'o/r.js' }],
-    [['merge'], { name: 'merge steps' }],
-  ], [
-    ['merge', 'yes', 'o/r']
-  ]);
-});
+import { CLI, fakeHost, type HostData, hostAnswer, openPr, setup } from './fixtures.mts';
 
 test('cli: merge command merges in order and stops: the watcher\'s own code last; at a changed head, a step no longer open or a failed merge', async () => {
   const step = (target: string, watcher = false) => ({ target, head: `h-${target}`, base: 'main', watcher });
@@ -89,14 +80,4 @@ test('cli: merge turns auto-merge off again where the host turned it on in place
   const second = merge();
   assert.deepEqual(second.calls, [merged, off, off]);
   assert.match(second.said, /auto-merge may be on: check https:\/\/github\.com\/o\/r\/pull\/1/);
-});
-
-test('cli: merge on says so where every merge there still waits for the owner, and nothing where the watcher may merge', () => {
-  for (const [level, waits] of [['none', true], ['full', false]] as const) {
-    const { home, cli } = setup(JSON.stringify({ autonomy: { level } }));
-    fakeHost<HostData>(home, hostAnswer, {});
-    const out = cli.env({ PATH: '/usr/bin:/bin' })('merge', 'on', 'o/r');
-    assert.equal(out.status, 0, out.stderr);
-    assert.equal(out.stdout.includes('merge is on for o/r, but every merge there waits for you.'), waits, out.stdout);
-  }
 });

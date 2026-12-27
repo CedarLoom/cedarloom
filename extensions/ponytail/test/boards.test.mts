@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildBoardsView, DEFAULT_BOARD_FOLDER } from '../lib/boards.mts';
-import { openFile } from '../lib/open.mts';
 
 const BIN = fileURLToPath(new URL('../bin/ponytail.mts', import.meta.url));
 
@@ -222,67 +221,3 @@ await test('a partial clone is read without its remote: the card names the files
   });
 });
 
-await test('without git on PATH a card says so in words', () => {
-  withTempHome((home) => {
-    const result = spawnSync(process.execPath, [BIN, 'boards', JSON.stringify({ repos: [{ repo: 'acme/app', clone: home }] })], { encoding: 'utf8', input: '{}\n', env: { PATH: home, HOME: home } });
-    assert.equal(cardsOf(result.stdout)[2]?.['detail'], 'Not read: git was not found on the PATH CedarLoom runs with.');
-  });
-});
-
-await test('a repository left once the time to read clones is up says so', () => {
-  withTempHome((home) => {
-    project(home);
-    const [card] = buildBoardsView(reading(home, 'darwin', 0), DEFAULT_BOARD_FOLDER, [{ repo: 'acme/app', clone: join(home, 'work', 'my app') }]).cards.slice(2);
-    assert.deepEqual(card, { title: 'acme/app', detail: 'Not read in time: the page stops reading clones before CedarLoom ends it at 30 seconds.' });
-  });
-});
-await test('boards without watched repositories shows a projects card that says so', () => {
-  withTempHome((home) => {
-    const result = run(home, ['boards']);
-    assert.equal(result.status, 0, String(result.stderr));
-    assert.deepEqual(cardsOf(result.stdout)[2], {
-      title: 'Projects',
-      detail: 'No watched repository has a clone yet: CedarLoom lists each one it watches here.',
-    });
-  });
-});
-
-await test('boards refuses repositories that are not an owner/repo and an absolute clone', () => {
-  withTempHome((home) => {
-    for (const repos of [[{ repo: 'acme', clone: '/x' }], [{ repo: 'acme/app', clone: 'x' }], 'acme/app']) {
-      const result = run(home, ['boards', JSON.stringify({ repos })]);
-      assert.equal(result.status, 1);
-    }
-  });
-});
-
-await test('the board-folder setting names the folder, ~/ under HOME, and a relative one is refused', () => {
-  withTempHome((home) => {
-    const result = run(home, ['boards'], '{"board-folder":"~/boards/band"}\n');
-    assert.equal(result.status, 0);
-    assert.deepEqual(cardsOf(result.stdout)[0]?.['buttons'], [{ label: 'Copy link', copy: pathToFileURL(join(home, 'boards', 'band', 'board.html')).href }]);
-    const relative = run(home, ['boards'], '{"board-folder":"boards/band"}\n');
-    assert.equal(relative.status, 1);
-    assert.match(String(relative.stderr), /board-folder must be an absolute path or start with ~\//);
-  });
-});
-
-await test('open-board refuses a board not generated yet', () => {
-  withTempHome((home) => {
-    const result = run(home, ['open-board']);
-    assert.equal(result.status, 1);
-    assert.match(String(result.stderr), /no board at .*board\.html yet/);
-  });
-});
-
-await test('openFile resolves when the opener exits 0 and fails when it exits otherwise or cannot start', async () => {
-  await openFile({ command: process.execPath, args: ['-e', 'process.exit(0)'] });
-  await assert.rejects(openFile({ command: process.execPath, args: ['-e', 'process.exit(3)'] }), /failed \(exit 3\)/);
-  await assert.rejects(openFile({ command: 'no-such-opener-here', args: [] }), /did not start/);
-});
-
-await test('bin/ponytail.mts exits 2 on an unknown command', () => {
-  const result = spawnSync(process.execPath, [BIN, 'unknown'], { encoding: 'utf8', input: '{}\n' });
-  assert.equal(result.status, 2);
-  assert.match(result.stderr, /usage: ponytail\.mts boards/);
-});

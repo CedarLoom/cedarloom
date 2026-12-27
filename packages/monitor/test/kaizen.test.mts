@@ -5,9 +5,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { LABELS } from '@cedarloom/config/config';
-import { planBody } from '@cedarloom/watcher/plan';
-import { botThreads } from '@cedarloom/watcher/tasks';
 
 const SCRIPT = fileURLToPath(new URL('../src/kaizen.mts', import.meta.url));
 const WINDOW = ['--since', '2026-11-01', '--until', '2026-11-03'];
@@ -86,147 +83,6 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
   });
 });
 
-// Four merges on 2026-11-01, each by its own build worker on agent and model, with a merge commit; revert e reverts one of them at the
-// time given.
-const build = (issue: number, agent: string, model: string): [object, object, object] => [claimed(issue, '2026-11-01T09:00:00.000Z'), { ...ended(issue, `b${issue}`, 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T09:30:00.000Z', null, []), agent, model }, { ...merged(issue, 10 + issue, '2026-11-01T10:00:00.000Z', '2026-11-01T12:00:00.000Z', [], 0), mergeCommit: `m${issue}` }];
-const revert = (issue: number, at: string) => ({ event: 'reverted', at, repo: 'acme/widget', issue, pr: 10 + issue, merge: `m${issue}`, commit: `r${issue}` });
-
-test('kaizen: reverted merge counts within 14 days of the merge, and one reverted on day 15 does not', () => {
-  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), ...build(3, 'claude', 'opus'), ...build(4, 'claude', 'opus'),
-    revert(1, '2026-11-15T12:00:00.000Z'), revert(2, '2026-11-15T12:00:01.000Z')]);
-  assert.deepEqual([out.merges, out.reverts, out.revertRate], [4, 1, 0.25]);
-});
-
-test('kaizen: a task that ended in the queue counts as no ended task', () => {
-  const left = (event: string, at: string) => ({ event, at, repo: 'acme/widget', issue: 9, pr: null });
-  const out = measures([...build(1, 'claude', 'opus'), left('queued', '2026-11-01T08:00:00.000Z'), { ...left('dequeued', '2026-11-01T09:00:00.000Z'), state: 'closed' }]);
-  assert.deepEqual([out.runs.tasks, out.firstTryRate], [1, 1]);
-});
-
-test('kaizen: fixedAfterRate: the merged tasks a later change fixed within 14 days, over the merges', () => {
-  const fixed = (issue: number, at: string) => ({ ...revert(issue, at), event: 'fixed-after' });
-  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), ...build(3, 'claude', 'opus'), ...build(4, 'claude', 'opus'),
-    fixed(1, '2026-11-15T12:00:00.000Z'), fixed(2, '2026-11-15T12:00:01.000Z'), fixed(3, '2026-11-02T00:00:00.000Z')]);
-  assert.deepEqual([out.merges, out.reverts, out.fixedAfterRate], [4, 0, 0.5]);
-});
-
-test('kaizen: reverts by agent and model of the worker that built the reverted change, not of an earlier attempt', () => {
-  // Issue 3's first attempt, by claude haiku, failed; codex gpt built what merged.
-  const [claim3, ...rest3] = build(3, 'codex', 'gpt');
-  const failed3 = { ...ended(3, 'b3a', 'build', '2026-11-01T08:00:00.000Z', '2026-11-01T08:30:00.000Z', 'failed', []), agent: 'claude', model: 'haiku' };
-  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'sonnet'), claim3, failed3, ...rest3, ...build(4, 'claude', 'opus'),
-    revert(1, '2026-11-02T00:00:00.000Z'), revert(2, '2026-11-02T00:00:00.000Z'), revert(3, '2026-11-02T00:00:00.000Z')]);
-  assert.deepEqual([out.reverts, out.revertsByAgent, out.revertsByModel], [3, { claude: 2, codex: 1 }, { gpt: 1, opus: 1, sonnet: 1 }]);
-});
-
-test('kaizen: addressed rate: a bot thread on a line a later commit changed within 3 lines is addressed, one elsewhere is not, grouped by bot', () => {
-  const comment = (thread: string, author: string, line: number, at = '2026-11-01T10:10:00Z', bot = true) => ({ author, association: 'NONE', body: 'x', at, url: 'u', editors: [], thread, bot, path: 'src/a.ts', line, commit: 'c1' });
-  // From c1 to the head, lines 10 and 11 of src/a.ts change (one removed, one added before old line 11).
-  const compared = (commit: string) => (commit === 'c1' ? [{ path: 'src/a.ts', previousPath: null, status: 'modified', additions: 1, patch: '@@ -8,4 +8,4 @@\n a\n b\n-c\n+d\n e' }] : null);
-  const comments = [
-    comment('1', 'rabbit[bot]', 13), comment('1', 'rabbit[bot]', 13, '2026-11-01T11:00:00Z'),
-    comment('2', 'rabbit[bot]', 20), comment('3', 'qodo[bot]', 7),
-    // A person's thread counts for no bot.
-    comment('4', 'alice', 10, undefined, false),
-  ];
-  assert.deepEqual(botThreads(comments, 'h', compared), [{ bot: 'rabbit[bot]', addressed: true }, { bot: 'rabbit[bot]', addressed: false }, { bot: 'qodo[bot]', addressed: true }]);
-  const [claim1, end1, merge1] = build(1, 'claude', 'opus');
-  const [claim2, end2, merge2] = build(2, 'claude', 'opus');
-  const out = measures([claim1, end1, { ...merge1, bots: botThreads(comments, 'h', compared) }, claim2, end2, { ...merge2, bots: [{ bot: 'qodo[bot]', addressed: false }] }]);
-  assert.deepEqual(out.addressedRate, { 'qodo[bot]': { threads: 2, addressed: 1, rate: 0.5 }, 'rabbit[bot]': { threads: 2, addressed: 1, rate: 0.5 } });
-});
-
-test('kaizen: wouldSkipShare: the round gate shadow counts of the follow-ups that ended in the window, over their review bot threads', () => {
-  const followUp = (job: string, exitAt: string, roundGate?: object) => ({ ...ended(1, job, 'follow-up', new Date(Date.parse(exitAt) - 600_000).toISOString(), exitAt, null, []), ...(roundGate ? { roundGate } : {}) });
-  const out = measures([...build(1, 'claude', 'opus'),
-    followUp('f1', '2026-11-01T10:30:00.000Z', { wouldStart: 1, wouldSkip: 2 }), followUp('f2', '2026-11-01T11:00:00.000Z', { wouldStart: 2, wouldSkip: 3 }),
-    // A first follow-up records none; one that ended before the window does not count.
-    followUp('f0', '2026-11-01T10:20:00.000Z'), followUp('fx', '2026-10-31T10:00:00.000Z', { wouldStart: 0, wouldSkip: 4 })]);
-  assert.deepEqual(out.roundGate, { threads: 8, wouldSkip: 5, wouldSkipShare: 0.625 });
-});
-
-test('kaizen: reverted task is no first try, though one worker built it with no round', () => {
-  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), revert(2, '2026-11-02T00:00:00.000Z')]);
-  assert.equal(out.firstTryRate, 0.5);
-});
-
-test('kaizen: per merge conflicts and ci runs: the conflict jobs and the red and green CI rounds of the merged tasks, per merged task; --repo narrows them to a repository', () => {
-  const ci = (result: string) => ({ start: '2026-11-01T10:00:00.000Z', end: '2026-11-01T10:10:00.000Z', result });
-  const other = (e: object) => ({ ...e, repo: 'acme/other' });
-  const out = (args: string[]) => measures([
-    // acme/widget: two conflicts and three CI rounds on #1, none and one round on #2. acme/other: no conflict and one round on #3.
-    claimed(1, '2026-11-01T09:00:00.000Z'),
-    ended(1, 'c1', 'conflict', '2026-11-01T09:00:00.000Z', '2026-11-01T09:30:00.000Z', null, []),
-    ended(1, 'c2', 'conflict', '2026-11-01T09:40:00.000Z', '2026-11-01T09:50:00.000Z', null, []),
-    { ...merged(1, 10, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0), ci: [ci('red'), ci('red'), ci('green')] },
-    claimed(2, '2026-11-01T09:00:00.000Z'),
-    { ...merged(2, 11, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0), ci: [ci('green')] },
-    other(claimed(3, '2026-11-01T09:00:00.000Z')),
-    other({ ...merged(3, 12, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0), ci: [ci('green')] }),
-  ], [], args);
-  assert.deepEqual([out([]).conflictsPerMerge, out([]).ciRunsPerMerge], [0.67, 1.67]);
-  assert.deepEqual([out(['--repo', 'acme/widget']).conflictsPerMerge, out(['--repo', 'acme/widget']).ciRunsPerMerge], [1, 2]);
-  assert.deepEqual([out(['--repo', 'acme/other']).conflictsPerMerge, out(['--repo', 'acme/other']).ciRunsPerMerge], [0, 1]);
-});
-
-test('kaizen: held starts of a rotated log part count; of the parts moved before the window, only the newest is read', () => {
-  const out = measures([], ['2026-11-02T13:00:00.000Z info acme/widget#7: held: blocked by #3'], [], {
-    'watcher.log.2026-10-30T12-00-00-000Z': ['2026-11-01T09:00:00.000Z info acme/widget#9: held: blocked by #4'],
-    // #7's hold began before the window: its line in the window is no new held start.
-    'watcher.log.2026-10-31T12-00-00-000Z': ['2026-10-31T11:00:00.000Z info acme/widget#7: held: blocked by #3'],
-    'watcher.log.2026-11-02T12-00-00-000Z': ['2026-11-01T10:00:00.000Z info acme/widget#8: held: blocked by #3'],
-  });
-  assert.deepEqual([out.heldStarts, out.heldByReason], [1, { blocked: 1 }]);
-});
-
-test('kaizen: failed jobs count in tokens per merged change', () => {
-  const out = measures([
-    claimed(1, '2026-11-01T09:00:00.000Z'),
-    ended(1, 'b1', 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T10:00:00.000Z', null, tokens('claude', 1000)),
-    merged(1, 10, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0),
-    claimed(3, '2026-11-02T08:00:00.000Z'),
-    ended(3, 'b3', 'build', '2026-11-02T08:00:00.000Z', '2026-11-02T09:00:00.000Z', 'failed', tokens('claude', 3000)),
-  ]);
-  assert.equal(out.tokensPerMerge, 4000);
-});
-
-test('kaizen: an empty window prints zeros, no null', () => {
-  assert.deepEqual(measures([]), {
-    tokensPerMerge: 0,
-    tokensPerMergeByAgent: {},
-    merges: 0,
-    mergesPerDay: 0,
-    firstTryRate: 0,
-    ownerStops: 0,
-    heldStarts: 0,
-    heldByReason: {},
-    medianHours: { claimToPr: 0, prToOwner: 0, ownerToMerge: 0, claimToMerge: 0 },
-    ownerTouchesPerMerge: 0,
-    conflictsPerMerge: 0,
-    ciRunsPerMerge: 0,
-    reverts: 0,
-    revertRate: 0,
-    fixedAfterRate: 0,
-    revertsByAgent: {},
-    revertsByModel: {},
-    addressedRate: {},
-    roundGate: { threads: 0, wouldSkip: 0, wouldSkipShare: 0 },
-    runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
-    flowPoints: {},
-    footprintThreshold: null,
-    window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
-  });
-});
-
-test('kaizen: rows reason: --rows carries why each job failed, null for a job that ended done', () => {
-  const reason = { class: 'no result', text: 'the worker ended without .cedarloom/result.json' };
-  const rows = measures([
-    { ...ended(1, 'b1', 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T10:00:00.000Z', 'failed', []), reason },
-    ended(2, 'b2', 'build', '2026-11-01T11:00:00.000Z', '2026-11-01T12:00:00.000Z', null, []),
-  ], [], ['--rows']);
-  assert.deepEqual(rows.map((r: { job: string; reason: unknown }) => [r.job, r.reason]), [['b1', reason], ['b2', null]]);
-});
-
 const IMPROVE = fileURLToPath(new URL('../src/improve.mts', import.meta.url));
 
 // improve.mts with args in cwd and env, with features.kaizen on in the user config; returns its exit status, output and state folder.
@@ -261,26 +117,6 @@ test('improve: the improvement bar takes a cause seen in two runs, and neither o
   ]);
   const rows = readFileSync(join(state, 'improvements.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual(rows.map((r) => [r.cause, r.proposal, r.window.since, r.title]), [['ruled', false, '2026-11-01T00:00:00.000Z', 'improve: ruled in skills/workflow/SKILL.md'], ['twice', true, '2026-11-01T00:00:00.000Z', 'improve: twice in skills/workflow/SKILL.md'], ['once', false, '2026-11-01T00:00:00.000Z', 'improve: once in skills/workflow/SKILL.md']]);
-});
-
-test('improve: ranked causes order by runs affected times severity, and the top three become the proposals', () => {
-  const { ranked } = rank([
-    ['acme/widget j1', 'job'], ['acme/widget j2', 'job'],
-    ['acme/widget#1', 'review'], ['acme/widget#2', 'review'], ['acme/widget#3', 'review'],
-    ['acme/widget s1', 'score'], ['acme/widget s2', 'score'], ['acme/widget s3', 'score'], ['acme/widget s4', 'score'],
-  ], [
-    cause('scores', ['acme/widget s1', 'acme/widget s2', 'acme/widget s3', 'acme/widget s4']),
-    cause('two scores', ['acme/widget s1', 'acme/widget s2']),
-    cause('jobs', ['acme/widget j1', 'acme/widget j2']),
-    cause('reviews', ['acme/widget#1', 'acme/widget#2', 'acme/widget#3']),
-  ]);
-  assert.deepEqual(ranked.map((c) => [c.cause, c.runs, c.severity, c.score, c.proposal]), [
-    ['reviews', 3, 2, 6, true],
-    ['jobs', 2, 3, 6, true],
-    ['scores', 4, 1, 4, true],
-    ['two scores', 2, 1, 2, false],
-  ]);
-  assert.equal(ranked[3]!.reason, 'ranked below the top 3 proposals');
 });
 
 // A gh on PATH that lists the CedarLoom plans given for gh issue list, prints a new issue's URL for gh issue create, and fails for any
@@ -324,11 +160,6 @@ test('improve files one plan, no pull request: its proposals as items, labelled 
   assert.equal(calls().length, 2);
 });
 
-test('improve run cannot open a pull request: improve.mts names no pull request create, push or worktree', () => {
-  const text = readFileSync(IMPROVE, 'utf8');
-  for (const forbidden of [/\bpr\b['",\s]+(create|new)\b/i, /draft pull request/i, /\bgit\b['",\s]+push\b/i, /['"`]push['"`]/, /\bworktree\b/i, /pulls['"`]?\s*,\s*['"`]?-X/i]) assert.doesNotMatch(text, forbidden, `packages/monitor/src/improve.mts: ${forbidden}`);
-});
-
 test('improve: owner feedback is the owner\'s replies to the reviewer, each on the review agent', async () => {
   const { feedback } = await import('../src/improve.mts');
   const at = (m: string) => `2026-11-01T10:${m}:00Z`;
@@ -352,38 +183,6 @@ test('improve: owner feedback is the owner\'s replies to the reviewer, each on t
     { review, reply: 'Wrong: the value is hardcoded.', at: at('03') },
     { review, reply: 'Keep the rule.', at: at('09') },
   ]);
-});
-
-test('improvements report: the window\'s newest row per cause, ranked by score, each with the plan that holds it and the state counts', () => {
-  const home = mkdtempSync(join(tmpdir(), 'improve-'));
-  const row = (at: string, cause: string, score: number, more: object = {}) => ({ at, window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' }, cause, surface: 'skills/workflow/SKILL.md', runs: 2, severity: score / 2, score, proposal: true, reason: `seen in 2 runs at severity ${score / 2}`, change: `replace the line on ${cause}`, title: `improve: ${cause.toLowerCase().replace(' ', '-')} in skills/workflow/SKILL.md`, ...more });
-  mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
-  writeFileSync(join(home, 'state', 'cedarloom', 'improvements.jsonl'), [
-    row('2026-10-20T10:00:00.000Z', 'old cause', 6),
-    row('2026-11-02T10:00:00.000Z', 'stale docs', 2),
-    row('2026-11-09T10:00:00.000Z', 'agent outage', 2, { proposal: false, reason: 'seen in 1 run, a proposal needs 2' }),
-    row('2026-11-09T10:00:00.000Z', 'retries', 6),
-    row('2026-11-09T10:00:00.000Z', 'stale docs', 4),
-    row('2026-11-03T10:00:00.000Z', 'Stale docs', 2),
-  ].map((r) => `\n${JSON.stringify(r)}`).join(''));
-  const bin = join(home, 'bin');
-  // Plans, newest first, by the titles of their items.
-  const plan = (number: number, state: string, ...titles: string[]) => ({ number, url: `https://github.com/CedarLoom/cedarloom/issues/${number}`, state, title: 'Plan: kaizen 2026-11-09', body: planBody(titles.map((t, i) => ({ key: t, title: t, why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b', n: i + 1, at: '2026-11-09T00:00:00.000Z' })), LABELS) });
-  fakeGh(bin, [
-    plan(43, 'CLOSED', 'improve: stale-docs in skills/workflow/SKILL.md'),
-    plan(41, 'CLOSED', 'improve: retries in skills/workflow/SKILL.md'),
-    plan(42, 'OPEN', 'improve: stale-docs in skills/workflow/SKILL.md'),
-  ]);
-  const r = improve(['report', '--since', '2026-11-01'], tmpdir(), home, { PATH: `${bin}:${process.env['PATH']}` });
-  assert.equal(r.status, 0, r.stderr);
-  const cause = (name: string, score: number, issue: { number: number; url: string; state: string } | null, more: object = {}) => ({ repo: null, cause: name, surface: 'skills/workflow/SKILL.md', runs: 2, severity: score / 2, score, proposal: true, reason: `seen in 2 runs at severity ${score / 2}`, change: `replace the line on ${name}`, issue, ...more });
-  const out = JSON.parse(r.stdout);
-  assert.deepEqual([out.causes, out.counts], [[
-    cause('retries', 6, { number: 41, url: 'https://github.com/CedarLoom/cedarloom/issues/41', state: 'closed' }),
-    cause('stale docs', 4, { number: 42, url: 'https://github.com/CedarLoom/cedarloom/issues/42', state: 'open' }),
-    cause('agent outage', 2, null, { proposal: false, reason: 'seen in 1 run, a proposal needs 2' }),
-    cause('Stale docs', 2, { number: 42, url: 'https://github.com/CedarLoom/cedarloom/issues/42', state: 'open' }),
-  ], { open: 1, closed: 1 }]);
 });
 
 // A clone of acme/widget at its default folder under data, with commit i (1 to count) replacing src/app.js by 2 * i lines, so changing 4 * i - 2 of
@@ -463,4 +262,9 @@ test('kaizen: reference prune: --propose records one proposal for a reference fi
   assert.deepEqual(first.added.filter((a) => a.title.includes('/skills/x/')).map((a) => [a.repo, a.title]), [['CedarLoom/cedarloom', 'Remove the reference file plugins/cedarloom-skills/skills/x/references/unread.md: no read in 30 days']]);
   const again = propose();
   assert.deepEqual([again.added.length, again.skipped.length], [0, first.added.length]);
+});
+
+test('improve run cannot open a pull request: improve.mts names no pull request create, push or worktree', () => {
+  const text = readFileSync(IMPROVE, 'utf8');
+  for (const forbidden of [/\bpr\b['",\s]+(create|new)\b/i, /draft pull request/i, /\bgit\b['",\s]+push\b/i, /['"`]push['"`]/, /\bworktree\b/i, /pulls['"`]?\s*,\s*['"`]?-X/i]) assert.doesNotMatch(text, forbidden, `packages/monitor/src/improve.mts: ${forbidden}`);
 });

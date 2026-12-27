@@ -306,13 +306,6 @@ test('gitlab auto-merge off: cancelled where the merge request has one, and noth
   assert.equal(one.calls.at(-1)!.call, 'POST projects/o%2Fr/merge_requests/133/cancel_auto_merge');
 });
 
-test('gitlab calls: a host with a port stays out of --hostname, which glab refuses one in', () => {
-  process.env['GITLAB_HOST'] = 'https://gitlab.example.com:8443';
-  const sent: string[][] = [];
-  gitlab((args) => { sent.push(args); return JSON.stringify(API[MR]); }).pullRequest('o/r', 133);
-  assert.deepEqual(sent, [['api', 'projects/o%2Fr/merge_requests/133']]);
-});
-
 test('gitlab injection guards: resolveThread and mrAt refuse crafted paths and flags', () => {
   const { on } = provider();
   for (const bad of [

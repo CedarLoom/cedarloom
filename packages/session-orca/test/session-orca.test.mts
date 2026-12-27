@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, utimesSy
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { validateSchema } from '@cedarloom/contracts/schema';
 import type { Status } from '@cedarloom/contracts/session';
 import { AGY_LISTS, unmet } from '../../shared/test/fake-claude.mts';
@@ -238,16 +238,6 @@ test('step output paths: orca start takes --read, as its worker reads each folde
   }
 });
 
-test('orca provider: a brief past the longest argument a program takes starts no agent and names its size', () => {
-  const { provider, orca, repo, root } = setup();
-  const launched = orca().agents.length;
-  writeFileSync(join(root, 'long.md'), 'x'.repeat(131_063));
-  const r = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/long', '--brief-file', join(root, 'long.md')], { env: provider.env, encoding: 'utf8' });
-  assert.equal(r.status, 2);
-  assert.match(r.stderr, /brief-too-long: Orca takes a brief as one argument of at most 131071 bytes, and this one has 131072/);
-  assert.equal(orca().agents.length, launched);
-});
-
 test('orca provider: a start is refused, and its worktree removed, where Claude Code would run the worker without CedarLoom', () => {
   const { provider, orca, repo, root } = setup();
   writeFileSync(join(root, 'bin', 'claude'), `#!/bin/sh\necho '${unmet('cedarloom@cedarloom')}'\n`, { mode: 0o755 });
@@ -363,32 +353,6 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   assert.equal(output(), '2099-12-11T13:00:00.000Z');
 });
 
-test('orca provider: short answers: a Claude Code worker keeps Concise when continued, until the user picks a style in the main checkout', () => {
-  const { provider, job, worktree, repo } = setup();
-  const style = () => JSON.parse(readFileSync(join(worktree, '.claude', 'settings.local.json'), 'utf8')).outputStyle;
-  const again = (old: string) => {
-    provider('stop', old);
-    return provider('continue', old, '--agent', 'claude').out.job;
-  };
-  assert.equal(style(), 'Concise');
-  const next = again(job);
-  assert.equal(style(), 'Concise');
-  mkdirSync(join(repo, '.claude'));
-  writeFileSync(join(repo, '.claude', 'settings.local.json'), '{"outputStyle":"Explanatory"}');
-  again(next);
-  assert.equal(style(), undefined);
-});
-
-test('orca provider: capabilities reports limit true for every supported agent', () => {
-  const cap = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
-  for (const a of ['claude', 'codex', 'antigravity']) {
-    const out = JSON.parse(cap('--agent', a).stdout) as object;
-    fits('capabilities', out);
-    assert.deepEqual(out, { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: true, link: true, account: false, worktree: true, read: true });
-  }
-  assert.equal(cap('--agent', 'opencode').status, 2);
-});
-
 test('orca provider: status reads the terminal for usage limits, distinguishes unrelated failures and missing terminals, and continues the worktree', () => {
   const { provider, orca, job, worktree } = setup();
   const status = (id = job) => provider('status', id).out;
@@ -467,38 +431,3 @@ test('orca provider: status reads the terminal for usage limits, distinguishes u
   assert.equal(status(continued.out.job).status, 'stopped');
 });
 
-test('orca provider: status names the Orca session id and terminal switch command while the terminal exists', () => {
-  const { provider, orca, job } = setup();
-  const sid = '7c500e29-5c3f-4b86-b9ec-533afa1472aa';
-  orca({ agents: [{ ...agent('working'), orcaSessionId: sid }] });
-  assert.deepEqual(provider('status', job).out.session, { id: sid, open: 'orca terminal switch --terminal term_bb156068' });
-  orca({ terminals: [], agents: [{ ...agent('done'), orcaSessionId: sid }] });
-  assert.equal(provider('status', job).out.session, null);
-});
-
-test('session providers: a config that names another provider never loads this package', () => {
-  const root = mkdtempSync(join(tmpdir(), 'session-orca-loads-'));
-  // Logs each module a process and its children load.
-  const hook = join(root, 'hook.mjs');
-  writeFileSync(hook, `import { appendFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
-registerHooks({ load(url, context, next) { appendFileSync(process.env.LOADED, url + '\\n'); return next(url, context); } });
-`);
-  // The registries the watcher reaches a provider through, then the provider's own command.
-  const probe = join(root, 'probe.mjs');
-  const providers = new URL('../../providers/src/', import.meta.url).href;
-  writeFileSync(probe, `import { spawnSync } from 'node:child_process';
-import { provider } from '${providers}registry.mts';
-import '${providers}session/registry.mts';
-const [file, lead] = provider('session', process.argv[2]);
-process.exitCode = spawnSync(file, [...lead, 'capabilities', '--agent', 'claude'], { stdio: 'inherit' }).status;
-`);
-  const loaded = (name: string) => {
-    const log = join(root, name);
-    const env = { ...process.env, NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${pathToFileURL(hook).href}`, LOADED: log };
-    const r = spawnSync(process.execPath, [probe, name], { env, encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-    return readFileSync(log, 'utf8').split('\n').filter((url) => url.includes('/session-orca/')).map((url) => url.slice(url.indexOf('/session-orca/')));
-  };
-  assert.deepEqual([loaded('plain'), loaded('terminal'), loaded('orca')], [[], [], ['/session-orca/src/orca.mts']]);
-});

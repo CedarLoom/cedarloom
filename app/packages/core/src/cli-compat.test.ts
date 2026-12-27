@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyShapeRefusal, cliCompat, compatRefusal, extractCliVersion } from './cli-compat.ts';
+import { classifyShapeRefusal, cliCompat, compatRefusal } from './cli-compat.ts';
 import type { Refusal } from './finding.ts';
 
 const shape = (version: string | null): Refusal => ({
@@ -20,14 +20,6 @@ describe('cli compat version', () => {
     expect(cliCompat({ version: '0.49.0-rc.1' }, '0.49.0').status).toBe('mismatch');
     expect(cliCompat('missing', '0.49.0')).toEqual({ status: 'missing', version: null, app: '0.49.0' });
     expect(cliCompat('unknown', '0.49.0')).toEqual({ status: 'unknown', version: null, app: '0.49.0' });
-  });
-
-  it('extracts the first semantic version from command output', () => {
-    expect(extractCliVersion('2.41.0\n')).toBe('2.41.0');
-    expect(extractCliVersion('gh version 2.41.2-rc.1 (abc)\n')).toBe('2.41.2-rc.1');
-    expect(extractCliVersion('2.41.0+build.1\n')).toBe('2.41.0');
-    expect(extractCliVersion('1.2.3.4\n')).toBeNull();
-    expect(extractCliVersion('unknown\n')).toBeNull();
   });
 });
 

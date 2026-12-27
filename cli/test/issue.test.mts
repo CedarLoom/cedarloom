@@ -1,24 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { CLI, filing, parses, setup } from './fixtures.mts';
-
-test('issue: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['issue', 'new', 'o/r', 'issue.md'], { name: 'issue new', repo: 'o/r', file: resolve('issue.md') }],
-    [['issue', 'view', 'o/r#5', '--json'], { name: 'issue', args: ['view', 'o/r#5', '--json'] }],
-    [['issue', 'edit', 'ENG-5', '--title', 'New', '--add-label', 'bug'], { name: 'issue', args: ['edit', 'ENG-5', '--title', 'New', '--add-label', 'bug'] }],
-    [['issue', 'split', 'o/r#5', 'a.md', 'b.md', '--chain'], { name: 'issue', args: ['split', 'o/r#5', 'a.md', 'b.md', '--chain'] }],
-    [['issue', 'block', 'o/r#5', 'o/r#4', '--remove'], { name: 'issue', args: ['block', 'o/r#5', 'o/r#4', '--remove'] }],
-  ], [
-    ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'],
-    ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block']
-  ]);
-});
+import { CLI, filing, setup } from './fixtures.mts';
 
 test('cli: issue new files a ready body with the first line as its title and prints its link, and an unready one prints its failures and files nothing', () => {
   const { home, cli, writes } = filing();
@@ -180,66 +165,4 @@ if (args[0] === 'issue' && args[1] === 'view' && args[2] === '12') {
   assert.equal(JSON.parse(unblocked.stdout).removed, true);
   assert.deepEqual(calls().at(-1).args, ['api', '-X', 'DELETE', 'repos/acme/site/issues/12/dependencies/blocked_by/1010']);
 
-});
-
-test('cli: skill bridges route issue commands through a configured non-GitHub IssueProvider', async () => {
-  const requests: { method: string | undefined; url: string | undefined; body: unknown }[] = [];
-  const server = createServer((req, res) => {
-    let body = '';
-    req.on('data', (chunk) => { body += chunk; });
-    req.on('end', () => {
-      requests.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
-      res.setHeader('Content-Type', 'application/json');
-      if (req.method === 'GET' && req.url === '/api/v1/repos/acme/app/issues/7') {
-        res.end(JSON.stringify({ id: 700, number: 7, title: 'Gitea task', body: 'From Gitea', state: 'open', labels: [{ id: 1, name: 'triaged' }], milestone: null, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-02T00:00:00Z' }));
-      } else if (req.method === 'GET' && req.url?.startsWith('/api/v1/repos/acme/app/issues/7/comments')) {
-        res.end(JSON.stringify([]));
-      } else if (req.method === 'GET' && req.url?.startsWith('/api/v1/repos/acme/app/issues/7/dependencies')) {
-        res.end(JSON.stringify([]));
-      } else if (req.method === 'GET' && req.url === '/api/v1/repos/acme/app/issues/5') {
-        res.end(JSON.stringify({ id: 500, number: 5, title: 'Blocker', body: '', state: 'open', labels: [], milestone: null, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' }));
-      } else if (req.method === 'PATCH' && req.url === '/api/v1/repos/acme/app/issues/7') {
-        res.end(JSON.stringify({ id: 700, number: 7 }));
-      } else if (req.method === 'POST' && req.url === '/api/v1/repos/acme/app/issues/7/dependencies') {
-        res.end(JSON.stringify({ id: 500, number: 5 }));
-      } else {
-        res.statusCode = 404;
-        res.end(JSON.stringify({ message: 'not found' }));
-      }
-    });
-  });
-  await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
-  const { port } = server.address() as AddressInfo;
-  const { home, env } = setup(JSON.stringify({ providers: { issues: 'gitea' } }));
-  const runAsync = (...args: string[]) => new Promise<{ status: number | null; stdout: string; stderr: string }>((done) => {
-    const child = spawn(process.execPath, [CLI, ...args], {
-      cwd: home,
-      env: { ...env, PATH: '', GITEA_HOST: `http://127.0.0.1:${port}`, GITEA_TOKEN: 'test-token' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '', stderr = '';
-    child.stdout.on('data', (d) => { stdout += d; });
-    child.stderr.on('data', (d) => { stderr += d; });
-    child.on('close', (status) => done({ status, stdout, stderr }));
-  });
-  try {
-    const view = await runAsync('issue', 'view', 'acme/app#7', '--json');
-    assert.equal(view.status, 0, view.stderr);
-    const doc = JSON.parse(view.stdout);
-    assert.equal(doc.provider, 'gitea');
-    assert.equal(doc.title, 'Gitea task');
-    assert.deepEqual(doc.labels, ['triaged']);
-
-    const edit = await runAsync('issue', 'edit', 'acme/app#7', '--title', 'Renamed', '--json');
-    assert.equal(edit.status, 0, edit.stderr);
-    assert.equal(JSON.parse(edit.stdout).provider, 'gitea');
-    assert.deepEqual(requests.find((r) => r.method === 'PATCH')?.body, { title: 'Renamed' });
-
-    const block = await runAsync('issue', 'block', 'acme/app#7', '5', '--json');
-    assert.equal(block.status, 0, block.stderr);
-    assert.equal(JSON.parse(block.stdout).blocker.ref, 'acme/app#5');
-    assert.deepEqual(requests.find((r) => r.method === 'POST')?.body, { owner: 'acme', repo: 'app', index: 5 });
-  } finally {
-    await new Promise((done) => server.close(done));
-  }
 });

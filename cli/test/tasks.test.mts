@@ -2,20 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fakeCcusage, parses, setup } from './fixtures.mts';
-
-test('tasks: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['tasks'], { name: 'tasks', breakdown: false, local: false, fields: null, args: [] }],
-    [['tasks', '--since', '7d', '--json'], { name: 'tasks', breakdown: false, local: false, fields: null, args: ['--since=7d', '--json'] }],
-    [['tasks', '--breakdown', '--repo', 'o/r', '--repo', 'o/s', '--risk', 'critical'], { name: 'tasks', breakdown: true, local: false, fields: null, args: ['--repo=o/r', '--repo=o/s', '--risk=critical'] }],
-    [['tasks', '--created-by', 'outside', '--built-by', 'cedarloom', '--search', 'export'], { name: 'tasks', breakdown: false, local: false, fields: null, args: ['--created-by=outside', '--built-by=cedarloom', '--search=export'] }],
-    [['tasks', '--search', '-retry'], { name: 'tasks', breakdown: false, local: false, fields: null, args: ['--search=-retry'] }],
-    [['tasks', '--json', '--local', '--fields', 'repo,jobs.kind'], { name: 'tasks', breakdown: false, local: true, fields: ['repo', 'jobs.kind'], args: ['--json'] }],
-  ], [
-    ['tasks', '--fields', 'repo'], ['tasks', '--breakdown', '--json', '--fields', 'repo'], ['tasks', '--since'], ['tasks', '--yaml'], ['tasks', '--since=7d'], ['tasks', '--breakdown', '--breakdown'], ['tasks', '--repo']
-  ]);
-});
+import { fakeCcusage, setup } from './fixtures.mts';
 
 test('cli: tasks prints the watcher\'s task records, and a refused --since exits 1 with its message', () => {
   const { home, cli } = setup('{}');

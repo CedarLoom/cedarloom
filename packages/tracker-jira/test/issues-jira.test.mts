@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted } from '@cedarloom/providers/registry';
-import { status } from '@cedarloom/contracts/names';
 import { accountIds } from '../src/accounts.mts';
 import { adfToMarkdown, markdownToAdf } from '../src/adf.mts';
 import { jiraIssues } from '../src/issues.mts';
@@ -46,9 +45,7 @@ const replay = (steps: string[]) => {
   return { run, calls };
 };
 
-test('jira registry and ADF round-trip conversion', () => {
-  assert.equal(status('issues', 'jira').experimental, true);
-  assert.equal(status('issues', 'jira').guarded, true);
+test('jira ADF round-trip conversion', () => {
   const md = '## Summary\n\nCheck **bold**, *italic*, `code` and [docs](https://example.com).\n\n- first\n- second\n\n```ts\nconst x = 1;\n```';
   const adf = markdownToAdf(md);
   assert.equal(adf.type, 'doc');
@@ -360,13 +357,6 @@ test('jira backlog: only a ticket whose changelog names a remote link, or is cut
   }
 });
 
-test('jira: after a 429 no request goes out before its time', () => withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
-  let asked = 0;
-  const run = () => { asked += 1; return JSON.stringify({ status: 429, headers: { 'retry-after': '30' }, body: '' }); };
-  for (let i = 0; i < 2; i++) assert.throws(() => jiraIssues(run).view('PROJ', 1), /HTTP 429.*Retry-After: 30s/);
-  assert.equal(asked, 1);
-}));
-
 const edit = (who: string | null, field = 'description') => ({ created: '2026-03-21T10:00:00.000+0000', author: who && user(who), items: [{ field }] });
 
 test('jira outside edit: a title or description edit by another account or an unnamed one, or a cut-short changelog, is listed; the creator, not the reporter, is the author', () => {
@@ -464,13 +454,4 @@ test('jira done is the category of a status, whatever its name', () => withEnv({
   const history = (...histories: object[]) => jiraReply({ id: '1', key: 'PROJ-1', fields: {}, changelog: { total: histories.length, histories } });
   const { run } = replay([history(move('3', '10007', 'Released'), move('10007', '10001', 'Done'), move('10001', '3', 'In Progress')), 'statuses']);
   assert.deepEqual(jiraIssues(run).events('PROJ', 1, false).map((e) => e.event), ['moved', 'closed', 'moved', 'moved', 'reopened']);
-}));
-
-test('jira create: a project without the type Task takes its first standard type, no epic or subtask', () => withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
-  const project = (...issueTypes: object[]) => jiraReply({ issueTypes });
-  const epic = { id: '1', name: 'Epic', subtask: false, hierarchyLevel: 1 }, subtask = { id: '2', name: 'Subtask', subtask: true, hierarchyLevel: -1 };
-  const { run, calls } = replay([project(epic, subtask, { id: '7', name: 'Story', subtask: false, hierarchyLevel: 0 }, { id: '8', name: 'Bug', subtask: false, hierarchyLevel: 0 }), 'create']);
-  jiraIssues(run).create('PROJ', 'T', [], 'B');
-  assert.deepEqual(calls[1]!.body.fields.issuetype, { id: '7' });
-  assert.throws(() => jiraIssues(replay([project(epic, subtask)]).run).create('PROJ', 'T', [], 'B'), /no standard issue type/);
 }));

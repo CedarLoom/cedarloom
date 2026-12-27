@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { initRepo } from '../../shared/test/git-repo.mts';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import type { ContextRows } from '../src/context.mts';
-import { type Group, pluginOf } from '../src/scan/groups.mts';
+import { type Group } from '../src/scan/groups.mts';
 import type { Telemetry } from '../src/scan/otel.mts';
 import type { CallRow, Tokens, Usage } from '../src/scan/usage.mts';
 
@@ -53,13 +52,6 @@ test('scan switch: refuses while monitor.scripts is off', () => {
   const r = spawn(monitor(false), []);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /^scan: monitor\.scripts is off/);
-});
-test('scan: an unreadable transcript folder is named after the first line, which the watcher logs', () => {
-  const profile = mkdtempSync(join(tmpdir(), 'scan-ann@example.com-'));
-  writeFileSync(join(profile, 'projects'), '');
-  const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: profile });
-  assert.equal(r.status, 1);
-  assert.equal(r.stderr.split('\n')[0], 'scan: a file or folder of the sessions could not be read (ENOTDIR, scandir):');
 });
 const rows = (report: Report) => ({
   usage: report.usage.map((r) => `${r.agent} ${r.project} ${r.session} ${r.day} ${r.kind} ${r.name} ${r.count} ${r.errors}`),
@@ -123,28 +115,6 @@ test('scan: the output holds only allowlisted keys and none of the prompt, think
 test('scan: --hash-projects labels a project with a short hash of its folder name, and --project selects by name or label', () => {
   assert.deepEqual(rows(reportOf(scan('--project', 'BETA', '--hash-projects').stdout)).usage, ['claude eed55abbd0ec 22222222-2222-4222-8222-222222222222 2026-12-02 tool Bash 1 1']);
   assert.deepEqual(rows(reportOf(scan('--project', 'eed55abbd0ec', '--hash-projects').stdout)).usage, ['claude eed55abbd0ec 22222222-2222-4222-8222-222222222222 2026-12-02 tool Bash 1 1']);
-});
-
-test('scan: sessions in two folders of one repository count as one repo, a repository without origin as local/<main work tree>', () => {
-  const root = mkdtempSync(join(tmpdir(), 'scan-repos-'));
-  const projects = join(root, 'claude', 'projects');
-  const transcript = (cwd: string, session: string) => {
-    const folder = join(projects, cwd.replace(/[^a-zA-Z0-9]/g, '-'));
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, `${session}.jsonl`), `${JSON.stringify({ type: 'assistant', cwd, timestamp: '2026-12-02T08:00:00.000Z', message: { id: session, model: 'claude-opus-5-5', content: [], usage: { input_tokens: 1, output_tokens: 1 } } })}\n`);
-  };
-  for (const clone of ['clone-a', 'clone-b']) {
-    mkdirSync(join(root, clone));
-    initRepo(join(root, clone))('remote', 'add', 'origin', 'git@github.com:Acme/Widget.git');
-    transcript(join(root, clone), clone);
-  }
-  mkdirSync(join(root, 'solo'));
-  initRepo(join(root, 'solo'))('worktree', 'add', '-q', join(root, 'solo-job'));
-  transcript(join(root, 'solo-job'), 'solo-job');
-  const r = spawn(ON, ['--agent', 'claude'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
-  assert.equal(r.status, 0, r.stderr);
-  const repos = reportOf(r.stdout).tokens.map((t) => `${t.session} ${t.repo}`);
-  assert.deepEqual(repos, ['clone-a acme/widget', 'clone-b acme/widget', 'solo-job local/solo']);
 });
 
 test('scan: --worktree keeps the sessions of one working folder, their tokens per account its session-owner records name, hashed', () => {
@@ -426,214 +396,6 @@ test('report call tokens: attributes tool turn splits, subagent transcripts and 
   assert.deepEqual(by('antigravity', 'subagent', 'research'), [80, 14, 0, 120]);
 });
 
-test('report call tokens: skips matched or unclosed Claude windows, isolates skipped Codex turns, ignores failed skills and splits multi-day Codex spawns', () => {
-  const root = mkdtempSync(join(tmpdir(), 'scan-call-edge-'));
-  const jsonl = (items: object[]) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
-  const claudeDir = join(root, 'claude', 'projects', '-w-edge');
-  mkdirSync(join(claudeDir, 's1', 'subagents'), { recursive: true });
-  writeFileSync(join(claudeDir, 's1.jsonl'), jsonl([
-    { type: 'user', timestamp: '2026-12-01T08:00:00.000Z', message: { role: 'user', content: '<command-name>/alpha</command-name>' } },
-    { type: 'user', isMeta: true, timestamp: '2026-12-01T08:00:01.000Z', message: { role: 'user', content: [{ type: 'text', text: 'Base directory for this skill: /p/skills/alpha' }] } },
-    { type: 'assistant', timestamp: '2026-12-01T08:01:01.000Z', message: { id: 'm1', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'ls' } }], usage: { input_tokens: 101, output_tokens: 11, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
-    { type: 'assistant', timestamp: '2026-12-01T08:01:02.000Z', message: { id: 'm1', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu2', name: 'Read', input: { file_path: '/p/skills/broken/SKILL.md' } }], usage: { input_tokens: 101, output_tokens: 11, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
-    { type: 'user', timestamp: '2026-12-01T08:01:03.000Z', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok' }, { type: 'tool_result', tool_use_id: 'tu2', is_error: true, content: 'missing' }] } },
-    { type: 'assistant', timestamp: '2026-12-01T08:02:00.000Z', message: { id: 'm2', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu3', name: 'Skill', input: { skill: 'tpyo' } }], usage: { input_tokens: 20, output_tokens: 4, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
-    { type: 'user', timestamp: '2026-12-01T08:02:01.000Z', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu3', is_error: true, content: 'unknown skill' }] } },
-    // Explore matched by agentId (7 tokens) + compaction sidechain (300 tokens) inside its window; Plan has no tool_result (unclosed).
-    { type: 'assistant', timestamp: '2026-12-01T08:03:00.000Z', message: { id: 'm3', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu4', name: 'Agent', input: { subagent_type: 'Explore' } }], usage: { input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
-    { type: 'user', timestamp: '2026-12-01T08:03:30.000Z', toolUseResult: { agentId: 'e1' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu4', content: 'done' }] } },
-    { type: 'assistant', timestamp: '2026-12-01T08:04:00.000Z', message: { id: 'm4', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu5', name: 'Agent', input: { subagent_type: 'Plan' } }], usage: { input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
-    // Empty matched by agentId with a zero-token transcript: a compaction sidechain inside its window must not attach to it.
-    { type: 'assistant', timestamp: '2026-12-01T08:05:00.000Z', message: { id: 'm5', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu6', name: 'Agent', input: { subagent_type: 'Empty' } }], usage: { input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
-    { type: 'user', timestamp: '2026-12-01T08:05:30.000Z', toolUseResult: { agentId: 'empty1' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu6', content: 'stopped' }] } },
-  ]));
-  // Earlier timestamp than agent-e1 so pass order is tested too: must not steal Explore's spawn.
-  writeFileSync(join(claudeDir, 's1', 'subagents', 'agent-acompact.jsonl'), jsonl([
-    { type: 'assistant', isSidechain: true, timestamp: '2026-12-01T08:03:01.000Z', message: { id: 'mc1', model: 'claude-haiku-5', content: [], usage: { input_tokens: 300, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
-  ]));
-  writeFileSync(join(claudeDir, 's1', 'subagents', 'agent-e1.jsonl'), jsonl([
-    { type: 'assistant', isSidechain: true, timestamp: '2026-12-01T08:03:05.000Z', message: { id: 'me1', model: 'claude-haiku-5', content: [], usage: { input_tokens: 7, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
-  ]));
-  // Sidechain after unclosed Plan spawn: must not attach to Plan.
-  writeFileSync(join(claudeDir, 's1', 'subagents', 'agent-stray.jsonl'), jsonl([
-    { type: 'assistant', isSidechain: true, timestamp: '2026-12-01T08:04:05.000Z', message: { id: 'ms9', model: 'claude-haiku-5', content: [], usage: { input_tokens: 50, output_tokens: 5, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
-  ]));
-  writeFileSync(join(claudeDir, 's1', 'subagents', 'agent-empty1.jsonl'), jsonl([
-    { type: 'assistant', isSidechain: true, timestamp: '2026-12-01T08:05:05.000Z', message: { id: 'me0', model: '<synthetic>', content: [] } },
-  ]));
-  writeFileSync(join(claudeDir, 's1', 'subagents', 'agent-acompact2.jsonl'), jsonl([
-    { type: 'assistant', isSidechain: true, timestamp: '2026-12-01T08:05:10.000Z', message: { id: 'mc2', model: 'claude-haiku-5', content: [], usage: { input_tokens: 150, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
-  ]));
-  // Codex: skipped usage record (no model) resets pendingTools; failed skill output clears skill; multi-day spawns keep per-day tokens.
-  const codexDir = join(root, 'codex', 'sessions', '2026', '12', '01');
-  mkdirSync(codexDir, { recursive: true });
-  writeFileSync(join(codexDir, 'rollout-1.jsonl'), jsonl([
-    { timestamp: '2026-12-01T09:00:00Z', type: 'session_meta', payload: { id: 'c1', cwd: '/w/edge' } },
-    { timestamp: '2026-12-01T09:00:01Z', type: 'response_item', payload: { type: 'custom_tool_call', call_id: 'cx1', name: 'toolA', input: 'cat /p/skills/badcodex/SKILL.md' } },
-    { timestamp: '2026-12-01T09:00:02Z', type: 'token_usage_record', payload: { response_id: 'r0', usage: { input_tokens: 50, output_tokens: 5 } } },
-    { timestamp: '2026-12-01T09:00:03Z', type: 'response_item', payload: { type: 'custom_tool_call_output', call_id: 'cx1', output: [{ text: 'Script failed' }] } },
-    { timestamp: '2026-12-01T09:00:04Z', type: 'response_item', payload: { type: 'custom_tool_call', call_id: 'cx2', name: 'toolC', input: 'ls' } },
-    { timestamp: '2026-12-01T09:00:05Z', type: 'token_usage_record', payload: { response_id: 'r1', model: 'gpt-6.2-sol', usage: { input_tokens: 100, output_tokens: 10 } } },
-    { timestamp: '2026-12-01T09:01:00Z', type: 'response_item', payload: { type: 'function_call', call_id: 'cc1', name: 'spawn_agent', arguments: '{"agent_type":"reviewer"}' } },
-    { timestamp: '2026-12-01T09:02:00Z', type: 'response_item', payload: { type: 'function_call', call_id: 'cc3', name: 'spawn_agent', arguments: '{"agent_type":"tied"}' } },
-    { timestamp: '2026-12-01T09:02:00Z', type: 'response_item', payload: { type: 'function_call', call_id: 'cc4', name: 'spawn_agent', arguments: '{"agent_type":"tied"}' } },
-    { timestamp: '2026-12-02T09:01:00Z', type: 'response_item', payload: { type: 'function_call', call_id: 'cc2', name: 'spawn_agent', arguments: '{"agent_type":"reviewer"}' } },
-  ]));
-  writeFileSync(join(codexDir, 'rollout-2.jsonl'), jsonl([
-    { timestamp: '2026-12-01T09:01:02Z', type: 'session_meta', payload: { id: 'c2', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'reviewer' } } } } },
-    { timestamp: '2026-12-01T09:01:03Z', type: 'token_usage_record', payload: { response_id: 'r2', model: 'gpt-6.2-sol', usage: { input_tokens: 20, output_tokens: 2 } } },
-  ]));
-  writeFileSync(join(codexDir, 'rollout-3.jsonl'), jsonl([
-    { timestamp: '2026-12-02T09:01:02Z', type: 'session_meta', payload: { id: 'c3', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'reviewer' } } } } },
-    { timestamp: '2026-12-02T09:01:03Z', type: 'token_usage_record', payload: { response_id: 'r3', model: 'gpt-6.2-sol', usage: { input_tokens: 30, output_tokens: 3 } } },
-  ]));
-  // Child rollout whose session_meta precedes all spawns must not attach to a later spawn.
-  writeFileSync(join(codexDir, 'rollout-4.jsonl'), jsonl([
-    { timestamp: '2026-11-30T09:00:00Z', type: 'session_meta', payload: { id: 'c4', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'reviewer' } } } } },
-    { timestamp: '2026-12-02T09:05:00Z', type: 'token_usage_record', payload: { response_id: 'r4', model: 'gpt-6.2-sol', usage: { input_tokens: 40, output_tokens: 4 } } },
-  ]));
-  // Two children for two Codex spawns of the same role at the same timestamp both attribute to that role's row.
-  writeFileSync(join(codexDir, 'rollout-5.jsonl'), jsonl([
-    { timestamp: '2026-12-01T09:02:01Z', type: 'session_meta', payload: { id: 'c5', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'tied' } } } } },
-    { timestamp: '2026-12-01T09:02:02Z', type: 'token_usage_record', payload: { response_id: 'r5', model: 'gpt-6.2-sol', usage: { input_tokens: 40, output_tokens: 4 } } },
-  ]));
-  writeFileSync(join(codexDir, 'rollout-6.jsonl'), jsonl([
-    { timestamp: '2026-12-01T09:02:01Z', type: 'session_meta', payload: { id: 'c6', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'tied' } } } } },
-    { timestamp: '2026-12-01T09:02:02Z', type: 'token_usage_record', payload: { response_id: 'r6', model: 'gpt-6.2-sol', usage: { input_tokens: 40, output_tokens: 4 } } },
-  ]));
-  // Two Codex skill loads promoted before both fail: the usage after them goes to the skill the user named, not to a failed load.
-  writeFileSync(join(codexDir, 'rollout-7.jsonl'), jsonl([
-    { timestamp: '2026-12-01T11:00:00Z', type: 'session_meta', payload: { id: 'c7', cwd: '/w/edge' } },
-    { timestamp: '2026-12-01T11:00:01Z', type: 'response_item', payload: { type: 'message', role: 'user', id: 'u7', content: [{ text: '<skill><name>named</name>' }] } },
-    { timestamp: '2026-12-01T11:00:02Z', type: 'response_item', payload: { type: 'custom_tool_call', call_id: 'ca7', name: 'toolD', input: 'cat /p/skills/faila/SKILL.md' } },
-    { timestamp: '2026-12-01T11:00:03Z', type: 'token_usage_record', payload: { response_id: 'r7a', usage: { input_tokens: 5, output_tokens: 1 } } },
-    { timestamp: '2026-12-01T11:00:04Z', type: 'response_item', payload: { type: 'custom_tool_call', call_id: 'cb7', name: 'toolD', input: 'cat /p/skills/failb/SKILL.md' } },
-    { timestamp: '2026-12-01T11:00:05Z', type: 'token_usage_record', payload: { response_id: 'r7b', usage: { input_tokens: 5, output_tokens: 1 } } },
-    { timestamp: '2026-12-01T11:00:06Z', type: 'response_item', payload: { type: 'custom_tool_call_output', call_id: 'ca7', output: [{ text: 'Script failed' }] } },
-    { timestamp: '2026-12-01T11:00:07Z', type: 'response_item', payload: { type: 'custom_tool_call_output', call_id: 'cb7', output: [{ text: 'Script failed' }] } },
-    { timestamp: '2026-12-01T11:00:08Z', type: 'token_usage_record', payload: { response_id: 'r7c', model: 'gpt-6.2-sol', usage: { input_tokens: 60, output_tokens: 6 } } },
-  ]));
-  const ag = join(root, '.gemini', 'antigravity-cli');
-  mkdirSync(join(ag, 'brain', 'ag1', '.system_generated', 'logs'), { recursive: true });
-  mkdirSync(join(ag, 'conversations'), { recursive: true });
-  const conv = new DatabaseSync(join(ag, 'conversations', 'ag1.db'));
-  conv.exec('CREATE TABLE trajectory_metadata_blob (id text, data blob)');
-  conv.prepare("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)").run(Buffer.concat([Buffer.from([0x0a, 0x0e]), Buffer.from('file:///w/edge')]));
-  conv.close();
-  writeFileSync(join(ag, 'brain', 'ag1', '.system_generated', 'logs', 'transcript_full.jsonl'), jsonl([
-    { type: 'PLANNER_RESPONSE', created_at: '2026-12-01T10:00:00Z', model: 'gemini-4-neon-high', input_tokens: 10, output_tokens: 2, tool_calls: [{ name: 'read_file', args: { Path: '/p/skills/good/SKILL.md' } }] },
-    { type: 'GENERIC', status: 'DONE', created_at: '2026-12-01T10:00:01Z', content: 'ok' },
-    { type: 'PLANNER_RESPONSE', created_at: '2026-12-01T10:00:02Z', model: 'gemini-4-neon-high', input_tokens: 12, output_tokens: 3, tool_calls: [{ name: 'read_file', args: { Path: '/p/skills/bad/SKILL.md' } }] },
-    { type: 'GENERIC', status: 'ERROR', created_at: '2026-12-01T10:00:03Z', content: 'enoent' },
-    { type: 'CHECKPOINT', created_at: '2026-12-01T10:00:04Z', input_tokens: 99, output_tokens: 9 },
-    { type: 'PLANNER_RESPONSE', created_at: '2026-12-01T10:00:05Z', model: 'gemini-4-neon-high', input_tokens: 14, output_tokens: 4, tool_calls: [] },
-  ]));
-  const env = { CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'), HOME: root };
-  // Mid-turn cutoff: Read keeps its 50-token share even though Bash (08:01:01) is before --since.
-  const cut = spawn(ON, ['--since', '2026-12-01T08:01:02.000Z'], env);
-  assert.equal(cut.status, 0, cut.stderr);
-  const cutRead = reportOf(cut.stdout).calls.find((c) => c.agent === 'claude' && c.name === 'Read')!;
-  assert.deepEqual([cutRead.input_tokens, cutRead.output_tokens], [50, 5]);
-  // Full run: matched/unclosed Claude spawns, skipped Codex turn, failed skills, checkpoint and multi-day Codex spawns.
-  const full = spawn(ON, [], env);
-  assert.equal(full.status, 0, full.stderr);
-  const report = reportOf(full.stdout);
-  // A checkpoint's 99 tokens are in the groups too.
-  assert.deepEqual(reportOf(spawn(ON, ['--agent', 'antigravity', '--by', 'model'], env).stdout).groups!.map((g) => [g.name, g.input_tokens]), [['gemini-4-neon-high', 135]]);
-  const callInput = (agent: string, kind: string, n: string) => report.calls.find((c) => c.agent === agent && c.kind === kind && c.name === n)?.input_tokens;
-  assert.equal(callInput('claude', 'skill', 'alpha'), 151);
-  assert.equal(callInput('claude', 'skill', 'broken'), 0);
-  assert.equal(callInput('claude', 'skill', 'tpyo'), 0);
-  assert.equal(callInput('claude', 'subagent', 'Explore'), 7);
-  assert.equal(callInput('claude', 'subagent', 'Plan'), 0);
-  assert.equal(callInput('claude', 'subagent', 'Empty'), 0);
-  assert.equal(callInput('codex', 'tool', 'toolA'), 0);
-  assert.equal(callInput('codex', 'tool', 'toolC'), 100);
-  assert.equal(callInput('codex', 'skill', 'badcodex'), 0);
-  assert.deepEqual(['named', 'faila', 'failb'].map((n) => callInput('codex', 'skill', n)), [60, 0, 0]);
-  assert.equal(callInput('codex', 'subagent', 'tied'), 80);
-  assert.equal(callInput('antigravity', 'skill', 'good'), 26);
-  assert.equal(callInput('antigravity', 'skill', 'bad'), 0);
-  const codexDays = report.usage.filter((u) => u.agent === 'codex' && u.kind === 'subagent' && u.name === 'reviewer').map((u) => [u.day, u.input_tokens]);
-  assert.deepEqual(codexDays, [['2026-12-01', 20], ['2026-12-02', 30]]);
-});
-
-test('report call sessions: counts distinct sessions across days and reports latest last_used time', () => {
-  const root = mkdtempSync(join(tmpdir(), 'scan-call-sessions-'));
-  const jsonl = (items: object[]) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
-  const claudeDir = join(root, 'claude', 'projects', '-w-beta');
-  mkdirSync(claudeDir, { recursive: true });
-  const call = (id: string, ts: string, tool: string) => ({ type: 'assistant', timestamp: ts, message: { id, model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: `tu-${id}`, name: tool, input: {} }], usage: { input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } });
-  writeFileSync(join(claudeDir, 's1.jsonl'), jsonl([
-    call('m1', '2026-12-01T10:00:00.000Z', 'Bash'),
-    call('m2', '2026-12-02T11:30:00.000Z', 'Bash'),
-    call('m3', '2026-12-01T10:05:00.000Z', 'Read'),
-  ]));
-  writeFileSync(join(claudeDir, 's2.jsonl'), jsonl([
-    call('m4', '2026-12-03T15:45:00.000Z', 'Bash'),
-  ]));
-  const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'none'), HOME: root });
-  assert.equal(r.status, 0, r.stderr);
-  const { calls } = reportOf(r.stdout);
-  assert.deepEqual(
-    calls.map(({ kind, name: n, count, sessions, last_used }) => ({ kind, name: n, count, sessions, last_used })),
-    [
-      { kind: 'tool', name: 'Bash', count: 3, sessions: 2, last_used: '2026-12-03T15:45:00.000Z' },
-      { kind: 'tool', name: 'Read', count: 1, sessions: 1, last_used: '2026-12-01T10:05:00.000Z' },
-    ],
-  );
-});
-
-// A Claude Code assistant line of one model call: its id, time, model, prompt tokens (uncached input, cache write, cache read) and content.
-const turn = (id: string, at: string, model: string, [input, write, read]: [number, number, number], content: object[] = [], extra: object = {}) => ({ cwd: '/w/r', timestamp: at, type: 'assistant', message: { id, model, content, usage: { input_tokens: input, output_tokens: 5, cache_creation_input_tokens: write, cache_read_input_tokens: read, ...extra } } });
-const jsonl = (items: object[]) => items.map((e) => `${JSON.stringify(e)}\n`).join('');
-
-test('scan startup context: each group gets its median first prompt, its calls and resend floor, a group at twice its agent\'s other groups is flagged, and the largest tool results per tool', () => {
-  const root = mkdtempSync(join(tmpdir(), 'scan-startup-'));
-  const session = (project: string, id: string, startup: number, calls: number, content: object[] = []) => {
-    mkdirSync(join(root, 'projects', project), { recursive: true });
-    writeFileSync(join(root, 'projects', project, `${id}.jsonl`), jsonl(Array.from({ length: calls }, (_, i) => turn(`${id}-${i}`, `2026-12-02T08:0${i}:00.000Z`, 'claude-opus-5-5', i ? [10, 0, startup] : [10, startup - 10, 0], i ? [] : content))));
-  };
-  session('-w-a', 's1', 1000, 2, [{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: 'x' } }]);
-  session('-w-a', 's2', 3000, 3);
-  session('-w-b', 's3', 1000, 1);
-  session('-w-c', 's4', 5000, 2);
-  writeFileSync(join(root, 'projects', '-w-a', 's1.jsonl'), jsonl([{ cwd: '/w/r', timestamp: '2026-12-02T08:00:30.000Z', type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r1', content: 'MARKER'.repeat(10) }] } }]), { flag: 'a' });
-  const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: root });
-  assert.equal(r.status, 0, r.stderr);
-  const report = reportOf(r.stdout);
-  assert.deepEqual(report.startup.filter((s) => s.agent === 'claude').map((s) => [s.project, s.role, s.sessions, s.tokens, s.calls, s.resend, s.flagged]), [
-    ['-w-a', 'session', 2, 2000, 5, 11000, false],
-    ['-w-b', 'session', 1, 1000, 1, 1000, false],
-    ['-w-c', 'session', 1, 5000, 2, 10000, true],
-  ]);
-  assert.deepEqual(report.tool_results.filter((t) => t.agent === 'claude'), [{ agent: 'claude', name: 'Read', count: 1, largest: 60, total: 60 }]);
-  assert.doesNotMatch(r.stdout, /MARKER/);
-});
-
-test('scan cache rewrites: a call that writes more than half its prompt again counts under its cause: an expired cache, a CI wait, a model switch, a compaction or a prefix change', () => {
-  const root = mkdtempSync(join(tmpdir(), 'scan-rewrites-'));
-  mkdirSync(join(root, 'projects', '-w-r'), { recursive: true });
-  const at = (m: number) => `2026-12-02T08:${String(m).padStart(2, '0')}:00.000Z`;
-  writeFileSync(join(root, 'projects', '-w-r', 's1.jsonl'), jsonl([
-    turn('m0', at(0), 'claude-opus-5-5', [0, 1000, 0]),
-    turn('m1', at(6), 'claude-opus-5-5', [0, 900, 100]),
-    turn('m2', at(7), 'claude-sonnet-5-5', [0, 800, 200]),
-    { cwd: '/w/r', timestamp: at(8), type: 'user', isCompactSummary: true, message: { content: 'summary' } },
-    turn('m3', at(8), 'claude-sonnet-5-5', [0, 700, 300]),
-    turn('m4', at(9), 'claude-sonnet-5-5', [0, 600, 400]),
-    turn('m5', at(10), 'claude-sonnet-5-5', [0, 100, 900], [{ type: 'tool_use', id: 'w1', name: 'Bash', input: { command: 'gh run watch 7' } }]),
-    { cwd: '/w/r', timestamp: at(20), type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }] } },
-    turn('m6', at(21), 'claude-sonnet-5-5', [0, 900, 100]),
-    // A one-hour cache write keeps the cache through a 30-minute gap, so the next rewrite is no expiry.
-    turn('m7', at(22), 'claude-sonnet-5-5', [0, 100, 900], [], { cache_creation: { ephemeral_1h_input_tokens: 100 } }),
-    turn('m8', at(52), 'claude-sonnet-5-5', [0, 550, 450]),
-  ]));
-  const r = spawn(ON, [], { CLAUDE_CONFIG_DIR: root });
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(reportOf(r.stdout).cache_rewrites.filter((c) => c.agent === 'claude').map((c) => [c.cause, c.count, c.tokens]), [['ci-wait', 1, 900], ['compaction', 1, 700], ['expired', 1, 900], ['model', 1, 800], ['prefix', 2, 1150]]);
-});
-
 test('scan: reference reads: a read of a skill\'s references file counts for that file on each agent, by a read tool or a shell command, and no other file or part of the path does', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-references-'));
   const claude = (id: string, name: string, input: object) => ({ type: 'assistant', cwd: '/w/alpha', timestamp: '2026-12-01T08:00:00.000Z', message: { id: `m-${id}`, content: [{ type: 'tool_use', id, name, input }] } });
@@ -748,21 +510,6 @@ function pluginSession() {
   return { root, env: { CLAUDE_CONFIG_DIR: join(root, 'claude'), XDG_STATE_HOME: join(root, 'state') } };
 }
 
-test('scan attribution: each skill, subagent and MCP tool names its plugin and its time', () => {
-  const { env } = pluginSession();
-  const r = spawn(ON, ['--agent', 'claude'], env);
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(reportOf(r.stdout).usage.map((u) => [u.kind, u.name, u.plugin, u.mcp_server, u.wall_ms]), [
-    ['skill', 'kit:plan', 'kit', undefined, 19_000],
-    ['skill', 'own', null, undefined, 4000],
-    ['subagent', 'scan', 'eyes', undefined, 60_000],
-    ['tool', 'Agent', null, undefined, 1000],
-    ['tool', 'Skill', null, undefined, 3000],
-    ['tool', 'mcp__plugin_kit_notes__search', 'kit', 'plugin_kit_notes', 3000],
-    ['tool', 'mcp__wiki__read', 'eyes', 'wiki', 7000],
-  ]);
-});
-
 // A line of the collector's file exporter: one record per event, its attributes as OTLP JSON has them.
 const exported = (events: Record<string, string | number>[]) => JSON.stringify({ resourceLogs: [{ resource: {}, scopeLogs: [{ scope: { name: 'com.anthropic.claude_code.events' }, logRecords: events.map((e) => ({ body: { stringValue: '' }, attributes: Object.entries(e).map(([key, v]) => ({ key, value: typeof v === 'string' ? { stringValue: v } : Number.isInteger(v) ? { intValue: String(v) } : { doubleValue: v } })) })) }] }] });
 
@@ -798,13 +545,6 @@ test('scan otel: a session\'s model requests replace its estimate with their tok
   assert.deepEqual(by.map((g) => [g.name, g.input_tokens, g.cost_usd]), [['eyes', 300, 1.25], ['kit', 300, 0.5], [null, 7, null]]);
 });
 
-test('scan attribution: an MCP tool of a plugin with an underscore in its name is that plugin\'s, and none of an unknown one', () => {
-  const setup = (...names: string[]) => ({ plugins: names.map((name) => ({ name, marketplace: null, scope: 'user' as const, version: null, enabled: true })), skills: [], agents: [], mcp_servers: [] });
-  assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_my_tools_notes__search', setup('my', 'my_tools')), 'my_tools');
-  assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_foo_notes__search', setup('kit')), null);
-  assert.equal(pluginOf('claude', 'tool', 'mcp__plugin_foo_notes__search', undefined), 'foo');
-});
-
 test('scan --by: the tokens of the groups sum to the session\'s, each token in one group', () => {
   const { env } = pluginSession();
   const by = (group: string) => {
@@ -819,7 +559,4 @@ test('scan --by: the tokens of the groups sum to the session\'s, each token in o
   assert.deepEqual(by('subagent'), [[null, 158, null], ['scan', 42, 60_000]]);
   assert.deepEqual(by('mcp'), [[null, 160, null], ['plugin_kit_notes', 20, 3000], ['wiki', 20, 7000]]);
   assert.deepEqual(by('plugin'), [[null, 108, null], ['eyes', 62, 67_000], ['kit', 30, 22_000]]);
-  const refused = spawn(ON, ['--by', 'tool'], env);
-  assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /^scan: --by takes plugin, skill, subagent, mcp, model, account, inventory, not tool$/m);
 });

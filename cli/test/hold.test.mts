@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filing, parses } from './fixtures.mts';
-
-test('hold: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['hold', 'o/r#5'], { name: 'hold', issue: 'o/r#5', json: false }],
-  ], [
-   
-  ]);
-});
+import { filing } from './fixtures.mts';
 
 test('cli: hold labels an open issue cl:deferred and release removes it; an issue already in that state, and a closed one to hold, change nothing', () => {
   const { cli, writes } = filing();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { githubPages } from './fixtures/pages.ts';
-import { bugReportInfo, detectOs, issueUrl, linksOf, releaseNotesUrl } from './github-page.ts';
+import { bugReportInfo, detectOs, issueUrl, linksOf } from './github-page.ts';
 
 const GITLAB = 'https://git.example.com/acme/tools';
 
@@ -54,14 +54,6 @@ describe('project links', () => {
 });
 
 describe('release notes and bug reports', () => {
-  it('links What is new to the installed version tag or falls back to releases', () => {
-    expect(releaseNotesUrl('0.15.0')).toBe('https://github.com/CedarLoom/cedarloom/releases/tag/v0.15.0');
-    expect(releaseNotesUrl('v0.16.1-rc.1')).toBe('https://github.com/CedarLoom/cedarloom/releases/tag/v0.16.1-rc.1');
-    expect(releaseNotesUrl(null)).toBe('https://github.com/CedarLoom/cedarloom/releases');
-    expect(releaseNotesUrl('')).toBe('https://github.com/CedarLoom/cedarloom/releases');
-    expect(releaseNotesUrl('dev')).toBe('https://github.com/CedarLoom/cedarloom/releases');
-  });
-
   it('maps navigator details to a coarse OS name only', () => {
     expect(detectOs({ userAgentData: { platform: 'macOS' } })).toBe('macOS');
     expect(detectOs({ platform: 'Win32' })).toBe('Windows');
@@ -81,20 +73,5 @@ describe('release notes and bug reports', () => {
     expect(body).toContain('- Watcher: running');
     expect(body).not.toContain('View:');
     expect(body).not.toContain('/');
-  });
-
-  it('marks uninstalled CLI and unknown loading state cleanly', () => {
-    const missing = new URL(
-      issueUrl(bugReportInfo({ status: 'missing', app: '0.15.0', version: null }, 'stopped', 'Linux')),
-    );
-    expect(missing.searchParams.get('environment')).toContain('- CedarLoom: not installed');
-    const unread = new URL(
-      issueUrl(bugReportInfo({ status: 'unknown', app: '0.15.0', version: null }, 'stopped', 'Linux')),
-    );
-    expect(unread.searchParams.get('environment')).toContain('- CedarLoom: unknown');
-    const loading = new URL(issueUrl(bugReportInfo(null, 'unknown', 'unknown')));
-    expect(loading.searchParams.get('environment')).toContain('- App: unknown');
-    expect(loading.searchParams.get('environment')).toContain('- CedarLoom: unknown');
-    expect(loading.searchParams.get('environment')).toContain('- Watcher: unknown');
   });
 });

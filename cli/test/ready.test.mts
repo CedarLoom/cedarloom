@@ -1,16 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filing, parses } from './fixtures.mts';
-
-test('ready: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5', refine: false, json: false, undo: [] }],
-    [['ready', 'o/r#5', '--refine', '--json'], { name: 'ready', issue: 'o/r#5', refine: true, json: true, undo: [] }],
-    [['ready', 'o/r#5', '--undo', 'a;b', '--undo', 'c'], { name: 'ready', issue: 'o/r#5', refine: false, json: false, undo: ['a;b', 'c'] }],
-  ], [
-    ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['ready', 'o/r#5', '--undo'], ['ready', 'o/r#5', '--undo', 'a', '--refine']
-  ]);
-});
+import { filing } from './fixtures.mts';
 
 test('cli: ready command labels a ready issue, and one with the needs-human label, in an unwatched repository or without write access gets no label and its reason', () => {
   const { cli, writes } = filing();

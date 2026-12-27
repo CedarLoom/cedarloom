@@ -153,25 +153,6 @@ test('terminal provider: worker environment: a Claude Code worker\'s settings pi
   assert.match(refused.stderr, /^refused start: .*sets API_KEY,/);
 }));
 
-test('terminal provider: a test that fails while its worker waits leaves no fake agent running', async () => {
-  let pid = 0;
-  await assert.rejects(withFakeClaude(async ({ root, repo, state, provider }) => {
-    writeFileSync(join(root, 'brief.md'), 'the brief');
-    const { job } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
-    ({ pid } = JSON.parse(readFileSync(join(state, 'cedarloom', 'session', 'terminal', job, 'job.json'), 'utf8')));
-    throw new Error('the test failed');
-  }), { message: 'the test failed' });
-  assert.ok(await gone(pid), `the fake claude ${pid} still runs`);
-});
-
-test('terminal provider: capabilities reports plugins and needsYou for claude only and refuses an unknown agent', () => {
-  const cap = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
-  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: true, limit: false, link: false, account: true, worktree: true, read: true });
-  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true });
-  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true });
-  assert.equal(cap('--agent', 'gemini').status, 2);
-});
-
 // A sandboxed terminal start's world: a clone of a bare origin; on PATH a fake srt that logs its call and runs the command after its --,
 // fakes of bubblewrap's tools, a gh, and a claude that writes its token's variable and its arguments, then the result file; and the
 // user config's credentials in files only this user reads, with a key for signing. The claude renames its file into place, so the

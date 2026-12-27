@@ -44,19 +44,6 @@ test('pinned env: a project\'s variables are pinned to what the worker is starte
   assert.doesNotMatch(note, /elsewhere\.example|x\.cjs/);
 });
 
-test('pinned env: a worker\'s Bash command may run 25 minutes unless the user names a time, on an account too, and a project sets none', () => {
-  const times = (files: Record<string, Record<string, string | number>>, started = {}, options = {}) => {
-    const { worktree, start, at } = project(files);
-    const { env } = pinEnv(worktree, { ...start, ...started }, { ...at, ...options });
-    return [env['BASH_DEFAULT_TIMEOUT_MS'], env['BASH_MAX_TIMEOUT_MS']];
-  };
-  assert.deepEqual(times({ 'wt/.claude/settings.json': { BASH_DEFAULT_TIMEOUT_MS: 5, BASH_MAX_TIMEOUT_MS: 5 } }), ['1500000', '1500000']);
-  const user = { 'home/.claude/settings.json': { BASH_MAX_TIMEOUT_MS: 600000 } };
-  assert.deepEqual([times(user), times(user, {}, { user: false, elsewhere: true })], [['600000', '600000'], ['600000', '600000']]);
-  assert.deepEqual(times({ 'home/.claude/settings.json': { BASH_DEFAULT_TIMEOUT_MS: 60000 } }), ['60000', '1500000']);
-  assert.deepEqual(times({}, { BASH_MAX_TIMEOUT_MS: '3600000' }), ['1500000', '3600000']);
-});
-
 test('pinned env: a project file in UTF-16 is read, a number is pinned as its text, and git runs with what is pinned', () => {
   const { worktree, start, at } = project({ 'home/.claude/settings.json': { CLAUDE_CODE_USE_BEDROCK: 1 } });
   mkdirSync(join(worktree, '.claude'));

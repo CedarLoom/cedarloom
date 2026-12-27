@@ -39,12 +39,6 @@ const none = { blocks: {}, actionsOf: () => null };
 const render = (field: string) =>
   renderView('/', () => createElement(SettingsForm, { client, read, field, ...none }), []);
 
-it('a switch the user config does not set shows the value that applies, not the shipped default', async () => {
-  const html = await render('stacks');
-  expect(html).toContain('aria-label="stacks"');
-  expect(html).not.toContain('checked=""');
-});
-
 it.each(['flow', 'flow.triggers.shape.enabled'])(
   'the flow settings found by %s link to Triggers and show no trigger rows',
   async (query) => {

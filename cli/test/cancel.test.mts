@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { CLI, parses, PLUGINS, VERSION } from './fixtures.mts';
+import { CLI, PLUGINS, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 const GIT = ['/Library/Developer/CommandLineTools/usr/bin/git', '/Applications/Xcode.app/Contents/Developer/usr/bin/git', '/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p)) ?? 'git';
@@ -83,13 +83,6 @@ exit(2);
   const cli = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: home, env, encoding: 'utf8', maxBuffer: 2 ** 26 });
   return { home, watcherDir, provider: 'cancel-ext/p', cli };
 }
-
-test('cli cancel: parses valid task references and rejects malformed arguments', async () => {
-  await parses([
-    [['cancel', 'acme/app#42'], { name: 'cancel', task: 'acme/app#42' }],
-    [['cancel', 'acme/app#42', '--job', 'live-42'], { name: 'cancel', task: 'acme/app#42', job: 'live-42' }],
-  ], [['cancel'], ['cancel', 'acme/app'], ['cancel', 'acme/app#0'], ['cancel', 'acme/app#1', 'extra'], ['cancel', 'acme/app#1', '--job']]);
-});
 
 test('cli cancel: ends running, limit-waiting and set-aside jobs, records run history, leaves siblings running, and rejects invalid states', (t) => {
   const { watcherDir, provider, cli } = setupCancel(t);

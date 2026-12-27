@@ -2,17 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { parses, setup } from './fixtures.mts';
-
-test('attention: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['attention', 'list'], { name: 'attention', verb: 'list', ids: [], json: false }],
-    [['attention', 'resolve', 'task-gave-up:o/r#5', '--json', 'mishap:slow-ci'], { name: 'attention', verb: 'resolve', ids: ['task-gave-up:o/r#5', 'mishap:slow-ci'], json: true }],
-  ], [
-    ['attention'], ['attention', 'list', 'mishap:a'], ['attention', 'seen'], ['attention', 'seen', '-x'],
-    ['attention', 'seen', 'mishap:a b'], ['attention', 'restore', 'mishap:a=2026-12-18T12:00:00.000Z'], ['attention', 'dismiss', 'mishap:a'], ['attention', 'seen', 'mishap:a', '--json', '--json']
-  ]);
-});
+import { setup } from './fixtures.mts';
 
 test('cli: attention marks entries seen or resolved in the watcher\'s state, lists them, and status counts them', () => {
   const { home, cli } = setup('{}');

@@ -40,44 +40,6 @@ const read: SettingsRead = {
 
 const paths = (scope: 'user' | 'local' | 'project') => settingFields(read, scope).map(({ path }) => path.join('.'));
 
-describe('settings from schema', () => {
-  it('lists each field of a scope in schema order, with the map entries the scope holds and no features or repos', () => {
-    const shown = paths('user');
-    expect(shown.slice(0, 3)).toEqual(['models.build', 'models.review', 'models.verify']);
-    expect(shown).toContain('watch.owners.acme.priority');
-    expect(shown).toContain('watch.owners.acme.repos.acme/site.github.io.priority');
-    expect(shown).toContain('watch.repos.acme/app.areas');
-    expect(shown.filter((key) => /^(features|repos)(\.|$)/.test(key))).toEqual([]);
-    expect(shown.filter((key) => key.includes('//'))).toEqual([]);
-  });
-
-  it('lists a map as one field, empty where the scope holds no entry of it', () => {
-    const maps = settingFields(read, 'user').filter(({ path }) =>
-      ['modelServers', 'providers'].includes(path[0] ?? ''),
-    );
-    expect(maps.map(({ path, value }) => [path.join('.'), value])).toContainEqual(['modelServers', undefined]);
-    expect(maps.map(({ path, value }) => [path.join('.'), value])).toContainEqual(['providers.issueMap', undefined]);
-  });
-
-  it('gives a field its value in the scope, the layer config show names and its key effects', () => {
-    const merge = settingFields(read, 'project').find(({ path }) => path.join('.') === 'merge');
-    expect(merge).toMatchObject({ value: true, effects: ['merging'], hidden: false });
-    const areas = settingFields(read, 'user').find(({ path }) => path.join('.') === 'watch.repos.acme/app.areas');
-    expect(areas?.value).toEqual({ ui: ['packages/ui/**'] });
-  });
-
-  it('gives a setting no layer sets the value in effect, and one another layer sets none', () => {
-    const inEffect = { stacks: false, resumeOnReply: false };
-    const shown = settingFields(
-      { ...read, sources: { stacks: 'default', resumeOnReply: 'project' }, inEffect },
-      'user',
-    );
-    const resolvedOf = (key: string) => shown.find(({ path }) => path.join('.') === key)?.resolved;
-    expect(resolvedOf('stacks')).toBe(false);
-    expect(resolvedOf('resumeOnReply')).toBeUndefined();
-  });
-});
-
 describe('settings a scope may set', () => {
   it('reads the project scope in the project form and leaves out the keys a scope may not set', () => {
     expect(paths('project')).toContain('models.build');

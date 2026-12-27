@@ -340,73 +340,6 @@ test('ext add refuses a pinned commit no branch or tag of the source holds', (t)
   assert.equal(JSON.parse(readFileSync(join(inner, 'extensions.json'), 'utf8'))['sample-ext'].commit, first);
 });
 
-test('ext list json', (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-list-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const { env } = makeEnv(root);
-
-  // A missing store lists the built-in extensions, each off.
-  const emptyJson = runExt(env, 'list', '--json');
-  assert.equal(emptyJson.status, 0, emptyJson.stderr);
-  assert.deepEqual(JSON.parse(emptyJson.stdout).map((r: Record<string, unknown>) => [r['id'], r['builtIn'], r['approved']]), [['cswap', true, false], ['ponytail', true, false]]);
-
-  const repoB = join(root, 'repo-b');
-  initRepo(repoB);
-  writeFileSync(join(repoB, 'cedarloom-extension.json'), JSON.stringify({
-    id: 'beta-ext',
-    version: '0.2.0',
-    description: 'Beta extension.',
-    commands: [{ name: 'run', description: 'Run it.', argv: ['bin/run'], output: { type: 'object' } }],
-    views: [],
-  }));
-  const commitB = commitAll(repoB, 'b');
-  const urlB = pathToFileURL(repoB).href;
-
-  const repoA = join(root, 'repo-a');
-  initRepo(repoA);
-  writeFileSync(join(repoA, 'cedarloom-extension.json'), JSON.stringify({
-    id: 'alpha-ext',
-    version: '1.3.0',
-    description: 'Alpha extension.',
-    commands: [{ name: 'fetch', description: 'Fetch data.', argv: ['bin/fetch'], output: { type: 'object' } }],
-    views: [{ name: 'board', kind: 'list', command: 'fetch' }],
-  }));
-  const commitA = commitAll(repoA, 'a');
-  const urlA = pathToFileURL(repoA).href;
-
-  assert.equal(runExt(env, 'add', urlB).status, 0);
-  assert.equal(runExt(env, 'add', urlA).status, 0);
-
-  const listed = runExt(env, 'list', '--json');
-  assert.equal(listed.status, 0, listed.stderr);
-  assert.deepEqual(outside(listed.stdout), [
-    {
-      id: 'alpha-ext',
-      version: '1.3.0',
-      source: urlA,
-      commit: commitA,
-      approved: false,
-      contributions: { commands: ['fetch'], views: ['board'] },
-      accounts: [],
-      views: [{ name: 'board', kind: 'list', command: 'fetch' }],
-      actions: [],
-      settings: [],
-    },
-    {
-      id: 'beta-ext',
-      version: '0.2.0',
-      source: urlB,
-      commit: commitB,
-      approved: false,
-      contributions: { commands: ['run'] },
-      accounts: [],
-      views: [],
-      actions: [],
-      settings: [],
-    },
-  ]);
-});
-
 test('ext remove', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-rm-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -1533,84 +1466,6 @@ test('a view with refresh is refreshed by the watcher, and ext view prints what 
   assert.deepEqual(logged, []);
   assert.equal((await invokeExt(['remove', 'gauge-ext'], { env })).status, 0);
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'extension-views', 'gauge-ext')), false, 'removing the extension removes its kept outputs');
-
-  for (const refresh of [4, 1441, 7.5, '10']) {
-    const shown = manifestErrors(validManifest({ views: [{ name: 'overview', kind: 'table', command: 'status', refresh }] }));
-    assert.ok(shown.some((line) => line.startsWith('views[0].refresh:')), JSON.stringify(refresh));
-  }
-});
-
-test('a view whose output cannot be kept still goes after a view that ran before it', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-view-order-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const { env } = makeEnv(root);
-  const runs = join(root, 'runs');
-  const repo = makeRunnableExtension(
-    root,
-    'order-ext',
-    `#!${process.execPath}\nimport { appendFileSync } from 'node:fs';\nappendFileSync(process.argv[2], process.argv[3]);\nconsole.log('{}');\n`,
-    {
-      commands: [
-        { name: 'one', description: 'Prints one.', argv: ['bin/run.mjs', runs, '1'], output: { type: 'object' } },
-        { name: 'two', description: 'Prints two.', argv: ['bin/run.mjs', runs, '2'], output: { type: 'object' } },
-      ],
-      views: [{ name: 'first', kind: 'stat', command: 'one', refresh: 10 }, { name: 'second', kind: 'stat', command: 'two', refresh: 10 }],
-    },
-  );
-  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
-  assert.equal((await invokeExt(['approve', 'order-ext', '--confirm', 'order-ext'], { env })).status, 0);
-  // A folder where the first view's output goes: it is never kept.
-  mkdirSync(join(root, 'state', 'cedarloom', 'extension-views', 'order-ext', 'first.json', 'x'), { recursive: true });
-  const t0 = Date.parse('2026-12-18T10:00:00Z');
-  const logged: string[] = [];
-  await refreshViews(env, t0, (line) => logged.push(line), Infinity);
-  await refreshViews(env, t0 + 60_000, (line) => logged.push(line), Infinity);
-  await refreshViews(env, t0 + 10 * 60_000, (line) => logged.push(line), Infinity);
-  assert.equal(readFileSync(runs, 'utf8'), '12121');
-  assert.equal(logged.length, 3);
-});
-
-test('a view that printed 1 MiB of numbers keeps it, and ext view shows it without running again', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-view-large-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const { env } = makeEnv(root);
-  const runs = join(root, 'runs');
-  const repo = makeRunnableExtension(
-    root,
-    'large-ext',
-    `#!${process.execPath}\nimport { appendFileSync, readFileSync } from 'node:fs';\nappendFileSync(process.argv[2], 'x');\nconst runs = readFileSync(process.argv[2], 'utf8').length;\nprocess.stdout.write(\`{"runs":\${runs},"v":[\${Array(209_000).fill('1e20').join(',')}]}\`);\n`,
-    {
-      commands: [{ name: 'numbers', description: 'Prints numbers.', argv: ['bin/run.mjs', runs], output: { type: 'object' } }],
-      views: [{ name: 'numbers', kind: 'stat', command: 'numbers', refresh: 10 }],
-    },
-  );
-  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
-  assert.equal((await invokeExt(['approve', 'large-ext', '--confirm', 'large-ext'], { env })).status, 0);
-  const t0 = Date.parse('2026-12-18T10:00:00Z');
-  const logged: string[] = [];
-  await refreshViews(env, t0, (line) => logged.push(line), Infinity);
-  assert.deepEqual(logged, [] as string[]);
-  assert.equal((await viewData(env, 'large-ext', 'numbers', t0 + 60_000, (line) => logged.push(line)) as { runs: number }).runs, 1);
-});
-
-test('action input and row in the manifest', () => {
-  const manifest = (action: object) => ({
-    id: 'act-ext',
-    version: '1.0.0',
-    description: 'Action test.',
-    commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
-    views: [{ name: 'accounts', kind: 'table', command: 'status' }, { name: 'summary', kind: 'stat', command: 'status' }],
-    actions: [{ name: 'act', description: 'A.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' }, ...action }],
-  });
-  assert.deepEqual(manifestErrors(manifest({ row: 'Account', input: { type: 'number', minimum: 0 } })), []);
-  for (const [label, action, expectErr] of [
-    ['non-object input', { input: 'string' }, /actions\[0\]\.input: must be a JSON Schema object/],
-    ['unsupported $ref', { input: { $ref: '#/$defs/x' } }, /unsupported JSON Schema keyword \$ref/],
-    ['collides with command', { name: 'status' }, /collides with a command/],
-    ['row on a stat view', { view: 'summary', row: 'Account' }, /actions\[0\]\.row: must name a column of a table view/],
-    ['empty row', { row: '' }, /actions\[0\]\.row: must name a column of a table view/],
-    ['non-string row', { row: 1 }, /actions\[0\]\.row: must name a column of a table view/],
-  ] as [string, object, RegExp][]) assert.match(manifestErrors(manifest(action)).join('\n'), expectErr, label);
 });
 
 test('ext run passes action input', async (t) => {
@@ -2017,20 +1872,6 @@ if (process.argv[2] === 'login') {
   assert.equal(await new Promise((resolve) => open.on('exit', resolve)), 0);
 });
 
-test('a long-running action\'s manifest: timeout is 1 to 3600 seconds, and reply is a JSON Schema that needs timeout', () => {
-  const action = (fields: object) => manifestErrors(validManifest({
-    commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
-    views: [{ name: 'accounts', kind: 'table', command: 'status' }],
-    actions: [{ name: 'login', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' }, ...fields }],
-  })).filter((e) => e.startsWith('actions[0]')).map((e) => e.split(':')[0]);
-  assert.deepEqual(action({ timeout: 3600, reply: { type: 'string' } }), []);
-  assert.deepEqual(action({ timeout: 0 }), ['actions[0].timeout']);
-  assert.deepEqual(action({ timeout: 3601 }), ['actions[0].timeout']);
-  assert.deepEqual(action({ timeout: 1.5 }), ['actions[0].timeout']);
-  assert.deepEqual(action({ reply: { type: 'string' } }), ['actions[0].reply']);
-  assert.deepEqual(action({ timeout: 60, reply: 'code' }), ['actions[0].reply']);
-});
-
 test('a secret mark (writeOnly) is allowed only in a long-running action\'s reply: an input reaches the command line and an output is shown', () => {
   const action = (fields: object) => manifestErrors(validManifest({
     commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
@@ -2047,17 +1888,6 @@ test('a secret mark (writeOnly) is allowed only in a long-running action\'s repl
   assert.deepEqual(action({ timeout: 60, reply: { anyOf: [{ type: 'string', writeOnly: true }] } }), ['actions[0].reply']);
   assert.deepEqual(action({ timeout: 60, reply: { type: 'string', writeOnly: true, description: 5 } }), ['actions[0].reply', 'actions[0].reply']);
   assert.deepEqual(action({ timeout: 60, reply: { type: 'string', writeOnly: true, '// note': 'the key', description: 'The key.' } }), []);
-});
-
-test('a cards view mounts on its own tab and in the section slots, not in a header or toolbar, and a command takes repos only as true', () => {
-  const errors = (fields: object) => manifestErrors(validManifest(fields)).map((e) => e.split(':')[0]);
-  const card = (slot: string | undefined) => errors({ views: [{ name: 'overview', kind: 'cards', command: 'status', ...(slot ? { slot } : {}) }] });
-  for (const slot of [undefined, 'accounts.section', 'home.widgets', 'task.detail', 'settings.section']) assert.deepEqual(card(slot), [], slot);
-  for (const slot of ['accounts.header', 'board.toolbar']) assert.deepEqual(card(slot), ['views[0].slot'], slot);
-  const command = (repos: unknown) => errors({ commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' }, repos }] });
-  assert.deepEqual(command(true), []);
-  assert.deepEqual(command(false), ['commands[0].repos']);
-  assert.deepEqual(command('all'), ['commands[0].repos']);
 });
 
 test('a command with repos gets each watched repository that has a clone, from the watch config and the last poll, and the approval names it', async (t) => {

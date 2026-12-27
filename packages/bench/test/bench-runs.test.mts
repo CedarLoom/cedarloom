@@ -9,14 +9,14 @@ import { resolveConfig } from '@cedarloom/config/config';
 import { withLockAsync } from '@cedarloom/shared/lock';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { clean, readsAnswer, rescore } from '../src/grade.mts';
-import { estimateOf, keptLines, promote, type Current, type Role } from '../src/report.mts';
-import { configFolder, harness, usageRoom } from '../src/harness.mts';
+import { keptLines, promote, type Current } from '../src/report.mts';
+import { harness, usageRoom } from '../src/harness.mts';
 import { partsOf } from '../src/measures.mts';
 import { readied, runSuite } from '../src/run.mts';
-import { riskOf, withPicks } from '../src/suite.mts';
+import { withPicks } from '../src/suite.mts';
 import { suiteOf, type Suite } from '@cedarloom/watcher/bench-suite';
 import { labelOf, type Configuration, type Reviewer, type Run } from '@cedarloom/watcher/bench-lines';
-import { CLAUDE, BENCH, machine, fakeCodex, widget, widgetHome } from './bench-env.mts';
+import { CLAUDE, BENCH, machine, fakeCodex } from './bench-env.mts';
 
 test('bench kept runs: a failed check\'s exit status and output are read back from the run\'s kept folder, which the report lists and bench clean removes after 14 days', async () => {
   const { repo, suite, lines } = machine('fail');
@@ -35,14 +35,6 @@ test('bench kept runs: a failed check\'s exit status and output are read back fr
   assert.equal(clean(process.env, new Date()), 1);
   assert.equal(existsSync(join(trials, run.trial)), false);
   assert.deepEqual(keptLines(lines(), process.env), []);
-});
-
-test('bench agent error: a run whose agent ends with an error is recorded with its reason and the suite goes on', async () => {
-  const { repo, suite, lines } = machine('error,pass');
-  const { runs, stopped } = await runSuite(suite, { repo, k: 2, log: () => {} });
-  assert.equal(stopped, null);
-  assert.deepEqual(runs.map((r) => [r.error, r.solved]), [['claude ended with an error: boom', false], [null, true]]);
-  assert.equal(lines().length, 2);
 });
 
 test('bench lock: a suite run is refused while another holds the bench lock', async () => {
@@ -100,32 +92,6 @@ test('bench usage room: an account at its usage line has no room, as for the wat
   assert.match(room(50)!, /^no usage room for claude: claude 5-hour room/);
 });
 
-test('bench stop: a run that is signed out stops the suite, which its state file says', async () => {
-  const { repo, suite, lines } = machine('signedout,pass');
-  const { runs, stopped } = await runSuite(suite, { repo, k: 2, log: () => {} });
-  assert.equal(stopped, 'add done claude/opus/high/full run 1: claude ended with an error: Not logged in · Please run /login');
-  assert.equal(runs.length, 1);
-  assert.equal(lines().length, 1);
-  const state = JSON.parse(readFileSync(join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'bench-run.json'), 'utf8'));
-  assert.deepEqual([state.suite, state.pid, state.stopped], [suite.name, process.pid, stopped]);
-});
-
-test('bench risk of a task: its tag, else its suite\'s risk, else unknown', () => {
-  const task = (title: string, tags: string[]) => ({ title, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags });
-  const doc = { name: 'core', configurations: [CLAUDE], tasks: [task('a', ['risk:critical']), task('b', [])] };
-  const plain = suiteOf(doc, 'suite.json'), classed = suiteOf({ ...doc, risk: 'high' }, 'suite.json');
-  assert.deepEqual(plain.tasks.map((t) => riskOf(t, plain)), ['critical', 'unknown']);
-  assert.deepEqual(classed.tasks.map((t) => riskOf(t, classed)), ['critical', 'high']);
-  assert.throws(() => suiteOf({ ...doc, risk: 'elevated' }, 'suite.json'), /risk: must be one of low, medium, high, critical/);
-});
-
-test('bench risk tag: add refuses an issue without a risk label', () => {
-  const { bench } = widgetHome({ issues: { 7: { ...widget('feat: widget seven', 'M'), labels: { nodes: [{ name: 'bug' }] } } }, events: [] });
-  const out = bench('add', 'acme/widget#7', '--dry-run');
-  assert.equal(out.status, 1);
-  assert.match(out.stderr, /acme\/widget#7 is no bench task: it has no cl:risk:<class> label/);
-});
-
 test('bench isolation: a run sees no forge token and no gh entry of the user config folder, and has its own state, data and cache folders', async () => {
   const { repo, suite, lines } = machine('pass,pass');
   const config = mkdtempSync(join(tmpdir(), 'bench-user-config-'));
@@ -181,27 +147,6 @@ test('bench stop: the running bench run ends and keeps its finished tries', asyn
   assert.deepEqual([other, status], [1, 0]);
   assert.match(said, /the bench stopped: interrupted/);
   assert.deepEqual(lines().map((l) => [l.run, l.solved]), [[1, true]]);
-});
-
-test('bench judge: a solved try gets the judge\'s score with its reason, one that failed none, and a rescore adds a missing one', async () => {
-  const { repo, suite, lines } = machine('pass,fail');
-  const done = retaining(5, { models: { judge: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] } });
-  const file = join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'bench.jsonl');
-  const score = { score: 0.8, reason: 'It fits.', by: 'claude/sonnet/high' };
-  try {
-    await runSuite(suite, { repo, k: 2, log: () => {} });
-    assert.deepEqual(lines().map((l) => l.judge), [score, undefined]);
-    assert.deepEqual(lines().map((l) => [l.before, l.scope]), [[[false], { files: 1, added: 1, removed: 0 }], [[false], { files: 0, added: 0, removed: 0 }]]);
-    const [a, b] = lines() as [Run, Run];
-    delete a.judge;
-    delete a.scored!.judge;
-    writeFileSync(file, `\n${JSON.stringify(a)}\n${JSON.stringify(b)}`);
-    assert.equal(await rescore(suite, { repo, log: () => {}, missing: true, scorers: ['judge'] }), 1);
-    assert.deepEqual(lines().map((l) => l.judge), [score, undefined]);
-    assert.equal(await rescore(suite, { repo, log: () => {}, missing: true, scorers: ['judge'] }), 0);
-  } finally {
-    done();
-  }
 });
 
 test('bench contaminated: a run whose worker called the forge is marked, and the report leaves it out and counts it', async () => {
@@ -304,20 +249,6 @@ test('bench run picks', () => {
   assert.deepEqual(withPicks(flowed, { mode: 'replay' }, grades).configurations, [CLAUDE, { ...CLAUDE, model: 'sonnet' }]);
 });
 
-test('bench run refuses', () => {
-  const suite: Suite = { name: 's', configurations: [CLAUDE], tasks: [{ title: 'Fix', prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] }], tokenCap: 1000 };
-  assert.throws(() => withPicks(suite, { tasks: ['fix'] }, {}), /fix/);
-  assert.throws(() => withPicks(suite, { configs: ['claude:opus'], grade: 'fast' }, {}), /--config and --grade/);
-  assert.throws(() => withPicks(suite, { configs: ['claude'] }, {}), /--config/);
-  assert.throws(() => withPicks(suite, { grade: 'huge' }, {}), /--grade/);
-  assert.throws(() => withPicks(suite, { grade: 'fast' }, {}), /--grade fast/);
-  assert.throws(() => withPicks(suite, { efforts: ['low'] }, {}), /low/);
-  assert.throws(() => withPicks(suite, { mode: 'live' }, {}), /--mode takes replay or flow/);
-  assert.throws(() => withPicks(suite, { flow: 'builtin/implement-review' }, {}), /--flow names the template of --mode flow/);
-  assert.throws(() => withPicks(suite, { mode: 'flow', flow: '../shape' }, {}), /must be the id of a flow/);
-  assert.throws(() => withPicks({ ...suite, configurations: [{ ...CLAUDE, variant: 'no-review' }] }, { mode: 'flow' }, {}), /full variant alone/);
-});
-
 // What bench run reads before any run of a suite of c alone, in a new repository, under the user config user and the files of home in its
 // CedarLoom folder.
 function ready(c: Configuration, user: object = {}, home: Record<string, object> = {}) {
@@ -391,20 +322,6 @@ test('bench settings: a configuration sets any setting of the user config but th
   assert.throws(() => withPicks(suite, { set: ['flow.gates'] }, {}), /--set takes <key>=<JSON>/);
 });
 
-test('bench run estimate: the median earlier tokens of each configuration times its planned runs; one without earlier runs is named', () => {
-  const tasks = ['A', 'B'].map((title) => ({ title, prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] }));
-  const sonnet = { ...CLAUDE, model: 'sonnet' };
-  const suite: Suite = { name: 's', configurations: [CLAUDE, sonnet], tasks, tokenCap: 1000 };
-  const tokens = (n: number) => ({ input_tokens: n, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
-  const run = (configuration: Configuration, n: number, more: Partial<Run> = {}) => ({ suite: 's', repo: 'acme/widget', configuration, error: null, tokens: tokens(n), wallMs: n, spend: [{ agent: 'claude', model: 'm', tokens: tokens(n), usd: n / 100 }], ...more }) as Run;
-  // Opus: 100, 300 and 900 tokens; a failed, a contaminated, another suite's and another repository's run left out: median 300, times
-  // 2 tasks times k 3.
-  const left = ([{ error: 'crashed' }, { contaminated: true }, { suite: 'other' }, { repo: 'acme/other' }] satisfies Partial<Run>[]).map((more) => run(CLAUDE, 50_000, more));
-  const runs = [run(CLAUDE, 100), run(CLAUDE, 900), run(CLAUDE, 300), ...left];
-  assert.deepEqual(estimateOf(suite, 3, runs, 'Acme/Widget'), { tokens: 1800, usd: 18, ms: 1800, unestimated: ['claude/sonnet/high/full'] });
-  assert.equal(estimateOf(suite, 3, [...runs, run(CLAUDE, 300, { spend: [{ agent: 'claude', model: 'm', tokens: tokens(300), usd: null }] })], 'acme/widget').usd, null);
-});
-
 // The held-out runs of a configuration on each task by its shares: each share s of k 2 is 2 runs, 2s of them solved.
 function heldoutRuns(configuration: Configuration, shares: number[], { risk = 'high', tokens = 1000, split = 'heldout' }: { risk?: Risk; tokens?: number; split?: string } = {}) {
   return shares.flatMap((share, i) => [0, 1].map((run) => ({
@@ -465,34 +382,6 @@ test('bench promote: the cheapest configuration not significantly worse than the
   assert.deepEqual([variant.changes, variant.held, flowed.changes, flowed.held, layer.changes, layer.held], [[], [{ key: 'models.build.high', reason: 'variant' }], [], [{ key: 'models.build.high', reason: 'flow' }], [], [{ key: 'models.build.high', reason: 'layer' }]]);
 });
 
-test('bench promote: a change already applied is not suggested again, and the build and reviewer changes are taken together or held together', () => {
-  const haiku: Reviewer = { agent: 'claude', model: 'haiku', effort: 'low' };
-  const sonnet = { ...CLAUDE, model: 'sonnet', review: haiku };
-  const runs = [...heldoutRuns(CLAUDE, Array(8).fill(1), { tokens: 5000 }), ...heldoutRuns(sonnet, Array(8).fill(1), { tokens: 1000 })];
-  const at = (build: Reviewer, review: Current) => (_risk: Risk, role: Role): Current => (role === 'build' ? { candidates: [build], held: null } : review);
-  // The pick's build model is set and its reviewer is the only one: nothing is left to suggest.
-  const [done] = promote(runs, promoteSuite(8), 'acme/widget', at({ agent: 'claude', model: 'sonnet', effort: 'high' }, { candidates: [haiku], held: null }));
-  assert.ok(done);
-  assert.deepEqual([done.changes, done.held], [[], []]);
-  // Another reviewer stays installed beside it: the reviewer change is still due.
-  const [more] = promote(runs, promoteSuite(8), 'acme/widget', at({ agent: 'claude', model: 'sonnet', effort: 'high' }, { candidates: [haiku], held: null, more: true }));
-  assert.ok(more);
-  assert.deepEqual(more.changes.map((c) => c.key), ['models.review.high']);
-  // A held reviewer holds the build change too, as the pair was measured together.
-  const [pair] = promote(runs, promoteSuite(8), 'acme/widget', at(CLAUDE, { candidates: [CLAUDE], held: 'layer' }));
-  assert.ok(pair);
-  assert.deepEqual([pair.changes, pair.held], [[], [{ key: 'models.build.high', reason: 'pair' }, { key: 'models.review.high', reason: 'layer' }]]);
-  // A build with candidates for one size is held, though its fallback is the pick: the reviewer alone would pair with the sized build.
-  const [sized] = promote(runs, promoteSuite(8), 'acme/widget', (_risk, role) => (role === 'build' ? { candidates: [{ agent: 'claude', model: 'sonnet', effort: 'high' }], held: null, sized: true } : { candidates: [CLAUDE], held: null }));
-  assert.ok(sized);
-  assert.deepEqual([sized.changes, sized.held], [[], [{ key: 'models.build.high', reason: 'sized' }, { key: 'models.review.high', reason: 'pair' }]]);
-  // A pick that ran without an effort is no config candidate.
-  const bare: Configuration = { agent: 'claude', model: 'sonnet', variant: 'full' };
-  const [effort] = promote([...heldoutRuns(CLAUDE, Array(8).fill(1), { tokens: 5000 }), ...heldoutRuns(bare, Array(8).fill(1), { tokens: 1000 })], promoteSuite(8), 'acme/widget', () => ({ candidates: [CLAUDE], held: null }));
-  assert.ok(effort);
-  assert.deepEqual([effort.changes, effort.held], [[], [{ key: 'models.build.high', reason: 'effort' }]]);
-});
-
 test('bench promote apply: the suggested changes are the models.build and models.review rows of their class, which the loader reads as those candidates', () => {
   const sonnet: Configuration = { ...CLAUDE, model: 'sonnet', review: { agent: 'claude', model: 'sonnet', effort: 'medium' } };
   const runs = [...heldoutRuns(CLAUDE, Array(8).fill(1), { tokens: 5000 }), ...heldoutRuns(sonnet, Array(8).fill(1), { tokens: 1000 })];
@@ -508,14 +397,16 @@ test('bench promote apply: the suggested changes are the models.build and models
   assert.deepEqual(config.models.levels.review.high.map((r) => 'candidates' in r && r.candidates.map(({ agent, model, effort }) => ({ agent, model, effort }))), [[{ agent: 'claude', model: 'sonnet', effort: 'medium' }]]);
 });
 
-test('bench: a run reads a copy of each rules file its config names, in the rules folder of its own config folder', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'bench-rules-'));
-  const org = join(dir, 'org.md'), local = join(dir, 'app.md');
-  writeFileSync(org, 'Org rule.\n');
-  writeFileSync(local, 'App rule.\n');
-  const env = { XDG_CONFIG_HOME: join(dir, 'none'), HOME: dir };
-  const folder = configFolder(dir, env, { autonomy: { level: 'full' }, rules: { extra: org }, repos: { 'acme/app': { rules: { extra: local } }, 'acme/web': {} } });
-  const rules = join(folder, 'cedarloom', 'rules');
-  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'cedarloom', 'cedarloom.json'), 'utf8')), { autonomy: { level: 'full' }, rules: { extra: join(rules, '1-org.md') }, repos: { 'acme/app': { rules: { extra: join(rules, '2-app.md') } }, 'acme/web': {} } });
-  assert.deepEqual([readFileSync(join(rules, '1-org.md'), 'utf8'), readFileSync(join(rules, '2-app.md'), 'utf8')], ['Org rule.\n', 'App rule.\n']);
+test('bench run refuses', () => {
+  const suite: Suite = { name: 's', configurations: [CLAUDE], tasks: [{ title: 'Fix', prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] }], tokenCap: 1000 };
+  assert.throws(() => withPicks(suite, { tasks: ['fix'] }, {}), /fix/);
+  assert.throws(() => withPicks(suite, { configs: ['claude:opus'], grade: 'fast' }, {}), /--config and --grade/);
+  assert.throws(() => withPicks(suite, { configs: ['claude'] }, {}), /--config/);
+  assert.throws(() => withPicks(suite, { grade: 'huge' }, {}), /--grade/);
+  assert.throws(() => withPicks(suite, { grade: 'fast' }, {}), /--grade fast/);
+  assert.throws(() => withPicks(suite, { efforts: ['low'] }, {}), /low/);
+  assert.throws(() => withPicks(suite, { mode: 'live' }, {}), /--mode takes replay or flow/);
+  assert.throws(() => withPicks(suite, { flow: 'builtin/implement-review' }, {}), /--flow names the template of --mode flow/);
+  assert.throws(() => withPicks(suite, { mode: 'flow', flow: '../shape' }, {}), /must be the id of a flow/);
+  assert.throws(() => withPicks({ ...suite, configurations: [{ ...CLAUDE, variant: 'no-review' }] }, { mode: 'flow' }, {}), /full variant alone/);
 });

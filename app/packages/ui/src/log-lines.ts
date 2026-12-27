@@ -19,7 +19,7 @@ export const searched = (lines: readonly LogLine[], search: string): readonly Lo
 };
 
 /** The lines, oldest first, as rows newest first: the lines of one level, reference and text fold into the row of the newest. */
-export const foldedLines = (lines: readonly LogLine[]): Folded[] => {
+const foldedLines = (lines: readonly LogLine[]): Folded[] => {
   const rows = new Map<string, Folded>();
   for (const line of lines) {
     const key = JSON.stringify([line.level, line.ref, line.text]);

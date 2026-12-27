@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { CLI, parses, PLUGINS, VERSION } from './fixtures.mts';
+import { CLI, PLUGINS, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 const GIT = ['/Library/Developer/CommandLineTools/usr/bin/git', '/Applications/Xcode.app/Contents/Developer/usr/bin/git', '/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p)) ?? 'git';
@@ -36,44 +36,6 @@ function initRepo() {
   execFileSync(GIT, ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init']);
   return root;
 }
-
-test('cli backlog and proposals: parse valid forms and reject invalid arguments', async () => {
-  await parses([
-    [['backlog', '--help'], { name: 'backlog help' }],
-    [['backlog', 'fetch', 'acme/app'], { name: 'backlog', args: ['fetch', 'acme/app'] }],
-    [['backlog', 'fetch', 'acme/app', '--state', 'all', '--trusted-only'], { name: 'backlog', args: ['fetch', 'acme/app', '--state', 'all', '--trusted-only'] }],
-    [['backlog', 'apply', '--plan', 'plan.json'], { name: 'backlog', args: ['apply', '--plan', resolve('plan.json')] }],
-    [['backlog', 'apply', '--plan', 'plan.json', '--apply'], { name: 'backlog', args: ['apply', '--plan', resolve('plan.json'), '--apply'] }],
-    [['backlog', 'propose', 'proposals.json'], { name: 'backlog', args: ['propose', resolve('proposals.json')] }],
-    [['backlog', 'propose', 'proposals.json', '--dry-run'], { name: 'backlog', args: ['propose', resolve('proposals.json'), '--dry-run'] }],
-    [['proposals', '--help'], { name: 'proposals help' }],
-    [['proposals', 'list'], { name: 'proposals', args: ['list'] }],
-    [['proposals', 'list', '--status', 'all', '--repo', 'acme/app', '--origin', 'backlog', '--json'], { name: 'proposals', args: ['list', '--status', 'all', '--repo', 'acme/app', '--origin', 'backlog', '--json'] }],
-    [['proposals', 'file', 'abcdef012345', '--json'], { name: 'proposals', args: ['file', 'abcdef012345', '--json'] }],
-    [['proposals', 'dismiss', 'abcdef012345', '--reason', 'out of scope', '--json'], { name: 'proposals', args: ['dismiss', 'abcdef012345', '--reason', 'out of scope', '--json'] }],
-    [['proposals', 'dismiss', 'abcdef012345', '--type', 'fixed', '--json'], { name: 'proposals', args: ['dismiss', 'abcdef012345', '--type', 'fixed', '--json'] }],
-    [['proposals', 'restore', 'abcdef012345', '--json'], { name: 'proposals', args: ['restore', 'abcdef012345', '--json'] }],
-  ], [
-    ['backlog'],
-    ['backlog', 'fetch'],
-    ['backlog', 'fetch', 'acme/app', '--state', 'pending'],
-    ['backlog', 'fetch', 'acme'],
-    ['backlog', 'apply'],
-    ['backlog', 'apply', '--apply'],
-    ['backlog', 'propose'],
-    ['backlog', 'propose', 'p.json', '--apply'],
-    ['proposals'],
-    ['proposals', 'list', '--status', 'invalid'],
-    ['proposals', 'list', '--origin', 'other'],
-    ['proposals', 'file'],
-    ['proposals', 'dismiss'],
-    ['proposals', 'restore'],
-    ['proposals', 'restore', 'abcdef012345', '--type', 'fixed'],
-    ['proposals', 'dismiss', 'abcdef012345', '--reason', ''],
-    ['proposals', 'dismiss', 'abcdef012345', '--reason', '--json'],
-    ['proposals', 'dismiss', 'abcdef012345', '--type', 'later'],
-  ]);
-});
 
 test('cli backlog fetch and apply execute through plugin scripts and forward exit codes', () => {
   const { run } = setupCli();

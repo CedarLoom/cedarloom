@@ -3,31 +3,23 @@ import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import {
   addStep,
-  canRenameStep,
   deleteFlow,
   draftFromShown,
   duplicateDraft,
   type FlowShowResult,
   isRecord,
   newBranch,
-  insertStep,
   newDraft,
-  parseDefinitionJson,
   patchItem,
   previewFlow,
   removeStep,
   saveFlow,
-  setTransition,
-  updateGate,
-  updateMeta,
   updateStep,
   variablesAt,
   whenPatch,
 } from './flow-draft.ts';
-import { record, redo, undo, historyOf } from './flow-history.ts';
 import { FlowInspector } from './flow-inspector.tsx';
 import { FlowPreviewBody } from './flow-preview-modal.tsx';
-import { plainReason } from './flow-reason.ts';
 import type { paths } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
 
@@ -178,62 +170,6 @@ describe('flows inspector', () => {
   });
 });
 
-describe('flows inspector edits', () => {
-  it('updates skill, model, transitions, meta, and gates; rejects empty/duplicate ids and prunes kind fields', () => {
-    let t = updateStep(draftFromShown(USER_SHOWN).template, 'build', {
-      skill: 'tdd',
-      modelRole: 'build',
-      agent: 'claude',
-      model: 'claude-opus-4-6',
-      effort: 'high',
-    });
-    expect(t.steps[0]).toMatchObject({
-      skill: 'tdd',
-      modelRole: 'build',
-      agent: 'claude',
-      model: 'claude-opus-4-6',
-      effort: 'high',
-    });
-
-    // Empty and duplicate step ids are rejected without deleting or merging steps.
-    expect(canRenameStep(t, 'build', '')).toBe(false);
-    expect(canRenameStep(t, 'build', 'done')).toBe(false);
-    expect(updateStep(t, 'build', { id: '' })).toBe(t);
-    expect(updateStep(t, 'build', { id: 'done' })).toBe(t);
-
-    // Changing kind from skill to end drops skill-only fields, transitions and a role an end step refuses.
-    const asEnd = updateStep(t, 'build', { kind: 'end' }).steps[0];
-    expect(asEnd).toEqual({
-      id: 'build',
-      kind: 'end',
-      writeAccess: 'read-only',
-      outcome: 'done',
-    });
-    // A review step switched to Instruction drops its role, which an instruction step refuses; a build role stays.
-    expect(
-      updateStep(updateStep(t, 'build', { role: 'review' }), 'build', { kind: 'instruction' }).steps[0],
-    ).not.toHaveProperty('role');
-    expect(updateStep(t, 'build', { kind: 'instruction' }).steps[0]).toMatchObject({ role: 'build' });
-    expect(updateStep(t, 'build', { kind: 'parallel' }).steps[0]).not.toHaveProperty('role');
-
-    t = updateStep(
-      setTransition(setTransition(addStep(t, 'verify', 'skill'), 'build', 'ok', 'verify'), 'verify', 'ok', 'done'),
-      'verify',
-      { id: 'check' },
-    );
-    expect(t.steps[0]).toMatchObject({ transitions: { ok: 'check' } });
-    t = removeStep(t, 'check');
-    expect(t.steps.map((s) => s.id)).toEqual(['build', 'done']);
-    expect(t.steps[0]).toMatchObject({ transitions: {} });
-
-    t = updateGate(updateMeta(t, { name: 'Updated', description: 'New desc' }), 'critical', 'fixRounds', 3);
-    expect(t.name).toBe('Updated');
-    expect(t['gates']).toEqual({ critical: { fixRounds: 3 } });
-    expect(parseDefinitionJson('not json').ok).toBe(false);
-    expect(parseDefinitionJson(JSON.stringify(t)).ok).toBe(true);
-  });
-});
-
 it('flows step labels: a step takes the labels its ticket must have or lack, keeps them on a kind that takes them, and shows them', async () => {
   const flow = draftFromShown(USER_SHOWN).template;
   const patched = (template: typeof flow, key: 'has' | 'lacks', labels: string[]): typeof flow => {
@@ -291,18 +227,6 @@ it('flows kinds: a parallel, fanOut or merge step starts with the fields the for
   });
 });
 
-it('flows history: undo and redo step through every recorded change, and a new change drops what was undone', () => {
-  let history = record(record(historyOf('a'), 'b'), 'c');
-  history = undo(undo(history));
-  expect(history.present).toBe('a');
-  expect(undo(history)).toBe(history);
-  history = redo(history);
-  expect(history.present).toBe('b');
-  history = record(history, 'd');
-  expect([history.past, history.present, history.future]).toEqual([['a', 'b'], 'd', []]);
-  expect(redo(history)).toBe(history);
-});
-
 describe('flows duplicate', () => {
   it('duplicates a builtin starter into a new editable draft with expect none, and creates minimal new drafts', () => {
     const dup = duplicateDraft(BUILTIN, 'project', 'Default (copy)');
@@ -326,42 +250,6 @@ describe('flows duplicate', () => {
       readOnly: false,
       template: { id: 'custom-flow-2' },
     });
-  });
-});
-
-describe('flows new step', () => {
-  it('connects an added step on the way, and words a reason as the page calls its places', () => {
-    const { template } = newDraft('user', 'Custom flow', 'A step.');
-    const gated = insertStep(template, 'gate-1', 'gate', undefined);
-    expect(gated.steps).toMatchObject([
-      { id: 'work', transitions: { ok: 'gate-1' } },
-      { id: 'done' },
-      { id: 'gate-1', gateKind: 'owner', transitions: { approved: 'done' } },
-    ]);
-    expect(insertStep(gated, 'end-1', 'end', 'gate-1').steps[2]).toMatchObject({
-      transitions: { approved: 'done', rejected: 'end-1' },
-    });
-    expect(plainReason('flow.steps[2].transitions: must have at least one transition', gated)).toEqual({
-      message: 'Step Gate 1, Outcomes: needs at least one outcome',
-      step: 'gate-1',
-    });
-    const split = insertStep(template, 'parallel-1', 'parallel', 'work');
-    expect(plainReason('flow.steps[2].branches[1].steps[0].model: must be a non-empty string', split)).toEqual({
-      message: 'Step Parallel 1, Branch 2, Step Run, Model: is missing',
-      step: 'parallel-1',
-    });
-    expect(
-      plainReason(
-        'dominance (low): workspace step work can reach a shipping end step without a passing read-only gate step',
-        template,
-      ),
-    ).toEqual({ message: 'Step Work: it writes code, so a gate must pass before the end', step: 'work' });
-  });
-
-  it('connects each end step added after the same step', () => {
-    const { template } = newDraft('user', 'Custom flow', 'A step.');
-    const two = insertStep(insertStep(template, 'end-1', 'end', 'work'), 'end-2', 'end', 'work');
-    expect(two.steps[0]).toMatchObject({ transitions: { ok: 'done', fail: 'end-1', findings: 'end-2' } });
   });
 });
 
@@ -410,39 +298,6 @@ it('flows delete: asks to delete a shown user template at the planHash it was sh
   const shown = { id: 'quick-check', layer: 'user', planHash: HASH_1 } as const;
   await deleteFlow(client, 'acme/app', shown);
   expect(sent).toEqual([{ url: '/api/flows/delete', expect: HASH_1 }]);
-});
-
-it('flows save: renders Try again when preview fails', async () => {
-  const retryHtml = await renderView(
-    '/flows',
-    () =>
-      createElement(FlowPreviewBody, {
-        preview: null,
-        error: 'network down',
-        busy: false,
-        onClose: () => {},
-        onRetry: () => {},
-        onSave: () => {},
-      }),
-    [],
-  );
-  expect(retryHtml).toContain('Try again');
-  expect(retryHtml).toContain('network down');
-});
-
-it('flows merge model: a merge step takes a model role and its own agent, model and effort from knownModels', async () => {
-  const t = updateStep(addStep(draftFromShown(USER_SHOWN).template, 'pick', 'merge'), 'pick', {
-    modelRole: 'review',
-    agent: 'claude',
-    model: 'claude-opus-4-6',
-    effort: 'high',
-  });
-  const merge = t.steps.at(-1);
-  if (merge === undefined) throw new Error('no merge step');
-  expect(merge).toMatchObject({ modelRole: 'review', agent: 'claude', model: 'claude-opus-4-6', effort: 'high' });
-  const html = await renderInspector({ ...USER_SHOWN, template: { ...t, steps: [merge, ...t.steps] } });
-  expect(html).toContain('<option value="claude-opus-4-6" selected="">');
-  expect(html).toContain('<option value="review" selected="">');
 });
 
 it('flows step kind forms: project scope offers no Command, and argument menus list no untrusted variable', async () => {

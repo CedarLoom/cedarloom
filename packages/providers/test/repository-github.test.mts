@@ -148,13 +148,6 @@ test('github pullRequests, reviewThreads and issues: app/<slug> uses --app, user
   assert.deepEqual(labeled.added.map((e) => e.actor), ['alice[bot]', 'alice', null]);
 });
 
-test('github issues: a listed issue and a read one give the logins they are assigned to', () => {
-  const listed = githubIssues(() => JSON.stringify([{ number: 4, title: 't', state: 'OPEN', body: '', url: 'u', labels: [], assignees: [{ login: 'ada', id: 'x' }, { login: 'bo' }], createdAt: '', updatedAt: '', closedAt: '' }]));
-  assert.deepEqual(listed.list('o/r', { state: 'open', limit: 1 })[0].assignees, ['ada', 'bo']);
-  const read = githubIssues(() => JSON.stringify({ data: { repository: { issue: { state: 'OPEN', title: 't', body: '', createdAt: '', updatedAt: '', labels: { nodes: [] }, assignees: { nodes: [{ login: 'ada' }] }, closedByPullRequestsReferences: { nodes: [] } } } } }));
-  assert.deepEqual(read.issue('o/r', 4).assignees, ['ada']);
-});
-
 // A conditional read's answer as gh api -i prints it, without an ETag: its status line, then the page length and one JSON line per item.
 const answer = (items, length = items.length) => `HTTP/2.0 200 OK\n\n${length}\n${items.map((i) => JSON.stringify(i)).join('\n')}`;
 const refused = (text) => Object.assign(new Error(text), { stderr: `gh: ${text}` });

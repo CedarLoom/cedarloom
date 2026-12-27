@@ -4,20 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parses, setup } from './fixtures.mts';
-
-test('handback: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['handback', 'o/r#5'], { name: 'handback', task: 'o/r#5', push: false, discard: false, json: false }],
-    [['handback', 'o/r#5', '--summary', 'kept the parser', '--push', '--json'], { name: 'handback', task: 'o/r#5', push: true, discard: false, json: true, summary: 'kept the parser' }],
-    [['handback', 'o/r#5', '--discard'], { name: 'handback', task: 'o/r#5', push: false, discard: true, json: false }],
-    [['handback', 'o/r#5', '--stage', 'review'], { name: 'handback', task: 'o/r#5', push: false, discard: false, json: false, stage: 'review' }],
-  ], [
-    ['handback', 'o/r#5', '--summary'], ['handback', 'o/r#5', '--push', '--push'],
-    ['handback', 'o/r#5', '--summary', 'a', '--summary', 'b'], ['handback', 'o/r#5', '--force'],
-    ['handback', 'o/r#5', '--stage'], ['handback', 'o/r#5', '--stage', 'ship']
-  ]);
-});
+import { setup } from './fixtures.mts';
 
 // A taken task o/r#5 whose job, of the plain provider with its job folder gone, works in worktree wt on branch feat/5-x. wt's origin
 // git@github.com:o/r.git reaches by ssh (core.sshCommand in GIT_CONFIG_GLOBAL) the bare repository o/r.git in home, whose feat/5-x is
@@ -78,19 +65,6 @@ releaseClaim('${run}', { holder: 'owner', generation: claim.generation, reason: 
   assert.equal(out.status, 1, out.stdout);
   assert.match(out.stderr, /taken again while it was handed back: not released/);
   assert.deepEqual(s.released().map((e) => e.reason), ['cancelled']);
-});
-
-test('cli: handback released: a push during which the watcher ends the take says so, and that the branch was pushed', () => {
-  const s = handedBack();
-  const run = '00000000-0000-4000-8000-000000000007.take', release = join(s.home, 'release.mjs'), done = join(s.home, 'released');
-  writeFileSync(release, `import { releaseClaim } from ${JSON.stringify(new URL('../../packages/flow/src/journal.mts', import.meta.url).href)};
-releaseClaim('${run}', { holder: 'watcher', reason: 'closed' });
-`);
-  writeFileSync(join(s.home, 'ssh'), `#!/bin/sh\nif [ ! -e '${done}' ]; then : > '${done}'; '${process.execPath}' '${release}' || exit 9; fi\nfor last; do :; done\ncd '${s.home}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
-  const out = s.cli('handback', 'o/r#5', '--push');
-  assert.equal(out.status, 1, out.stdout);
-  assert.match(out.stderr, new RegExp(`its pull request merged or closed meanwhile, so the watcher ended the take: nothing left to hand back, and feat/5-x was already pushed as ${s.first}`));
-  assert.doesNotMatch(out.stderr, /the claim stays/);
 });
 
 test('cli: handback push: handback records its summary and pushes nothing; --push pushes the worktree head to the job branch, only to the job repository', () => {

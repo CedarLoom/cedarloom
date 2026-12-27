@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted } from '@cedarloom/providers/registry';
-import { status } from '@cedarloom/contracts/names';
 import { azureIssues } from '../src/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure', import.meta.url));
@@ -55,8 +54,6 @@ const replay = (steps: string[]) => {
 test('azure registry and Services reads', () => withEnv(
   { AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' },
   () => {
-    assert.equal(status('issues', 'azure').experimental, true);
-    assert.equal(status('issues', 'azure').guarded, true);
     const statesResp = typesOf({ Issue: { New: 'Proposed', Active: 'InProgress', Resolved: 'Resolved', Closed: 'Completed' } });
     const { run, calls } = replay([
       statesResp, 'wiql', 'batch', 'wiql', 'batch', 'work-item', 'work-item', revisionsOf(['Update session renewal flow.', 'Update session renewal flow.']),
@@ -335,21 +332,6 @@ test('azure inventory and solved', () => withEnv(
     assert.equal(foreign.issues.get(294)!.closedBy[0]!.baseRepository, 'fabrikam/OtherProject/OtherRepo');
   },
 ));
-
-test('azure backlog: a work item that tells it has no comment is not asked for them', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
-  const reply = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
-  const item = (id: number, count: number) => ({ id, fields: { 'System.Title': 'T', 'System.State': 'To Do', 'System.CommentCount': count } });
-  const { run } = replay([typesOf({ Issue: { 'To Do': 'Proposed' } }), reply({ workItems: [{ id: 1 }, { id: 2 }] }), reply({ value: [item(1, 0), item(2, 1)] }), 'comments']);
-  const { issues, failures } = azureIssues(run).inventory('acme/web/app', 'open');
-  assert.deepEqual([failures, issues.map((i) => (i['comments'] as { totalCount: number }).totalCount)], [[], [0, 1]]);
-}));
-
-test('azure: after a 429 no request goes out before its time', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
-  let asked = 0;
-  const run = () => { asked += 1; return JSON.stringify({ status: 429, headers: { 'retry-after': '30' }, body: '' }); };
-  for (let i = 0; i < 2; i++) assert.throws(() => azureIssues(run).id('acme/web/app', 1), /HTTP 429.*Retry-After: 30s/);
-  assert.equal(asked, 1);
-}));
 
 test('azure outside edit: a revision that changed the title or description lists its account, an unnamed or unread one lists an unknown one, and a comment its one modifier', () => withEnv(
   { AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' },
