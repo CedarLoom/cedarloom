@@ -5,6 +5,7 @@ import {
   type AttentionReads,
   type AttentionThresholds,
   attentionItems,
+  type BenchRunList,
   type ChoicesMade,
   choiceEntry,
   type Entry,
@@ -65,6 +66,7 @@ export interface AttentionAnswers {
   runs: Asked<WatcherRuns>;
   choices: Asked<ChoicesMade>;
   kaizen: Asked<KaizenAutoState>;
+  bench: Asked<BenchRunList>;
   marks: Asked<AttentionMarks>;
 }
 
@@ -85,9 +87,12 @@ const choicesLink =
   );
 const kaizenLink = (props: Record<string, unknown>): ReactNode => <Link to="/kaizen" {...props} />;
 
+const benchLink = (props: Record<string, unknown>): ReactNode => <Link to="/bench" {...props} />;
+
 const targetOf = ({ code, params }: Finding): Target => {
   if (Object.hasOwn(CHOICE_ROWS, code)) return { link: choicesLink(CHOICE_ROWS[code]) };
   if (code === 'attention.kaizen-waits') return { link: kaizenLink };
+  if (code === 'attention.bench-regression') return { link: benchLink };
   const ref = typeof params['task'] === 'string' ? params['task'] : params['at'];
   const page = typeof ref === 'string' ? referencePage(ref.replace(/\s+#(\d+).*$/, '#$1')) : null;
   return page === null ? null : { page };
@@ -117,7 +122,7 @@ const OpenButton = ({ target }: { target: NonNullable<Target> }): ReactNode =>
     </Button>
   ) : (
     <Button renderRoot={target.link} size="compact-xs" variant="default">
-      {text('ui.attention.choices')}
+      {text(target.link === benchLink ? 'ui.attention.bench' : 'ui.attention.choices')}
     </Button>
   );
 
@@ -213,6 +218,7 @@ export const useAttentionAnswers = (
   runs: useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS),
   choices: useChoices(client, '24h'),
   kaizen: useAnswer(['kaizen-auto'], lists ? () => client.GET('/api/kaizen-auto') : null),
+  bench: useAnswer(['bench', 'runs'], lists ? () => client.GET('/api/bench/runs') : null),
   marks: useMarksAnswer(client),
 });
 
@@ -235,6 +241,7 @@ const readsOf = (answers: AttentionAnswers, usageShows: UsageShows): AttentionRe
     runs: dataOf(answers.runs.answered),
     choices: dataOf(answers.choices.answered)?.choices ?? null,
     kaizen: dataOf(answers.kaizen.answered),
+    bench: dataOf(answers.bench.answered),
     marks: dataOf(answers.marks.answered)?.marks ?? null,
   };
 };

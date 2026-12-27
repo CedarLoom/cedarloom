@@ -1240,6 +1240,7 @@ const unread: AttentionReads = {
   runs: null,
   choices: null,
   kaizen: null,
+  bench: null,
   marks: null,
 };
 

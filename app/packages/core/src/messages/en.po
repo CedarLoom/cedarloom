@@ -268,6 +268,10 @@ msgid "attention.task-gave-up"
 msgstr "{task} gave up: {outcome}."
 
 #. js-lingui-explicit-id
+msgid "attention.bench-regression"
+msgstr "Bench regression in {setup}, {risk} risk: {measure, select, solved {lower solve rate} tokensPerSolved {more tokens per solved task} other {higher cost per solved task}}. See: cedarloom bench diff {before} {after}"
+
+#. js-lingui-explicit-id
 msgid "attention.check-failed"
 msgstr "The check {check} failed: {detail}"
 

@@ -85,5 +85,6 @@
   "changed": {
     "parts": ["models"],
     "models": ["claude/claude-opus-5-6"]
-  }
+  },
+  "regressions": []
 }

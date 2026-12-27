@@ -35,13 +35,70 @@ const BenchRunSummary = z.object({
 });
 export type BenchRunSummary = z.infer<typeof BenchRunSummary>;
 
+// A configuration's newest run measured worse than its previous one on the tasks that did not change. before and after are the
+// runs' ids, at when the newer one started.
+const BenchRegression = z.object({
+  before: BenchRunId,
+  after: BenchRunId,
+  at: z.iso.datetime(),
+  repo: RepoName.nullable(),
+  suite: z.string(),
+  setup: z.string(),
+  risk: z.enum(['low', 'medium', 'high', 'critical', 'unknown']),
+  measure: z.enum(['solved', 'tokensPerSolved', 'usdPerSolved']),
+  was: z.number(),
+  now: z.number(),
+});
+
+const BenchDiffSide = z.object({ run: BenchRunId, suite: z.string(), started: z.iso.datetime() });
+
+/**
+ * `cedarloom bench diff <a> <b> --json`: the configurations of one run alone, and per configuration of both what changed of
+ * it and each measure on the tasks both ran, after less before with its paired 95% interval.
+ */
+export const BenchDiff = z.object({
+  before: BenchDiffSide,
+  after: BenchDiffSide,
+  added: z.array(z.string()),
+  removed: z.array(z.string()),
+  setups: z.array(
+    z.object({
+      setup: z.string(),
+      // before and after are null where a run had none.
+      changes: z.array(
+        z.object({
+          kind: z.enum(['inventory', 'settings', 'model', 'rules', 'plugin', 'cli']),
+          name: z.string(),
+          before: z.string().nullable(),
+          after: z.string().nullable(),
+        }),
+      ),
+      measures: z.array(
+        z.object({
+          key: z.enum(['solved', 'tokensPerSolved', 'timePerSolved', 'usdPerSolved']),
+          unit: z.enum(['share', 'tokens', 'ms', 'usd']),
+          tasks: Count,
+          before: z.number(),
+          after: z.number(),
+          difference: z.number(),
+          low: z.number(),
+          high: z.number(),
+          separable: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+});
+export type BenchDiff = z.infer<typeof BenchDiff>;
+
 /**
  * `cedarloom bench runs --json`: every recorded bench run, the newest first, and what of the config changed since the latest one:
- * the parts, and the models named since then; null for nothing, or where that is not known.
+ * the parts, and the models named since then; null for nothing, or where that is not known. Then each regression of a newest run.
  */
 export const BenchRunList = z.object({
   runs: z.array(BenchRunSummary),
   changed: z.object({ parts: z.array(z.enum(['models', 'flow', 'rules'])), models: z.array(z.string()) }).nullable(),
+  regressions: z.array(BenchRegression),
 });
 export type BenchRunList = z.infer<typeof BenchRunList>;
 

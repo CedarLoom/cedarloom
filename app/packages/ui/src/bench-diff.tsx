@@ -1,0 +1,107 @@
+import type { BenchDiff as Diff, BenchRunSummary } from '@cedarloom/core';
+import { Stack, Table, Text } from '@mantine/core';
+import type { ReactNode } from 'react';
+import type { Api } from './api.ts';
+import { language, text } from './message.ts';
+import { Shown, useAnswer } from './load.tsx';
+import { Section } from './section.tsx';
+
+const say = (what: string, more: Record<string, string> = {}): string =>
+  text('ui.bench.diff', { what, before: '', after: '', list: '', ...more });
+
+type Measure = Diff['setups'][number]['measures'][number];
+
+const shown = (value: number, unit: Measure['unit']): string => {
+  if (unit === 'share') return new Intl.NumberFormat(language, { style: 'percent' }).format(value);
+  if (unit === 'usd') return new Intl.NumberFormat(language, { style: 'currency', currency: 'USD' }).format(value);
+  if (unit === 'tokens') return new Intl.NumberFormat(language, { maximumFractionDigits: 0 }).format(value);
+  return new Intl.NumberFormat(language, { style: 'unit', unit: 'minute', maximumFractionDigits: 1 }).format(
+    value / 60_000,
+  );
+};
+
+const Rows = ({ head, rows }: { head: readonly string[]; rows: readonly (readonly string[])[] }): ReactNode => (
+  <Table.ScrollContainer minWidth="30rem">
+    <Table>
+      <Table.Thead>
+        <Table.Tr>
+          {head.map((name) => (
+            <Table.Th key={name}>{say(name)}</Table.Th>
+          ))}
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {rows.map((row, index) => (
+          // Rows keep their order, and two may read the same.
+          <Table.Tr key={index}>
+            {row.map((cell, at) => (
+              <Table.Td key={head[at]}>{cell}</Table.Td>
+            ))}
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  </Table.ScrollContainer>
+);
+
+const Setup = ({ setup, changes, measures }: Diff['setups'][number]): ReactNode => (
+  <Stack gap="xs">
+    <Text fw={600}>{setup}</Text>
+    {changes.length === 0 ? (
+      <Text size="sm">{say('same')}</Text>
+    ) : (
+      <Rows
+        head={['change', 'name', 'old', 'new']}
+        rows={changes.map(({ kind, name, before, after }) => [say(kind), name, before ?? '-', after ?? '-'])}
+      />
+    )}
+    {measures.length === 0 ? (
+      <Text size="sm">{say('few')}</Text>
+    ) : (
+      <Rows
+        head={['measure', 'old', 'new', 'difference']}
+        rows={measures.map(({ key, unit, before, after, difference, low, high, separable }) => [
+          say(key),
+          shown(before, unit),
+          shown(after, unit),
+          `${shown(difference, unit)} (${shown(low, unit)} – ${shown(high, unit)})${separable ? '' : `, ${say('unclear')}`}`,
+        ])}
+      />
+    )}
+  </Stack>
+);
+
+const Between = ({ client, before, after }: { client: Api; before: string; after: string }): ReactNode => {
+  const read = useAnswer(['bench', 'diff', before, after], () =>
+    client.GET('/api/bench/diff', { params: { query: { before, after } } }),
+  );
+  return (
+    <Section id="bench-diff" title={text('ui.bench.section', { section: 'diff' })}>
+      <Shown {...read}>
+        {({ added, removed, setups }) => (
+          <Stack>
+            <Text size="sm" c="dimmed">
+              {say('about', { before, after })}
+            </Text>
+            {added.length > 0 && <Text size="sm">{say('added', { list: added.join(', ') })}</Text>}
+            {removed.length > 0 && <Text size="sm">{say('removed', { list: removed.join(', ') })}</Text>}
+            {setups.map((setup) => (
+              <Setup key={setup.setup} {...setup} />
+            ))}
+          </Stack>
+        )}
+      </Shown>
+    </Section>
+  );
+};
+
+/** What changed between the newest ended run and the one before it of its suite and repository; nothing without such a pair. */
+export const BenchDiff = ({ client, runs }: { client: Api; runs: readonly BenchRunSummary[] }): ReactNode => {
+  // The list is the newest first.
+  const ended = runs.filter(({ state, tries }) => state !== 'running' && tries > 0);
+  const [newest] = ended;
+  const previous = ended.slice(1).find(({ suite, repo }) => suite === newest?.suite && repo === newest.repo);
+  return newest === undefined || previous === undefined ? null : (
+    <Between client={client} before={previous.run} after={newest.run} />
+  );
+};

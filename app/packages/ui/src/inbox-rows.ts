@@ -74,6 +74,7 @@ const TIMES: Partial<Record<Finding['code'], TimeOf>> = {
   'attention.health': ({ since }) => (typeof since === 'string' ? since : null),
   'attention.poll-stale': (_params, reads) => reads.overview?.health.polled ?? null,
   'attention.round-long': (_params, reads) => reads.overview?.health.began ?? null,
+  'attention.bench-regression': ({ at }) => (typeof at === 'string' ? at : null),
   'attention.watcher-restarted': (_params, reads) => (reads.runs === null ? null : restartedAt(reads.runs)),
 };
 const timeOf = ({ code, params }: Finding, reads: AttentionReads): string | null =>

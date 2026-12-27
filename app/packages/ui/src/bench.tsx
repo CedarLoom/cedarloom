@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { BenchComparePanel } from './bench-compare.tsx';
+import { BenchDiff } from './bench-diff.tsx';
 import { EVERY_MS } from './bench-format.ts';
 import { RunsList } from './bench-runs.tsx';
 import { FeatureGate } from './feature-notice.tsx';
@@ -56,6 +57,7 @@ const BenchPage = ({ client, picked }: { client: Api; picked: string | undefined
           )
         }
       </Shown>
+      <BenchDiff client={client} runs={dataOf(read.answered)?.runs ?? []} />
       <BenchComparePanel client={client} runs={dataOf(read.answered)?.runs ?? []} first={picked} />
     </Stack>
   );

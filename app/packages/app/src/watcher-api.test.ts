@@ -1663,6 +1663,7 @@ const BENCH_RUN = '20261212090000000';
 const BENCH_LIST = 'cedarloom bench runs --json';
 const benchRunsOf = (state: 'running' | 'done') => ({
   changed: null,
+  regressions: [],
   runs: [
     {
       run: BENCH_RUN,

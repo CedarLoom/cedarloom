@@ -10,6 +10,7 @@ export const MESSAGE_IDS = [
   'api.internal',
   'api.not-found',
   'artifact.unknown',
+  'attention.bench-regression',
   'attention.check-failed',
   'attention.check-warned',
   'attention.choices-critical',
@@ -105,6 +106,7 @@ export interface MessagePlaceholders {
   'api.internal': never;
   'api.not-found': never;
   'artifact.unknown': 'id' | 'run';
+  'attention.bench-regression': 'after' | 'before' | 'measure' | 'risk' | 'setup';
   'attention.check-failed': 'check' | 'detail';
   'attention.check-warned': 'check' | 'detail';
   'attention.choices-critical': 'count';
