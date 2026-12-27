@@ -10,7 +10,7 @@ export const Tiles = ({ tiles }: { tiles: readonly Tile[] }): ReactNode => (
   <SimpleGrid role="list" aria-label={text('ui.tiles')} cols={{ base: 1, xs: 2, md: tiles.length }}>
     {tiles.map(({ name, value, detail }, index) => (
       <Paper key={index} role="listitem" withBorder radius="md" p="md">
-        <Text size="sm" c="dimmed">
+        <Text size="sm" c="dimmed" style={{ overflowWrap: 'break-word', hyphens: 'auto' }}>
           {name}
         </Text>
         <Text component="div" size="xl" fw={600} style={{ fontVariantNumeric: 'tabular-nums' }}>

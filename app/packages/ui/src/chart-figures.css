@@ -1,0 +1,39 @@
+/* A chart's table of many columns fits no page side by side: each row is a card of labeled lines, the cards in a grid.
+   On a phone a table of few columns turns into lines as every list does. */
+.chart-figures[data-many] {
+  display: block;
+}
+
+/* Out of sight, not out of the table: a screen reader still hears each column head. */
+.chart-figures[data-many] thead {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.chart-figures[data-many] tbody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  column-gap: var(--cl-space-md);
+}
+
+.chart-figures[data-many] tr {
+  display: block;
+  border-bottom: 1px solid var(--cl-line);
+}
+
+.chart-figures[data-many] td {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cl-space-sm);
+  border: 0;
+  overflow-wrap: anywhere;
+}
+
+.chart-figures[data-many] td::before {
+  content: attr(data-label);
+  margin-right: auto;
+  color: var(--cl-ink-2);
+}

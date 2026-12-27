@@ -1,7 +1,9 @@
-import { type AttentionMarks, ChoiceLevel, ChoiceQuery, ChoiceRisk, choiceEntry } from '@cedarloom/core';
-import { Anchor, Box, Group, Stack } from '@mantine/core';
+import { type AttentionMarks, autonomyLevel, ChoiceLevel, ChoiceQuery, ChoiceRisk, choiceEntry } from '@cedarloom/core';
+import { Anchor, Box, Button, Group, Stack, Text } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
+import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import {
   MarkButtons,
@@ -15,15 +17,21 @@ import {
 import { StatusBadge } from './badge.tsx';
 import { Choice, WindowChoice } from './choice.tsx';
 import { type ChoiceMade, keptChoices } from './choices-kept.ts';
+import { ConfirmBox } from './confirm-box.tsx';
+import { SidePane } from './frame.tsx';
 import { Listing } from './listing.tsx';
-import { Shown, useAnswer } from './load.tsx';
+import { dataOf, focused, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
+import { useRequest } from './request.ts';
+import { saveSetting } from './settings-form.tsx';
 import { ItemLink } from './starts.tsx';
 import type { ChoicesSearch } from './view-search.ts';
 import { When } from './when.tsx';
 
 const WINDOWS = ChoiceQuery.shape.since.options;
+// The levels, the strictest first; a level below another asks about more.
+const LEVELS: readonly string[] = ['none', ...ChoiceLevel.options];
 const ALL = 'all';
 
 // The watcher takes defaults while the view shows; a minute keeps it current.
@@ -33,39 +41,167 @@ const REFRESH_MS = 60_000;
 export const useChoices = (client: Api, since: ChoiceQuery['since']) =>
   useAnswer(['choices', { since }], () => client.GET('/api/choices', { params: { query: { since } } }), REFRESH_MS);
 
-// Each choice with its pick and marks; one approved leaves the list until Show resolved asks for it.
-const Rows = ({ choices, marks }: { choices: readonly ChoiceMade[]; marks: Marks<ChoiceMade> }): ReactNode => (
-  <MarkedList marks={marks} items={choices} approves>
-    {(shown, picked) => (
-      <Listing
-        columns={['pick', 'time', 'task', 'level', 'risk', 'choice', 'reason', 'link', 'action']}
-        empty={text('ui.choices.none')}
-        rows={shown.map((made) => rowOf(made, marks, picked))}
-      />
-    )}
-  </MarkedList>
-);
+// Sets the user's level to the loosest one that still asks about this choice, after the question in the foot.
+const useAskNext = (client: Api, made: ChoiceMade) => {
+  const queries = useQueryClient();
+  const settings = useAnswer(['autonomy-level'], () => client.GET('/api/settings'));
+  const user = dataOf(settings.answered)?.values.user;
+  const level = user === undefined ? null : autonomyLevel(user);
+  // A level of the user's own has no place in the order, so it is asked about.
+  const asksAlready = level !== null && LEVELS.includes(level) && LEVELS.indexOf(level) <= LEVELS.indexOf(made.asks);
+  const request = useRequest(async () => {
+    const refused = await saveSetting(client, queries, {
+      path: ['autonomy', 'level'],
+      value: made.asks,
+      scope: 'user',
+    });
+    if (refused !== null) throw new Error(refused);
+    await queries.invalidateQueries({ queryKey: ['autonomy-level'] });
+  });
+  return { level, asksAlready, request };
+};
 
-// A choice as a row: its pick, time, task, level, risk, choice, reason, comment and marks.
-const rowOf = (made: ChoiceMade, marks: Marks<ChoiceMade>, picked: Picked) => {
+const levelName = (name: string): string => text('ui.autonomy.level', { level: name });
+
+// Takes a choice as it is, or asks to be asked next time and then sets the stricter level.
+const ChoiceFoot = ({
+  client,
+  made,
+  marks,
+}: {
+  client: Api;
+  made: ChoiceMade;
+  marks: Marks<ChoiceMade>;
+}): ReactNode => {
+  const { level, asksAlready, request } = useAskNext(client, made);
+  const [asking, setAsking] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  if (asking && level !== null) {
+    return (
+      <ConfirmBox
+        label={text('ui.choices.ask-next')}
+        prompt={text('ui.choices.ask-next-question', { from: levelName(level), to: levelName(made.asks) })}
+        sending={request.sending}
+        confirmLabel={text('ui.choices.ask-next-confirm')}
+        onConfirm={() => void request.send().then(() => setAsking(false))}
+        onCancel={() => setAsking(false)}
+      >
+        {null}
+      </ConfirmBox>
+    );
+  }
+  return (
+    <Stack gap="xs">
+      {asksAlready && <Text size="sm">{text('ui.choices.asks-already')}</Text>}
+      <Group gap="xs">
+        <Button
+          size="xs"
+          disabled={marks.stateOf(made) === 'resolved'}
+          onClick={() => void marks.mark([made], 'resolve').then(setRefused)}
+        >
+          {text('ui.choices.fine')}
+        </Button>
+        <Button size="xs" variant="default" disabled={level === null || asksAlready} onClick={() => setAsking(true)}>
+          {text('ui.choices.ask-next')}
+        </Button>
+      </Group>
+      <SentAnswer failed={refused ?? request.error} />
+    </Stack>
+  );
+};
+
+// A choice with why it was taken; its foot takes it as it is or makes CedarLoom ask next time.
+const ChoicePane = ({
+  client,
+  made,
+  marks,
+  close,
+}: {
+  client: Api;
+  made: ChoiceMade;
+  marks: Marks<ChoiceMade>;
+  close: () => void;
+}): ReactNode => {
+  const foot = <ChoiceFoot client={client} made={made} marks={marks} />;
+  return (
+    <SidePane title={text('ui.kaizen.pane', { kind: 'choice' })} onClose={close} foot={foot}>
+      <Stack gap="xs">
+        <Text fw={600} tabIndex={-1} ref={focused}>
+          {made.choice}
+        </Text>
+        <Text size="sm">{made.reason}</Text>
+        <Group gap="xs">
+          <ItemLink item={made.task} />
+          <StatusBadge kind="risk" status={made.risk}>
+            {text('ui.choices.risk', { risk: made.risk })}
+          </StatusBadge>
+          <StatusBadge kind="ask" status={made.ask}>
+            {text('ui.choices.level', { level: made.ask })}
+          </StatusBadge>
+          <When time={made.at} />
+        </Group>
+        {made.url !== null && <Anchor href={made.url}>{text('ui.choices.link')}</Anchor>}
+      </Stack>
+    </SidePane>
+  );
+};
+
+// Each choice with its pick and marks; one approved leaves the list until Show resolved asks for it.
+const Rows = ({
+  client,
+  choices,
+  marks,
+}: {
+  client: Api;
+  choices: readonly ChoiceMade[];
+  marks: Marks<ChoiceMade>;
+}): ReactNode => {
+  const [open, setOpen] = useState<string | null>(null);
+  const opened = choices.find((made) => marks.keyOf(made) === open);
+  return (
+    <>
+      <MarkedList marks={marks} items={choices} approves>
+        {(shown, picked) => (
+          <Listing
+            dense
+            columns={['pick', 'choice', 'task', 'risk', 'level', 'time', 'link', 'action']}
+            wide={['level', 'link']}
+            empty={text('ui.choices.none')}
+            rows={shown.map((made) => rowOf(made, marks, picked, setOpen))}
+          />
+        )}
+      </MarkedList>
+      {opened !== undefined && (
+        <ChoicePane key={open} client={client} made={opened} marks={marks} close={() => setOpen(null)} />
+      )}
+    </>
+  );
+};
+
+// A choice as a row: its pick, the choice over its reason, task, risk, level, time, comment and marks.
+const rowOf = (made: ChoiceMade, marks: Marks<ChoiceMade>, picked: Picked, open: (key: string) => void) => {
   const { at, task, ask, risk, choice, reason, url } = made;
   return [
     marks.keyOf(made),
     <PickBox marks={marks} item={made} picked={picked} />,
-    <Box component="span" style={{ whiteSpace: 'nowrap' }}>
-      <When time={at} />
-    </Box>,
+    <div>
+      <Anchor component="button" type="button" data-opens ta="left" onClick={() => open(marks.keyOf(made))}>
+        {choice}
+      </Anchor>
+      <Text size="xs" c="dimmed">
+        {reason}
+      </Text>
+    </div>,
     <ItemLink item={task} />,
+    <StatusBadge kind="risk" status={risk}>
+      {text('ui.choices.risk', { risk })}
+    </StatusBadge>,
     <Box component="span" style={{ whiteSpace: 'nowrap' }}>
       <StatusBadge kind="ask" status={ask}>
         {text('ui.choices.level', { level: ask })}
       </StatusBadge>
     </Box>,
-    <StatusBadge kind="risk" status={risk}>
-      {text('ui.choices.risk', { risk })}
-    </StatusBadge>,
-    choice,
-    reason,
+    <When time={at} />,
     url === null ? null : <Anchor href={url}>{text('ui.choices.link')}</Anchor>,
     <MarkButtons marks={marks} item={made} />,
   ] as const;
@@ -82,6 +218,7 @@ const MarkedChoices = ({
   marks: AttentionMarks['marks'] | null;
 }): ReactNode => (
   <Rows
+    client={client}
     choices={choices}
     marks={useEntryMarks(client, marks, {
       entryOf: choiceEntry,

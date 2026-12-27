@@ -1338,6 +1338,7 @@
     ],
     "ui.cap.step": [["step", "select", { "less": ["Token limit: less"], "other": ["Token limit: more"] }]],
     "ui.cap.tokens": ["Token limit, in millions"],
+    "ui.chart.none": ["Nothing in this time."],
     "ui.chart.week": ["Week of ", ["week"]],
     "ui.check.many": [["name"], " in ", ["count"], " projects"],
     "ui.check.name": [
@@ -1417,7 +1418,20 @@
       ]
     ],
     "ui.checks.bots": [["checks"], ": bot, not waited on"],
+    "ui.choices.ask-next": ["Ask me next time"],
+    "ui.choices.ask-next-confirm": ["Change the level"],
+    "ui.choices.ask-next-question": [
+      "Your level for all projects changes from ",
+      ["from"],
+      " to ",
+      ["to"],
+      ". CedarLoom then also asks about other choices of this kind of risk. A project with its own level keeps it."
+    ],
+    "ui.choices.asks-already": [
+      "Your level already asks about this. A project with its own level is set in its settings."
+    ],
     "ui.choices.filter": [["filter", "select", { "since": ["Window"], "risk": ["Risk"], "other": ["Level"] }]],
+    "ui.choices.fine": ["Fine"],
     "ui.choices.level": [
       [
         "level",
@@ -1741,6 +1755,7 @@
         "fact",
         "select",
         {
+          "median": ["Median"],
           "merges": ["Pull requests"],
           "tenth": ["Most expensive tenth, from"],
           "unmerged": ["Never merged, in all"],
@@ -1757,6 +1772,7 @@
       ["part", "select", { "build": ["Build"], "review": ["Review"], "fix": ["Fix"], "other": ["Other"] }]
     ],
     "ui.cost.size": [["size", "select", { "all": ["All sizes"], "small": ["S and M"], "other": ["L"] }]],
+    "ui.cost.summary": ["In the week of ", ["week"], ", the median merged pull request cost ", ["value"], "."],
     "ui.cost.switch": [["of", "select", { "size": ["Size"], "other": ["Unit"] }]],
     "ui.cost.title": ["Cost per merged pull request"],
     "ui.cost.unit": [["unit", "select", { "usd": ["Dollars"], "other": ["Tokens"] }]],
@@ -2183,6 +2199,10 @@
         }
       ]
     ],
+    "ui.flow.summary.jobs": ["Jobs that ran in this time: ", ["count"], "."],
+    "ui.flow.summary.pulls": ["Pull requests in this time: ", ["opened"], " opened, ", ["merged"], " merged."],
+    "ui.flow.summary.reverts": ["Share of merged changes that were reverted: ", ["rate"], "."],
+    "ui.flow.summary.waits": ["Task time in this time: ", ["total"], "."],
     "ui.flow.tile": [
       [
         "tile",
@@ -3184,6 +3204,7 @@
         }
       ]
     ],
+    "ui.kaizen.cause-page": ["Open the whole page of this cause"],
     "ui.kaizen.chart": ["Passed and failed checks of ", ["scorer"], " per day"],
     "ui.kaizen.confirm": ["Start"],
     "ui.kaizen.cost": [
@@ -3246,6 +3267,7 @@
     ],
     "ui.kaizen.local": ["local session"],
     "ui.kaizen.no-failures": ["No project has a failure in this window."],
+    "ui.kaizen.pane": [["kind", "select", { "mishap": ["Mishap"], "proposal": ["Proposal"], "other": ["Choice"] }]],
     "ui.kaizen.pick": ["Pick ", ["task"]],
     "ui.kaizen.progress": [
       ["done"],
@@ -3347,6 +3369,7 @@
     "ui.kaizen.stopped": [
       ["kind", "select", { "score": ["Stopped. A task that ended before keeps its scores."], "other": ["Stopped."] }]
     ],
+    "ui.kaizen.summary": ["Checks of ", ["scorer"], " that passed: ", ["passed"], " of ", ["graded"], "."],
     "ui.kaizen.tab": [
       [
         "tab",
@@ -3647,6 +3670,20 @@
       ": ",
       ["on", "select", { "true": ["new work starts"], "other": ["no new work, running tasks end"] }]
     ],
+    "ui.note.kaizen": [
+      [
+        "tab",
+        "select",
+        {
+          "mishaps": ["What went wrong, and how often."],
+          "proposals": ["What CedarLoom suggests to change. You decide."],
+          "choices": ["What CedarLoom decided without asking you."],
+          "triage": ["How open tickets got their risk and their priority."],
+          "other": ["How good the finished tasks were."]
+        }
+      ]
+    ],
+    "ui.note.metrics": ["How fast a change gets merged, and where it waits."],
     "ui.offline": ["No connection since ", ["since"], ". Nothing can be changed."],
     "ui.offline.again": ["Connect again"],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
@@ -4145,6 +4182,7 @@
     "ui.proposals.removal-note": [
       "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
     ],
+    "ui.proposals.status": [["status", "select", { "open": ["Open"], "filed": ["Filed"], "other": ["Dismissed"] }]],
     "ui.pull.author": ["by ", ["author"]],
     "ui.pull.back": ["All pull requests"],
     "ui.pull.bot-note": [
@@ -5705,6 +5743,7 @@
       ["end"],
       "."
     ],
+    "ui.usage.summary": ["Tokens used in this time: ", ["tokens"], "."],
     "ui.usage.switch": ["Show usage as"],
     "ui.usage.tile": [
       [
