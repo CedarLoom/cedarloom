@@ -162,7 +162,7 @@ const TASKS: Task[] = [
     run: async (user, page) => {
       await user.click(viewLink(page, 'Board'));
       await user.click(main(page).getByRole('button', { name: /survey-cli, Working/ }));
-      const panel = main(page).getByRole('complementary');
+      const panel = page.getByRole('complementary', { name: 'survey-cli: Working' });
       await user.click(panel.getByRole('button', { name: `Stop the agent of ${STUCK}` }));
       await user.click(page.getByRole('complementary').getByRole('button', { name: 'Stop it' }));
     },
@@ -173,9 +173,10 @@ const TASKS: Task[] = [
     run: async (user, page, agents) => {
       const last = StartQueueResult.parse(manyAgents(agents)['GET /api/queue']).starts.at(-1);
       await user.click(viewLink(page, 'Board'));
-      await user.click(tab(page, 'Queue'));
-      await user.pick(main(page).getByLabel('Project'), last?.repo ?? '');
-      await user.click(main(page).getByRole('button', { name: `To top: ${last?.issue}` }));
+      await user.click(tab(page, 'Start order'));
+      await user.click(main(page).getByLabel('Title, project or number'));
+      await user.type(main(page).getByLabel('Title, project or number'), last?.issue ?? '');
+      await user.click(main(page).getByRole('button', { name: `Put first: ${last?.issue}` }));
     },
   },
   {

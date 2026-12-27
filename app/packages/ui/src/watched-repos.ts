@@ -1,3 +1,4 @@
+import type { WorkMode } from '@cedarloom/core';
 import { useEffect, useRef } from 'react';
 import type { Api } from './api.ts';
 import { dataOf, type Renewed, useAnswer } from './load.tsx';
@@ -14,6 +15,14 @@ export const unsureRepos = ({ answered }: WatchedRepos): boolean =>
 export const listedOf = ({ answered }: WatchedRepos): Listed => {
   if (answered === null) return 'loading';
   return dataOf(answered) === null ? 'failed' : 'read';
+};
+
+/** The mode of `repo`: undefined where the list lacks it, null until the list is read. */
+export const modeIn = ({ answered }: WatchedRepos, repo: string): WorkMode | null | undefined => {
+  const list = dataOf(answered);
+  return list === null
+    ? null
+    : list.repos.find((watched) => watched.repo.toLowerCase() === repo.toLowerCase())?.workMode;
 };
 
 // How old the list may grow before the window's focus reads it again.

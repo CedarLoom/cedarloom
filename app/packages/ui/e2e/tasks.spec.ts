@@ -182,7 +182,7 @@ test('a queued task shows its board card: title, state, blockers, place in the s
     'href',
     'https://github.com/acme/app/issues/12',
   );
-  await expect(panel.getByRole('link', { name: 'Start now' })).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Start order' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Hold the start of acme/app#15' })).toBeVisible();
   await expect(panel).toContainText('Assigned to ada');
   await expect(panel).toContainText('area:files');
@@ -362,12 +362,13 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   await expect(panel.locator('#overview-held tbody tr')).toHaveCount(11);
 
   await viewLink(page, 'Board').click();
-  const boardTable = panel.getByRole('table', { name: 'Tasks by project and state' });
-  const detail = panel.getByRole('complementary');
+  const boardTable = panel.getByRole('table');
+  const detail = page.getByRole('complementary', { name: /^(site|app): / });
   await boardTable.getByRole('button', { name: /acme\/site, Merged, 24 h: 12/ }).click();
   await expect(detail.locator('li')).toHaveCount(10);
   await detail.getByRole('button', { name: 'Show 2 more of 12' }).click();
   await expect(detail.locator('li')).toHaveCount(12);
+  await page.keyboard.press('Escape');
   await boardTable.getByRole('button', { name: /acme\/app, Ready: 12/ }).click();
   await expect(detail.locator('li')).toHaveCount(10);
   await accessible(page);
@@ -481,10 +482,11 @@ test('the board stops an agent from its side panel, which takes the focus once t
     '/board',
   );
   await panel.getByRole('button', { name: /acme\/app, Working: 2/ }).click();
-  await panel.getByRole('button', { name: STOP }).click();
+  const cell = page.getByRole('complementary', { name: 'app: Working' });
+  await cell.getByRole('button', { name: STOP }).click();
   await page.getByRole('complementary', { name: 'Stop this agent?' }).getByRole('button', { name: 'Stop it' }).click();
-  await expect(panel.getByRole('button', { name: /the agent of acme\/app#12/ })).toHaveCount(0);
-  await expect(panel.getByRole('complementary')).toBeFocused();
+  await expect(cell.getByRole('button', { name: /the agent of acme\/app#12/ })).toHaveCount(0);
+  await expect(cell.locator(':focus')).toHaveCount(1);
 });
 
 const noStop: [string, Answers][] = [

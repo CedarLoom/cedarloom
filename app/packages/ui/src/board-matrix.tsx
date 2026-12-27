@@ -1,34 +1,27 @@
 import './board-matrix.css';
-import { Anchor, Button, Group, Stack, Text, Title, VisuallyHidden } from '@mantine/core';
+import { Anchor, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import {
-  type BoardMatrixData,
-  type BoardMatrixRow,
-  defaultMatrixSelection,
-  MATRIX_FILTERS,
-  type MatrixFilter,
-  type MatrixSelection,
-  type MatrixTask,
-  matchesMatrixFilter,
-} from './board-matrix.ts';
+import type { BoardMatrixData, BoardMatrixRow, MatrixSelection, MatrixTask } from './board-matrix.ts';
 import { CapBar } from './cap-bar.tsx';
 import { CapChange } from './cap-change.tsx';
 import { ageText, TASK_STATES, type TaskState } from './factory-map.ts';
-import { groupByOwner, pageOf } from './github-page.ts';
+import { SidePane } from './frame.tsx';
+import { ownerOf } from './github-page.ts';
 import { HoldTask } from './hold-task.tsx';
+import { Listing } from './listing.tsx';
+import { focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
-import { OwnerHeader, useClosedOwners } from './owner-list.tsx';
 import { ShowMore } from './show-more.tsx';
 import { silenceText, unknownOutput } from './silence-text.ts';
 import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
 import { tokensText } from './task-format.ts';
-import { FilterSegments, TaskSquare } from './task-square.tsx';
+import { TaskSquare } from './task-square.tsx';
 import type { Usage } from './work-board.ts';
 
-// Panel items shown before Show all when a single cell holds many tasks.
+// Tasks shown before Show all when a single cell holds many.
 const FIRST = 10;
 
 const metaOf = (task: MatrixTask): string => {
@@ -41,224 +34,72 @@ const metaOf = (task: MatrixTask): string => {
   return [...parts, ...unknownOutput(task)].join(' · ');
 };
 
-// A total, a dash until it is known.
-const countText = (count: number | null): string => (count === null ? '–' : String(count));
+/** The columns of the Board's list, also while it loads. */
+export const BOARD_COLUMNS = ['repo', ...TASK_STATES, 'new_work'] as const;
 
-const MatrixTotals = ({ totals }: Pick<BoardMatrixData, 'totals'>): ReactNode => (
-  <ul className="matrix-totals" aria-label={text('ui.factory.legend')}>
-    {TASK_STATES.map((state) => (
-      <li key={state}>
-        <TaskSquare state={state} size="sm" still />
-        <span>{text('ui.board.matrix.state', { state })}</span>
-        <span className="matrix-total-count" data-warn={state === 'needs' && totals.needs > 0 ? 'true' : undefined}>
-          {countText(totals[state])}
-        </span>
-      </li>
-    ))}
-  </ul>
-);
-
-const MatrixFilters = ({
-  filter,
-  needsTotal,
-  choose,
-}: {
-  filter: MatrixFilter;
-  needsTotal: number;
-  choose: (next: MatrixFilter) => void;
-}): ReactNode => (
-  <FilterSegments
-    options={MATRIX_FILTERS}
-    value={filter}
-    needsCount={needsTotal}
-    className="matrix-filters"
-    choose={choose}
-  />
-);
-
-const MatrixCell = ({
+// The number of tasks of a project in a state, the stuck ones apart: it lists them in the side column.
+const Cell = ({
   row,
   state,
-  filter,
-  selected,
+  picked,
   pick,
 }: {
   row: BoardMatrixRow;
   state: TaskState;
-  filter: MatrixFilter;
-  selected: boolean;
+  picked: boolean;
   pick: () => void;
 }): ReactNode => {
   const tasks = row.cells[state];
-  const count = tasks.length;
-  const stateLabel = text('ui.board.matrix.state', { state });
+  const stuck = state === 'working' ? tasks.filter((task) => task.stuck).length : 0;
+  const count = tasks.length - stuck;
   return (
-    <div role="cell" className="matrix-cell" data-highlight={state === 'needs' ? 'true' : undefined}>
-      <button type="button" className="matrix-cell-btn" aria-pressed={selected} onClick={pick}>
-        <span
-          className="matrix-cell-count"
-          data-empty={count === 0 ? 'true' : undefined}
-          data-warn={state === 'needs' && count > 0 ? 'true' : undefined}
-        >
-          {count > 0 ? String(count) : '–'}
+    <button
+      type="button"
+      className="board-cell"
+      data-zero={tasks.length === 0 || undefined}
+      aria-pressed={picked}
+      onClick={pick}
+    >
+      <VisuallyHidden>{`${row.repo}, ${text('ui.column', { column: state })}: `}</VisuallyHidden>
+      {state === 'needs' && count > 0 && <TaskSquare state="needs" size="sm" still />}
+      {count}
+      {stuck > 0 && (
+        <span className="board-stuck">
+          <VisuallyHidden>{`, ${text('ui.board.stuck')} `}</VisuallyHidden>
+          <TaskSquare state={state} size="sm" stuck still />
+          {stuck}
         </span>
-        <VisuallyHidden>{` ${row.repo}, ${stateLabel}: ${String(count)}`}</VisuallyHidden>
-        {count > 0 && (
-          <span className="matrix-dots">
-            {tasks.map((task) => (
-              <TaskSquare
-                key={task.key}
-                state={task.state}
-                size="sm"
-                stuck={task.stuck}
-                dim={!matchesMatrixFilter(task, filter)}
-              />
-            ))}
-          </span>
-        )}
-      </button>
-    </div>
+      )}
+    </button>
   );
 };
 
-const MatrixRow = ({
-  row,
-  filter,
-  selection,
-  onPick,
-}: {
-  row: BoardMatrixRow;
-  filter: MatrixFilter;
-  selection: MatrixSelection | null;
-  onPick: (next: MatrixSelection) => void;
-}): ReactNode => (
-  <div role="row" className="matrix-row">
-    <div role="rowheader" className="matrix-rowhead">
-      <a href={pageOf(row.repo, null)} target="_blank" rel="noreferrer" className="matrix-repo-name" title={row.repo}>
-        {row.shortRepo}
-      </a>
-      <span className="matrix-repo-meta">{`${row.code} · ${String(row.total)}`}</span>
-    </div>
-    {TASK_STATES.map((state) => (
-      <MatrixCell
-        key={state}
-        row={row}
-        state={state}
-        filter={filter}
-        selected={selection?.repo === row.repo && selection.state === state}
-        pick={() => onPick({ repo: row.repo, state })}
-      />
-    ))}
-  </div>
-);
-
-const MatrixFooter = ({ totals }: Pick<BoardMatrixData, 'totals'>): ReactNode => (
-  <div role="row" className="matrix-row matrix-foot">
-    <span role="rowheader" className="matrix-foot-label">
-      {text('ui.board.matrix.all')}
-    </span>
-    {TASK_STATES.map((state) => (
-      <span
-        key={state}
-        role="cell"
-        className="matrix-foot-cell"
-        data-highlight={state === 'needs' ? 'true' : undefined}
-      >
-        {countText(totals[state])}
-      </span>
-    ))}
-  </div>
-);
-
-const MatrixOwnerSection = ({
-  owner,
-  count,
-  items,
-  open,
-  onToggle,
-  filter,
-  selection,
-  onPick,
-}: {
-  owner: string;
-  count: number;
-  items: readonly BoardMatrixRow[];
-  open: boolean;
-  onToggle: () => void;
-  filter: MatrixFilter;
-  selection: MatrixSelection | null;
-  onPick: (next: MatrixSelection) => void;
-}): ReactNode => (
-  <>
-    <div role="row" className="matrix-row matrix-owner">
-      <div role="rowheader" aria-colspan={TASK_STATES.length + 1} className="matrix-owner-cell">
-        <OwnerHeader owner={owner} count={count} open={open} onToggle={onToggle} />
-      </div>
-    </div>
-    {open &&
-      items.map((row) => <MatrixRow key={row.repo} row={row} filter={filter} selection={selection} onPick={onPick} />)}
-  </>
-);
-
-const MatrixHeaderRow = (): ReactNode => (
-  <div role="row" className="matrix-row matrix-head">
-    <span role="columnheader" className="matrix-colhead">
-      {text('ui.board.matrix.repo')}
-    </span>
-    {TASK_STATES.map((state) => (
-      <span
-        key={state}
-        role="columnheader"
-        className="matrix-colhead"
-        data-highlight={state === 'needs' ? 'true' : undefined}
-      >
-        {text('ui.board.matrix.state', { state })}
-      </span>
-    ))}
-  </div>
-);
-
-const MatrixTable = ({
-  rows,
-  totals,
-  filter,
-  selection,
-  onPick,
-}: {
-  rows: readonly BoardMatrixRow[];
-  totals: BoardMatrixData['totals'];
-  filter: MatrixFilter;
-  selection: MatrixSelection | null;
-  onPick: (next: MatrixSelection) => void;
-}): ReactNode => {
-  const { closed, toggle } = useClosedOwners();
-  const owners = groupByOwner(
-    rows,
-    (row) => row.repo,
-    (row) => row.total,
-  );
+// The total of a column, a dash until it is known.
+const Total = ({ data: { totals, stuckTotal }, state }: { data: BoardMatrixData; state: TaskState }): ReactNode => {
+  const total = totals[state];
+  if (state !== 'working' || stuckTotal === 0 || total === null) return <b> {total ?? '–'}</b>;
   return (
-    <section className="matrix-wrap" aria-label={text('ui.board.matrix.table')}>
-      <div role="table" className="matrix-table" aria-label={text('ui.board.matrix.table')}>
-        <MatrixHeaderRow />
-        {owners.map(({ owner, count, items }) => (
-          <MatrixOwnerSection
-            key={owner}
-            owner={owner}
-            count={count}
-            items={items}
-            open={!closed.has(owner)}
-            onToggle={() => toggle(owner)}
-            filter={filter}
-            selection={selection}
-            onPick={onPick}
-          />
-        ))}
-        <MatrixFooter totals={totals} />
-      </div>
-    </section>
+    <>
+      <b> {total - stuckTotal}</b>, {text('ui.board.stuck')} <b>{stuckTotal}</b>
+    </>
   );
 };
+
+const ProjectName = ({ repo, shortRepo }: BoardMatrixRow): ReactNode => (
+  <Stack gap={0}>
+    <Anchor
+      fw={600}
+      renderRoot={(props) => (
+        <Link to="/projects/$owner/$repo" params={{ owner: ownerOf(repo), repo: shortRepo }} data-opens {...props} />
+      )}
+    >
+      {shortRepo}
+    </Anchor>
+    <Text size="sm" c="dimmed">
+      {ownerOf(repo)}
+    </Text>
+  </Stack>
+);
 
 /** A job's tokens against its cap: a meter where both are known, else the tokens and the cap in words. */
 export const Tokens = ({ job, tokens: { used, cap } }: { job: string; tokens: Usage }): ReactNode => {
@@ -273,7 +114,7 @@ export const Tokens = ({ job, tokens: { used, cap } }: { job: string; tokens: Us
   );
 };
 
-/** A task's next step by its state: Start now leads to the start order, the others to its GitHub page. */
+/** A task's next step by its state: a ready one's place in the start order, the others to its GitHub page. */
 export const TaskAction = ({ task }: { task: MatrixTask }): ReactNode => {
   const actionLabel = text('ui.board.matrix.action', { state: task.state });
   return task.state === 'queued' ? (
@@ -341,7 +182,7 @@ const PanelItem = ({ task, client, stop }: { task: MatrixTask; client: Api; stop
   const meta = metaOf(task);
   const ref = task.number === null ? task.shortRepo : `#${String(task.number)}`;
   return (
-    <li className="matrix-panel-item">
+    <li className="board-task">
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
           <TaskSquare state={task.state} size="sm" stuck={task.stuck} still />
@@ -371,80 +212,100 @@ const PanelItem = ({ task, client, stop }: { task: MatrixTask; client: Api; stop
   );
 };
 
-const MatrixPanel = ({
+// The tasks of one cell in the side column, each with what it can do.
+const CellPane = ({
   row,
   state,
   client,
+  stop,
+  close,
 }: {
-  row: BoardMatrixRow | null;
+  row: BoardMatrixRow;
   state: TaskState;
   client: Api;
-}): ReactNode => {
-  const stop = useAgentStop(client);
-  const items = row === null ? [] : row.cells[state];
-  const stateLabel = text('ui.board.matrix.state', { state });
-  const heading = row === null ? stateLabel : `${row.shortRepo} · ${stateLabel}`;
-  return (
-    <aside className="matrix-panel" aria-labelledby="board-panel-heading" tabIndex={-1} ref={stop.home}>
-      {stop.dialog}
-      <Group justify="space-between" align="baseline" gap="xs" wrap="nowrap">
-        <Title order={2} size="h5" id="board-panel-heading">
-          {heading}
-        </Title>
-        <Text size="xs" c="dimmed">
-          {text('ui.board.matrix.tasks', { count: items.length })}
-        </Text>
-      </Group>
-      {items.length > 0 && (
-        <ShowMore key={`${row?.repo ?? ''}:${state}`} items={items} count={FIRST}>
-          {(shown) => (
-            <ul className="matrix-panel-list">
-              {shown.map((task) => (
-                <PanelItem key={task.key} task={task} client={client} stop={stop} />
-              ))}
-            </ul>
-          )}
-        </ShowMore>
-      )}
-      <Text size="xs" c="dimmed">
-        {items.length > 0 ? text('ui.board.matrix.hint') : text('ui.board.matrix.empty-cell')}
-      </Text>
-    </aside>
-  );
-};
+  stop: AgentStop;
+  close: () => void;
+}): ReactNode => (
+  <SidePane title={`${row.shortRepo}: ${text('ui.column', { column: state })}`} onClose={close}>
+    <div tabIndex={-1} ref={(node) => void (stop.home.current = node)}>
+      {/* The focus goes there, so Escape closes it. */}
+      <div tabIndex={-1} ref={focusedInPlace}>
+        {row.cells[state].length === 0 ? (
+          <Text c="dimmed">{text('ui.board.matrix.empty-cell')}</Text>
+        ) : (
+          <ShowMore items={row.cells[state]} count={FIRST}>
+            {(shown) => (
+              <ul className="board-tasks">
+                {shown.map((task) => (
+                  <PanelItem key={task.key} task={task} client={client} stop={stop} />
+                ))}
+              </ul>
+            )}
+          </ShowMore>
+        )}
+      </div>
+    </div>
+  </SidePane>
+);
 
-interface BoardMatrixProps {
+// The merged ones older than the list counts.
+const DoneOlder = ({ count }: { count: number }): ReactNode =>
+  count > 0 && (
+    <Anchor
+      size="sm"
+      w="fit-content"
+      renderRoot={(props) => <Link to="/tasks" search={{ status: 'merged' }} {...props} />}
+    >
+      {text('ui.board.done-more', { count })}
+    </Anchor>
+  );
+
+/** The Board's list: a row per project, its number of tasks in each state and its `newWork` switch; a number lists its tasks in the side column. */
+export const BoardMatrix = ({
+  data,
+  client,
+  newWork,
+}: {
   data: BoardMatrixData;
   client: Api;
-  initialSelection?: MatrixSelection | null;
-}
-
-/** Repository-by-state task matrix for the Board, with legend totals, filters and a detail side panel. */
-export const BoardMatrix = ({ data, client, initialSelection = null }: BoardMatrixProps): ReactNode => {
-  const [filter, setFilter] = useState<MatrixFilter>('all');
-  const [picked, setPicked] = useState<MatrixSelection | null>(initialSelection);
-  const fallback = defaultMatrixSelection(data.rows);
-  const active = picked !== null && data.rows.some((row) => row.repo === picked.repo) ? picked : fallback;
-  const activeRow = active === null ? null : (data.rows.find((row) => row.repo === active.repo) ?? null);
+  newWork: (repo: string) => ReactNode;
+}): ReactNode => {
+  const [picked, setPicked] = useState<MatrixSelection | null>(null);
+  const stop = useAgentStop(client);
+  const open = data.rows.find(({ repo }) => repo === picked?.repo);
   return (
-    <Stack gap="md">
-      <div className="matrix-bar">
-        <MatrixTotals totals={data.totals} />
-        <MatrixFilters filter={filter} needsTotal={data.needsTotal} choose={setFilter} />
-      </div>
-      <div className="matrix-layout">
-        <MatrixTable rows={data.rows} totals={data.totals} filter={filter} selection={active} onPick={setPicked} />
-        <MatrixPanel row={activeRow} state={active?.state ?? 'queued'} client={client} />
-      </div>
-      {data.doneOlder > 0 && (
-        <Anchor
-          size="sm"
-          w="fit-content"
-          renderRoot={(props) => <Link to="/tasks" search={{ status: 'merged' }} {...props} />}
-        >
-          {text('ui.board.done-more', { count: data.doneOlder })}
-        </Anchor>
+    <div className="board-list">
+      <Listing
+        columns={BOARD_COLUMNS}
+        heads={Object.fromEntries(TASK_STATES.map((state) => [state, <Total key={state} data={data} state={state} />]))}
+        empty={text('ui.board.none')}
+        rows={data.rows.map((row) => [
+          row.repo,
+          <ProjectName {...row} />,
+          ...TASK_STATES.map((state) => (
+            <Cell
+              key={state}
+              row={row}
+              state={state}
+              picked={picked?.repo === row.repo && picked.state === state}
+              pick={() => setPicked({ repo: row.repo, state })}
+            />
+          )),
+          newWork(row.repo),
+        ])}
+      />
+      {open !== undefined && picked !== null && (
+        <CellPane
+          key={`${picked.repo} ${picked.state}`}
+          row={open}
+          state={picked.state}
+          client={client}
+          stop={stop}
+          close={() => setPicked(null)}
+        />
       )}
-    </Stack>
+      {stop.dialog}
+      <DoneOlder count={data.doneOlder} />
+    </div>
   );
 };

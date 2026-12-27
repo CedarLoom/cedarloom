@@ -231,7 +231,9 @@ export const SidePane = ({
         className="side-pane"
         aria-label={title}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') onClose();
+          // React also brings the keys of a popover opened from here, which Escape closes on its own.
+          if (event.key === 'Escape' && event.target instanceof Node && event.currentTarget.contains(event.target))
+            onClose();
         }}
       >
         <div className="side-pane-head">

@@ -6,7 +6,9 @@ import type { ReactNode } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { inTurn } from './in-turn.ts';
+import type { Received } from './load.tsx';
 import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
 import { reread } from './project-reads.ts';
 import { accepted, useRequest } from './request.ts';
 
@@ -40,6 +42,33 @@ const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void 
   </Menu.RadioGroup>
 );
 
+/** Sets the work mode of a watched repository: the list of the watched ones holds it at once. */
+export const useModeChange = (client: Api) => {
+  const queries = useQueryClient();
+  const change = useRequest(async ({ repo, mode }: { repo: string; mode: WorkMode }) => {
+    accepted(await inTurn('settings', () => client.POST('/api/watcher/mode', { body: { repo, workMode: mode } })));
+    const key = ['watcher', 'repos'];
+    // A read that started before the change would bring the mode before it back.
+    await queries.cancelQueries({ queryKey: key });
+    queries.setQueryData<Received<components['schemas']['WatchedRepos']>>(key, (last) =>
+      last?.answer.data === undefined
+        ? last
+        : {
+            ...last,
+            answer: {
+              response: last.answer.response,
+              data: {
+                ...last.answer.data,
+                repos: last.answer.data.repos.map((one) => (one.repo === repo ? { ...one, workMode: mode } : one)),
+              },
+            },
+          },
+    );
+    void reread(queries, repo);
+  });
+  return change;
+};
+
 /** The work mode of a watched repository as an icon and its name, a button that opens the menu of the four modes, each with what it does; calls `done` after a change. */
 export const WorkModeControl = ({
   client,
@@ -52,15 +81,9 @@ export const WorkModeControl = ({
   mode: WorkMode;
   done: () => void;
 }): ReactNode => {
-  const queries = useQueryClient();
-  const change = useRequest(async (next: WorkMode) => {
-    const answer = await inTurn('settings', () => client.POST('/api/watcher/mode', { body: { repo, workMode: next } }));
-    const answered = accepted(answer);
-    void reread(queries, repo);
-    return answered;
-  });
+  const change = useModeChange(client);
   const pick = (next: WorkMode): void => {
-    if (!change.sending) void change.send(next).then((answered) => answered && done());
+    if (!change.sending) void change.send({ repo, mode: next }).then((answered) => answered && done());
   };
   const Current = ICONS[mode];
   return (

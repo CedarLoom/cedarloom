@@ -155,7 +155,16 @@ type Column =
   | 'refused_7'
   | 'host'
   | 'cedarloom'
-  | 'in_force';
+  | 'in_force'
+  | 'queued'
+  | 'working'
+  | 'review'
+  | 'needs'
+  | 'shipped'
+  | 'new_work'
+  | 'place'
+  | 'starts'
+  | 'why';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon, then `below`, such as a link. */
 export const Empty = ({ children, below }: { children: ReactNode; below?: ReactNode }): ReactNode => (
@@ -259,9 +268,11 @@ export const HeaderCell = <C extends Column>({
   sortable,
   sort,
   onSort,
+  more,
 }: {
   column: C;
   align: { ta?: 'right' };
+  more?: ReactNode;
   sortable: boolean;
   sort: { column: C; direction: 'asc' | 'desc' } | null | undefined;
   onSort: ((column: C) => void) | undefined;
@@ -271,6 +282,7 @@ export const HeaderCell = <C extends Column>({
     return (
       <Table.Th role="columnheader" key={column} {...align}>
         {label}
+        {more}
       </Table.Th>
     );
   }
@@ -296,6 +308,7 @@ interface ListingProps<C extends Column> {
   onSort?: ((column: C) => void) | undefined;
   dense?: boolean;
   pick?: Pick | undefined;
+  heads?: Partial<Record<C, ReactNode>>;
 }
 
 // The header row of the named columns.
@@ -306,9 +319,11 @@ const Head = <C extends Column>({
   sort,
   onSort,
   picks,
+  heads,
 }: {
   columns: readonly C[];
   picks: boolean;
+  heads: Partial<Record<C, ReactNode>>;
   align: (column: Column | undefined) => { ta?: 'right' };
   sortable: readonly C[];
   sort: { column: C; direction: 'asc' | 'desc' } | null | undefined;
@@ -329,6 +344,7 @@ const Head = <C extends Column>({
           sortable={sortable.includes(column)}
           sort={sort}
           onSort={onSort}
+          more={heads[column]}
         />
       ))}
     </Table.Tr>
@@ -414,7 +430,7 @@ const densely = (dense: boolean) => (dense ? { horizontalSpacing: 4, fz: 'xs', '
  * A table: a header of the named columns (optionally sortable), then a row per entry (its key, then its cells), and
  * under the row of `open`'s key, if given, its detail across every column; the `numbers` columns align right; `empty`,
  * if given, for none; a narrow screen shows each row as labeled lines; `dense` sets cells closer and smaller, for a
- * table of many columns; with `pick`, rows take ticks, and a bar below holds the actions for the ticked. A cell's link
+ * table of many columns; with `pick`, rows take ticks, and a bar below holds the actions for the ticked; `heads` adds to a column's head, such as its total. A cell's link
  * or button with `data-opens` is what a click on its row and Enter open.
  */
 export const Listing = <C extends Column>({
@@ -428,6 +444,7 @@ export const Listing = <C extends Column>({
   onSort,
   dense = false,
   pick,
+  heads = {},
 }: ListingProps<C>): ReactNode => {
   const ticks = useTicks(pick, rows);
   const numeric = new Set<Column>(numbers);
@@ -445,6 +462,7 @@ export const Listing = <C extends Column>({
             sort={sort}
             onSort={onSort}
             picks={pick !== undefined}
+            heads={heads}
           />
           <Body columns={columns} rows={rows} align={align} open={open} tickOf={ticks.cell} />
         </Table>

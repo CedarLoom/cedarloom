@@ -3,15 +3,7 @@ import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { api } from './api.ts';
 import { Board } from './board.tsx';
-import {
-  boardMatrix,
-  boardRefs,
-  defaultMatrixSelection,
-  matchesMatrixFilter,
-  matrixTaskOf,
-  partialMatrix,
-} from './board-matrix.ts';
-import { BoardMatrix } from './board-matrix.tsx';
+import { boardMatrix, boardRefs, matrixTaskOf, partialMatrix } from './board-matrix.ts';
 import { TASK_STATES } from './factory-map.ts';
 import type { components } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
@@ -172,6 +164,7 @@ const queue: Schemas['StartQueue'] = {
       held: 'not picked: blocked by #10',
     },
   ],
+  queue: [],
   unreached: [],
   findings: [],
 };
@@ -213,9 +206,15 @@ const renderBoard = (
     answer: { response: ok, data: value },
     kept: at === undefined ? null : { at, arrived: NOW, failure: null },
   });
+  const repos: Schemas['WatchedRepos'] = { repos: [], findings: [] };
+  const watched = { answer: { response: ok, data: repos }, kept: null };
   return renderView(
     '/board',
-    () => createElement(Board, { client: api() }),
+    () =>
+      createElement(Board, {
+        client: api(),
+        watched: { answered: watched, again: () => undefined, refresh: () => undefined },
+      }),
     [
       [['overview'], entry(data.overview, keptAt.overview)],
       [['queue'], entry(data.queue)],
@@ -301,86 +300,30 @@ it("board matrix task: a ready task carries its rank, size and place among the h
   expect(matrixTaskOf(data, 'acme/app', 99)).toBeUndefined();
 });
 
-it('board matrix: renders a row per repository, all five state columns, legend totals, filters and a totals row', async () => {
-  const data = boardMatrix(overview, { queue, tasks: taskRecords, stuckMinutes: 30, now: NOW });
-  expect(data.rows.map(({ repo, code, total }) => [repo, code, total])).toEqual([
-    ['acme/app', 'ap', 4],
-    ['acme/cedarloom', 'cl', 3],
+it('board matrix: a row per project by name, also for a watched one without a task, with the totals and the next start', () => {
+  const data = boardMatrix(overview, {
+    queue,
+    tasks: taskRecords,
+    stuckMinutes: 30,
+    now: NOW,
+    projects: ['acme/zebra', 'ACME/app'],
+  });
+  expect(data.rows.map(({ repo, cells }) => [repo, TASK_STATES.map((state) => cells[state].length)])).toEqual([
+    ['ACME/app', [1, 1, 1, 0, 1]],
+    ['acme/cedarloom', [1, 1, 0, 1, 0]],
+    ['acme/zebra', [0, 0, 0, 0, 0]],
   ]);
   expect(data.totals).toEqual({ queued: 2, working: 2, review: 1, needs: 1, shipped: 1 });
+  expect(data.stuckTotal).toBe(1);
   expect(data.doneOlder).toBe(1);
   expect(data.slots).toEqual({ workers: 2, max: 5 });
   expect(data.next?.url).toBe('https://github.com/acme/app/issues/25');
   expect(boardRefs(overview, queue)).toContain('acme/cedarloom');
-
-  const html = await renderBoard({ overview, queue, todo: { steps: [], reads: [], findings: [] } });
-  expect(html).toContain('role="table"');
-  expect(html).toContain('data-highlight="true"');
-  expect(html).toContain('href="/tasks?status=merged"');
 });
 
-it('board matrix squares: renders each cell count and one shape per task, with stuck work marked', async () => {
-  const data = boardMatrix(overview, { queue, tasks: taskRecords, stuckMinutes: 30, now: NOW });
-  const workingStuck = data.rows.find(({ repo }) => repo === 'acme/cedarloom')?.cells.working[0];
-  const needsTask = data.rows.find(({ repo }) => repo === 'acme/cedarloom')?.cells.needs[0];
-  expect(workingStuck?.stuck).toBe(true);
-  expect(workingStuck && matchesMatrixFilter(workingStuck, 'stuck')).toBe(true);
-  expect(workingStuck && matchesMatrixFilter(workingStuck, 'needs')).toBe(false);
-  expect(needsTask && matchesMatrixFilter(needsTask, 'needs')).toBe(true);
-  expect(needsTask && matchesMatrixFilter(needsTask, 'all')).toBe(true);
-
-  const html = await renderView('/board', () => createElement(BoardMatrix, { data, client: api() }), [], NOW);
-  // One shape per state; stuck work carries data-stuck="true".
-  expect(html).toContain('data-state="queued" data-size="sm"');
-  expect(html).toContain('data-state="working" data-size="sm" data-stuck="true"');
-  expect(html).toContain('data-state="review" data-size="sm"');
-  expect(html).toContain('data-state="needs" data-size="sm"');
-  expect(html).toContain('data-state="shipped" data-size="sm"');
-  expect(html).toContain('data-empty="true"');
-});
-
-it('board matrix panel: selects a cell and lists each task with its details link, state action and cap controls', async () => {
-  const data = boardMatrix(overview, { queue, tasks: taskRecords, stuckMinutes: 30, now: NOW });
-  // Default selection prefers the first cell with Needs you tasks.
-  expect(defaultMatrixSelection(data.rows)).toEqual({ repo: 'acme/cedarloom', state: 'needs' });
-  expect(defaultMatrixSelection([])).toBeNull();
-
-  // Selecting the Needs you cell lists the capped PR with Decide, Details and Approve more usage.
-  const needsHtml = await renderView(
-    '/board',
-    () =>
-      createElement(BoardMatrix, { data, client: api(), initialSelection: { repo: 'acme/cedarloom', state: 'needs' } }),
-    [],
-    NOW,
-  );
-  expect(needsHtml).toContain('#18');
-  expect(needsHtml).toContain('Approve the schema migration');
-  expect(needsHtml).toContain('https://github.com/acme/cedarloom/pull/18');
-  expect(needsHtml).toContain('acme/cedarloom#18');
-
-  // Selecting the Working cell with a matched tasks.jsonl record links Details to /tasks/$taskId and shows its token meter.
-  const workingHtml = await renderView(
-    '/board',
-    () =>
-      createElement(BoardMatrix, {
-        data,
-        client: api(),
-        initialSelection: { repo: 'acme/cedarloom', state: 'working' },
-      }),
-    [],
-    NOW,
-  );
-  expect(workingHtml).toContain('/tasks/acme%2Fcedarloom%2010%20null%202026-11-19T04%3A00%3A00.000Z');
-  expect(workingHtml).toContain('1.3M');
-
-  // Selecting a Ready cell links to the Queue.
-  const readyHtml = await renderView(
-    '/board',
-    () => createElement(BoardMatrix, { data, client: api(), initialSelection: { repo: 'acme/app', state: 'queued' } }),
-    [],
-    NOW,
-  );
-  expect(readyHtml).toContain('href="/board?tab=queue"');
+it('board matrix: no ticket of a project without new work is the next start', () => {
+  const options = { queue, stuckMinutes: 30, now: NOW, builds: (repo: string) => repo !== 'acme/app' };
+  expect(boardMatrix(overview, options).next).toBeNull();
 });
 
 const duplicatedQueue: Schemas['StartQueue'] = {

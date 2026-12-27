@@ -166,17 +166,11 @@ test('the factory map and the board matrix group repositories by collapsible own
     page.getByRole('navigation', { name: 'Groups' }).getByRole('link', { name: 'Ready to merge 1' }),
   ).toHaveAttribute('aria-current', 'page');
   await page.goto(new URL('/board', target.url).href);
-  const table = page.getByRole('table', { name: 'Tasks by project and state' });
-  await expect(table.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute('href', 'https://github.com/acme');
-  await expect(table.getByRole('link', { name: 'app', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('table').getByRole('link', { name: 'app', exact: true })).toHaveAttribute(
     'href',
-    'https://github.com/acme/app',
+    '/projects/acme/app',
   );
-  await table.getByRole('button', { name: /^acme \d+$/ }).click();
-  await expect(table.getByRole('link', { name: 'app', exact: true })).toHaveCount(0);
   await accessibleInBoth(page);
-  await table.getByRole('button', { name: /^acme \d+$/ }).click();
-  await expect(table.getByRole('link', { name: 'app', exact: true })).toBeVisible();
 });
 
 test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnings and omit unfixable rows', async ({

@@ -259,10 +259,11 @@ const start = ([repo, number, title, source, priority]: [string, number, string,
 });
 export const queue = {
   starts: [
-    start([APP, 91, 'Keyboard shortcut to switch views', 'ready', 'high']),
     start([FIELD, 57, 'Sort notes by distance from here', 'queue', 'normal']),
+    start([APP, 91, 'Keyboard shortcut to switch views', 'label', 'high']),
     start([TIDE, 109, 'Rate-limit anonymous reads per key', 'label', 'low']),
   ],
+  queue: [`${FIELD}#57`],
   unreached: [],
   findings: [],
 };

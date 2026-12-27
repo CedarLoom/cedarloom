@@ -42,11 +42,11 @@ test('the repository filter narrows each view, stays in the address from view to
   await expect(panel.getByRole('link', { name: /^In progress/ })).toContainText('progress0');
   await accessible(page);
   await viewLink(page, 'Board').click();
-  await panel.getByRole('tab', { name: 'Queue' }).click();
+  await panel.getByRole('tab', { name: 'Start order' }).click();
   await expect(page).toHaveURL(/\/board\?(?=.*\btab=queue\b)(?=.*\brepo=acme(%2F|\/)site\b)/);
   await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 4 items.');
-  await expect(panel.getByRole('button', { name: 'To top: acme/site#3' })).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'To top: acme/app#14' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Put first: acme/site#3' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Put first: acme/app#14' })).toHaveCount(0);
   // The last choice is the default of a page opened without one.
   await page.goto(new URL('/inbox?group=steps', target.url).href);
   await expect(page).toHaveURL(/\/inbox\?(?=.*\bgroup=steps\b)(?=.*\brepo=acme(%2F|\/)site\b)/);
