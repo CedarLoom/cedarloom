@@ -343,7 +343,10 @@ Its limits:
 
 - The shared image is still built, and its package cache volume prepared, under the engine's default runtime. Both run what the default branch's config names, never the worker.
 - gVisor holds what goes through the kernel. The network, the mounts and the config's reach below stay as they are.
-- gVisor does not implement all of Linux ([compatibility](https://gvisor.dev/docs/user_guide/compatibility/)), and calls into the kernel and file access are slower.
+- gVisor does not implement all of Linux ([compatibility](https://gvisor.dev/docs/user_guide/compatibility/)).
+- Work that starts many processes is slower. On a CI runner the container engine test took about 31 seconds with and without gVisor, but starting 500 short processes took 1.4 seconds under it and 0.3 without.
+
+CI runs the container engine test under gVisor on Docker. Rootless Podman under gVisor, set up as above, and Kata Containers 4.5.0 on Docker, on a Linux machine with `/dev/kvm`, each passed that test once.
 
 ### Its limits
 
