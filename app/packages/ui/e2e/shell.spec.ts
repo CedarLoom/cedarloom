@@ -308,11 +308,11 @@ test('the sidebar footer stays pinned at short heights and exposes the footer li
 
 test('in tables numbers align right, an empty cell reads none and references link to GitHub', async ({ page }) => {
   const panel = await tasksView(page);
-  const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
+  const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'State' }) });
   await expect(listed.getByRole('columnheader', { name: 'Score' })).toHaveCSS('text-align', 'right');
   const running = listed.getByRole('row', { name: /acme\/app#18/ });
-  await expect(running.getByRole('cell').nth(5)).toHaveCSS('text-align', 'right');
-  await expect(running.getByRole('cell').nth(5)).toHaveCSS('font-variant-numeric', 'tabular-nums');
+  await expect(running.getByRole('cell').nth(4)).toHaveCSS('text-align', 'right');
+  await expect(running.getByRole('cell').nth(4)).toHaveCSS('font-variant-numeric', 'tabular-nums');
   await expect(running.getByRole('cell', { name: 'none', exact: true }).first()).toBeVisible();
   await accessibleInBoth(page);
 

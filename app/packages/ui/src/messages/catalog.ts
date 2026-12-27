@@ -761,12 +761,11 @@ export const MESSAGE_IDS = [
   'ui.health.unread',
   'ui.health.verdict',
   'ui.history.actor',
-  'ui.history.details',
   'ui.history.filter',
   'ui.history.kind',
-  'ui.history.no-details',
   'ui.history.none',
   'ui.history.outcome',
+  'ui.history.pane',
   'ui.history.redacted',
   'ui.history.revert',
   'ui.history.reverted',
@@ -1123,11 +1122,16 @@ export const MESSAGE_IDS = [
   'ui.runs.field',
   'ui.runs.findings',
   'ui.runs.freshness',
+  'ui.runs.last-output-label',
+  'ui.runs.last-output-none',
+  'ui.runs.last-output-reading',
+  'ui.runs.last-output-title',
   'ui.runs.live-log-count',
   'ui.runs.live-log-label',
   'ui.runs.live-log-stopped',
   'ui.runs.live-log-title',
   'ui.runs.live-log-waiting',
+  'ui.runs.output-failed',
   'ui.runs.progress',
   'ui.runs.running',
   'ui.runs.step-status',
@@ -1251,10 +1255,13 @@ export const MESSAGE_IDS = [
   'ui.tasks.more',
   'ui.tasks.no-author',
   'ui.tasks.none',
+  'ui.tasks.open',
   'ui.tasks.option',
   'ui.tasks.outcome',
+  'ui.tasks.pane',
   'ui.tasks.period',
   'ui.tasks.phase',
+  'ui.tasks.scored',
   'ui.tasks.search',
   'ui.tasks.section',
   'ui.tasks.shown',
@@ -1265,6 +1272,7 @@ export const MESSAGE_IDS = [
   'ui.tasks.tile',
   'ui.tasks.trend',
   'ui.tasks.value',
+  'ui.tasks.verdict',
   'ui.theme',
   'ui.tiles',
   'ui.title',
@@ -2224,12 +2232,11 @@ export interface MessagePlaceholders {
   'ui.health.unread': never;
   'ui.health.verdict': 'failed' | 'warned';
   'ui.history.actor': 'actor';
-  'ui.history.details': never;
   'ui.history.filter': 'filter';
   'ui.history.kind': 'kind';
-  'ui.history.no-details': never;
   'ui.history.none': never;
   'ui.history.outcome': 'outcome';
+  'ui.history.pane': never;
   'ui.history.redacted': never;
   'ui.history.revert': never;
   'ui.history.reverted': never;
@@ -2586,11 +2593,16 @@ export interface MessagePlaceholders {
   'ui.runs.field': 'field';
   'ui.runs.findings': 'raised' | 'taken';
   'ui.runs.freshness': 'current' | 'tree';
+  'ui.runs.last-output-label': 'step';
+  'ui.runs.last-output-none': never;
+  'ui.runs.last-output-reading': never;
+  'ui.runs.last-output-title': 'step';
   'ui.runs.live-log-count': 'count';
   'ui.runs.live-log-label': 'step';
   'ui.runs.live-log-stopped': never;
   'ui.runs.live-log-title': 'step';
   'ui.runs.live-log-waiting': never;
+  'ui.runs.output-failed': never;
   'ui.runs.progress': 'step';
   'ui.runs.running': 'step';
   'ui.runs.step-status': 'status';
@@ -2714,10 +2726,13 @@ export interface MessagePlaceholders {
   'ui.tasks.more': 'count';
   'ui.tasks.no-author': never;
   'ui.tasks.none': never;
+  'ui.tasks.open': never;
   'ui.tasks.option': 'count' | 'value';
   'ui.tasks.outcome': 'key' | 'outcome';
+  'ui.tasks.pane': never;
   'ui.tasks.period': 'period';
   'ui.tasks.phase': 'phase';
+  'ui.tasks.scored': 'score';
   'ui.tasks.search': never;
   'ui.tasks.section': 'section';
   'ui.tasks.shown': 'all' | 'shown';
@@ -2728,6 +2743,7 @@ export interface MessagePlaceholders {
   'ui.tasks.tile': 'tile';
   'ui.tasks.trend': 'trend';
   'ui.tasks.value': 'key' | 'value';
+  'ui.tasks.verdict': 'reason' | 'why';
   'ui.theme': 'scheme';
   'ui.tiles': never;
   'ui.title': never;

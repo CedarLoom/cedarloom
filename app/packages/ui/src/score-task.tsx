@@ -152,7 +152,14 @@ export const ScoreTask = ({ client, task }: { client: Api; task: string }): Reac
   };
   return (
     <Stack gap="xs" align="flex-start">
-      <Button ref={trigger} variant="default" aria-expanded={open} disabled={step === 'running'} onClick={toggle}>
+      <Button
+        ref={trigger}
+        size="compact-sm"
+        variant="default"
+        aria-expanded={open}
+        disabled={step === 'running'}
+        onClick={toggle}
+      >
         {text('ui.score.open')}
       </Button>
       {open && (

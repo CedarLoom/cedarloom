@@ -2956,7 +2956,6 @@
         { "all": ["All actors"], "cli": ["Terminal"], "app": ["App"], "watcher": ["Watcher"], "other": [["actor"]] }
       ]
     ],
-    "ui.history.details": ["Details"],
     "ui.history.filter": [["filter", "select", { "since": ["Window"], "actor": ["Actor"], "other": ["Kind"] }]],
     "ui.history.kind": [
       [
@@ -2971,7 +2970,6 @@
         }
       ]
     ],
-    "ui.history.no-details": ["This entry has no details."],
     "ui.history.none": ["Nothing was recorded in this window that the actor, kind and filter keep."],
     "ui.history.outcome": [
       [
@@ -2995,6 +2993,7 @@
         }
       ]
     ],
+    "ui.history.pane": ["What was done"],
     "ui.history.redacted": ["The value is a secret and is not shown."],
     "ui.history.revert": ["Revert this change"],
     "ui.history.reverted": ["Reverted. The config holds the earlier value again."],
@@ -4608,11 +4607,16 @@
     "ui.runs.freshness": [
       ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
     ],
+    "ui.runs.last-output-label": ["Last output of step ", ["step"]],
+    "ui.runs.last-output-none": ["No output was recorded."],
+    "ui.runs.last-output-reading": ["Reading the output."],
+    "ui.runs.last-output-title": ["Last output: ", ["step"]],
     "ui.runs.live-log-count": ["× ", ["count"]],
     "ui.runs.live-log-label": ["Live output of step ", ["step"]],
     "ui.runs.live-log-stopped": ["Not following new output. Scroll to the end to follow again."],
     "ui.runs.live-log-title": ["Live output: ", ["step"]],
     "ui.runs.live-log-waiting": ["Waiting for output."],
+    "ui.runs.output-failed": ["The output could not be read."],
     "ui.runs.progress": ["Progress of the step ", ["step"]],
     "ui.runs.running": ["Running: ", ["step"]],
     "ui.runs.step-status": [
@@ -5121,6 +5125,7 @@
     "ui.tasks.more": [["count", "plural", { "0": ["More filters"], "other": ["More filters (", "#", ")"] }]],
     "ui.tasks.no-author": ["No account named"],
     "ui.tasks.none": ["none"],
+    "ui.tasks.open": ["Open the task"],
     "ui.tasks.option": [["value"], " (", ["count"], ")"],
     "ui.tasks.outcome": [
       [
@@ -5145,6 +5150,7 @@
         }
       ]
     ],
+    "ui.tasks.pane": ["Task"],
     "ui.tasks.period": [
       [
         "period",
@@ -5171,7 +5177,8 @@
         }
       ]
     ],
-    "ui.tasks.search": ["Title or number"],
+    "ui.tasks.scored": ["Score ", ["score"], " of 100"],
+    "ui.tasks.search": ["Title, project or number"],
     "ui.tasks.section": [
       [
         "section",
@@ -5284,6 +5291,17 @@
           "high": ["High"],
           "critical": ["Critical"],
           "other": [["value"]]
+        }
+      ]
+    ],
+    "ui.tasks.verdict": [
+      [
+        "why",
+        "select",
+        {
+          "merged": ["It worked. The change is merged."],
+          "none": ["It did not work. CedarLoom recorded no reason."],
+          "other": ["It did not work: ", ["reason"]]
         }
       ]
     ],

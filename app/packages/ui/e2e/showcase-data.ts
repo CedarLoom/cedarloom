@@ -730,4 +730,4 @@ export const REPLAY: Record<string, unknown> = {
 };
 
 /** The task the task screenshot opens. */
-export const SHOWN = { task: `${TIDE}#101`, repo: TIDE, app: APP, benchRun };
+export const SHOWN = { task: 'Return 404 for a retired station instead of 500', repo: TIDE, app: APP, benchRun };

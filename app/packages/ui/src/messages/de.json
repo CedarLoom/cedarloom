@@ -3134,7 +3134,6 @@
         { "all": ["Alle Akteure"], "cli": ["Terminal"], "app": ["App"], "watcher": ["Watcher"], "other": [["actor"]] }
       ]
     ],
-    "ui.history.details": ["Details"],
     "ui.history.filter": [["filter", "select", { "since": ["Zeitraum"], "actor": ["Akteur"], "other": ["Art"] }]],
     "ui.history.kind": [
       [
@@ -3149,7 +3148,6 @@
         }
       ]
     ],
-    "ui.history.no-details": ["Dieser Eintrag hat keine Details."],
     "ui.history.none": ["In diesem Zeitraum wurde nichts erfasst, was Akteur, Art und Filter behalten."],
     "ui.history.outcome": [
       [
@@ -3173,6 +3171,7 @@
         }
       ]
     ],
+    "ui.history.pane": ["Was geschah"],
     "ui.history.redacted": ["Der Wert ist ein Geheimnis und wird nicht angezeigt."],
     "ui.history.revert": ["Diese Änderung zurücknehmen"],
     "ui.history.reverted": ["Zurückgenommen. Die Konfiguration hat wieder den früheren Wert."],
@@ -4912,11 +4911,16 @@
         { "true": ["Geprüft @ ", ["tree"]], "false": ["Veraltet"], "other": ["Kopf nicht gelesen"] }
       ]
     ],
+    "ui.runs.last-output-label": ["Letzte Ausgabe von Schritt ", ["step"]],
+    "ui.runs.last-output-none": ["Keine Ausgabe festgehalten."],
+    "ui.runs.last-output-reading": ["Ausgabe wird gelesen."],
+    "ui.runs.last-output-title": ["Letzte Ausgabe: ", ["step"]],
     "ui.runs.live-log-count": ["× ", ["count"]],
     "ui.runs.live-log-label": ["Live-Ausgabe des Schritts ", ["step"]],
     "ui.runs.live-log-stopped": ["Neue Ausgabe wird nicht verfolgt. Zum Folgen ans Ende scrollen."],
     "ui.runs.live-log-title": ["Live-Ausgabe: ", ["step"]],
     "ui.runs.live-log-waiting": ["Warte auf Ausgabe."],
+    "ui.runs.output-failed": ["Die Ausgabe konnte nicht gelesen werden."],
     "ui.runs.progress": ["Fortschritt des Schritts ", ["step"]],
     "ui.runs.running": ["Läuft: ", ["step"]],
     "ui.runs.step-status": [
@@ -5443,6 +5447,7 @@
     "ui.tasks.more": [["count", "plural", { "0": ["Weitere Filter"], "other": ["Weitere Filter (", "#", ")"] }]],
     "ui.tasks.no-author": ["Kein Konto genannt"],
     "ui.tasks.none": ["keine"],
+    "ui.tasks.open": ["Aufgabe öffnen"],
     "ui.tasks.option": [["value"], " (", ["count"], ")"],
     "ui.tasks.outcome": [
       [
@@ -5467,6 +5472,7 @@
         }
       ]
     ],
+    "ui.tasks.pane": ["Aufgabe"],
     "ui.tasks.period": [
       [
         "period",
@@ -5498,7 +5504,8 @@
         }
       ]
     ],
-    "ui.tasks.search": ["Titel oder Nummer"],
+    "ui.tasks.scored": [["score"], " von 100 Punkten"],
+    "ui.tasks.search": ["Titel, Projekt oder Nummer"],
     "ui.tasks.section": [
       [
         "section",
@@ -5615,6 +5622,17 @@
           "high": ["Erhöht"],
           "critical": ["Kritisch"],
           "other": [["value"]]
+        }
+      ]
+    ],
+    "ui.tasks.verdict": [
+      [
+        "why",
+        "select",
+        {
+          "merged": ["Es hat geklappt. Die Änderung ist gemergt."],
+          "none": ["Es hat nicht geklappt. CedarLoom hat keinen Grund festgehalten."],
+          "other": ["Es hat nicht geklappt: ", ["reason"]]
         }
       ]
     ],

@@ -1,7 +1,8 @@
-import { Anchor, Chip, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Stack, Text } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { FilterChips } from './filter-chips.tsx';
 import { WithFindings } from './findings.tsx';
 import { useSentAnswers } from './inbox-answers.ts';
 import { Listing, ListingSkeleton } from './listing.tsx';
@@ -73,16 +74,16 @@ const Filters = ({
   picked: Picked;
   pick: (state: Picked) => void;
 }): ReactNode => (
-  <Chip.Group value={picked} onChange={pick}>
-    <Group gap="xs" className="pulls-filters" role="radiogroup" aria-label={text('ui.pulls.filter')}>
-      {(['all', ...STATES] as const).map((state) => (
-        <Chip key={state} value={state} size="sm" variant="outline">
-          {text('ui.pulls.state', { state })}{' '}
-          {pulls === null ? '–' : String(pulls.filter((pull) => state === 'all' || stateOf(pull) === state).length)}
-        </Chip>
-      ))}
-    </Group>
-  </Chip.Group>
+  <FilterChips
+    name={text('ui.pulls.filter')}
+    values={['all', ...STATES] as const}
+    picked={picked}
+    label={(state) => {
+      const count = pulls?.filter((pull) => state === 'all' || stateOf(pull) === state).length;
+      return `${text('ui.pulls.state', { state })} ${String(count ?? '–')}`;
+    }}
+    pick={pick}
+  />
 );
 
 // The list under its filters, and the side column of the row that was opened.

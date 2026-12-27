@@ -25,7 +25,16 @@ const named = (value: unknown): string | undefined => (typeof value === 'string'
  * The filters and order of Tasks, kept in the address of the list and of a task's detail: each filter under its option name of
  * `cedarloom tasks`. A value no task has stays, as its select shows it.
  */
-export type TasksSearch = Picks & { period?: Period | undefined; order?: Order | undefined };
+export const TASK_TABS = ['timeline', 'runs', 'scores', 'artifacts', 'metadata'] as const;
+export type TaskTab = (typeof TASK_TABS)[number];
+export type TasksSearch = Picks & {
+  period?: Period | undefined;
+  order?: Order | undefined;
+  /** The task open beside the list, by its key. */
+  sel?: string | undefined;
+  /** The tab of a task's page. */
+  tab?: TaskTab | undefined;
+};
 export const tasksSearch = (search: Record<string, unknown>): TasksSearch => ({
   // The router reads a bare number as one.
   ...Object.fromEntries(
@@ -36,6 +45,8 @@ export const tasksSearch = (search: Record<string, unknown>): TasksSearch => ({
   ),
   period: oneOf(PERIOD_NAMES, search['period']),
   order: oneOf(ORDER_NAMES, search['order']),
+  sel: named(search['sel']),
+  tab: oneOf(TASK_TABS, search['tab']),
 });
 
 /** The size and unit Cost shows, all sizes in dollars where none is named, and its tab other than the first, `?tab=usage` or `?tab=groups`. */
@@ -198,6 +209,7 @@ export type ScoredTaskSearch = {
   day?: string | undefined;
   outcome?: string | undefined;
   score?: number | undefined;
+  tab?: TaskTab | undefined;
 };
 export const scoredTaskSearch = (search: Record<string, unknown>): ScoredTaskSearch => ({
   repo: named(search['repo']),
@@ -206,6 +218,7 @@ export const scoredTaskSearch = (search: Record<string, unknown>): ScoredTaskSea
   day: named(search['day']),
   outcome: named(search['outcome']),
   score: finiteNumber(search['score']),
+  tab: oneOf(TASK_TABS, search['tab']),
 });
 
 /** Parameters for opening a held start's details page. */

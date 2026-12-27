@@ -1,9 +1,10 @@
-import { Anchor, Button, Group, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Group, Stack, Text } from '@mantine/core';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
+import { DetailHead } from './detail-head.tsx';
 import { Empty, Listing } from './listing.tsx';
-import { focused, Load } from './load.tsx';
+import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { type ToolCallDetail as ToolInfo, toolCallDetail } from './row-details.ts';
 import { Section } from './section.tsx';
@@ -65,13 +66,12 @@ export const ToolDetailView = ({ client }: { client: Api }): ReactNode => {
         const detail = toolCallDetail(usage.calls, { kind, name, agent });
         return (
           <Stack align="flex-start">
-            <Button variant="subtle" onClick={back} ref={focused}>
-              {text('ui.details.tool.back')}
-            </Button>
-            <Group gap="md" align="center">
-              <Title order={2}>{name || text('ui.tasks.none')}</Title>
-              {detail.githubUrl !== null && <Anchor href={detail.githubUrl}>{text('ui.details.github')}</Anchor>}
-            </Group>
+            <DetailHead
+              back={back}
+              label={text('ui.details.tool.back')}
+              title={name || text('ui.tasks.none')}
+              github={detail.githubUrl}
+            />
             <Group gap="sm">
               {kind !== '' && (
                 <Text size="sm" c="dimmed">

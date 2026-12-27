@@ -70,9 +70,17 @@ const parseLogChunk = (raw: unknown): LiveLogChunk | null => {
  */
 export const followLiveLog = (
   source: EventTarget & { close: () => void },
-  onChunk: (chunk: LiveLogChunk) => void,
-  onEnd: () => void,
-  onReconnect: () => void = () => undefined,
+  {
+    onChunk,
+    onEnd,
+    onReconnect = () => undefined,
+    onError = () => undefined,
+  }: {
+    onChunk: (chunk: LiveLogChunk) => void;
+    onEnd: () => void;
+    onReconnect?: () => void;
+    onError?: () => void;
+  },
 ): (() => void) => {
   let opened = false;
   const onOpen = (): void => {
@@ -91,10 +99,12 @@ export const followLiveLog = (
   source.addEventListener('open', onOpen);
   source.addEventListener('log', onLog);
   source.addEventListener('end', onEnded);
+  source.addEventListener('error', onError);
   return () => {
     source.removeEventListener('open', onOpen);
     source.removeEventListener('log', onLog);
     source.removeEventListener('end', onEnded);
+    source.removeEventListener('error', onError);
     source.close();
   };
 };
@@ -112,9 +122,11 @@ export const openRunOf = (task: Task, runs: readonly JournalRun[]): (JournalRun 
   return found !== undefined && found.step !== null ? { ...found, step: found.step } : null;
 };
 
+type CountedLine = LogLine & { count: number };
+
 // Equal lines in a row as one, with how many there are.
-const countedRuns = (lines: readonly LogLine[]): (LogLine & { count: number })[] => {
-  const runs: (LogLine & { count: number })[] = [];
+const countedRuns = (lines: readonly LogLine[]): CountedLine[] => {
+  const runs: CountedLine[] = [];
   for (const line of lines) {
     const last = runs.at(-1);
     if (last?.text === line.text) last.count += 1;
@@ -123,14 +135,43 @@ const countedRuns = (lines: readonly LogLine[]): (LogLine & { count: number })[]
   return runs;
 };
 
+const Line = ({ line }: { line: CountedLine }): ReactNode => (
+  <div className="live-log-line">
+    {line.text}
+    {line.count > 1 && <span className="live-log-count">{text('ui.runs.live-log-count', { count: line.count })}</span>}
+  </div>
+);
+
+/** How far the stream of a log has come. */
+type ReadState = 'reading' | 'done' | 'failed';
+
+// What the list says for lines it does not have: a failed read shows beside those it has.
+const noteOf = (read: ReadState, ended: boolean, empty: boolean): string | null => {
+  if (read === 'failed') return text('ui.runs.output-failed');
+  if (!empty) return null;
+  if (!ended) return text('ui.runs.live-log-waiting');
+  return text(read === 'done' ? 'ui.runs.last-output-none' : 'ui.runs.last-output-reading');
+};
+
 /**
- * Read-only `<ol role="log">` of a running flow step's output, equal lines in a row counted, that keeps the newest line
- * in view while at the bottom, and says so once the reader scrolled up.
+ * Read-only `role="log"` of a flow step's output, equal lines in a row counted, that keeps the newest line in view while
+ * at the bottom, and for a running step says so once the reader scrolled up.
  */
-export const LiveLogList = ({ step, lines }: { step: string; lines: readonly LogLine[] }): ReactNode => {
-  const listRef = useRef<HTMLOListElement | null>(null);
+export const LiveLogList = ({
+  step,
+  lines,
+  ended = false,
+  read = 'reading',
+}: {
+  step: string;
+  lines: readonly LogLine[];
+  ended?: boolean;
+  read?: ReadState;
+}): ReactNode => {
+  const listRef = useRef<HTMLDivElement | null>(null);
   const [following, setFollowing] = useState(true);
   const lastId = lines.at(-1)?.id;
+  const note = noteOf(read, ended, lines.length === 0);
 
   // Before the browser paints: the scroll event of the last lines would else find new ones below and stop following.
   useLayoutEffect(() => {
@@ -141,64 +182,71 @@ export const LiveLogList = ({ step, lines }: { step: string; lines: readonly Log
   }, [lastId, following]);
 
   return (
-    <Section title={text('ui.runs.live-log-title', { step })}>
-      <ol
+    <Section title={text(ended ? 'ui.runs.last-output-title' : 'ui.runs.live-log-title', { step })}>
+      <div
         ref={listRef}
         role="log"
         className="live-log"
         tabIndex={0}
-        aria-label={text('ui.runs.live-log-label', { step })}
+        aria-label={text(ended ? 'ui.runs.last-output-label' : 'ui.runs.live-log-label', { step })}
         onScroll={(event) => {
           const el = event.currentTarget;
           setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK_PX);
         }}
       >
-        {lines.length === 0 ? (
-          <li className="live-log-empty">{text('ui.runs.live-log-waiting')}</li>
-        ) : (
-          countedRuns(lines).map((line) => (
-            <li key={line.id} className="live-log-line">
-              {line.text}
-              {line.count > 1 && (
-                <span className="live-log-count">{text('ui.runs.live-log-count', { count: line.count })}</span>
-              )}
-            </li>
-          ))
-        )}
-      </ol>
-      {/* Always there, so saying it moves nothing. */}
-      <p className="live-log-note" role="status">
-        {following ? '' : text('ui.runs.live-log-stopped')}
-      </p>
+        {countedRuns(lines).map((line) => (
+          <Line key={line.id} line={line} />
+        ))}
+        {note !== null && <div className="live-log-empty">{note}</div>}
+      </div>
+      {/* Always there while the step runs, so saying it moves nothing. */}
+      {!ended && (
+        <p className="live-log-note" role="status">
+          {following ? '' : text('ui.runs.live-log-stopped')}
+        </p>
+      )}
     </Section>
   );
 };
 
-/** Tails `GET /api/live/runs/:runId/log` while a flow step is running and renders its lines in `<ol role="log">`. */
-export const LiveLog = ({ runId, step }: { runId: string; step: string }): ReactNode => {
+/** Tails `GET /api/live/runs/:runId/log` and renders its lines in `role="log"`; for an `ended` run, its last output. */
+export const LiveLog = ({
+  runId,
+  step,
+  ended = false,
+}: {
+  runId: string;
+  step: string;
+  ended?: boolean;
+}): ReactNode => {
   const [state, setState] = useState<{ step: string; lines: LogLine[]; nextId: number }>({
     step,
     lines: [],
     nextId: 0,
   });
+  const [read, setRead] = useState<ReadState>('reading');
 
   useEffect(() => {
     setState({ step, lines: [], nextId: 0 });
+    setRead('reading');
     if (typeof EventSource === 'undefined') return undefined;
     const url = `/api/live/runs/${encodeURIComponent(runId)}/log`;
-    return followLiveLog(
-      new EventSource(url),
-      (chunk) =>
+    return followLiveLog(new EventSource(url), {
+      onChunk: (chunk) =>
         setState((prev) => {
           const base = prev.step === chunk.step ? prev.lines : [];
           const next = appendLines(base, chunk.text, prev.nextId);
           return { step: chunk.step, lines: next.lines, nextId: next.nextId };
         }),
-      () => undefined,
-      () => setState((prev) => ({ ...prev, lines: [] })),
-    );
+      onEnd: () => setRead('done'),
+      onReconnect: () => {
+        setRead('reading');
+        setState((prev) => ({ ...prev, lines: [] }));
+      },
+      onError: () => setRead('failed'),
+    });
   }, [runId]);
 
   const activeStep = state.lines.length > 0 ? state.step : step;
-  return <LiveLogList key={activeStep} step={activeStep} lines={state.lines} />;
+  return <LiveLogList key={activeStep} step={activeStep} lines={state.lines} ended={ended} read={read} />;
 };

@@ -1,15 +1,15 @@
 import { countsOf, TASK_FILTERS, type TaskFilter } from '@cedarloom/core';
-import { Button, NativeSelect, Popover, SimpleGrid, Text, TextInput } from '@mantine/core';
+import { Button, Group, NativeSelect, Popover, SimpleGrid, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { Choice } from './choice.tsx';
+import { FilterChips } from './filter-chips.tsx';
 import { text } from './message.ts';
 import { filtered, ORDER_NAMES, type Period, PERIOD_NAMES, type Task } from './task-measures.ts';
 import { statusText } from './task.tsx';
 import type { TasksSearch } from './view-search.ts';
 
-// The filters always on the page; the others are under More filters.
-const FRONT = ['created-by', 'status', 'model'] as const satisfies readonly TaskFilter[];
-const MORE = TASK_FILTERS.filter((filter) => !FRONT.some((front) => front === filter));
+// The statuses with a chip; every other one, and every other filter, is under More filters.
+const CHIPS = ['all', 'running', 'merged', 'failed'] as const;
 
 // A message key holds no hyphen.
 const keyOf = (name: string): string => name.replaceAll('-', '_');
@@ -55,7 +55,10 @@ const Pick = ({ filter, tasks, search, show }: Props & { filter: TaskFilter }): 
 
 // The other filters in a popover over the page, so opening them moves nothing; its button counts those in use.
 const More = (props: Props): ReactNode => {
-  const label = text('ui.tasks.more', { count: MORE.filter((filter) => props.search[filter] !== undefined).length });
+  // A status its chip shows is not counted a second time.
+  const chip = CHIPS.some((status) => status === props.search.status);
+  const used = TASK_FILTERS.filter((filter) => props.search[filter] !== undefined).length - Number(chip);
+  const label = text('ui.tasks.more', { count: used });
   return (
     <Popover
       position="bottom-end"
@@ -72,7 +75,7 @@ const More = (props: Props): ReactNode => {
       </Popover.Target>
       <Popover.Dropdown role="dialog" aria-label={label}>
         <SimpleGrid cols={2} spacing="sm">
-          {MORE.map((filter) => (
+          {TASK_FILTERS.map((filter) => (
             <Pick key={filter} filter={filter} {...props} />
           ))}
         </SimpleGrid>
@@ -104,16 +107,35 @@ const periodText = (tasks: readonly Task[], period: Period, now: number): string
   return text('ui.tasks.option', { value, count: String(filtered(tasks, {}, period, now).length) });
 };
 
-/** The filters and order of the tasks in a grid of fixed cells, then how many of all `tasks` are `shown`. */
+// The statuses most asked for, each with its number of tasks, whatever else is picked.
+const StatusChips = ({ tasks, search, show }: Props): ReactNode => {
+  const counts = countsOf(tasks, 'status');
+  return (
+    <FilterChips
+      name={text('ui.tasks.filter', { filter: 'status' })}
+      values={CHIPS}
+      picked={search.status ?? 'all'}
+      label={(status) =>
+        status === 'all'
+          ? `${text('ui.tasks.all', { filter: 'chip' })} ${String(tasks.length)}`
+          : `${statusText(status)} ${String(counts.get(status) ?? 0)}`
+      }
+      pick={(status) => show({ status: status === 'all' ? undefined : status })}
+    />
+  );
+};
+
+/** The search and status chips, then the other filters and the order in a grid of fixed cells, then how many of all `tasks` are `shown`. */
 export const TaskFilters = ({ shown, now, ...props }: Props & { shown: number; now: number }): ReactNode => {
   const { tasks, search, show } = props;
   // The address follows the field, which keeps what is typed.
   const [typed, setTyped] = useState(search.search ?? '');
   return (
     <>
-      <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">
+      <Group align="flex-end" gap="sm">
         <TextInput
           type="search"
+          w={{ base: '100%', xs: '16rem' }}
           label={text('ui.tasks.filter', { filter: 'search' })}
           placeholder={text('ui.tasks.search')}
           value={typed}
@@ -122,9 +144,9 @@ export const TaskFilters = ({ shown, now, ...props }: Props & { shown: number; n
             show({ search: value.trim() || undefined });
           }}
         />
-        {FRONT.map((filter) => (
-          <Pick key={filter} filter={filter} {...props} />
-        ))}
+        <StatusChips {...props} />
+      </Group>
+      <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">
         <Choice
           name={text('ui.tasks.filter', { filter: 'period' })}
           value={search.period ?? 'all'}
