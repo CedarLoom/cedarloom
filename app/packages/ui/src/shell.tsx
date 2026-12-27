@@ -657,14 +657,12 @@ const Shell = (): ReactNode => {
         <LostContext value={lost !== null}>
           <div className="column">
             {opened.client !== null && <WatcherEvents />}
-            {opened.client !== null && (
-              <TopBar
-                client={opened.client}
-                watched={opened.watched}
-                paletteOpen={palette.opened}
-                onOpenPalette={palette.open}
-              />
-            )}
+            <TopBar
+              client={opened.client}
+              watched={opened.watched}
+              paletteOpen={palette.opened}
+              onOpenPalette={palette.open}
+            />
             {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
             <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} lost={lost} />
           </div>

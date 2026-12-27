@@ -84,6 +84,13 @@ export const answeredOf = <T,>({
   return status === 'error' ? { ...data, refused: 'unreachable' } : data;
 };
 
+/** Whether `now` was true once: what waited for a read stays while that read is asked again. */
+export const useOnceTrue = (now: boolean): boolean => {
+  const [was, setWas] = useState(now);
+  if (now && !was) setWas(true);
+  return was || now;
+};
+
 /** An answer as it shows, and how to ask for it again in place. */
 export interface Asked<T> {
   answered: Answered<T>;

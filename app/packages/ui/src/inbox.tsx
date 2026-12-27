@@ -26,7 +26,7 @@ import {
 import { LatestLogLines } from './latest-logs.tsx';
 import { CopyLine } from './copy-line.tsx';
 import { useInboxJournal } from './inbox-gates.tsx';
-import { FailedAnswer } from './load.tsx';
+import { FailedAnswer, useOnceTrue } from './load.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { text } from './message.ts';
 import { NoProject } from './no-project.tsx';
@@ -270,8 +270,8 @@ interface GroupsProps {
   attention: Attention;
   layout: AttentionLayout;
   rows: readonly InboxRow[];
-  /** What waits for the owner's answer that the filter shows, null until the reads it rests on answered. */
-  asks: readonly Ask[] | null;
+  /** What waits for the owner's answer that the filter shows. */
+  asks: readonly Ask[];
   answers: Answers;
   picked: InboxPick | undefined;
   client: Api;
@@ -286,9 +286,8 @@ interface GroupsProps {
 const Groups = (props: GroupsProps): ReactNode => {
   const { attention, layout, asks, answers, picked, client, watched, journal, keep } = props;
   const pick = usePicked();
-  // The rows below wait for the asks above them, so those never push them down.
-  const { problems, groups } = shownOf(layout, asks === null ? [] : props.rows, picked);
-  const kept = asks?.filter(({ repo }) => keep(repo)) ?? [];
+  const { problems, groups } = shownOf(layout, props.rows, picked);
+  const kept = asks.filter(({ repo }) => keep(repo));
   return (
     <div className="inbox-rows">
       {picked !== 'dismissed' && <ProposalsWaiting client={client} />}
@@ -296,14 +295,12 @@ const Groups = (props: GroupsProps): ReactNode => {
         <ApprovePicked asks={kept} answers={answers} pick={pick} picked={picked} />
       </Bulk>
       <FailedAnswer {...journal} />
-      {asks !== null && (
-        <InboxDecisions client={client} asks={asks} keep={keep} answers={answers} attention={attention} picked={pick} />
-      )}
+      <InboxDecisions client={client} asks={asks} keep={keep} answers={answers} attention={attention} picked={pick} />
       <KeysHint shows={kept.length + groups.length > 0} />
       {picked === 'steps' && <StepsScript />}
       <Sections problems={problems} groups={groups} of={{ attention, picked: pick, client }} />
       <Waiting
-        loading={attention.loading || asks === null}
+        loading={attention.loading}
         shown={kept.length + problems.length + groups.length}
         picked={picked}
         watched={watched}
@@ -322,6 +319,7 @@ const countsOf = ({
   kinds,
   dismissed,
 }: {
+  /** Empty until the rows show. */
   listed: readonly InboxRow[];
   waiting: readonly Ask[] | null;
   kinds: readonly InboxGroup[];
@@ -332,9 +330,14 @@ const countsOf = ({
     [undefined, listed.filter((row) => !isStepRow(row)).length + (waiting?.length ?? 0)],
     ...ASK_PICKS.map((pick) => [pick, waiting?.filter((ask) => picksAsk(pick, ask)).length ?? null] as const),
     ['problems', count('problems')],
-    ...kinds.map((kind) => [kind, count(kind)] as const),
-    ['logs', null],
-    ['dismissed', dismissed],
+    // The kinds come with the rows: what stands after them waits, so none of them moves it.
+    ...(waiting === null
+      ? []
+      : [
+          ...kinds.map((kind) => [kind, count(kind)] as const),
+          ['logs', null] as const,
+          ['dismissed', dismissed] as const,
+        ]),
   ];
 };
 
@@ -343,6 +346,13 @@ const waitsOf = (listed: readonly InboxRow[], asks: readonly Ask[]): InboxRow[] 
   ...listed.filter((row) => !isStepRow(row)),
   ...asks.flatMap(({ row }) => (row === null ? [] : [row])),
 ];
+
+// How many lines the filters take is known once the reads answered, so the rows wait for them. GitHub's steps alone come
+// later, as this machine's rows stand in for them.
+const useRowsReady = ({ answers }: Attention, asked: boolean): boolean => {
+  const { steps: _steps, ...reads } = answers;
+  return useOnceTrue(asked && Object.values(reads).every(({ answered }) => answered !== null));
+};
 
 /**
  * Everything that waits for the owner in the repositories the filter keeps: the groups with their counts as filters in one
@@ -364,6 +374,8 @@ export const InboxView = ({
   const asked = useAsks(client, { attention, listed: listedAll, dismissed: dismissedAll }, journal);
   const asks = (resolves ? asked.dismissed : asked.listed).filter((ask) => picksAsk(picked, ask));
   const waits = waitsOf(listedAll, asked.listed);
+  const ready = useRowsReady(attention, asked.read);
+  const shared = { attention, answers, picked, client, watched, journal, asks, findings: asked.findings };
   return (
     <Scoped refs={[...listedAll, ...dismissedAll, ...asked.listed].map(({ repo }) => repo)}>
       {(keep) => {
@@ -376,24 +388,21 @@ export const InboxView = ({
               picked={picked}
               counts={countsOf({
                 listed,
-                waiting: asked.read ? asked.listed.filter((ask) => keep(ask.repo) && !answers.isDone(ask)) : null,
+                waiting: ready ? asked.listed.filter((ask) => keep(ask.repo) && !answers.isDone(ask)) : null,
                 kinds: GROUP_ORDER.filter((kind) => waits.some(({ group }) => group === kind)),
                 dismissed: dismissed.filter(({ item }) => attention.stateOf(item) === 'resolved').length,
               })}
             />
-            <Groups
-              attention={attention}
-              layout={resolves ? attention.resolved : attention.listed}
-              rows={rows.filter((row) => !isStepRow(row))}
-              asks={asked.read ? asks : null}
-              answers={answers}
-              picked={picked}
-              client={client}
-              watched={watched}
-              journal={journal}
-              findings={asked.findings}
-              keep={keep}
-            />
+            {ready ? (
+              <Groups
+                {...shared}
+                layout={resolves ? attention.resolved : attention.listed}
+                rows={rows.filter((row) => !isStepRow(row))}
+                keep={keep}
+              />
+            ) : (
+              <Loader role="status" aria-label={text('ui.loading')} />
+            )}
           </div>
         );
       }}

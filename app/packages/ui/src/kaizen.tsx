@@ -12,7 +12,7 @@ import { KaizenAuto } from './kaizen-auto.tsx';
 import { KaizenCards } from './kaizen-cards.tsx';
 import { proposalCounts, scoreTimelines, scoreTokens, type Timeline, type TokenFigure } from './kaizen-measures.ts';
 import { Empty, Listing } from './listing.tsx';
-import { dataOf, Load } from './load.tsx';
+import { dataOf, Load, Shown, useAnswer, useOnceTrue } from './load.tsx';
 import { text } from './message.ts';
 import { Mishaps } from './mishaps.tsx';
 import { judgeWrong } from './owner-score.tsx';
@@ -185,28 +185,40 @@ const RunTokens = ({ scores }: { scores: Scores }): ReactNode => {
   );
 };
 
-// What the owner can do, then for the picked window and scope the rubric scores, plus the ranked causes of every project.
-const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
-  const [since, setSince] = useState<MeasureWindow>('7d');
-  const scope = useMeasureQuery();
-  const watchedNames = dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [];
+const RankedCauses = ({ client, since }: { client: Api; since: MeasureWindow }): ReactNode => (
+  <Section title={text('ui.kaizen.section', { section: 'causes' })}>
+    <Load
+      key={`improvements ${since}`}
+      queryKey={['improvements', { since }]}
+      request={() => client.GET('/api/improvements', { params: { query: { since } } })}
+    >
+      {(report) => <Causes report={report} />}
+    </Load>
+  </Section>
+);
+
+// The picked window's rubric scores of the scope, then the ranked causes of every project, which wait for the scores above.
+const Graded = ({
+  client,
+  since,
+  scope,
+  watched,
+}: {
+  client: Api;
+  since: MeasureWindow;
+  scope: ReturnType<typeof useMeasureQuery>;
+  watched: string[];
+}): ReactNode => {
+  const read = useAnswer(['scores', { since, ...scope }], () =>
+    client.GET('/api/scores', { params: { query: { since, ...scope } } }),
+  );
+  const scored = useOnceTrue(read.answered !== null);
   return (
-    <Stack gap="xl">
-      <Group align="flex-end">
-        <WindowPicker value={since} choose={setSince} />
-      </Group>
-      <KaizenCards client={client} since={since} />
-      <KaizenAuto client={client} repos={watchedNames} />
-      <Load
-        key={JSON.stringify(['scores', since, scope])}
-        queryKey={['scores', { since, ...scope }]}
-        request={() => client.GET('/api/scores', { params: { query: { since, ...scope } } })}
-      >
+    <>
+      <Shown key={JSON.stringify(['scores', since, scope])} {...read}>
         {(scores) => (
           <ServerScoped
-            names={[
-              ...new Set([...watchedNames, ...scores.failed.flatMap(({ repo }) => (repo === null ? [] : [repo]))]),
-            ]}
+            names={[...new Set([...watched, ...scores.failed.flatMap(({ repo }) => (repo === null ? [] : [repo]))])]}
             refs={null}
             matched={scores.scorers.some(({ days }) => days.length > 0) || scores.failed.length > 0}
           >
@@ -222,16 +234,28 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
             </Stack>
           </ServerScoped>
         )}
-      </Load>
-      <Section title={text('ui.kaizen.section', { section: 'causes' })}>
-        <Load
-          key={`improvements ${since}`}
-          queryKey={['improvements', { since }]}
-          request={() => client.GET('/api/improvements', { params: { query: { since } } })}
-        >
-          {(report) => <Causes report={report} />}
-        </Load>
-      </Section>
+      </Shown>
+      {scored && <RankedCauses client={client} since={since} />}
+    </>
+  );
+};
+
+// What the owner can do, then for the picked window and scope the rubric scores, plus the ranked causes of every project.
+const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
+  const [since, setSince] = useState<MeasureWindow>('7d');
+  const scope = useMeasureQuery();
+  const watchedNames = dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [];
+  // The switch's height is its state's, so what stands below waits for it.
+  const auto = useAnswer(['kaizen-auto'], () => client.GET('/api/kaizen-auto'));
+  const switched = useOnceTrue(auto.answered !== null);
+  return (
+    <Stack gap="xl">
+      <Group align="flex-end">
+        <WindowPicker value={since} choose={setSince} />
+      </Group>
+      <KaizenCards client={client} since={since} />
+      <KaizenAuto client={client} repos={watchedNames} />
+      {switched && <Graded client={client} since={since} scope={scope} watched={watchedNames} />}
     </Stack>
   );
 };

@@ -1,3 +1,4 @@
+import './kaizen-cards.css';
 import { entryState, type MeasureWindow, proposalEntry } from '@cedarloom/core';
 import { Button, Checkbox, Group, NativeSelect, Paper, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
@@ -32,7 +33,7 @@ const FOUND = ['improvements', 'proposals', 'causes-plan'];
 const Card = ({ card, children }: { card: CardName; children: ReactNode }): ReactNode => {
   const title = useId();
   return (
-    <Paper component="section" aria-labelledby={title} withBorder radius="md" p="md">
+    <Paper component="section" aria-labelledby={title} withBorder radius="md" p="md" data-card={card}>
       <Stack gap="xs" align="flex-start">
         <Title id={title} order={3} size="h5">
           {text('ui.kaizen.card', { card })}

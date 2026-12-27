@@ -18,7 +18,7 @@ import {
   scopeLimits,
 } from './health-measures.ts';
 import { Empty, Listing } from './listing.tsx';
-import { type Answered, dataOf, type Renewed, Shown, useAnswer, useKeptNote } from './load.tsx';
+import { type Answered, dataOf, type Renewed, Shown, useAnswer, useKeptNote, useOnceTrue } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { RoomLine } from './room-line.tsx';
@@ -281,6 +281,45 @@ const CheckReads = ({
   </>
 );
 
+// What stands below the failed checks.
+const Details = ({
+  client,
+  overview,
+  checks,
+  pending,
+  flow,
+}: {
+  client: Api;
+  overview: Renewed<Schemas['WatcherOverview']>;
+  checks: CheckList<Check> | null;
+  pending: boolean;
+  flow: Renewed<Schemas['Flow']>;
+}): ReactNode => (
+  <>
+    {checks !== null && <Advice checks={[...checks.problems, ...checks.folded]} client={client} />}
+    <HealthTiles overview={overview.answered} checks={checks} pending={pending} />
+    <Section title={text('ui.health.section', { section: 'limits' })}>
+      <Shown {...overview} reads="pulls">
+        {(watched) => (
+          <WithFindings findings={watched.findings}>
+            <Room overview={watched} />
+            <Limits overview={watched} />
+          </WithFindings>
+        )}
+      </Shown>
+    </Section>
+    <Uptime client={client} />
+    <UsageLines client={client} />
+    <Held flow={flow} />
+    <Actions overview={overview} />
+    {checks !== null && <AllChecks checks={checks} client={client} />}
+    <ExportReport client={client} />
+    <Text>
+      {text('ui.doctor.plugin')} <Anchor href={PLUGIN}>{PLUGIN}</Anchor>
+    </Text>
+  </>
+);
+
 /**
  * The watcher's health: one sentence on whether CedarLoom works; the failed checks, then the advice; tiles of the
  * watcher, its last poll and the checks that pass; each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
@@ -299,6 +338,8 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
   const checks = checksOf(cli, health);
   const failed = checks?.problems.filter(({ status }) => status === 'fail') ?? [];
   const pending = setup.answered === null || healthRead.answered === null;
+  // How many rows the checks above take is unknown until they are read, so what stands below waits for them.
+  const read = useOnceTrue(!pending && overview.answered !== null);
   return (
     <Stack gap="xl">
       <Verdict checks={checks} read={cli !== null && health !== null} pending={pending} />
@@ -310,27 +351,7 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
           cli !== null && health !== null && <Empty>{text('ui.health.none')}</Empty>
         )}
       </Section>
-      {checks !== null && <Advice checks={[...checks.problems, ...checks.folded]} client={client} />}
-      <HealthTiles overview={overview.answered} checks={checks} pending={pending} />
-      <Section title={text('ui.health.section', { section: 'limits' })}>
-        <Shown {...overview} reads="pulls">
-          {(watched) => (
-            <WithFindings findings={watched.findings}>
-              <Room overview={watched} />
-              <Limits overview={watched} />
-            </WithFindings>
-          )}
-        </Shown>
-      </Section>
-      <Uptime client={client} />
-      <UsageLines client={client} />
-      <Held flow={flow} />
-      <Actions overview={overview} />
-      {checks !== null && <AllChecks checks={checks} client={client} />}
-      <ExportReport client={client} />
-      <Text>
-        {text('ui.doctor.plugin')} <Anchor href={PLUGIN}>{PLUGIN}</Anchor>
-      </Text>
+      {read && <Details client={client} overview={overview} checks={checks} pending={pending} flow={flow} />}
     </Stack>
   );
 };

@@ -25,7 +25,10 @@ import {
   resources,
   postsOf,
   unmoved,
+  recordedRead,
 } from './fixtures.ts';
+import { ANSWERS, KAIZEN } from './showcase-data.ts';
+import { NOW } from './showcase-tasks.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -583,4 +586,105 @@ test('unmoved names a control that was drawn anew in another place', async ({ pa
       old?.replaceWith(anew);
     });
   await expect(unmoved(page, redraw)).rejects.toThrow(/H1 Settings/);
+});
+
+/** What is drawn past the edges of the top bar's box, by its text. */
+export const outsideTopBar = (page: Page): Promise<string[]> =>
+  page.locator('.top-bar').evaluate((bar) => {
+    const box = bar.getBoundingClientRect();
+    return [...bar.querySelectorAll('*')].flatMap((one) => {
+      const { top, bottom, left, right, width, height } = one.getBoundingClientRect();
+      // What only a screen reader reads is a box of one pixel.
+      const out = top < box.top || bottom > box.bottom || left < box.left || right > box.right;
+      return width > 1 && height > 1 && out ? [`${one.tagName} ${one.textContent}`] : [];
+    });
+  });
+
+/** The layout shift of the page since its load, which Chromium alone records. */
+export const layoutShift = (page: Page): Promise<number> =>
+  page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        new PerformanceObserver((list) => {
+          done(list.getEntries().reduce((sum, entry) => sum + Number(Reflect.get(entry, 'value')), 0));
+        }).observe({ type: 'layout-shift', buffered: true });
+        // A page without any shift calls no observer.
+        setTimeout(() => done(0), 100);
+      }),
+  );
+
+test('nothing leaves the box of the top bar, from a small phone to 768 px', async ({ page }) => {
+  // The watcher's Start button and the full autonomy chip make the bar its widest.
+  await viewWith(page, {
+    ...machine,
+    ...dashboards,
+    'GET /api/autonomy-full': () => [200, { full: true }],
+    'GET /api/watcher/runs': () => [
+      200,
+      { running: false, started: null, polled: null, began: null, beat: null, scopes: [], runs: [], findings: [] },
+    ],
+  });
+  await expect(page.getByRole('button', { name: 'Free now' })).toBeVisible();
+  for (const width of [320, 390, 500, 640, 768]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
+    await page.setViewportSize({ width, height: 844 });
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect.poll(() => outsideTopBar(page), `at ${String(width)} px`).toEqual([]);
+  }
+});
+
+// Between 50 and 450 ms, the same for a request in every run, so the reads arrive in one order.
+const delayOf = (asked: string): number =>
+  50 + (Buffer.from(asked).reduce((sum, byte) => (sum * 31 + byte) % 100_003, 7) % 401);
+
+const late = (asked: string, json: unknown) => async (): Promise<Reply> => {
+  await new Promise((done) => setTimeout(done, delayOf(asked)));
+  return [200, json];
+};
+
+// The showcase data, so each page has something to show.
+const arriving: Answers = Object.fromEntries(
+  Object.entries({
+    ...ANSWERS,
+    ...KAIZEN,
+    'GET /api/pulls': { ...Object(recordedRead('pr-list.json')), findings: [] },
+    'GET /api/pulls/rows': { pullRequests: [], findings: [] },
+    'GET /api/triage': recordedRead('triage-last.json'),
+    'GET /api/resources/past': {
+      ...Object(recordedRead('resources.json')),
+      ...Object(recordedRead('resources-past.json')),
+    },
+  }).map(([asked, json]) => [asked, late(asked, json)]),
+);
+
+test('pages whose answers arrive late shift less than 0.02', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Chromium alone records layout shifts.');
+  test.slow();
+  await page.clock.setFixedTime(NOW);
+  const shifts: Record<string, number> = {};
+  for (const width of [390, 1280]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of [
+      '/',
+      '/inbox',
+      '/board',
+      '/pulls',
+      '/tasks',
+      '/kaizen',
+      '/kaizen?tab=triage',
+      '/health',
+      '/health?tab=resources',
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await viewWith(page, arriving, path);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await page.waitForLoadState('networkidle');
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(page.getByRole('status').and(page.locator(':not(.result-line)'))).toHaveCount(0);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      shifts[`${path} at ${String(width)} px`] = await layoutShift(page);
+    }
+  }
+  expect(Object.entries(shifts).filter(([, shift]) => shift >= 0.02)).toEqual([]);
 });
