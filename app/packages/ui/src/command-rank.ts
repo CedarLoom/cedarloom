@@ -43,7 +43,7 @@ const wordScore = (word: string, text: string): number | null => {
  * How well query matches an entry: each word of the query as letters in order within the label, at double weight, or
  * else within one of the other fields; null when a word matches none.
  */
-export const matchScore = (query: string, label: string, others: readonly string[]): number | null => {
+const matchScore = (query: string, label: string, others: readonly string[]): number | null => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const name = label.toLowerCase();
   const rest = others.map((field) => field.toLowerCase());

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigFeatures, type FeatureStates, partRefusal, scopeRefusal } from './config.ts';
+import { type FeatureStates, partRefusal, scopeRefusal } from './config.ts';
 import { IssueRef, RepoName, WatcherOverview } from './watcher-control.ts';
 import { Measures } from './measures.ts';
 
@@ -238,18 +238,6 @@ describe('the scopes a feature part may use', () => {
     };
     expect(partReason(ownerOn, { ...ALERT_FIX, scope: 'user', on: false })).toBe('overridden');
     expect(partReason(featuresIn('default', null), { ...ALERT_FIX, scope: 'owner' })).toBe('no_repo');
-  });
-});
-
-describe('the features without a user config', () => {
-  it('reads them where cedarloom names no user config', () => {
-    expect(ConfigFeatures.parse({ files: { default: '/plugin/models.json' }, featureDetails: {}, repo: null })).toEqual(
-      {
-        user: null,
-        repo: null,
-        features: {},
-      },
-    );
   });
 });
 

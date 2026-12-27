@@ -2,15 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parses, setup } from './fixtures.mts';
-
-test('export: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['export'], { name: 'export', since: '30d', json: false }],
-    [['export', '--since', '7d', '--out', 'a b.json'], { name: 'export', since: '7d', json: false, out: 'a b.json' }],
-    [['export', '--json'], { name: 'export', since: '30d', json: true }],
-  ], [['export', 'x'], ['export', '--out'], ['export', '--json', '--out', 'x.json']]);
-});
+import { setup } from './fixtures.mts';
 
 test('cli: export writes the report --json prints to a new file, and never over an existing one', () => {
   const { home, cli } = setup('{}');

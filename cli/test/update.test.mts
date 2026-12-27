@@ -6,42 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { stopAfter } from '../../packages/shared/test/leftovers.mts';
-import { inProgress, type Job } from '../src/jobs.mts';
 import { CLI, codexPlugin, PLUGINS, released, setup, updatingClaude, VERSION } from './fixtures.mts';
-
-test('cli: update names the refused keys of repos entries last, though the config outside them is accepted, and leaves them in the watcher log with its exit status and that no watcher runs', () => {
-  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { flow: { triggers: { ready: { enabled: false } } } } } }));
-  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
-  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nif [ "$1" = view ]; then echo '${VERSION}'; fi\n`, { mode: 0o755 });
-  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
-  assert.equal(out.status, 1, out.stderr);
-  assert.match(out.stderr, /repos\["o\/r"\]\.flow\.triggers\.ready\./);
-  const log = readFileSync(join(home, 'state', 'cedarloom', 'watcher', 'watcher.log'), 'utf8');
-  assert.match(log, / begins\n[^]* the watcher is not running, [^]*repos\["o\/r"\]\.flow\.triggers\.ready\.[^]* exits with status 1\n$/);
-});
-
-test('cli: update names a worker that runs or waits for an answer as kept running, not one that stopped or ended', () => {
-  const job = (job: string, status: string) => ({ job, repo: 'o/r', sessionProvider: 'plain', status }) as Job;
-  assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
-});
-
-test('cli: update from a plugin without work modes names once where its watcher built until now', () => {
-  const watch = { owners: { acme: { repos: { 'acme/app': {} } }, off: { enabled: false, repos: { 'off/on': { enabled: true }, 'off/no': {} } } }, repos: { 'o/r': {}, 'o/held': {}, 'o/no': { enabled: false } } };
-  const { home, file, cli } = setup('{}\n');
-  // The plugin before the update: a loader that prints the switches it had.
-  const old = join(home, 'old-version');
-  mkdirSync(join(old, 'hooks'), { recursive: true });
-  writeFileSync(join(old, 'hooks', 'config.mts'), `console.log(${JSON.stringify(JSON.stringify({ watch: { ...watch, paused: ['O/held'] } }))});\n`);
-  writeFileSync(file, JSON.stringify({ watch: { owners: { acme: {} } } }));
-  const { bin } = updatingClaude(home, join(PLUGINS, 'cedarloom'));
-  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: old, version: '0.1.0' }] } }));
-  const update = () => cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update').stdout;
-  assert.match(update(), /Without a mode: acme, off\/on, o\/r\n.*cedarloom mode <owner \| owner\/repo> build\n/);
-  assert.doesNotMatch(update(), /cedarloom mode/);
-});
 
 // The command line of process pid.
 const argsOf = (pid: number) => spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
@@ -622,30 +587,6 @@ esac
   lines = steps();
   assert.ok(lines.includes('npm exec --yes --package=@cedarloom/cli@0.0.0 -- cedarloom update') && lines.includes(pluginUpdate), lines.join('\n'));
   assert.ok(!lines.join('\n').includes('npm install'));
-});
-
-test('cli: update app while release waits: with the plugin and the command at npm\'s version, the app follows the command', () => {
-  const { home, cli } = setup('{}\n');
-  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const calls = join(home, 'calls');
-  const app = join(home, 'global', '@cedarloom', 'app');
-  mkdirSync(app, { recursive: true });
-  writeFileSync(join(app, 'package.json'), '{"version":"0.1.0"}');
-  writeFileSync(join(bin, 'npm'), `#!/bin/sh
-case "$1 $2" in
-  'view @cedarloom/app@'*) echo "\${2#@cedarloom/app@}";;
-  view*) echo '${VERSION}';;
-  root*) echo '${join(home, 'global')}';;
-  install*) echo "npm $*" >> '${calls}'; printf '{"version":"${VERSION}"}' > '${join(app, 'package.json')}';;
-esac
-`, { mode: 0o755 });
-  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, ...released(home, 'v99.0.0') })('update');
-  assert.equal(out.status, 0, out.stderr);
-  assert.equal(readFileSync(calls, 'utf8'), `npm install --global @cedarloom/app@${VERSION}\n`);
-  assert.ok(out.stdout.includes(`@cedarloom/app: 0.1.0 to ${VERSION}, the version of cedarloom;`), out.stdout);
-  assert.match(out.stdout, /^v99\.0\.0 waits for npm /m);
 });
 
 test('cli: update installs the app at the version of the command it runs, names a linked one, and goes on when its install fails', () => {

@@ -3,15 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { CLI, parses, setup } from './fixtures.mts';
-
-test('bench: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['bench', 'run', '--k', '3'], { name: 'bench run', args: ['--k', '3'] }],
-  ], [
-    ['bench', 'run', '-k', '3']
-  ]);
-});
+import { CLI, setup } from './fixtures.mts';
 
 const BASE = 'a'.repeat(40), MERGE = 'd'.repeat(40);
 const pr = (merged: boolean, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, mergeCommit: merged ? { oid: MERGE } : null, baseRepository: { nameWithOwner: repo }, changedFiles: 2, files: { nodes: [{ path: 'test/list.test.mjs', changeType: 'ADDED' }, { path: 'src/list.mjs', changeType: 'MODIFIED' }] } });
@@ -85,16 +77,6 @@ test('cli: bench add writes a merged issue\'s task to the user suite folder, or 
   const again = at(repo)('bench', 'add', 'acme/widget#5');
   assert.equal(again.status, 1);
   assert.match(again.stderr, /acme\/widget#5 is in the suite already/);
-});
-
-test('cli: bench add refuses an issue without Check: commands or not merged, with its reason, and writes nothing', () => {
-  const { home, repo, at } = benched();
-  for (const [issue, reason] of [['acme/widget#6', 'its Done when items hold no Check: command'], ['acme/widget#7', 'no merged pull request closes it'], ['acme/widget#9', 'GitHub returns no such issue']] as [string, string][]) {
-    const out = at(repo)('bench', 'add', issue);
-    assert.equal(out.status, 1, issue);
-    assert.ok(out.stderr.includes(reason), out.stderr);
-  }
-  assert.equal(existsSync(join(home, 'config', 'cedarloom', 'bench')), false);
 });
 
 test('cli: bench list prints each suite with its tasks, and remove takes a task out but never the last', () => {

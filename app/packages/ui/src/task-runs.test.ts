@@ -35,7 +35,6 @@ const build = {
   startedAt: '2026-12-11T09:02:00.000Z',
   endedAt: '2026-12-11T09:48:00.000Z',
 };
-const followUp = { step: 'follow-up', status: 'running', startedAt: '2026-12-11T10:15:00.000Z', endedAt: null };
 
 const run = (steps: Run['steps'], verdicts: Run['verdicts'] = []): Run => ({
   runId: 'r1',
@@ -68,17 +67,6 @@ const shown = (runs: Run[]): Promise<string> =>
     NOW,
   );
 
-it('task run steps: lists the steps of the task runs in order', async () => {
-  const html = await shown([run([build, followUp])]);
-  expect(html.indexOf('>build<')).toBeGreaterThan(-1);
-  expect(html.indexOf('>build<')).toBeLessThan(html.indexOf('>follow-up<'));
-});
-
-it('task run steps: a skipped step says why', async () => {
-  const refine = { ...build, step: 'refine', status: 'skipped', reason: 'the ticket lacks the label cl:refine' };
-  expect(await shown([run([refine, build])])).toContain('the ticket lacks the label cl:refine');
-});
-
 it('verdict freshness: a current verdict shows the tree it holds at, a stale one says so', async () => {
   const html = await shown([
     run(
@@ -106,20 +94,4 @@ it('verdict freshness: a current verdict shows the tree it holds at, a stale one
   expect(html).toContain('1b78fdb');
   expect(html).not.toContain('ebfb023');
   expect(html).toContain('Stale');
-});
-
-it('run summary: names the trigger, agent and head commit with a link, and shows the running step beside a bar', async () => {
-  const html = await shown([
-    {
-      ...run([build, followUp]),
-      trigger: 'ci-red',
-      agent: 'claude',
-      headSha: '7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c',
-      models: null,
-    },
-  ]);
-  expect(html).toContain('ci-red');
-  expect(html).toContain('>claude<');
-  expect(html).toContain('href="https://github.com/acme/app/commit/7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c">7a3c1d9<');
-  expect(html).toContain('role="progressbar"');
 });

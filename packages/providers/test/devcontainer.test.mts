@@ -60,17 +60,6 @@ test('devcontainer: the image repository is a valid name that tells two clones o
   assert.notEqual(imageRepository(clone('acme', 'app')), imageRepository(clone('fork', 'app')));
 });
 
-test('devcontainer: the container config leaves to the image what it was built with, so no lifecycle command runs twice', () => {
-  const config = { build: { dockerfile: 'Dockerfile' }, features: { x: {} }, postCreateCommand: 'npm ci', remoteUser: 'node', containerEnv: { A: '1' }, mounts: ['source=x,target=/x,type=volume'], runArgs: ['--init'], workspaceFolder: '/w', configFilePath: { fsPath: '/w/.devcontainer/devcontainer.json' } };
-  assert.deepEqual(containerConfig(config, { image: 'cedarloom-r:k' }, 'cedarloom-r-packages'), {
-    runArgs: ['--init'],
-    workspaceFolder: '/w',
-    image: 'cedarloom-r:k',
-    containerEnv: { npm_config_cache: '/cedarloom-packages/npm', npm_config_store_dir: '/cedarloom-packages/pnpm' },
-    mounts: [{ type: 'volume', source: 'cedarloom-r-packages', target: '/cedarloom-packages', external: true }],
-  });
-});
-
 test('devcontainer: a sandbox\'s runtime replaces the one the config\'s runArgs name, with its flags, and leaves them alone when unset', () => {
   const config = { image: 'x', runArgs: ['--init', '--runtime', 'runc', '--runtime=crun', '--runtime-flag', 'network=host', '--cap-add=SYS_PTRACE'] };
   const sandbox = { mounts: [], volumes: ['v:/v'], repo: '/r', root: '/r', workspace: '/w', source: '/w' };

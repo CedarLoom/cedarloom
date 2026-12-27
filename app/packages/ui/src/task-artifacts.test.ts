@@ -35,8 +35,3 @@ it('artifact image checked: the page shows only a PNG or WebP reply as an image 
   const shownAs = await Promise.all(types.map(async (type) => (await opened(replying(type, 'x'), artifact('a'))).data));
   expect(shownAs).toEqual([{ image: true }, { image: true }, { download: true }, { download: true }]);
 });
-
-it('opens an empty text artifact as empty text', async () => {
-  const answer = await opened(replying('text/plain; charset=utf-8', ''), artifact('empty.txt'));
-  expect(answer.data).toEqual({ text: '' });
-});

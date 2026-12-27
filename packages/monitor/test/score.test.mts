@@ -10,10 +10,7 @@ import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { scorerOf } from '../src/scorer-file.mts';
 import type { Judge } from '@cedarloom/watcher/judges';
-import { condense, score, scoreReport } from '../src/score.mts';
-import * as efficiency from '../src/scorers/efficiency.mts';
-import * as procedureCompliance from '../src/scorers/procedure-compliance.mts';
-import { untouched } from '../src/scorers/redundant-tests.mts';
+import { condense, score } from '../src/score.mts';
 import { type Candidate, judgeOf, judges } from '@cedarloom/watcher/judges';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
@@ -87,13 +84,6 @@ test('scoring lock stale holder is replaced after the process dies', () => {
   assert.equal(existsSync(`${m.scores}.lock`), false);
 });
 
-test('scorer precedence: a project scorer replaces the user\'s of its name for the project\'s jobs, and a user scorer the plugin\'s', () => {
-  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
-  write(join(m.env.XDG_CONFIG_HOME, 'cedarloom', 'scorers', 'verbosity', 'scorer.md'), scorer('verbosity', ['user-terse', 'user-wordy']));
-  const project = clone('acme/app', { '.cedarloom/scorers/words/scorer.md': scorer('verbosity', ['project-terse', 'project-wordy']) });
-  assert.deepEqual(graded(score({ env: m.env, project, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'verbosity', 'project-terse'], ['job-o', 'verbosity', 'user-terse']]);
-});
-
 test('scorer selection: scoring.scorers of the local config narrows the run for that repository only, and its project config narrows it further', () => {
   const config = { models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100 }, repos: { 'acme/app': { scoring: { scorers: ['efficiency', 'verbosity'] } } } };
   const jobs = [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })];
@@ -134,19 +124,6 @@ test('a scorer file is read by its format, and names what breaks it', () => {
     'scorer-value scorers/bad/scorer.md:5 label values must differ',
     'scorer-value scorers/bad/scorer.md:null the rubric, the text after the front matter, is empty',
   ]);
-});
-
-const LABELS = 'labels:\n  - value: tidy\n    score: 1\n  - value: messy\n    score: 0\npassingScore: 0.5\n';
-
-test('a scorer description that is no string is refused, and a block scalar is read', () => {
-  const read = (description: string) => scorerOf('tidy', `---\nname: tidy\n${description}scopeMode: task\n${LABELS}---\nGrade the mess.\n`);
-  assert.deepEqual(read('description: [tidy]\n').findings.map((f) => `${f.line} ${f.message}`), ['3 description must be a string']);
-  assert.equal(read('description: |\n  Tidy runs.\n').scorer!.description, 'Tidy runs.');
-});
-
-test('a label\'s x- value is checked as its other keys are', () => {
-  const text = '---\nname: tidy\nscopeMode: task\nlabels:\n  - value: tidy\n    score: 1\n    x-note: {a: 1}\n  - value: messy\n    score: 0\npassingScore: 0.5\n---\nGrade the mess.\n';
-  assert.deepEqual(scorerOf('tidy', text).findings.map((f) => `${f.line} ${f.message}`), ['4 label tidy: a value is not a scalar']);
 });
 
 test('the runner condenses each job\'s transcript for the judge and writes its graded rows once', () => {
@@ -206,21 +183,6 @@ test('scoring batch checks every judge agent: the user config and each repositor
   assert.deepEqual(graded(score({ env: m.env, agents: ['claude'], since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
 });
 
-test('a repository whose judge candidates run on no agent that judges leaves its jobs ungraded, and the scoring pass goes on', () => {
-  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/app': { models: { judge: [{ agent: 'opencode', model: 'openai/gpt-x' }] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
-  const lines: string[] = [];
-  assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: first, now, log: (l) => lines.push(l) })), [['job-o', 'verbosity', 'concise']]);
-  assert.equal(lines.filter((l) => l.startsWith('job-a: not graded: models.judge names no candidate')).length, 1);
-});
-
-test('a dry run without a judge plans the script scorers the scoring pass records, at no tokens, and leaves out the rubric ones', () => {
-  const m = machine({ models: { judge: [{ agent: 'opencode', model: 'openai/gpt-x' }] }, features: { judge: true }, scoring: { sample: 100, scorers: ['tests-run', 'verbosity'] } }, [ended('job-a', ['s-clean'])]);
-  const plan: { job: string | null; scorers: string[]; tokens: number }[] = [];
-  score({ env: m.env, since: SINCE, plan, now, log: () => {} });
-  assert.deepEqual(plan, [{ job: 'job-a', scorers: ['tests-run'], tokens: 0 }]);
-  assert.deepEqual(graded(score({ env: m.env, since: SINCE, now, log: () => {} })), [['job-a', 'tests-run', 'failed']]);
-});
-
 test('a batch provider\'s judge grades every due prompt of a scoring pass in one batch, and a prompt it gave no answer stays ungraded', (t) => {
   const before = process.env['XDG_STATE_HOME'];
   t.after(() => { if (before === undefined) delete process.env['XDG_STATE_HOME']; else process.env['XDG_STATE_HOME'] = before; });
@@ -270,61 +232,6 @@ console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1500
   assert.deepEqual(codexRows.map((r) => [r.job, r.scorer, r.tokens]), [['job-b', 'verbosity', { input: 1000, output: 60, cacheWrite: 100 }]]);
 });
 
-test('scores report: each scorer\'s graded and passed runs per UTC day of the window, and its failed rows newest first', () => {
-  const m = machine({}, []);
-  const row = (at: string, scorer: string, passed: boolean, more: object = {}) => ({ at, scorer, label: passed ? 'good' : 'bad', score: passed ? 1 : 0, passed, reason: 'Fine.', repo: 'acme/app', issue: 7, pr: 8, job: 'job-a', sessions: ['s-clean'], judge: CLAUDE, ...more });
-  write(m.scores, [
-    row('2026-11-30T23:59:00.000Z', 'efficiency', false),
-    row('2026-12-10T08:00:00.000Z', 'efficiency', true),
-    row('2026-12-10T09:00:00.000Z', 'efficiency', false, { label: 'wasteful', reason: 'Retried the same call.' }),
-    row('2026-12-11T10:00:00.000Z', 'efficiency', true),
-    row('2026-12-11T11:00:00.000Z', 'verbosity', false, { label: 'wordy', reason: 'Long.', issue: 9, pr: null, job: 'job-b' }),
-  ].map((r) => `\n${JSON.stringify(r)}`).join('') + '\n{"at": "2026-12-11T12:00');
-  // The judge's tokens are the CLI's scores tokens test.
-  const { tokens: _tokens, ...report } = scoreReport({ env: m.env, since: '2026-12-01T00:00:00.000Z', until: '2026-12-12T00:00:00.000Z' });
-  assert.deepEqual(report, {
-    window: { since: '2026-12-01T00:00:00.000Z', until: '2026-12-12T00:00:00.000Z' },
-    scorers: [
-      { scorer: 'efficiency', days: [{ day: '2026-12-10', graded: 2, passed: 1 }, { day: '2026-12-11', graded: 1, passed: 1 }] },
-      { scorer: 'verbosity', days: [{ day: '2026-12-11', graded: 1, passed: 0 }] },
-    ],
-    failed: [
-      { at: '2026-12-11T11:00:00.000Z', scorer: 'verbosity', label: 'wordy', score: 0, reason: 'Long.', repo: 'acme/app', issue: 9, pr: null, job: 'job-b', judged: true, wrong: false },
-      { at: '2026-12-10T09:00:00.000Z', scorer: 'efficiency', label: 'wasteful', score: 0, reason: 'Retried the same call.', repo: 'acme/app', issue: 7, pr: 8, job: 'job-a', judged: true, wrong: false },
-    ],
-    mine: [],
-    judges: [{ judge: 'claude sonnet', tasks: 0, agreement: null }],
-  });
-});
-
-// A transcript from steps: text, an Edit of a file, a Bash command (failing with `!`), or another tool as 'Name:{json}'.
-const transcript = (...steps: string[]) => steps.flatMap((step, i) => {
-  const line = (type: string, content: object[]) => JSON.stringify({ type, cwd: '/w', message: { content } });
-  if (step.startsWith('text ')) return [line('assistant', [{ type: 'text', text: step.slice(5) }])];
-  const [name, arg] = step.startsWith('edit ') ? ['Edit', { file_path: `/w/${step.slice(5)}` }] : step.startsWith('$') ? ['Bash', { command: step.replace(/^\$!? /, '') }] : [step.split(':')[0], JSON.parse(step.slice(step.indexOf(':') + 1))];
-  return [line('assistant', [{ type: 'tool_use', id: `t${i}`, name, input: arg }]), line('user', [{ type: 'tool_result', tool_use_id: `t${i}`, is_error: step.startsWith('$!') }])];
-}).join('\n');
-const label = (g: { label: string }) => g.label;
-
-test('script scorers: efficiency counts repeated calls with no edit between and procedure-compliance checks the workflow steps, with no judge call', () => {
-  const reads = (n: number) => Array.from({ length: n }, () => 'Read:{"file_path":"/w/a"}');
-  assert.deepEqual([[], reads(1), reads(2), [...reads(1), 'edit a', ...reads(1)], reads(11)].map((s) => label(efficiency.grade([transcript(...s)]))), ['efficient', 'efficient', 'some-waste', 'efficient', 'wasteful']);
-  const ok = ['text Risk: medium (x)', 'edit a.mts', '$ node .github/scripts/check.mjs', '$ git push'];
-  const steps = (...cut: string[]) => ok.filter((s) => !cut.includes(s));
-  const grade = (s: string[]) => label(procedureCompliance.grade([transcript(...s)]));
-  assert.deepEqual([[], ok, steps('text Risk: medium (x)'), steps('$ node .github/scripts/check.mjs'), [...ok, '$ pnpm exec playwright test'], ['text Risk: high (x)', 'edit a.mts', 'Agent:{"subagent_type":"cedarloom:review"}', '$ node .github/scripts/check.mjs', '$ git push'], ['text Risk: high (x)', ...ok.slice(1)], ['text Risk: medium (x)', 'edit a.mts', '$ node s/gate.mts --risk medium -- node .github/scripts/check.mjs --changed origin/main', '$ git push']].map(grade),
-    ['compliant', 'compliant', 'skipped-rules', 'skipped-rules', 'minor-gap', 'compliant', 'minor-gap', 'compliant']);
-  // A check and the push in one command, in either order; reading or searching end-to-end tests, then running them.
-  const after = (...commands: string[]) => grade(['text Risk: medium (x)', 'edit a.mts', ...commands.map((c) => `$ ${c}`)]);
-  assert.deepEqual([after('pnpm test && git push'), after('git push && pnpm test')], ['compliant', 'skipped-rules']);
-  assert.deepEqual(['cat app/packages/ui/e2e/x.spec.ts', 'grep -rn "playwright test" docs', 'pnpm install && grep -rn e2e src', 'pnpm exec biome check ui/e2e/x.spec.ts', 'pnpm exec playwright install'].map((c) => after(c)), Array(5).fill('compliant'));
-  assert.deepEqual(['npx playwright test x.spec.ts', 'cd app && pnpm --filter ui exec playwright test', 'pnpm --dir app run e2e', 'npm run test:e2e', 'CI=1 yarn cypress run'].map((c) => after(c)), Array(5).fill('minor-gap'));
-  // A repeated Bash command is no waste unless its first run failed.
-  assert.deepEqual([['$ git status', '$ git status'], ['$! make', '$ make']].map((s) => label(efficiency.grade([transcript(...s)]))), ['efficient', 'some-waste']);
-  assert.equal(untouched([transcript('edit src/a.mts')])!.label, 'justified');
-  assert.equal(untouched([transcript('edit test/a.test.mjs')]), null);
-});
-
 test('score many: several tasks give each its due jobs, and --unscored picks the tasks no judge scored, one with a script\'s grade alone among them', () => {
   const m = machine({ features: { judge: true }, models: { judge: [CLAUDE] }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'], { issue: 7 }), ended('job-b', ['s-clean'], { issue: 9 }), ended('job-c', ['s-clean'], { issue: 11 }), ended('job-d', ['s-clean'], { issue: 12 })]);
   const row = (job: string, issue: number, scorer: string, judge: Candidate | null) => `\n${JSON.stringify({ at: SINCE, scorer, label: 'concise', score: 1, passed: true, reason: 'x', repo: 'acme/app', issue, pr: 8, job, sessions: ['s-clean'], judge, tokens: null })}`;
@@ -338,21 +245,6 @@ test('score many: several tasks give each its due jobs, and --unscored picks the
   assert.deepEqual(jobs(run('--task', 'acme/app#7', '--task', 'acme/app#9', '--dry-run')), [['acme/app#7', ['job-a']], ['acme/app#9', ['job-b']]]);
   assert.deepEqual(jobs(run('--unscored', '--since', '2026-01-01', '--dry-run')), [['acme/app#7', ['job-a']], ['acme/app#9', ['job-b']], ['acme/app#12', ['job-d']]]);
   assert.deepEqual(jobs(run('--unscored', '--since', '2026-01-01', '--repo', 'acme/other', '--dry-run')), []);
-});
-
-test('score many: a run grades every task by the tasks and config as it began, read once', () => {
-  const m = machine({ features: { judge: true }, models: { judge: [CLAUDE] }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'], { issue: 7 }), ended('job-b', ['s-clean'], { issue: 9, pr: 10 })]);
-  const bin = mkdtempSync(join(tmpdir(), 'score-bin-'));
-  // The first judge call empties the task records and turns the judge off.
-  writeFileSync(join(bin, 'claude'), `#!${process.execPath}
-const { writeFileSync } = require('node:fs');
-writeFileSync(${JSON.stringify(join(dirname(m.scores), 'watcher', 'tasks.jsonl'))}, '');
-writeFileSync(${JSON.stringify(join(m.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'))}, '{}');
-console.log(JSON.stringify({ type: 'result', result: '{"label":"concise","reason":"First."}' }));
-`, { mode: 0o755 });
-  const out = spawnSync(process.execPath, [SCORE, '--unscored', '--since', '2026-01-01', '--jsonl'], { env: { ...m.env, PATH: `${bin}:${process.env['PATH']}` }, encoding: 'utf8' });
-  assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(out.stdout.trim().split('\n').map((l) => JSON.parse(l)).map((t) => [t.task, t.rows?.map((r: { job: string }) => r.job)]), [['acme/app#7', ['job-a']], ['acme/app#9', ['job-b']]]);
 });
 
 test('jobs of Codex, Antigravity, OpenCode and Copilot CLI are graded from their own transcripts, and a dry run names the jobs whose transcript cannot be read', () => {

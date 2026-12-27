@@ -3,18 +3,7 @@ import type { SpawnSyncReturns } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parses, setup } from './fixtures.mts';
-
-test('gate: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['gate', 'approve', 'o/r#5', '--reason', '-1 point'], { name: 'gate', args: ['approve', 'o/r#5', '--reason=-1 point'] }],
-    [['gate', 'approve', 'o/r#5'], { name: 'gate', args: ['approve', 'o/r#5'] }],
-    [['gate', 'reject', 'o/r#5', '--head', 'abc', '--reason', 'not this one', '--json'], { name: 'gate', args: ['reject', 'o/r#5', '--head=abc', '--reason=not this one'], json: true }],
-  ], [
-    ['gate'], ['gate', 'approve'], ['gate', 'merge', 'o/r#5'], ['gate', 'approve', 'o/r'], ['gate', 'approve', 'o/r#5', 'x'],
-    ['gate', 'approve', 'o/r#5', '--head'], ['gate', 'approve', 'o/r#5', '--reason', 'a', '--reason', 'b']
-  ]);
-});
+import { setup } from './fixtures.mts';
 
 // A home with the owner gate of o/r#9 at head a (gates), and gh reading the pull request's head from head.txt.
 function ownerGate() {

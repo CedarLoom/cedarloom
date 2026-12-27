@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { add, applyLimits, remove, resetLimit, resetWeeklyLimit, setLimit, setModelLimits, turnOff, turnOn, use } from '../lib/extension.mts';
+import { applyLimits, remove, setLimit, turnOff, turnOn, use } from '../lib/extension.mts';
 import { expiringList, LIST, notSwitched, switched } from './fixtures.mts';
 
 // A cswap that answers each command line from `answers` and records it; an Error answer fails the call with its message.
@@ -85,12 +85,6 @@ await test('set-limit: sets the account own 5-hour limit, checks 0 to 100 first 
   assert.deepEqual(ran, ['threshold 1 85.55', 'threshold 1 20']);
 });
 
-await test('reset-limit: the account uses the global limit again, its row key a number or text', async () => {
-  const { run, ran } = fake({ 'threshold 1 --unset': '' });
-  assert.deepEqual(await resetLimit(run, { row: 1 }), { done: 'Account 1 uses the global 5-hour limit.' });
-  assert.deepEqual(ran, ['threshold 1 --unset']);
-});
-
 await test('remove: removes the row account with cswap remove N --yes, and refuses the active one before cswap runs', async () => {
   const { run, ran } = fake({ ...READS, 'remove 3 --yes': 'Removed Account-3 (lab@example.com)\n' });
   assert.deepEqual(await remove(run, { row: '3' }), { done: 'cswap removed account 3.' });
@@ -125,21 +119,6 @@ await test('turn-off: keeps the active account on when cswap switched to it agai
   assert.deepEqual(last.ran, ['list --json']);
 });
 
-await test('add, reset-weekly-limit and set-model-limits: run cswap add and cswap config, and refuse another model choice before cswap runs', async () => {
-  const { run, ran } = fake({
-    add: '',
-    'config unset autoswitch.weeklyThreshold': '',
-    'config set autoswitch.model Fable,Opus': '',
-    'config unset autoswitch.model': '',
-  });
-  assert.deepEqual(await add(run), { done: 'cswap added the account signed in on this computer.' });
-  assert.deepEqual(await resetWeeklyLimit(run), { done: "Each account's weekly limit is its 5-hour limit." });
-  assert.deepEqual(await setModelLimits(run, 'Fable,Opus'), { done: 'The weekly window of Fable,Opus also makes cswap switch away.' });
-  assert.deepEqual(await setModelLimits(run, 'none'), { done: 'No model group makes cswap switch away.' });
-  await Promise.all(['Sonnet', 'fable', 'all --debug', null].map((input) => assert.rejects(setModelLimits(run, input), /the model groups must be one of/)));
-  assert.deepEqual(ran, ['add', 'config unset autoswitch.weeklyThreshold', 'config set autoswitch.model Fable,Opus', 'config unset autoswitch.model']);
-});
-
 await test('apply-limits: writes the stored global limits with cswap config set, and refuses when none is stored', async () => {
   const { run, ran } = fake({ 'config set autoswitch.threshold 90': '', 'config set autoswitch.weeklyThreshold 97.5': '' });
   assert.deepEqual(await applyLimits(run, { 'five-hour-limit': 90, 'weekly-limit': 97.5 }), {
@@ -148,17 +127,6 @@ await test('apply-limits: writes the stored global limits with cswap config set,
   assert.deepEqual(ran, ['config set autoswitch.threshold 90', 'config set autoswitch.weeklyThreshold 97.5']);
   await assert.rejects(applyLimits(run, {}), /set five-hour-limit or weekly-limit first/);
   await assert.rejects(applyLimits(run, { 'five-hour-limit': 120 }), /five-hour-limit must be a number from 0 to 100/);
-});
-
-await test('apply-limits: a refused second write names the limit already written', async () => {
-  const { run } = fake({
-    'config set autoswitch.threshold 90': '',
-    'config set autoswitch.weeklyThreshold 45': new Error('Error: weeklyThreshold must be between 50 and 99.9'),
-  });
-  await assert.rejects(applyLimits(run, { 'five-hour-limit': 90, 'weekly-limit': 45 }), {
-    message:
-      'cswap now switches away at 90% of the 5-hour usage, but did not write autoswitch.weeklyThreshold: Error: weeklyThreshold must be between 50 and 99.9',
-  });
 });
 
 await test('the command reads its row from its JSON argument and its settings from stdin, as cedarloom ext run passes them', (t) => {

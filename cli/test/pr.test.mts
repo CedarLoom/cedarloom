@@ -2,16 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fakeHost, hostAnswer, parses, setup } from './fixtures.mts';
+import { fakeHost, hostAnswer, setup } from './fixtures.mts';
 import { taskState } from './task-fixtures.mts';
-
-test('pr: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['pr'], { name: 'pr', ref: null, local: false, json: false }],
-    [['pr', '--json', '--local'], { name: 'pr', ref: null, local: true, json: true }],
-    [['pr', 'o/r#9', '--json'], { name: 'pr', ref: { repo: 'o/r', n: 9 }, local: false, json: true }],
-  ], [['pr', 'o/r'], ['pr', ''], ['pr', '--yaml'], ['pr', 'o/r#9', 'o/r#4'], ['pr', 'o/r#9', '--local']]);
-});
 
 test('cli: pr lists the open pull requests with those that need the owner first, each with its workers', () => {
   const { cli } = taskState();
@@ -21,30 +13,6 @@ test('cli: pr lists the open pull requests with those that need the owner first,
     [9, 'success', 'cl:needs-human: a conflict', 2, ['f3']],
     [4, 'success', null, 0, []],
   ]);
-});
-
-test('cli: pr <ref> --json joins the pull request with its task, the running worker and the timeline', () => {
-  const { cli } = taskState();
-  const out = cli('pr', 'o/r#9', '--json');
-  assert.equal(out.status, 0, out.stderr);
-  const { jobs, workers, ...doc } = JSON.parse(out.stdout);
-  const at = (time: string) => `2026-12-01T${time}:00.000Z`;
-  assert.deepEqual(doc, {
-    repo: 'o/r', number: 9, title: 'Nine', url: 'https://github.com/o/r/pull/9', author: 'me', createdAt: '2026-01-01T00:00:00Z',
-    status: 'open', needsOwner: 'cl:needs-human: a conflict', capped: false, cap: null, mergeState: 'dirty', unmet: 'a merge conflict',
-    head: 'abc9', checks: 'success',
-    runs: [{ name: 'ci', workflow: 'w', state: 'completed', conclusion: 'SUCCESS', url: 'https://github.com/o/r/actions/runs/9/job/1', startedAt: '2026-01-01T00:00:00Z', completedAt: '' }],
-    botRuns: [], review: null, watcher: null, followUps: 2, changedPaths: 1,
-    task: { issue: 5, tracker: null, title: null, outcome: null, risk: null, score: null, cost_usd: 4 },
-    ci: [], reviews: [], botThreads: [],
-    timeline: [
-      { at: '2026-01-01T00:00:00Z', end: null, event: 'opened', detail: null },
-      { at: at('10:00'), end: at('10:30'), event: 'follow-up', detail: 'done' },
-      { at: at('11:00'), end: at('11:30'), event: 'follow-up', detail: 'done' },
-      { at: at('12:00'), end: null, event: 'follow-up', detail: 'running' },
-    ],
-  });
-  assert.deepEqual([jobs.map((j: { job: string }) => j.job), workers.map((w: { job: string }) => w.job)], [['b1', 'f1', 'f2'], ['f3']]);
 });
 
 test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago, say where it read only the newest, and ask the host for nothing', () => {

@@ -61,7 +61,7 @@ export const scopeName = (scope: string): string => text('ui.model.scope-name', 
  * An override text as the owner reads it: "Build: Frontier (Claude Opus)", "Review effort: Max", "All steps vendor:
  * Codex". texts are those of the override, which tell the vendor a model of the same step runs on.
  */
-export const textName = (choice: string, grades: Grades, texts: readonly string[] = []): string => {
+const textName = (choice: string, grades: Grades, texts: readonly string[] = []): string => {
   const { kind, scope, value } = partsOf(choice);
   const vendors = texts.map(partsOf).filter((p) => p.kind === 'vendor');
   const vendor = (vendors.find((p) => p.scope === scope) ?? vendors.find((p) => p.scope === 'task'))?.value ?? null;

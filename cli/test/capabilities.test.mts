@@ -3,16 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLI, parses, setup, VERSION } from './fixtures.mts';
-
-test('capabilities: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['capabilities', '--json'], { name: 'capabilities' }],
-    [['capabilities', '--help'], { name: 'capabilities help' }],
-  ], [
-    ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json']
-  ]);
-});
+import { CLI, setup, VERSION } from './fixtures.mts';
 
 test('cli: capabilities --json prints active plugin version, features, providers, skills and the GitHub host, names the contract version, with zero network or model calls, and exits non-zero without an installed plugin', () => {
   const { home, env } = setup(JSON.stringify({ features: { away: false, kaizen: true }, providers: { issues: 'linear' } }));

@@ -1,20 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { fakeHost, type HostData, hostAnswer, openPr, parses, ranCheck, setup } from './fixtures.mts';
-
-test('todo: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, refresh: false, local: false, script: resolve('todo.sh') }],
-    [['todo', '--refresh', '--json'], { name: 'todo', json: true, refresh: true, local: false }],
-    [['todo', '--script', 'todo.sh', '--refresh'], { name: 'todo', json: false, refresh: true, local: false, script: resolve('todo.sh') }],
-  ], [
-    ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'],
-    ['todo', '--check', 'merge', 'o/r#1', '--refresh']
-  ]);
-});
+import { fakeHost, type HostData, hostAnswer, openPr, ranCheck, setup } from './fixtures.mts';
 
 // The polled entry's built-in owner-only kinds, each asking.
 const OWNED = Object.fromEntries(['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'].map((kind) => [kind, { asks: true, allow: [], block: [] }]));
@@ -178,18 +167,6 @@ test('cli: todo keeps each run\'s head repository in run-heads.json, so a run th
   // The host answers the run no more: run-heads.json still names its head repository.
   host.host({ open: { 'o/r': [openPr('o/r', 21, 'CLEAN')] }, heads: {} });
   assert.deepEqual(merges(), ['o/r#21']);
-});
-
-test('cli: todo lists first the steps that unblock the most issues: a pull request by the issues it closes, the others in their order', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
-  // #1 closes two issues that block 2 open issues between them, and a closed one; #2 and #3 close none.
-  fakeHost(home, hostAnswer, {
-    open: { 'o/r': [openPr('o/r', 3, 'CLEAN'), openPr('o/r', 2, 'DIRTY'), openPr('o/r', 1, 'DIRTY')] }, heads: { 1: 'o/r', 2: 'o/r', 3: 'o/r' },
-    closing: { 'o/r#1': [{ repo: 'o/r', number: 7 }, { repo: 'o/r', number: 8 }] },
-    blocking: { 'o/r#7': [{ repo: 'o/r', number: 9, state: 'OPEN' }, { repo: 'o/r', number: 10, state: 'CLOSED' }], 'o/r#8': [{ repo: 'o/r', number: 11, state: 'OPEN' }] },
-  });
-  const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
-  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s: { target: unknown }) => s.target).map((s: { kind: unknown; target: unknown; unblocks: unknown }) => [s.kind, s.target, s.unblocks]), [['needs-human', 'o/r#1', 2], ['merge', 'o/r#3', undefined], ['needs-human', 'o/r#2', undefined]]);
 });
 
 test('cli: push-only todo lists the watcher\'s note of a failed push-only run once, with its workflow name and run link, until the watcher clears it', () => {

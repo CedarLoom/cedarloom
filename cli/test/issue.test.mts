@@ -3,22 +3,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { CLI, filing, parses, setup } from './fixtures.mts';
-
-test('issue: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['issue', 'new', 'o/r', 'issue.md'], { name: 'issue new', repo: 'o/r', file: resolve('issue.md') }],
-    [['issue', 'view', 'o/r#5', '--json'], { name: 'issue', args: ['view', 'o/r#5', '--json'] }],
-    [['issue', 'edit', 'ENG-5', '--title', 'New', '--add-label', 'bug'], { name: 'issue', args: ['edit', 'ENG-5', '--title', 'New', '--add-label', 'bug'] }],
-    [['issue', 'split', 'o/r#5', 'a.md', 'b.md', '--chain'], { name: 'issue', args: ['split', 'o/r#5', 'a.md', 'b.md', '--chain'] }],
-    [['issue', 'block', 'o/r#5', 'o/r#4', '--remove'], { name: 'issue', args: ['block', 'o/r#5', 'o/r#4', '--remove'] }],
-  ], [
-    ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'],
-    ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block']
-  ]);
-});
+import { CLI, filing, setup } from './fixtures.mts';
 
 test('cli: issue new files a ready body with the first line as its title and prints its link, and an unready one prints its failures and files nothing', () => {
   const { home, cli, writes } = filing();

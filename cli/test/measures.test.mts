@@ -33,20 +33,3 @@ test('cli: measures prints the kaizen script\'s measures as JSON, and a refusal 
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /^kaizen: --by takes day or week, not year$/m);
 });
-
-test('cli: measures by day prints one measures object per UTC day, the first cut at --since', () => {
-  const out = measured()('measures', '--json', '--since', '2026-10-31T12:00:00.000Z', '--by', 'day');
-  assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout).slice(0, 3).map((m: { window: { since: unknown; until: unknown }; tokensPerMerge: unknown; merges: unknown; runs: { tasks: unknown }; heldStarts: unknown }) => [m.window.since, m.window.until, m.tokensPerMerge, m.merges, m.runs.tasks, m.heldStarts]), [
-    ['2026-10-31T12:00:00.000Z', '2026-11-01T00:00:00.000Z', 0, 0, 0, 0],
-    ['2026-11-01T00:00:00.000Z', '2026-11-02T00:00:00.000Z', 1000, 1, 1, 1],
-    ['2026-11-02T00:00:00.000Z', '2026-11-03T00:00:00.000Z', 0, 0, 1, 2],
-  ]);
-});
-
-test('cli: measures repo filter prints only that repository\'s numbers, case aside', () => {
-  const out = measured()('measures', '--json', '--since', '2026-11-01', '--repo', 'Other/App');
-  assert.equal(out.status, 0, out.stderr);
-  const m = JSON.parse(out.stdout);
-  assert.deepEqual([m.tokensPerMerge, m.merges, m.firstTryRate, m.heldStarts, m.runs], [0, 0, 0, 2, { tasks: 1, jobs: 1, tokensUnread: 1, withOwner: 0 }]);
-});

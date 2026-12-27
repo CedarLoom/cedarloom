@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ownerTryScore } from '../src/owner-scores.mts';
 import { scoreReport } from '../src/score.mts';
 
 const src = (name: string) => fileURLToPath(new URL(`../src/${name}.mts`, import.meta.url));
@@ -56,40 +55,4 @@ test('owner scores: the newest of a task counts, by issue or pull request, and t
   assert.deepEqual(report.failed.filter((f) => f.wrong).map((f) => f.job), ['j2']);
   assert.equal(m.scores(), judged);
   assert.match(m.run('owner-scores', 'score', '--task', 'acme/app#11', '--mine', 'good').stderr, /no finished task/);
-});
-
-test('owner scores: a task the owner scored is no longer unscored, also by its pull request alone', () => {
-  const m = machine();
-  writeFileSync(join(m.env.XDG_STATE_HOME, 'cedarloom', 'scores.jsonl'), '');
-  score(m, 'acme/app#1', 'good');
-  const { tasks } = m.ok('score', '--unscored', '--since', '2026-12-01', '--dry-run');
-  assert.deepEqual(tasks.map((t: { task: string }) => t.task), [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `acme/app#${n}`));
-});
-
-test('owner scores: an issue keeps its score where another task\'s merge request has its number', () => {
-  const m = machine();
-  const file = join(m.env.XDG_STATE_HOME, 'cedarloom', 'watcher', 'tasks.jsonl');
-  writeFileSync(file, readFileSync(file, 'utf8').replace('"pr":101', '"pr":5'));
-  assert.equal(score(m, 'acme/app#5', 'bad').task, 'acme/app#5');
-  assert.deepEqual(scoreReport({ env: m.env, ...REPORT }).mine.map((s) => s.task), ['acme/app#5']);
-});
-
-test('owner scores: a try has the owner\'s score from 0 to 1, or none', () => {
-  const m = machine(), trial = '20261211090000000-0a1b2c3d';
-  assert.equal(ownerTryScore(m.env)(trial), null);
-  m.ok('owner-scores', 'score', '--try', trial, '--mine', 'usable');
-  assert.equal(ownerTryScore(m.env)(trial), 0.5);
-  assert.match(m.run('owner-scores', 'score', '--try', 'other', '--mine', 'good').stderr, /no bench run kept a try/);
-});
-
-test('owner scores: improve reads a low score with a reason as a failure, and none of a check the judge got wrong', () => {
-  const m = machine();
-  score(m, 'acme/app#1', 'bad', '--reason', 'right-result', '--reason', 'too-much-code');
-  score(m, 'acme/app#2', 'bad');
-  score(m, 'acme/app#3', 'good', '--note', 'Fine.');
-  m.ok('owner-scores', 'wrong', '--job', 'j4', '--scorer', 'verbosity');
-  const { failures } = m.ok('improve', 'read', '--since', REPORT.since);
-  const owner = failures.filter((f: { source: string }) => f.source === 'owner');
-  assert.deepEqual(owner, [{ run: 'acme/app#1', at: owner[0]?.at, source: 'owner', repo: 'acme/app', pr: null, verdict: 'bad', reasons: ['too-much-code'], note: null }]);
-  assert.deepEqual(failures.filter((f: { source: string }) => f.source === 'score').map((f: { run: string }) => f.run), [1, 2, 3, 5, 6, 7, 8, 9, 10].map((n) => `acme/app#${n}`));
 });

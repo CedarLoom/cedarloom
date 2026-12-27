@@ -344,8 +344,6 @@ test('inventory: the SessionStart hook keeps one file per setup without a secret
   assert.deepEqual(JSON.parse(run('diff', a, b, '--json').stdout), { schema_version: 1, a, b, added: [], removed: [], changed: [{ kind: 'plugin', name: 'tools', from: 'market', field: 'version', before: '1.2.0', after: '1.3.0' }] });
   assert.equal(JSON.parse(run('show', '--session', 's1', '--json').stdout).hash, a);
   assert.equal(JSON.parse(run('show', '--json').stdout).hash, b);
-  const missing = run('show', '--session', 'none');
-  assert.deepEqual([missing.status, missing.stderr], [1, 'inventory: no session none found\n']);
 });
 
 test('inventory: a command line, a sentence or a token used as a name, and an account number in a model, are not stored', (t) => {

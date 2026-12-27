@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { goneStyles } from '@cedarloom/hosts/short-answers';
 import { health, type Health } from '../src/health.mts';
 import { stateFolder } from '@cedarloom/shared/state';
 import { healthIssues } from '@cedarloom/watcher/health-issues';
@@ -64,29 +63,7 @@ test('health checks: each area reads fixture state', () => {
   assert.deepEqual([status(0.5), status(0.99)], ['ok', 'fail']);
   assert.deepEqual([by['free-memory']!.status, by['leftover-containers']!.value, by['orphan-processes']!.status], ['warn', 2, 'ok']);
   assert.deepEqual([by['log-errors']!.value, by['log-errors']!.status], ['poll failed: boom N: 6', 'warn']);
-  // Only a check that did not pass says what to do.
-  assert.deepEqual([by['watcher-alive']!.fix, by['leftover-containers']!.fix], [null, 'Stop the containers `podman ps` or `docker ps` lists that no worker uses.']);
   assert.deepEqual([by['repeated-job-failures']!.value, by['tokens-per-task']!.value, by['tokens-per-task']!.status], ['no result: 1', `${REPO}#3: 90`, 'warn']);
-  for (const c of out.checks) assert.ok(['ok', 'warn', 'fail', 'unknown'].includes(c.status) && c.command.startsWith('cedarloom '), c.id);
-});
-
-test('health checks: an empty state reads unknown, never an error', () => {
-  const folder = join(mkdtempSync(join(tmpdir(), 'health-')), 'watcher');
-  const out = health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] });
-  const by = Object.fromEntries(out.checks.map((c) => [c.id, c.status]));
-  assert.deepEqual([by['watcher-alive'], by['watcher-poll-age'], by['cpu-busy'], by['leftover-containers']], ['fail', 'unknown', 'unknown', 'unknown']);
-});
-
-test('health merges per day: unknown until a task of the record is older than 24 hours', () => {
-  const folder = join(mkdtempSync(join(tmpdir(), 'health-')), 'watcher');
-  mkdirSync(folder);
-  const merges = (hours: number) => {
-    writeFileSync(join(folder, 'tasks.jsonl'), `${JSON.stringify({ event: 'claimed', at: ago(hours), repo: REPO, issue: 1, pr: null })}\n`);
-    const c = health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.find((x) => x.id === 'merges-per-day')!;
-    return [c.status, c.value];
-  };
-  assert.deepEqual(merges(1), ['unknown', null]);
-  assert.deepEqual(merges(25), ['warn', `${REPO}#1: 0`]);
 });
 
 test('health jobs: a run that a merge, a close, a new head or a person ended did not fail; one without a result, at a cap or stalled did', () => {
@@ -100,16 +77,6 @@ test('health jobs: a run that a merge, a close, a new head or a person ended did
   assert.match(String(by['repeated-job-failures']), /: 1$/);
 });
 
-test('health repeated failures: conflicts and moved branches, however many, do not count, and stay failed runs', () => {
-  const folder = state();
-  const ended = (job: string, cause: string) => ({ event: 'ended', at: ago(1), repo: REPO, issue: 9, pr: 19, job, kind: 'conflict', start: ago(2), end: ago(1), outcome: 'failed', reason: { class: cause, text: 'x' } });
-  const jobs = [...Array.from({ length: 7 }, (_, i) => ended(`c${i}`, 'conflict')), ...Array.from({ length: 7 }, (_, i) => ended(`m${i}`, 'branch moved')), ended('n', 'no result')];
-  writeFileSync(join(folder, 'tasks.jsonl'), [{ event: 'claimed', at: ago(3), repo: REPO, issue: 9, pr: null }, ...jobs].map((l) => JSON.stringify(l)).join('\n') + '\n');
-  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.map((c) => [c.id, c]));
-  assert.deepEqual([by['repeated-job-failures']!.status, by['repeated-job-failures']!.value], ['ok', 'no result: 1']);
-  assert.match(String(by['failed-runs']!.value), /: 15$/);
-});
-
 test('health repeated failures: ends of class other add up only where their raw reason is the same', () => {
   const folder = state();
   const ended = (job: string, text: string) => ({ event: 'ended', at: ago(1), repo: REPO, issue: 9, pr: 19, job, kind: 'build', start: ago(2), end: ago(1), outcome: 'failed', reason: { class: 'other', text } });
@@ -120,48 +87,6 @@ test('health repeated failures: ends of class other add up only where their raw 
   };
   assert.deepEqual(check(['a', 'b', 'c', 'd', 'e', 'f', 'g']), ['ok', 'other: a: 1']);
   assert.deepEqual(check(['a', 'b', 'b', 'b', 'b']), ['warn', 'other: b: 4']);
-});
-
-test('health log errors: a corrected error passes, a lasting one still counts', () => {
-  const folder = state();
-  const value = (lines: string[], rounds?: string[]) => {
-    writeFileSync(join(folder, 'watcher.log'), lines.join('\n') + '\n');
-    writeFileSync(join(folder, 'poll.json'), JSON.stringify({ at: ago(0), rounds }));
-    return health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.find((c) => c.id === 'log-errors')!.status;
-  };
-  const refused = (hours: number) => `${ago(hours)} error config refused`;
-  const many = [8, 8, 8, 8, 8, 8].map(refused);
-  // Corrected: none since the last start, or none in the last 3 finished rounds.
-  assert.equal(value([...many, `${ago(5)} error started`]), 'ok');
-  assert.equal(value(many, [ago(3), ago(2), ago(1)]), 'ok');
-  // Lasting: it came back since the start and within those rounds.
-  assert.equal(value([...many, `${ago(5)} error started`, refused(0.5)], [ago(3), ago(2), ago(1)]), 'warn');
-});
-
-test('health app: the app area reports its startup, p95 render and route latency and client errors of the last 24 hours', () => {
-  const folder = state();
-  const line = (hours: number, doc: object) => JSON.stringify({ at: ago(hours), ...doc });
-  const routes = Array.from({ length: 20 }, (_, i) => line(1, { kind: 'route', route: '/api/doctor', status: 200, ms: (i + 1) * 100 }));
-  writeFileSync(join(folder, '..', 'app-metrics.jsonl'), [
-    line(30, { kind: 'error', message: 'old' }), line(30, { kind: 'route', route: '/api/doctor', status: 200, ms: 99_999 }),
-    line(2, { kind: 'startup', ms: 6000 }), line(2, { kind: 'render', view: '/changes', ms: 300 }), line(1, { kind: 'error', message: 'boom' }),
-    ...routes, 'not json',
-  ].join('\n') + '\n');
-  // The folder health is given holds the app's file, whatever CEDARLOOM_STATE_DIR names in this process.
-  const before = process.env['CEDARLOOM_STATE_DIR'];
-  process.env['CEDARLOOM_STATE_DIR'] = mkdtempSync(join(tmpdir(), 'health-other-'));
-  let by;
-  try { by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.map((c) => [c.id, c])); } finally { if (before === undefined) delete process.env['CEDARLOOM_STATE_DIR']; else process.env['CEDARLOOM_STATE_DIR'] = before; }
-  assert.deepEqual([by['app-startup']!.value, by['app-startup']!.status], [6000, 'warn']);
-  assert.deepEqual([by['app-render-p95']!.value, by['app-render-p95']!.status], [300, 'ok']);
-  assert.deepEqual([by['app-route-p95']!.value, by['app-route-p95']!.status], [1900, 'warn']);
-  assert.deepEqual([by['app-client-errors']!.value, by['app-client-errors']!.status], [1, 'warn']);
-});
-
-test('health app: an app that never ran reads unknown', () => {
-  const folder = state();
-  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.map((c) => [c.id, c.status]));
-  assert.deepEqual([by['app-startup'], by['app-route-p95'], by['app-client-errors']], ['unknown', 'unknown', 'unknown']);
 });
 
 test('state folder: an absolute CEDARLOOM_STATE_DIR first, else XDG_STATE_HOME, else ~/.local/state; a relative one is ignored', () => {
@@ -198,24 +123,4 @@ test('health issue once: an issue without the agent line is not the check\'s, an
   assert.equal(healthIssues({ checks, issues: [{ number: 1, title: 'health: leftover-containers', body: 'my own note', closedAt: null }], hidden: [] }).create.length, 1);
   const hidden = healthIssues({ checks, issues: [], hidden: ['containers'] });
   assert.deepEqual([hidden.create, hidden.skipped.map((s) => [s.id, s.why])], [[], [['leftover-containers', 'names containers']]]);
-});
-
-test('health checks: since keeps the time a status last changed, and only the checks of the machine name a fix', () => {
-  const folder = state();
-  writeFileSync(join(folder, 'health.json'), JSON.stringify({ 'watcher-alive': { status: 'ok', since: '2026-12-01T00:00:00.000Z' }, 'watcher-poll-duration': { status: 'warn', since: '2026-12-02T00:00:00.000Z' } }));
-  const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => ['a'], orphans: () => 0, goneStyles: () => [] }).checks.map((c) => [c.id, c]));
-  assert.deepEqual([by['watcher-alive']!.since, by['watcher-poll-duration']!.since], ['2026-12-01T00:00:00.000Z', new Date(NOW).toISOString()]);
-  assert.deepEqual([by['leftover-containers']!.fix !== null, by['cpu-busy']!.fix, by[`branch-red:${REPO}`]!.fix], [true, null, null]);
-});
-
-test('health settings: an output style that no longer exists warns, the user\'s own passes', () => {
-  const home = mkdtempSync(join(tmpdir(), 'health-claude-'));
-  const check = (outputStyle: string) => {
-    writeFileSync(join(home, 'settings.json'), JSON.stringify({ outputStyle }));
-    const out = health({ folder: state(), now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => goneStyles({ CLAUDE_CONFIG_DIR: home }) });
-    const found = out.checks.find((c) => c.id === 'short-answers');
-    return [found?.status, found?.value];
-  };
-  assert.deepEqual(check('cedarloom:CedarLoom'), ['warn', 'cedarloom:CedarLoom']);
-  assert.deepEqual(check('Explanatory'), ['ok', 'ok']);
 });

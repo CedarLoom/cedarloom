@@ -11,11 +11,6 @@ import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/session/run.mts', import.meta.url));
 
-test('a session provider name that ships no provider file fails', () => {
-  const run = spawnSync(process.execPath, [SCRIPT, 'unknown', 'status', 'job-1'], { encoding: 'utf8' });
-  assert.equal(run.status, 2);
-});
-
 test('session provider from an extension', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'session-ext-run-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

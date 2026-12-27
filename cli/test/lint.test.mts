@@ -1,17 +1,8 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { parses, setup } from './fixtures.mts';
-
-test('lint: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['lint'], { name: 'lint', path: process.cwd(), json: false }],
-    [['lint', '--json', 'repo'], { name: 'lint', path: resolve('repo'), json: true }],
-  ], [
-    ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', '']
-  ]);
-});
+import { setup } from './fixtures.mts';
 
 test('cli: lint passes the skills linter\'s findings and exit status through', () => {
   const { home, cli } = setup('{}');

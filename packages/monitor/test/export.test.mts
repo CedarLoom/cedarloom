@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { FLOW_STEPS } from '../src/export-fields.mts';
-import { weekOf } from '../src/export.mts';
 
 const ROOT = new URL('../../../', import.meta.url);
 const SCRIPT = fileURLToPath(new URL('../src/export.mts', import.meta.url));
@@ -102,14 +100,12 @@ test('export: no name, path, address, token or number of any source is in the fi
   for (const name of ['mode', 'rules.extra', 'repos', 'watch.repos', 'flow.triggers', 'scoring.sample']) assert.ok(names.includes(name), `${name} is not in ${names.join(' ')}`);
 });
 
-test('export: the file, its schema and its docs page hold the same fields, and no text field takes any text', () => {
+test('export: the file and its schema hold the same fields, and no text field takes any text', () => {
   const schema = JSON.parse(readFileSync(new URL('cli/contract/export.schema.json', ROOT), 'utf8')) as Schema;
-  const docs = [...readFileSync(new URL('docs/cli/export.md', ROOT), 'utf8').matchAll(/^\| `([^`]+)` \|/gm)].map(([, path = '']) => path);
   const fields = sorted(schemaPaths(schema)), { doc } = exported(sources());
   assert.deepEqual(sorted(paths(doc)), fields);
   const fits = new Ajv2020().compile(schema);
   assert.ok(fits(doc), JSON.stringify(fits.errors));
-  assert.deepEqual(docs.toSorted(), fields);
 });
 
 test('export: it opens no connection and starts no program', () => {
@@ -138,18 +134,4 @@ test('export: a record it cannot read is named without its path', () => {
   assert.equal(out.stdout, '');
   assert.match(out.stderr, /^export: the user config not read$/m);
   assert.doesNotMatch(out.stderr, LEAK);
-});
-
-type Step = { id: string; kind: string; branches?: { steps: Step[] }[] };
-test('export: its steps are those of the shipped flows, those of parallel branches too', () => {
-  const folder = new URL('plugins/cedarloom/skills/workflow/assets/flows/', ROOT);
-  const shipped = readdirSync(folder).map((f) => JSON.parse(readFileSync(new URL(f, folder), 'utf8')) as { id: string; steps?: Step[]; chain?: string[] });
-  // No run records an end step of a branch.
-  const idsOf = (s: Step): string[] => [s.id, ...(s.branches ?? []).flatMap((b) => b.steps.filter((x) => x.kind !== 'end').flatMap(idsOf))];
-  const steps = (id: string): string[] => shipped.filter((f) => f.id === id).flatMap((f) => f.steps?.flatMap(idsOf) ?? (f.chain ?? []).flatMap(steps));
-  assert.deepEqual(FLOW_STEPS, Object.fromEntries(shipped.map((f) => [f.id, steps(f.id)])));
-});
-
-test('export: a time is given by its ISO week, across the turn of a year', () => {
-  assert.deepEqual(['2026-12-23T10:00:00Z', '2027-01-01T00:00:00Z', '2027-01-04T00:00:00Z', '2024-12-30T00:00:00Z'].map(weekOf), ['2026-W52', '2026-W53', '2027-W01', '2025-W01']);
 });

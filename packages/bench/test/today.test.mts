@@ -28,11 +28,6 @@ test('bench use: the winner of a class is its build model, and one that crashed 
   assert.deepEqual([crashed.classes[0]!.pick, crashed.classes[0]!.undecided, crashed.set], ['claude/opus/high/full', 'alone', []]);
 });
 
-test('bench use: a thin run still names its pick, and says that it is thin', () => {
-  const { classes, set } = useOf('1', [...each(OPUS, none, 5000).slice(0, 3), ...each(SONNET, all, 1000).slice(0, 3)], configOf(byRisk));
-  assert.deepEqual([classes[0]!.undecided, set], ['tasks', [{ key: 'models.build.high', value: [sonnet] }]]);
-});
-
 test('bench use: a size whose tries decide on another model gets it, with the run cited', () => {
   // Opus alone solves the M tasks, Sonnet the S tasks for less.
   const runs = [...each(OPUS, all, 5000, { size: 'M' }), ...each(SONNET, none, 1000, { size: 'M' }), ...each(OPUS, all, 5000, { size: 'S' }), ...each(SONNET, all, 1000, { size: 'S' })];

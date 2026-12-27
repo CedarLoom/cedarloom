@@ -636,7 +636,7 @@ const Components = ({ resources }: { resources: Resources }): ReactNode => {
 const FIRST = 10;
 
 /** The running jobs, the largest first, over their total. */
-export const WorkerJobs = ({ workers }: { workers: Workers }): ReactNode => {
+const WorkerJobs = ({ workers }: { workers: Workers }): ReactNode => {
   const now = useNow();
   const sorted = workers.children.toSorted((a, b) => b.rssBytes - a.rssBytes || b.cpuPercent - a.cpuPercent);
   return (

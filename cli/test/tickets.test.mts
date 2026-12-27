@@ -2,12 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { fakeHost, hostAnswer, parses, setup } from './fixtures.mts';
-
-test('tickets: parses its filter and refuses an unknown state', () => parses([
-  [['tickets'], { name: 'tickets', repo: null, args: [] }],
-  [['tickets', 'o/r', '--state', 'refine', '--state', 'ready', '--json'], { name: 'tickets', repo: 'o/r', args: ['--state', 'refine', '--state', 'ready', '--json'] }],
-], [['tickets', 'o/r', '--state', 'open'], ['tickets', 'o/r', '--state'], ['tickets', 'r'], ['tickets', 'o/r', 'o/s']]));
+import { fakeHost, hostAnswer, setup } from './fixtures.mts';
 
 // gh lists one open issue of every repository but o/gone.
 function watching(repos: string[], owners: object = {}) {

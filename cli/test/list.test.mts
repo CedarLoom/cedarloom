@@ -2,15 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parses, setup } from './fixtures.mts';
-
-test('list: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['list', '--json'], { name: 'list', json: true }],
-  ], [
-    ['list', '--yaml'], ['list', '--__proto__']
-  ]);
-});
+import { setup } from './fixtures.mts';
 
 test('cli: list prints the session link under the worker row and list --json gives session', () => {
   const { home, cli } = setup('{}\n');

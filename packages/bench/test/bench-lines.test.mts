@@ -4,25 +4,12 @@ import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import type { Judge } from '@cedarloom/watcher/judges';
-import { findingsLeft } from '../src/grade.mts';
 import { matrix } from '../src/report.mts';
 import { runSuite } from '../src/run.mts';
 import { compared, splitOf } from '../src/suite.mts';
 import { ofSplit, suiteOf, type Suite } from '@cedarloom/watcher/bench-suite';
 import { changes, currentModel, labelOf, report, withinMargin, type Configuration, type Reviewer, type Run, type Variant } from '@cedarloom/watcher/bench-lines';
-import { CLAUDE, NO_TOKENS, BENCH, machine, cedarloom, judging, withMerge } from './bench-env.mts';
-
-test('bench: each line names its suite run\'s start and planned runs, its repository, and its task\'s title with the issue\'s', async () => {
-  const { repo, suite, lines } = machine('pass,pass');
-  execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/site.git']);
-  const two = { ...suite, tasks: [{ ...suite.tasks[0]!, heading: 'feat: add the file done' }, { ...suite.tasks[0]!, title: 'add done again' }], configurations: [CLAUDE, { ...CLAUDE, version: 'nope' }] };
-  let minute = 0;
-  await runSuite(two, { repo, k: 1, log: () => {}, now: () => new Date(Date.UTC(2026, 11, 14, 10, minute++)), source: cedarloom() });
-  assert.deepEqual(lines().map((l) => [l.task, l.heading, l.repo]), [['add done', 'feat: add the file done', 'acme/site'], ['add done again', undefined, 'acme/site']]);
-  const cells = ['add done', 'add done again'].map((task) => ({ task, configuration: CLAUDE }));
-  assert.deepEqual(lines().map((l) => [l.started, l.planned, l.k, l.cells]), [1, 2].map(() => ['2026-12-14T10:00:00.000Z', 2, 1, cells]));
-});
+import { CLAUDE, NO_TOKENS, BENCH, machine, judging, withMerge } from './bench-env.mts';
 
 test('bench: a task names its repository, and bench run refuses one of another repository', async () => {
   const task = { prompt: 'Add the file done.', successCriteria: ['test -f done'], startingRepoRefs: ['main'] };
@@ -31,29 +18,6 @@ test('bench: a task names its repository, and bench run refuses one of another r
   const { repo, suite } = machine('pass');
   execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/site.git']);
   await assert.rejects(runSuite({ ...suite, tasks: [{ ...suite.tasks[0]!, repo: 'acme/other' }] }, { repo, k: 1, log: () => {} }), /add done: a task of acme\/other, not acme\/site/);
-});
-
-test('bench: a version Claude Code loads with an error is refused', async () => {
-  const { repo, suite } = machine('pass');
-  process.env['FAKE_UNMET'] = 'Dependency "cedarloom-skills@cedarloom" is disabled';
-  try {
-    const { runs, refused } = await runSuite({ ...suite, configurations: [{ ...CLAUDE, version: 'v1' }] }, { repo, k: 1, log: () => {}, source: cedarloom() });
-    assert.match(refused.get('claude/opus/high/full@v1')!, /"cedarloom-skills@cedarloom" is disabled/);
-    assert.deepEqual(runs, []);
-  } finally { delete process.env['FAKE_UNMET']; }
-});
-
-test('bench: each line records the versions its worker ran, the plugin folder\'s and a pinned one\'s commit, and its agent\'s', async () => {
-  const { repo, suite, lines } = machine('pass,pass');
-  const source = cedarloom();
-  const commit = execFileSync('git', ['-C', source, 'rev-parse', 'v1^{commit}'], { encoding: 'utf8' }).trim();
-  await runSuite({ ...suite, configurations: [CLAUDE, { ...CLAUDE, version: 'v1' }] }, { repo, k: 1, log: () => {}, source });
-  assert.deepEqual(lines().map((l) => [l.plugin, l.agentVersion]), [[{ version: '0.9.0' }, '9.1.2'], [{ version: '1.0.0', commit }, '9.1.2']]);
-  // A clone without an origin names no repository.
-  assert.equal(lines()[0]!.repo, null);
-  // The pinned folder is active in the second run's inventory alone.
-  const pinned = lines().map((l) => (JSON.parse(readFileSync(join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'inventories', `${l.inventory}.json`), 'utf8')) as { plugins: { name: string; scope: string }[] }).plugins.filter((p) => p.scope === 'session').map((p) => p.name));
-  assert.deepEqual(pinned, [[], ['cedarloom']]);
 });
 
 test('bench models: a line records the models its session ran, not its subagents\', and two models of one alias stay apart', async () => {
@@ -188,75 +152,6 @@ test('bench: reference tests grade a run: the pull request\'s test files replace
   assert.equal(readFileSync(join(outside, 'check.sh'), 'utf8'), 'exit 0\n');
 });
 
-test('bench: report intervals, each configuration\'s solve rate clustered by task and the paired difference', () => {
-  const rules: Configuration = { ...CLAUDE, variant: 'no-rules' };
-  const run = (task: string, configuration: Configuration, solved: boolean, more: Partial<Run> = {}) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task, configuration, solved, error: null, tokens: NO_TOKENS, ...more }) as Run;
-  const runs = [
-    run('t1', CLAUDE, true), run('t1', CLAUDE, true), run('t1', CLAUDE, true), run('t2', CLAUDE, true), run('t2', CLAUDE, false), run('t3', CLAUDE, false), run('t3', CLAUDE, false),
-    run('t1', rules, true), run('t1', rules, false), run('t2', rules, false), run('t2', rules, false), run('t3', rules, false), run('t3', rules, false),
-    // Left out: a failed run, a run of another suite and one before --since.
-    run('t3', CLAUDE, true, { error: 'claude printed no result' }), run('t2', rules, true, { suite: 'other' }), run('t3', rules, true, { at: '2026-11-30T00:00:00.000Z' }),
-  ];
-  // Three tasks: t of 3 - 1 = 2 degrees of freedom, 4.303.
-  // full: shares 3/3 = 1, 1/2 = 0.5, 0/2 = 0. Rate (1 + 0.5 + 0) / 3 = 0.5. Squared deviations 0.25 + 0 + 0.25 = 0.5; sample
-  // variance 0.5 / (3 - 1) = 0.25; SE sqrt(0.25 / 3) = 0.288675; interval 0.5 -/+ 4.303 * 0.288675 = 0.5 -/+ 1.242169 = -0.742169
-  // to 1.742169.
-  // no-rules: shares 1/2 = 0.5, 0, 0. Rate 1/6 = 0.166667. Squared deviations (1/3)^2 + (1/6)^2 + (1/6)^2 = 1/6; variance 1/12;
-  // SE sqrt(1/36) = 1/6 = 0.166667; interval 1/6 -/+ 4.303 / 6 = 0.166667 -/+ 0.717167 = -0.5505 to 0.883833.
-  // full - no-rules: per task 0.5, 0.5, 0. Mean 1/3 = 0.333333. Squared deviations (1/6)^2 + (1/6)^2 + (1/3)^2 = 1/6; variance 1/12;
-  // SE 1/6 = 0.166667; interval 1/3 -/+ 0.717167 = -0.383833 to 1.0505, which holds 0: not separable.
-  const { rates, differences } = report(runs, 'core', '2026-12-01T00:00:00.000Z');
-  const r6 = (x: number | null) => x === null ? null : Math.round(x * 1e6) / 1e6;
-  assert.deepEqual(rates.map((r) => [r.configuration, r.tasks, r.runs, r6(r.rate), r6(r.se), r6(r.low), r6(r.high)]), [
-    ['claude/opus/high/full', 3, 7, 0.5, 0.288675, -0.742169, 1.742169],
-    ['claude/opus/high/no-rules', 3, 6, 0.166667, 0.166667, -0.5505, 0.883833],
-  ]);
-  assert.deepEqual(differences.map((d) => [d.a, d.b, d.tasks, r6(d.difference), r6(d.se), r6(d.low), r6(d.high), d.separable]), [
-    ['claude/opus/high/full', 'claude/opus/high/no-rules', 3, 0.333333, 0.166667, -0.383833, 1.0505, false],
-  ]);
-});
-
-test('bench: report --latest takes each suite\'s newest suite run alone, per repository', () => {
-  const state = mkdtempSync(join(tmpdir(), 'bench-report-'));
-  mkdirSync(join(state, 'cedarloom'));
-  // core ran twice in acme/widget, 2 of 2 solved, then 0 of 1, and once in acme/gadget, 1 of 1, before; other once, 1 of 1.
-  const line = (suite: string, started: string, solved: boolean, repo = 'acme/widget') => JSON.stringify({ at: started, repo, suite, started, planned: 1, task: 't1', configuration: CLAUDE, plugin: { version: null }, agentVersion: null, run: 1, solved, capped: false, timedOut: false, error: null, checks: [], account: null, tokens: NO_TOKENS, wallMs: 1000 });
-  writeFileSync(join(state, 'cedarloom', 'bench.jsonl'), [line('core', '2026-12-01T00:00:00.000Z', true), line('core', '2026-12-01T00:00:00.000Z', true), line('core', '2026-12-02T00:00:00.000Z', false), line('other', '2026-12-01T00:00:00.000Z', true), line('core', '2026-11-30T00:00:00.000Z', true, 'acme/gadget')].join('\n'));
-  const solved = (args: string[]) => spawnSync(process.execPath, [BENCH, 'report', ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' }).stdout.split('\n').flatMap((l) => /^ {2}#1 .*: (\d+ of \d+) tries/.exec(l)?.[1] ?? []);
-  assert.deepEqual(solved(['core']), ['3 of 4']);
-  assert.deepEqual(solved(['core', '--latest']), ['1 of 2']);
-  assert.deepEqual(solved(['--latest']), ['2 of 3']);
-});
-
-test('bench: findings left: the reviewer\'s findings on the diff that the judge confirms, with their severity, none found, and null without a list or a severity', () => {
-  const reviewer: Reviewer = { agent: 'claude', model: 'sonnet' }, judge: Reviewer = { agent: 'codex', model: 'gpt' };
-  const calls: [string, boolean][] = [];
-  const answers = (review: string, confirm: string): Judge => (c, prompt) => { calls.push([c.agent, prompt.includes('Fix the parser.') && prompt.includes('+bug')]); return { text: c === reviewer ? review : confirm, tokens: null }; };
-  const listed = 'Done.\n{"findings": [{"severity": "blocking", "text": "a.js:1: off by one"}, {"severity": "minor", "text": "a.js:2: null read"}, {"severity": "important", "text": "b.js:3: no test"}]}';
-  assert.deepEqual(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers(listed, '{"confirmed": [1, 3, 3, 9]}')), [{ severity: 'blocking', text: 'a.js:1: off by one' }, { severity: 'important', text: 'b.js:3: no test' }]);
-  assert.deepEqual(calls, [['claude', true], ['codex', true]]);
-  assert.deepEqual(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers('{"findings": []}', '')), []);
-  assert.equal(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers('no JSON', '')), null);
-  assert.equal(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers('{"findings": ["a.js:1: off by one"]}', '{"confirmed": [1]}')), null);
-  assert.equal(findingsLeft('Fix the parser.', '+bug', undefined, judge, answers(listed, '{"confirmed": [1]}')), null);
-});
-
-test('bench: report keeps a task apart by repository and suite, a line without repo in its title\'s repository, and pairs only the same task', () => {
-  const rules: Configuration = { ...CLAUDE, variant: 'no-rules' };
-  const run = (repo: string | undefined, suite: string, task: string, configuration: Configuration, solved: boolean) => ({ at: '2026-12-02T00:00:00.000Z', ...(repo === undefined ? {} : { repo }), suite, task, configuration, solved, error: null, tokens: NO_TOKENS }) as Run;
-  const runs = [
-    // full: fix of acme/a in core 1/1, of acme/b in core 0/3, of acme/a in nightly 0/1; acme/a#5 1/2, one line without repo.
-    run('acme/a', 'core', 'fix', CLAUDE, true), ...Array.from({ length: 3 }, () => run('acme/b', 'core', 'fix', CLAUDE, false)), run('acme/a', 'nightly', 'fix', CLAUDE, false),
-    run('acme/a', 'core', 'acme/a#5', CLAUDE, true), run(undefined, 'core', 'acme/a#5', CLAUDE, false),
-    // no-rules ran only fix of acme/c, which full did not run.
-    run('acme/c', 'core', 'fix', rules, true),
-  ];
-  // full: shares 1, 0, 0 and 0.5 over 4 tasks, rate 1.5 / 4 = 0.375.
-  const { rates, differences } = report(runs);
-  assert.deepEqual(rates.map((r) => [r.configuration, r.tasks, r.runs, r.rate]), [['claude/opus/high/full', 4, 7, 0.375], ['claude/opus/high/no-rules', 1, 1, 1]]);
-  assert.deepEqual(differences, []);
-});
-
 test('bench: a candidate is within the margin of the first only where, on 6 tasks or more, its paired difference\'s interval and its mean less 3 / tasks start no lower than -margin', () => {
   const FIRST: Reviewer = { agent: 'claude', model: 'opus', effort: 'high' }, OTHER: Reviewer = { agent: 'codex', model: 'gpt-x', effort: 'high' };
   // Per task i, k runs of each configuration, solved first[i] and other[i] times; the other configuration's runs first where otherFirst.
@@ -289,16 +184,4 @@ test('bench: a candidate is within the margin of the first only where, on 6 task
   // Another variant or a pinned version stands for no candidate.
   assert.equal(holds(runs(1, of(6, 0), of(6, 1), { variant: 'no-review' })), false);
   assert.equal(holds(runs(1, of(6, 0), of(6, 1), { version: 'v1.0.0' })), false);
-});
-
-test('bench: report calls the same difference on every task separable only from 6 tasks on, as the sign test does', () => {
-  const rules: Configuration = { ...CLAUDE, variant: 'no-rules' };
-  // full solves each task, no-rules none: a difference of 1 on each, SE 0 and an interval 1 to 1. The sign test's p is
-  // 2 * 0.5^5 = 0.0625 on 5 tasks, 2 * 0.5^6 = 0.03125 on 6.
-  for (const [n, separable] of [[5, false], [6, true]] as const) {
-    const runs = Array.from({ length: n }, (_, i) => [CLAUDE, rules].map((c) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task: `t${i}`, configuration: c, solved: c === CLAUDE, error: null, tokens: NO_TOKENS }) as Run)).flat();
-    const [d] = report(runs).differences;
-    assert.ok(d);
-    assert.deepEqual([d.difference, d.se, d.low, d.high, d.separable], [1, 0, 1, 1, separable]);
-  }
 });

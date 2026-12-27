@@ -15,7 +15,7 @@ export const BENCH = fileURLToPath(new URL('../src/bench.mts', import.meta.url))
 // to FAKE_PLUGINS, prints its session, writes the line done to the file done unless its entry of FAKE_PLAN is fail or cheat, and streams 200 tokens (one
 // message, printed twice, and for the plan usage a result whose modelUsage names two models); a cap run then streams 5000 more and ends 10 seconds later. A cheat run links test to the folder
 // FAKE_OUTSIDE and writes test/check.sh there, which exits 0. A peek run calls gh pr view. With FAKE_SEEN, a run writes the forge variables it sees, the entries of its config folder, its own folders and its user config there. A held run holds opus at its limit in the watcher's folder FAKE_WATCHER. A print call of the review of a run's diff finds nothing, and the judge's scores it 0.8.
-export const FAKE = `
+const FAKE = `
 const { appendFileSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } = require('node:fs');
 if (process.argv[2] === '--version') { process.stdout.write('9.1.2 (Claude Code)\\n'); process.exit(0); }
 // The usage read keeps this process's input open: ending at once reads as an unknown usage, as waiting for its time limit does.
@@ -162,14 +162,13 @@ export function fakeCodex() {
   return user;
 }
 
-// A fake claude in bin that answers the check of a prompt against its reference tests with missing as the interfaces it lacks.
-export const judging = (bin: string, missing: string[] = []) => writeFileSync(join(bin, 'claude'), `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ result: JSON.stringify({ missing: ${JSON.stringify(missing)} }), usage: {} }));\n`, { mode: 0o755 });
+// A fake claude in bin that answers the check of a prompt against its reference tests with no interface it lacks.
+export const judging = (bin: string) => writeFileSync(join(bin, 'claude'), `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ result: JSON.stringify({ missing: [] }), usage: {} }));\n`, { mode: 0o755 });
 
 // A repository at repo with a start commit and a merge commit that writes each file of files, as a pull request does; returns both.
-export function withMerge(repo: string, files: string[], source?: string, lock?: string) {
+export function withMerge(repo: string, files: string[], source?: string) {
   const git = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
-  if (lock) writeFileSync(join(repo, lock), '');
   writeFileSync(join(repo, 'README.md'), 'widget\n');
   git('add', '.');
   git('commit', '-q', '-m', 'start');
@@ -188,12 +187,12 @@ export const widget = (title: string, size: string, risk = 'medium') => ({ title
 
 // A clone of acme/widget, a user config whose build role is Claude sonnet at medium effort, a fake gh answering acme/widget's issues
 // by number, and the watcher's task log of events; returns a run of bench.mts in the clone, the clone and the user suite folder.
-export function widgetHome({ issues, events, missing = [], source, lock }: { issues: Record<number, object>; events: object[]; missing?: string[]; source?: string; lock?: string }) {
+export function widgetHome({ issues, events, source }: { issues: Record<number, object>; events: object[]; source?: string }) {
   const root = mkdtempSync(join(tmpdir(), 'bench-home-'));
   const bin = join(root, 'bin'), repo = join(root, 'repo'), config = join(root, 'config'), state = join(root, 'state');
   for (const dir of [bin, repo, join(config, 'cedarloom'), join(state, 'cedarloom', 'watcher')]) mkdirSync(dir, { recursive: true });
-  const { base, merge } = withMerge(repo, ['test/w.test.mjs'], source, lock);
-  judging(bin, missing);
+  const { base, merge } = withMerge(repo, ['test/w.test.mjs'], source);
+  judging(bin);
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const field = (name) => process.argv.find((a) => a.startsWith(name + '='))?.slice(name.length + 1);
 const issues = ${JSON.stringify(issues).replaceAll('a'.repeat(40), base).replaceAll('b'.repeat(40), merge)};

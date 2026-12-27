@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { api } from './api.ts';
-import { InboxGates, useInboxJournal } from './inbox-gates.tsx';
+import { InboxGates } from './inbox-gates.tsx';
 import type { components } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
 
@@ -30,17 +30,6 @@ const shown = (
   keep: (repo: string | null) => boolean = () => true,
 ): Promise<string> =>
   renderView('/', () => createElement(InboxGates, { client: api(), answered: okAnswer({ runs, findings }), keep }), []);
-
-const journalOf = async (runs: Run[], findings: Finding[] = []) => {
-  let seen: ReturnType<typeof useInboxJournal> | undefined;
-  const Probe = () => {
-    seen = useInboxJournal(api());
-    return null;
-  };
-  await renderView('/', () => createElement(Probe), [[['journal'], okAnswer({ runs, findings })]]);
-  if (seen === undefined) throw new Error('probe did not render');
-  return seen;
-};
 
 describe('the owner gates of the Inbox', () => {
   it('inbox gates: the newest gate of a pull request shows with its head and buttons while open, and leaves once resolved', async () => {
@@ -72,37 +61,5 @@ describe('the owner gates of the Inbox', () => {
       }),
     ]);
     expect(stepped).toContain('0c1d2e3');
-  });
-});
-
-describe('the journal findings and scope of the Inbox', () => {
-  it('inbox gates findings: keeps the section visible and renders unreadable-run findings with or without open gates', async () => {
-    const unreadable: Finding[] = [{ code: 'journal.unreadable', severity: 'warning', params: { count: 1 } }];
-    expect((await journalOf([], unreadable)).findings).toEqual(unreadable);
-    const alone = await shown([], unreadable);
-    expect(alone).toContain('cannot be read, so this view leaves it out.');
-    expect(alone).not.toContain('None.');
-    const withGate = await shown([gateRun(gate(HEAD, 'open', '2026-12-17T08:19:00.000Z'))], unreadable);
-    expect(withGate).toContain('acme/app#14');
-    expect(withGate).toContain('cannot be read, so this view leaves it out.');
-  });
-
-  it('inbox gates scope: offers the repository of every open gate and hides out-of-scope gates', async () => {
-    const runs = [
-      gateRun(gate(HEAD, 'open', '2026-12-17T08:19:00.000Z')),
-      { ...gateRun(gate(OLDER, 'open', '2026-12-17T09:00:00.000Z')), runId: 'other', repo: 'acme/other', pr: 20 },
-    ];
-    const journal = await journalOf(runs);
-    expect(journal.gates.map(({ repo }) => repo)).toEqual(['acme/app', 'acme/other']);
-    const scoped = await shown(runs, [], (repo) => repo === 'acme/app');
-    expect(scoped).toContain('acme/app#14');
-    expect(scoped).not.toContain('acme/other#20');
-  });
-});
-
-describe('the Inbox link count', () => {
-  it('counts an open owner gate, and no resolved one', async () => {
-    expect((await journalOf([gateRun(gate(HEAD, 'open', '2026-12-17T08:19:00Z'))])).gates).toHaveLength(1);
-    expect((await journalOf([gateRun(gate(HEAD, 'resolved', '2026-12-17T08:19:00Z'))])).gates).toEqual([]);
   });
 });

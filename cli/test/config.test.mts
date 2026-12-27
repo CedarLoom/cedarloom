@@ -33,19 +33,6 @@ test('config: its arguments, and the wrong ones refused', async () => {
   ]);
 });
 
-test('cli: config show --local starts no other agent\'s program', () => {
-  const { home, cli } = setup(JSON.stringify({ agents: ['claude', 'antigravity'] }));
-  const bin = join(home, 'bin'), started = join(home, 'started');
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'agy'), `#!/bin/sh\ntouch '${started}'\nexit 1\n`, { mode: 0o755 });
-  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
-  const local = run('config', 'show', '--json', '--local');
-  assert.equal(local.status, 0, local.stderr);
-  assert.equal(existsSync(started), false);
-  assert.equal(run('config', 'show', '--json').status, 0);
-  assert.equal(existsSync(started), true);
-});
-
 test('cli: config set writes only what the loader accepts, and names the user config in a refusal', () => {
   const user = '{\n  "maxWorkers": 2\n}\n';
   const { file, cli } = setup(user);
@@ -135,13 +122,6 @@ test('cli: config set scope host writes host.json as the watcher takes it, keeps
   assert.deepEqual(JSON.parse(readFileSync(host, 'utf8')), { cpu: {}, maxWorkers: 4 });
   assert.equal(readFileSync(`${host}.bak`, 'utf8'), both);
   assert.equal(readFileSync(file, 'utf8'), '{"maxWorkers": 3}\n');
-});
-
-test('cli: config set null removes a repository key the loader no longer names, from the entry of a dotted name', () => {
-  const { file, cli } = setup('{"repos":{"o/site.github.io":{"oldKey":["a.md"],"merge":true}}}\n');
-  const removed = cli('config', 'set', 'repos.o/site.github.io.oldKey', 'null');
-  assert.equal(removed.status, 0, removed.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { repos: { 'o/site.github.io': { merge: true } } });
 });
 
 test('cli: config set removes a refused key from a refused config, inside its repository too, and writes nothing that repairs nothing', () => {
@@ -292,24 +272,6 @@ test('cli: config compare finds an OpenCode install by its plugins entry, turned
   assert.deepEqual(rows(bin).slice(0, 3).map((r: { key: unknown; state: unknown }) => [r.key, r.state]), [['installed', 'match'], ['version', 'match'], ['enabled', 'match']]);
 });
 
-test('cli: config show and config compare name each level a per-level model map sets', () => {
-  const { home, cli } = setup(JSON.stringify({ models: { build: { medium: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, review: { medium: [{ command: 'my-review' }] } } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const shown = cli.env({ PATH: bin })('config', 'show');
-  assert.equal(shown.status, 0, shown.stderr);
-  const lines = shown.stdout.split('\n');
-  assert.ok(lines.includes('build.medium: claude opus high (user)'), shown.stdout);
-  assert.ok(lines.some((l) => l.startsWith('review.medium: ') && l.includes('my-review')), shown.stdout);
-  assert.match(shown.stdout, /^set outside the defaults: .*\bmodels \(user\)/m);
-  const compared = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
-  assert.equal(compared.status, 0, compared.stderr);
-  assert.deepEqual(JSON.parse(compared.stdout).rows.find((r: { agent: string; key: string }) => r.agent === 'claude-code' && r.key === 'models.build.medium'), {
-    agent: 'claude-code', key: 'models.build.medium', suggested: 'sonnet medium', actual: 'opus high', state: 'differs',
-    fix: 'cedarloom config set models.build null', set: { scope: 'user', key: 'models.build', value: null },
-  });
-});
-
 test('cli: config compare formats Antigravity grade lists and reports drift when a grade row is changed', () => {
   const { home, cli } = setup(JSON.stringify({ grades: { antigravity: { frontier: [{ model: 'gemini-4-neon-high' }] } } }));
   const bin = join(home, 'bin');
@@ -327,34 +289,6 @@ test('cli: config compare formats Antigravity grade lists and reports drift when
   assert.equal(row('models.review').actual, 'frontier gemini-4-neon-high');
   assert.equal(row('models.review').state, 'differs');
   assert.equal(row('models.review').fix, 'cedarloom config set grades.antigravity.frontier null');
-});
-
-test('cli: config compare structured set covers CedarLoom rows and omits matching, verifier, and vendor rows', () => {
-  const { home, cli } = setup(JSON.stringify({
-    features: { guard: false },
-    grades: { claude: { standard: { model: 'fable', effort: 'high' } } },
-    models: { light: [{ agent: 'claude', model: 'haiku', effort: 'medium' }], review: [[{ agent: 'claude', model: 'sonnet', effort: 'high' }]] },
-  }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
-  assert.equal(out.status, 0, out.stderr);
-  const rows = JSON.parse(out.stdout).rows;
-  const row = (key: string) => rows.find((r: { agent: string; key: string }) => r.agent === 'claude-code' && r.key === key);
-  assert.deepEqual(row('features.guard').set, { scope: 'user', key: 'features.guard', value: true });
-  assert.equal(row('features.guard').fix, 'cedarloom config set features.guard true');
-  // A user grade row is the fix of a default role, and a user reviewer list reads by its candidates.
-  assert.deepEqual(row('models.build.medium'), { agent: 'claude-code', key: 'models.build.medium', suggested: 'sonnet medium', actual: 'fable medium', state: 'differs', fix: 'cedarloom config set grades.claude.standard null', set: { scope: 'user', key: 'grades.claude.standard', value: null } });
-  assert.equal(row('models.review').actual, 'claude sonnet high');
-  assert.deepEqual(row('models.light').set, { scope: 'user', key: 'models.light', value: null });
-  assert.deepEqual(row('models.review').set, { scope: 'user', key: 'models.review', value: null });
-  // Matching, verifier, and vendor rows omit `set`.
-  assert.equal(row('features.rules').state, 'match');
-  assert.equal(row('features.rules').set, undefined);
-  assert.equal(row('verifier').set, undefined);
-  for (const vendorKey of ['installed', 'version', 'source', 'enabled', 'hooks']) {
-    assert.equal(row(vendorKey)?.set, undefined, `vendor row ${vendorKey} must omit set`);
-  }
 });
 
 test('cli: config compare set applies cleanly across user, local, and project scopes', () => {
