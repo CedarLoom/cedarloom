@@ -437,7 +437,7 @@ jobs:
         run: |
           for i in 1 2 3; do for r in '' runsc; do
             echo "== round $i runtime ${r:-default}"
-            CEDARLOOM_ENGINE_TEST=docker CEDARLOOM_ENGINE_TEST_RUNTIME=$r CEDARLOOM_ENGINE_TEST_USER="$(id -u)" node --test packages/providers/test/container-engine.test.mts | grep -E '^(✔|✖)'
+            CEDARLOOM_ENGINE_TEST=docker CEDARLOOM_ENGINE_TEST_RUNTIME=$r CEDARLOOM_ENGINE_TEST_USER="$(id -u)" node --test packages/providers/test/container-engine.test.mts | grep -E 'ms\)'
           done; done
           for r in runc runsc; do echo "== $r"; docker run --rm --runtime=$r -v "$PWD:/src:ro" mirror.gcr.io/library/buildpack-deps:bookworm-scm sh -c 'time -p git clone -q --no-hardlinks -c safe.directory=* /src /tmp/c; cd /tmp/c && time -p git status --short; time -p sh -c "for i in \$(seq 200); do /bin/true; done"' ; done
       - name: Trial, rootless Podman under gVisor
