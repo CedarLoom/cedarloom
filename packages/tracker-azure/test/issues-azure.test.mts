@@ -431,11 +431,73 @@ test('azure process templates: create takes the requirement type, list and event
     };
     const p = azureIssues(run);
     assert.equal(p.create('acme/web', 'T', [], 'B'), 'https://dev.azure.com/acme/web/_workitems/edit/9');
-    assert.equal(asked.at(-1)!.url, `https://dev.azure.com/acme/web/_apis/wit/workitems/${path}?api-version=7.1`);
+    assert.equal(asked.at(-1)!.url, `https://dev.azure.com/acme/web/_apis/wit/workitems/${path}?api-version=7.2-preview.3`);
     assert.deepEqual(p.list('acme/web', { state: 'open', limit: 20 }).map((i) => i.state), ['OPEN', ...closed.map(() => 'CLOSED')], type);
     const names = /\[System\.State\] NOT IN \((.*?)\)/.exec(asked.find((c) => c.url.includes('/wiql'))!.body.query)![1]!;
     assert.deepEqual(names.split(', ').sort(), closed.map((name) => `'${name}'`).sort());
     closed.forEach((state, i) => assert.deepEqual(p.events('acme/web', i + 2, false).map((e) => e.event), ['moved', 'closed'], `${type}: ${state}`));
     assert.equal(asked.filter((c) => c.url.includes('/workitemtypes?')).length, 1);
   }
+}));
+
+test('azure texts: Markdown is sent in the format the host stores and comes back unchanged', () => {
+  const text = '## Goal\n\n- [ ] a < b && c > d, &lt;kept&gt;\n  - nested  twice\n\n```ts\nif (x) {\n\treturn `<p>`;\n}\n```\n\n> quote\n\n<!-- cedarloom: agent -->';
+  // A host that keeps the description, its format and one comment, as the operations of a write set them.
+  const host = (org: string | undefined) => {
+    const sent: ReturnType<typeof sentBy>[] = [];
+    const item = { id: 1, rev: 1, fields: {} as Record<string, string>, multilineFieldsFormat: {} as Record<string, string> };
+    let comment: object | undefined;
+    const run = (args: string[], input?: string) => {
+      const call = sentBy(args, input), url = new URL(call.url), path = url.pathname;
+      if (call.method !== 'GET') sent.push(call);
+      if (path.endsWith('/comments')) {
+        if (call.method === 'POST') comment = { id: 5, text: call.body.text, format: url.searchParams.get('format'), createdDate: '2026-06-01T10:00:00Z' };
+        return ok(call.method === 'POST' ? comment : { comments: [comment] });
+      }
+      if (path.endsWith('/workitemtypes')) return ok({ value: [] });
+      if (path.includes('/workitemtypecategories/')) return ok({ defaultWorkItemType: { name: 'Issue' } });
+      for (const op of (call.body ?? []) as { path: string; value: string }[]) {
+        const [, part, field = ''] = op.path.split('/');
+        (part === 'fields' ? item.fields : item.multilineFieldsFormat)[field] = op.value;
+      }
+      return ok(item);
+    };
+    return withEnv({ AZURE_DEVOPS_ORG_URL: org, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+      const p = azureIssues(run);
+      p.create('acme/web', 'T', [], text);
+      const created = p.view('acme/web', 1).body;
+      p.edit('acme/web', 1, { body: 'Short' });
+      const edited = p.view('acme/web', 1).body;
+      p.comment('acme/web', 1, text);
+      return { sent, read: [created, edited, p.comments('acme/web', 1, false)[0]!.body, p.lastComment('acme/web', 1)] };
+    });
+  };
+  const services = host(undefined), server = host('https://tfs.example.com/DefaultCollection');
+  assert.deepEqual(services.read, [text, 'Short', text, text]);
+  assert.deepEqual(server.read, [text, 'Short', text, text]);
+  assert.deepEqual(services.sent[0]!.body.slice(1), [
+    { op: 'add', path: '/fields/System.Description', value: '## Goal\n\n- [ ] a &lt; b && c &gt; d, &amp;lt;kept&amp;gt;\n  - nested  twice\n\n```ts\nif (x) {\n\treturn `&lt;p&gt;`;\n}\n```\n\n&gt; quote\n\n&lt;!-- cedarloom: agent --&gt;' },
+    { op: 'add', path: '/multilineFieldsFormat/System.Description', value: 'markdown' },
+  ]);
+  assert.equal(services.sent[2]!.url, 'https://dev.azure.com/acme/web/_apis/wit/workitems/1/comments?format=markdown&api-version=7.1-preview.4');
+  assert.equal(services.sent[2]!.body.text, text);
+  assert.deepEqual(server.sent[1]!.body, [{ op: 'add', path: '/fields/System.Description', value: 'Short' }]);
+  assert.match(server.sent[2]!.body.text, /^## Goal<br><br>- \[ \] a &lt; b &amp;&amp; c &gt; d, &amp;lt;kept&amp;gt;<br>&nbsp; - nested&nbsp; twice<br>/);
+});
+
+test('azure texts: what the site stores as HTML reads as Markdown', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+  const read = (text: string) => azureIssues(replay([ok({ comments: [{ id: 1, format: 'html', text, createdDate: '2026-06-01T10:00:00Z' }] })]).run).comments('acme/web', 1, false)[0]!.body;
+  for (const [html, markdown] of [
+    ['<div>First&nbsp;line</div><div><br></div><div>a &lt; b &amp;&amp; c<br>next</div>', 'First line\n\na < b && c\nnext'],
+    ['<h2>Goal</h2>\n<p>Make it <b>work </b>and <i>fast</i>, see <a href="https://example.com/a?b=1&amp;c=2">the docs</a>.</p>\n<p>Second</p>', '## Goal\n\nMake it **work** and *fast*, see [the docs](https://example.com/a?b=1&c=2).\n\nSecond'],
+    ['<div><a href="#" data-vss-mention="version:2.0,1f">@Jane</a> take <a href="https://dev.azure.com/acme/web/_workitems/edit/7" data-vss-mention="version:1.0">#7</a></div>', '@Jane take #7'],
+    ['<b>Done when:</b><ul><li>one<ul><li>deep</li></ul></li><li><input type="checkbox" checked>two</li></ul><ol><li>x</li><li>y</li></ol>', '**Done when:**\n\n- one\n  - deep\n- [x] two\n\n1. x\n2. y'],
+    ['<p>Run <code>a &lt;b&gt;</code>:</p><pre><code>if (x) {\n    y();\n\n\n}</code></pre><img src="https://example.com/p.png" alt="Shot">', 'Run `a <b>`:\n\n```\nif (x) {\n    y();\n\n\n}\n```\n\n![Shot](https://example.com/p.png)'],
+    ['<table><tbody><tr><th>A</th><th>B</th></tr><tr><td>1</td><td><div>x|y</div><div>z</div></td></tr></tbody></table>', '| A | B |\n| --- | --- |\n| 1 | x\\|y z |'],
+    // Plain text an earlier write sent without a format keeps its lines.
+    ['One\n\n- [ ] two\n\n<!-- cedarloom: agent -->', 'One\n\n- [ ] two\n\n<!-- cedarloom: agent -->'],
+    ['<div>said</div><!-- cedarloom: agent -->', 'said\n<!-- cedarloom: agent -->'],
+  ] as const) assert.equal(read(html), markdown);
+  // Deep nesting neither fails the read nor loses the text.
+  assert.equal(read(`${'<div>'.repeat(50_000)}deep${'</div>'.repeat(50_000)}`), 'deep');
 }));

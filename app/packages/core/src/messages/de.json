@@ -388,7 +388,7 @@
       ". Führen Sie cedarloom ext list aus, um die Ansichten zu sehen."
     ],
     "flow.conflict": [
-      "Flow-Vorlage ",
+      "Flow ",
       ["id"],
       " wurde seit dem Lesen geändert (erwartet ",
       ["expected"],
@@ -396,9 +396,9 @@
       ["actual"],
       "). Neu laden und erneut versuchen."
     ],
-    "flow.invalid": ["Flow-Vorlage ist ungültig: ", ["reason"]],
-    "flow.size": ["Flow-Vorlage überschreitet das Limit von ", ["max"], " Byte."],
-    "flow.unknown": ["Flow-Vorlage ", ["id"], " wurde nicht gefunden."],
+    "flow.invalid": ["Flow ist ungültig: ", ["reason"]],
+    "flow.size": ["Flow überschreitet das Limit von ", ["max"], " Byte."],
+    "flow.unknown": ["Flow ", ["id"], " wurde nicht gefunden."],
     "history.not-found": ["Im Verlauf steht keine Aktion für ", ["target"], " um ", ["at"], "."],
     "history.not-revertable": [
       "Die Änderung an ",
@@ -430,6 +430,11 @@
         }
       ],
       " noch. Starten Sie den nächsten Lauf, wenn dieser endet, oder stoppen Sie ihn."
+    ],
+    "login.missing": [
+      "Sie sind nicht bei GitHub angemeldet. Führen Sie ",
+      ["command"],
+      " in einem Terminal aus und laden Sie diese Seite dann neu."
     ],
     "node.version-unsupported": [
       "Node.js ",

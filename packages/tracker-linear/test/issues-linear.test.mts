@@ -328,12 +328,12 @@ test('linear inventory and solved', () => {
   assert.deepEqual(parseSearch('in:title "Workflow failed" author:@me'), { text: 'Workflow failed', inTitle: true, inBody: false, authorMe: true });
 });
 
-// A Linear issue as the read query returns it, with the given history entries; a comment as the comments query returns it.
-const issueWith = (nodes: unknown[], hasNextPage = false) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { id: 'i', number: 42, title: 'T', description: 'Body', url: 'u', createdAt: '2026-12-10T10:00:00.000Z', state: { id: 's', name: 'Todo', type: 'unstarted' }, creator: { email: 'jane@acme.example' }, team: { id: 't', key: 'ENG' }, labels: { nodes: [] }, history: { pageInfo: { hasNextPage }, nodes } } } }) });
+// A Linear issue as the read query returns it, last changed with the given history entries, or at updatedAt; a comment as the comments query returns it.
+const issueWith = (nodes: object[], hasNextPage = false, updatedAt = '2026-12-10T10:00:00.000Z') => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { id: 'i', number: 42, title: 'T', description: 'Body', url: 'u', createdAt: '2026-12-10T10:00:00.000Z', updatedAt, state: { id: 's', name: 'Todo', type: 'unstarted' }, creator: { email: 'jane@acme.example' }, team: { id: 't', key: 'ENG' }, labels: { nodes: [] }, history: { pageInfo: { hasNextPage }, nodes: nodes.map((n) => ({ updatedAt, ...n })) } } } }) });
 const commentWith = (editedAt: string | null) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { comments: { nodes: [{ body: 'C', createdAt: '2026-12-10T11:00:00.000Z', editedAt, url: 'c', user: { email: 'jane@acme.example' } }], pageInfo: { hasNextPage: false } } } } }) });
 
 test('linear outside edit: a title or description edit by another account, an unnamed one or a cut-short history is listed, an unedited one is not', () => {
-  const editors = (nodes: unknown[], more?: boolean) => linearIssues(replay([issueWith(nodes, more)]).run).read('ENG', 42).editors;
+  const editors = (nodes: object[], more?: boolean, updatedAt?: string) => linearIssues(replay([issueWith(nodes, more, updatedAt)]).run).read('ENG', 42).editors;
   assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'mallory@acme.example' } }]), [{ author: 'mallory@acme.example', association: 'NONE' }]);
   assert.deepEqual(editors([{ updatedDescription: true, actor: null }]), [{ author: null, association: 'NONE' }]);
   assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'jane@acme.example' }, descriptionUpdatedBy: [{ email: 'mallory@acme.example' }, { email: 'jane@acme.example' }] }]).map((e) => e.author), ['mallory@acme.example', 'jane@acme.example', 'jane@acme.example']);
@@ -344,11 +344,47 @@ test('linear outside edit: a title or description edit by another account, an un
   assert.deepEqual(editors([{ fromTitle: 'S', toTitle: 'T', actor: null }]), [{ author: null, association: 'NONE' }]);
   assert.deepEqual(editors([{ fromTitle: 'S', toTitle: 'T', updatedDescription: true, actor: null, descriptionUpdatedBy: [{ email: 'jane@acme.example' }] }]).map((e) => e.author), [null, 'jane@acme.example']);
   assert.deepEqual(editors([], true), [{ author: null, association: 'NONE' }]);
+  // Changed a minute after its creation, which no entry tells.
+  assert.deepEqual(editors([], false, '2026-12-10T10:01:00.000Z'), [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(editors([{ updatedAt: '2026-12-10T10:20:00.000Z' }], false, '2026-12-10T10:30:00.000Z'), [{ author: null, association: 'NONE' }]);
 });
 
 test('linear outside edit: an edited comment names no editor and is listed as an unknown one', () => {
   assert.deepEqual(linearIssues(replay([commentWith('2026-12-11T00:00:00.000Z')]).run).comments('ENG', 42, false)[0]!.editors, [{ author: null, association: 'NONE' }]);
   assert.deepEqual(linearIssues(replay([commentWith(null)]).run).comments('ENG', 42, false)[0]!.editors, []);
+});
+
+// An issue jane created with labels, as the history and labelled queries return it.
+const createdIssue = (labels: string[], updatedAt: string, more: object = {}, history: object = {}) => ({
+  number: 42, createdAt: '2026-12-10T10:00:00.000Z', updatedAt, creator: { email: 'jane@acme.example' },
+  labels: { nodes: labels.map((name) => ({ name, updatedAt: '2026-12-01T00:00:00.000Z' })) }, comments: { nodes: [] }, attachments: { nodes: [] },
+  ...more, history: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null }, ...history },
+});
+
+test('linear created with a label: it counts as the creator\'s, as an unknown account\'s where a change is not recorded, and not at all where the history is cut short', () => {
+  const at = '2026-12-10T10:00:00.000Z', later = '2026-12-10T10:01:00.000Z';
+  const events = (issue: object) => linearIssues(replay([answer({ issue })]).run).events('ENG', 42, false).map((e) => [e.event, e.label, e.actor, e.at]);
+  const added = (issue: object) => linearIssues(replay([answer({ issues: { nodes: [issue] } })]).run).labelled([{ repo: 'ENG', number: 42 }])[0]!.added;
+  const own = createdIssue(['cl:ready'], '2026-12-10T10:00:00.040Z');
+  assert.deepEqual(events(own), [['labeled', 'cl:ready', 'jane@acme.example', at]]);
+  assert.deepEqual(added(own), [{ label: 'cl:ready', labelUpdatedAt: '2026-12-01T00:00:00.000Z', at, actor: 'jane@acme.example' }]);
+  const changed = createdIssue(['cl:ready'], later);
+  assert.deepEqual(events(changed), [['labeled', 'cl:ready', null, at]]);
+  assert.equal(added(changed)[0]!.actor, null);
+  // A comment is no entry of the history.
+  assert.deepEqual(events(createdIssue(['cl:ready'], later, { comments: { nodes: [{ updatedAt: later }] } })), [['labeled', 'cl:ready', 'jane@acme.example', at]]);
+  const entry = { createdAt: later, updatedAt: later, actor: { email: 'mallory@acme.example' }, addedLabels: [{ name: 'cl:ready', updatedAt: '2026-12-01T00:00:00.000Z' }] };
+  assert.deepEqual(events(createdIssue(['bug', 'cl:ready'], later, {}, { nodes: [entry] })), [['labeled', 'bug', 'jane@acme.example', at], ['labeled', 'cl:ready', 'mallory@acme.example', later]]);
+  assert.deepEqual(events(createdIssue(['cl:ready'], at, { creator: null })), [['labeled', 'cl:ready', null, at]]);
+  assert.deepEqual(events(createdIssue(['cl:ready'], at, {}, { pageInfo: { hasNextPage: true, endCursor: null } })), []);
+  assert.deepEqual(added(createdIssue(['cl:ready'], at, {}, { pageInfo: { hasNextPage: true } })), []);
+});
+
+test('linear question: one filed with its label can be answered', () => {
+  const { run } = replay([answer({ viewer: { email: 'jane@acme.example' } }), issueWith([]), answer({ issue: createdIssue(['cl:needs-decision'], '2026-12-10T10:00:00.000Z') }), answer({ viewer: { admin: true } }), answer({ issue: { comments: { nodes: [] } } })]);
+  const read = linearIssues(run).questionRead('ENG', 42, 'cl:needs-decision');
+  assert.deepEqual(read.needsHuman, { label: 'cl:needs-decision', labelled: '2026-12-10T10:00:00.000Z', unlabelled: null });
+  assert.equal(read.issue.author, 'jane@acme.example');
 });
 
 const answer = (data: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data }) });
@@ -359,7 +395,7 @@ test("linear points: Linear's own examples count as documented, and the reads of
   const more = { hasNextPage: true, endCursor: 'c' };
   const numbers = Array.from({ length: 170 }, (_, n) => n + 1);
   const { run, calls } = replay([
-    'list', 'updated-since', 'list', 'list', ...Array<string>(4).fill('list'), ...Array<string>(9).fill('labelled'),
+    'list', 'updated-since', 'list', 'list', ...Array<string>(4).fill('list'), ...Array<string>(12).fill('labelled'),
     answer({ teams: { nodes: [{ id: 't', key: 'ENG', states: { nodes: [] }, labels: { nodes: [{ id: 'a', name: 'a' }], pageInfo: more } }] }, issueLabels: { nodes: [{ id: 'b', name: 'b' }], pageInfo: more } }),
     answer({ team: { labels: { nodes: [{ id: 'c', name: 'c' }] } } }),
     answer({ issueLabels: { nodes: [{ id: 'd', name: 'd' }] } }),
@@ -378,7 +414,7 @@ test("linear points: Linear's own examples count as documented, and the reads of
   p.blocking('ENG', 42);
   p.login();
   p.viewerPermission('ENG');
-  assert.equal(calls.length, 23);
+  assert.equal(calls.length, 26);
 });
 
 test('linear labelled: the tasks of two teams are read by number, a missing one leaves the others, whatever case the team key has', () => {
@@ -395,7 +431,7 @@ test('linear duplicate: an issue in the duplicate state is closed as a duplicate
   const p = linearIssues(replay([
     answer({ issue: { number: 42, title: 'T', url: 'u', createdAt: 'c', updatedAt: 'u', state } }),
     answer({ issue: { id: 'i', inverseRelations: { nodes: [{ id: 'r', type: 'blocks', issue: { id: 'b', number: 12, state, team: { key: 'ENG' } } }] } } }),
-    answer({ issue: { history: { nodes: [{ createdAt: '2026-12-10T10:00:00.000Z', actor: null, fromState: { type: 'started' }, toState: state }] } } }),
+    answer({ issue: { createdAt: '2026-12-10T10:00:00.000Z', updatedAt: '2026-12-10T10:00:00.000Z', history: { pageInfo: { hasNextPage: false }, nodes: [{ createdAt: '2026-12-10T10:00:00.000Z', updatedAt: '2026-12-10T10:00:00.000Z', actor: null, fromState: { type: 'started' }, toState: state }] } } }),
   ]).run);
   const { state: read, stateReason } = p.view('ENG', 42);
   assert.deepEqual([read, stateReason], ['CLOSED', 'DUPLICATE']);

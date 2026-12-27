@@ -1,7 +1,7 @@
 import type { Finding } from '@cedarloom/core';
 import { List, Stack, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { ReportLink } from './cli-update.tsx';
+import { RefusalAction, ReportLink } from './cli-update.tsx';
 import { text } from './message.ts';
 
 /** An answer's content, then its findings as their messages when there are any. */
@@ -25,6 +25,7 @@ export const WithFindings = ({
             <List.Item key={index}>
               {text(finding.code, finding.params)}{' '}
               {finding.code === 'command.shape' && <ReportLink params={finding.params} />}
+              {finding.code === 'login.missing' && <RefusalAction refusal={finding} />}
             </List.Item>
           ))}
         </List>

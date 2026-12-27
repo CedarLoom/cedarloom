@@ -41,6 +41,13 @@ export const runner = (options: RunOptions = {}): Run => {
   return options.program ? call : Object.assign(call, { of: (other: string) => runner({ ...options, tool: other }) });
 };
 
+// A runner of gh for a script whose reads can go out several at once: ahead.read makes them, and an equal call then gets its answer.
+// limits gives each call's; where it throws, no further read goes out ahead.
+export const aheadRunner = (limits: () => RunOptions) => {
+  const ahead = readsAhead((args) => commandOf(limits(), args), () => {});
+  return Object.assign((args: string[], input?: string) => ahead.answer(args, input) ?? runner(limits())(args, input), { ahead });
+};
+
 // gh does not show the Retry-After header, so a rate limit waits GitHub's documented minimum, doubled for each limit in a row up to the
 // hour a primary limit lasts at most.
 const RATE_WAIT = 60_000;
@@ -483,10 +490,10 @@ export const github = (run: Run): RepositoryProvider => {
     rawFile: (repo, path) => gh('api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${repo}/contents/${path}`),
 
     triggerEvents: (...ask) => githubRepositoryEvents((path, jq, newest) => conditional(run, path, jq, newest), () => provider)(...ask),
-    pullRequests: (repo, { state, head, author, limit }) => {
+    pullRequests: (repo, { state, head, author, limit, closes }) => {
       const by = author === undefined ? [] : author.startsWith('app/') ? ['--app', author.slice(4)] : ['--author', author];
-      return (JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...by, ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', 'number,title,url,headRefName,headRefOid,isCrossRepository,labels,createdAt,closedAt')) as PullRequestRef[])
-        .map((pr) => ({ ...pr, labels: pr.labels.map((l) => ({ name: l.name })), closedAt: pr.closedAt && !pr.closedAt.startsWith('0001-') ? pr.closedAt : null }));
+      return (JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...by, ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', `number,title,url,headRefName,headRefOid,isCrossRepository,labels,createdAt,closedAt${closes ? ',closingIssuesReferences' : ''}`)) as (Omit<PullRequestRef, 'closes'> & { closingIssuesReferences?: { number: number; repository: { name: string; owner: { login: string } } }[] })[])
+        .map(({ closingIssuesReferences: closing, ...pr }) => ({ ...pr, ...(closing && { closes: closing.map((i) => ({ repo: `${i.repository.owner.login}/${i.repository.name}`, number: i.number })) }), labels: pr.labels.map((l) => ({ name: l.name })), closedAt: pr.closedAt && !pr.closedAt.startsWith('0001-') ? pr.closedAt : null }));
     },
     openPullRequestList: (repo, limit) => (JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', String(limit), '--json', PR_LIST)) as (Omit<ListedPullRequest, 'checks' | 'labels'> & { labels: { name: string }[]; statusCheckRollup: Rollup[] | null })[])
       .map(({ statusCheckRollup, labels, author, ...pr }) => ({ ...pr, author: author && { login: author.login }, labels: labels.map((l) => ({ name: l.name })), checks: (statusCheckRollup ?? []).map(rolledUp) })),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -162,6 +162,34 @@ test('report: a ready label time read once is not read from GitHub again, and an
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout).tasks.map(({ repo, lead }: Record<string, unknown>) => ({ repo, lead })), [{ repo: 'acme/widget', lead: 12 }, { repo: 'acme/tool', lead: null }]);
   assert.match(r.stderr, /the ready label of 1 merged issues not read, .*acme\/tool#6: HTTP 503/);
+});
+
+test('report: the ready labels are read four at once, and --by reads none', () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-'));
+  const watcher = join(root, 'state', 'cedarloom', 'watcher'), bin = join(root, 'bin'), calls = join(root, 'calls');
+  for (const folder of [watcher, bin, calls, join(root, 'config')]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(watcher, 'tasks.jsonl'), lines([1, 2, 3, 4].map((issue) => ({ ...closed('acme/widget', 10 + issue, '2026-11-02T10:00:00.000Z'), issue }))));
+  // gh answers a call once four run, and fails it where they do not come.
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const { readdirSync, writeFileSync } = require('node:fs');
+writeFileSync(${JSON.stringify(calls)} + '/' + process.pid, '');
+const end = Date.now() + 10_000;
+const wait = () => {
+  if (readdirSync(${JSON.stringify(calls)}).length >= 4) return console.log(JSON.stringify({ event: 'labeled', label: 'cl:ready-for-agent', actor: 'o', at: '2026-11-01T22:00:00Z' }));
+  if (Date.now() > end) { console.error('alone'); process.exit(1); }
+  setTimeout(wait, 20);
+};
+wait();
+`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  const leads = (...args: string[]) => {
+    const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all', ...args], { env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout).tasks.map((t: { lead: number | null }) => t.lead);
+  };
+  assert.deepEqual(leads('--by', 'model'), [null, null, null, null]);
+  assert.deepEqual(readdirSync(calls), []);
+  assert.deepEqual(leads(), [12, 12, 12, 12]);
 });
 
 test('context report: with monitor.context off the scan data holds no context list; on, it holds the startup, cache rewrite and tool result lists', () => {

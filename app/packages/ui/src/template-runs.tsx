@@ -12,11 +12,12 @@ import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { durationText, percentText, tokensText } from './task-format.ts';
 import { sortedTemplates, type TemplateColumn, type TemplateSort, templateRows } from './template-stats.ts';
+import { When } from './when.tsx';
 
 const WINDOWS = { week: '7d', month: '30d', quarter: '90d' } as const;
 type Window = keyof typeof WINDOWS;
 const NAMES = ['week', 'month', 'quarter'] as const;
-const RUN_COLUMNS = ['run', 'step', 'outcome', 'tokens'] as const;
+const RUN_COLUMNS = ['run', 'template', 'started', 'step', 'outcome', 'tokens'] as const;
 const COLUMNS = ['template', 'failure_rate', 'average', 'runs'] as const satisfies readonly TemplateColumn[];
 
 const cells = (row: ReturnType<typeof templateRows>[number]): [string, ...ReactNode[]] => [
@@ -32,6 +33,8 @@ const runCells =
   (run: Run): [string, ...ReactNode[]] => [
     run.runId,
     `${run.repo ?? text('ui.flows.local')}${run.issue === null ? '' : `#${String(run.issue)}`}`,
+    run.template,
+    run.startedAt == null ? text('ui.tasks.none') : <When key="started" time={run.startedAt} />,
     run.step ?? run.steps?.at(-1)?.step ?? text('ui.tasks.none'),
     run.outcome == null
       ? text('ui.tasks.outcome', { key: 'running' })
@@ -39,7 +42,7 @@ const runCells =
     tokensText(runTokens(run, tasks)),
   ];
 
-// How each flow did, then the newest runs, each with its step, result and cost.
+// How each flow did, then the newest runs, each with its flow, start, step, result and cost.
 const RunListings = ({
   runs,
   tasks,

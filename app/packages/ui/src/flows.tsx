@@ -7,30 +7,29 @@ import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
 import { stepAt } from './flow-branches.ts';
+import { type DraftCheck, useDraftCheck } from './flow-check.ts';
 import { type ChainPage, useChainPage } from './flow-chain.ts';
 import { ChainStage } from './flow-chain-stage.tsx';
 import type { HistoryControls } from './flow-controls.tsx';
 import {
-  deleteFlow,
   draftFromShown,
   duplicateDraft,
   type FlowCatalog,
   type FlowDraft,
   type FlowPreview,
   type FlowShowResult,
-  isShipped,
-  type FlowUses,
   type KnownModels,
   newDraft,
   previewFlow,
   saveFlow,
 } from './flow-draft.ts';
+import { useDeleteModal } from './flow-delete.ts';
 import { draftKey, dropSaved, NEW_CHAIN, NEW_FLOW, putDraftAt, useDrafts } from './flow-drafts.ts';
 import { type History, historyOf, record, redo, undo } from './flow-history.ts';
 import { openGateCount, withStuck } from './flow-runs.ts';
 import { chainable, NeedsYouDrawer, TemplateList } from './flow-panels.tsx';
-import { type DeleteTarget, FlowDeleteModal, FlowPreviewModal } from './flow-preview-modal.tsx';
-import { type Answered, dataOf, Load, refusalText, useAnswer } from './load.tsx';
+import { FlowDeleteModal, FlowPreviewModal } from './flow-preview-modal.tsx';
+import { type Answered, dataOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { isStepFlow } from './trigger-step.ts';
@@ -221,86 +220,6 @@ const useSaveModal = (client: Api, clone: string | undefined, searchId: string |
   };
 };
 
-interface DeleteState {
-  target: (DeleteTarget & { clone: string | undefined }) | null;
-  error: string | null;
-  busy: boolean;
-  /** What uses the target, null until it is read. */
-  usedBy: FlowUses | null;
-}
-const CLOSED_DELETE: DeleteState = { target: null, error: null, busy: false, usedBy: null };
-
-// Reads what uses a flow now: the shown answer may be older than a trigger or chain saved since.
-const readUses = async (
-  client: Api,
-  { kind, id, clone }: NonNullable<DeleteState['target']>,
-): Promise<Pick<DeleteState, 'usedBy' | 'error'>> => {
-  const options = { params: { query: { id, ...cloneQuery(clone) } } };
-  try {
-    const { data, error } = await (kind === 'chain'
-      ? client.GET('/api/flows/chain', options)
-      : client.GET('/api/flows/show', options));
-    return data === undefined ? { usedBy: null, error: refusalText(error) } : { usedBy: data.usedBy, error: null };
-  } catch (error) {
-    reportError(error);
-    return { usedBy: null, error: refusalText(undefined) };
-  }
-};
-
-// Delete names what uses the flow and asks first, then deletes the shown flow at the planHash it was shown with: one changed since is refused.
-// onDeleted runs only while the clone it was opened in is still shown.
-const useDeleteModal = (client: Api, clone: string | undefined, onDeleted: () => void) => {
-  const queries = useQueryClient();
-  const [state, setState] = useState<DeleteState>(CLOSED_DELETE);
-  const tokenRef = useRef(0);
-  const onDeletedRef = useRef(onDeleted);
-  onDeletedRef.current = onDeleted;
-  useEffect(() => {
-    tokenRef.current += 1;
-    setState(CLOSED_DELETE);
-  }, [clone]);
-  const open = async (target: NonNullable<DeleteState['target']>): Promise<void> => {
-    const token = ++tokenRef.current;
-    setState({ ...CLOSED_DELETE, target });
-    const read = await readUses(client, target);
-    if (tokenRef.current === token) setState((s) => ({ ...s, ...read }));
-  };
-  const remove = async (): Promise<void> => {
-    const { target } = state;
-    if (target === null || state.busy || state.usedBy === null) return;
-    const token = ++tokenRef.current;
-    setState((s) => ({ ...s, busy: true, error: null }));
-    const res = await deleteFlow(client, target.clone, target);
-    if (!res.ok) {
-      if (tokenRef.current === token) setState((s) => ({ ...s, busy: false, error: res.error }));
-      // A stale planHash: the shown template is read again, so the next Delete asks with the current one.
-      if (res.code === 'flow.conflict') await queries.invalidateQueries({ queryKey: ['flows'] });
-      return;
-    }
-    if (tokenRef.current === token) setState(CLOSED_DELETE);
-    await queries.invalidateQueries({ queryKey: ['flows'] });
-    if (tokenRef.current === token) onDeletedRef.current();
-  };
-  return {
-    state,
-    // The delete action for the shown flow: none for a shipped one or a new draft.
-    actionFor: (
-      kind: DeleteTarget['kind'],
-      shown: Pick<FlowShowResult, 'id' | 'layer' | 'planHash'> | null,
-      draft: { expect: string } | null,
-    ): (() => void) | undefined => {
-      if (shown === null || isShipped(shown.layer) || draft?.expect === 'none') return undefined;
-      const target = { kind, id: shown.id, layer: shown.layer, planHash: shown.planHash, clone };
-      return () => void open(target);
-    },
-    remove,
-    close: (): void => {
-      tokenRef.current += 1;
-      setState(CLOSED_DELETE);
-    },
-  };
-};
-
 const isDraftStale = (draft: FlowDraft | null, matched: FlowShowResult | null): boolean =>
   draft !== null && draft.dirty && matched !== null && draft.expect !== 'none' && draft.expect !== matched.planHash;
 
@@ -352,12 +271,28 @@ const activeIdOf = (templates: FlowList['templates'], id: string | undefined): s
 // New starts an empty draft; Duplicate copies the shown template and keeps the selected step. A project template cannot name an extension's skill,
 // so a copy of its flow is the user's.
 const startersOf = (
-  matched: FlowShowResult | null,
-  scope: FlowDraft['scope'],
-  step: string | undefined,
+  {
+    templates,
+    matched,
+    scope,
+    step,
+  }: {
+    templates: FlowList['templates'];
+    matched: FlowShowResult | null;
+    scope: FlowDraft['scope'];
+    step: string | undefined;
+  },
   start: (next: FlowDraft, step?: string) => void,
 ) => ({
-  onNew: () => start(newDraft(scope, text('ui.flows.edit.custom-name'))),
+  onNew: () =>
+    start(
+      newDraft(
+        scope,
+        text('ui.flows.edit.custom-name'),
+        text('ui.flows.edit.custom-description'),
+        templates.map((entry) => entry.id),
+      ),
+    ),
   onDuplicate: () =>
     matched !== null &&
     start(
@@ -489,11 +424,14 @@ const useShownDraft = ({ search, templates, onUpdate }: BodyProps) => {
 const useTemplateSaver = ({ client, search, onUpdate }: BodyProps, activeId: string | undefined) => {
   const viewRef = useRef({ clone: search.clone, searchId: search.id });
   viewRef.current = { clone: search.clone, searchId: search.id };
-  return useSaveModal(client, search.clone, activeId, (savedId, savedDraft, owner, savedAt) => {
+  const [saved, setSaved] = useState<{ id: string; name: string; clone: string | undefined } | null>(null);
+  const saver = useSaveModal(client, search.clone, activeId, (savedId, savedDraft, owner, savedAt) => {
+    setSaved({ id: savedId, name: savedDraft.template.name, clone: owner });
     if (savedAt !== undefined) dropSaved(draftKey(owner, savedAt), savedDraft);
     const cur = viewRef.current;
     if (cur.clone === owner && (cur.searchId ?? savedAt) === savedAt) onUpdate({ id: savedId });
   });
+  return { ...saver, saved: saved?.clone === search.clone ? saved : null };
 };
 
 const useFlowsBody = (props: BodyProps) => {
@@ -507,6 +445,7 @@ const useFlowsBody = (props: BodyProps) => {
   const { activeId, matched, draft } = shown;
   const saver = useTemplateSaver(props, activeId);
   const chain = useChain(props);
+  const check = useDraftCheck(client, search.clone, chain.open ? null : draft);
   const shownAt = chain.open ? search.id : activeId;
   const deleter = useDeleteModal(client, search.clone, () => {
     if (shownAt !== undefined) putDraftAt(draftKey(search.clone, shownAt), null);
@@ -515,6 +454,7 @@ const useFlowsBody = (props: BodyProps) => {
   const { startDraft, ...actions } = useSwitch(props, { chain, draft, activeId });
   return {
     ...shown,
+    check,
     shownAt,
     drawerOpen,
     setDrawerOpen,
@@ -522,10 +462,30 @@ const useFlowsBody = (props: BodyProps) => {
     saver,
     deleter,
     onReload: (): void => actions.onDiscard(activeId ?? NEW_FLOW),
-    ...startersOf(matched, search.clone === undefined ? 'user' : 'project', search.step, startDraft),
+    ...startersOf(
+      {
+        templates: props.templates,
+        matched,
+        scope: search.clone === undefined ? 'user' : 'project',
+        step: search.step,
+      },
+      startDraft,
+    ),
     ...actions,
   };
 };
+
+// A save waits for a draft the check found no error in, or could not be asked about, as the save checks again.
+const passes = (check: DraftCheck): boolean => check.state === 'valid' || (check.state === 'invalid' && check.unasked);
+
+// What the line says of the shown flow beside whether it is changed: why Save waits, and that it was just saved.
+const saveNotes = (s: ReturnType<typeof useFlowsBody>): { waits: string | null; saved: string | null } => ({
+  waits: !s.chain.open && s.check.state === 'invalid' && !s.check.unasked ? s.check.message : null,
+  saved:
+    s.saver.saved !== null && s.saver.saved.id === s.shownAt
+      ? text('ui.flows.saved.done', { name: s.saver.saved.name })
+      : null,
+});
 
 // The line that says what is not saved, always there, so nothing moves when it changes.
 const SavedLine = ({ s }: { s: ReturnType<typeof useFlowsBody> }): ReactNode => {
@@ -536,13 +496,20 @@ const SavedLine = ({ s }: { s: ReturnType<typeof useFlowsBody> }): ReactNode => 
   // A button here goes away once it is used, so the line takes the focus.
   const line = useRef<HTMLDivElement>(null);
   const takeFocus = (): void => line.current?.focus({ preventScroll: true });
+  const { waits, saved } = saveNotes(s);
+  const noted = waits !== null || (own === undefined && saved !== null);
   return (
-    <div ref={line} className="flows-saved" role="status" tabIndex={-1}>
+    <div ref={line} className="flows-saved" role="status" tabIndex={-1} data-note={noted || undefined}>
       <Text size="sm" fw={own === undefined ? undefined : 600}>
         {own === undefined
-          ? text('ui.flows.saved.all')
+          ? (saved ?? text('ui.flows.saved.all'))
           : text(s.drafts.kept ? 'ui.flows.saved.not' : 'ui.flows.saved.window')}
       </Text>
+      {waits !== null && (
+        <Text size="sm" c="var(--cl-danger-text)">
+          {text('ui.flows.saved.waits', { reason: waits })}
+        </Text>
+      )}
       {own !== undefined && (
         <Button size="compact-sm" variant="default" onClick={() => s.onDiscard(own.id, takeFocus)}>
           {text('ui.flows.unsaved.discard')}
@@ -611,8 +578,8 @@ const chainToolbar = (chain: ChainPage, deleter: ReturnType<typeof useDeleteModa
   hasActive: false,
   canDuplicate: chain.draft !== null,
   saving: chain.saving,
-  // A chain has no preview: it is saved once the loader found no error in it, or could not be asked, as the save checks again.
-  canSave: !chain.saving && (chain.check.state === 'valid' || (chain.check.state === 'invalid' && chain.check.unasked)),
+  // A chain has no preview.
+  canSave: !chain.saving && passes(chain.check),
   onDuplicate: chain.onDuplicate,
   onDelete: deleter.actionFor('chain', chain.shown, chain.draft),
   onSave: chain.onSave,
@@ -622,7 +589,7 @@ const templateToolbar = (s: ReturnType<typeof useFlowsBody>) => ({
   hasActive: s.activeId !== undefined,
   canDuplicate: s.matched !== null,
   saving: false,
-  canSave: s.current !== null && !s.current.readOnly && s.current.dirty,
+  canSave: s.current !== null && !s.current.readOnly && s.current.dirty && passes(s.check),
   onDuplicate: s.onDuplicate,
   onDelete: s.deleter.actionFor('template', s.matched, s.draft),
   onSave: () => void s.saver.open(s.current),
@@ -635,7 +602,9 @@ const linkable = (templates: BodyProps['templates']) => chainable(templates).fil
 const useCopyFocus = (unlisted: boolean): void => {
   const before = useRef(unlisted);
   useEffect(() => {
-    if (unlisted && !before.current && document.activeElement === document.body)
+    // Duplicate turns off on a copy, which drops its focus, at once or a frame later.
+    const lost = document.activeElement === document.body || document.activeElement?.matches(':disabled');
+    if (unlisted && !before.current && lost)
       document.querySelector<HTMLElement>('.flows-inspector')?.focus({ preventScroll: true });
     before.current = unlisted;
   }, [unlisted]);
@@ -675,6 +644,7 @@ const FlowsBody = (props: BodyProps): ReactNode => {
             unlisted={s.unlisted}
             stale={s.stale}
             history={s.history}
+            check={s.check}
             onDuplicate={s.onDuplicate}
             onSyncDraft={s.onSyncDraft}
             onReload={s.onReload}

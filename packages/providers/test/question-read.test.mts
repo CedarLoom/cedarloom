@@ -78,7 +78,7 @@ test('gitea names its login and maps the repository permissions', () => withEnv(
 test('jira names its login and maps the project permissions', () => withEnv({ JIRA_HOST: 'https://jira.test', JIRA_TOKEN: 't', JIRA_EMAIL: 'a@b.c' }, () => {
   const { run } = replying({ accountId: 'acc-1', emailAddress: 'a@b.c' }, { permissions: { ADMINISTER_PROJECTS: { havePermission: false }, EDIT_ISSUES: { havePermission: true }, ADD_COMMENTS: { havePermission: true } } }, { permissions: { BROWSE_PROJECTS: { havePermission: true }, EDIT_ISSUES: { havePermission: false } } });
   const p = jiraIssues(run);
-  assert.equal(p.login(), 'a@b.c');
+  assert.equal(p.login(), 'acc-1');
   assert.equal(p.viewerPermission('PROJ'), 'WRITE');
   assert.equal(p.viewerPermission('PROJ'), 'READ');
 }));

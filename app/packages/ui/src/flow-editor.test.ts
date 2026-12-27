@@ -10,6 +10,7 @@ import {
   type FlowShowResult,
   isRecord,
   newBranch,
+  insertStep,
   newDraft,
   parseDefinitionJson,
   patchItem,
@@ -26,6 +27,7 @@ import {
 import { record, redo, undo, historyOf } from './flow-history.ts';
 import { FlowInspector } from './flow-inspector.tsx';
 import { FlowPreviewBody } from './flow-preview-modal.tsx';
+import { plainReason } from './flow-reason.ts';
 import type { paths } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
 
@@ -319,11 +321,47 @@ describe('flows duplicate', () => {
       id: 'implement-review-copy',
       steps: 2,
     });
-    expect(newDraft('user', 'Custom flow')).toMatchObject({
+    expect(newDraft('user', 'Custom flow', 'A step.', ['custom-flow'])).toMatchObject({
       expect: 'none',
       readOnly: false,
-      template: { id: 'custom-flow' },
+      template: { id: 'custom-flow-2' },
     });
+  });
+});
+
+describe('flows new step', () => {
+  it('connects an added step on the way, and words a reason as the page calls its places', () => {
+    const { template } = newDraft('user', 'Custom flow', 'A step.');
+    const gated = insertStep(template, 'gate-1', 'gate', undefined);
+    expect(gated.steps).toMatchObject([
+      { id: 'work', transitions: { ok: 'gate-1' } },
+      { id: 'done' },
+      { id: 'gate-1', gateKind: 'owner', transitions: { approved: 'done' } },
+    ]);
+    expect(insertStep(gated, 'end-1', 'end', 'gate-1').steps[2]).toMatchObject({
+      transitions: { approved: 'done', rejected: 'end-1' },
+    });
+    expect(plainReason('flow.steps[2].transitions: must have at least one transition', gated)).toEqual({
+      message: 'Step Gate 1, Outcomes: needs at least one outcome',
+      step: 'gate-1',
+    });
+    const split = insertStep(template, 'parallel-1', 'parallel', 'work');
+    expect(plainReason('flow.steps[2].branches[1].steps[0].model: must be a non-empty string', split)).toEqual({
+      message: 'Step Parallel 1, Branch 2, Step Run, Model: is missing',
+      step: 'parallel-1',
+    });
+    expect(
+      plainReason(
+        'dominance (low): workspace step work can reach a shipping end step without a passing read-only gate step',
+        template,
+      ),
+    ).toEqual({ message: 'Step Work: it writes code, so a gate must pass before the end', step: 'work' });
+  });
+
+  it('connects each end step added after the same step', () => {
+    const { template } = newDraft('user', 'Custom flow', 'A step.');
+    const two = insertStep(insertStep(template, 'end-1', 'end', 'work'), 'end-2', 'end', 'work');
+    expect(two.steps[0]).toMatchObject({ transitions: { ok: 'done', fail: 'end-1', findings: 'end-2' } });
   });
 });
 

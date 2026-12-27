@@ -16,6 +16,7 @@ import {
   itemShowing,
   newChoices,
   type OwnerSteps,
+  type Refusal,
   type HealthReport,
   type KaizenAutoState,
   type SetupChecks,
@@ -42,7 +43,7 @@ import {
 import { useChoices } from './choices.tsx';
 import { referencePage } from './github-page.ts';
 import { useInboxJournal } from './inbox-gates.tsx';
-import { type Answered, type Asked, dataOf, Failed, failureOf, type Renewed, useAnswer } from './load.tsx';
+import { type Answered, type Asked, dataOf, Failed, failureOf, refusalOf, type Renewed, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { GuideButton, RowAction } from './row-action.tsx';
@@ -246,13 +247,16 @@ const readsOf = (answers: AttentionAnswers, usageShows: UsageShows): AttentionRe
   };
 };
 
-// Reads that failed for one cause say it once; Try again asks each failed read again.
-const failuresOf = (asked: readonly Asked<unknown>[]): Map<string, (() => void)[]> => {
-  const failures = new Map<string, (() => void)[]>();
+// Reads that failed for one cause say it once, with its refusal; Try again asks each failed read again.
+const failuresOf = (
+  asked: readonly Asked<unknown>[],
+): Map<string, { refusal: Refusal | null; asks: (() => void)[] }> => {
+  const failures = new Map<string, { refusal: Refusal | null; asks: (() => void)[] }>();
   for (const { answered, again } of asked) {
     const failure = problemOf(answered);
     const asks = failureOf(answered) === null ? [] : [again];
-    if (failure !== null) failures.set(failure, [...(failures.get(failure) ?? []), ...asks]);
+    if (failure !== null)
+      failures.set(failure, { refusal: refusalOf(answered), asks: [...(failures.get(failure)?.asks ?? []), ...asks] });
   }
   return failures;
 };
@@ -346,11 +350,12 @@ export const useAttentionCount = (client: Api): number => {
 
 /** Why a read failed, each cause once, with Try again. */
 export const AttentionFailures = ({ asked }: { asked: readonly Asked<unknown>[] }): ReactNode =>
-  [...failuresOf(asked)].map(([message, asks]) => (
+  [...failuresOf(asked)].map(([message, { refusal, asks }]) => (
     <Failed
       key={message}
       message={message}
       focus={false}
+      refusal={refusal}
       {...(asks.length > 0 && {
         again: () => {
           for (const ask of asks) ask();

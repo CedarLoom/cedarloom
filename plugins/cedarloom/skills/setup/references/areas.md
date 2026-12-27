@@ -1,5 +1,7 @@
 # Areas
 
+Contents: [cedarloom](#cedarloom), [sandbox](#sandbox), [tracker](#tracker), [models](#models), [reviewBots](#reviewbots), [rules](#rules), [devcontainer](#devcontainer), [agents-md](#agents-md), [release](#release).
+
 What each area of `assets/areas.json` compares in Read only and applies, by the answers. A config write is `cedarloom config set --scope <scope> <key> <value>` in the scope the round settled ([keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys)): user for every repository on this machine, project in the committed `cedarloom.json`, local in the user config's section of this repository. Setup never writes a secret or the `sandbox` key: the plan and the report name those as the user's steps. An owner setting ([guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#guard)) outside the project scope is the user's step too, as the guard refuses it, and so is any other user- or local-scope write unless `cedarloom config show --json` gives `passes.configEdits` true (at `autonomy.level` `"full"` by default): give the user these writes as one copy-paste block of `cedarloom config set` commands, the owner settings with them, in the plan and the report, and apply only the project-scope writes.
 
 ## cedarloom
@@ -26,7 +28,9 @@ Read only also runs `node <skill folder>/scripts/advice.mts` in the repository r
 
 ## tracker
 
-`providers.issues` set to the answer. `tracker.trusted`: `trustedAuthors` with the logins named (`only you`: the user's login). The tracker's environment variables and CLI install are the user's steps.
+`providers.issues` set to the answer. `tracker.trusted`: `trustedAuthors` with the logins named (`only you`: the user's login), on Linear their emails, on Jira Cloud their account IDs: `cedarloom doctor` names the ID of an email listed there. The tracker's environment variables and CLI install are the user's steps.
+
+`jira.address`: in Read only, fetch `https://<host>/_edge/tenant_info`, `<host>` the answer's host name alone. Its `cloudId` completes the user's step `JIRA_URL=https://api.atlassian.com/ex/jira/<cloudId>`, the address an API token with scopes needs. No `cloudId`: ask for the address again. A user who keeps a token without scopes sets `JIRA_URL=https://<host>`.
 
 ## models
 

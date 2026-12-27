@@ -354,7 +354,7 @@
       ". Run cedarloom ext list to see the views."
     ],
     "flow.conflict": [
-      "Flow template ",
+      "Flow ",
       ["id"],
       " changed since it was read (expected ",
       ["expected"],
@@ -362,9 +362,9 @@
       ["actual"],
       "). Reload and try again."
     ],
-    "flow.invalid": ["Flow template is invalid: ", ["reason"]],
-    "flow.size": ["Flow template exceeds the ", ["max"], "-byte limit."],
-    "flow.unknown": ["Flow template ", ["id"], " was not found."],
+    "flow.invalid": ["Flow is invalid: ", ["reason"]],
+    "flow.size": ["Flow exceeds the ", ["max"], "-byte limit."],
+    "flow.unknown": ["Flow ", ["id"], " was not found."],
     "history.not-found": ["No action of ", ["target"], " at ", ["at"], " is in the history."],
     "history.not-revertable": [
       "The change to ",
@@ -385,6 +385,11 @@
     "kaizen.running": [
       ["kind", "select", { "score": ["A score run"], "causes": ["A search for causes"], "other": ["A run"] }],
       " is still going. Start another once it ends, or stop it."
+    ],
+    "login.missing": [
+      "You are not logged in to GitHub. Run ",
+      ["command"],
+      " in a terminal, then load this page again."
     ],
     "node.version-unsupported": [
       "Node.js ",

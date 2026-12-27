@@ -384,7 +384,7 @@ export type HostAnswer = { at: string; value: unknown; of?: string };
 export type HostAnswers = Record<string, HostAnswer>;
 export const answerKey = (capability: string, operation: string, args: unknown[]) => `${capability} ${operation} ${JSON.stringify(args)}`;
 // A pull request found by its state, head or author: url its page; closedAt null while open.
-export type PullRequestRef = { number: number; title: string; url: string; headRefName: string; headRefOid: string; isCrossRepository: boolean; labels: { name: string }[]; createdAt: string; closedAt: string | null };
+export type PullRequestRef = { number: number; title: string; url: string; headRefName: string; headRefOid: string; isCrossRepository: boolean; labels: { name: string }[]; createdAt: string; closedAt: string | null; closes?: { repo: string; number: number }[] };
 
 // One pull request: url its page; state OPEN, CLOSED or MERGED; author, reviewDecision as OpenPullRequest's; autoMerge: whether auto-merge is on;
 // closedAt, mergedAt (ISO times) and mergeCommit (its sha) null until then.
@@ -479,8 +479,9 @@ export type RepositoryProvider = RepositoryLinks & {
   // The trigger events of repo (packages/contracts/src/trigger-events.mts EventReader), for each event supportedEvents names.
   triggerEvents: EventReader;
   // The pull requests of repo in state, newest first; head and author filter them (author as app/<slug> filters by a GitHub App), limit
-  // caps them. And the newest limit open ones in full.
-  pullRequests(repo: string, filter: { state: 'open' | 'merged' | 'all'; head?: string; author?: string; limit?: number }): PullRequestRef[];
+  // caps them; closes asks for the issues each closes on merge, left out by a provider whose list does not name them (closingIssues). And
+  // the newest limit open ones in full.
+  pullRequests(repo: string, filter: { state: 'open' | 'merged' | 'all'; head?: string; author?: string; limit?: number; closes?: boolean }): PullRequestRef[];
   openPullRequestList(repo: string, limit: number): ListedPullRequest[];
   // One pull request, its commits' shas, oldest first, and the issues it closes on merge, each by its repository and number.
   pullRequest(repo: string, n: number): PullRequest;

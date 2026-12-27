@@ -1,5 +1,6 @@
 // The HTTP client of the forges without a CLI (Gitea and Forgejo, Azure DevOps, Jira, Linear), synchronous over Run
-// (packages/contracts/src/tracker.mts). Secrets stay in input, never in args; redirect: 'error' keeps credentials from crossing hosts.
+// (packages/contracts/src/tracker.mts). Secrets stay in input, never in args; a redirect is not followed, so credentials
+// never cross hosts: it throws as any answer but a 2xx does.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, relative, sep } from 'node:path';

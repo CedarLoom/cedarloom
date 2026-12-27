@@ -20,6 +20,7 @@ import { PullRequests } from './open-work.tsx';
 import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
 import { text } from './message.ts';
+import { NoProject } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
 import { RowAction } from './row-action.tsx';
 import { checkFix } from './row-actions.ts';
@@ -32,7 +33,7 @@ import { endOf } from './watcher-end.ts';
 import { firstRound } from './watcher-light.ts';
 import { LastPoll } from './watcher-state.tsx';
 import { useWatcherLight, watcherWord } from './use-watcher.ts';
-import type { WatchedRepos } from './watched-repos.ts';
+import { type WatchedRepos, watchesNone } from './watched-repos.ts';
 import { useNow, When } from './when.tsx';
 
 type Watched = components['schemas']['WatcherOverview'];
@@ -90,7 +91,11 @@ const Facts = ({
         value={money(costOf(spent?.filter(({ day }) => day === today) ?? null))}
         label={text('ui.home.fact', { fact: 'today' })}
       />
-      <Anchor c="inherit" underline="always" renderRoot={(props) => <Link to="/cost" {...props} />}>
+      <Anchor
+        c="inherit"
+        underline="always"
+        renderRoot={(props) => <Link to="/cost" search={{ tab: 'groups' }} {...props} />}
+      >
         <Fact value={money(costOf(spent))} label={text('ui.home.fact', { fact: 'week' })} />
       </Anchor>
       {/* Its place is there before it is known, so a row it takes on a phone moves nothing. */}
@@ -345,9 +350,9 @@ const Lists = ({
 };
 
 /**
- * Why a read of its own failed, the counts of what ended and what it cost, then, once the overview answers, a line per
- * agent at work, the tasks that ended, the owner's open pull requests, held and next starts, the tasks that ended per
- * day by outcome, and the watcher's health with the setup checks.
+ * Why a read of its own failed, the command that adds a project where none is watched, the counts of what ended and what it
+ * cost, then, once the overview answers, a line per agent at work, the tasks that ended, the owner's open pull requests, held
+ * and next starts, the tasks that ended per day by outcome, and the watcher's health with the setup checks.
  */
 export const Home = ({ client, watched: repos }: { client: Api; watched: WatchedRepos }): ReactNode => {
   // Also asks for the owner steps, which Home does not show, so the top bar counts them.
@@ -368,15 +373,11 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
   return (
     <Stack>
       <AttentionFailures asked={[setup, answers.tasks, runs, journalRead, reportRead]} />
+      {watchesNone(repos) && <NoProject link />}
       <Scoped refs={refs}>
         {(keep) => {
-          const trends =
-            ended === null
-              ? null
-              : trendsOf(
-                  ended.filter(({ repo }) => keep(repo)),
-                  now,
-                );
+          const kept = ended?.filter(({ repo }) => keep(repo));
+          const trends = kept === undefined ? null : trendsOf(kept, now);
           const spent = dataOf(reportRead.answered)?.tokens.filter(({ repo }) => keep(repo)) ?? null;
           return (
             <>

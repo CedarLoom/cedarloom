@@ -5,9 +5,10 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { ownerOf, shortRepoOf } from './github-page.ts';
-import { Empty, Listing } from './listing.tsx';
-import { type Answered, dataOf, Failed, failureOf, Pending, type Renewed, Shown } from './load.tsx';
+import { Listing } from './listing.tsx';
+import { type Answered, dataOf, FailedAnswer, Pending, type Renewed, Shown } from './load.tsx';
 import { text } from './message.ts';
+import { NoProject } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
 import { OwnerSections } from './owner-list.tsx';
 import { useProjectReads } from './project-reads.ts';
@@ -114,7 +115,7 @@ export const Projects = ({ client, watched }: { client: Api; watched: WatchedRep
       <Shown {...watched} answered={withOldest(watched.answered, read)} reads="repos">
         {({ repos }) =>
           repos.length === 0 ? (
-            <Empty>{text('ui.projects.empty')}</Empty>
+            <NoProject />
           ) : (
             <WithFindings findings={[...(reads.overview?.findings ?? []), ...(reads.states?.findings ?? [])]}>
               <Tables repos={repos} reads={reads} modes={{ client, done: watched.refresh }} />
@@ -122,10 +123,9 @@ export const Projects = ({ client, watched }: { client: Api; watched: WatchedRep
           )
         }
       </Shown>
-      {read.map(({ answered, again }, index) => {
-        const message = failureOf(answered);
-        return message === null ? null : <Failed key={String(index)} message={message} focus={false} again={again} />;
-      })}
+      {read.map(({ answered, again }, index) => (
+        <FailedAnswer key={String(index)} answered={answered} again={again} />
+      ))}
     </>
   );
 };
