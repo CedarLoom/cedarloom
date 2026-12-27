@@ -80,9 +80,9 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const mean = (xs: number[]) => sum(xs) / xs.length;
 // A measure's part of each task: the value is the sum of the ys over the sum of the xs, a mean with each x 1. null where it has none, or
 // where the cost or score of one of its tries is not known: the others alone would read too low, as failed tries always have a score.
-type Shares = Map<string, { y: number; x: number }>;
-function sharesOf(measure: Measure, tries: Tried[]): Shares | null {
-  const parts: Shares = new Map();
+type Parts = Map<string, { y: number; x: number }>;
+function sharesOf(measure: Measure, tries: Tried[]): Parts | null {
+  const parts: Parts = new Map();
   for (const [task, own] of Map.groupBy(tries, (t) => taskKey(t.r))) {
     const all = own.map(measure.of), read = all.filter((v) => v !== null);
     if ((measure.join === 'solved' || measure.unit === 'score' || measure.unit === 'usd') && read.length < all.length) return null;
@@ -99,7 +99,7 @@ const ratio = (parts: { y: number; x: number }[]) => sum(parts.map((p) => p.y)) 
 
 // The value of parts with its 95% interval clustered by task, as the solve rate's (report): the standard error of a ratio by its
 // linearization, which for a mean is s / sqrt(n). No interval with fewer than 2 tasks.
-function rangeOf(parts: Shares, unit: Unit): { value: number; low: number | null; high: number | null } {
+function rangeOf(parts: Parts, unit: Unit): { value: number; low: number | null; high: number | null } {
   const ps = [...parts.values()], n = ps.length, value = ratio(ps);
   if (n < 2) return { value, low: null, high: null };
   const half = t975(n - 1) * Math.sqrt(n / (n - 1) * sum(ps.map((p) => (p.y - value * p.x) ** 2))) / sum(ps.map((p) => p.x));
@@ -107,22 +107,53 @@ function rangeOf(parts: Shares, unit: Unit): { value: number; low: number | null
   return { value, low: Math.max(0, value - half), high: Math.min(top, value + half) };
 }
 
-// Whether a is better than b (won) or worse (lost) on the tasks both have, by the paired interval of report, and else how many times the tries per task would
-// likely tell them apart: the interval narrows with the square root of the tries. A lower bound, as the spread between tasks does not
-// shrink with them; null where more tries cannot tell: fewer than 2 shared tasks, no difference, or one and the same on each task.
-function apart(a: Shares, b: Shares, better: 'high' | 'low'): { result: 'won' | 'lost' | 'open'; factor: number | null } {
+// The value of a and of b on the tasks both have, with the half width of the paired 95% interval of their difference; flat: each task
+// differs the same, so it has no width. null with fewer than 2 shared tasks or a side without a value.
+function paired(a: Parts, b: Parts): { a: number; b: number; tasks: number; half: number; flat: boolean } | null {
   const both = [...a.keys()].filter((t) => b.has(t)), n = both.length;
   const [pa, pb] = [both.map((t) => a.get(t)!), both.map((t) => b.get(t)!)];
   const [xa, xb] = [sum(pa.map((p) => p.x)) / n, sum(pb.map((p) => p.x)) / n];
-  if (n < 2 || !xa || !xb) return { result: 'open', factor: null };
-  const [ra, rb] = [ratio(pa), ratio(pb)], difference = Math.abs(ra - rb), side = ra > rb === (better === 'high') ? 'won' as const : 'lost' as const;
+  if (n < 2 || !xa || !xb) return null;
+  const [ra, rb] = [ratio(pa), ratio(pb)];
   const each = pa.map((p, i) => (p.y - ra * p.x) / xa - (pb[i]!.y - rb * pb[i]!.x) / xb);
   const half = t975(n - 1) * Math.sqrt(sum(each.map((d) => d ** 2)) / (n - 1) / n);
   // Rounding leaves a last bit: 3/10 - 1/10 and 2/10 differ in it.
+  return { a: ra, b: rb, tasks: n, half, flat: half < 1e-9 * Math.max(1, Math.abs(ra - rb)) };
+}
+
+// Whether a is better than b (won) or worse (lost) on the tasks both have, by the paired interval of report, and else how many times the tries per task would
+// likely tell them apart: the interval narrows with the square root of the tries. A lower bound, as the spread between tasks does not
+// shrink with them; null where more tries cannot tell: fewer than 2 shared tasks, no difference, or one and the same on each task.
+function apart(a: Parts, b: Parts, better: 'high' | 'low'): { result: 'won' | 'lost' | 'open'; factor: number | null } {
+  const p = paired(a, b);
+  if (p === null) return { result: 'open', factor: null };
+  const difference = Math.abs(p.a - p.b), side = p.a > p.b === (better === 'high') ? 'won' as const : 'lost' as const;
   if (difference < 1e-9) return { result: 'open', factor: null };
-  if (half < 1e-9 * Math.max(1, difference)) return { result: n >= SIGN_TASKS ? side : 'open', factor: null };
+  if (p.flat) return { result: p.tasks >= SIGN_TASKS ? side : 'open', factor: null };
   // On the shared tasks a trails, so more tries would not show it ahead.
-  return { result: difference > half ? side : 'open', factor: side === 'won' ? (half / difference) ** 2 : null };
+  return { result: difference > p.half ? side : 'open', factor: side === 'won' ? (p.half / difference) ** 2 : null };
+}
+
+// The measures a diff and a factor's rows show: the solve rate, then the tokens, time and dollars per solved task.
+export const PER_SOLVED: Measure[] = [
+  MEASURES.find((x) => x.key === 'solved')!,
+  MEASURES.find((x) => x.key === 'tokensPerSolved')!,
+  m('time', 'timePerSolved', 'ms', 'low', ({ r }) => r.wallMs, 'solved'),
+  MEASURES.find((x) => x.key === 'usdPerSolved')!,
+];
+const partsFor = (measure: Measure, runs: Run[]) => sharesOf(measure, runs.filter(counts).map((r) => ({ r, score: null })));
+// One of PER_SOLVED over the tries of runs that count, with its range clustered by task; null where it has none.
+export function valueOf(measure: Measure, runs: Run[]) {
+  const parts = partsFor(measure, runs);
+  return parts && rangeOf(parts, measure.unit);
+}
+// One of PER_SOLVED of before and of after on the tasks both ran, and after less before with its paired 95% interval; separable when
+// that holds no 0, with the same difference on each task only from SIGN_TASKS tasks on. null where it has no such pair.
+export function changeOf(measure: Measure, before: Run[], after: Run[]) {
+  const [a, b] = [partsFor(measure, before), partsFor(measure, after)], p = a && b && paired(a, b);
+  if (!p) return null;
+  const difference = p.b - p.a, low = difference - p.half, high = difference + p.half;
+  return { tasks: p.tasks, before: p.a, after: p.b, difference, low, high, separable: (low > 0 || high < 0) && (!p.flat || p.tasks >= SIGN_TASKS) };
 }
 
 // The most tries per task a suite runs (--k).
