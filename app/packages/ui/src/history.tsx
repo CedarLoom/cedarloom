@@ -204,7 +204,7 @@ export const History = ({ client }: { client: Api }): ReactNode => {
     <Stack gap="xl">
       <Filters since={since} actor={actor} kind={kind} choose={choose} />
       {reverted && <SentAnswer shown={text('ui.history.reverted')} focus />}
-      <Shown {...asked} pending={<ListingSkeleton columns={COLUMNS} />}>
+      <Shown {...asked} pending={<ListingSkeleton columns={COLUMNS} lines={1} />}>
         {({ entries }) => (
           <Scoped refs={entries.map(({ repo }) => repo)}>
             {(keep) => (

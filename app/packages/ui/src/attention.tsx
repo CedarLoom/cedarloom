@@ -99,9 +99,13 @@ export const ItemText = ({ item }: { item: Finding }): ReactNode => {
   const message = text(item.code, item.params);
   if (target === null) return <Text span>{message}</Text>;
   return 'page' in target ? (
-    <Anchor href={target.page}>{message}</Anchor>
+    <Anchor href={target.page} data-opens>
+      {message}
+    </Anchor>
   ) : (
-    <Anchor renderRoot={target.link}>{message}</Anchor>
+    <Anchor renderRoot={target.link} data-opens>
+      {message}
+    </Anchor>
   );
 };
 

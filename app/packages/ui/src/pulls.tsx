@@ -72,7 +72,7 @@ const usePulls = (client: Api) =>
 
 /** The owner's open pull requests in the watched repositories as `cedarloom pr` lists them, those that need the owner first. */
 export const Pulls = ({ client }: { client: Api }): ReactNode => (
-  <Shown {...usePulls(client)} reads="pulls" pending={<ListingSkeleton columns={COLUMNS} reads="pulls" />}>
+  <Shown {...usePulls(client)} reads="pulls" pending={<ListingSkeleton columns={COLUMNS} lines={3} reads="pulls" />}>
     {({ pullRequests, findings }) => (
       <WithFindings findings={findings}>
         <Scoped refs={pullRequests.map(({ repo }) => repo)}>

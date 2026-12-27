@@ -58,7 +58,7 @@ const TaskTiles = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
 const Author = ({ task: { author, authorGroup } }: { task: Task }): ReactNode => {
   if (authorGroup === null) return valueText('created-by', 'unknown');
   return (
-    <Stack gap={0}>
+    <Stack gap={0} miw="4rem" style={{ overflowWrap: 'anywhere' }}>
       {author ?? text('ui.tasks.no-author')}
       <Text size="xs" c="dimmed">
         {text('ui.tasks.group', { group: authorGroup })}
@@ -83,6 +83,7 @@ const taskRow = (
         component="button"
         type="button"
         data-opens
+        inherit
         ta="left"
         onClick={() => open(key)}
         ref={key === left ? focused : undefined}
@@ -148,7 +149,7 @@ const TaskList = ({
     const acted = actedOn(task);
     if (acted === null) return null;
     return (
-      <Group gap="xs" wrap="nowrap">
+      <Group gap="xs">
         <OwnerScoreMenu client={client} task={acted.task} scores={scores} size="xs" />
         <TaskMenu client={client} {...acted} />
       </Group>
@@ -168,6 +169,7 @@ const TaskList = ({
           empty={text('ui.empty')}
           rows={first.map((task) => taskRow(task, open, left, mineOf(task)))}
           pick={pick}
+          dense
         />
       )}
     </ShowMore>
@@ -225,7 +227,11 @@ const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode
  * of the shown tasks, their filters and order work on that read, without another request.
  */
 export const Tasks = ({ client }: { client: Api }): ReactNode => (
-  <Load queryKey={['tasks']} request={() => client.GET('/api/tasks')} pending={<ListingSkeleton columns={COLUMNS} />}>
+  <Load
+    queryKey={['tasks']}
+    request={() => client.GET('/api/tasks')}
+    pending={<ListingSkeleton columns={COLUMNS} lines={3} />}
+  >
     {({ tasks }) => (
       <Scoped refs={tasks.map(({ repo }) => repo)}>
         {(keep) => <Dashboard client={client} tasks={tasks.filter(({ repo }) => keep(repo))} />}

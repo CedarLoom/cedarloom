@@ -34,11 +34,42 @@
 }
 
 tr[data-row]:has([data-opens]):hover {
-  background: var(--cl-surface);
+  background: var(--cl-raised);
+}
+
+/* A long name breaks before it widens the table past its place. */
+.listing td:has([data-opens]) {
+  min-width: 6rem;
+  overflow-wrap: anywhere;
+}
+
+/* `:where` lets the larger targets of a narrow screen win. */
+:where(.listing td) :is(.mantine-Button-root, [data-opens]) {
+  min-height: max(var(--button-height, 0px), var(--cl-size-target));
+}
+
+/* In a table of many columns a button's label takes a second line before the table scrolls. */
+.listing[data-dense] td .mantine-Button-root {
+  height: auto;
+  padding-inline: var(--cl-space-xs);
+}
+
+.listing[data-dense] td .mantine-Button-label {
+  white-space: normal;
 }
 
 .listing-pick {
   width: 1px;
+}
+
+/* The bar of the ticked rows and the loader follow the list, and stay in reach above the status line. */
+.listing-loading,
+.listing-bar {
+  position: sticky;
+  bottom: var(--status-line);
+  z-index: 2;
+  padding: var(--cl-space-xs) 0;
+  background: var(--cl-surface);
 }
 
 .listing-tick {
@@ -56,22 +87,12 @@ tr[data-row]:has([data-opens]):hover {
   accent-color: var(--cl-accent);
 }
 
-/* The bar of the ticked rows follows the list, and stays in reach above the status line while some are ticked. */
 .listing-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cl-space-xs);
-  padding: var(--cl-space-xs) 0;
-  border-top: 1px solid transparent;
-  background: var(--cl-page);
-}
-
-.listing-bar[data-on] {
-  position: sticky;
-  bottom: var(--status-line);
-  z-index: 2;
-  border-top-color: var(--cl-line);
+  border-top: 1px solid var(--cl-line);
 }
 
 .listing-count {
@@ -79,7 +100,7 @@ tr[data-row]:has([data-opens]):hover {
 }
 
 /* A focused row scrolls clear of that bar. */
-html:has(.listing-bar[data-on]) {
+html:has(.listing-bar) {
   scroll-padding-bottom: calc(var(--status-line) + 8rem);
 }
 
@@ -120,13 +141,17 @@ html:has(.listing-bar[data-on]) {
 
   .listing td {
     display: grid;
-    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+    grid-template-columns: min(9rem, 30%) minmax(0, 1fr);
     gap: var(--mantine-spacing-xs);
     justify-items: start;
     border: 0;
     overflow-wrap: anywhere;
     /* Over a number column's alignment, which Mantine sets inline. */
     text-align: left !important;
+  }
+
+  .listing td > * {
+    max-width: 100%;
   }
 
   .listing td::before {

@@ -671,7 +671,7 @@ test('up to 900 px a task row becomes lines, and each column head stays in the t
   ]);
 });
 
-test('the bar for ticked rows covers no row at the end of the list, and show more adds rows below', async ({
+test('the bar for ticked rows stays where it is on a tick, covers no last row, and show more adds rows below', async ({
   page,
 }) => {
   const panel = await tasksView(page, { 'GET /api/tasks': () => [200, { tasks: manyTasks(60) }] });
@@ -680,11 +680,15 @@ test('the bar for ticked rows covers no row at the end of the list, and show mor
   await panel.getByRole('button', { name: 'Show 10 more of 60' }).click();
   await expect(rows).toHaveCount(60);
   expect(await rows.first().innerText()).toBe(first);
-  await rows.first().getByRole('checkbox').check();
+  const bar = panel.getByRole('group', { name: 'Actions for the picked rows' });
+  const middle = rows.nth(30).getByRole('checkbox');
+  await middle.scrollIntoViewIfNeeded();
+  const before = await boxOf(bar);
+  await middle.check();
+  expect(await boxOf(bar)).toEqual(before);
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  const bar = await boxOf(panel.getByRole('group', { name: 'Actions for the picked rows' }));
   const last = await boxOf(rows.last());
-  expect(bar.y).toBeGreaterThanOrEqual(last.y + last.height - 1);
+  expect((await boxOf(bar)).y).toBeGreaterThanOrEqual(last.y + last.height - 1);
 });
 
 test('the list of tasks holds rows of their height while it loads', async ({ page }) => {
@@ -712,15 +716,10 @@ for (const locale of ['en-US', 'de-DE']) {
         const panel = await tasksView(page);
         const box = panel.getByRole('checkbox', { name: /acme\/site#7/ });
         await box.focus();
-        await unmoved(
-          page,
-          async () => {
-            await page.keyboard.press('Space');
-            await expect(box).toBeChecked();
-          },
-          // The bar comes into reach on the first tick.
-          '.listing-bar',
-        );
+        await unmoved(page, async () => {
+          await page.keyboard.press('Space');
+          await expect(box).toBeChecked();
+        });
         await fits(page);
         await accessibleInBoth(page);
       });

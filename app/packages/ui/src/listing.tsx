@@ -188,6 +188,13 @@ export interface Pick {
   actions: (keys: readonly string[]) => ReactNode;
 }
 
+/** The box that ticks a row, `name` its accessible name. */
+export const TickBox = ({ name, ticked, toggle }: { name: string; ticked: boolean; toggle: () => void }): ReactNode => (
+  <label className="listing-tick">
+    <input type="checkbox" aria-label={name} checked={ticked} onChange={toggle} />
+  </label>
+);
+
 // The roles keep the table's meaning where a narrow screen lays its cells out as lines.
 const TickCell = ({
   name,
@@ -200,14 +207,7 @@ const TickCell = ({
 }): ReactNode => (
   <Table.Td role="cell" className="listing-pick" data-pick>
     {name !== null && (
-      <label className="listing-tick">
-        <input
-          type="checkbox"
-          aria-label={`${text('ui.column', { column: 'pick' })}: ${name}`}
-          checked={ticked}
-          onChange={toggle}
-        />
-      </label>
+      <TickBox name={`${text('ui.column', { column: 'pick' })}: ${name}`} ticked={ticked} toggle={toggle} />
     )}
   </Table.Td>
 );
@@ -386,7 +386,7 @@ const Body = ({
   </Table.Tbody>
 );
 
-// The bar stays while nothing is ticked, so a tick moves nothing; a button without ticked rows keeps the focus.
+// The bar stays while nothing is ticked, so a tick moves nothing and covers no row; a button without ticked rows keeps the focus.
 const PickBar = ({
   keys,
   actions,
@@ -396,7 +396,7 @@ const PickBar = ({
   actions: Pick['actions'];
   clear: () => void;
 }): ReactNode => (
-  <div className="listing-bar" role="group" aria-label={text('ui.list.bar')} data-on={keys.length > 0 || undefined}>
+  <div className="listing-bar" role="group" aria-label={text('ui.list.bar')}>
     <Text span size="sm" className="listing-count">
       {text('ui.list.picked', { count: keys.length })}
     </Text>
@@ -408,7 +408,7 @@ const PickBar = ({
 );
 
 // The table's spacing and font size where `dense`.
-const densely = (dense: boolean) => (dense ? { horizontalSpacing: 6, fz: 'xs' } : {});
+const densely = (dense: boolean) => (dense ? { horizontalSpacing: 4, fz: 'xs', 'data-dense': true } : {});
 
 /**
  * A table: a header of the named columns (optionally sortable), then a row per entry (its key, then its cells), and
@@ -436,7 +436,7 @@ export const Listing = <C extends Column>({
   if (rows.length === 0 && empty !== undefined) return <Empty>{empty}</Empty>;
   return (
     <>
-      <Table.ScrollContainer className="listing-scroll" minWidth={dense ? 900 : 480}>
+      <Table.ScrollContainer className="listing-scroll" minWidth={480}>
         <Table role="table" className="listing" style={{ fontVariantNumeric: 'tabular-nums' }} {...densely(dense)}>
           <Head
             columns={columns}
@@ -457,23 +457,37 @@ export const Listing = <C extends Column>({
 // As many rows as the design draws while a list loads.
 const SKELETON_ROWS = 9;
 
-/** A list before it arrives: its columns over rows as high as what comes, below the loader that names what it `reads`. */
-export const ListingSkeleton = ({ columns, reads }: { columns: readonly Column[]; reads?: Reads }): ReactNode => (
-  <Stack gap="xs">
-    <Pending reads={reads} />
+/**
+ * A list before it arrives: its columns over rows of as many `lines` as what comes, then the loader that names what it
+ * `reads`, below so the list starts where it stays.
+ */
+export const ListingSkeleton = ({
+  columns,
+  lines,
+  reads,
+}: {
+  columns: readonly Column[];
+  lines: number;
+  reads?: Reads;
+}): ReactNode => (
+  <div>
     <div aria-hidden>
       <Listing
         columns={columns}
         rows={Array.from({ length: SKELETON_ROWS }, (_, row) => [
           String(row),
           ...columns.map((column, at) => (
-            <Stack key={column} gap={6} py={2}>
-              <Skeleton height={16} />
-              {at === 0 && <Skeleton height={16} width="60%" />}
+            <Stack key={column} gap={6} py={3} w="100%">
+              {Array.from({ length: at === 0 ? lines : 1 }, (_line, line) => (
+                <Skeleton key={line} height={16} />
+              ))}
             </Stack>
           )),
         ])}
       />
     </div>
-  </Stack>
+    <div className="listing-loading">
+      <Pending reads={reads} />
+    </div>
+  </div>
 );

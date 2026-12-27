@@ -11,6 +11,7 @@ import { Button, Checkbox, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { TickBox } from './listing.tsx';
 import { dataOf, Failed, failureOf, Pending, refusalText, type Renewed, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Refused, useRequest } from './request.ts';
@@ -133,11 +134,10 @@ export const usePicked = (): Picked & { clear: () => void } => {
 export const PickBox = <T,>({ marks, item, picked }: { marks: Marks<T>; item: T; picked: Picked }): ReactNode => {
   const key = marks.keyOf(item);
   return (
-    <Checkbox
-      size="xs"
-      aria-label={text('ui.attention.pick', { item: marks.nameOf(item) })}
-      checked={picked.keys.has(key)}
-      onChange={() => picked.toggle(key)}
+    <TickBox
+      name={text('ui.attention.pick', { item: marks.nameOf(item) })}
+      ticked={picked.keys.has(key)}
+      toggle={() => picked.toggle(key)}
     />
   );
 };
