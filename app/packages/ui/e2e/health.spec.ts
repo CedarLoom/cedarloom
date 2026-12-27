@@ -127,6 +127,15 @@ const checkChartNumbers = async (page: Page): Promise<void> => {
   await numbers.last().locator('summary').click();
 };
 
+const checkAccountUsage = async (panel: Locator) => {
+  await expect(panel.getByRole('table').nth(2).locator('tbody tr')).toHaveText([
+    /^claude1.*Resets in 2 hours.*Resets in 3 days/,
+  ]);
+  await expect(
+    panel.getByRole('img', { name: /^5-hour window, percent used, last 24 hours; claude account 1 92% used$/ }),
+  ).toHaveCount(1);
+};
+
 test('the health view lists the failing checks first, meters each scope against its caps, ranks the held starts, counts the actions and fits every width', async ({
   page,
 }) => {
@@ -164,10 +173,7 @@ test('the health view lists the failing checks first, meters each scope against 
     'data-near',
     'false',
   );
-  await expect(table(2).locator('tbody tr')).toHaveText([/^claude1.*Resets in 2 hours.*Resets in 3 days/]);
-  await expect(
-    panel.getByRole('img', { name: /^5-hour window, percent used, last 24 hours; claude account 1 92% used$/ }),
-  ).toHaveCount(1);
+  await checkAccountUsage(panel);
   await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by a ticket1']);
   await expect(table(4).locator('tbody tr')).toHaveText(['2026-11-19unclassified3', '2026-11-19merge1']);
   await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^Free disk space/, /^Agent accounts: claude/]);

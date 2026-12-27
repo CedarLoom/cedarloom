@@ -568,7 +568,7 @@ test('flows risk: a picked risk level greys out the steps it skips, in both view
           template: {
             ...shown.template,
             gates: { low: gates },
-            steps: FLOW_STEPS.map((step) => (step.id === 'build' ? { ...step, role: 'review' } : step)),
+            steps: FLOW_STEPS.map((step) => (step.id === 'build' ? Object.assign({}, step, { role: 'review' }) : step)),
           },
         },
       ],
