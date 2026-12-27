@@ -3,13 +3,16 @@
 import { devNull, homedir, userInfo } from 'node:os';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
+import { ownersRead } from '@cedarloom/config/guard-calls';
+import { isWatched, program, shown } from '@cedarloom/config/guard-names';
+import { originRepository } from '@cedarloom/contracts/names';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { sh } from '@cedarloom/shared/child';
-import { pushedIn } from './calls.mts';
+import { pushedIn, readCalls } from './calls.mts';
 import { charge, GIT_START, GIT_VALUES, SHELLS } from './commands.mts';
 import { plainTag } from './github.mts';
 import { lookup } from './lookups.mts';
-import { lostFolder } from './owner-files.mts';
+import { lostFolder, whole } from './owner-files.mts';
 import { NAMED, readShell } from './read-shell.mts';
 import { unwrap } from './unwrap.mts';
 
@@ -399,6 +402,47 @@ function configured(dirs: string[]) {
   return { all, unsure, specs };
 }
 
+// Whether a push goes to a repository on this machine outside every watched checkout, where a tag the guard cannot tell is no release: remote is an
+// absolute path written out, which is there or which the command's git init or clone makes, no origin there or around it names a repository
+// the watcher reads (any counts while the config is unread), and no setting of dirs leads the path elsewhere.
+export function pushesLocally(remote: string, dirs: string[] | null, command: string): boolean {
+  if (!isAbsolute(remote) || remote.startsWith('//') || unplaced(remote) || /insteadof/i.test(command.replace(/["'\\]/g, ''))) return false;
+  const path = whole(remote), there = existsSync(path);
+  if (!there && !readCalls(command).calls.some(([name = '', ...args]) => program(name) === 'git' && args.some((w) => /^(?:init|clone)$/.test(w)) && args.some((w) => `/${remote}`.endsWith(`/${shown(w)}`)))) return false;
+  let around = dirname(path);
+  while (!existsSync(around)) around = dirname(around);
+  try {
+    return !(there ? [path, around] : [around]).some(watchedCheckout) && !(dirs ?? [session]).some((dir) => redirected(remote, dir));
+  } catch {
+    return false;
+  }
+}
+// Whether the origin of the repository dir stands in is one the watcher reads.
+function watchedCheckout(dir: string): boolean {
+  charge(GIT_START);
+  try {
+    const repo = originRepository(reads(dir, ['remote', 'get-url', 'origin']).trim());
+    return repo !== undefined && (!ownersRead() || isWatched(repo));
+  } catch (error) {
+    // 2: no such remote.
+    if (nothing(error, 2)) return false;
+    throw error;
+  }
+}
+// Whether a setting of dir makes git push to another place than the path: a remote of that name, or a url.<base>.insteadOf that starts it.
+function redirected(path: string, dir: string): boolean {
+  charge(GIT_START);
+  try {
+    return reads(dir, ['config', '--null', '--get-regexp', '^(url\\..*\\.(push)?insteadof|remote\\..*\\.(push)?url)$']).split('\0').filter(Boolean).some((record) => {
+      const [key = '', value = ''] = record.split('\n');
+      return key.startsWith('url.') ? path.startsWith(value) : key.startsWith(`remote.${path}.`);
+    });
+  } catch (error) {
+    if (nothing(error, 1, false)) return false;
+    throw error;
+  }
+}
+
 // What a refspec side is: a tag (its name), another ref, unread (a tag the guard cannot name as one), or unsure (a name that may be a
 // tag or a branch).
 type Ref = { tag: string } | 'other' | 'unread' | 'unsure';
@@ -422,8 +466,8 @@ function kind(word: string, name: (name: string) => Ref): Ref {
 // with git ls-remote). A push that names no refspec pushes those the repository's settings give (remote.<name>.push).
 // dirs: the folders the lookups run in (lookupFolders), null where the guard cannot place them; fresh: the command may make a tag first
 // (git tag, fetch, pull, clone); either makes a bare name unsure. set: a -c or --config-env setting made every push follow tags;
-// maybeSet: the command may set that first.
-export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean, set: boolean, maybeSet: boolean): { tags: string[]; unread: boolean; unsure: boolean } | null {
+// maybeSet: the command may set that first. remote: the remote as the push names it.
+export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean, set: boolean, maybeSet: boolean): { tags: string[]; unread: boolean; unsure: boolean; remote: string } | null {
   const words: string[] = [];
   let all = set;
   let remove = false;
@@ -512,5 +556,5 @@ export function pushedTags(rest: string[], dirs: string[] | null, fresh: boolean
     // No refspec on the command line: the repository's own settings say what the push sends.
     if (!specs.length) parse(found.specs, local);
   }
-  return tags.length || unread || unsure ? { tags, unread, unsure } : null;
+  return tags.length || unread || unsure ? { tags, unread, unsure, remote } : null;
 }
