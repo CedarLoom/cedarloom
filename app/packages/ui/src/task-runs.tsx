@@ -10,11 +10,12 @@ import { elapsedText, progressOf } from './run-progress.ts';
 import { reviewRounds } from './review-rounds.ts';
 import { findingsSum } from './score-parts.ts';
 import { text } from './message.ts';
+import type { OpenedRead } from './task-reads.ts';
 import type { components } from './openapi.d.ts';
 import { askedName, candidateName } from './override-names.ts';
 import { Section } from './section.tsx';
 import { durationText, tokensText } from './task-format.ts';
-import { type Task, taskKey } from './task-measures.ts';
+import { type FullTask, type Task, taskKey } from './task-measures.ts';
 import { When } from './when.tsx';
 
 type Run = components['schemas']['TaskRuns']['runs'][number];
@@ -192,16 +193,16 @@ const FindingTable = ({ runs }: { runs: readonly Run[] }): ReactNode => (
   </Section>
 );
 
-// Runs, the workers of their task, and how to read the tasks again: every `every` milliseconds, never for null.
+// Runs, the workers of their task, and how to read the task again: every `every` milliseconds, never for null.
 interface RunReads {
   runs: readonly Run[];
-  jobs: Task['jobs'];
-  client: Api;
+  jobs: FullTask['jobs'];
+  read: OpenedRead;
   every: number | null;
 }
 
 // Each round of the review loops of the runs: what it found, its workers' tokens and its time; nothing for runs without one.
-const RoundTable = ({ runs, jobs, client, every }: RunReads): ReactNode => {
+const RoundTable = ({ runs, jobs, read, every }: RunReads): ReactNode => {
   const rows = runs.flatMap((run) =>
     reviewRounds(run, jobs).map(({ round, start, end, found, tokens }): [string, ...ReactNode[]] => [
       `${run.runId} ${String(round)}`,
@@ -212,8 +213,8 @@ const RoundTable = ({ runs, jobs, client, every }: RunReads): ReactNode => {
       tokensText(tokens),
     ]),
   );
-  // The read of the tasks lists a worker once it ended, so rounds need it as fresh as the runs.
-  useAnswer(['tasks'], rows.length === 0 ? null : () => client.GET('/api/tasks'), every ?? undefined);
+  // The read of the task lists a worker once it ended, so rounds need it as fresh as the runs.
+  useAnswer(read.queryKey, rows.length === 0 ? null : read.request, every ?? undefined);
   if (rows.length === 0) return null;
   return (
     <Section title={text('ui.tasks.section', { section: 'rounds' })}>
@@ -274,7 +275,7 @@ const RunTables = ({ runs, ...reads }: RunReads): ReactNode => (
  * The steps of a task's runs in the order they started, each with its start, duration and outcome, then each verdict with its
  * findings and freshness, with the findings listed by file and line; a task of no issue or pull request has no runs to name.
  */
-export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNode => {
+export const TaskRuns = ({ task, read, client }: { task: FullTask; read: OpenedRead; client: Api }): ReactNode => {
   const { every, control } = useRefresh();
   if (task.issue === null && task.pr === null) return <Empty>{text('ui.empty')}</Empty>;
   return (
@@ -286,7 +287,7 @@ export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNo
             {runs.map((run) => (
               <RunSummary key={run.runId} run={run} runs={runs} />
             ))}
-            <RunTables runs={runs} jobs={task.jobs} client={client} every={every} />
+            <RunTables runs={runs} jobs={task.jobs} read={read} every={every} />
           </>
         )}
       </LoadRuns>

@@ -91,6 +91,23 @@ const longOverview = {
   ready: [{ repo: 'acme/app', read: '2026-11-19T05:58:00.000Z', issues: blocked }],
 };
 
+test('a load of the page reads each answer once, also as the stream of events opens', async ({ page }) => {
+  // Every read the opening repeats has an answer, as one that failed is rightly asked again.
+  await tasksView(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks }] });
+  // The stream opens and stays closed for longer than the test runs.
+  await page.route('**/api/events', (route) =>
+    route.fulfill({ contentType: 'text/event-stream', body: 'retry: 600000\n\n: open\n\n' }),
+  );
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    const { pathname, search } = new URL(request.url());
+    if (pathname.startsWith('/api/')) asked.push(`${pathname}${search}`);
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  expect(asked).toEqual(expect.arrayContaining(['/api/events', '/api/tasks', '/api/tasks?since=336h', '/api/journal']));
+  expect(asked.toSorted()).toEqual([...new Set(asked)].toSorted());
+});
+
 test('the Tasks view sorts and filters the tasks and shows weekly trends', async ({ page }) => {
   const panel = await tasksView(page);
   const trends = panel.getByRole('table').last();

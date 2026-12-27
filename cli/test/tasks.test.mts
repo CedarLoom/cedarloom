@@ -6,13 +6,14 @@ import { fakeCcusage, parses, setup } from './fixtures.mts';
 
 test('tasks: its arguments, and the wrong ones refused', async () => {
   await parses([
-    [['tasks'], { name: 'tasks', breakdown: false, local: false, args: [] }],
-    [['tasks', '--since', '7d', '--json'], { name: 'tasks', breakdown: false, local: false, args: ['--since=7d', '--json'] }],
-    [['tasks', '--breakdown', '--repo', 'o/r', '--repo', 'o/s', '--risk', 'critical'], { name: 'tasks', breakdown: true, local: false, args: ['--repo=o/r', '--repo=o/s', '--risk=critical'] }],
-    [['tasks', '--created-by', 'outside', '--built-by', 'cedarloom', '--search', 'export'], { name: 'tasks', breakdown: false, local: false, args: ['--created-by=outside', '--built-by=cedarloom', '--search=export'] }],
-    [['tasks', '--search', '-retry'], { name: 'tasks', breakdown: false, local: false, args: ['--search=-retry'] }],
+    [['tasks'], { name: 'tasks', breakdown: false, local: false, fields: null, args: [] }],
+    [['tasks', '--since', '7d', '--json'], { name: 'tasks', breakdown: false, local: false, fields: null, args: ['--since=7d', '--json'] }],
+    [['tasks', '--breakdown', '--repo', 'o/r', '--repo', 'o/s', '--risk', 'critical'], { name: 'tasks', breakdown: true, local: false, fields: null, args: ['--repo=o/r', '--repo=o/s', '--risk=critical'] }],
+    [['tasks', '--created-by', 'outside', '--built-by', 'cedarloom', '--search', 'export'], { name: 'tasks', breakdown: false, local: false, fields: null, args: ['--created-by=outside', '--built-by=cedarloom', '--search=export'] }],
+    [['tasks', '--search', '-retry'], { name: 'tasks', breakdown: false, local: false, fields: null, args: ['--search=-retry'] }],
+    [['tasks', '--json', '--local', '--fields', 'repo,jobs.kind'], { name: 'tasks', breakdown: false, local: true, fields: ['repo', 'jobs.kind'], args: ['--json'] }],
   ], [
-    ['tasks', '--since'], ['tasks', '--yaml'], ['tasks', '--since=7d'], ['tasks', '--breakdown', '--breakdown'], ['tasks', '--repo']
+    ['tasks', '--fields', 'repo'], ['tasks', '--breakdown', '--json', '--fields', 'repo'], ['tasks', '--since'], ['tasks', '--yaml'], ['tasks', '--since=7d'], ['tasks', '--breakdown', '--breakdown'], ['tasks', '--repo']
   ]);
 });
 
@@ -65,4 +66,10 @@ test('cli: tasks --json gives each job and task its cost: its own session\'s, a 
   const newer = cli.env(fakeCcusage(home, { claude: [session('s5', 'opus', 9, 9), session('s6', 'new', 3, 10)] }));
   assert.deepEqual(JSON.parse(newer('tasks', '--json', '--local').stdout).map((t: { cost_usd: unknown }) => t.cost_usd), [4, null], '--local waits for no pricing');
   assert.deepEqual(JSON.parse(newer('tasks', '--json').stdout).map((t: { cost_usd: unknown }) => t.cost_usd), [4, 3]);
+  // --fields keeps the named fields alone, also those of each item of a list.
+  const picked = cli('tasks', '--json', '--local', '--fields', 'issue,none,phases.build.start,jobs.kind,jobs.tokens.model');
+  assert.equal(picked.stdout, `${JSON.stringify([
+    { issue: 5, phases: { build: { start: '2026-12-01T09:00:00.000Z' } }, jobs: [{ kind: 'build', tokens: [{ model: 'opus' }, { model: 'gemini-high' }] }] },
+    { issue: 6, phases: { build: { start: '2026-12-01T09:00:00.000Z' } }, jobs: [{ kind: 'build', tokens: [{ model: 'new' }] }] },
+  ])}\n`, picked.stderr);
 });

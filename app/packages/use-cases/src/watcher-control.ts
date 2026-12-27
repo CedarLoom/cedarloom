@@ -21,8 +21,6 @@ import {
   type QueueRemove,
   RepoName,
   StartQueue,
-  type TaskList,
-  TaskRecords,
   WatcherOverview,
   WatcherRuns,
   WorkMode,
@@ -117,12 +115,6 @@ export const pullView = (exec: Exec, ref: string): Promise<Opened<PullView & { f
 /** The start order of the watcher's last poll, the local queue and its entries that poll did not reach, from `cedarloom queue --json`. */
 export const startQueue = (exec: Exec): Promise<Opened<StartQueue & { findings: Finding[] }>> =>
   partial(exec, ['queue', '--json'], StartQueue);
-
-/** The watcher's task records with their scores and phase shares, from `cedarloom tasks --json --local`, which reads only local files. */
-export const taskList = async (exec: Exec): Promise<Opened<TaskList>> => {
-  const read = await whole(exec, 'cedarloom', ['tasks', '--json', '--local'], TaskRecords);
-  return read.ok ? { ok: true, value: { tasks: read.value } } : read;
-};
 
 /**
  * Posts the owner's choice on the open question of an issue or pull request with `cedarloom answer`, bound to the

@@ -1,9 +1,9 @@
-import { flowWaits, TaskRuns, TaskList } from '@cedarloom/core';
+import { flowWaits, TaskRecords, TaskRuns } from '@cedarloom/core';
 
 // The invented week of a small team that the showcase screenshots show: realistic, but no real person, task or account.
 // Each answer passes the schema the app's server answers with, so the screenshots show what the app could.
 
-type Task = TaskList['tasks'][number];
+type Task = TaskRecords[number];
 type Phases = Task['phases'];
 
 /** The moment every screenshot shows: a Friday afternoon. */

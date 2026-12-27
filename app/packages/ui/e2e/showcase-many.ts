@@ -4,7 +4,7 @@ import {
   PullList,
   RunListResult,
   StartQueueResult,
-  TaskList,
+  TaskRecords,
   WatchedRepos,
   WatcherOverviewResult,
   WatcherRunsResult,
@@ -170,8 +170,8 @@ const taskFrom = (shape: Story | undefined, { repo, number, title }: Item, start
 const tasksOf = ({ running, finished }: Work) => {
   const done = STORIES.filter(({ outcome }) => outcome !== null);
   const atWork = STORIES.find(({ build }) => build === null);
-  return TaskList.parse({
-    tasks: [
+  return {
+    tasks: TaskRecords.parse([
       ...tasks,
       ...running.map((item) => taskFrom(atWork, item, startOf(item.index))),
       // Over the last twelve days.
@@ -179,8 +179,8 @@ const tasksOf = ({ running, finished }: Work) => {
         const start = minutesBefore(24 * 60 * (1 + (item.index % 12)) + ((item.index * 53) % 900));
         return taskFrom(done[item.index % done.length], item, start);
       }),
-    ],
-  });
+    ]),
+  };
 };
 
 const queueOf = ({ ready }: Work) =>

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { AttentionMark, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
+import { taskAnswer } from './task-answers.ts';
 
 /** The URL of the app server the running spec file started. */
 export const target = { url: '' };
@@ -53,14 +54,20 @@ export type Reply = [number, unknown] | [number, unknown, Record<string, string>
 export type Answers = Record<string, ((request: Request) => Reply | Promise<Reply>) | undefined>;
 
 // The answer of a request: the one listed under its method, path and query (its parameters in order, unencoded), else the
-// one listed under its method and path alone.
+// one listed under its method and path alone. The reads below /api/tasks take the tasks of its answer where none is listed.
 const answerOf = (all: Answers, method: string, address: URL): Answers[string] => {
   const query = [...address.searchParams]
     .toSorted(([a], [b]) => a.localeCompare(b))
     .map(([name, value]) => `${name}=${value}`)
     .join('&');
   const path = `${method} ${address.pathname}`;
-  return query === '' ? all[path] : (all[`${path}?${query}`] ?? all[path]);
+  const listed = (query === '' ? undefined : all[`${path}?${query}`]) ?? all[path];
+  const tasks = all['GET /api/tasks'];
+  if (listed !== undefined || tasks === undefined || !address.pathname.startsWith('/api/tasks/')) return listed;
+  return async (request) => {
+    const [status, json] = await tasks(request);
+    return [status, status === 200 ? taskAnswer(address, Object(json).tasks) : json];
+  };
 };
 
 // The view at `path`, by default History, with the API answered by `answers`, by method and path, or method, path and

@@ -1,5 +1,14 @@
 import { statSync } from 'node:fs';
-import { extractCliVersion, LogQuery, ProjectStates, PullQuery, RepoName, WatchedRepos } from '@cedarloom/core';
+import {
+  extractCliVersion,
+  LogQuery,
+  ProjectStates,
+  PullQuery,
+  RepoName,
+  TaskQuery,
+  TaskWindow,
+  WatchedRepos,
+} from '@cedarloom/core';
 import {
   inventory,
   capTask,
@@ -26,6 +35,9 @@ import {
   startQueue,
   storeVersion,
   taskList,
+  taskNames,
+  taskOpened,
+  taskTokens,
   watcherCommand,
   watcherOverview,
 } from '@cedarloom/use-cases';
@@ -301,10 +313,32 @@ const queueEditRoutes = (app: FastifyInstance, { exec, version }: Machine): void
   routes.post('/api/queue/remove', remove, async ({ body }, reply) => after(reply, await queueRemove(exec, body)));
 };
 
+// A read of the tasks of a window.
+const inWindow = <T extends z.ZodType>(body: T) => ({
+  schema: { querystring: TaskWindow, response: { 200: body, ...ERRORS } },
+});
+
+// Only a checked window, repository, number and time reach the command line.
+const taskRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const { answer } = replies(version);
+  routes.get('/api/tasks', inWindow(BODIES.tasks), async ({ query }, reply) =>
+    answer(reply, await taskList(exec, query)),
+  );
+  routes.get('/api/tasks/names', inWindow(BODIES.taskNames), async ({ query }, reply) =>
+    answer(reply, await taskNames(exec, query)),
+  );
+  routes.get('/api/tasks/tokens', inWindow(BODIES.taskTokens), async ({ query }, reply) =>
+    answer(reply, await taskTokens(exec, query)),
+  );
+  const opened = { schema: { querystring: TaskQuery, response: { 200: BODIES.taskOpened, ...ERRORS } } };
+  routes.get('/api/tasks/opened', opened, async ({ query }, reply) => answer(reply, await taskOpened(exec, query)));
+};
+
 /**
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo,
- * /api/watcher/repos, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
+ * /api/watcher/repos, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/tasks/names, /api/tasks/tokens, /api/tasks/opened, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/accounts, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/choices/as, /api/autonomy-full, /api/bench/runs and a run or
  * a try below it, /api/bench/suites and /api/bench/candidate: the reads of the cedarloom command.
@@ -349,7 +383,7 @@ export const watcherRoutes = (
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   const setup = lastAnswer(() => setupChecks(exec), machine, machine.stored.of('setup', BODIES.setup));
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()));
-  routes.get('/api/tasks', read(BODIES.tasks), async (_req, reply) => answer(reply, await taskList(exec)));
+  taskRoutes(app, machine);
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));

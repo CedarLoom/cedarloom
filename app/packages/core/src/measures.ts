@@ -92,9 +92,91 @@ export const TaskRecords = z.array(
   }),
 );
 export type TaskRecords = z.infer<typeof TaskRecords>;
-/** The task records as the app answers them. */
-export const TaskList = z.object({ tasks: TaskRecords });
+
+const TaskRecord = TaskRecords.element;
+const { phases: Phases, counts: Counts, jobs: Jobs } = TaskRecord.shape;
+const Tokens = Jobs.element.shape.tokens.unwrap().element;
+
+/** The records of `cedarloom tasks --json` with what a list, a filter or a count of tasks shows: no time per phase, wait or account. */
+export const TaskRows = z.array(
+  TaskRecord.omit({ shares: true, waits: true }).extend({
+    phases: Phases.pick({ queued: true, claimed: true, build: true, push: true, owner: true }).extend({
+      ci: z.array(Phases.shape.ci.element.pick({ result: true })),
+    }),
+    counts: Counts.pick({ followUps: true, conflicts: true }),
+    jobs: z.array(
+      Jobs.element
+        .pick({ kind: true, start: true, agent: true, reason: true, ownerWaits: true })
+        .extend({ tokens: z.array(Tokens.omit({ account: true })).nullable() }),
+    ),
+  }),
+);
+export type TaskRows = z.infer<typeof TaskRows>;
+/** The task rows as the app answers them. */
+export const TaskList = z.object({ tasks: TaskRows });
 export type TaskList = z.infer<typeof TaskList>;
+
+/** How far back a read of tasks goes, passed to cedarloom as `--since`: a task that ended since then or has not ended. */
+export const TaskWindow = z.strictObject({
+  since: z
+    .string()
+    .regex(/^[1-9]\d{0,6}[hd]$/)
+    .optional(),
+});
+export type TaskWindow = z.infer<typeof TaskWindow>;
+
+const TaskName = TaskRecord.pick({ repo: true, issue: true, pr: true });
+// What endedInQueue reads.
+const InQueue = TaskRecord.pick({ outcome: true }).extend({
+  phases: Phases.pick({ push: true }),
+  jobs: z.array(Jobs.element.pick({ kind: true })),
+});
+/** The records of `cedarloom tasks --json` that name a task and tell when and how it ended. */
+export const TaskEnds = z.array(
+  TaskName.extend(TaskRecord.pick({ start: true, end: true }).shape).extend(InQueue.shape),
+);
+/** The records of `cedarloom tasks --json` with the hours each task took and waited. */
+export const TaskHours = z.array(TaskEnds.element.extend(TaskRecord.pick({ waits: true }).shape));
+export type TaskHours = z.infer<typeof TaskHours>;
+/** The records of `cedarloom tasks --json` with each phase's share of the task's time. */
+export const TaskTimes = z.array(TaskEnds.element.extend({ shares: TaskRecord.shape.shares.pick({ time: true }) }));
+export type TaskTimes = z.infer<typeof TaskTimes>;
+
+/** The names of the tasks, the last ended first and those that run before them; inQueue: it ended before a worker took it. */
+export const TaskNames = z.object({
+  tasks: z.array(
+    TaskName.extend(TaskRecord.pick({ start: true, outcome: true }).shape).extend({ inQueue: z.boolean() }),
+  ),
+});
+export type TaskNames = z.infer<typeof TaskNames>;
+
+/** The records of `cedarloom tasks --json` with the tokens of each worker. */
+export const TaskTokens = z.array(
+  TaskName.extend({
+    jobs: z.array(
+      Jobs.element
+        .pick({ start: true })
+        .extend({ tokens: z.array(Tokens.omit({ account: true, model: true })).nullable() }),
+    ),
+  }),
+);
+/** The input, output and cache write tokens of each worker of the tasks, null where they are not known. */
+export const TaskTokenList = z.object({
+  tasks: z.array(TaskName.extend({ jobs: z.array(z.object({ start: z.iso.datetime(), tokens: z.int().nullable() })) })),
+});
+export type TaskTokenList = z.infer<typeof TaskTokenList>;
+
+/** The task a page opens: that of the issue and pull request that started then, else the newest one of the pull request or the issue. */
+export const TaskQuery = z.strictObject({
+  repo: RepoName,
+  issue: z.coerce.number().int().positive().optional(),
+  pr: z.coerce.number().int().positive().optional(),
+  start: z.iso.datetime().optional(),
+});
+export type TaskQuery = z.infer<typeof TaskQuery>;
+/** The whole record of a task, null for none, and each phase's median time over the finished tasks of its repository, in milliseconds. */
+export const TaskOpened = z.object({ task: TaskRecord.nullable(), typical: z.record(z.string(), z.number()) });
+export type TaskOpened = z.infer<typeof TaskOpened>;
 
 /** A window of the measures, passed to cedarloom as `--since`. */
 export const MeasureWindow = z.enum(['7d', '30d', '90d']);

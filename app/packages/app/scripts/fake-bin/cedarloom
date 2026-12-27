@@ -33,7 +33,6 @@ const answers = {
   'project --json': () => recorded('project-list.json'),
   'list --json': () => recorded('list.json'),
   'queue --json': () => recorded('queue.json'),
-  'tasks --json --local': () => recorded('tasks.json'),
   'report --json': () => recorded('report.json'),
   // scores and improvements --json --since <window>: the recorded window, whatever the one asked for.
   'scores --json': () => recorded('scores.json'),
@@ -281,6 +280,8 @@ const answer =
   (args[0] === 'project' && args.length === 4 && args[2] === '--branch-rules' && args[3] === '--json' ? () => recorded('project-branch-rules.json') : undefined) ??
   // pr <ref> --json: the recorded pull request, whatever the reference.
   (args[0] === 'pr' && args.length === 3 && args[2] === '--json' ? () => recorded('pr.json') : undefined) ??
+  // tasks --json --local, then any window, repository, search and fields: the recorded tasks, whatever is asked for.
+  (args[0] === 'tasks' && args[1] === '--json' && args[2] === '--local' ? () => recorded('tasks.json') : undefined) ??
   // report --json --since <window> --by <group>: the recorded groups, whatever the window and group.
   (args[0] === 'report' && args[1] === '--json' && args[2] === '--since' && args[4] === '--by' && args.length === 6
     ? answers['report --json']

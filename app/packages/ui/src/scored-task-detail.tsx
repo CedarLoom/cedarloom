@@ -9,10 +9,11 @@ import { Load } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { RubricFailureTable, useRecentRubricFailures } from './score-breakdown.tsx';
-import { findTaskForRef, matchingRubricFailures, taskGithubLinks } from './score-parts.ts';
+import { matchingRubricFailures, taskGithubLinks } from './score-parts.ts';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
 import { statusText, TaskDetail } from './task.tsx';
+import { openedRead } from './task-reads.ts';
 import { numberText } from './task-format.ts';
 import type { ScoredTaskSearch } from './view-search.ts';
 
@@ -107,35 +108,29 @@ export const ScoredTaskDetail = ({ client }: { client: Api }): ReactNode => {
     else void navigate({ to: '/cost', search: { tab: 'usage' } });
   };
   const ref = { repo: search.repo ?? null, issue: search.issue ?? null, pr: search.pr ?? null };
+  const fallback = (
+    <ReportFallback client={client} search={search} rubricFailed={matchingRubricFailures(ref, failed)} back={back} />
+  );
+  if (search.repo === undefined) return fallback;
+  const read = openedRead(client, { ...ref, repo: search.repo });
   return (
-    <Load queryKey={['tasks']} request={() => client.GET('/api/tasks')}>
-      {({ tasks }) => {
-        const matched =
-          search.repo === undefined
-            ? null
-            : findTaskForRef(tasks, { repo: search.repo, issue: search.issue ?? null, pr: search.pr ?? null });
-        if (matched !== null) {
-          return (
-            <TaskDetail
-              task={matched}
-              tasks={tasks}
-              now={now}
-              back={back}
-              client={client}
-              defaultTab="scores"
-              rubricFailed={matchingRubricFailures(matched, failed)}
-            />
-          );
-        }
-        return (
-          <ReportFallback
-            client={client}
-            search={search}
-            rubricFailed={matchingRubricFailures(ref, failed)}
+    <Load {...read}>
+      {({ task, typical }) =>
+        task === null ? (
+          fallback
+        ) : (
+          <TaskDetail
+            task={task}
+            typical={typical}
+            read={read}
+            now={now}
             back={back}
+            client={client}
+            defaultTab="scores"
+            rubricFailed={matchingRubricFailures(task, failed)}
           />
-        );
-      }}
+        )
+      }
     </Load>
   );
 };
