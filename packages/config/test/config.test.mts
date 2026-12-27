@@ -1644,8 +1644,9 @@ void test('config: --hook emits the line CedarLoom: active across all agents and
     else assert.equal(existsSync(envFile), false);
   }
   // In each shell this machine has, a pattern without a match reaches the program as it is.
+  // The home is the test's: zsh reads .zshenv of the machine's home, and macOS's bash .bashrc, as the input Node.js gives it is a socket.
   for (const shell of ['/bin/sh', '/bin/bash', '/bin/zsh'].filter((path) => existsSync(path))) {
-    const seen = spawnSync(shell, ['-c', '. "$0" && printf %s --include=*.none', join(at.project, 'claude.env')], { cwd: at.project, encoding: 'utf8', env: {} });
+    const seen = spawnSync(shell, ['-c', '. "$0" && printf %s --include=*.none', join(at.project, 'claude.env')], { cwd: at.project, encoding: 'utf8', env: at.env });
     assert.deepEqual([seen.stdout, seen.stderr, seen.status], ['--include=*.none', '', 0], shell);
   }
   // An unwritable CLAUDE_ENV_FILE warns via systemMessage instead of failing SessionStart.
