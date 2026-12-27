@@ -95,13 +95,14 @@ function sent(request: HttpRequest): string {
   return answer.response;
 }
 
-// The default Run: one HTTP request, args its method and URL, input its Payload.
-export const httpRunner = (): Run => (args, input) => {
+// The default Run: one HTTP request, args its method and URL, input its Payload. One for the process, so its clients share their pauses.
+const defaultRun: Run = (args, input) => {
   const [method = 'GET', url = ''] = args;
   assertSafeUrl(url);
   const { headers = {}, base64, body = base64 === undefined ? undefined : Buffer.from(base64, 'base64') } = input ? (JSON.parse(input) as Payload) : {};
   return sent({ method, url, headers, ...(body === undefined ? {} : { body }) });
 };
+export const httpRunner = (): Run => defaultRun;
 
 // Normalizes response header keys to lower case.
 const lowerHeaders = (headers: Record<string, string> | undefined): Record<string, string> =>
@@ -181,6 +182,18 @@ function conditionalGet(
   return res;
 }
 
+// When each host takes requests again after a 429 (epoch ms), by the runner that asks it.
+// shortcut: a process knows its own 429s alone, keep the pauses in a state file once several processes run into one host's limit.
+const pauses = new WeakMap<Run, Map<string, number>>();
+
+// The wait a Retry-After header names, in seconds or as an HTTP date; a minute without one that can be read.
+function retryAfterMs(header: string | undefined, now: number): number {
+  const raw = header?.trim() ?? '';
+  if (/^\d+$/.test(raw)) return Number(raw) * 1000;
+  const date = Date.parse(raw);
+  return Number.isFinite(date) ? Math.max(0, date - now) : 60_000;
+}
+
 // Where a forge's API is and the headers of its login, both read from the environment at each request.
 export type Access = { api: string; headers: Record<string, string> };
 type Send = { headers?: Record<string, string>; body?: unknown; ok?: number[] };
@@ -188,20 +201,38 @@ type Read<T> = { cached?: boolean; cacheable?: ((data: T, headers: Record<string
 type Reply<T> = { status: number; headers: Record<string, string>; data: T };
 
 // A forge's client over run. A path is below access's api, or a whole URL. cached reads go through etags, which keep the responses
-// cacheable takes; around runs each request, for a forge that counts its rate limit.
-export function httpClient(run: Run, access: () => Access, { etags = new Map(), around = (call) => call() }: { etags?: EtagCache; around?: <R extends { headers: Record<string, string> }>(call: () => R) => R } = {}) {
+// cacheable takes. After a 429 no request goes to its host before the time Retry-After names: each throws a 429 of its own instead.
+// answered gets the headers of each answer and, after a 429, when its host takes requests again.
+export function httpClient(run: Run, access: () => Access, { etags = new Map(), now = Date.now, answered }: { etags?: EtagCache; now?: () => number; answered?: (headers: Record<string, string>, pausedUntil?: number) => void } = {}) {
+  const paused = pauses.get(run) ?? new Map<string, number>();
+  pauses.set(run, paused);
   const at = (path: string) => {
     const { api, headers } = access();
     return { url: /^https?:\/\//i.test(path) ? path : `${api}${path}`, headers };
   };
-  const send = <T,>(method: string, path: string, opts: Send = {}): Reply<T> => around(() => {
-    const { url, headers } = at(path);
-    return json<T>(run, method, url, { ...opts, headers: { ...headers, ...opts.headers } });
-  });
+  const ask = <R extends { headers: Record<string, string> }>(path: string, call: (url: string, headers: Record<string, string>) => R): R => {
+    const { url, headers } = at(path), { host } = new URL(url);
+    const limited = (why: string, until: number, given?: Record<string, string>) => httpError(429, `${host} ${why} (Retry-After: ${Math.ceil((until - now()) / 1000)}s)`, given);
+    const held = paused.get(host) ?? 0;
+    if (now() < held) throw limited('rate limit active', held);
+    try {
+      const res = call(url, headers);
+      answered?.(res.headers);
+      return res;
+    } catch (e) {
+      const { status, headers: given = {} } = e as { status?: unknown; headers?: Record<string, string> };
+      if (status !== 429) throw e;
+      const until = now() + retryAfterMs(given['retry-after'], now());
+      paused.set(host, until);
+      answered?.(given, until);
+      throw limited('rate limited', until, given);
+    }
+  };
+  const send = <T,>(method: string, path: string, opts: Send = {}): Reply<T> =>
+    ask(path, (url, headers) => json<T>(run, method, url, { ...opts, headers: { ...headers, ...opts.headers } }));
   const read = <T,>(path: string, { cached = false, cacheable }: Read<T> = {}): Reply<T> => {
     if (!cached) return send<T>('GET', path);
-    return around(() => {
-      const { url, headers } = at(path);
+    return ask(path, (url, headers) => {
       const res = conditionalGet(run, url, { Accept: 'application/json', ...headers }, etags, cacheable && ((r) => cacheable(JSON.parse(r.body) as T, r.headers)));
       return { status: res.status, headers: res.headers, data: JSON.parse(res.body) as T };
     });
@@ -225,10 +256,7 @@ export function httpClient(run: Run, access: () => Access, { etags = new Map(), 
     read,
     pages,
     get: <T,>(path: string, opts?: Read<T>): T => read<T>(path, opts).data,
-    text: (path: string): string => around(() => {
-      const { url, headers } = at(path);
-      return text(run, 'GET', url, { headers });
-    }).body,
+    text: (path: string): string => ask(path, (url, headers) => text(run, 'GET', url, { headers })).body,
   };
 }
 

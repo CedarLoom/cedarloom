@@ -2,7 +2,7 @@
 // limit and the reads of a repository and a pull request.
 import { azureConfig, azureSegments } from '@cedarloom/contracts/origins';
 import type { Run } from '@cedarloom/contracts/tracker';
-import { type EtagCache, httpClient, httpError, httpRunner } from '@cedarloom/providers/tracker/http';
+import { type EtagCache, httpClient, httpRunner } from '@cedarloom/providers/tracker/http';
 import { azureAccess } from './access.mts';
 
 export const API_VERSION = '7.1';
@@ -159,38 +159,15 @@ export function isSystemComment(c: AzureThreadComment): boolean {
 }
 
 type RateState = { pausedUntil: number; limit: number; remaining: number; reset: number };
-const defaultRateState: RateState = { pausedUntil: 0, limit: 0, remaining: 0, reset: 0 };
-const runRateStates = new WeakMap<Run, RateState>();
-const defaultEtagCache = new Map() as EtagCache;
-const runEtagCaches = new WeakMap<Run, EtagCache>();
+const runStates = new WeakMap<Run, { rate: RateState; etags: EtagCache }>();
 
-function rateStateFor(customRun?: Run): RateState {
-  if (!customRun) return defaultRateState;
-  let s = runRateStates.get(customRun);
+function stateFor(run: Run) {
+  let s = runStates.get(run);
   if (!s) {
-    s = { pausedUntil: 0, limit: 0, remaining: 0, reset: 0 };
-    runRateStates.set(customRun, s);
+    s = { rate: { pausedUntil: 0, limit: 0, remaining: 0, reset: 0 }, etags: new Map() };
+    runStates.set(run, s);
   }
   return s;
-}
-
-function etagCacheFor(customRun?: Run): EtagCache {
-  if (!customRun) return defaultEtagCache;
-  let c = runEtagCaches.get(customRun);
-  if (!c) {
-    c = new Map();
-    runEtagCaches.set(customRun, c);
-  }
-  return c;
-}
-
-function parseRetryAfterMs(header: string | undefined, nowMs: number): number {
-  const raw = header?.trim();
-  if (!raw) return 60_000;
-  if (/^\d+$/.test(raw)) return Number(raw) * 1000;
-  const parsedDate = Date.parse(raw);
-  if (Number.isFinite(parsedDate)) return Math.max(0, parsedDate - nowMs);
-  return 60_000;
 }
 
 function recordRateHeaders(state: RateState, headers: Record<string, string>): void {
@@ -202,45 +179,18 @@ function recordRateHeaders(state: RateState, headers: Record<string, string>): v
   if (Number.isFinite(reset) && reset > 0) state.reset = reset > 1e12 ? Math.floor(reset / 1000) : Math.floor(reset);
 }
 
-// The client and the shared reads, over customRun, else the default runner. The rate limit and the cached responses are kept per runner.
+// The client and the shared reads, over run. The rate limit and the cached responses are kept per runner.
 export type AzureApi = ReturnType<typeof azureApi>;
-export const azureApi = (customRun?: Run, now: () => number = Date.now) => {
-  const rateState = rateStateFor(customRun);
+export const azureApi = (run: Run = httpRunner(), now: () => number = Date.now) => {
+  const { rate: rateState, etags } = stateFor(run);
   const repoCache = new Map<string, AzureRepo>();
 
-  const guardRate = () => {
-    const current = now();
-    if (current < rateState.pausedUntil) {
-      const waitSec = Math.ceil((rateState.pausedUntil - current) / 1000);
-      throw httpError(429, `Azure DevOps rate limit active (Retry-After: ${waitSec}s)`);
-    }
-  };
-
-  const handleHttpError = (e: unknown): never => {
-    const err = e as { status?: unknown; headers?: Record<string, string> };
-    if (err.status === 429) {
-      const headers = err.headers ?? {};
+  const http = httpClient(run, azureAccess, {
+    etags,
+    now,
+    answered: (headers, pausedUntil = 0) => {
       recordRateHeaders(rateState, headers);
-      const current = now();
-      const waitMs = parseRetryAfterMs(headers['retry-after'], current);
-      rateState.pausedUntil = Math.max(rateState.pausedUntil, current + waitMs);
-      const waitSec = Math.ceil(waitMs / 1000);
-      throw httpError(429, `Azure DevOps rate limited (Retry-After: ${waitSec}s)`, headers);
-    }
-    throw e;
-  };
-
-  const http = httpClient(customRun ?? httpRunner(), azureAccess, {
-    etags: etagCacheFor(customRun),
-    around: (call) => {
-      guardRate();
-      try {
-        const res = call();
-        recordRateHeaders(rateState, res.headers);
-        return res;
-      } catch (e) {
-        return handleHttpError(e);
-      }
+      rateState.pausedUntil = Math.max(rateState.pausedUntil, pausedUntil);
     },
   });
   const reqJson = <T,>(method: string, url: string, opts?: { headers?: Record<string, string>; body?: unknown }): T => http.send<T>(method, url, opts).data;

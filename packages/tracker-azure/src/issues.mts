@@ -28,6 +28,7 @@ type AzureWorkItem = {
     'Microsoft.VSTS.Common.ClosedDate'?: string;
     'System.CreatedBy'?: AzureIdentity;
     'System.AssignedTo'?: AzureIdentity;
+    'System.CommentCount'?: number;
   };
   relations?: AzureRelation[];
 };
@@ -414,7 +415,8 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           try {
             const all: AzureComment[] = [];
             let token: string | undefined;
-            for (;;) {
+            // A work item that does not tell its count is asked.
+            while (wi.fields['System.CommentCount'] !== 0) {
               const q = `api-version=${COMMENTS_API_VERSION}${token ? `&continuationToken=${encodeURIComponent(token)}` : ''}`;
               const page = getJson<{ comments?: AzureComment[]; continuationToken?: string }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${wi.id}/comments?${q}`);
               all.push(...(page.comments ?? []));

@@ -99,8 +99,11 @@ export const giteaOrigin = (url: string, flavor: GiteaFlavor): string | undefine
 
 // Azure DevOps.
 
-export const AZURE_FIRST = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
-export const AZURE_SEGMENT = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
+// The name of a project or repository, in any script, with the characters Azure DevOps refuses left out
+// (https://learn.microsoft.com/en-us/azure/devops/organizations/settings/naming-restrictions) and a space only between others.
+export const AZURE_SEGMENT = /^(?! |\.\.?$)(?:[^\p{C}\p{Z}\\/:*?"<>;#$*{},+=[\]|]| )+(?<! )$/u;
+// The first name of a repository, which no program may read as an option or a hidden file.
+export const AZURE_FIRST = new RegExp(`^(?![-.])${AZURE_SEGMENT.source.slice(1)}`, 'u');
 
 export type AzureConfig =
   | { kind: 'services-default'; origin: string; host: string; hasOrg: false }
