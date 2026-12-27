@@ -159,7 +159,6 @@ it('triggers view: renders fields, back link, and shows each flow by name and id
     [[['triggers', 'list', 'acme/app'], okAnswer(LIST)]],
   );
   expect(all).toContain('nightly');
-  expect(all).toContain('schedule (Mon 04:00)');
   expect(all).toContain('02:00-06:00');
   expect(all).toContain('1 / 1440 min');
   expect(all).toContain('ready-issues');

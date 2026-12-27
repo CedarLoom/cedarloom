@@ -18,6 +18,7 @@ import {
   PullList,
   PullView,
   type QueueMove,
+  type QueueRemove,
   RepoName,
   StartQueue,
   type TaskList,
@@ -113,7 +114,7 @@ export const pullList = (exec: Exec, local = false): Promise<Opened<PullList & {
 export const pullView = (exec: Exec, ref: string): Promise<Opened<PullView & { findings: Finding[] }>> =>
   partial(exec, ['pr', ref, '--json'], PullView);
 
-/** The start order of the watcher's last poll and the unreached local queue entries, from `cedarloom queue --json`. */
+/** The start order of the watcher's last poll, the local queue and its entries that poll did not reach, from `cedarloom queue --json`. */
 export const startQueue = (exec: Exec): Promise<Opened<StartQueue & { findings: Finding[] }>> =>
   partial(exec, ['queue', '--json'], StartQueue);
 
@@ -148,12 +149,21 @@ export const attentionMark = (
 export const watcherRuns = (exec: Exec): Promise<Opened<WatcherRuns & { findings: Finding[] }>> =>
   partial(exec, ['status', '--json', '--local'], WatcherRuns);
 
-// The largest position cedarloom queue move takes; it moves an entry past the end to the end.
-const BOTTOM = '999999';
+// The bottom is the largest position cedarloom queue takes; it puts an entry past the end at the end.
+const ENDS = { top: '1', bottom: '999999' };
+const positionOf = (to: QueueMove['to']): string => (typeof to === 'number' ? String(to) : ENDS[to]);
 
-/** Moves an entry of the local queue to its top or bottom with `cedarloom queue move`, which wakes the watcher. */
+/** Puts an issue into the local queue, which must not hold it yet, with `cedarloom queue add`, which wakes the watcher. */
+export const queueAdd = (exec: Exec, { issue, to }: QueueMove): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['queue', 'add', issue, positionOf(to)]);
+
+/** Moves an entry of the local queue with `cedarloom queue move`, which wakes the watcher. */
 export const queueMove = (exec: Exec, { issue, to }: QueueMove): Promise<Opened<string>> =>
-  printed(exec, 'cedarloom', ['queue', 'move', issue, to === 'top' ? '1' : BOTTOM]);
+  printed(exec, 'cedarloom', ['queue', 'move', issue, positionOf(to)]);
+
+/** Takes an issue out of the local queue with `cedarloom queue remove`, which wakes the watcher. */
+export const queueRemove = (exec: Exec, { issue }: QueueRemove): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['queue', 'remove', issue]);
 
 /** Holds an issue's start with `cedarloom hold`, or lifts the hold with `cedarloom release`, which wake the watcher. */
 export const holdIssue = (exec: Exec, { issue, hold }: HoldChange): Promise<Opened<string>> =>

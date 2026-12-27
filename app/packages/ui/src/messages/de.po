@@ -117,7 +117,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Projekt} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} switch {An} rule {Regel} refused_7 {Abgelehnt, 7 Tage} host {Beim Host} cedarloom {CedarLoom} in_force {In Kraft} other {{column}}}"
+msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Projekt} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} switch {An} rule {Regel} refused_7 {Abgelehnt, 7 Tage} host {Beim Host} cedarloom {CedarLoom} in_force {In Kraft} queued {Bereit} working {In Arbeit} review {Im Review} needs {Braucht Sie} shipped {Gemergt, 24 h} new_work {Neue Arbeit} place {Platz} starts {Startet} why {Warum hier} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -428,40 +428,72 @@ msgid "ui.queue.order"
 msgstr "Startreihenfolge"
 
 #. js-lingui-explicit-id
-msgid "ui.queue.unreached"
-msgstr "In der Warteschlange, von der letzten Abfrage nicht erreicht"
-
-#. js-lingui-explicit-id
 msgid "ui.queue.move"
-msgstr "{to, select, top {Nach oben} other {Nach unten}}"
+msgstr "{to, select, top {Nach vorn} other {Nach unten}}"
 
 #. js-lingui-explicit-id
-msgid "ui.queue.move-label"
-msgstr "{to, select, top {Nach oben} other {Nach unten}}: {issue}"
+msgid "ui.queue.said-place"
+msgstr "{issue}: jetzt Platz {place}"
 
 #. js-lingui-explicit-id
-msgid "ui.queue.moved"
-msgstr "{issue} rückt {to, select, top {an den Anfang} other {an das Ende}} Ihrer Warteschlange."
+msgid "ui.queue.said-end"
+msgstr "{issue}: {edit, select, top {erstes} other {letztes}} in Ihrer Warteschlange"
 
 #. js-lingui-explicit-id
-msgid "ui.queue.later"
-msgstr "Die Startreihenfolge zeigt das nach der nächsten Abfrage des Watchers."
+msgid "ui.queue.said-hold"
+msgstr "{issue}: {edit, select, hold {zurückgehalten} other {freigegeben}}, behält den Platz"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.said-many"
+msgstr "{count, plural, one {# Ticket} other {# Tickets}} {edit, select, top {nach vorn gesetzt} hold {zurückgehalten} release {freigegeben} other {nach unten gesetzt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.why"
+msgstr "{why, select, queue {In Ihrer Warteschlange} high {Hohe Priorität} other {Nach Alter}}"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.find"
+msgstr "Titel, Projekt oder Nummer"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.reorder"
+msgstr "In der neuen Reihenfolge zeigen"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.filter"
-msgstr "{filter, select, repo {Projekt} other {Status}}"
+msgstr "Status"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.all"
-msgstr "{filter, select, repo {Alle Projekte} other {Alle Status}}"
+msgstr "Alle Status"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.state"
-msgstr "{state, select, started {Gestartet} waiting {Wartet} blocked {Blockiert} needs_owner {Braucht Sie} held {Zurückgehalten} other {{state}}}"
+msgstr "{state, select, started {Gestartet} waiting {Wartet} blocked {Blockiert} needs_owner {Braucht Sie} held {Zurückgehalten} unreached {Noch nicht erreicht} off {Neue Arbeit aus} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.empty"
-msgstr "Keine Einträge passen zu den Filtern."
+msgstr "Kein Ticket passt. Leeren Sie die Suche oder wählen Sie alle Status."
+
+#. js-lingui-explicit-id
+msgid "ui.queue.none"
+msgstr "Kein Ticket ist bereit. Bereit ist ein Ticket, sobald sein Ziel und seine Prüfungen feststehen."
+
+#. js-lingui-explicit-id
+msgid "ui.new-work.label"
+msgstr "Neue Arbeit in {repo}"
+
+#. js-lingui-explicit-id
+msgid "ui.new-work.said"
+msgstr "{repo}: {on, select, true {neue Arbeit startet} other {keine neue Arbeit, Laufendes endet}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.stuck"
+msgstr "hängen"
+
+#. js-lingui-explicit-id
+msgid "ui.board.none"
+msgstr "Kein Projekt wird beobachtet."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
@@ -2636,10 +2668,6 @@ msgid "ui.factory.show"
 msgstr "Anzeigen"
 
 #. js-lingui-explicit-id
-msgid "ui.factory.legend"
-msgstr "Aufgabenstatus"
-
-#. js-lingui-explicit-id
 msgid "ui.factory.filter"
 msgstr "{filter, select, working {In Arbeit} review {Im Review} needs {Wartet auf Sie} stuck {Steckt fest} other {Alle}}"
 
@@ -2784,40 +2812,16 @@ msgid "ui.fix.guide"
 msgstr "Behebung anzeigen"
 
 #. js-lingui-explicit-id
-msgid "ui.board.matrix.table"
-msgstr "Aufgaben nach Projekt und Status"
-
-#. js-lingui-explicit-id
-msgid "ui.board.matrix.repo"
-msgstr "Projekt"
-
-#. js-lingui-explicit-id
-msgid "ui.board.matrix.all"
-msgstr "Alle"
-
-#. js-lingui-explicit-id
-msgid "ui.board.matrix.state"
-msgstr "{state, select, queued {Bereit} working {In Arbeit} review {Im Review} needs {Braucht Sie} shipped {Gemergt, 24 h} other {{state}}}"
-
-#. js-lingui-explicit-id
 msgid "ui.board.matrix.action"
-msgstr "{state, select, queued {Jetzt starten} working {Beobachten} review {Review öffnen} needs {Entscheiden} shipped {PR öffnen} other {{state}}}"
+msgstr "{state, select, queued {Startreihenfolge}working {Beobachten} review {Review öffnen} needs {Entscheiden} shipped {PR öffnen} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.board.matrix.details"
 msgstr "Details"
 
 #. js-lingui-explicit-id
-msgid "ui.board.matrix.tasks"
-msgstr "{count, plural, one {# Aufgabe} other {# Aufgaben}}"
-
-#. js-lingui-explicit-id
-msgid "ui.board.matrix.hint"
-msgstr "Klicken Sie auf eine Zelle, um deren Aufgaben hier anzuzeigen."
-
-#. js-lingui-explicit-id
 msgid "ui.board.matrix.empty-cell"
-msgstr "Hier gibt es nichts. Wählen Sie eine andere Zelle."
+msgstr "In diesem Feld ist nichts"
 
 #. js-lingui-explicit-id
 msgid "ui.top"
@@ -3373,7 +3377,7 @@ msgstr "Enden"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.step-line"
-msgstr "{step, select, script {Skript} agent {Agent} writer {Agent, schreibt Code} gate_owner {du entscheidest} gate_checks {wartet auf die Checks} gate_merged {wartet auf den Merge} gate_review {wartet auf das Review} gate_spec {wartet auf die Spec} parallel {{count, plural, one {# Zweig} other {# Zweige gleichzeitig}}} fanOut {{count, plural, one {# Modell} other {# Modelle an einer Aufgabe}}} merge {ein Ergebnis aus mehreren} end {beendet den Lauf} other {{step}}}"
+msgstr "{step, select, script {Skript} agent {Agent} writer {Agent, schreibt Code} gate_owner {du entscheidest} gate_checks {wartet auf die Checks} gate_merged {wartet auf den Merge} gate_review {wartet auf das Review} gate_spec {wartet auf die Spec} parallel {{count, plural, one {# Zweig} other {# parallel}}} fanOut {{count, plural, one {# Modell} other {# Modelle an einer Aufgabe}}} merge {ein Ergebnis aus mehreren} end {beendet den Lauf} other {{step}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.step-line-when"
@@ -5538,6 +5542,62 @@ msgstr "Pull Request"
 #. js-lingui-explicit-id
 msgid "ui.pulls.state"
 msgstr "{state, select, all {Alle} needs {Braucht Sie} failed {Blockiert} working {Checks laufen} review {Im Review} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.event"
+msgstr "{event, select, issue_opened {Wenn ein Issue geöffnet wird} issue_labeled {Wenn ein Issue ein Label bekommt} issue_unlabeled {Wenn ein Issue ein Label verliert} issue_assigned {Wenn ein Issue zugewiesen wird} issue_commented {Wenn ein Issue einen Kommentar bekommt} issue_closed {Wenn ein Issue geschlossen wird} issue_reopened {Wenn ein Issue wieder geöffnet wird} issue_status_changed {Wenn ein Issue den Status wechselt} issue_matched {Wenn ein Issue zur Abfrage passt} pr_opened {Wenn ein Pull Request geöffnet wird} pr_ready {Wenn ein Entwurf bereit für das Review ist} pr_review_requested {Wenn ein Review angefragt wird} pr_reviewed {Wenn ein Pull Request ein Review bekommt} pr_checks_failed {Wenn die Checks eines Pull Requests scheitern} pr_checks_passed {Wenn die Checks eines Pull Requests bestehen} pr_conflicted {Wenn ein Pull Request einen Konflikt hat} pr_needs_care {Wenn ein Pull Request Pflege braucht} pr_merged {Wenn ein Pull Request gemergt wird} pr_closed {Wenn ein Pull Request geschlossen wird} release_published {Wenn ein Release erscheint} workflow_completed {Wenn ein CI-Workflow endet} branch_pushed {Wenn ein Branch gepusht wird} branch_red {Wenn die Checks eines Branches scheitern} alert_opened {Wenn ein Alarm geöffnet wird} run_ended {Wenn ein Lauf endet} other {Bei {event}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.merges"
+msgstr "{count, plural, one {Nach jedem Merge} other {Nach je # Merges}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.hours"
+msgstr "{hours, plural, one {Jede Stunde} other {Alle # Stunden}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.time"
+msgstr "{every, select, weekdays {Montag bis Freitag um {time} Uhr} other {Jeden Tag um {time} Uhr}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.week"
+msgstr "{weeks, plural, one {Jeden {day} um {time} Uhr} other {Jeden zweiten {day} um {time} Uhr}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.month"
+msgstr "Am {date}. jedes Monats um {time} Uhr"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.starts"
+msgstr "Startet"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.all"
+msgstr "Gespeichert. Laufende Aufgaben behalten ihren Flow."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.not"
+msgstr "Nicht gespeichert. Die Änderungen bleiben in diesem Browser, wenn Sie die Seite verlassen."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.window"
+msgstr "Nicht gespeichert. Dieser Browser kann die Änderungen nicht behalten: Beim Schließen des Fensters gehen sie verloren."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.other"
+msgstr "Nicht gespeichert: {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.risk"
+msgstr "Risikostufe"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.risk.level"
+msgstr "{level, select, low {Niedrig} medium {Mittel} high {Hoch} critical {Kritisch} other {Alle Schritte}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.skipped"
+msgstr "Übersprungen"
 
 #. js-lingui-explicit-id
 msgid "ui.home.fact"

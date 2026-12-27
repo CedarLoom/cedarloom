@@ -189,6 +189,8 @@ const LOOKS = {
     blocked: ['warn', Lock],
     'needs-owner': S.needs,
     held: S.held,
+    unreached: ['neutral', Clock],
+    off: S.off,
   },
   trigger: {
     on: S.ok,

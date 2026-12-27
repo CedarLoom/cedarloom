@@ -256,6 +256,7 @@ export const queue = {
     start(14, 'Sort the list', 'queue'),
     start(15, 'Name the files', 'queue', 'not picked: it waits for room under the worker cap, behind acme/app#14'),
   ],
+  queue: ['acme/app#14', 'acme/app#15', 'acme/site#3'],
   unreached: ['acme/site#3'],
   findings: [],
 };
@@ -369,7 +370,8 @@ export const fits = async (page: Page): Promise<void> => {
       const found = boxes.map((box) => `${box.tagName} ${box.textContent.slice(0, 80)}`);
       return scrollWidth > clientWidth ? ['the page', ...found] : found;
     });
-  await expect.poll(wide, { timeout: 2000 }).toEqual([]);
+  // Under load the sidebar goes a few frames later: a page that stays too wide fails.
+  await expect.poll(wide).toEqual([]);
 };
 
 /** The side column titled `title`. */

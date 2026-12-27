@@ -3,7 +3,6 @@ import { useBlocker } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { ConfirmBox } from './confirm-box.tsx';
 import { text } from './message.ts';
-import { type FlowsSearch, flowsSearch } from './view-search.ts';
 
 interface Asked {
   names: string;
@@ -11,30 +10,21 @@ interface Asked {
 }
 
 /**
- * Asks before unsaved flows, their `names`, are lost: `guard` before an action of the page, and a blocker before a navigation that
- * leaves the page or whose search `hides` one; closing the tab asks as the browser does. A yes runs `discard` first. The page's own
- * navigations pass with `ignoreBlocker`.
+ * Asks before an action drops unsaved flows, their `names`: `guard` runs it at once where there are none. A change of page
+ * asks nothing, as the drafts are kept; closing the tab asks as the browser does where the browser could not keep them.
  */
 export const useUnsaved = ({
   names,
-  hides,
+  lossy,
   discard,
 }: {
   names: readonly string[];
-  hides: (to: FlowsSearch) => boolean;
+  /** Whether closing the tab loses a draft, any and not only those of `names`. */
+  lossy: boolean;
   discard: () => void;
 }) => {
   const [asked, setAsked] = useState<Asked | null>(null);
-  const ask = (): Promise<boolean> => {
-    // The browser's Back can ask again under an open question, which then counts as a no.
-    asked?.answer(false);
-    return new Promise((answer) => setAsked({ names: names.join(', '), answer }));
-  };
-  useBlocker({
-    disabled: names.length === 0,
-    shouldBlockFn: async ({ current, next }) =>
-      (next.routeId !== current.routeId || hides(flowsSearch({ ...next.search }))) && !(await ask()),
-  });
+  useBlocker({ disabled: !lossy, shouldBlockFn: () => false, enableBeforeUnload: true });
   return {
     asked,
     answer: (yes: boolean): void => {
@@ -45,7 +35,7 @@ export const useUnsaved = ({
     guard: (run: () => void): void => {
       if (names.length === 0) run();
       else
-        void ask().then((yes) => {
+        void new Promise<boolean>((answer) => setAsked({ names: names.join(', '), answer })).then((yes) => {
           if (yes) run();
         });
     },

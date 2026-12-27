@@ -1,248 +1,71 @@
-/* Board repository-by-state matrix: totals, filters, horizontally scrollable table and side panel. */
-.matrix-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--cl-space-md);
-  flex-wrap: wrap;
-}
-
-.matrix-totals {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--cl-space-xs) var(--cl-space-lg);
-  color: var(--cl-ink-2);
-  font-size: var(--cl-type-ui-small-font-size);
-}
-
-.matrix-totals li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.matrix-total-count {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--cl-ink);
-}
-
-.matrix-total-count[data-warn="true"] {
-  color: var(--cl-warn-text);
-}
-
-.matrix-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-md);
-  background: var(--cl-surface);
-  padding: 3px;
-}
-
-.matrix-cell-btn:focus-visible,
-.matrix-repo-name:focus-visible {
-  outline: 2px solid var(--cl-focus);
-  outline-offset: -2px;
-}
-
-.matrix-layout {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: var(--cl-space-lg);
-}
-
-.matrix-wrap {
-  flex: 999 1 46rem;
-  min-width: 0;
-  overflow-x: auto;
-  border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-lg);
-  background: var(--cl-surface);
-}
-
-.matrix-table {
-  min-width: 50rem;
-}
-
-.matrix-row {
+/* The Board's list: fixed columns, so no number or switch moves another. */
+.board-list {
   display: grid;
-  grid-template-columns: 9.5rem repeat(5, minmax(0, 1fr));
-  border-bottom: 1px solid var(--cl-line);
+  gap: var(--cl-space-sm);
 }
 
-.matrix-row:last-child {
-  border-bottom: 0;
+.board-list .listing {
+  table-layout: fixed;
 }
 
-.matrix-head {
-  font-size: var(--cl-type-caption-font-size);
-  font-weight: 500;
-  color: var(--cl-ink-2);
+.board-list .listing th {
+  vertical-align: bottom;
 }
 
-.matrix-colhead {
-  padding: var(--cl-space-sm-md);
+.board-list .listing :is(th, td):not(:first-child) {
+  width: 5.5rem;
+  padding-inline: var(--cl-space-xs);
 }
 
-.matrix-colhead:first-child {
-  padding-inline: var(--cl-space-md);
-}
-
-.matrix-colhead[data-highlight="true"] {
-  background: var(--cl-warn-fill);
-  color: var(--cl-warn-text);
-  font-weight: 600;
-}
-
-.matrix-owner {
-  background: var(--cl-page);
-}
-
-.matrix-owner-cell {
-  grid-column: 1 / -1;
-  padding: var(--cl-space-xs) var(--cl-space-md);
-  font-size: var(--cl-type-ui-small-font-size);
-}
-
-.matrix-rowhead {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  padding: var(--cl-space-sm-md) var(--cl-space-md);
-  min-width: 0;
-}
-
-.matrix-repo-name {
+.board-cell {
   display: inline-flex;
   align-items: center;
-  min-height: 1.5rem;
-  font-size: var(--cl-type-small-font-size);
-  font-weight: 600;
-  color: var(--cl-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-decoration: none;
-}
-
-.matrix-repo-name:hover {
-  text-decoration: underline;
-}
-
-.matrix-repo-meta {
-  font-family: var(--cl-font-mono);
-  font-size: var(--cl-type-caption-font-size);
-  color: var(--cl-ink-2);
-}
-
-.matrix-cell {
-  padding: 4px;
-}
-
-.matrix-cell[data-highlight="true"] {
-  background: var(--cl-warn-fill);
-}
-
-.matrix-cell-btn {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-  min-height: 3.25rem;
-  padding: 10px 12px;
-  border: 0;
+  gap: 4px;
+  min-width: 2.75rem;
+  min-height: 2rem;
+  padding: 0 var(--cl-space-xs);
+  border: 1px solid transparent;
   border-radius: var(--cl-radius-md);
   background: transparent;
-  color: inherit;
+  color: var(--cl-ink);
   font: inherit;
-  text-align: left;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.matrix-cell-btn:hover {
+.board-cell:hover {
   background: var(--cl-raised);
 }
 
-.matrix-cell-btn[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1.5px var(--cl-accent);
-}
-
-.matrix-cell-count {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-  color: var(--cl-ink);
-}
-
-.matrix-cell-count[data-empty="true"] {
+.board-cell[data-zero] {
   color: var(--cl-ink-2);
   font-weight: 400;
 }
 
-.matrix-cell-count[data-warn="true"] {
-  color: var(--cl-warn-text);
+.board-cell[aria-pressed="true"] {
+  border-color: var(--cl-accent);
 }
 
-.matrix-dots {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+.board-cell:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
 }
 
-.matrix-foot {
-  font-size: var(--cl-type-ui-small-font-size);
-  font-weight: 600;
+.board-stuck {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
-.matrix-foot-label {
-  padding: var(--cl-space-sm-md) var(--cl-space-md);
-  color: var(--cl-ink-2);
-  font-weight: 500;
-}
-
-.matrix-foot-cell {
-  padding: var(--cl-space-sm-md) var(--cl-space-md);
-  font-variant-numeric: tabular-nums;
-  color: var(--cl-ink);
-}
-
-.matrix-foot-cell[data-highlight="true"] {
-  background: var(--cl-warn-fill);
-  color: var(--cl-warn-text);
-}
-
-.matrix-panel {
-  flex: 1 1 21rem;
-  min-width: 0;
-  min-height: 22rem;
-  display: flex;
-  flex-direction: column;
-  gap: var(--cl-space-sm-md);
-  padding: var(--cl-space-md);
-  border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-lg);
-  background: var(--cl-surface);
-  font-variant-numeric: tabular-nums;
-}
-
-.matrix-panel-list {
-  display: flex;
-  flex-direction: column;
+.board-tasks {
+  display: grid;
   gap: var(--cl-space-xs);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.matrix-panel-item {
+.board-task {
   display: flex;
   flex-direction: column;
   gap: var(--cl-space-xs);
@@ -250,10 +73,45 @@
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-md);
   background: var(--cl-page);
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 48em), (pointer: coarse) {
-  .matrix-repo-name {
+/* On a narrow screen a project is a card: its name, then its numbers and its switch in two lines of three. */
+@media (max-width: 56.25em) {
+  .board-list .listing :is(thead, tbody) tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* The totals stay, in the places of the numbers. */
+  .board-list .listing thead:not(:has(button)),
+  .board-list .listing thead th:not(:has(button)):not(:first-child, :last-child) {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .board-list .listing :is(th, td):not(:first-child) {
+    width: auto;
+  }
+
+  .board-list .listing td {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 2px;
+  }
+
+  .board-list .listing td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .board-list .listing td:first-child::before {
+    content: none;
+  }
+
+  .board-cell {
     min-height: var(--cl-size-target-coarse);
+    margin-left: calc(-1 * var(--cl-space-xs));
   }
 }

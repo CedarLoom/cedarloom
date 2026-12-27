@@ -296,8 +296,12 @@ export type WatcherOverview = z.infer<typeof WatcherOverview>;
 /** The overview with the set-aside jobs, and a warning when it could not read GitHub or list the jobs. */
 export const WatcherOverviewResult = WatcherOverview.extend({ findings: z.array(Finding) });
 
-/** `cedarloom queue --json`: the last poll's start order, then the local queue's entries it did not reach. */
-export const StartQueue = z.object({ starts: z.array(Start), unreached: z.array(z.string()) });
+/** `cedarloom queue --json`: the last poll's start order, the local queue, the first to start first, and its entries that poll did not reach. */
+export const StartQueue = z.object({
+  starts: z.array(Start),
+  queue: z.array(z.string()),
+  unreached: z.array(z.string()),
+});
 export type StartQueue = z.infer<typeof StartQueue>;
 /** The start queue, and a warning when the command stopped after one. */
 export const StartQueueResult = StartQueue.extend({ findings: z.array(Finding) });
@@ -360,8 +364,16 @@ export type HoldChange = z.infer<typeof HoldChange>;
 /** An outside tracker's issue as providers.issueMap keys it: `PROJ-12`; it starts with a letter or digit, so no command takes it for a flag. */
 const KeyRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$/);
 
-/** Moves an entry of the local queue, an `owner/repo#n` or an outside tracker's `PROJ-12`, to its top or its bottom. */
-export const QueueMove = z.strictObject({ issue: z.union([IssueRef, KeyRef]), to: z.enum(['top', 'bottom']) });
+/** An issue as the local queue writes it: an `owner/repo#n` or an outside tracker's `PROJ-12`. */
+const QueueEntry = z.union([IssueRef, KeyRef]);
+/** Puts an issue into the local queue or moves its entry there: to the top, the bottom or a position, 1 the first. */
+export const QueueMove = z.strictObject({
+  issue: QueueEntry,
+  to: z.union([z.enum(['top', 'bottom']), z.int().min(1).max(999_999)]),
+});
+/** Takes an issue out of the local queue. */
+export const QueueRemove = z.strictObject({ issue: QueueEntry });
+export type QueueRemove = z.infer<typeof QueueRemove>;
 
 // An override text as `cedarloom model choices` offers it: a grade or a target, an effort or a vendor, of the task or of one step.
 const ModelText = z

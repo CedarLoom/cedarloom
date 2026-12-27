@@ -65,7 +65,8 @@
 
 /* Without a connection its message stands alone; of the ages of several reads the first shows. */
 .page-note:has(> .page-offline) > :not(.page-offline),
-.page-note > .page-age ~ .page-age {
+.page-note > .page-age ~ .page-age,
+.page-note:has(> .page-said) > .page-age {
   display: none;
 }
 

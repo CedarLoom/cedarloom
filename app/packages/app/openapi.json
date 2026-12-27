@@ -2593,6 +2593,7 @@
               "required": ["class", "source", "repo", "number", "issue", "title", "priority", "held"]
             }
           },
+          "queue": { "type": "array", "items": { "type": "string" } },
           "unreached": { "type": "array", "items": { "type": "string" } },
           "findings": {
             "type": "array",
@@ -2712,7 +2713,7 @@
             }
           }
         },
-        "required": ["starts", "unreached", "findings"]
+        "required": ["starts", "queue", "unreached", "findings"]
       },
       "SetupChecksInput": {
         "type": "object",
@@ -7179,9 +7180,30 @@
               { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
             ]
           },
-          "to": { "type": "string", "enum": ["top", "bottom"] }
+          "to": {
+            "anyOf": [
+              { "type": "string", "enum": ["top", "bottom"] },
+              { "type": "integer", "minimum": 1, "maximum": 999999 }
+            ]
+          }
         },
         "required": ["issue", "to"],
+        "additionalProperties": false
+      },
+      "QueueRemoveInput": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+              },
+              { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
+            ]
+          }
+        },
+        "required": ["issue"],
         "additionalProperties": false
       },
       "FeatureStatesInput": {
@@ -13659,6 +13681,7 @@
               "additionalProperties": false
             }
           },
+          "queue": { "type": "array", "items": { "type": "string" } },
           "unreached": { "type": "array", "items": { "type": "string" } },
           "findings": {
             "type": "array",
@@ -13778,7 +13801,7 @@
             }
           }
         },
-        "required": ["starts", "unreached", "findings"],
+        "required": ["starts", "queue", "unreached", "findings"],
         "additionalProperties": false
       },
       "SetupChecks": {
@@ -18447,9 +18470,30 @@
               { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
             ]
           },
-          "to": { "type": "string", "enum": ["top", "bottom"] }
+          "to": {
+            "anyOf": [
+              { "type": "string", "enum": ["top", "bottom"] },
+              { "type": "integer", "minimum": 1, "maximum": 999999 }
+            ]
+          }
         },
         "required": ["issue", "to"],
+        "additionalProperties": false
+      },
+      "QueueRemove": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+              },
+              { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
+            ]
+          }
+        },
+        "required": ["issue"],
         "additionalProperties": false
       },
       "FeatureStates": {
@@ -25903,11 +25947,55 @@
         }
       }
     },
+    "/api/queue/add": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QueueMoveInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StartQueue" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
     "/api/queue/move": {
       "post": {
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QueueMoveInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StartQueue" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/queue/remove": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QueueRemoveInput" } } }
         },
         "responses": {
           "200": {
