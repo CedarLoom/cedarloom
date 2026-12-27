@@ -7,7 +7,7 @@ import { ERRORS } from './api.ts';
 import { replies } from './replies.ts';
 import type { Machine } from './route-context.ts';
 
-// How often an open live-log stream checks the run and tails new output from the last offset.
+// How often an open live-log stream tails new output from the last offset.
 const POLL_MS = 1000;
 // Backoff sent when the stream stops due to an unexpected error, matching events-route.ts.
 const RETRY_MS = 60_000;
@@ -79,7 +79,8 @@ const handleLogFailure = (
 ): 'retry' | 'idle' | 'stop' => {
   const code = exitCodeOf(refusal);
   if (code === 2 && ctx.cursor.offset > 0 && !retried) return 'retry';
-  if (code === 1) return 'idle';
+  // A removed run is idle, so the state read that follows ends the stream.
+  if (code === 1 || refusal.code === 'run.unknown') return 'idle';
   ctx.log(refusal);
   return 'stop';
 };
@@ -126,8 +127,7 @@ const drainFinal = async (ctx: StreamContext): Promise<'ok' | 'stop'> => {
   return 'ok';
 };
 
-const fetchState = async (ctx: StreamContext, known?: RunShow['state']): Promise<RunShow['state'] | null> => {
-  if (known !== undefined) return known;
+const fetchState = async (ctx: StreamContext): Promise<RunShow['state'] | null> => {
   const shown = await runShow(ctx.exec, ctx.runId);
   if (ctx.closed()) return null;
   if (!shown.ok) {
@@ -150,19 +150,18 @@ interface StartTailOptions {
   log: (error: unknown) => void;
 }
 
+// Reads the log first, and the run state only when that returns nothing new or the run is already known to have ended.
 const runTick = async (ctx: StreamContext, schedule: () => void, known?: RunShow['state']): Promise<void> => {
-  const state = await fetchState(ctx, known);
+  if ((known?.endedAt ?? null) === null) {
+    const status = await tailChunk(ctx);
+    if (status === 'stop') return ctx.stop(retryFrame);
+    if (status === 'more') return schedule();
+  }
+  const state = known ?? (await fetchState(ctx));
   if (state === null || ctx.closed()) return;
-  if (state.endedAt !== null) {
-    const drained = await drainFinal(ctx);
-    ctx.stop(drained === 'ok' ? endFrame(state.outcome) : retryFrame);
-    return;
-  }
-  if ((await tailChunk(ctx)) === 'stop') {
-    ctx.stop(retryFrame);
-    return;
-  }
-  schedule();
+  if (state.endedAt === null) return schedule();
+  const drained = await drainFinal(ctx);
+  ctx.stop(drained === 'ok' ? endFrame(state.outcome) : retryFrame);
 };
 
 const startTail = ({
