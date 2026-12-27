@@ -561,6 +561,7 @@
     ],
     "ui.autonomy.stale": ["This changed elsewhere meanwhile, so nothing was saved. Pick again."],
     "ui.autonomy.yours": ["What always stays yours"],
+    "ui.bench.about": ["The bench tries setups on the same tasks. Open a run to see it against the run before."],
     "ui.bench.absent": ["Not in the chart, as a value is missing: ", ["setups"]],
     "ui.bench.action": [["kind", "select", { "stop": ["Stop"], "again": ["Run again"], "other": ["Score again"] }]],
     "ui.bench.action.ask": [
@@ -610,7 +611,6 @@
       ]
     ],
     "ui.bench.advice.label": ["Recommendation"],
-    "ui.bench.advice.running": ["The bench still runs, so this can change."],
     "ui.bench.advice.why": [
       [
         "part",
@@ -668,6 +668,17 @@
           "alone_none": ["Fewer than two setups have tries that count."],
           "unsolved_none": ["Keep what you have: these tasks show no difference between the setups."],
           "other": ["No setup is clearly better or cheaper. The table shows what a clear answer needs."]
+        }
+      ]
+    ],
+    "ui.bench.against": ["Against"],
+    "ui.bench.against.note": [
+      [
+        "has",
+        "select",
+        {
+          "yes": ["Better and worse are against the run picked here."],
+          "other": ["There is no other run to read this one against."]
         }
       ]
     ],
@@ -746,6 +757,7 @@
       "), so a difference in the score may be the judges'."
     ],
     "ui.bench.compare.pick": [["what", "select", { "runs": ["Your runs"], "other": ["Files"] }]],
+    "ui.bench.compare.picked": ["Compare the picked runs"],
     "ui.bench.compare.start": ["Compare"],
     "ui.bench.compare.tasks": [
       [
@@ -772,6 +784,18 @@
     ],
     "ui.bench.confirm": ["Add"],
     "ui.bench.cut": ["Only a part is shown, as the file is too long. The whole file is in ", ["folder"], "."],
+    "ui.bench.delta": [
+      [
+        "way",
+        "select",
+        {
+          "new": ["not in that run"],
+          "better": ["better, ", ["sign"], ["by"]],
+          "worse": ["worse, ", ["sign"], ["by"]],
+          "other": ["same"]
+        }
+      ]
+    ],
     "ui.bench.empty": ["No bench runs yet. A run tells you which setup solves your tasks best, cheapest and fastest."],
     "ui.bench.extra": [
       [
@@ -795,6 +819,7 @@
         "fact",
         "select",
         {
+          "setups": ["Setups"],
           "start": ["Start"],
           "end": ["End"],
           "duration": ["Duration"],
@@ -805,7 +830,6 @@
           "checks": ["Checks passed"],
           "time": ["Time"],
           "tokens": ["Tokens"],
-          "runs": ["Tries to run"],
           "other": ["Files changed"]
         }
       ]
@@ -934,6 +958,18 @@
     "ui.bench.path": ["Where you are"],
     "ui.bench.picked": ["Only the tries of ", ["task"], " with ", ["setup"], "."],
     "ui.bench.range": [["low"], " to ", ["high"]],
+    "ui.bench.reached": [
+      [
+        "state",
+        "select",
+        {
+          "running": ["The bench still runs: ", ["tries"], " of ", ["planned"], " tries ended, so this can change."],
+          "running_open": ["The bench still runs: ", ["tries"], " tries ended, so this can change."],
+          "stopped": ["The run stopped after ", ["tries"], " of ", ["planned"], " tries."],
+          "other": ["The run stopped after ", ["tries"], " tries."]
+        }
+      ]
+    ],
     "ui.bench.reason": ["Why it is a candidate: ", ["reason"], "."],
     "ui.bench.result": [
       [
@@ -991,6 +1027,8 @@
         "section",
         "select",
         {
+          "against": ["The setups"],
+          "worse": ["What got worse"],
           "runs": ["Runs"],
           "compare": ["Compare runs and files"],
           "setups": ["How the setups compare"],
@@ -1018,7 +1056,14 @@
       ["severity", "select", { "blocking": ["Blocking"], "important": ["Important"], "other": ["Minor"] }]
     ],
     "ui.bench.start": ["Start a run"],
+    "ui.bench.start.ask": [
+      "Start ",
+      ["runs", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
+      ["known", "select", { "yes": [" for about ", ["cost"]], "other": ["? Their cost is unknown"] }],
+      "?"
+    ],
     "ui.bench.start.class": [["risk"], " (", ["picked"], " of ", ["tasks"], ")"],
+    "ui.bench.start.confirm": ["Start the run"],
     "ui.bench.start.estimate": [
       [
         "all",
@@ -1064,12 +1109,7 @@
       [
         "part",
         "select",
-        {
-          "setups": ["Setups to compare"],
-          "tasks": ["Tasks"],
-          "plan": ["What this run takes"],
-          "other": ["Suggested tasks"]
-        }
+        { "setups": ["Setups to compare"], "tasks": ["Tasks"], "plan": ["This run"], "other": ["Suggested tasks"] }
       ]
     ],
     "ui.bench.start.planning": ["Planning the run…"],
@@ -1083,6 +1123,10 @@
     ],
     "ui.bench.start.start": ["Start"],
     "ui.bench.start.started": ["The bench run started."],
+    "ui.bench.start.sum": [
+      ["runs", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
+      ["known", "select", { "yes": [", about ", ["cost"]], "other": [", cost unknown"] }]
+    ],
     "ui.bench.start.tries": ["Tries per task"],
     "ui.bench.start.unknown": ["unknown"],
     "ui.bench.state": [["state", "select", { "running": ["Running"], "done": ["Done"], "other": ["Stopped"] }]],
@@ -1139,7 +1183,7 @@
       ")"
     ],
     "ui.bench.use.confirm": ["Set these"],
-    "ui.bench.use.done": ["Set in your user config. New builds use it."],
+    "ui.bench.use.done": ["Set in your user config. Builds started from ", ["time"], " on use it."],
     "ui.bench.use.held": [
       ["key"],
       " stays: ",
@@ -1178,6 +1222,7 @@
         }
       ]
     ],
+    "ui.bench.use.undone": ["Taken back. Builds use what they did before."],
     "ui.bench.verdict": [
       ["verdict", "select", { "clear": ["Clear"], "close": ["Too close"], "other": ["Nothing to compare"] }]
     ],
@@ -1478,6 +1523,7 @@
         "column",
         "select",
         {
+          "per_solved": ["Cost per solved try"],
           "check": ["Check"],
           "cost": ["Cost (estimate)"],
           "cache_reads": ["Cache reads"],

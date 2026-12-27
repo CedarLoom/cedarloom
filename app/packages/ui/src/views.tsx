@@ -14,7 +14,6 @@ import { isPluginsTab, type PluginsTab } from './plugins-tab.ts';
 import {
   benchRunSearch,
   benchSearch,
-  benchTrySearch,
   type ChoicesSearch,
   choicesSearch,
   costSearch,
@@ -34,6 +33,31 @@ import type { BoardTab } from './board-tabs.tsx';
 import { type Session, useWatched, root } from './shell.tsx';
 
 // Each view's module loads as its own chunk the first time its route matches.
+// A run's page, and below its address a try, which opens in the side column over it.
+const benchRun = createRoute({ getParentRoute: () => root, path: '/bench/$run', validateSearch: benchRunSearch }).lazy(
+  () =>
+    import('./bench-show.tsx').then(({ BenchRunPage }) => {
+      const route = createLazyRoute('/bench/$run')({
+        component: () => {
+          const { run } = route.useParams();
+          return <BenchRunPage key={run} client={useClient()} run={run} />;
+        },
+      });
+      return route;
+    }),
+);
+const benchTry = createRoute({ getParentRoute: () => benchRun, path: '$try' }).lazy(() =>
+  import('./bench-try.tsx').then(({ BenchTryPane }) => {
+    const route = createLazyRoute('/bench/$run/$try')({
+      component: () => {
+        const { run, try: number } = route.useParams();
+        return <BenchTryPane client={useClient()} run={run} number={number} />;
+      },
+    });
+    return route;
+  }),
+);
+
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/' }).lazy(() =>
     import('./home.tsx').then(({ Home }) =>
@@ -288,28 +312,7 @@ const routeTree = root.addChildren([
       }),
     ),
   ),
-  createRoute({ getParentRoute: () => root, path: '/bench/$run', validateSearch: benchRunSearch }).lazy(() =>
-    import('./bench-show.tsx').then(({ BenchRunPage }) => {
-      const route = createLazyRoute('/bench/$run')({
-        component: () => {
-          const { run } = route.useParams();
-          return <BenchRunPage key={run} client={useClient()} run={run} />;
-        },
-      });
-      return route;
-    }),
-  ),
-  createRoute({ getParentRoute: () => root, path: '/bench/$run/$try', validateSearch: benchTrySearch }).lazy(() =>
-    import('./bench-try.tsx').then(({ BenchTryPage }) => {
-      const route = createLazyRoute('/bench/$run/$try')({
-        component: () => {
-          const { run, try: number } = route.useParams();
-          return <BenchTryPage key={`${run}/${number}`} client={useClient()} run={run} number={number} />;
-        },
-      });
-      return route;
-    }),
-  ),
+  benchRun.addChildren([benchTry]),
 ]);
 
 // A view that fails to render shows an alert in the shell. React logs a render error the router caught to the console, not to

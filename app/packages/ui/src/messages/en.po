@@ -189,7 +189,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} host {At the host} cedarloom {CedarLoom} in_force {In force} queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} new_work {New work} place {Place} starts {Starts} why {Why here} other {{column}}}"
+msgstr "{column, select, per_solved {Cost per solved try} check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} host {At the host} cedarloom {CedarLoom} in_force {In force} queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} new_work {New work} place {Place} starts {Starts} why {Why here} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -1237,7 +1237,7 @@ msgstr "Horizontal axis"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, runs {Runs} compare {Compare runs and files} setups {How the setups compare} chart {Score against cost, tokens or time} other {Cost per model}}"
+msgstr "{section, select, against {The setups} worse {What got worse} runs {Runs} compare {Compare runs and files} setups {How the setups compare} chart {Score against cost, tokens or time} other {Cost per model}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1360,10 +1360,6 @@ msgid "ui.bench.advice.label"
 msgstr "Recommendation"
 
 #. js-lingui-explicit-id
-msgid "ui.bench.advice.running"
-msgstr "The bench still runs, so this can change."
-
-#. js-lingui-explicit-id
 msgid "ui.bench.advice.why"
 msgstr "{part, select, use_quality {It is clearly the best. {measure}: {value}, the next best setup, {other}, has {against}.} use_cost {It is about as good as the best and clearly cheaper. {measure}: {value}, the next cheapest setup, {other}, has {against}.} keep_quality {The setup you use today is clearly the best. {measure}: {value}, the next best setup, {other}, has {against}.} keep_cost {The setup you use today is about as good as the best and clearly cheaper. {measure}: {value}, the next cheapest setup, {other}, has {against}.} close_today {Keep what you have, {setup}: no other setup is clearly better or cheaper. The table shows what a clear answer needs.} alone_none {Fewer than two setups have tries that count.} unsolved_none {Keep what you have: these tasks show no difference between the setups.} other {No setup is clearly better or cheaper. The table shows what a clear answer needs.}}"
 
@@ -1425,7 +1421,7 @@ msgstr "{bench}, {started}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.fact"
-msgstr "{fact, select, start {Start} end {End} duration {Duration} cost {Cost (estimate)} tasks {Tasks} tries {Tries} score {Score} checks {Checks passed} time {Time} tokens {Tokens} runs {Tries to run} other {Files changed}}"
+msgstr "{fact, select, setups {Setups} start {Start} end {End} duration {Duration} cost {Cost (estimate)} tasks {Tasks} tries {Tries} score {Score} checks {Checks passed} time {Time} tokens {Tokens} other {Files changed}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start"
@@ -1445,7 +1441,7 @@ msgstr "{risk, select, low {Low} medium {Medium} high {High} critical {Critical}
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.part"
-msgstr "{part, select, setups {Setups to compare} tasks {Tasks} plan {What this run takes} other {Suggested tasks}}"
+msgstr "{part, select, setups {Setups to compare} tasks {Tasks} plan {This run} other {Suggested tasks}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.repo"
@@ -1629,7 +1625,7 @@ msgstr "Set these"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.use.done"
-msgstr "Set in your user config. New builds use it."
+msgstr "Set in your user config. Builds started from {time} on use it."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.menu"
@@ -5578,6 +5574,46 @@ msgstr "Clear ticks"
 #. js-lingui-explicit-id
 msgid "ui.show-more"
 msgstr "Show {step} more of {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.about"
+msgstr "The bench tries setups on the same tasks. Open a run to see it against the run before."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.against"
+msgstr "Against"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.against.note"
+msgstr "{has, select, yes {Better and worse are against the run picked here.} other {There is no other run to read this one against.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.delta"
+msgstr "{way, select, new {not in that run} better {better, {sign}{by}} worse {worse, {sign}{by}} other {same}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.reached"
+msgstr "{state, select, running {The bench still runs: {tries} of {planned} tries ended, so this can change.} running_open {The bench still runs: {tries} tries ended, so this can change.} stopped {The run stopped after {tries} of {planned} tries.} other {The run stopped after {tries} tries.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.picked"
+msgstr "Compare the picked runs"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.sum"
+msgstr "{runs, plural, one {# try} other {# tries}}{known, select, yes {, about {cost}} other {, cost unknown}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.ask"
+msgstr "Start {runs, plural, one {# try} other {# tries}}{known, select, yes { for about {cost}} other {? Their cost is unknown}}?"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.confirm"
+msgstr "Start the run"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.undone"
+msgstr "Taken back. Builds use what they did before."
 
 #. js-lingui-explicit-id
 msgid "ui.organization.note"

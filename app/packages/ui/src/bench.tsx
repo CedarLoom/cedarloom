@@ -39,6 +39,9 @@ const BenchPage = ({ client, picked }: { client: Api; picked: string | undefined
   if (!ready) return <Pending reads={undefined} />;
   return (
     <Stack gap="xl">
+      <Text size="sm" c="dimmed">
+        {text('ui.bench.about')}
+      </Text>
       <Shown {...read}>
         {({ runs, changed }) =>
           runs.length === 0 ? (

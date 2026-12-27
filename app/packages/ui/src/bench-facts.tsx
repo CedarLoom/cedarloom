@@ -17,21 +17,13 @@ export const Facts = ({ facts }: { facts: readonly { name: string; value: string
   </dl>
 );
 
-/** The way back from a run or a try: the list, then the run of a try, then the page itself. */
-export const Path = ({ run, here }: { run?: { id: string; name: string }; here: string }): ReactNode => (
+/** The way back to the list of runs, then the page itself. */
+export const Path = ({ here }: { here: string }): ReactNode => (
   <nav aria-label={text('ui.bench.path')} className="bench-path">
     <Anchor size="sm" ref={focused} renderRoot={(props) => <Link to="/bench" {...props} />}>
       {text('ui.bench.all-runs')}
     </Anchor>
     <span aria-hidden>/</span>
-    {run !== undefined && (
-      <>
-        <Anchor size="sm" renderRoot={(props) => <Link to="/bench/$run" params={{ run: run.id }} {...props} />}>
-          {run.name}
-        </Anchor>
-        <span aria-hidden>/</span>
-      </>
-    )}
     <Text size="sm" span c="dimmed" aria-current="page">
       {here}
     </Text>

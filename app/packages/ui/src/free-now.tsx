@@ -286,8 +286,9 @@ const FreeNow = ({ client, watched }: FreeProps): ReactNode => (
   </div>
 );
 
-// Where the side column is the page's own: a flow's panel, whose drawing needs the width too, and the Inbox's card.
-const OWN_COLUMN: ReadonlySet<string> = new Set(['/flows', '/inbox']);
+// Where the side column is the page's own: a flow's panel, whose drawing needs the width too, the Inbox's card and the plan
+// of a bench run to start.
+const OWN_COLUMN: ReadonlySet<string> = new Set(['/bench/start', '/flows', '/inbox']);
 
 // Whether the column stands beside the page; elsewhere the button opens it.
 const useBeside = (): boolean => {

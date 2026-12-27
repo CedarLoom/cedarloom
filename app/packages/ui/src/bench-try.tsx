@@ -1,19 +1,19 @@
 import './bench.css';
 import type { BenchShowTry } from '@cedarloom/core';
 import { Anchor, Code, Group, Stack, Text, Title } from '@mantine/core';
-import { Link, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import { Facts, Path } from './bench-facts.tsx';
+import { Facts } from './bench-facts.tsx';
 import { EVERY_MS, ofText, scoreText, setupText } from './bench-format.ts';
 import { TryState } from './bench-tries.tsx';
-import { Empty, Listing } from './listing.tsx';
-import { dataOf, failureOf, Load, useAnswer } from './load.tsx';
+import { SidePane } from './frame.tsx';
+import { Empty } from './listing.tsx';
+import { dataOf, failureOf, focusedInPlace, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
-import { costText, durationText, numberText, timeText, tokensText } from './task-format.ts';
-import { ViewTabs } from './view-tabs.tsx';
+import { costText, durationText, numberText, tokensText } from './task-format.ts';
 
 type Try = BenchShowTry['try'];
 
@@ -68,43 +68,40 @@ const Kept = ({ one, file }: { one: Try; file: 'output' | 'changes' | 'log' }): 
   );
 };
 
-const Checks = ({ one }: { one: Try }): ReactNode => (
-  <Stack>
-    {one.statuses.length > 0 && (
-      <Listing
-        columns={['check', 'outcome']}
-        rows={one.statuses.map((status, index) => [
-          String(index),
-          text('ui.bench.check', { part: 'name', number: index + 1 }),
+// The steps that decided the try, each by its number and how it ended.
+const Checks = ({ one }: { one: Try }): ReactNode =>
+  one.statuses.length > 0 && (
+    <ol className="bench-steps">
+      {one.statuses.map((status, index) => (
+        <li key={index}>
+          <span>{text('ui.bench.check', { part: 'name', number: index + 1 })}</span>
           <StatusBadge kind="checks" status={status === 0 ? 'success' : 'failure'}>
             {text('ui.bench.check', { part: checkPart(status), number: status ?? 0 })}
-          </StatusBadge>,
-        ])}
-      />
-    )}
-    <Kept one={one} file="output" />
-  </Stack>
-);
+          </StatusBadge>
+        </li>
+      ))}
+    </ol>
+  );
 const checkPart = (status: number | null): string => {
   if (status === null) return 'timeout';
   return status === 0 ? 'passed' : 'failed';
 };
 
-const Findings = ({ defects }: Pick<Try, 'defects'>): ReactNode => (
-  <Listing
-    columns={['level', 'what']}
-    empty={text('ui.bench.no-findings', { read: defects === null ? 'no' : 'yes' })}
-    rows={(defects ?? []).map(({ severity, text: found }, index) => [
-      String(index),
-      text('ui.bench.severity', { severity }),
-      <Text key="found" size="sm" style={{ overflowWrap: 'anywhere' }}>
-        {found}
-      </Text>,
-    ])}
-  />
-);
+const Findings = ({ defects }: Pick<Try, 'defects'>): ReactNode => {
+  if (defects === null || defects.length === 0)
+    return <Empty>{text('ui.bench.no-findings', { read: defects === null ? 'no' : 'yes' })}</Empty>;
+  return (
+    <ul className="bench-findings">
+      {defects.map(({ severity, text: found }, index) => (
+        <li key={index}>
+          <strong>{text('ui.bench.severity', { severity })}</strong> {found}
+        </li>
+      ))}
+    </ul>
+  );
+};
 
-// Each remaining measure of the try, a dash for one that was not read.
+// Each remaining measure of the try, a dash for one that was not read, then what each model cost.
 const Measures = ({ one }: { one: Try }): ReactNode => {
   const rows: [string, string][] = [
     ['working', durationText(one.workingMs)],
@@ -118,22 +115,16 @@ const Measures = ({ one }: { one: Try }): ReactNode => {
     ['removed', count(one.removed)],
   ];
   return (
-    <Stack>
-      <Listing
-        columns={['what', 'count']}
-        numbers={['count']}
-        rows={rows.map(([key, value]) => [key, text('ui.bench.measure', { key }), value])}
-      />
+    <>
+      <Facts facts={rows.map(([key, value]) => ({ name: text('ui.bench.measure', { key }), value }))} />
       {one.spend !== null && (
         <Section title={text('ui.bench.section', { section: 'spend' })}>
-          <Listing
-            columns={['agent', 'model', 'cost']}
-            numbers={['cost']}
-            rows={one.spend.map(({ agent, model, usd }) => [`${agent} ${model}`, agent, model, costText(usd)])}
+          <Facts
+            facts={one.spend.map(({ agent, model, usd }) => ({ name: `${agent} ${model}`, value: costText(usd) }))}
           />
         </Section>
       )}
-    </Stack>
+    </>
   );
 };
 
@@ -159,7 +150,16 @@ const Beside = ({ client, run, one }: { client: Api; run: string; one: Try }): R
         <Anchor
           key={other.try}
           size="sm"
-          renderRoot={(props) => <Link to="/bench/$run/$try" params={{ run, try: String(other.try) }} {...props} />}
+          renderRoot={(props) => (
+            <Link
+              from="/bench/$run"
+              to="/bench/$run/$try"
+              params={{ run, try: String(other.try) }}
+              search={(prev) => prev}
+              resetScroll={false}
+              {...props}
+            />
+          )}
         >
           {text('ui.bench.beside', {
             part: other.setup === one.setup ? 'same' : 'other',
@@ -183,48 +183,57 @@ const whyText = (one: Try): string => {
   return text('ui.bench.why', { by: one.score.by, reason: one.score.reason ?? '' });
 };
 
-/** One try of a bench run, from `cedarloom bench show <run> <try> --json`: how it ended and why, then its checks, findings, changes, measures and log. */
-export const BenchTryPage = ({ client, run, number }: { client: Api; run: string; number: string }): ReactNode => {
-  const { tab } = useSearch({ from: '/bench/$run/$try' });
+// Its state, why it ended so, then its steps, output, files, findings, measures and log, one below the other.
+const TryBody = ({ client, run, one }: { client: Api; run: string; one: Try }): ReactNode => (
+  <Stack gap="lg">
+    <Stack gap="xs">
+      <Title order={3} size="h5">
+        {one.heading ?? one.task}
+      </Title>
+      <Group gap="sm">
+        <TryState state={one.state} uncounted={one.uncounted} />
+        <Text size="sm">{setupText(one.configuration)}</Text>
+      </Group>
+      <Beside client={client} run={run} one={one} />
+      <Text style={{ overflowWrap: 'anywhere' }}>{whyText(one)}</Text>
+    </Stack>
+    <Facts facts={factsOf(one)} />
+    <Section title={text('ui.bench.try-tab', { tab: 'checks' })}>
+      <Checks one={one} />
+      <Kept one={one} file="output" />
+    </Section>
+    <Section title={text('ui.bench.try-tab', { tab: 'changes' })}>
+      <Kept one={one} file="changes" />
+    </Section>
+    <Section title={text('ui.bench.try-tab', { tab: 'findings' })}>
+      <Findings defects={one.defects} />
+    </Section>
+    <Section title={text('ui.bench.try-tab', { tab: 'measures' })}>
+      <Measures one={one} />
+    </Section>
+    <Section title={text('ui.bench.try-tab', { tab: 'log' })}>
+      <Kept one={one} file="log" />
+    </Section>
+  </Stack>
+);
+
+/** One try of a bench run in the side column, from `cedarloom bench show <run> <try> --json`; closed, the run's page stays. */
+export const BenchTryPane = ({ client, run, number }: { client: Api; run: string; number: string }): ReactNode => {
+  const navigate = useNavigate({ from: '/bench/$run/$try' });
+  const close = (): void =>
+    void navigate({ to: '/bench/$run', params: { run }, search: (prev) => prev, resetScroll: false });
   return (
-    <Load
-      queryKey={['bench', 'run', run, number]}
-      request={() => client.GET('/api/bench/runs/{run}/tries/{try}', { params: { path: { run, try: number } } })}
-      every={EVERY_MS * 4}
-    >
-      {({ run: summary, try: one }) => (
-        <Stack gap="lg">
-          <Path
-            run={{
-              id: run,
-              name: text('ui.bench.run-name', { bench: summary.suite, started: timeText(summary.started) }),
-            }}
-            here={text('ui.bench.try', { number: one.try })}
-          />
-          <Stack gap="xs">
-            <Title order={2}>{one.heading ?? one.task}</Title>
-            <Group gap="sm">
-              <TryState state={one.state} uncounted={one.uncounted} />
-              <Text>{setupText(one.configuration)}</Text>
-            </Group>
-            <Beside client={client} run={run} one={one} />
-          </Stack>
-          <Facts facts={factsOf(one)} />
-          <Text style={{ overflowWrap: 'anywhere' }}>{whyText(one)}</Text>
-          <ViewTabs
-            tabs={['checks', 'findings', 'changes', 'measures', 'log']}
-            tab={tab}
-            name={(name) => text('ui.bench.try-tab', { tab: name })}
-            panels={{
-              checks: <Checks one={one} />,
-              findings: <Findings defects={one.defects} />,
-              changes: <Kept one={one} file="changes" />,
-              measures: <Measures one={one} />,
-              log: <Kept one={one} file="log" />,
-            }}
-          />
-        </Stack>
-      )}
-    </Load>
+    <SidePane title={text('ui.bench.try', { number: Number(number) })} onClose={close}>
+      {/* The focus goes there, so Escape closes it. */}
+      <div key={number} tabIndex={-1} ref={focusedInPlace} className="bench-try">
+        <Load
+          queryKey={['bench', 'run', run, number]}
+          request={() => client.GET('/api/bench/runs/{run}/tries/{try}', { params: { path: { run, try: number } } })}
+          every={EVERY_MS * 4}
+        >
+          {({ try: one }) => <TryBody client={client} run={run} one={one} />}
+        </Load>
+      </div>
+    </SidePane>
   );
 };
