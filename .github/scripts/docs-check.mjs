@@ -82,9 +82,12 @@ function commandFindings(usage, tracked, read) {
   ];
 }
 
+// A whole version with its prerelease and build, never part of a longer dotted number such as an IP address.
+const VERSION = /(?<![\d.])\d+\.\d+\.\d+(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?(?!\.?\d)/gi;
+
 function srtFindings(tracked, read) {
   const [, accepted] = /const SRT_VERSION = '([^']+)'/.exec(read(SRT));
-  return tracked.filter((f) => SCANNED.test(f)).flatMap((file) => linesOf(read(file)).flatMap((text, i) => (/\bsrt\b|sandbox-runtime/.test(text) ? text.match(/\d+\.\d+\.\d+/g) ?? [] : [])
+  return tracked.filter((f) => SCANNED.test(f)).flatMap((file) => linesOf(read(file)).flatMap((text, i) => (/\bsrt\b|sandbox-runtime/i.test(text) ? text.match(VERSION) ?? [] : [])
     .filter((version) => version !== accepted).map((version) => `${file}:${i + 1}: names srt ${version}, CedarLoom accepts ${accepted} (SRT_VERSION in ${SRT})`)));
 }
 
