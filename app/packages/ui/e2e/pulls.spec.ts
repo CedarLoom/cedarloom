@@ -2,6 +2,7 @@ import { PullList, PullView } from '@cedarloom/core';
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
+  accessibleInBoth,
   type Answers,
   dashboards,
   inBothSchemes,
@@ -12,7 +13,6 @@ import {
   tasks,
   tilesOf,
   viewWith,
-  fits,
   fitsEverywhere,
 } from './fixtures.ts';
 
@@ -42,14 +42,102 @@ test('the pull requests view lists those that need the owner first and leads to 
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(1)).toContainText('Needs you');
   await expect(rows.nth(1)).toContainText('acme/site#31');
-  await expect(rows.nth(2)).toContainText('Failed');
-  await expect(rows.nth(2)).toContainText('Follow-up, claude-opus-5-5');
-  await expect(rows.nth(3).getByRole('link', { name: 'Open to merge' })).toBeVisible();
+  await expect(rows.nth(2)).toContainText('Blocked');
   await fitsEverywhere(page);
   await inBothSchemes(page, 'pulls');
-  await rows.nth(2).getByRole('link', { name: 'Show the size of each file' }).click();
+  // A click on the row opens the side column, Escape gives the focus back.
+  const title = rows.nth(2).getByRole('button', { name: 'Show the size of each file' });
+  await title.press('Enter');
+  const pane = page.getByRole('complementary', { name: 'Pull request' });
+  await expect(pane).toContainText(/Checks.*Review.*Risk.*Size.*unit-tests is not green.*Follow-up, claude-opus-5-5/s);
+  await expect(pane.getByRole('heading', { name: 'Show the size of each file' })).toBeFocused();
+  await accessibleInBoth(page);
+  await page.keyboard.press('Escape');
+  await expect(title).toBeFocused();
+  await page.getByRole('main').getByText('Checks run 0').click();
+  await expect(page.getByRole('main')).toContainText('No pull request is in this state.');
+  await page.getByRole('main').getByText('All 3').click();
+  await title.click();
+  await pane.getByRole('link', { name: 'Open', exact: true }).click();
   await expect(page).toHaveURL(/\/pulls\/acme\/app\/22$/);
   await expect(page.getByRole('heading', { level: 2, name: 'Show the size of each file' })).toBeVisible();
+});
+
+// The journal's run with the owner gate of the pull request the lists hold, open on `headSha`.
+const gateRun = (risk: string, headSha: string, openedAt: string) => {
+  const gates = { owner: { kind: 'owner', status: 'open', headSha, openedAt } };
+  return { schemaVersion: 1, issue: null, risk, steps: {}, repo: 'acme/app', pr: 22, gates };
+};
+
+test('an open gate is approved from the side column with the card of the Inbox', async ({ page }) => {
+  const sent: unknown[] = [];
+  const run = gateRun('medium', open.head, '2026-12-10T10:00:00.000Z');
+  await show(page, '/pulls', {
+    'GET /api/journal': () => [200, { runs: sent.length === 0 ? [run] : [], findings: [] }],
+    'POST /api/gate': (request) => {
+      sent.push(request.postDataJSON());
+      return [200, { output: '' }];
+    },
+  });
+  await page.getByRole('main').getByRole('button', { name: 'Show the size of each file' }).click();
+  const pane = page.getByRole('complementary', { name: 'Pull request' });
+  await page.clock.runFor(1000);
+  await expect(pane.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  await pane.getByRole('button', { name: 'Approve' }).press('Enter');
+  await expect(pane).toContainText('Approved');
+  expect(sent).toEqual([{ repo: 'acme/app', pr: 22, head: open.head, decision: 'approve' }]);
+  // The focus stays in the column, so Escape still closes it.
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+});
+
+test('the question before a critical merge does not carry over to a newer commit', async ({ page }) => {
+  const [first, second] = ['a'.repeat(40), 'b'.repeat(40)];
+  let runs = [gateRun('critical', first, '2026-12-10T10:00:00.000Z')];
+  await show(page, '/pulls', { 'GET /api/journal': () => [200, { runs, findings: [] }] });
+  await page.getByRole('main').getByRole('button', { name: 'Show the size of each file' }).click();
+  const pane = page.getByRole('complementary', { name: 'Pull request' });
+  await page.clock.runFor(1000);
+  await pane.getByRole('button', { name: 'Approve' }).click();
+  await expect(pane).toContainText(first);
+  runs = [gateRun('critical', second, '2026-12-10T11:00:00.000Z')];
+  await page.clock.runFor(61_000);
+  await expect(pane).toContainText(second.slice(0, 7));
+  await expect(pane.getByRole('button', { name: 'Yes, merge it' })).toHaveCount(0);
+});
+
+test('long text, tables and code of a pull request stay in their own box', async ({ page }) => {
+  const long = 'x'.repeat(400);
+  const wide = PullView.parse({
+    ...open,
+    title: long,
+    unmet: long,
+    watcher: long,
+    runs: open.runs.map((one) => ({ ...one, name: long })),
+  });
+  const pulls = PullList.parse(recordedRead('pr-list.json')).pullRequests.map((pull) =>
+    Object.assign(pull, { title: long }),
+  );
+  await show(page, '/pulls', {
+    'GET /api/pulls': () => [200, { pullRequests: pulls, findings: [] }],
+    'GET /api/pulls/view': () => [200, { ...wide, findings: [] }],
+  });
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.getByRole('main').getByRole('button', { name: long }).first().click();
+  const pane = page.getByRole('complementary', { name: 'Pull request' });
+  await expect(pane).toContainText('Size');
+  expect(
+    await pane.evaluate(
+      (node) =>
+        [...node.querySelectorAll('*'), node].filter((one) => one.getBoundingClientRect().right > window.innerWidth + 1)
+          .length,
+    ),
+  ).toBe(0);
+  await pane.getByRole('link', { name: 'Open', exact: true }).click();
+  await expect(page.getByRole('main')).toContainText('What it waits for');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
+    0,
+  );
 });
 
 test('the pull requests of local files show first and keep their places when GitHub answers', async ({ page }) => {
@@ -84,7 +172,7 @@ test('an open pull request page shows what it waits for, its worker and what is 
   await expect(main.getByRole('row', { name: /^CI \// })).toContainText(['Failed', 'Pending', 'Passed', 'Skipped']);
   await expect(main).toContainText('Not known yet: reviews and review bot threads are recorded once');
   await expect(main.getByRole('link', { name: 'Code changes on GitHub' })).toHaveAttribute('href', open.url);
-  await fits(page);
+  await fitsEverywhere(page);
   await inBothSchemes(page, 'pull-open');
 });
 
@@ -116,6 +204,6 @@ test('a merged pull request page shows its reviews, bot threads and whole timeli
   await expect(main.getByText('0 blocking, 2 important, 1 minor')).toHaveCount(2);
   await expect(tilesOf(main).nth(2)).toContainText('86');
   await expect(main).not.toContainText('What it waits for');
-  await fits(page);
+  await fitsEverywhere(page);
   await inBothSchemes(page, 'pull-merged');
 });

@@ -1,12 +1,14 @@
+import './pulls.css';
 import { Anchor, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
+import { checksOf, Fact } from './approval-proof.tsx';
 import { StatusBadge } from './badge.tsx';
 import { Tokens } from './board-matrix.tsx';
 import { runState } from './check-runs.ts';
 import { Listing } from './listing.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { ChecksBadge } from './pull-badges.tsx';
+import { ChecksBadge, MergeBadges, NeedsYou } from './pull-badges.tsx';
 import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
 import { jobStatusText, workText } from './starts.tsx';
@@ -35,8 +37,9 @@ const lasted = (start: string, end: string | null): string | null => {
 const over = (value: string, detail: string | null): ReactNode => (
   <Stack gap={2}>
     {value}
+    {/* A worker's id is one long word: it wraps, so the table fits its box. */}
     {detail !== null && (
-      <Text size="xs" c="dimmed">
+      <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
         {detail}
       </Text>
     )}
@@ -45,6 +48,64 @@ const over = (value: string, detail: string | null): ReactNode => (
 
 const modelCell = ({ model, effort }: { model: string | null; effort: string | null }): ReactNode =>
   model === null ? null : over(model, effort);
+
+/** What keeps an open pull request from its merge: what the owner has to do, then the branch rules, then the watcher's last word. */
+export const WhatWaits = ({ pull }: { pull: Pull }): ReactNode => (
+  <>
+    {pull.needsOwner !== null && (
+      <Text component="div">
+        <NeedsYou reason={pull.needsOwner} />
+      </Text>
+    )}
+    {pull.unmet !== null && <Text>{text('ui.pull.unmet', { rules: pull.unmet })}</Text>}
+    {pull.watcher !== null && <Text>{text('ui.pull.watcher', { said: pull.watcher })}</Text>}
+    {pull.needsOwner === null && pull.unmet === null && pull.watcher === null && (
+      <Text>{text('ui.pull.empty', { section: 'waits' })}</Text>
+    )}
+  </>
+);
+
+// The rounds with the last one's findings and the provider's decision, or that none is recorded.
+const reviewOf = ({ reviews, review }: Pull): string => {
+  const last = reviews.at(-1);
+  const said = [
+    ...(last === undefined
+      ? []
+      : [text('ui.inbox.review', { rounds: reviews.length, findings: text('ui.pull.findings', last.findings) })]),
+    ...(review === null ? [] : [text('ui.task.live.review', { review })]),
+  ];
+  return said.length === 0 ? text('ui.pull.empty', { section: 'reviews_open' }) : said.join('; ');
+};
+
+// The checks as one state with how many passed, as the provider rolls them up where no check ran.
+const ChecksFact = ({ pull }: { pull: Pull }): ReactNode => {
+  const checks = checksOf(pull.runs);
+  return (
+    <Fact name="checks">
+      <ChecksBadge checks={checks?.state ?? pull.checks} />
+      {checks !== null && ` ${text('ui.inbox.checks', { passed: checks.passed, total: checks.total })}`}
+    </Fact>
+  );
+};
+
+/**
+ * What a merge rests on: the checks, the review, the risk, the size and the merge state; a line without data is left out,
+ * and with `gated` the checks and the risk, which the approval's card states.
+ */
+export const PullProof = ({ pull, gated = false }: { pull: Pull; gated?: boolean }): ReactNode => {
+  const risk = pull.task?.risk ?? null;
+  return (
+    <dl className="inbox-facts">
+      {!gated && <ChecksFact pull={pull} />}
+      <Fact name="review">{reviewOf(pull)}</Fact>
+      {!gated && risk !== null && <Fact name="risk">{text('ui.choices.risk', { risk })}</Fact>}
+      {pull.changedPaths !== null && <Fact name="size">{text('ui.pull.files', { count: pull.changedPaths })}</Fact>}
+      <Fact name="merge">
+        <MergeBadges mergeState={pull.mergeState} review={null} />
+      </Fact>
+    </dl>
+  );
+};
 
 /** The workers on the pull request now. A running worker's cost is not known until its session ends. */
 export const WorkersNow = ({ workers }: Pick<Pull, 'workers'>): ReactNode => (

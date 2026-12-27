@@ -2893,7 +2893,7 @@ msgstr "Its checks and history"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.fact"
-msgstr "{fact, select, risk {Risk} commit {Commit} checks {Checks} review {Review} other {Cost so far}}"
+msgstr "{fact, select, risk {Risk} commit {Commit} checks {Checks} review {Review} size {Size} merge {Merge} other {Cost so far}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.checks"
@@ -3149,11 +3149,11 @@ msgstr "{count, plural, one {1 ticket waits} other {# tickets wait}}: {reason}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.part"
-msgstr "{part, select, needs {Needs you} running {Running now} queued {In the queue} other {Open pull requests}}"
+msgstr "{part, select, needs {Needs you} other {In the queue}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.fact"
-msgstr "{fact, select, main {Main branch} release {Last release} other {Local copy}}"
+msgstr "{fact, select, main {Main branch} release {Last release} cost {Median cost per merged pull request, latest week with one} other {Local copy}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.settings"
@@ -5516,36 +5516,32 @@ msgid "ui.show-more"
 msgstr "Show {step} more of {count}"
 
 #. js-lingui-explicit-id
-msgid "ui.tasks.verdict"
-msgstr "{why, select, none {It did not work. CedarLoom recorded no reason.} other {It did not work: {reason}}}"
+msgid "ui.organization.note"
+msgstr "These settings hold for all its projects. What a project sets itself goes first."
 
 #. js-lingui-explicit-id
-msgid "ui.tasks.pane"
-msgstr "Task"
+msgid "ui.pull.files"
+msgstr "{count, plural, one {# changed path} other {# changed paths}}"
 
 #. js-lingui-explicit-id
-msgid "ui.tasks.open"
-msgstr "Open the task"
+msgid "ui.pulls.filter"
+msgstr "Which pull requests"
 
 #. js-lingui-explicit-id
-msgid "ui.runs.last-output-title"
-msgstr "Last output: {step}"
+msgid "ui.pulls.none"
+msgstr "No pull request is in this state."
 
 #. js-lingui-explicit-id
-msgid "ui.runs.last-output-label"
-msgstr "Last output of step {step}"
+msgid "ui.pulls.open"
+msgstr "Open"
 
 #. js-lingui-explicit-id
-msgid "ui.runs.last-output-reading"
-msgstr "Reading the output."
+msgid "ui.pulls.pane"
+msgstr "Pull request"
 
 #. js-lingui-explicit-id
-msgid "ui.runs.output-failed"
-msgstr "The output could not be read."
-
-#. js-lingui-explicit-id
-msgid "ui.runs.last-output-none"
-msgstr "No output was recorded."
+msgid "ui.pulls.state"
+msgstr "{state, select, all {All} needs {Needs you} failed {Blocked} working {Checks run} review {In review} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.when.event"
@@ -5654,3 +5650,35 @@ msgstr "Last output"
 #. js-lingui-explicit-id
 msgid "ui.home.all-tasks"
 msgstr "All tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.verdict"
+msgstr "{why, select, none {It did not work. CedarLoom recorded no reason.} other {It did not work: {reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.pane"
+msgstr "Task"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.open"
+msgstr "Open the task"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-title"
+msgstr "Last output: {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-label"
+msgstr "Last output of step {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-reading"
+msgstr "Reading the output."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.output-failed"
+msgstr "The output could not be read."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-none"
+msgstr "No output was recorded."

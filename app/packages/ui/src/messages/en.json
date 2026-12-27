@@ -3003,7 +3003,15 @@
       [
         "fact",
         "select",
-        { "risk": ["Risk"], "commit": ["Commit"], "checks": ["Checks"], "review": ["Review"], "other": ["Cost so far"] }
+        {
+          "risk": ["Risk"],
+          "commit": ["Commit"],
+          "checks": ["Checks"],
+          "review": ["Review"],
+          "size": ["Size"],
+          "merge": ["Merge"],
+          "other": ["Cost so far"]
+        }
       ]
     ],
     "ui.inbox.group": [
@@ -3630,6 +3638,7 @@
     "ui.offline": ["No connection since ", ["since"], ". Nothing can be changed."],
     "ui.offline.again": ["Connect again"],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
+    "ui.organization.note": ["These settings hold for all its projects. What a project sets itself goes first."],
     "ui.overview.health": [
       [
         "item",
@@ -3914,7 +3923,16 @@
       ]
     ],
     "ui.project.fact": [
-      ["fact", "select", { "main": ["Main branch"], "release": ["Last release"], "other": ["Local copy"] }]
+      [
+        "fact",
+        "select",
+        {
+          "main": ["Main branch"],
+          "release": ["Last release"],
+          "cost": ["Median cost per merged pull request, latest week with one"],
+          "other": ["Local copy"]
+        }
+      ]
     ],
     "ui.project.for-every": ["Your settings decide it for every project."],
     "ui.project.group": [
@@ -3971,18 +3989,7 @@
         }
       ]
     ],
-    "ui.project.part": [
-      [
-        "part",
-        "select",
-        {
-          "needs": ["Needs you"],
-          "running": ["Running now"],
-          "queued": ["In the queue"],
-          "other": ["Open pull requests"]
-        }
-      ]
-    ],
+    "ui.project.part": [["part", "select", { "needs": ["Needs you"], "other": ["In the queue"] }]],
     "ui.project.place": [
       [
         "place",
@@ -4134,6 +4141,7 @@
         }
       ]
     ],
+    "ui.pull.files": [["count", "plural", { "one": ["#", " changed path"], "other": ["#", " changed paths"] }]],
     "ui.pull.findings": [["blocking"], " blocking, ", ["important"], " important, ", ["minor"], " minor"],
     "ui.pull.needs-you": ["Needs you"],
     "ui.pull.page": ["Pull request page"],
@@ -4192,6 +4200,24 @@
     "ui.pull.unmet": ["Not ready to merge: ", ["rules"]],
     "ui.pull.watcher": ["The watcher: ", ["said"]],
     "ui.pulls.empty": ["You have no open pull request in the watched projects."],
+    "ui.pulls.filter": ["Which pull requests"],
+    "ui.pulls.none": ["No pull request is in this state."],
+    "ui.pulls.open": ["Open"],
+    "ui.pulls.pane": ["Pull request"],
+    "ui.pulls.state": [
+      [
+        "state",
+        "select",
+        {
+          "all": ["All"],
+          "needs": ["Needs you"],
+          "failed": ["Blocked"],
+          "working": ["Checks run"],
+          "review": ["In review"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.queue.all": ["All states"],
     "ui.queue.empty": ["No ticket matches. Clear the search or pick all states."],
     "ui.queue.filter": ["State"],

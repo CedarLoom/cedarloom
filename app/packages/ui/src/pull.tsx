@@ -6,8 +6,17 @@ import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { dataOf, focused, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
-import { ChecksBadge, MergeBadges, NeedsYou } from './pull-badges.tsx';
-import { Checks, type Pull, Reviews, Timeline, WorkersBefore, WorkersNow } from './pull-parts.tsx';
+import { ChecksBadge, MergeBadges } from './pull-badges.tsx';
+import {
+  Checks,
+  PullProof,
+  type Pull,
+  Reviews,
+  Timeline,
+  WhatWaits,
+  WorkersBefore,
+  WorkersNow,
+} from './pull-parts.tsx';
 import { RowAction } from './row-action.tsx';
 import { pullFix } from './row-actions.ts';
 import { findTaskForRef } from './score-parts.ts';
@@ -21,7 +30,7 @@ import { When } from './when.tsx';
 const isOpen = ({ status }: Pull): boolean => status === 'open' || status === 'draft';
 
 const Header = ({ pull }: { pull: Pull }): ReactNode => (
-  <Stack gap="xs">
+  <Stack gap="xs" className="pull-text">
     <Title order={2}>{pull.title}</Title>
     <Group gap="md">
       <Text c="dimmed">{itemOf(pull)}</Text>
@@ -45,20 +54,12 @@ const Header = ({ pull }: { pull: Pull }): ReactNode => (
   </Stack>
 );
 
-// What keeps an open pull request from its merge: what the owner has to do, then the branch rules, then the watcher's last word.
+// The proof of an open pull request and what keeps it from its merge, before anything else of it.
 const Waits = ({ pull, client }: { pull: Pull; client: Api }): ReactNode => (
   <Section title={text('ui.pull.section', { section: 'waits' })}>
-    <Stack gap="xs" align="flex-start">
-      {pull.needsOwner !== null && (
-        <Text component="div">
-          <NeedsYou reason={pull.needsOwner} />
-        </Text>
-      )}
-      {pull.unmet !== null && <Text>{text('ui.pull.unmet', { rules: pull.unmet })}</Text>}
-      {pull.watcher !== null && <Text>{text('ui.pull.watcher', { said: pull.watcher })}</Text>}
-      {pull.needsOwner === null && pull.unmet === null && pull.watcher === null && (
-        <Text>{text('ui.pull.empty', { section: 'waits' })}</Text>
-      )}
+    <Stack gap="xs" align="flex-start" className="pull-text">
+      <PullProof pull={pull} />
+      <WhatWaits pull={pull} />
       <RowAction client={client} fix={pullFix(pull)} />
     </Stack>
   </Section>

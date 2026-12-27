@@ -888,6 +888,7 @@ export const MESSAGE_IDS = [
   'ui.offline',
   'ui.offline.again',
   'ui.organization.link',
+  'ui.organization.note',
   'ui.overview.health',
   'ui.overview.never',
   'ui.overview.section',
@@ -1005,6 +1006,7 @@ export const MESSAGE_IDS = [
   'ui.pull.done',
   'ui.pull.empty',
   'ui.pull.event',
+  'ui.pull.files',
   'ui.pull.findings',
   'ui.pull.needs-you',
   'ui.pull.page',
@@ -1018,6 +1020,11 @@ export const MESSAGE_IDS = [
   'ui.pull.unmet',
   'ui.pull.watcher',
   'ui.pulls.empty',
+  'ui.pulls.filter',
+  'ui.pulls.none',
+  'ui.pulls.open',
+  'ui.pulls.pane',
+  'ui.pulls.state',
   'ui.queue.all',
   'ui.queue.empty',
   'ui.queue.filter',
@@ -2308,6 +2315,7 @@ export interface MessagePlaceholders {
   'ui.offline': 'since';
   'ui.offline.again': never;
   'ui.organization.link': 'owner';
+  'ui.organization.note': never;
   'ui.overview.health': 'item';
   'ui.overview.never': never;
   'ui.overview.section': 'section';
@@ -2425,6 +2433,7 @@ export interface MessagePlaceholders {
   'ui.pull.done': never;
   'ui.pull.empty': 'section';
   'ui.pull.event': 'event' | 'key';
+  'ui.pull.files': 'count';
   'ui.pull.findings': 'blocking' | 'important' | 'minor';
   'ui.pull.needs-you': never;
   'ui.pull.page': never;
@@ -2438,6 +2447,11 @@ export interface MessagePlaceholders {
   'ui.pull.unmet': 'rules';
   'ui.pull.watcher': 'said';
   'ui.pulls.empty': never;
+  'ui.pulls.filter': never;
+  'ui.pulls.none': never;
+  'ui.pulls.open': never;
+  'ui.pulls.pane': never;
+  'ui.pulls.state': 'state';
   'ui.queue.all': never;
   'ui.queue.empty': never;
   'ui.queue.filter': never;
