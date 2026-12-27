@@ -153,7 +153,10 @@ interface StartTailOptions {
 const endIfRunEnded = async (ctx: StreamContext, schedule: () => void, known?: RunShow['state']): Promise<void> => {
   const state = known ?? (await fetchState(ctx));
   if (state === null || ctx.closed()) return;
-  if (state.endedAt === null) return schedule();
+  if (state.endedAt === null) {
+    schedule();
+    return;
+  }
   const drained = await drainFinal(ctx);
   ctx.stop(drained === 'ok' ? endFrame(state.outcome) : retryFrame);
 };
