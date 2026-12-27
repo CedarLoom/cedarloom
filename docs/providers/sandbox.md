@@ -261,6 +261,45 @@ Install the engine and start it: Podman (on macOS, `podman machine init` and `po
 
 Before any worktree is made, `start` and `continue` check that the engine, `podman` or `docker`, is on `PATH`, outside each folder a worker writes, and that its `info` answers within 10 seconds and knows the [runtime](#its-runtime) `sandboxRuntime` names; and that `devcontainer` and `tar` are on `PATH`. Each failed check refuses the start with exit 3. No probe runs: the image can take minutes to build, so the container starts in the worker's own run.
 
+### A Podman machine of its own on a Mac
+
+Podman's default machine on a Mac can read and write your whole home folder, so a worker that breaks out of its container reaches your SSH keys and logins. A second machine that mounts only the workers' folders closes that. It is the stronger option, not the default. A trial on Podman 6.2.1 (libkrun) passed the container test for Claude Code, Codex and Antigravity.
+
+Create it once, under a name of its own, as `cedarloom`. 20 GB of disk is enough to start:
+
+```sh
+mkdir -p ~/.local/state/cedarloom ~/.claude/plugins/cache/cedarloom ~/.config/cedarloom
+podman machine init --disk-size 20 \
+  --volume "$HOME/.local/state/cedarloom:$HOME/.local/state/cedarloom" \
+  --volume "$HOME/.claude/plugins/cache/cedarloom:$HOME/.claude/plugins/cache/cedarloom" \
+  --volume "$HOME/.config/cedarloom:$HOME/.config/cedarloom" \
+  cedarloom
+```
+
+The container can mount nothing outside these folders. A worker that needs something elsewhere, such as another plugin, needs a `--volume` for it at `init`, which widens what a breakout reaches.
+
+Only one machine runs at a time, so your other Podman projects stop while this one runs. Switch over:
+
+```sh
+podman machine stop
+podman machine start cedarloom
+podman system connection default cedarloom
+```
+
+And back:
+
+```sh
+podman machine stop cedarloom
+podman machine start
+podman system connection default podman-machine-default
+```
+
+Its limits:
+
+- A breakout still reaches those three folders and can write there.
+- `:ro` on a `--volume` did not stop writes in the trial, so do not rely on it.
+- The container test ([container-engine.test.mts](../../packages/providers/test/container-engine.test.mts)) needs `TMPDIR` inside a mounted folder. It also mounts the checkout's `plugins/cedarloom`, so run it from a checkout inside one.
+
 ### When the container starts
 
 The job's first run of the CLI starts its container. A failure here ends the run, with the reason in `worker.log`.
