@@ -29,13 +29,13 @@ export const StepIcon = ({ kind }: { kind: string }): ReactNode => (
 );
 
 /** A step's icon, name and line. */
-export const StepText = ({ step }: { step: FlowStep }): ReactNode => (
+export const StepText = ({ step, skipped = false }: { step: FlowStep; skipped?: boolean }): ReactNode => (
   <>
     <StepIcon kind={step.kind} />
     <span className="flows-card-title" title={step.id}>
       {stepName(step.id)}
     </span>
-    <span className="flows-card-line">{lineOf(step)}</span>
+    <span className="flows-card-line">{skipped ? text('ui.flows.skipped') : lineOf(step)}</span>
   </>
 );
 

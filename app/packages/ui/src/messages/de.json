@@ -1270,7 +1270,7 @@
         "state",
         "select",
         {
-          "queued": ["Jetzt starten"],
+          "queued": ["Startreihenfolge"],
           "working": ["Beobachten"],
           "review": ["Review öffnen"],
           "needs": ["Entscheiden"],
@@ -1279,31 +1279,13 @@
         }
       ]
     ],
-    "ui.board.matrix.all": ["Alle"],
     "ui.board.matrix.details": ["Details"],
-    "ui.board.matrix.empty-cell": ["Hier gibt es nichts. Wählen Sie eine andere Zelle."],
-    "ui.board.matrix.hint": ["Klicken Sie auf eine Zelle, um deren Aufgaben hier anzuzeigen."],
-    "ui.board.matrix.repo": ["Projekt"],
-    "ui.board.matrix.state": [
-      [
-        "state",
-        "select",
-        {
-          "queued": ["Bereit"],
-          "working": ["In Arbeit"],
-          "review": ["Im Review"],
-          "needs": ["Braucht Sie"],
-          "shipped": ["Gemergt, 24 h"],
-          "other": [["state"]]
-        }
-      ]
-    ],
-    "ui.board.matrix.table": ["Aufgaben nach Projekt und Status"],
-    "ui.board.matrix.tasks": [["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }]],
+    "ui.board.matrix.empty-cell": ["In diesem Feld ist nichts"],
     "ui.board.next": [
       ["next", "select", { "null": ["Nächster Start: keiner"], "other": ["Nächster Start: ", ["next"]] }]
     ],
     "ui.board.next-label": ["Nächster Start:"],
+    "ui.board.none": ["Kein Projekt wird beobachtet."],
     "ui.board.size": ["Größe ", ["size"]],
     "ui.board.slots": [
       [
@@ -1315,6 +1297,7 @@
         }
       ]
     ],
+    "ui.board.stuck": ["hängen"],
     "ui.board.tokens": [
       [
         "cap",
@@ -1721,6 +1704,15 @@
           "host": ["Beim Host"],
           "cedarloom": ["CedarLoom"],
           "in_force": ["In Kraft"],
+          "queued": ["Bereit"],
+          "working": ["In Arbeit"],
+          "review": ["Im Review"],
+          "needs": ["Braucht Sie"],
+          "shipped": ["Gemergt, 24 h"],
+          "new_work": ["Neue Arbeit"],
+          "place": ["Platz"],
+          "starts": ["Startet"],
+          "why": ["Warum hier"],
           "other": [["column"]]
         }
       ]
@@ -2127,7 +2119,6 @@
         }
       ]
     ],
-    "ui.factory.legend": ["Aufgabenstatus"],
     "ui.factory.output-unknown": ["letzte Ausgabe unbekannt"],
     "ui.factory.show": ["Anzeigen"],
     "ui.factory.stuck": ["Hängt, ", ["minutes"], " Min. still"],
@@ -2568,7 +2559,30 @@
     "ui.flows.panel.settings": ["Flow-Einstellungen"],
     "ui.flows.resolved-instruction": ["Anweisungsdatei"],
     "ui.flows.resolved-skill": ["Aufgelöster Skill"],
+    "ui.flows.risk": ["Risikostufe"],
+    "ui.flows.risk.level": [
+      [
+        "level",
+        "select",
+        {
+          "low": ["Niedrig"],
+          "medium": ["Mittel"],
+          "high": ["Hoch"],
+          "critical": ["Kritisch"],
+          "other": ["Alle Schritte"]
+        }
+      ]
+    ],
     "ui.flows.running": [["count"], " laufen"],
+    "ui.flows.saved.all": ["Gespeichert. Laufende Aufgaben behalten ihren Flow."],
+    "ui.flows.saved.not": [
+      "Nicht gespeichert. Die Änderungen bleiben in diesem Browser, wenn Sie die Seite verlassen."
+    ],
+    "ui.flows.saved.other": ["Nicht gespeichert: ", ["name"]],
+    "ui.flows.saved.window": [
+      "Nicht gespeichert. Dieser Browser kann die Änderungen nicht behalten: Beim Schließen des Fensters gehen sie verloren."
+    ],
+    "ui.flows.skipped": ["Übersprungen"],
     "ui.flows.stage": [
       [
         "stage",
@@ -2597,7 +2611,7 @@
           "gate_merged": ["wartet auf den Merge"],
           "gate_review": ["wartet auf das Review"],
           "gate_spec": ["wartet auf die Spec"],
-          "parallel": [["count", "plural", { "one": ["#", " Zweig"], "other": ["#", " Zweige gleichzeitig"] }]],
+          "parallel": [["count", "plural", { "one": ["#", " Zweig"], "other": ["#", " parallel"] }]],
           "fanOut": [["count", "plural", { "one": ["#", " Modell"], "other": ["#", " Modelle an einer Aufgabe"] }]],
           "merge": ["ein Ergebnis aus mehreren"],
           "end": ["beendet den Lauf"],
@@ -3847,6 +3861,12 @@
       ]
     ],
     "ui.nav.open": ["Ansichten öffnen"],
+    "ui.new-work.label": ["Neue Arbeit in ", ["repo"]],
+    "ui.new-work.said": [
+      ["repo"],
+      ": ",
+      ["on", "select", { "true": ["neue Arbeit startet"], "other": ["keine neue Arbeit, Laufendes endet"] }]
+    ],
     "ui.note.kaizen": [
       [
         "tab",
@@ -4453,19 +4473,43 @@
     "ui.pull.unmet": ["Nicht bereit zum Merge: ", ["rules"]],
     "ui.pull.watcher": ["Der Watcher: ", ["said"]],
     "ui.pulls.empty": ["Sie haben keinen offenen Pull Request in den beobachteten Projekten."],
-    "ui.queue.all": [["filter", "select", { "repo": ["Alle Projekte"], "other": ["Alle Status"] }]],
-    "ui.queue.empty": ["Keine Einträge passen zu den Filtern."],
-    "ui.queue.filter": [["filter", "select", { "repo": ["Projekt"], "other": ["Status"] }]],
-    "ui.queue.later": ["Die Startreihenfolge zeigt das nach der nächsten Abfrage des Watchers."],
-    "ui.queue.move": [["to", "select", { "top": ["Nach oben"], "other": ["Nach unten"] }]],
-    "ui.queue.move-label": [["to", "select", { "top": ["Nach oben"], "other": ["Nach unten"] }], ": ", ["issue"]],
-    "ui.queue.moved": [
-      ["issue"],
-      " rückt ",
-      ["to", "select", { "top": ["an den Anfang"], "other": ["an das Ende"] }],
-      " Ihrer Warteschlange."
+    "ui.queue.all": ["Alle Status"],
+    "ui.queue.empty": ["Kein Ticket passt. Leeren Sie die Suche oder wählen Sie alle Status."],
+    "ui.queue.filter": ["Status"],
+    "ui.queue.find": ["Titel, Projekt oder Nummer"],
+    "ui.queue.move": [["to", "select", { "top": ["Nach vorn"], "other": ["Nach unten"] }]],
+    "ui.queue.none": [
+      "Kein Ticket ist bereit. Bereit ist ein Ticket, sobald sein Ziel und seine Prüfungen feststehen."
     ],
     "ui.queue.order": ["Startreihenfolge"],
+    "ui.queue.reorder": ["In der neuen Reihenfolge zeigen"],
+    "ui.queue.said-end": [
+      ["issue"],
+      ": ",
+      ["edit", "select", { "top": ["erstes"], "other": ["letztes"] }],
+      " in Ihrer Warteschlange"
+    ],
+    "ui.queue.said-hold": [
+      ["issue"],
+      ": ",
+      ["edit", "select", { "hold": ["zurückgehalten"], "other": ["freigegeben"] }],
+      ", behält den Platz"
+    ],
+    "ui.queue.said-many": [
+      ["count", "plural", { "one": ["#", " Ticket"], "other": ["#", " Tickets"] }],
+      " ",
+      [
+        "edit",
+        "select",
+        {
+          "top": ["nach vorn gesetzt"],
+          "hold": ["zurückgehalten"],
+          "release": ["freigegeben"],
+          "other": ["nach unten gesetzt"]
+        }
+      ]
+    ],
+    "ui.queue.said-place": [["issue"], ": jetzt Platz ", ["place"]],
     "ui.queue.state": [
       [
         "state",
@@ -4476,11 +4520,15 @@
           "blocked": ["Blockiert"],
           "needs_owner": ["Braucht Sie"],
           "held": ["Zurückgehalten"],
+          "unreached": ["Noch nicht erreicht"],
+          "off": ["Neue Arbeit aus"],
           "other": [["state"]]
         }
       ]
     ],
-    "ui.queue.unreached": ["In der Warteschlange, von der letzten Abfrage nicht erreicht"],
+    "ui.queue.why": [
+      ["why", "select", { "queue": ["In Ihrer Warteschlange"], "high": ["Hohe Priorität"], "other": ["Nach Alter"] }]
+    ],
     "ui.read-only": [
       "Dieses Fenster liest nur. Um etwas zu ändern, starten Sie cedarloom-app in einem eigenen Terminal."
     ],
@@ -5610,6 +5658,7 @@
     "ui.triggers.field.runs": ["Max. Läufe"],
     "ui.triggers.field.scope": ["Ebene"],
     "ui.triggers.field.skill": ["Skill"],
+    "ui.triggers.field.starts": ["Startet"],
     "ui.triggers.field.state": ["Status"],
     "ui.triggers.field.states": ["Review-Status"],
     "ui.triggers.field.statuses": ["Status"],
@@ -5747,6 +5796,62 @@
     ],
     "ui.triggers.unsupported": ["Nicht unterstützt"],
     "ui.triggers.when": [["when", "select", { "schedule": ["Nach Zeitplan"], "other": ["Wenn etwas passiert"] }]],
+    "ui.triggers.when.event": [
+      [
+        "event",
+        "select",
+        {
+          "issue_opened": ["Wenn ein Issue geöffnet wird"],
+          "issue_labeled": ["Wenn ein Issue ein Label bekommt"],
+          "issue_unlabeled": ["Wenn ein Issue ein Label verliert"],
+          "issue_assigned": ["Wenn ein Issue zugewiesen wird"],
+          "issue_commented": ["Wenn ein Issue einen Kommentar bekommt"],
+          "issue_closed": ["Wenn ein Issue geschlossen wird"],
+          "issue_reopened": ["Wenn ein Issue wieder geöffnet wird"],
+          "issue_status_changed": ["Wenn ein Issue den Status wechselt"],
+          "issue_matched": ["Wenn ein Issue zur Abfrage passt"],
+          "pr_opened": ["Wenn ein Pull Request geöffnet wird"],
+          "pr_ready": ["Wenn ein Entwurf bereit für das Review ist"],
+          "pr_review_requested": ["Wenn ein Review angefragt wird"],
+          "pr_reviewed": ["Wenn ein Pull Request ein Review bekommt"],
+          "pr_checks_failed": ["Wenn die Checks eines Pull Requests scheitern"],
+          "pr_checks_passed": ["Wenn die Checks eines Pull Requests bestehen"],
+          "pr_conflicted": ["Wenn ein Pull Request einen Konflikt hat"],
+          "pr_needs_care": ["Wenn ein Pull Request Pflege braucht"],
+          "pr_merged": ["Wenn ein Pull Request gemergt wird"],
+          "pr_closed": ["Wenn ein Pull Request geschlossen wird"],
+          "release_published": ["Wenn ein Release erscheint"],
+          "workflow_completed": ["Wenn ein CI-Workflow endet"],
+          "branch_pushed": ["Wenn ein Branch gepusht wird"],
+          "branch_red": ["Wenn die Checks eines Branches scheitern"],
+          "alert_opened": ["Wenn ein Alarm geöffnet wird"],
+          "run_ended": ["Wenn ein Lauf endet"],
+          "other": ["Bei ", ["event"]]
+        }
+      ]
+    ],
+    "ui.triggers.when.hours": [["hours", "plural", { "one": ["Jede Stunde"], "other": ["Alle ", "#", " Stunden"] }]],
+    "ui.triggers.when.merges": [
+      ["count", "plural", { "one": ["Nach jedem Merge"], "other": ["Nach je ", "#", " Merges"] }]
+    ],
+    "ui.triggers.when.month": ["Am ", ["date"], ". jedes Monats um ", ["time"], " Uhr"],
+    "ui.triggers.when.time": [
+      [
+        "every",
+        "select",
+        { "weekdays": ["Montag bis Freitag um ", ["time"], " Uhr"], "other": ["Jeden Tag um ", ["time"], " Uhr"] }
+      ]
+    ],
+    "ui.triggers.when.week": [
+      [
+        "weeks",
+        "plural",
+        {
+          "one": ["Jeden ", ["day"], " um ", ["time"], " Uhr"],
+          "other": ["Jeden zweiten ", ["day"], " um ", ["time"], " Uhr"]
+        }
+      ]
+    ],
     "ui.triggers.writes": [
       ["writes", "select", { "yes": ["Ja, in einem Pull Request"], "other": ["Nein, nur berichten"] }]
     ],

@@ -2,10 +2,13 @@ import { Anchor, Group, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { type BoardMatrixData, boardMatrix, boardRefs, partialMatrix } from './board-matrix.ts';
-import { BoardMatrix } from './board-matrix.tsx';
+import { BOARD_COLUMNS, BoardMatrix } from './board-matrix.tsx';
 import { WithFindings } from './findings.tsx';
-import { type Answered, dataOf, Shown, useAnswer } from './load.tsx';
+import { InNote } from './frame.tsx';
+import { ListingSkeleton } from './listing.tsx';
+import { type Answered, dataOf, FailedAnswer, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
+import { useNewWork } from './new-work.tsx';
 import type { components } from './openapi.d.ts';
 import { useOverview } from './overview-read.ts';
 import { Scoped } from './repo-scope.tsx';
@@ -14,6 +17,7 @@ import { hostRoom } from './health-measures.ts';
 import { RoomLine } from './room-line.tsx';
 import type { Task } from './task-measures.ts';
 import { useStuckMinutes } from './use-stuck-minutes.ts';
+import { modeIn, type WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
 
 type Schemas = components['schemas'];
@@ -84,35 +88,57 @@ export const useBoardMatrix = (client: Api, tasks: readonly Task[]): BoardMatrix
   return (overviewRead.partial ? partialMatrix : boardMatrix)(overview, { queue, tasks, journal, stuckMinutes, now });
 };
 
-/** Repository-by-state task matrix across the watched repositories, with worker slots and a task detail side panel. */
-export const Board = ({ client }: { client: Api }): ReactNode => {
+// Whether a project takes new work, also while the list of the watched ones is not read.
+const buildsIn = (watched: WatchedRepos, repo: string): boolean => {
+  const mode = modeIn(watched, repo);
+  return mode === null || mode === 'build';
+};
+
+/** One row per watched project: its tasks by state, listed in the side column, and whether it takes new work. */
+export const Board = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const { overviewRead, queueRead, journal, stuckMinutes } = useBoardReads(client);
   // Tasks reads the local task records: the board shares its answer.
   const tasksRead = useAnswer(['tasks'], () => client.GET('/api/tasks'));
+  const tasks = dataOf(tasksRead.answered)?.tasks ?? null;
   const now = useNow();
+  const newWork = useNewWork(client, watched);
+  const projects = (dataOf(watched.answered)?.repos ?? []).map(({ repo }) => repo);
+  const options = { tasks, journal, stuckMinutes, now, projects, builds: (repo: string) => buildsIn(watched, repo) };
   const again = (): void => {
     overviewRead.again();
     queueRead.again();
   };
-  const tasks = dataOf(tasksRead.answered)?.tasks ?? null;
   const { partial } = overviewRead;
   const matrixOf = partial ? partialMatrix : boardMatrix;
-  const answered = joined(overviewRead.answered, queueRead.answered);
+  // The rows come in one piece: a project without a task is known only from the watched ones.
+  const answered = watched.answered === null ? null : joined(overviewRead.answered, queueRead.answered);
   return (
-    <Shown answered={answered} again={again} partial={partial} reads="pulls">
-      {({ overview, queue }) => (
-        <Scoped refs={boardRefs(overview, queue)}>
-          {(keep) => {
-            const data = matrixOf(overview, { queue, tasks, journal, stuckMinutes, now, keep });
-            return (
-              <WithFindings findings={[...overview.findings, ...queue.findings, ...(journal?.findings ?? [])]}>
-                <Slots data={data} room={hostRoom(overview)} />
-                <BoardMatrix data={data} client={client} />
-              </WithFindings>
-            );
-          }}
-        </Scoped>
-      )}
-    </Shown>
+    <>
+      {newWork.said}
+      <Shown
+        answered={answered}
+        again={again}
+        partial={partial}
+        reads="pulls"
+        pending={<ListingSkeleton columns={BOARD_COLUMNS} lines={2} reads="pulls" />}
+      >
+        {({ overview, queue }) => (
+          <Scoped refs={[...projects, ...boardRefs(overview, queue)]}>
+            {(keep) => {
+              const data = matrixOf(overview, { ...options, queue, keep });
+              return (
+                <WithFindings findings={[...overview.findings, ...queue.findings, ...(journal?.findings ?? [])]}>
+                  <InNote>
+                    <FailedAnswer answered={watched.answered} again={watched.again} />
+                  </InNote>
+                  <BoardMatrix data={data} client={client} newWork={newWork.cell} />
+                  <Slots data={data} room={hostRoom(overview)} />
+                </WithFindings>
+              );
+            }}
+          </Scoped>
+        )}
+      </Shown>
+    </>
   );
 };

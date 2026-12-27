@@ -189,7 +189,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} host {At the host} cedarloom {CedarLoom} in_force {In force} other {{column}}}"
+msgstr "{column, select, check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} host {At the host} cedarloom {CedarLoom} in_force {In force} queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} new_work {New work} place {Place} starts {Starts} why {Why here} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -500,40 +500,72 @@ msgid "ui.queue.order"
 msgstr "Start order"
 
 #. js-lingui-explicit-id
-msgid "ui.queue.unreached"
-msgstr "Queued, not reached by the last poll"
-
-#. js-lingui-explicit-id
 msgid "ui.queue.move"
-msgstr "{to, select, top {To top} other {To bottom}}"
+msgstr "{to, select, top {Put first} other {To bottom}}"
 
 #. js-lingui-explicit-id
-msgid "ui.queue.move-label"
-msgstr "{to, select, top {To top} other {To bottom}}: {issue}"
+msgid "ui.queue.said-place"
+msgstr "{issue}: place {place} now"
 
 #. js-lingui-explicit-id
-msgid "ui.queue.moved"
-msgstr "{issue} moves to the {to, select, top {top} other {bottom}} of your queue."
+msgid "ui.queue.said-end"
+msgstr "{issue}: {edit, select, top {first} other {last}} in your queue"
 
 #. js-lingui-explicit-id
-msgid "ui.queue.later"
-msgstr "The start order shows this after the watcher's next poll."
+msgid "ui.queue.said-hold"
+msgstr "{issue}: {edit, select, hold {held} other {released}}, keeps its place"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.said-many"
+msgstr "{count, plural, one {# ticket} other {# tickets}} {edit, select, top {put first} hold {held} release {released} other {put last}}"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.why"
+msgstr "{why, select, queue {In your queue} high {High priority} other {By age}}"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.find"
+msgstr "Title, project or number"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.reorder"
+msgstr "Show in the new order"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.filter"
-msgstr "{filter, select, repo {Project} other {State}}"
+msgstr "State"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.all"
-msgstr "{filter, select, repo {All projects} other {All states}}"
+msgstr "All states"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.state"
-msgstr "{state, select, started {Started} waiting {Waiting} blocked {Blocked} needs_owner {Needs you} held {Held} other {{state}}}"
+msgstr "{state, select, started {Started} waiting {Waiting} blocked {Blocked} needs_owner {Needs you} held {Held} unreached {Not reached yet} off {New work off} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.empty"
-msgstr "No queued items match the filters."
+msgstr "No ticket matches. Clear the search or pick all states."
+
+#. js-lingui-explicit-id
+msgid "ui.queue.none"
+msgstr "No ticket is ready. A ticket gets ready when its goal and its checks are written."
+
+#. js-lingui-explicit-id
+msgid "ui.new-work.label"
+msgstr "New work in {repo}"
+
+#. js-lingui-explicit-id
+msgid "ui.new-work.said"
+msgstr "{repo}: {on, select, true {new work starts} other {no new work, running tasks end}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.stuck"
+msgstr "stuck"
+
+#. js-lingui-explicit-id
+msgid "ui.board.none"
+msgstr "No project is watched."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
@@ -2708,10 +2740,6 @@ msgid "ui.factory.show"
 msgstr "Show"
 
 #. js-lingui-explicit-id
-msgid "ui.factory.legend"
-msgstr "Task states"
-
-#. js-lingui-explicit-id
 msgid "ui.factory.filter"
 msgstr "{filter, select, working {Working} review {In review} needs {Needs you} stuck {Stuck} other {All}}"
 
@@ -2856,40 +2884,16 @@ msgid "ui.fix.guide"
 msgstr "How to fix"
 
 #. js-lingui-explicit-id
-msgid "ui.board.matrix.table"
-msgstr "Tasks by project and state"
-
-#. js-lingui-explicit-id
-msgid "ui.board.matrix.repo"
-msgstr "Project"
-
-#. js-lingui-explicit-id
-msgid "ui.board.matrix.all"
-msgstr "All"
-
-#. js-lingui-explicit-id
-msgid "ui.board.matrix.state"
-msgstr "{state, select, queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} other {{state}}}"
-
-#. js-lingui-explicit-id
 msgid "ui.board.matrix.action"
-msgstr "{state, select, queued {Start now} working {Watch} review {Open review} needs {Decide} shipped {Open PR} other {{state}}}"
+msgstr "{state, select, queued {Start order}working {Watch} review {Open review} needs {Decide} shipped {Open PR} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.board.matrix.details"
 msgstr "Details"
 
 #. js-lingui-explicit-id
-msgid "ui.board.matrix.tasks"
-msgstr "{count, plural, one {# task} other {# tasks}}"
-
-#. js-lingui-explicit-id
-msgid "ui.board.matrix.hint"
-msgstr "Click any cell to list its tasks here."
-
-#. js-lingui-explicit-id
 msgid "ui.board.matrix.empty-cell"
-msgstr "Nothing here. Click another cell."
+msgstr "Nothing in this cell"
 
 #. js-lingui-explicit-id
 msgid "ui.top"
@@ -3445,7 +3449,7 @@ msgstr "Ends"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.step-line"
-msgstr "{step, select, script {script} agent {agent} writer {agent, writes code} gate_owner {you decide} gate_checks {waits for the checks} gate_merged {waits for the merge} gate_review {waits for the review} gate_spec {waits for the spec} parallel {{count, plural, one {# branch} other {# branches at the same time}}} fanOut {{count, plural, one {# model} other {# models on one task}}} merge {one result from several} end {ends the run} other {{step}}}"
+msgstr "{step, select, script {script} agent {agent} writer {agent, writes code} gate_owner {you decide} gate_checks {waits for the checks} gate_merged {waits for the merge} gate_review {waits for the review} gate_spec {waits for the spec} parallel {{count, plural, one {# branch} other {# in parallel}}} fanOut {{count, plural, one {# model} other {# models on one task}}} merge {one result from several} end {ends the run} other {{step}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.step-line-when"
@@ -5582,6 +5586,62 @@ msgstr "Clear ticks"
 #. js-lingui-explicit-id
 msgid "ui.show-more"
 msgstr "Show {step} more of {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.event"
+msgstr "{event, select, issue_opened {When an issue is opened} issue_labeled {When an issue gets a label} issue_unlabeled {When an issue loses a label} issue_assigned {When an issue is assigned} issue_commented {When an issue gets a comment} issue_closed {When an issue is closed} issue_reopened {When an issue is reopened} issue_status_changed {When an issue changes its status} issue_matched {When an issue matches the query} pr_opened {When a pull request is opened} pr_ready {When a draft pull request is ready for review} pr_review_requested {When a review is requested} pr_reviewed {When a pull request gets a review} pr_checks_failed {When a pull request’s checks fail} pr_checks_passed {When a pull request’s checks pass} pr_conflicted {When a pull request has a conflict} pr_needs_care {When a pull request needs care} pr_merged {When a pull request is merged} pr_closed {When a pull request is closed} release_published {When a release is published} workflow_completed {When a CI workflow ends} branch_pushed {When a branch is pushed} branch_red {When the checks of a branch fail} alert_opened {When an alert is opened} run_ended {When a run ends} other {When {event} happens}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.merges"
+msgstr "{count, plural, one {After every merge} other {After every # merges}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.hours"
+msgstr "{hours, plural, one {Every hour} other {Every # hours}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.time"
+msgstr "{every, select, weekdays {Monday to Friday at {time}} other {Every day at {time}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.week"
+msgstr "{weeks, plural, one {Every {day} at {time}} other {Every second {day} at {time}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.month"
+msgstr "On day {date} of each month at {time}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.starts"
+msgstr "Starts"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.all"
+msgstr "Saved. Running tasks keep the flow they started with."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.not"
+msgstr "Not saved. The changes stay in this browser when you leave the page."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.window"
+msgstr "Not saved. This browser cannot keep the changes: they are lost when you close the window."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.other"
+msgstr "Not saved: {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.risk"
+msgstr "Risk level"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.risk.level"
+msgstr "{level, select, low {Low} medium {Medium} high {High} critical {Critical} other {All steps}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.skipped"
+msgstr "Skipped"
 
 #. js-lingui-explicit-id
 msgid "ui.home.fact"

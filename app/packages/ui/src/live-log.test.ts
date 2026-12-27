@@ -62,7 +62,7 @@ const renderTaskPage = (task: Task, runs: JournalRun[]): Promise<string> =>
       }),
     [
       [['journal'], okAnswer({ runs, findings: [] })],
-      [['queue'], okAnswer({ starts: [], unreached: [], findings: [] })],
+      [['queue'], okAnswer({ starts: [], queue: [], unreached: [], findings: [] })],
       [['extensions'], okAnswer([])],
     ],
   );

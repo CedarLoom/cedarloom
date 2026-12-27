@@ -208,6 +208,12 @@ const scopeRows = (
     });
 };
 
+/** The value in effect of the setting `id` for a clone, its default where none sets it; undefined for no setting. */
+export const effectiveAt = (read: SettingsRead, id: string): JsonValue | undefined => {
+  const field = settingFields(read, 'user').find((one) => one.path.join('.') === id);
+  return field === undefined ? undefined : inEffect(read, ['project', 'local', 'owner'], field).value;
+};
+
 // The key of cedarloom.json that sets the same as a setting of the `watch` entry.
 const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   priority: 'priority',

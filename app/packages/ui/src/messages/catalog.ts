@@ -228,18 +228,14 @@ export const MESSAGE_IDS = [
   'ui.board.blocked-by',
   'ui.board.done-more',
   'ui.board.matrix.action',
-  'ui.board.matrix.all',
   'ui.board.matrix.details',
   'ui.board.matrix.empty-cell',
-  'ui.board.matrix.hint',
-  'ui.board.matrix.repo',
-  'ui.board.matrix.state',
-  'ui.board.matrix.table',
-  'ui.board.matrix.tasks',
   'ui.board.next',
   'ui.board.next-label',
+  'ui.board.none',
   'ui.board.size',
   'ui.board.slots',
+  'ui.board.stuck',
   'ui.board.tokens',
   'ui.board.tokens-meter',
   'ui.board.unblocks',
@@ -405,7 +401,6 @@ export const MESSAGE_IDS = [
   'ui.extension.unapproved',
   'ui.extension.yes-no',
   'ui.factory.filter',
-  'ui.factory.legend',
   'ui.factory.output-unknown',
   'ui.factory.show',
   'ui.factory.stuck',
@@ -626,7 +621,14 @@ export const MESSAGE_IDS = [
   'ui.flows.panel.settings',
   'ui.flows.resolved-instruction',
   'ui.flows.resolved-skill',
+  'ui.flows.risk',
+  'ui.flows.risk.level',
   'ui.flows.running',
+  'ui.flows.saved.all',
+  'ui.flows.saved.not',
+  'ui.flows.saved.other',
+  'ui.flows.saved.window',
+  'ui.flows.skipped',
   'ui.flows.stage',
   'ui.flows.stage-ends',
   'ui.flows.stage-steps',
@@ -895,6 +897,8 @@ export const MESSAGE_IDS = [
   'ui.nav.close',
   'ui.nav.group',
   'ui.nav.open',
+  'ui.new-work.label',
+  'ui.new-work.said',
   'ui.note.kaizen',
   'ui.note.metrics',
   'ui.offline',
@@ -1034,13 +1038,17 @@ export const MESSAGE_IDS = [
   'ui.queue.all',
   'ui.queue.empty',
   'ui.queue.filter',
-  'ui.queue.later',
+  'ui.queue.find',
   'ui.queue.move',
-  'ui.queue.move-label',
-  'ui.queue.moved',
+  'ui.queue.none',
   'ui.queue.order',
+  'ui.queue.reorder',
+  'ui.queue.said-end',
+  'ui.queue.said-hold',
+  'ui.queue.said-many',
+  'ui.queue.said-place',
   'ui.queue.state',
-  'ui.queue.unreached',
+  'ui.queue.why',
   'ui.read-only',
   'ui.reading',
   'ui.refresh',
@@ -1300,6 +1308,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.runs',
   'ui.triggers.field.scope',
   'ui.triggers.field.skill',
+  'ui.triggers.field.starts',
   'ui.triggers.field.state',
   'ui.triggers.field.states',
   'ui.triggers.field.statuses',
@@ -1363,6 +1372,12 @@ export const MESSAGE_IDS = [
   'ui.triggers.try-save-prompt',
   'ui.triggers.unsupported',
   'ui.triggers.when',
+  'ui.triggers.when.event',
+  'ui.triggers.when.hours',
+  'ui.triggers.when.merges',
+  'ui.triggers.when.month',
+  'ui.triggers.when.time',
+  'ui.triggers.when.week',
   'ui.triggers.writes',
   'ui.triggers.writes-hint',
   'ui.unreachable',
@@ -1643,18 +1658,14 @@ export interface MessagePlaceholders {
   'ui.board.blocked-by': 'blocker';
   'ui.board.done-more': 'count';
   'ui.board.matrix.action': 'state';
-  'ui.board.matrix.all': never;
   'ui.board.matrix.details': never;
   'ui.board.matrix.empty-cell': never;
-  'ui.board.matrix.hint': never;
-  'ui.board.matrix.repo': never;
-  'ui.board.matrix.state': 'state';
-  'ui.board.matrix.table': never;
-  'ui.board.matrix.tasks': 'count';
   'ui.board.next': 'next';
   'ui.board.next-label': never;
+  'ui.board.none': never;
   'ui.board.size': 'size';
   'ui.board.slots': 'max' | 'workers';
+  'ui.board.stuck': never;
   'ui.board.tokens': 'cap' | 'used';
   'ui.board.tokens-meter': 'job';
   'ui.board.unblocks': 'count';
@@ -1820,7 +1831,6 @@ export interface MessagePlaceholders {
   'ui.extension.unapproved': 'builtIn';
   'ui.extension.yes-no': 'value';
   'ui.factory.filter': 'filter';
-  'ui.factory.legend': never;
   'ui.factory.output-unknown': never;
   'ui.factory.show': never;
   'ui.factory.stuck': 'minutes';
@@ -2041,7 +2051,14 @@ export interface MessagePlaceholders {
   'ui.flows.panel.settings': never;
   'ui.flows.resolved-instruction': never;
   'ui.flows.resolved-skill': never;
+  'ui.flows.risk': never;
+  'ui.flows.risk.level': 'level';
   'ui.flows.running': 'count';
+  'ui.flows.saved.all': never;
+  'ui.flows.saved.not': never;
+  'ui.flows.saved.other': 'name';
+  'ui.flows.saved.window': never;
+  'ui.flows.skipped': never;
   'ui.flows.stage': 'stage';
   'ui.flows.stage-ends': never;
   'ui.flows.stage-steps': 'count';
@@ -2310,6 +2327,8 @@ export interface MessagePlaceholders {
   'ui.nav.close': never;
   'ui.nav.group': 'group';
   'ui.nav.open': never;
+  'ui.new-work.label': 'repo';
+  'ui.new-work.said': 'on' | 'repo';
   'ui.note.kaizen': 'tab';
   'ui.note.metrics': never;
   'ui.offline': 'since';
@@ -2446,16 +2465,20 @@ export interface MessagePlaceholders {
   'ui.pull.unmet': 'rules';
   'ui.pull.watcher': 'said';
   'ui.pulls.empty': never;
-  'ui.queue.all': 'filter';
+  'ui.queue.all': never;
   'ui.queue.empty': never;
-  'ui.queue.filter': 'filter';
-  'ui.queue.later': never;
+  'ui.queue.filter': never;
+  'ui.queue.find': never;
   'ui.queue.move': 'to';
-  'ui.queue.move-label': 'issue' | 'to';
-  'ui.queue.moved': 'issue' | 'to';
+  'ui.queue.none': never;
   'ui.queue.order': never;
+  'ui.queue.reorder': never;
+  'ui.queue.said-end': 'edit' | 'issue';
+  'ui.queue.said-hold': 'edit' | 'issue';
+  'ui.queue.said-many': 'count' | 'edit';
+  'ui.queue.said-place': 'issue' | 'place';
   'ui.queue.state': 'state';
-  'ui.queue.unreached': never;
+  'ui.queue.why': 'why';
   'ui.read-only': never;
   'ui.reading': 'reads';
   'ui.refresh': never;
@@ -2715,6 +2738,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.runs': never;
   'ui.triggers.field.scope': never;
   'ui.triggers.field.skill': never;
+  'ui.triggers.field.starts': never;
   'ui.triggers.field.state': never;
   'ui.triggers.field.states': never;
   'ui.triggers.field.statuses': never;
@@ -2778,6 +2802,12 @@ export interface MessagePlaceholders {
   'ui.triggers.try-save-prompt': never;
   'ui.triggers.unsupported': never;
   'ui.triggers.when': 'when';
+  'ui.triggers.when.event': 'event';
+  'ui.triggers.when.hours': 'hours';
+  'ui.triggers.when.merges': 'count';
+  'ui.triggers.when.month': 'date' | 'time';
+  'ui.triggers.when.time': 'every' | 'time';
+  'ui.triggers.when.week': 'day' | 'time' | 'weeks';
   'ui.triggers.writes': 'writes';
   'ui.triggers.writes-hint': 'target';
   'ui.unreachable': never;

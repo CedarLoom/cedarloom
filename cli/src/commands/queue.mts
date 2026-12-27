@@ -24,7 +24,7 @@ function queue(c: Queue) {
   const entries = list;
   const starts = startOrder();
   const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && r.issue !== null && same(r.issue, e)));
-  if (c.json) return console.log(JSON.stringify({ starts, unreached }, null, 2));
+  if (c.json) return console.log(JSON.stringify({ starts, queue: entries, unreached }, null, 2));
   console.log(`Start order of the last poll (${starts.length})${starts.length ? `\n${startTable(starts)}` : ''}`);
   if (unreached.length) console.log(`\nQueued, not reached by the last poll (${unreached.length})\n${unreached.map((e, i) => `${i + 1}. ${printable(e)}`).join('\n')}`);
 }

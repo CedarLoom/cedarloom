@@ -15,6 +15,8 @@ interface OverviewProps {
   entry: string;
   selectedId: string | undefined;
   runsMap: ReadonlyMap<string, FlowRun[]>;
+  /** The places the picked risk level skips. */
+  skipped: ReadonlySet<string>;
   /** Opens a step by its place in the flow. */
   onOpen: (place: string) => void;
 }
@@ -26,21 +28,23 @@ interface CardProps {
   ways: readonly StepWay[];
   /** The tasks at the step, null for a step of a branch, whose parallel step counts them. */
   tasks: readonly MarkedTask[] | null;
+  skipped: ReadonlySet<string>;
   onOpen: (place: string) => void;
 }
 
 // The count lies beside the card's button, which can hold no other one.
-const OverviewCard = ({ step, place, selectedId, ways, tasks, onOpen }: CardProps): ReactNode => (
+const OverviewCard = ({ step, place, selectedId, ways, tasks, skipped, onOpen }: CardProps): ReactNode => (
   <div className="flows-overview-item">
     <button
       type="button"
       className="flows-card flows-overview-card"
       data-active={String((tasks?.length ?? 0) > 0)}
       data-selected={String(place === selectedId)}
+      data-skipped={skipped.has(place) || undefined}
       aria-current={place === selectedId ? 'step' : undefined}
       onClick={() => onOpen(place)}
     >
-      <StepText step={step} />
+      <StepText step={step} skipped={skipped.has(place)} />
       {tasks !== null && <TaskPlace tasks={tasks} />}
       <Ways ways={ways} />
       {tasks !== null && <VisuallyHidden>{readTasks(tasks)}</VisuallyHidden>}
@@ -59,6 +63,7 @@ const OverviewBranch = ({
   named,
   place,
   selectedId,
+  skipped,
   onOpen,
 }: CardProps & { branch: BoxBranch; named: boolean }): ReactNode => {
   const ways = waysOf(branch.steps);
@@ -73,6 +78,7 @@ const OverviewBranch = ({
           selectedId={selectedId}
           ways={ways.get(step.id) ?? []}
           tasks={null}
+          skipped={skipped}
           onOpen={onOpen}
         />
       ))}
@@ -100,7 +106,15 @@ const OverviewBox = (p: CardProps & { open: boolean; onToggle: () => void }): Re
  * The view Overview: the stages of a flow side by side without lines, each with its steps and the tasks running there. A way
  * back to an earlier step or past the next ones is a label that names its target. A click on a step opens it in the view Steps.
  */
-export const FlowOverview = ({ name, steps, entry, selectedId, runsMap, onOpen }: OverviewProps): ReactNode => {
+export const FlowOverview = ({
+  name,
+  steps,
+  entry,
+  selectedId,
+  runsMap,
+  skipped,
+  onOpen,
+}: OverviewProps): ReactNode => {
   const { opened, setOpen } = useOpened();
   const stages = stagesOf(steps, entry);
   const ways = waysOf(stages.flatMap((stage) => stage.steps));
@@ -127,6 +141,7 @@ export const FlowOverview = ({ name, steps, entry, selectedId, runsMap, onOpen }
                 selectedId,
                 ways: ways.get(step.id) ?? [],
                 tasks: tasksOf(runsMap.get(step.id) ?? []),
+                skipped,
                 onOpen,
               };
               const open = isBoxOpen(step, step.id, opened, selectedId);

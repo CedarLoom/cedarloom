@@ -41,6 +41,7 @@ import {
 } from './trigger-draft.ts';
 import { type FieldError, TriggerModal, useEvents } from './trigger-modal.tsx';
 import { deleteStep, isStepFlow, newStepFlowId, readStep, type ReadStep, saveStep } from './trigger-step.ts';
+import { whenText } from './trigger-when.ts';
 import type { TriggersSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
@@ -348,7 +349,6 @@ const FlowLink = ({ row, clone }: Pick<CardProps, 'row' | 'clone'>): ReactNode =
 
 const CardGrid = ({ row, clone, scope, sets }: Pick<CardProps, 'row' | 'clone' | 'scope' | 'sets'>): ReactNode => {
   const none = text('ui.settings.none');
-  const eventText = row.at === null ? row.trigger : `${row.trigger} (${row.at})`;
   return (
     <div className="triggers-grid">
       <MetaField
@@ -362,7 +362,7 @@ const CardGrid = ({ row, clone, scope, sets }: Pick<CardProps, 'row' | 'clone' |
         note={flowMayDiffer(row) ? text('ui.triggers.flow-picked') : setBy(row.flowLayer)}
       />
       <MetaField label={text('ui.triggers.field.here', { scope })} value={sets === null ? '…' : setHere(sets[scope])} />
-      <MetaField label={text('ui.triggers.field.event')} value={<Code fz="inherit">{eventText}</Code>} />
+      <MetaField label={text('ui.triggers.field.starts')} value={whenText(row)} note={row.trigger} />
       {!row.builtin && <MetaField label={text('ui.triggers.field.step')} value={row.step ?? none} />}
       <MetaField label={text('ui.triggers.field.filter')} value={formatFilter(row.filter) ?? none} />
       <MetaField label={text('ui.triggers.field.active-hours')} value={row.activeHours ?? none} />
