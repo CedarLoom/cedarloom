@@ -1,3 +1,4 @@
+import { TRANSITION_OUTCOMES } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
 
 export type FlowStep = components['schemas']['FlowShowResult']['template']['steps'][number];
@@ -21,8 +22,6 @@ export const stepField = (step: Readonly<Record<string, unknown>>, key: string):
   return typeof value === 'string' && value !== '' ? value : undefined;
 };
 
-/** The outcomes a transition may name, as the format takes them. */
-export const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
 const KIND_OUTCOMES: Readonly<Record<string, readonly string[]>> = {
   end: [],
   parallel: ['ok', 'findings', 'fail'],

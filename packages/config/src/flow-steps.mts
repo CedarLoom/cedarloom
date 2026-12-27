@@ -7,6 +7,7 @@ import type { Agent } from '@cedarloom/hosts/registry';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import type { Risk } from '@cedarloom/shared/ranks';
 import type { Flow, Gate } from './flow-gates.mts';
+import type { TransitionOutcome } from './flow-outcomes.mts';
 
 export const WRITE_ACCESS_MODES = ['read-only', 'workspace'] as const;
 export type WriteAccess = (typeof WRITE_ACCESS_MODES)[number];
@@ -35,9 +36,6 @@ export const BRANCH_SUCCESS_OUTCOMES: ReadonlySet<BranchOutcome> = new Set(['don
 // How an end step of a parallel branch ends it: as a run ends, or with findings, which the parallel step's findings transition takes on.
 export const BRANCH_OUTCOMES = [...TERMINAL_OUTCOMES, 'findings'] as const;
 export type BranchOutcome = (typeof BRANCH_OUTCOMES)[number];
-
-export const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
-export type TransitionOutcome = (typeof TRANSITION_OUTCOMES)[number];
 
 // What a script step needs of its run, which the watcher's flow runner passes after the fixed and the template's args
 // (packages/watcher/src/flow-runner.mts): issue, the run's issue as <owner/repo#n>; issue-body, a file holding the issue's body; pr, the run's pull

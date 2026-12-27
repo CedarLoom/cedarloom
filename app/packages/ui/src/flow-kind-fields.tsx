@@ -1,4 +1,4 @@
-import { EFFORT_LEVELS } from '@cedarloom/core';
+import { EFFORT_LEVELS, TRANSITION_OUTCOMES } from '@cedarloom/core';
 import { Button, Group, Menu, NativeSelect, SegmentedControl, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { type ReactNode, useId, useState } from 'react';
 import { branchesAccess, branchPlace } from './flow-branches.ts';
@@ -20,7 +20,7 @@ import {
   TERMINAL_OUTCOMES,
   variablesAt,
 } from './flow-draft.ts';
-import { type FlowStep, stepField, TRANSITION_OUTCOMES } from './flow-step.ts';
+import { type FlowStep, stepField } from './flow-step.ts';
 import { text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import { Field, Select, IdField } from './flow-fields.tsx';

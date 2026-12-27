@@ -15,6 +15,7 @@ import {
   reachableIds,
   stepEdges,
 } from './flow-graph.mts';
+import type { TransitionOutcome } from './flow-outcomes.mts';
 import {
   type BranchOutcome,
   type FlowBranch,
@@ -32,7 +33,6 @@ import {
   type ParallelFlowStep,
   resolveStaticScript,
   type StepRole,
-  type TransitionOutcome,
   whenOf,
 } from './flow-steps.mts';
 

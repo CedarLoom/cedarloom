@@ -1,5 +1,6 @@
 // The step graph of a template: its edges, what a step reaches, which steps write, and the workers it needs at once.
-import { BRANCH_SUCCESS_OUTCOMES, type FlowStep, type FlowTemplate, FlowValidationError, isAgentStep, resolveStaticScript, type StepLoop, type TransitionOutcome } from './flow-steps.mts';
+import type { TransitionOutcome } from './flow-outcomes.mts';
+import { BRANCH_SUCCESS_OUTCOMES, type FlowStep, type FlowTemplate, FlowValidationError, isAgentStep, resolveStaticScript, type StepLoop } from './flow-steps.mts';
 
 export const GATE_PASS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved']);
 

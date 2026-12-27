@@ -6,6 +6,7 @@ import { effectiveGateFor, FINDING_ROLES, verifyExtensionTemplate, verifyTighten
 import { FLOW, FLOW_RANGES, type Gate, LOOP_ROUNDS } from './flow-gates.mts';
 import { assertAcyclic, canReach, canReachInclusive, isWorkspaceWriter, maxConcurrentWorkers, reachableIds, stepOutgoing, verifyLoop } from './flow-graph.mts';
 import { verifyPlaceholders } from './flow-placeholders.mts';
+import { TRANSITION_OUTCOMES, type TransitionOutcome } from './flow-outcomes.mts';
 import {
   BRANCH_OUTCOMES,
   type BranchOutcome,
@@ -37,8 +38,6 @@ import {
   STEP_SKILL,
   TEMPLATE_ID,
   type StepWhen,
-  TRANSITION_OUTCOMES,
-  type TransitionOutcome,
   WHEN_ROLES,
   WRITE_ACCESS_MODES,
   type WriteAccess,
