@@ -1,6 +1,6 @@
 import './inbox.css';
 import type { Finding } from '@cedarloom/core';
-import { Anchor, Loader, Table, Text, Title } from '@mantine/core';
+import { Anchor, Loader, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -9,28 +9,25 @@ import type { AttentionLayout } from './attention-groups.ts';
 import { BulkMarks, MarkButtons, PickBox, type Picked, usePicked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
-import { pageOf, shortRepoOf } from './github-page.ts';
+import { pageOf } from './github-page.ts';
 import { type Ask, isStepRow, picksAsk } from './inbox-asks.ts';
 import { useSentAnswers } from './inbox-answers.ts';
 import { InboxDecisions } from './inbox-decisions.tsx';
 import {
   ASK_PICKS,
   byAge,
-  byOwner,
   type InboxGroup,
   type InboxOrder,
   type InboxPick,
   type InboxRow,
   inboxRows,
-  ownerRepoGroups,
 } from './inbox-rows.ts';
 import { LatestLogLines } from './latest-logs.tsx';
 import { CopyLine } from './copy-line.tsx';
 import { useInboxJournal } from './inbox-gates.tsx';
 import { FailedAnswer } from './load.tsx';
-import { Empty, HeaderCell, None } from './listing.tsx';
+import { Empty, Listing } from './listing.tsx';
 import { text } from './message.ts';
-import { OwnerHeader, OwnerRepoList, useClosedOwners } from './owner-list.tsx';
 import { ProposalsWaiting } from './proposals-waiting.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { RowAction } from './row-action.tsx';
@@ -40,8 +37,6 @@ import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
 import { When } from './when.tsx';
 
-const COLUMNS = ['pick', 'what', 'repo', 'age', 'state', 'action'] as const;
-
 const OWN_GROUPS: ReadonlySet<InboxPick> = new Set([...ASK_PICKS, 'problems', 'logs', 'dismissed']);
 const groupText = (group: InboxPick): string =>
   OWN_GROUPS.has(group)
@@ -50,13 +45,6 @@ const groupText = (group: InboxPick): string =>
 
 const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
-// A GitHub page, opened beside the app.
-const External = ({ href, children }: { href: string; children: ReactNode }): ReactNode => (
-  <Anchor href={href} target="_blank" rel="noreferrer">
-    {children}
-  </Anchor>
-);
-
 // What a group's rows need beyond themselves: the attention they mark, the pick for bulk marks, and the client.
 interface RowsOf {
   attention: Attention;
@@ -64,84 +52,32 @@ interface RowsOf {
   client: Api;
 }
 
-// One row: its pick, the item, its issue or pull request, how long it waits where the read gives a time, its state,
-// action and marks.
-const Row = ({ row, of: { attention, picked, client } }: { row: InboxRow; of: RowsOf }): ReactNode => (
-  <Table.Tr data-inbox-row data-row tabIndex={-1}>
-    <Table.Td data-pick data-label={text('ui.column', { column: 'pick' })}>
-      <PickBox marks={attention} item={row.item} picked={picked} />
-    </Table.Td>
-    <Table.Td data-label={text('ui.column', { column: 'what' })}>
-      {row.row?.title == null ? <ItemText item={row.item} /> : row.row.title}
-      {row.row?.detail != null && (
-        <Text size="xs" c="dimmed" lineClamp={1} title={row.row.detail}>
-          {row.row.detail}
-        </Text>
-      )}
-    </Table.Td>
-    <Table.Td data-label={text('ui.column', { column: 'repo' })}>
-      {row.repo === null ? (
-        <None />
-      ) : (
-        // The owner's header names the owner, so the reference starts at the repository.
-        <Anchor
-          href={pageOf(row.repo, row.number)}
-          target="_blank"
-          rel="noreferrer"
-          title={itemOf({ repo: row.repo, number: row.number })}
-          data-opens
-          className="inbox-ref"
-        >
-          <span>{shortRepoOf(row.repo)}</span>
-          {row.number !== null && `#${String(row.number)}`}
-        </Anchor>
-      )}
-    </Table.Td>
-    <Table.Td data-label={text('ui.column', { column: 'age' })}>
-      {row.time === null ? <None /> : <When time={row.time} />}
-    </Table.Td>
-    <Table.Td data-label={text('ui.column', { column: 'state' })}>
-      {row.row !== null && (
+// The cells of a row no card answers: what waits and why, its issue or pull request, how long it waits where the read
+// gives a time, and its action and marks.
+const cellsOf = (key: string, row: InboxRow, { attention, client }: RowsOf): [string, ...ReactNode[]] => [
+  key,
+  <div key="what">
+    <div className="inbox-ask-title">{row.row?.title == null ? <ItemText item={row.item} /> : row.row.title}</div>
+    {row.row !== null && (
+      <div className="inbox-ask-line inbox-ask-why">
         <StatusBadge kind="attention" status={row.row.pill}>
           {text('ui.attention.pill', { pill: row.row.pill.replaceAll('-', '_') })}
         </StatusBadge>
-      )}
-    </Table.Td>
-    <Table.Td data-label={text('ui.column', { column: 'action' })}>
-      <div className="inbox-actions">
-        <RowAction client={client} fix={attentionFix(row.item, attention.reads)} />
-        <MarkButtons marks={attention} item={row.item} />
+        {row.row.detail !== null && <span title={row.row.detail}>{row.row.detail}</span>}
       </div>
-    </Table.Td>
-  </Table.Tr>
-);
-
-// A header row across the table: an owner's or a repository's.
-const Header = ({ className, children }: { className: string; children: ReactNode }): ReactNode => (
-  <Table.Tr className={className}>
-    <Table.Th colSpan={COLUMNS.length}>
-      <div className="inbox-header">{children}</div>
-    </Table.Th>
-  </Table.Tr>
-);
-
-// The columns, Age sorting oldest or newest first.
-const Head = ({ order, reorder }: { order: InboxOrder; reorder: () => void }): ReactNode => (
-  <Table.Thead>
-    <Table.Tr>
-      {COLUMNS.map((column) => (
-        <HeaderCell
-          key={column}
-          column={column}
-          align={{}}
-          sortable={column === 'age'}
-          sort={{ column: 'age', direction: order === 'oldest' ? 'asc' : 'desc' }}
-          onSort={reorder}
-        />
-      ))}
-    </Table.Tr>
-  </Table.Thead>
-);
+    )}
+  </div>,
+  row.repo === null ? null : (
+    <Anchor key="repo" href={pageOf(row.repo, row.number)} target="_blank" rel="noreferrer" size="sm" data-opens>
+      {itemOf({ repo: row.repo, number: row.number })}
+    </Anchor>
+  ),
+  row.time === null ? null : <When key="age" time={row.time} />,
+  <div key="action" className="inbox-actions">
+    <RowAction client={client} fix={attentionFix(row.item, attention.reads)} />
+    <MarkButtons marks={attention} item={row.item} />
+  </div>,
+];
 
 // Stable row keys so sort toggles keep each row's action state attached to the same finding.
 const keyedRows = (rows: readonly InboxRow[]): readonly (readonly [string, InboxRow])[] => {
@@ -154,70 +90,30 @@ const keyedRows = (rows: readonly InboxRow[]): readonly (readonly [string, Inbox
   });
 };
 
-// A group's rows: those of no repository first, then by owner, each collapsible with its count, then by repository.
-const GroupTable = ({
-  rows,
-  order,
-  reorder,
-  of,
-}: {
-  rows: readonly InboxRow[];
-  order: InboxOrder;
-  reorder: () => void;
-  of: RowsOf;
-}): ReactNode => {
-  const { closed, toggle } = useClosedOwners();
-  const ungrouped = keyedRows(rows.filter(({ repo }) => repo === null).toSorted(byAge(order)));
+// The rows of the other groups in one table under their headings, each group by age, which the head turns round.
+const Notices = ({ groups, of }: { groups: ReturnType<typeof shownOf>['groups']; of: RowsOf }): ReactNode => {
+  const [order, setOrder] = useState<InboxOrder>('oldest');
+  const rows = new Map(groups.flatMap(({ kept }) => keyedRows(kept.toSorted(byAge(order)))));
+  if (rows.size === 0) return null;
   return (
-    <Table.ScrollContainer minWidth={0}>
-      <Table className="inbox-table">
-        <Head order={order} reorder={reorder} />
-        <Table.Tbody>
-          {ungrouped.map(([key, row]) => (
-            <Row key={key} row={row} of={of} />
-          ))}
-          {byOwner(rows, order).map(({ owner, count, repos }) => (
-            <OwnerRows key={owner} owner={owner} count={count} open={!closed.has(owner)} toggle={() => toggle(owner)}>
-              {repos.map(({ repo, rows: kept }) => [
-                <Header key={repo} className="inbox-repo">
-                  <External href={pageOf(repo, null)}>{shortRepoOf(repo)}</External>
-                  <span className="inbox-count">{String(kept.length)}</span>
-                </Header>,
-                ...keyedRows(kept).map(([key, row]) => <Row key={key} row={row} of={of} />),
-              ])}
-            </OwnerRows>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Table.ScrollContainer>
+    <div className="inbox-list inbox-notices">
+      <Listing
+        columns={['what', 'repo', 'age', 'action']}
+        rows={[...rows].map(([key, row]) => cellsOf(key, row, of))}
+        sortable={['age']}
+        sort={{ column: 'age', direction: order === 'oldest' ? 'asc' : 'desc' }}
+        onSort={() => setOrder(order === 'oldest' ? 'newest' : 'oldest')}
+        tick={(key) => {
+          const item = rows.get(key)?.item;
+          return item !== undefined && <PickBox marks={of.attention} item={item} picked={of.picked} />;
+        }}
+        group={(key) => groupText(rows.get(key)?.group ?? 'other')}
+      />
+    </div>
   );
 };
 
-// An owner's header, which folds its repositories, and its link to the owner's page; then its rows while open.
-const OwnerRows = ({
-  owner,
-  count,
-  open,
-  toggle,
-  children,
-}: {
-  owner: string;
-  count: number;
-  open: boolean;
-  toggle: () => void;
-  children: ReactNode;
-}): ReactNode => (
-  <>
-    <Table.Tr className="inbox-owner">
-      <Table.Th colSpan={COLUMNS.length}>
-        <OwnerHeader owner={owner} count={count} open={open} onToggle={toggle} />
-      </Table.Th>
-    </Table.Tr>
-    {open && children}
-  </>
-);
-
-// The groups as filters, each with its count, the current one marked; keeps any active repository scope.
+// The groups as filters in one line, each with its count, the current one marked; keeps any active repository scope.
 const GroupList = ({
   picked,
   counts,
@@ -229,12 +125,7 @@ const GroupList = ({
     <ul>
       {counts.map(([group, count]) => (
         <li key={group ?? 'all'}>
-          <Link
-            to="/inbox"
-            search={{ group }}
-            className="rail-link"
-            aria-current={picked === group ? 'page' : undefined}
-          >
+          <Link to="/inbox" search={{ group }} aria-current={picked === group ? 'page' : undefined}>
             <span>{group === undefined ? text('ui.inbox.all') : groupText(group)}</span>{' '}
             {/* A new box for each number, as one of another width would move in its own. */}
             <span key={count} className="inbox-count">
@@ -284,31 +175,17 @@ const Waiting = ({
     picked !== 'logs' && shown === 0 && <Empty>{text('ui.inbox.none', { picked: noneOf(picked) })}</Empty>
   );
 
-// The problems as cards, then each other group's rows in a table.
-const Sections = ({ problems, groups, of }: ReturnType<typeof shownOf> & { of: RowsOf }): ReactNode => {
-  const [order, setOrder] = useState<InboxOrder>('oldest');
-  const reorder = (): void => setOrder(order === 'oldest' ? 'newest' : 'oldest');
-  return (
-    <>
-      {problems.length > 0 && (
-        <Section title={groupText('problems')}>
-          <Problems items={problems} {...of} />
-        </Section>
-      )}
-      {groups.map(({ kind, kept }) => (
-        <section key={kind} aria-labelledby={`inbox-${kind}`}>
-          <Title order={2} size="h4" id={`inbox-${kind}`} mb="xs">
-            {groupText(kind)}{' '}
-            <Text span inherit c="dimmed">
-              {String(kept.length)}
-            </Text>
-          </Title>
-          <GroupTable rows={kept} order={order} reorder={reorder} of={of} />
-        </section>
-      ))}
-    </>
-  );
-};
+// The problems as cards, then the other groups' rows.
+const Sections = ({ problems, groups, of }: ReturnType<typeof shownOf> & { of: RowsOf }): ReactNode => (
+  <>
+    {problems.length > 0 && (
+      <Section title={groupText('problems')}>
+        <Problems items={problems} {...of} />
+      </Section>
+    )}
+    <Notices groups={groups} of={of} />
+  </>
+);
 
 // The command that writes the steps as one script.
 const StepsScript = (): ReactNode => (
@@ -422,9 +299,9 @@ const countsOf = ({
 };
 
 /**
- * Everything that waits for the owner in the repositories the filter keeps: the groups with their counts as filters, then
- * what asks for an answer, the critical approvals first, the problems and a table per other group, by owner and repository,
- * oldest first; the dismissed items on their own.
+ * Everything that waits for the owner in the repositories the filter keeps: the groups with their counts as filters in one
+ * line, then what asks for an answer in one table, the critical approvals first, the problems and a table of the other
+ * groups, oldest first; the dismissed items on their own.
  */
 export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick | undefined }): ReactNode => {
   const attention = useAttention(client, true);
@@ -465,7 +342,6 @@ export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick |
               findings={asked.findings}
               keep={keep}
             />
-            <OwnerRepoList owners={ownerRepoGroups(rows)} />
           </div>
         );
       }}

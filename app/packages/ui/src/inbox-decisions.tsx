@@ -3,54 +3,105 @@ import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { PickBox, type Picked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { type Answers, sentOf, type Shown, takes } from './inbox-answers.ts';
-import { type Ask, arranged } from './inbox-asks.ts';
+import { type Ask, type AskKind, arranged } from './inbox-asks.ts';
+import { Listing } from './listing.tsx';
 import { AskCard, askLabel, AskState, type CardProps } from './inbox-card.tsx';
 import { useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
 
-// One ask in the list: the box that picks a step for the marks, then what opens its card.
-const AskRow = ({
+/** An ask in the list, and the group it was first filed under, which it keeps. */
+type Placed = Shown & { group: AskKind };
+
+// A step's state or a question's kind as a badge. An approval's kind shows in the group's heading alone, so a button read
+// on its own says it unseen.
+const Kind = ({ ask }: { ask: Ask }): ReactNode => {
+  const pill = ask.kind === 'step' ? ask.row?.row?.pill : undefined;
+  if (pill === undefined && ask.kind !== 'question') return <VisuallyHidden>{askLabel(ask)}</VisuallyHidden>;
+  return (
+    <StatusBadge kind="attention" status={pill ?? 'needs-owner'}>
+      {pill === undefined ? askLabel(ask) : text('ui.attention.pill', { pill: pill.replaceAll('-', '_') })}
+    </StatusBadge>
+  );
+};
+
+// What an ask waits for and why, on a line of its own where there is more to see than a hidden kind.
+const Why = ({ ask }: { ask: Ask }): ReactNode => {
+  // An approval of no known risk says so, as its empty risk cell does not.
+  const unrated = ask.gate !== null && ask.gate.risk === null;
+  if (ask.gate !== null && !unrated) return <Kind ask={ask} />;
+  return (
+    <span className="inbox-ask-line inbox-ask-why">
+      <Kind ask={ask} />
+      {unrated && <span aria-hidden>{askLabel(ask)}</span>}
+      {ask.reason !== null && <span title={ask.reason}>{ask.reason}</span>}
+    </span>
+  );
+};
+
+// The cells of one ask: what waits, which opens its card, where, how risky and how long.
+const cellsOf = ({
   current,
-  picked,
   open,
   ...of
 }: Pick<CardProps, 'client' | 'shown' | 'answers' | 'attention'> & {
   current: boolean;
-  picked: Picked;
   open: () => void;
-}): ReactNode => {
+}): [string, ...ReactNode[]] => {
   const { ask } = of.shown;
+  const risk = ask.gate?.risk ?? null;
+  return [
+    ask.key,
+    <button
+      key="what"
+      type="button"
+      className="inbox-ask-open"
+      data-opens
+      data-ask={ask.key}
+      aria-current={current ? 'true' : undefined}
+      onClick={open}
+    >
+      <span className="inbox-ask-title">{ask.title}</span>
+      <Why ask={ask} />
+    </button>,
+    ask.ref ?? text('ui.steps.machine'),
+    risk === null ? null : (
+      <StatusBadge key="risk" kind="risk" status={risk}>
+        {text('ui.choices.risk', { risk })}
+      </StatusBadge>
+    ),
+    <AskState key="wait" {...of} />,
+  ];
+};
+
+// The heading of each group of asks.
+const headingOf = (kind: AskKind): string => text('ui.inbox.group', { group: kind === 'critical' ? kind : `${kind}s` });
+
+// The asks in the shared table, under the headings of their groups.
+const AskTable = ({
+  shown,
+  current,
+  picked,
+  open,
+  ...of
+}: Pick<CardProps, 'client' | 'answers' | 'attention'> & {
+  shown: readonly Placed[];
+  current: string | null;
+  picked: Picked;
+  open: (key: string) => void;
+}): ReactNode => {
+  const byKey = new Map(shown.map((one) => [one.ask.key, one]));
   return (
-    <li className="inbox-ask" data-inbox-row data-row tabIndex={-1}>
-      <span className="inbox-ask-pick" data-pick>
-        {ask.row !== null && <PickBox marks={of.attention} item={ask.row.item} picked={picked} />}
-      </span>
-      <button
-        type="button"
-        className="inbox-ask-open"
-        data-opens
-        data-ask={ask.key}
-        aria-current={current ? 'true' : undefined}
-        onClick={open}
-      >
-        <span className="inbox-ask-title">{ask.title}</span>
-        <span className="inbox-ask-line inbox-ask-what">
-          {ask.kind === 'step' && ask.row?.row != null ? (
-            <StatusBadge kind="attention" status={ask.row.row.pill}>
-              {text('ui.attention.pill', { pill: ask.row.row.pill.replaceAll('-', '_') })}
-            </StatusBadge>
-          ) : (
-            <StatusBadge kind="attention" status="needs-owner">
-              {askLabel(ask)}
-            </StatusBadge>
-          )}
-          <span>{ask.ref ?? text('ui.steps.machine')}</span>
-        </span>
-        <span className="inbox-ask-line">
-          <AskState {...of} />
-        </span>
-      </button>
-    </li>
+    <Listing
+      columns={['what', 'repo', 'risk', 'wait']}
+      rows={shown.map((one) =>
+        cellsOf({ ...of, shown: one, current: one.ask.key === current, open: () => open(one.ask.key) }),
+      )}
+      tick={(key) => {
+        const row = byKey.get(key)?.ask.row;
+        return row != null && <PickBox marks={of.attention} item={row.item} picked={picked} />;
+      }}
+      group={(key) => headingOf(byKey.get(key)?.group ?? 'step')}
+    />
   );
 };
 
@@ -74,7 +125,7 @@ const nextOf = (shown: readonly Shown[], key: string | null, answers: Answers): 
 
 // The asks in the order this view showed them first: a later one follows at the end and one a read drops stays, so no row
 // moves under a press; an answered one keeps the form it was answered in.
-const usePlaces = (asks: readonly Ask[], { sent }: Answers, keep: (repo: string | null) => boolean): Shown[] => {
+const usePlaces = (asks: readonly Ask[], { sent }: Answers, keep: (repo: string | null) => boolean): Placed[] => {
   const [places, setPlaces] = useState(() => arranged(asks));
   const placed = new Set(places.map(({ key }) => key));
   const added = asks.filter(({ key }) => !placed.has(key));
@@ -84,7 +135,7 @@ const usePlaces = (asks: readonly Ask[], { sent }: Answers, keep: (repo: string 
     .map((place) => {
       const ask = now.get(place.key) ?? place;
       const answer = sentOf(sent, ask);
-      return { ask: answer?.state === 'done' ? answer.ask : ask, gone: !now.has(place.key) };
+      return { ask: answer?.state === 'done' ? answer.ask : ask, gone: !now.has(place.key), group: place.kind };
     })
     .filter(({ ask }) => keep(ask.repo));
 };
@@ -149,7 +200,7 @@ export const InboxDecisions = ({
   picked: Picked;
 }): ReactNode => {
   const shown = usePlaces(asks, of.answers, keep);
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const { beside, opened, card, close, show, next } = useOpenedCard(shown, of.answers, list);
   const [said, setSaid] = useState('');
   if (shown.length === 0) return null;
@@ -163,18 +214,9 @@ export const InboxDecisions = ({
   return (
     <section className="inbox-asks" aria-label={text('ui.inbox.asks')}>
       <VisuallyHidden aria-live="polite">{said}</VisuallyHidden>
-      <ul className="inbox-ask-list" ref={list}>
-        {shown.map((one) => (
-          <AskRow
-            {...of}
-            key={one.ask.key}
-            shown={one}
-            current={one.ask.key === opened.key}
-            picked={picked}
-            open={() => show(one.ask.key, 'press')}
-          />
-        ))}
-      </ul>
+      <div className="inbox-ask-list inbox-list" ref={list}>
+        <AskTable {...of} shown={shown} current={opened.key} picked={picked} open={(key) => show(key, 'press')} />
+      </div>
       {beside && <div className="inbox-card">{parts}</div>}
       {!beside && card !== undefined && (
         <Sheet ask={card.ask} close={close}>
