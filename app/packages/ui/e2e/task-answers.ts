@@ -11,9 +11,20 @@ const spent = ({ start, tokens }: Job): { start: string; tokens: number | null }
   tokens: tokens?.reduce((sum, t) => sum + t.input_tokens + t.output_tokens + t.cache_creation_input_tokens, 0) ?? null,
 });
 
-/** What the server answers at `address`, a read below /api/tasks, from the whole records of a test's tasks. */
-export const taskAnswer = (address: URL, records: unknown): unknown => {
-  const tasks = TaskRecords.parse(records);
+// The tasks that ended in the window `since`, as 7d or 336h, before `now`, and those that run.
+const within = (tasks: TaskRecords, since: string, now: Date): TaskRecords => {
+  const from = now.getTime() - Number.parseInt(since, 10) * (since.endsWith('d') ? 24 : 1) * 3_600_000;
+  return tasks.filter(({ end }) => end === null || Date.parse(end) >= from);
+};
+
+/**
+ * What the server answers at `address`, a read below /api/tasks, from the whole records of a test's tasks: those of the
+ * window it asks for where `now` is given, else all.
+ */
+export const taskAnswer = (address: URL, records: unknown, now?: Date): unknown => {
+  const since = address.searchParams.get('since');
+  const all = TaskRecords.parse(records);
+  const tasks = since === null || now === undefined ? all : within(all, since, now);
   if (address.pathname === '/api/tasks/tokens') {
     return {
       tasks: tasks.map(({ repo, issue, pr, jobs }) => ({ repo, issue, pr, jobs: jobs.map(spent) })),

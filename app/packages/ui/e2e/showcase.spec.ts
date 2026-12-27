@@ -135,7 +135,7 @@ for (const { name, path, answers, open } of SHOTS) {
         const address = new URL(request.url());
         const asked = `${request.method()} ${address.pathname}`;
         const json = address.pathname.startsWith('/api/tasks/')
-          ? taskAnswer(address, tasks)
+          ? taskAnswer(address, tasks, NOW)
           : (answers?.[asked] ?? ANSWERS[asked]);
         if (typeof json === 'string') return route.fulfill({ body: json, contentType: 'text/plain; charset=utf-8' });
         return json === undefined ? route.abort() : route.fulfill({ json });

@@ -92,7 +92,8 @@ const longOverview = {
 };
 
 test('a load of the page reads each answer once, also as the stream of events opens', async ({ page }) => {
-  await tasksView(page);
+  // Every read the opening repeats has an answer, as one that failed is rightly asked again.
+  await tasksView(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks }] });
   // The stream opens and stays closed for longer than the test runs.
   await page.route('**/api/events', (route) =>
     route.fulfill({ contentType: 'text/event-stream', body: 'retry: 600000\n\n: open\n\n' }),
