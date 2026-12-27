@@ -1146,7 +1146,7 @@ test('flows validate: a changed draft is checked after a pause, and the error ma
   await expect(flowCard(page, 'build').locator('.flows-card')).toHaveAttribute('data-invalid', 'true');
   await status.click();
   await expect(page).toHaveURL(/step=build/);
-  await expect(flowPanel(page).locator('.flows-panel-error')).toContainText('cannot reach any end step');
+  await expect(flowPanel(page).locator('.flows-panel-error')).toContainText('no way from it leads to an end');
   await accessible(page);
 });
 

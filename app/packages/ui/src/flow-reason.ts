@@ -1,6 +1,6 @@
 // The validator words its reasons by the keys of the file; this says the place as the page calls it.
 import { isRecord } from './flow-draft.ts';
-import { stepName } from './flow-step.ts';
+import { stepField, stepName } from './flow-step.ts';
 import { text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 
@@ -55,34 +55,35 @@ const wordsOf = (why: string): string => {
 
 const stepLabel = (id: string): string => text('ui.flows.reason.step', { name: stepName(id) });
 
-const recordAt = (list: unknown, index: number): Record<string, unknown> | undefined => {
+const recordAt = (list: unknown, index: number): Record<string, unknown> => {
   const one: unknown = Array.isArray(list) ? list[index] : undefined;
-  return isRecord(one) ? one : undefined;
+  return isRecord(one) ? one : {};
 };
 
-// Follows a path of the file, as steps[2].branches[0].step run, to the names the page gives its places. `step` is the flow's own step on it.
+const fieldLabel = (key: string): string => {
+  const label = Object.hasOwn(FIELDS, key) ? FIELDS[key] : undefined;
+  return label === undefined ? key : text(label);
+};
+
+// The name the page gives item `index` of a list of the file, undefined for a list it does not number.
+const itemLabel = (key: string, index: string | undefined): string | undefined => {
+  if (index === undefined) return undefined;
+  const n = String(Number(index) + 1);
+  if (key === 'branches') return text('ui.flows.edit.branch', { n });
+  if (key === 'targets') return text('ui.flows.edit.fan-target', { n });
+  return undefined;
+};
+
+// Follows a path of the file, as .steps[2].branches[0].step run, to the names the page gives its places. `step` is the flow's own step on it.
 const placesOf = (path: string, template: object): { places: string[]; step: string | undefined } => {
   const places: string[] = [];
   let step: string | undefined;
-  let at: unknown = template;
+  let at: Record<string, unknown> = { ...template };
   for (const [, named, key = '', index] of path.matchAll(/\.(?:step ([a-z0-9-]+)|([\w$-]+)(?:\[(\d+)\])?)/gi)) {
-    const inside = isRecord(at) ? at : {};
-    const n = Number(index ?? 0) + 1;
-    if (named !== undefined || (key === 'steps' && index !== undefined)) {
-      const found = recordAt(inside['steps'], n - 1);
-      const id = named ?? (typeof found?.['id'] === 'string' ? found['id'] : String(n));
-      places.push(stepLabel(id));
-      step ??= id;
-      at = found;
-    } else if (key === 'branches' && index !== undefined) {
-      places.push(text('ui.flows.edit.branch', { n: String(n) }));
-      at = recordAt(inside['branches'], n - 1);
-    } else if (key === 'targets' && index !== undefined) {
-      places.push(text('ui.flows.edit.fan-target', { n: String(n) }));
-    } else {
-      const label = Object.hasOwn(FIELDS, key) ? FIELDS[key] : undefined;
-      places.push(label === undefined ? key : text(label));
-    }
+    if (index !== undefined) at = recordAt(at[key], Number(index));
+    const id = named ?? (key === 'steps' ? stepField(at, 'id') : undefined);
+    step ??= id;
+    places.push(id === undefined ? (itemLabel(key, index) ?? fieldLabel(key)) : stepLabel(id));
   }
   return { places, step };
 };

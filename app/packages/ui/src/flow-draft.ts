@@ -403,7 +403,9 @@ const failInto = (template: FlowTemplate, from: FlowStep, id: string): FlowTempl
   const free = freeOutcomes(from).filter((outcome) => outcome !== 'ok' && outcome !== 'approved');
   const failing = from.kind === 'gate' ? 'rejected' : 'fail';
   const way = free.includes(failing) ? failing : free[0];
-  return way === undefined ? template : setTransition(updateStep(template, id, { outcome: 'failed' }), from.id, way, id);
+  return way === undefined
+    ? template
+    : setTransition(updateStep(template, id, { outcome: 'failed' }), from.id, way, id);
 };
 
 /**
