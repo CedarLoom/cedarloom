@@ -119,36 +119,43 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
   );
 };
 
-/** The bar above every view: the watcher's state, full autonomy, "Free now", command palette trigger and what waits. */
+/**
+ * The bar above every view: the watcher's state, full autonomy, "Free now", command palette trigger and what waits.
+ * Empty until the session opens, so its box is there from the first paint.
+ */
 export const TopBar = ({
   client,
   watched,
   paletteOpen,
   onOpenPalette,
 }: {
-  client: Api;
+  client: Api | null;
   watched: WatchedRepos;
   paletteOpen: boolean;
   onOpenPalette: () => void;
 }): ReactNode => (
   <section className="top-bar" aria-label={text('ui.top')}>
-    <WatcherHint client={client} watched={watched} />
-    <AgentsAtOnce client={client} />
-    <FullBanner client={client} />
-    <FreeButton client={client} watched={watched} />
-    <button
-      type="button"
-      className="top-palette"
-      aria-haspopup="dialog"
-      aria-expanded={paletteOpen}
-      onClick={onOpenPalette}
-    >
-      <Search size={15} aria-hidden />
-      <span className="top-label">{text('ui.palette.trigger')}</span>
-      <kbd className="top-kbd" aria-hidden="true">
-        {text('ui.palette.shortcut', { os: detectOs() === 'macOS' ? 'mac' : 'other' })}
-      </kbd>
-    </button>
-    <Ways client={client} />
+    {client !== null && (
+      <>
+        <WatcherHint client={client} watched={watched} />
+        <AgentsAtOnce client={client} />
+        <FullBanner client={client} />
+        <FreeButton client={client} watched={watched} />
+        <button
+          type="button"
+          className="top-palette"
+          aria-haspopup="dialog"
+          aria-expanded={paletteOpen}
+          onClick={onOpenPalette}
+        >
+          <Search size={15} aria-hidden />
+          <span className="top-label">{text('ui.palette.trigger')}</span>
+          <kbd className="top-kbd" aria-hidden="true">
+            {text('ui.palette.shortcut', { os: detectOs() === 'macOS' ? 'mac' : 'other' })}
+          </kbd>
+        </button>
+        <Ways client={client} />
+      </>
+    )}
   </section>
 );

@@ -1,0 +1,29 @@
+/* Each card holds the height of its loaded form, so its read moves nothing below it. */
+[data-card="score"],
+[data-card="own"] {
+  min-height: 11.625rem;
+}
+
+[data-card="causes"],
+[data-card="decide"] {
+  min-height: 14.125rem;
+}
+
+/* One column, where lines wrap and each card has its own height. */
+@media (max-width: 61.9375em) {
+  [data-card="score"] {
+    min-height: 13.625rem;
+  }
+
+  [data-card="own"] {
+    min-height: 11.5rem;
+  }
+
+  [data-card="causes"] {
+    min-height: 15.125rem;
+  }
+
+  [data-card="decide"] {
+    min-height: 10.25rem;
+  }
+}

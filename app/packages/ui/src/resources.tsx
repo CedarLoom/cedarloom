@@ -7,7 +7,7 @@ import { StatusBadge } from './badge.tsx';
 import { ChartFrame, type Place } from './chart-frame.tsx';
 import { chartColor } from './chart-color.ts';
 import { Empty, Listing } from './listing.tsx';
-import { dataOf, Shown, useAnswer } from './load.tsx';
+import { dataOf, Shown, useAnswer, useOnceTrue } from './load.tsx';
 import { text } from './message.ts';
 import { ticks } from './chart-ticks.ts';
 import type { components } from './openapi.d.ts';
@@ -112,7 +112,8 @@ const toTile = (item: ResourceTileData): Tile => {
   return {
     name: text('ui.resources.tile', { tile: 'disk' }),
     value: <DiskValue disk={item.disk} />,
-    ...(item.disk?.detail ? { detail: item.disk.detail } : {}),
+    // Its line is there before cedarloom doctor answers.
+    detail: item.disk?.detail || '\u00a0',
   };
 };
 
@@ -690,6 +691,7 @@ const ResourcesOverview = ({
 }): ReactNode => {
   const workers = resources.components.find((component): component is Workers => component.id === 'workers');
   const day = dataOf(past.answered);
+  const read = useOnceTrue(past.answered !== null);
   const { chartHeight, ringSize } = overviewSizing(resources.components.length);
   return (
     <Stack gap="xs" className="resources-stack">
@@ -702,14 +704,19 @@ const ResourcesOverview = ({
           <Shown {...past}>{(loaded) => <MemoryDay day={loaded} height={chartHeight - NUMBERS_LINE} />}</Shown>
         </Section>
       </div>
-      <Section title={text('ui.resources.section', { section: 'components' })}>
-        <Components resources={resources} />
-      </Section>
-      {day !== null && <GateSection day={day} height={chartHeight} />}
-      {workers !== undefined && (
-        <Section title={text('ui.resources.section', { section: 'workers' })} id="resources-workers">
-          <WorkerJobs workers={workers} />
-        </Section>
+      {/* The day's chart grows as it arrives and the compressor chart comes with it, so what stands below waits. */}
+      {read && (
+        <>
+          <Section title={text('ui.resources.section', { section: 'components' })}>
+            <Components resources={resources} />
+          </Section>
+          {day !== null && <GateSection day={day} height={chartHeight} />}
+          {workers !== undefined && (
+            <Section title={text('ui.resources.section', { section: 'workers' })} id="resources-workers">
+              <WorkerJobs workers={workers} />
+            </Section>
+          )}
+        </>
       )}
     </Stack>
   );
