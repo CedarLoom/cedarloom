@@ -1318,6 +1318,21 @@ describe('a change of the held answers', () => {
     expect(ran).toEqual([REJECT]);
   });
 
+  it('holds and sends only the last of two answers to one gate in one request, and none once taken back', async () => {
+    const { send, ran, pass, states } = await holding({ [REJECT]: decided('rejected') });
+    const both = [GATE, { ...GATE, decision: 'reject' }];
+    await send('POST', '/api/held', held(both));
+    expect(await states()).toEqual([[GATE_ID, 'held', 10_000]]);
+    await send('POST', '/api/held/take-back', { ids: [GATE_ID] });
+    await pass(20_000);
+    expect(ran).toEqual([]);
+    await send('POST', '/api/held', held(both));
+    await pass(10_000);
+    expect(ran).toEqual([REJECT]);
+  });
+});
+
+describe('sending held answers', () => {
   it('sends an answer that was taken once, also where a browser gives it again', async () => {
     const { send, ran, pass, states } = await holding({ [APPROVE]: decided('approved') });
     await send('POST', '/api/held', held([GATE], true));
