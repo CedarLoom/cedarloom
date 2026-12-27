@@ -26,7 +26,8 @@ export const settledSince = (fault: QueueFault, at: string) => fault.settled !==
 const VARIES = [/\b\d{4}-\d\d-\d\d[T ][\d:.,]+Z?/g, /\b\d\d:\d\d:\d\d(?:[.,]\d+)?\b/g, /\b[0-9a-f]{7,64}\b/g, /\b\d+(?:\.\d+)?\s?(?:ms|s|secs?|seconds?|mins?|minutes?)\b/g];
 // A line that says only that the step failed.
 const ONLY_FAILED = /\bexit(?:ed)?(?: with)?(?: exit)? (?:code|status)\b/i;
-const NAMES_ERROR = /error|exception|fail|fatal|panic|refused|denied|unreachable|time(?:d )?[- ]?out|\bnot ok\b|[✖✘×✗]/i;
+// The words and the crosses of test reporters.
+const NAMES_ERROR = /error|exception|fail|fatal|panic|refused|denied|unreachable|time(?:d )?[- ]?out|\bnot ok\b|[\u2716\u2717\u2718\u00d7]/i;
 const shown = (name: string) => name.replace(/[^\p{L}\p{N}\p{P}\p{S} ]+/gu, ' ').replaceAll('`', "'").trim().slice(0, 80);
 // A job that started once another failed one of its run had ended only reports that one, as a gate job over the others does.
 const reports = (run: WorkflowRun, j: WorkflowRun['jobs'][number]) => run.jobs.some((o) => o !== j && failedStep(o) && Date.parse(j.startedAt ?? '') >= Date.parse(o.completedAt ?? ''));
