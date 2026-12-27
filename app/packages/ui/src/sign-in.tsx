@@ -1,3 +1,4 @@
+import { KnownAgent } from '@cedarloom/core';
 import { Button, Code, Stack, Text } from '@mantine/core';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { SentAnswer } from './action.tsx';
@@ -11,7 +12,7 @@ import { QuestionBox, QuestionPane } from './question.tsx';
 
 type Agent = components['schemas']['Accounts']['agents'][number];
 type SignIn = NonNullable<Agent['signIn']>;
-type AgentName = 'claude' | 'codex' | 'antigravity' | 'opencode' | 'copilot';
+type AgentName = (typeof KnownAgent.options)[number];
 
 // The code a sign-in page shows, in a masked field that empties once it is sent.
 const CODE = { type: 'string', minLength: 1, maxLength: 512, pattern: '^\\S+$', writeOnly: true };
@@ -90,7 +91,9 @@ const SignInAsk = ({
 /** The button that asks to sign in to an agent's own account, and its question in the side column. */
 export const useSignIn = (client: Api, { agent, signIn }: Agent): { button: ReactNode; question: ReactNode } => {
   const { turn, ask, leave, onBusy } = useColumn();
-  if (signIn?.app !== true || signIn.state === 'not-installed') return { button: null, question: null };
+  const known = KnownAgent.safeParse(agent).data;
+  if (known === undefined || signIn?.app !== true || signIn.state === 'not-installed')
+    return { button: null, question: null };
   return {
     button: (
       <Button variant="default" size="xs" aria-label={text('ui.sign-in.of', { agent })} onClick={() => void ask()}>
@@ -99,13 +102,7 @@ export const useSignIn = (client: Api, { agent, signIn }: Agent): { button: Reac
     ),
     question: turn !== null && (
       <QuestionPane key={turn} title={text('ui.sign-in.of', { agent })} onClose={leave}>
-        <SignInAsk
-          client={client}
-          agent={agent as AgentName}
-          command={signIn.command}
-          onCancel={leave}
-          onBusy={onBusy}
-        />
+        <SignInAsk client={client} agent={known} command={signIn.command} onCancel={leave} onBusy={onBusy} />
       </QuestionPane>
     ),
   };

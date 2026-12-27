@@ -10,6 +10,7 @@ import { createInterface } from 'node:readline';
 import { setTimeout as after } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import type { SignIn } from '@cedarloom/contracts/accounts';
 import { type AgentUsage } from '@cedarloom/hosts/agent/contract';
 import { type Agent, HOSTS, isAgent } from '@cedarloom/hosts/registry';
 import { report } from '@cedarloom/shared/failure';
@@ -26,8 +27,6 @@ const MAX_OUTPUT = 1024 * 1024;
 const CODE = /^[^\s\p{Cc}]{1,512}$/u;
 const ENDED = Symbol('ended'), LATE = Symbol('late');
 
-// command: what a person runs in a terminal; app: whether CedarLoom can run it for them.
-export type SignIn = { state: 'signed-in' | 'signed-out' | 'not-installed' | 'unread'; why?: string; command: string; app: boolean };
 type Line = { progress: string } | { ask: string } | { output: { done: string } };
 
 const commandOf = (agent: Agent) => [HOSTS[agent].program, ...HOSTS[agent].signIn.args].join(' ');

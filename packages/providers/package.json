@@ -7,7 +7,6 @@
   "exports": {
     "./accounts/registry": "./src/accounts/registry.mts",
     "./accounts/run": "./src/accounts/run.mts",
-    "./accounts/sign-in": "./src/accounts/sign-in.mts",
     "./batch/registry": "./src/batch/registry.mts",
     "./call": "./src/call.mts",
     "./notify/command": "./src/notify/command.mts",

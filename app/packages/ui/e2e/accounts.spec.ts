@@ -66,6 +66,22 @@ const antigravityAccounts = {
     },
   ],
 };
+const opencodeAccounts = {
+  agent: 'opencode',
+  provider: 'signed-in',
+  reader: 'opencode',
+  vendor: null,
+  signIn: {
+    state: 'unread',
+    why: 'OpenCode has no command that tells',
+    command: 'opencode auth login',
+    app: false,
+  },
+  listed: true,
+  state: 'unknown',
+  why: 'the accounts readers failed',
+  accounts: [],
+};
 const accountsAnswers: Answers = {
   ...machine,
   ...dashboards,
@@ -107,22 +123,7 @@ const accountsAnswers: Answers = {
           ],
         },
         antigravityAccounts,
-        {
-          agent: 'opencode',
-          provider: 'signed-in',
-          reader: 'opencode',
-          vendor: null,
-          signIn: {
-            state: 'unread',
-            why: 'OpenCode has no command that tells',
-            command: 'opencode auth login',
-            app: false,
-          },
-          listed: true,
-          state: 'unknown',
-          why: 'the accounts readers failed',
-          accounts: [],
-        },
+        opencodeAccounts,
       ],
     },
   ],

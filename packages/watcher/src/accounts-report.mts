@@ -11,7 +11,8 @@ import { accountsMap, resolveConfig } from '@cedarloom/config/config';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import { type Agent, AGENTS } from '@cedarloom/hosts/registry';
 import { type AgentUsage, type Window, type Windows } from '@cedarloom/hosts/agent/contract';
-import { type SignIn, signInOf } from '@cedarloom/providers/accounts/sign-in';
+import type { SignIn } from '@cedarloom/contracts/accounts';
+import { accountsProvider } from '@cedarloom/providers/accounts/registry';
 import { stateFolder } from '@cedarloom/shared/state';
 import { pastReadings } from './day-readings.mts';
 import { since as sinceOf } from './tasks.mts';
@@ -63,7 +64,7 @@ if (isMain()) {
     const resolved = resolveConfig({ project: null, skipProject: true });
     const past = since === undefined ? {} : { past: pastReadings<PastUsage>(join(stateFolder(), 'watcher', 'usage.jsonl'), sinceOf(since)) };
     const readings = readAccounts([...AGENTS], accountsMap(resolved.accounts)), now = Date.now();
-    const signIns = Object.fromEntries(await Promise.all(readings.filter((r) => resolved.accounts[r.agent].provider === 'signed-in').map(async (r) => [r.agent, await signInOf(r)])));
+    const signIns = Object.fromEntries(await Promise.all(readings.map(async (r) => [r.agent, await accountsProvider(resolved.accounts[r.agent].provider).signIn?.(r)])));
     console.log(JSON.stringify({ ...accountsReport(readings, resolved, now, signIns), ...past }, null, 2));
   } catch (e) {
     console.error((e as Error).message);
