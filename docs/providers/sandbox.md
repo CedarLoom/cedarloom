@@ -259,7 +259,7 @@ An Antigravity worker in a container is experimental and untested live. It signs
 
 Install the engine and start it: Podman (on macOS, `podman machine init` and `podman machine start`) or Docker. Install the dev container CLI too, as for any worker with a dev container. The repository's default branch must hold a dev container config, `.devcontainer/devcontainer.json` or `.devcontainer.json`, and your clone must name that branch in `origin/HEAD` (`git remote set-head origin --auto`). Its image must hold `git` and `ssh-keygen` (Debian's `openssh-client`) and glibc, as a Debian or Ubuntu base does. A Codex worker also needs Codex on this host with the CedarLoom plugin's hooks on, which every Codex worker's start checks, though the container runs its own pinned Codex. An Antigravity worker likewise needs `agy` on this host, which names the CLI the container runs.
 
-Before any worktree is made, `start` and `continue` check that the engine, `podman` or `docker`, is on `PATH`, outside each folder a worker writes, and that its `info` answers within 10 seconds; and that `devcontainer` and `tar` are on `PATH`. Each failed check refuses the start with exit 3. No probe runs: the image can take minutes to build, so the container starts in the worker's own run.
+Before any worktree is made, `start` and `continue` check that the engine, `podman` or `docker`, is on `PATH`, outside each folder a worker writes, and that its `info` answers within 10 seconds and knows the [runtime](#its-runtime) `sandboxRuntime` names; and that `devcontainer` and `tar` are on `PATH`. Each failed check refuses the start with exit 3. No probe runs: the image can take minutes to build, so the container starts in the worker's own run.
 
 ### When the container starts
 
@@ -304,11 +304,52 @@ CEDARLOOM_ENGINE_TEST=podman CEDARLOOM_TEST_GEMINI_KEY="$(cat ~/.local/share/ced
 
 The container joins the engine's own network, which is open: no CedarLoom proxy runs, and `sandboxDomains` does not apply. `sandboxNetwork` in your user config names another network, as `"none"`, which cuts the worker off; it replaces any network the config's `runArgs` names. The loader refuses the key with a sandbox that runs no container.
 
+### Its runtime
+
+`sandboxRuntime` in your user config (experimental) names the OCI runtime the worker's container runs under, such as gVisor's `runsc`, whose own kernel stands between the worker and the engine's. Unset, it is the engine's default. The name is one the engine's config knows, never a path, and it replaces a `--runtime` or `--runtime-flag` in the config's `runArgs`. The loader refuses the key with a sandbox that runs no container. While it is set, `cedarloom config show` and `cedarloom doctor` mark it `(experimental)`.
+
+```json
+{
+  "sandbox": "docker",
+  "sandboxRuntime": "runsc"
+}
+```
+
+A worker never falls back to another runtime:
+
+- `start` and `continue` ask the engine for the runtime before any worktree is made, and refuse with exit 3 when it does not know it. Podman's remote client, the only one on macOS, cannot choose a runtime, so the start refuses there.
+- Before the worker's CLI starts, the runner asks the engine what the container runs under. A container under another runtime is removed, and the run fails.
+- A runtime that cannot run `exec`, as `krun`, fails the run before the CLI starts: every worker is started that way.
+
+To set up gVisor on Docker, on Linux, [install it](https://gvisor.dev/docs/user_guide/install/), then `sudo runsc install` and `sudo systemctl reload docker` add it to Docker as `runsc`.
+
+Podman finds `runsc` in the usual program folders. Rootless Podman cannot give gVisor the control groups it asks for, so it needs `--ignore-cgroups`, through a script that `containers.conf` names as the runtime:
+
+```sh
+#!/bin/sh
+exec /usr/local/bin/runsc --ignore-cgroups "$@"
+```
+
+```toml
+[engine.runtimes]
+runsc = ["/usr/local/bin/runsc-rootless"]
+```
+
+On a host with SELinux the dev container config also needs `"runArgs": ["--security-opt=label=disable"]`, as gVisor takes no SELinux labels.
+
+That adds one layer and takes others away. With `--ignore-cgroups` no memory, CPU or process limit holds the container, and no device rule. Without its label SELinux no longer keeps the container from your files. Rootful Docker keeps its limits.
+
+Its limits:
+
+- The shared image is still built, and its package cache volume prepared, under the engine's default runtime. Both run what the default branch's config names, never the worker.
+- gVisor holds what goes through the kernel. The network, the mounts and the config's reach below stay as they are.
+- gVisor does not implement all of Linux ([compatibility](https://gvisor.dev/docs/user_guide/compatibility/)), and calls into the kernel and file access are slower.
+
 ### Its limits
 
 - **The open network.** On the engine's own network the worker reaches your local network, services on this host that listen on its addresses, and cloud metadata at `169.254.169.254`.
 - **The config's reach.** The container gets what the default branch's dev container config gives it: its mounts, `runArgs`, `privileged` and features. A config that mounts the engine's socket or a folder of yours hands it to the worker.
-- **The shared kernel.** A container shares the kernel of the engine's VM on macOS or of this Linux host. A bug in it or in the engine lets the worker out.
+- **The shared kernel.** A container shares the kernel of the engine's VM on macOS or of this Linux host. A bug in it or in the engine lets the worker out. [Another runtime](#its-runtime) puts a kernel of its own before it.
 - **Shared caches.** The sandboxed jobs of a repository share a package cache volume of their own, apart from the one your dev containers and unsandboxed workers use, and every job shares the tools volume, which no worker writes. A worker can leave files in the package cache that a later sandboxed job of that repository reads.
 - **A rootful engine.** Under an engine that runs as root on Linux, such as Docker Engine as installed by default or Podman run as root, root in the container is root on this host. A worker with root in its container, or with `sudo` in the image, can leave root-owned or setuid files in the worktree and the job folder, and cleanup may not remove them. Use rootless Podman or rootless Docker there.
 - **The container user.** The container's user must write the worktree and the job's `home/` and `tmp/`, and read the staged key, as for any worker in a dev container. On Linux a rootless engine maps your user to the container's root; the config's `runArgs` or `updateRemoteUserUID` map it to another user.

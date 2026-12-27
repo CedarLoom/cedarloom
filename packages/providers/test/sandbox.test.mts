@@ -1619,14 +1619,20 @@ echo '{"type":"result","session_id":"${SESSION}"}'
 // A fake engine of name and a dev container CLI in bin, each recording its argv as a JSON line in log. The engine answers each call a container
 // sandbox makes: the shared image is there, the tools are installed, the container runs on x86_64, and exec runs its command on this
 // host, in its --workdir, with the variables its --env options give, a bare name's value from the engine's own environment. The dev
-// container CLI reads the config it is given and starts a container of the override's workspace folder.
-function fakeEngine(bin: string, log: string, name: string) {
+// container CLI reads the config it is given and starts a container of the override's workspace folder. runtimes: those the engine knows, refusal: what Podman says to
+// another, under: the one it says the container runs under.
+function fakeEngine(bin: string, log: string, name: string, { runtimes = [], refusal = '', under = '' }: { runtimes?: string[]; refusal?: string; under?: string } = {}) {
   writeFileSync(join(bin, name), `#!${process.execPath}
 const { appendFileSync } = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(log)}, JSON.stringify([${JSON.stringify(name)}, ...args]) + '\\n');
-if (args[0] === 'inspect') console.log('image-id');
+if (args[0] === '--runtime' && args[2] === 'info') {
+  if (${JSON.stringify(runtimes)}.includes(args[1])) { console.log(args[1]); process.exit(0); }
+  console.error(${JSON.stringify(`Error: ${refusal}`)}); process.exit(125);
+}
+if (args[0] === 'info' && args.includes('{{json .Runtimes}}')) console.log(${JSON.stringify(JSON.stringify(Object.fromEntries(runtimes.map((r) => [r, {}]))))});
+if (args[0] === 'inspect') console.log(args.includes('--format') ? 'image-id' : ${JSON.stringify(JSON.stringify([name === 'podman' ? { OCIRuntime: under, HostConfig: { Runtime: 'oci' } } : { HostConfig: { Runtime: under } }]))});
 if (args[0] === 'create') console.log('helper-id');
 if (args[0] !== 'exec') process.exit(0);
 const vars = {}; let workdir = process.cwd(), i = 1;
@@ -1751,6 +1757,61 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
     const refused = start(name);
     assert.equal(refused.status, 3, `${name}: ${refused.stdout}${refused.stderr}`);
     assert.match(refused.stderr, new RegExp(`^refused start: \\.claude/settings\\.json sets ${name},`), name);
+  }
+});
+
+test('sandbox: container runtime: start and continue refuse a sandboxRuntime the engine cannot run before any worktree, and a container the engine says runs under another is removed before the CLI and its tokens reach it', async (t) => {
+  const { root, clone, bin, marker, brief, plain, jobs, worktrees, sources, configHome } = setup();
+  t.after(() => removeRoot(root));
+  const log = join(root, 'engine.log');
+  const calls = (): string[][] => readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  const git = gitAt(clone);
+  git('config', 'user.name', 'Owner Name');
+  git('config', 'user.email', 'owner@example.com');
+  mkdirSync(join(clone, '.devcontainer'));
+  writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), '{ "image": "docker.io/library/debian:bookworm", "runArgs": ["--runtime=runc"] }\n');
+  git('add', '-A');
+  git('commit', '-qm', 'dev container');
+  git('push', '-q', 'origin', 'HEAD:main');
+  const how = (engine: string) => ['--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', engine];
+  const start = (engine: string) => plain(['start', '--repo', clone, '--branch', 'main', ...how(engine)]);
+  const configure = (engine: string) => writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: engine, sandboxRuntime: 'runsc', workers: sources }));
+  for (const [engine, refusal, why] of [
+    ['podman', 'default OCI runtime "runsc" not found: invalid argument', /^refused start: podman: podman info exited with 125: .*runsc.*not found/],
+    ['podman', 'unknown flag: --runtime', /^refused start: podman: this podman is a remote client, as on macOS, and cannot choose a container's runtime/],
+    ['docker', '', /^refused start: docker: docker knows no runtime runsc, which sandboxRuntime names/],
+  ] as const) {
+    configure(engine);
+    fakeEngine(bin, log, engine, { runtimes: ['runc'], refusal });
+    const refused = start(engine);
+    assert.equal(refused.status, 3, refused.stderr);
+    assert.match(refused.stderr, why);
+    assert.deepEqual([jobs(), worktrees()], [[], 1], engine);
+    // A continue leaves the old job as it was.
+    const old = cloneJob(join(root, 'state'), clone);
+    const kept = plain(['continue', old.id, ...how(engine)]);
+    assert.equal(kept.status, 3, kept.stderr);
+    assert.match(kept.stderr, why);
+    assert.deepEqual(jobs(), [old.id]);
+    rmSync(old.dir, { recursive: true });
+    // Nothing ran on the engine's default runtime instead.
+    assert.deepEqual(calls().filter(([what, verb]) => what === 'devcontainer' || verb === 'exec' || verb === 'run'), []);
+  }
+
+  for (const engine of ['podman', 'docker']) {
+    rmSync(log, { force: true });
+    configure(engine);
+    fakeEngine(bin, log, engine, { runtimes: ['runc', 'runsc'], under: 'runc' });
+    const started = start(engine);
+    assert.equal(started.status, 0, started.stderr);
+    const worker = join(root, 'state', 'cedarloom', 'session', 'plain', JSON.parse(started.stdout).job, 'worker.log');
+    let ended = '';
+    await until(() => (ended = readFileSync(worker, 'utf8')).includes('worker ended'));
+    assert.match(ended, /container sandbox: the container ran under the runtime runc, not runsc, which sandboxRuntime names, and was removed/);
+    const override = JSON.stringify(calls().find(([what]) => what === 'override'));
+    assert.ok(override.includes('"runArgs":["-v","cedarloom-tools:/cedarloom-tools:ro,nocopy","--runtime=runsc"]'), override);
+    assert.ok(calls().some((c) => c.join(' ') === `${engine} rm -f container-id`), engine);
+    assert.deepEqual([calls().some((c) => c.includes('CLAUDE_CODE_OAUTH_TOKEN')), existsSync(marker)], [false, false], engine);
   }
 });
 

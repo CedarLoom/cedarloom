@@ -17,6 +17,8 @@ import { initRepo } from '../../shared/test/git-repo.mts';
 // tools volume, the CLI run in the job's container, and its stop and removal. It downloads the pinned Claude Code, Codex, gh and Node.js the
 // first time, starts a container of its own and removes it; the tools volume and the shared image stay for the next run. It runs only when asked.
 const ENGINE = process.env['CEDARLOOM_ENGINE_TEST'] ?? '';
+// The runtime the containers run under (sandboxRuntime), the engine's default when unset.
+const RUNTIME = process.env['CEDARLOOM_ENGINE_TEST_RUNTIME'] || undefined;
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=podman node --test packages/providers/test/container-engine.test.mts';
 const PLUGIN = realpathSync(fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url)));
 const IMAGE = 'mirror.gcr.io/library/buildpack-deps:bookworm-scm@sha256:c1074fbc2283024832adb97a9dab3f7717bbbb49e606cd00ccbfcdcb4ca92c8d';
@@ -49,9 +51,9 @@ function jobIn(root: string) {
   mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), '{}\n');
 
-  const checked = box.check([root]);
+  const checked = box.check([root], RUNTIME);
   assert.ok('program' in checked, JSON.stringify(checked));
-  const job = { dir, worktree, repo: clone, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome, domains: [], program: checked.program, git: { gh: requireProgram('gh'), name: 'Owner', email: 'owner@example.com', provider: 'github', origin: 'https://github.com' } };
+  const job = { dir, worktree, repo: clone, plugin: PLUGIN, scripts: PLUGIN, plugins: [], read: [], configHome, domains: [], program: checked.program, ...(RUNTIME ? { runtime: RUNTIME } : {}), git: { gh: requireProgram('gh'), name: 'Owner', email: 'owner@example.com', provider: 'github', origin: 'https://github.com' } };
   return { box, job, program: checked.program };
 }
 
@@ -81,6 +83,7 @@ test('container sandbox on a real engine: the pinned Claude Code, gh and Node.js
 
     // gh and Node.js at their pins, from the tools volume, which the worker cannot write, nor its brief.
     const started = JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8'));
+    if (RUNTIME) assert.equal(spawnSync(engine, ['inspect', '--type', 'container', '--format', ENGINE === 'podman' ? '{{.OCIRuntime}}' : '{{.HostConfig.Runtime}}', started.id], { encoding: 'utf8' }).stdout.trim(), RUNTIME);
     const arch = started.arch;
     const versions = inside(engine, dir, `/cedarloom-tools/gh-2.108.0-${arch}/bin/gh --version | head -1; /cedarloom-tools/node-24.24.0-${arch}/bin/node --version`);
     assert.match(versions.stdout, /^gh version 2\.108\.0 .*\nv24\.24\.0\n$/, versions.stderr);

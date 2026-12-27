@@ -71,6 +71,14 @@ test('devcontainer: the container config leaves to the image what it was built w
   });
 });
 
+test('devcontainer: a sandbox\'s runtime replaces the one the config\'s runArgs name, with its flags, and leaves them alone when unset', () => {
+  const config = { image: 'x', runArgs: ['--init', '--runtime', 'runc', '--runtime=crun', '--runtime-flag', 'network=host', '--cap-add=SYS_PTRACE'] };
+  const sandbox = { mounts: [], volumes: ['v:/v'], repo: '/r', root: '/r', workspace: '/w', source: '/w' };
+  const runArgs = (runtime?: string) => containerConfig(config, { image: 'i' }, 'p', { ...sandbox, ...(runtime ? { runtime } : {}) }).runArgs;
+  assert.deepEqual(runArgs('runsc'), ['--init', '--cap-add=SYS_PTRACE', '-v', 'v:/v', '--runtime=runsc']);
+  assert.deepEqual(runArgs(), [...config.runArgs, '-v', 'v:/v']);
+});
+
 test('devcontainer: a file the Dockerfile copies from its build context changes the key; a file it does not copy, or copies from another stage, does not', () => {
   const dir = mkdtempSync(join(tmpdir(), 'devcontainer-'));
   mkdirSync(join(dir, '.devcontainer'));
