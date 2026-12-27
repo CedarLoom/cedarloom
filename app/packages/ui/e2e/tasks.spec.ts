@@ -627,8 +627,8 @@ test('the tick boxes are 24 px, up to 900 px every target of the list is 40 px',
   expect(await lowTargets(panel, 40)).toEqual([]);
 });
 
-test('up to 900 px a task row becomes lines, and each column head stays in the table', async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 900 });
+test('in a narrow box a task row becomes lines, and each column head stays in the table', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 900 });
   const panel = await tasksView(page);
   const listed = listedIn(panel);
   const cells = listed.getByRole('row', { name: /acme\/site#7/ }).getByRole('cell');

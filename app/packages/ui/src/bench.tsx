@@ -9,6 +9,7 @@ import { RunsList } from './bench-runs.tsx';
 import { FeatureGate } from './feature-notice.tsx';
 import { dataOf, Pending, Shown, useAnswer } from './load.tsx';
 import { language, text } from './message.ts';
+import { modelName } from './override-names.ts';
 import { Scoped } from './repo-scope.tsx';
 
 // What changed since the last run, so its result may no longer hold, in a line that keeps its height.
@@ -18,7 +19,9 @@ const Changed = ({ changed }: Pick<BenchRunList, 'changed'>): ReactNode => (
       <>
         {text('ui.bench.changed', {
           list: new Intl.ListFormat(language).format([
-            ...changed.models.map((model) => text('ui.bench.changed.part', { part: 'model', model })),
+            ...changed.models.map((model) =>
+              text('ui.bench.changed.part', { part: 'model', model: modelName(model.split('/')[0] ?? '', model) }),
+            ),
             ...changed.parts.map((part) => text('ui.bench.changed.part', { part, model: '' })),
           ]),
         })}{' '}

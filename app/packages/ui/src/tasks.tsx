@@ -166,6 +166,7 @@ const TaskList = ({
         <Listing
           columns={COLUMNS}
           numbers={['score', 'to_merge', 'rounds', 'tokens']}
+          wide={['to_merge', 'rounds']}
           empty={text('ui.empty')}
           rows={first.map((task) => taskRow(task, open, left, mineOf(task)))}
           pick={pick}

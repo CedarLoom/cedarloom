@@ -13,20 +13,29 @@ import { text } from './message.ts';
 /** An ask in the list, and the group it was first filed under, which it keeps. */
 type Placed = Shown & { group: AskKind };
 
+const pillOf = (ask: Ask) => (ask.kind === 'step' ? ask.row?.row?.pill : undefined);
+
+// A step's state or an ask's kind in words.
+const kindText = (ask: Ask): string => {
+  const pill = pillOf(ask);
+  return pill === undefined ? askLabel(ask) : text('ui.attention.pill', { pill: pill.replaceAll('-', '_') });
+};
+
 // A step's state or a question's kind as a badge. An approval's kind shows in the group's heading alone, so a button read
 // on its own says it unseen.
 const Kind = ({ ask }: { ask: Ask }): ReactNode => {
-  const pill = ask.kind === 'step' ? ask.row?.row?.pill : undefined;
-  if (pill === undefined && ask.kind !== 'question') return <VisuallyHidden>{askLabel(ask)}</VisuallyHidden>;
+  const pill = pillOf(ask);
+  if (pill === undefined && ask.kind !== 'question') return <VisuallyHidden>{kindText(ask)}</VisuallyHidden>;
   return (
     <StatusBadge kind="attention" status={pill ?? 'needs-owner'}>
-      {pill === undefined ? askLabel(ask) : text('ui.attention.pill', { pill: pill.replaceAll('-', '_') })}
+      {kindText(ask)}
     </StatusBadge>
   );
 };
 
 // What an ask waits for and why, on a line of its own where there is more to see than a hidden kind.
-const Why = ({ ask }: { ask: Ask }): ReactNode => {
+const Why = ({ ask, titled }: { ask: Ask; titled: boolean }): ReactNode => {
+  if (!titled) return ask.reason !== null && <span className="inbox-ask-line inbox-ask-why">{ask.reason}</span>;
   // An approval of no known risk says so, as its empty risk cell does not.
   const unrated = ask.gate !== null && ask.gate.risk === null;
   if (ask.gate !== null && !unrated) return <Kind ask={ask} />;
@@ -50,6 +59,8 @@ const cellsOf = ({
 }): [string, ...ReactNode[]] => {
   const { ask } = of.shown;
   const risk = ask.gate?.risk ?? null;
+  // Without a title its kind stands in for it: the reference is the next cell's.
+  const titled = ask.title !== ask.ref;
   return [
     ask.key,
     <button
@@ -61,8 +72,8 @@ const cellsOf = ({
       aria-current={current ? 'true' : undefined}
       onClick={open}
     >
-      <span className="inbox-ask-title">{ask.title}</span>
-      <Why ask={ask} />
+      <span className="inbox-ask-title">{titled ? ask.title : kindText(ask)}</span>
+      <Why ask={ask} titled={titled} />
     </button>,
     ask.ref === null ? text('ui.steps.machine') : <Reference key="repo" item={ask.ref} />,
     risk === null ? null : (

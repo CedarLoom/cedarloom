@@ -5713,7 +5713,7 @@ msgstr "{fact, select, merged {gemergt in 24 Stunden} failed {gescheitert in 24 
 
 #. js-lingui-explicit-id
 msgid "ui.home.most"
-msgstr "am meisten: {repo}, {cost}"
+msgstr "am meisten: {repo}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.running"

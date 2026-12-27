@@ -2224,7 +2224,7 @@ export interface MessagePlaceholders {
   'ui.home.logs': never;
   'ui.home.logs.all': never;
   'ui.home.logs.none': 'filtered';
-  'ui.home.most': 'cost' | 'repo';
+  'ui.home.most': 'repo';
   'ui.home.none': 'filter';
   'ui.home.open-task': never;
   'ui.home.running': never;

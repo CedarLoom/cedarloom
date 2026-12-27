@@ -103,6 +103,7 @@ const UsageWindow = ({ label, meter }: { label: string; meter: WindowUse }): Rea
 const Meters = ({ accounts }: { accounts: readonly AccountUsage[] }): ReactNode => (
   <Listing
     columns={['agent', 'account', 'five_hour', 'seven_day']}
+    dense
     rows={accounts.map((usage) => {
       const account = accountText(usage);
       const windows = (short: boolean) =>

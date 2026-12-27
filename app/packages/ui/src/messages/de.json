@@ -3193,7 +3193,7 @@
         }
       ]
     ],
-    "ui.home.most": ["am meisten: ", ["repo"], ", ", ["cost"]],
+    "ui.home.most": ["am meisten: ", ["repo"]],
     "ui.home.none": [["filter", "select", { "all": ["Kein Agent läuft"], "other": ["Kein Agent in diesem Zustand"] }]],
     "ui.home.open-task": ["Aufgabe öffnen"],
     "ui.home.running": ["Läuft jetzt"],
