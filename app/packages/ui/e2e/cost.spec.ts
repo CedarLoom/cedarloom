@@ -163,7 +163,17 @@ test('Cost by group shows an estimated cost beside the tokens of each group, and
 test('the Usage report view sums the window, and the filter narrows all but held starts and mishaps', async ({
   page,
 }) => {
-  await viewWith(page, { 'GET /api/report': () => [200, usageAnswer] }, '/cost?tab=usage');
+  let asked = '';
+  await viewWith(
+    page,
+    {
+      'GET /api/report': () => {
+        asked = 'asked';
+        return [200, usageAnswer];
+      },
+    },
+    '/cost?tab=usage',
+  );
   // The tiles come first, before the tables' column headers of the same name.
   const tile = (name: string) => page.getByRole('main').getByText(name, { exact: true }).first().locator('..');
   await expect(tile('Sessions')).toContainText('7');
@@ -178,6 +188,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
   await expect(page.getByRole('link', { name: 'acme/docs#7' })).toHaveAttribute('href', /\/tasks\/scored\?/);
   await expect(page.getByRole('row', { name: /flaky-test/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /old-cause/ })).toHaveCount(0);
+  expect(asked).toBe('asked');
   await expect(page.getByRole('row', { name: /tool Bash claude/ })).toContainText('8%');
   await expect(page.getByRole('row', { name: /tool Bash claude/ })).toContainText('1M');
   await accessibleInBoth(page);

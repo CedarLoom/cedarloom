@@ -560,11 +560,23 @@ test('an approved change says Approved until its pull request is merged, moves n
   await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
 });
 
-test('an answered question goes out with its letter and keeps its row', async ({ page }) => {
+test('the card after an answer takes no press for half a second', async ({ page }) => {
   const { sent, pass, rows, card } = await waiting(page);
-  await rows.nth(1).getByRole('button').click();
-  await card.getByRole('button', { name: 'B: Start on Monday' }).click();
+  await page.clock.pauseAt(new Date('2026-11-19T06:11:00.000Z'));
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await page.clock.runFor(500);
+  await card.getByRole('button', { name: 'Yes, merge it' }).click();
+  await expect(card.getByRole('heading')).toBeFocused();
+  const options = card.getByRole('group', { name: 'Answer options for acme/docs#9' });
+  const monday = options.getByRole('button', { name: 'B: Start on Monday' });
+  await page.clock.runFor(400);
+  await expect(monday).toBeDisabled();
+  await page.clock.runFor(100);
+  await expect(monday).toBeEnabled();
+  await monday.click();
   await expect(rows.nth(1)).toHaveText(/Question.*Answered/);
+  // The page draws what the server holds only while its clock runs.
+  await page.clock.resume();
   await expect(outbox(page)).toHaveText(/^1 goes out in/);
   const again = page.waitForResponse(/\/api\/todo$/);
   await pass(10_000);
