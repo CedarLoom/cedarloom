@@ -11,22 +11,26 @@ import { failedStep, infrastructure, type WorkflowRun } from '../starts/failed-r
 import { lastPost } from '../watch.mts';
 import { QUEUE_KEPT, QUEUE_LEFT } from './comments.mts';
 import { fetchBranches, NextPoll } from './land.mts';
+import { type QueueFault, settledSince } from './queue-fault.mts';
 
 // away: read at its first call, as only a merge asks for it: the queue or a person took the pull request out at its current head, at
-// which it is not enqueued again: the host's reason, and the runs of its merge group that failed on its own change, with their logs,
-// none where something else ended them.
-type Away = { reason: string | null; runs: WorkflowRun[] };
-export type QueueState = { required: boolean; queued: boolean; away: () => Away | null };
+// which it is not enqueued again: the host's reason and time, the runs of its merge group that failed in the code, with their logs (failed),
+// and those of them that failed on its own change (runs), none where something else ended them. fault: the fault of the queue that holds
+// it for this removal, whose runs are not read again.
+export type Away = { reason: string | null; at: string | null; failed: WorkflowRun[]; runs: WorkflowRun[]; fault?: QueueFault };
+// first: for a queued one, whether it stands at the front or was put there, absent where the host can put none there.
+export type QueueState = { required: boolean; queued: boolean; first?: boolean; away: () => Away | null };
 
-// The runs that failed on pr's own change in the merge group removed names: none where the group stood on another pull request that did
-// not land, whose failure it may be, nor a run that ended outside the code (a lost runner, a cancelled run). A run of the group that
+// The runs that failed in the merge group removed names (failed), but none that ended outside the code (a lost runner, a cancelled run), and
+// those that failed on pr's own change (runs): none where the group stood on another pull request that did
+// not land, whose failure it may be. A run of the group that
 // goes on throws: which of its jobs failed shows once it ends.
-function ownFailures({ repo, rulesOf, clone }: RepoPoll, pr: Pr, { commit }: QueueRemoval): WorkflowRun[] {
-  if (commit === null) return [];
+function groupFailures({ repo, rulesOf, clone }: RepoPoll, pr: Pr, { commit }: QueueRemoval): Pick<Away, 'failed' | 'runs'> {
+  if (commit === null) return { failed: [], runs: [] };
   const newest = newestRuns(repo, commit);
   if (newest.some((r) => r.status !== 'completed')) throw new NextPoll(`wait: it left the merge queue of ${pr.baseRefName}, and the checks of its merge group run on`);
-  const runs = withLogs(repo, failedRuns(repo, newest)).filter((r) => r.jobs.some(failedStep) && !infrastructure(r));
-  if (!runs.length) return [];
+  const failed = withLogs(repo, failedRuns(repo, newest)).filter((r) => r.jobs.some(failedStep) && !infrastructure(r));
+  if (!failed.length) return { failed, runs: [] };
   // The commit the group stood on: below its one merge or squash commit, or below each commit of it a rebase queue wrote, which leaves
   // out its merges.
   let own = 1;
@@ -37,16 +41,17 @@ function ownFailures({ repo, rulesOf, clone }: RepoPoll, pr: Pr, { commit }: Que
   }
   let under: string | undefined = commit;
   for (let i = 0; i < own && under !== undefined; i++) under = repositoryOf(repo).commitParents(repo, under)[0];
-  return under !== undefined && ['ahead', 'identical'].includes(repositoryOf(repo).compareStatus(repo, under, pr.baseRefName, true)) ? runs : [];
+  return { failed, runs: under !== undefined && ['ahead', 'identical'].includes(repositoryOf(repo).compareStatus(repo, under, pr.baseRefName, true)) ? failed : [] };
 }
 // How long after the watcher's record of its own removal the host may date that removal.
 const LEFT_SLACK = 60_000;
 // pr's standing to its base's queue, read from the host. A removal is of the current head where the watcher enqueued that head, or where a
 // run of that head started before the removal: commit dates tell no push. The watcher's own removal at that head for a finding
-// (leaveQueue) turned nothing away: once the finding is answered it is queued again.
+// (leaveQueue) turned nothing away: once the finding is answered it is queued again. Nor does one a fault of the queue caused, once that is
+// settled.
 export function queueState(r: RepoPoll, pr: Pr): QueueState {
   const { repo, poll } = r;
-  const { required, queued, removed } = repositoryOf(repo).mergeQueue(repo, pr.number);
+  const { required, queued, removed, first } = repositoryOf(repo).mergeQueue(repo, pr.number);
   const bases = (poll.queueless ??= new Map());
   if (required) bases.delete(`${repo} ${pr.baseRefName}`); else bases.set(`${repo} ${pr.baseRefName}`, Date.now());
   let away: Away | null | undefined;
@@ -60,9 +65,13 @@ export function queueState(r: RepoPoll, pr: Pr): QueueState {
       const own = [left?.head === pr.headRefOid ? left.at : NaN, Date.parse(lastPost(texts(repo, pr.number), poll.self ?? '', `${QUEUE_LEFT} ${pr.headRefOid}:`)?.at ?? '')];
       if (own.some((at) => at + LEFT_SLACK >= Date.parse(removed.at))) return null;
     }
-    return { reason: removed?.reason ?? null, runs: removed ? ownFailures(r, pr, removed) : [] };
+    const reason = removed?.reason ?? null, at = removed?.at ?? null;
+    const fault = r.faults.find((f) => f.pulls[pr.number]?.head === pr.headRefOid && f.pulls[pr.number]?.at === at);
+    if (fault && at !== null && settledSince(fault, at)) return null;
+    if (fault && !r.queueFixes.has(pr.number)) return { reason, at, failed: [], runs: [], fault };
+    return { reason, at, ...(removed ? groupFailures(r, pr, removed) : { failed: [], runs: [] }) };
   };
-  return { required, queued, away: () => (away === undefined ? (away = read()) : away) };
+  return { required, queued, ...(first === undefined ? {} : { first }), away: () => (away === undefined ? (away = read()) : away) };
 }
 // How long a base read without a queue counts as one for the check of a finding, which would else read it for each pull request and poll.
 const QUEUELESS = 10 * 60_000;

@@ -221,7 +221,7 @@ function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, body, grade
   const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
   // Set first: a merge can land and the read after it fail. An enqueue or an approval moves no base, so the next pull request enqueues too.
   r.merged = true;
-  let line = merge(repo, pr.number, pr.headRefOid, { body, labels: pr.labels }, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked, (text) => r.learn(base, refusedRules(text)), approves);
+  let line = merge(repo, pr.number, pr.headRefOid, { body, labels: pr.labels }, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked, (text) => r.learn(base, refusedRules(text)), approves, r.queueFixes.has(pr.number));
   if (line === 'skip: taken' || line.startsWith('queued ') || line.startsWith('approved ')) r.merged = false;
   // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
   const entered = line.startsWith('queued ') || line.startsWith('pending ');

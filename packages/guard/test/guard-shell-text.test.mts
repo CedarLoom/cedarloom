@@ -31,3 +31,29 @@ test('guard shell text: a call is refused as unread where the shell fills in a w
   // The word may be the option itself.
   for (const command of ['bash "$X" \'gh pr merge 5\'', 'bash "$X" "gh pr merge $PR"', 'ksh -o "$X" errexit \'gh pr merge 5\'', 'bash "$X" "$A $B \'gh pr merge 5\'"', '"$X" -p "$Y" -c \'gh pr merge 5\'']) assert.match(await guard(command) ?? '', /refused a merge/, command);
 });
+
+test('guard shell text: a quoted here-document that cat writes to a Markdown file is data beside a program the guard does not know, unless that program may get the file', async () => {
+  const [owner, code] = ['The owner runs:\ncedarloom merge on', 'Never run `gh pr "$VERB" 5`:\ngh pr "$VERB" 5'];
+  const doc = (text: string, first = 'cat > notes.md', end = '') => `${first} <<'EOF'${end}\n${text}\nEOF\n`;
+  for (const [text, refused] of [[owner, /\[cedarloom-owner-settings\]$/], [code, /\[shell-unread\]$/]] as const) {
+    for (const command of [doc(text), `${doc(text)}make lint`, `make lint && ${doc(text, 'cat > docs/notes.md')}`, `${doc(text)}cedarloom backlog add --body-file notes.md`, `${doc(text)}make lint; git add notes.md && git commit -F notes.md`]) assert.equal(await guard(command), null, command);
+    for (const command of [
+      doc(text, 'cat', ' | sh'), doc(text, 'bash'), doc(text, 'fish'), doc(text, 'cat', ' | fish'), doc(text, 'cat > notes.md', ' | fish'),
+      ...['bash notes.md', 'fish notes.md', 'fish NOTES.MD', 'fish < notes.md', 'cat notes.md | fish', 'cat *.md | fish', 'make lint | (fish)', 'cp notes.md run; fish run', 'for f in *.md; do fish "$f"; done', 'fish *.md', '. ./notes.md', 'xargs make < notes.md', 'make lint; bash notes.md'].map((last) => doc(text) + last),
+      `${doc(text, 'cat > run')}make lint`,
+    ]) assert.match(await guard(command) ?? '', refused, command);
+  }
+});
+
+test('guard shell text: a read of a guard file beside an edit elsewhere passes, a write to one is refused with its path', async () => {
+  const config = join(folder, 'cedarloom', 'cedarloom.json'), edit = "sed -i '' 's/a(b)/c/' app/x.test.ts";
+  for (const command of [`${edit} && cat ${config}`, `cat ${config} | head -5; ${edit}`, `grep -n guard ${config} 2>/dev/null || ${edit}`, `cd app && ${edit}\nsed -n 1,20p ${config}`, `cat ${config}; cat a.txt > b.txt`]) assert.equal(await guard(command), null, command);
+  for (const command of [
+    `sed -i '' 's/a/b/' ${config}`, `cat ${config}; sed -i '' 's/a/b/' ${config}`, `${edit}; cat a.txt > ${config}`, `${edit}; cat ${config} | tee ${config}`, `cat ${config}; cd ${folder}/cedarloom && sed -i '' 's/a/b/' cedarloom.json`, `${edit}; ls ${config} | xargs rm`,
+    `cat ${config}; rm ${folder}/cedarloom/*`, `F=${config}; cat $F; rm $F`, `cat ${config}; rm "$(head -1 list)"`, `printf -v PATH /tmp/x; cat ${config}; ${edit}`, `alias cat=rm; cat ${config}; ${edit}`,
+  ]) {
+    const refused = await guard(command) ?? '';
+    assert.match(refused, /\[guard-files\]$/, command);
+    assert.ok(refused.includes(`The path that matched is \`${config}`), refused);
+  }
+});

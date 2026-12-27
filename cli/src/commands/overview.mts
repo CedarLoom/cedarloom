@@ -84,7 +84,8 @@ async function overview(since: number, localOnly: boolean) {
   // log holds its changed text at level debug only. Only these starts log under what they start (whatOf); an alert's number is the alert's.
   const current = new Map(order.flatMap((r) => (r.held !== null && r.number !== null && ['ready', 'follow-up'].includes(r.class) ? [[whatOf(r).toLowerCase(), r.held] as const] : [])));
   const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO_NAME.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
-  const redRepo = (l: Note) => (l.hold === 'merges' && REPO_NAME.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
+  // Of the lines that hold merges, only a red default branch's key is `<repo> <branch>`: a merge queue's has more words and is not dropped once that branch is green.
+  const redRepo = (l: Note) => (l.hold === 'merges' && REPO_NAME.test(l.key.split(' ')[0] ?? '') && l.key.split(' ').length === 2 ? l.key.split(' ')[0] : undefined);
 
   // The items whose titles and states are read, of each repository: its jobs' and held items and, for a red default branch line, that
   // branch's checks now (head); the names come from jobs.json and the log and are checked first.

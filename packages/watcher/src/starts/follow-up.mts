@@ -12,7 +12,7 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { Cause } from '@cedarloom/shared/task-record';
 import type { Taken } from '../choices.mts';
-import { comment, type Config, DIR, type Job, labelsOf, log, message, ownerLift, type Poll, type Role, syncCancelled, VERSION, writeJobs } from '../common.mts';
+import { comment, type Config, DIR, type Job, labelsOf, log, message, note, noTried, ownerLift, type Poll, type Role, syncCancelled, VERSION, writeJobs } from '../common.mts';
 import { chose, defaulted } from '../ends.mts';
 import { conflicted, countLine, moreOf, namedHead } from '../merge/comments.mts';
 import { generatedOnly, mergeConflicts } from '../merge/conflicts.mts';
@@ -21,7 +21,7 @@ import type { AnyCandidate } from '../model-servers.mts';
 import { restarted } from '../records/restarts.mts';
 import type { Decision, Pr } from '../records/pull-request.mts';
 import { recordRedCi, redCiContext } from '../start-points.mts';
-import { kindOf, provider, startWorker } from '../starts.mts';
+import { kindOf, markStopped, provider, startWorker } from '../starts.mts';
 import { brief } from './brief.mts';
 import type { StepLog } from './failed-runs.mts';
 
@@ -117,6 +117,15 @@ export function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<
   } finally {
     rmSync(file, { force: true });
   }
+}
+// Stops follow-up j of its pull request, whose log key is at, for why; its try counts no more. A stop that fails is noted.
+export function stopFollowUp(poll: Poll, at: string, j: Job, why: string) {
+  const what = `${j.review ? 'review ' : ''}follow-up ${j.job}`;
+  try {
+    const out = provider(j.sessionProvider, 'stop', j.job) as { stopped?: boolean };
+    if (markStopped(j, out)) { j.moved = why; if (j.counted && j.pr !== undefined) noTried(j.repo, j.pr, j.job, j.counted); writeJobs(poll.jobs); note(poll, at, `${what} stopped: ${why}`); }
+    else note(poll, `${at} ${what}`, `not stopped: its session provider did not stop it, tried again next poll`, 'warn');
+  } catch (e) { note(poll, `${at} ${what}`, `not stopped: ${message(e)}`, 'warn'); }
 }
 // Takes off the needs-human label of the question whose reply the job got (lifts), then posts its count comment, each again next poll
 // until it succeeds. The label goes only now that jobs.json holds the worker, so a failed start leaves the question open, and before the
