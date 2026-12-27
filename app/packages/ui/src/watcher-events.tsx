@@ -44,14 +44,22 @@ const READS: Record<string, QueryFilters[]> = {
 };
 const TYPES = Object.keys(READS);
 
+// How long before the page's first `open` a read counts as of now: a page asks for its data as it opens the stream.
+const LOADED_MS = 5000;
+const justRead = ({ state: { fetchStatus, dataUpdatedAt } }: Query): boolean =>
+  fetchStatus === 'fetching' || Date.now() - dataUpdatedAt < LOADED_MS;
+
 /**
  * Reads the data of the watcher and the kept answers of the server again each time `source`, the server's events, says they
- * changed, in a hidden page once it shows; returns how to stop.
+ * changed, in a hidden page once it shows; the first `open` leaves out what the page just read. Returns how to stop.
  */
 export const followEvents = (source: EventTarget, queries: QueryClient): (() => void) => {
+  let loaded = false;
   // A first read in flight would take the invalidation as its own and keep what it read before the change.
   const again = (type: string, reads: QueryFilters[]): void => {
-    const matched = new Set(reads.flatMap((filters) => queries.getQueryCache().findAll(filters)));
+    const found = new Set(reads.flatMap((filters) => queries.getQueryCache().findAll(filters)));
+    const matched = [...found].filter((query) => type !== 'open' || loaded || !justRead(query));
+    if (type === 'open') loaded = true;
     const refetchType = focusManager.isFocused() ? 'active' : 'none';
     for (const query of matched) {
       const { queryKey } = query;

@@ -10,12 +10,13 @@ import {
   ReportData,
   type Report,
   ReportGroups,
-  TaskRecords,
+  TaskHours,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec } from './command-runner.ts';
 import type { Opened } from './opened.ts';
 import { type RepoScope, scopeFlags, whole } from './command-output.ts';
+import { readTasks } from './tasks.ts';
 
 // Whether the scope counts an item of `repo`, as cedarloom measures does: GitHub names ignore case.
 const counts = ({ repos, owners }: RepoScope, repo: string): boolean => {
@@ -36,7 +37,7 @@ export const mergeCosts = (exec: Exec, scope: RepoScope): Promise<Opened<MergeCo
 
 // Per UTC day of the measures, the pull requests opened at their push's end, the changes merged and reverted, and the jobs
 // that ended, by kind.
-const flowDays = (byDay: readonly Measures[], jobs: z.infer<typeof MeasureRows>, tasks: TaskRecords): Flow['days'] =>
+const flowDays = (byDay: readonly Measures[], jobs: z.infer<typeof MeasureRows>, tasks: TaskHours): Flow['days'] =>
   byDay.map(({ merges, reverts, window: { since, until } }) => {
     const within = (time: string): boolean => time >= since && time < until;
     const ended = (kind: string): number => jobs.filter((row) => row.kind === kind && within(row.end)).length;
@@ -51,7 +52,7 @@ const flowDays = (byDay: readonly Measures[], jobs: z.infer<typeof MeasureRows>,
 
 /**
  * The flow of a window for the scope from `cedarloom measures --json --since <window>`, alone, `--by day` and `--rows`, and
- * from `cedarloom tasks --json --local`: a pull request opened at its push's end, a job counted on the UTC day of its end, task
+ * from `cedarloom tasks --json --local --since <window>`: a pull request opened at its push's end, a job counted on the UTC day of its end, task
  * hours by cause and the five longest waits where tasks carry `waits`, and the repositories of the jobs.
  */
 export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope): Promise<Opened<Flow>> => {
@@ -60,7 +61,7 @@ export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope):
     whole(exec, 'cedarloom', [...measures, ...scopeFlags(scope)], Measures),
     whole(exec, 'cedarloom', [...measures, '--by', 'day', ...scopeFlags(scope)], z.array(Measures)),
     whole(exec, 'cedarloom', [...measures, '--rows'], MeasureRows),
-    whole(exec, 'cedarloom', ['tasks', '--json', '--local'], TaskRecords),
+    readTasks(exec, TaskHours, ['--since', window]),
   ]);
   if (!total.ok) return total;
   if (!byDay.ok) return byDay;

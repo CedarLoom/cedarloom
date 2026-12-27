@@ -1,3 +1,4 @@
+import { findTaskForRef } from '@cedarloom/core';
 import { Anchor, Button, Group, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
@@ -19,7 +20,6 @@ import {
 } from './pull-parts.tsx';
 import { RowAction } from './row-action.tsx';
 import { pullFix } from './row-actions.ts';
-import { findTaskForRef } from './score-parts.ts';
 import { Section } from './section.tsx';
 import { ItemLink, itemOf } from './starts.tsx';
 import { costText, numberText } from './task-format.ts';
@@ -68,7 +68,10 @@ const Waits = ({ pull, client }: { pull: Pull; client: Api }): ReactNode => (
 // The task the pull request belongs to, linked once the task records hold it.
 const TaskOf = ({ pull, client }: { pull: Pull; client: Api }): ReactNode => {
   const { task, repo, number } = pull;
-  const answered = useAnswer(['tasks'], task === null ? null : () => client.GET('/api/tasks')).answered;
+  const answered = useAnswer(
+    ['tasks', 'names'],
+    task === null ? null : () => client.GET('/api/tasks/names', { params: { query: {} } }),
+  ).answered;
   if (task === null) return <Text>{text('ui.pull.empty', { section: 'task' })}</Text>;
   const found = findTaskForRef(dataOf(answered)?.tasks ?? [], { repo, issue: task.issue, pr: number });
   return (

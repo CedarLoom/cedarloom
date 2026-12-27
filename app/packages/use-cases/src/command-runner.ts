@@ -157,8 +157,9 @@ const endTree = (child: ChildProcess, kill: () => boolean = () => child.kill()):
   }
 };
 
-// The most of each output a command run to its end may print, and how long its group has to end before SIGKILL.
-const MAX_OUTPUT = 16 * 1024 * 1024;
+/** The most of each output a command run to its end may print, in bytes. */
+export const MAX_OUTPUT = 16 * 1024 * 1024;
+// How long its group has to end before SIGKILL.
 const KILL_AFTER_MS = 5000;
 const POLL_MS = 100;
 

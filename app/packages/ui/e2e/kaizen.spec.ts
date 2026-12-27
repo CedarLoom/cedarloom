@@ -522,7 +522,7 @@ test('kaizen cards: own scores and proposals wait with their counts and no cost'
     page,
     {
       ...kaizenAnswers,
-      'GET /api/tasks': () => [200, { tasks: [finished, { ...finished, issue: 43, end: '2026-11-01T12:00:00.000Z' }] }],
+      'GET /api/tasks/names?since=7d': () => [200, { tasks: [{ ...finished, inQueue: false }] }],
       'GET /api/proposals': () => [200, recordedRead('proposals.json')],
     },
     '/kaizen',

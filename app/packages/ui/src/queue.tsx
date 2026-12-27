@@ -11,6 +11,7 @@ import { SidePane, useLost } from './frame.tsx';
 import { shortRepoOf } from './github-page.ts';
 import { Listing, ListingSkeleton } from './listing.tsx';
 import { dataOf, focusedInPlace, Load, useAnswer } from './load.tsx';
+import { useRecentTasks } from './task-reads.ts';
 import { text } from './message.ts';
 import { ModelCell, useModelOverrides } from './model-override.tsx';
 import type { components } from './openapi.d.ts';
@@ -372,7 +373,7 @@ const Ordered = ({
 /** What the watcher starts next, from every source, in a list that sorts and filters: a ticket is put first, held or released there. */
 export const Queue = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const overview = useAnswer(['overview'], () => client.GET('/api/overview'));
-  const tasks = useAnswer(['tasks'], () => client.GET('/api/tasks'));
+  const tasks = useRecentTasks(client);
   return (
     <Load
       queryKey={['queue']}

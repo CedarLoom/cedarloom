@@ -16,7 +16,6 @@ const READS = Object.keys(KEYS);
 
 describe('following the watcher events', () => {
   it.each([
-    ['open', ['proposals', 'journal', 'task-runs']],
     ['proposals.changed', ['proposals']],
     ['choices.changed', ['replay']],
     ['run.changed', ['journal', 'task-runs']],
@@ -46,6 +45,32 @@ describe('following the watcher events', () => {
     );
     stop();
     for (const unsubscribe of unwatch) unsubscribe();
+  });
+});
+
+describe('the opening of the stream', () => {
+  it('reads again on the first one only what is older than the load of the page, and on a later one all', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 0 });
+    const queries = new QueryClient();
+    const reads: string[] = [];
+    const watch = (key: string) =>
+      new QueryObserver(queries, { queryKey: [key], queryFn: () => reads.push(key) }).subscribe(() => {});
+    const unwatch = [watch('journal')];
+    const events = new EventTarget();
+    const stop = followEvents(events, queries);
+    onTestFinished(() => {
+      vi.useRealTimers();
+      stop();
+      for (const unsubscribe of unwatch) unsubscribe();
+    });
+    await vi.waitFor(() => expect(queries.isFetching()).toBe(0));
+    vi.setSystemTime(60_000);
+    unwatch.push(watch('tasks'), watch('overview'));
+    await vi.waitFor(() => expect(queries.isFetching()).toBe(0));
+    events.dispatchEvent(new Event('open'));
+    await vi.waitFor(() => expect(reads).toEqual(['journal', 'tasks', 'overview', 'journal']));
+    events.dispatchEvent(new Event('open'));
+    await vi.waitFor(() => expect(reads.slice(4).toSorted()).toEqual(['journal', 'overview', 'tasks']));
   });
 });
 

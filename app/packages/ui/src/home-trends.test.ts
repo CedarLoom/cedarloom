@@ -1,12 +1,12 @@
 import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { describe, expect, it } from 'vitest';
 import { trendsOf } from './home-trends.ts';
-import type { Task } from './task-measures.ts';
+import type { FullTask } from './task-measures.ts';
 
 const NOW = Date.parse('2026-12-14T12:00:00.000Z');
 const HOUR = 3_600_000;
 
-const task: Task = {
+const task: FullTask = {
   repo: 'acme/app',
   issue: 1,
   pr: 2,
@@ -33,7 +33,7 @@ const task: Task = {
 };
 
 // A task of `outcome` whose pull request ended `hours` before NOW.
-const ended = (outcome: string, hours: number): Task => ({
+const ended = (outcome: string, hours: number): FullTask => ({
   ...task,
   phases: { ...task.phases, push: { start: task.start, end: task.start } },
   outcome,

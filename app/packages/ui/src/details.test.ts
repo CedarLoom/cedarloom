@@ -1,14 +1,15 @@
+import { findTaskForRef } from '@cedarloom/core';
 import { UNREAD } from '@cedarloom/core/task-samples';
 import { describe, expect, it } from 'vitest';
 import type { components } from './openapi.d.ts';
 import { heldDetail, mishapDetail, toolCallDetail } from './row-details.ts';
-import { findTaskForRef, matchingRubricFailures, scorePartsOf, taskGithubLinks } from './score-parts.ts';
-import type { Task } from './task-measures.ts';
+import { matchingRubricFailures, scorePartsOf, taskGithubLinks } from './score-parts.ts';
+import type { FullTask } from './task-measures.ts';
 
 const iso = (hourOffset: number): string => new Date(Date.UTC(2026, 11, 3, hourOffset)).toISOString();
 const range = (startHour: number, endHour: number) => ({ start: iso(startHour), end: iso(endHour) });
 
-const scoredTask: Task = {
+const scoredTask: FullTask = {
   repo: 'acme/site',
   issue: 7,
   pr: 9,
@@ -74,7 +75,7 @@ const scoredTask: Task = {
   ...UNREAD,
 };
 
-const failedTask: Task = {
+const failedTask: FullTask = {
   ...scoredTask,
   outcome: 'failed',
   pr: null,
