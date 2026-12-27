@@ -29,11 +29,11 @@ npm install --global @cedarloom/cli
 
 The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
 
-The app imports no plugin code, and these views change files only through eight kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Use for builds on a bench run, which sets the models, reviewers and flow `cedarloom bench use` names in your user config, Start, Stop, Run again and Score again of a bench run, the watcher actions of the command palette, the work mode menu in Projects, which changes your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced. Open in the editor under Rule texts changes nothing itself.
+The app imports no plugin code, and these views change files only through eight kinds of buttons, which run commands: Put first, To bottom, Hold and Release in the start order, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Use for builds on a bench run, which sets the models, reviewers and flow `cedarloom bench use` names in your user config, Start, Stop, Run again and Score again of a bench run, the watcher actions of the command palette, the work mode menu in Projects and New work on the Board, which change your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced. Open in the editor under Rule texts changes nothing itself.
 
 ## Filter
 
-The Filter button under the brand narrows Home (all but its attention list), Board, Queue, Pull requests, History, Tasks, Cost, Usage report, Metrics, Bench, Choices made for you, Kaizen and the Logs tab of Health to the organizations and projects you choose. With none chosen, they show everything. The button names the choice: All projects, an organization with how many projects it holds, such as `acme (4)`, one project, or how many.
+The Filter button under the brand narrows Home (all but its attention list), Board, the start order, Pull requests, History, Tasks, Cost, Usage report, Metrics, Bench, Choices made for you, Kaizen and the Logs tab of Health to the organizations and projects you choose. With none chosen, they show everything. The button names the choice: All projects, an organization with how many projects it holds, such as `acme (4)`, one project, or how many.
 
 - The button opens a panel with a search, which has the focus. It lists the projects the watcher polls, grouped by organization, and any other the current view holds; once the view's items arrive, each shows how many it has, where the view counts them. While the watched projects load, the panel says so.
 - Pick an organization to take all its projects, or single projects. Only, or Shift+Enter, keeps just that one; Clear empties the choice. Apply takes it; Esc closes the panel without it and gives the focus back to the button.
@@ -103,9 +103,9 @@ Below the finished tasks, from `cedarloom overview`: your open pull requests, he
 
 Act on everything that waits for you in one list.
 
-![Inbox: the filters with their counts, the list of what waits for your answer with the critical approval first, and the open entry's card with its proof and its buttons.](../../../app/docs/screenshots/inbox-light.png#gh-light-mode-only)![Inbox: the filters with their counts, the list of what waits for your answer with the critical approval first, and the open entry's card with its proof and its buttons.](../../../app/docs/screenshots/inbox-dark.png#gh-dark-mode-only)
+![Inbox: the filters with their counts above the table of what waits for your answer, the critical approval first, and the open entry's card with its proof and its buttons.](../../../app/docs/screenshots/inbox-light.png#gh-light-mode-only)![Inbox: the filters with their counts above the table of what waits for your answer, the critical approval first, and the open entry's card with its proof and its buttons.](../../../app/docs/screenshots/inbox-dark.png#gh-dark-mode-only)
 
-What waits for your answer stands first: the critical approvals, the questions, the steps only you can take, then the other approvals, each kind oldest first. The problems and the other items follow by group. The filters and projects on the left show their counts, `j` and `k` move between the rows, Enter opens one and `x` ticks it. A line above the list says how many proposals wait.
+The filters stand above the list, each with its count but the log's, which has none, and the project filter of the side bar narrows it. What waits for your answer stands first, in one table under headings: the critical approvals, the questions, the other approvals, then the steps only you can take, each kind oldest first. An entry that arrives while the page is open goes to the end, so no row moves. A row shows what waits and why, the project and number, the risk of an approval and since when it waits; a value no read gives is left out. The problems and the other items follow, these in a table of their own by group, sorted by age. `j` and `k` move between the rows, Enter opens one and `x` ticks it. A line above the list says how many proposals wait.
 
 The open entry shows as a card beside the list, in a narrow window as a sheet:
 
@@ -131,7 +131,7 @@ A stopped watcher and a task that gave up (failed, refused, timed out or stalled
 
 Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, the watcher's restarts in the last 24 hours, from `cedarloom status`, and the low, medium or high choices CedarLoom took for you in the last 24 hours, counted in one row that leads to the choices of that day. The thresholds are the ones `cedarloom config show` prints under `app`: your settings, else their defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage, the status and the choices are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
 
-The Inbox lists new and seen entries; the number at its link counts the new ones. A new one has Mark seen and Dismiss, a seen one Dismiss and Restore; a row you mark keeps its place until the Inbox opens again. A box on each row picks it: Mark all seen and Dismiss selected sit on a line above the list, which stays while nothing is picked. Dismissed, last of the groups on the left, lists the dismissed entries, each with Restore, and Restore selected. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
+The Inbox lists new and seen entries; the number at its link counts the new ones. A new one has Mark seen and Dismiss, a seen one Dismiss and Restore; a row you mark keeps its place until the Inbox opens again. A box on each row picks it: Mark all seen and Dismiss selected sit on a line above the list, which stays while nothing is picked. Dismissed, the last of the filters, lists the dismissed entries, each with Restore, and Restore selected. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
 
 Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
 
@@ -139,28 +139,30 @@ Latest warnings and errors shows the newest four warning and error lines of the 
 
 Follow every issue from ready to merged across your projects.
 
-![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-light.png#gh-light-mode-only)![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](../../../app/docs/screenshots/board-dark.png#gh-dark-mode-only)
+![The Board: a row per project with its ready, working, reviewed, waiting and merged tasks, and its New work switch.](../../../app/docs/screenshots/board-light.png#gh-light-mode-only)![The Board: a row per project with its ready, working, reviewed, waiting and merged tasks, and its New work switch.](../../../app/docs/screenshots/board-dark.png#gh-dark-mode-only)
 
-From `cedarloom overview` and `queue`, read again as each poll of the watcher ends:
+From `cedarloom overview`, `queue` and `watch list`, read again as each poll of the watcher ends: one row per watched project, with how many of its issues are ready, at work, in review, waiting on you, and merged in the last 24 hours. A stuck task counts apart, with a red triangle. The heads show the totals. A number opens its tasks beside the list: a ready one with its size, its blockers and how many issues it unblocks, one at work with its age and tokens, a pull request with why it waits on you.
 
-- Ready: issues in start order, each with its `cl:p` rank, its size and how many issues it unblocks. Blocked issues follow with their blockers.
-- In progress: each job with its age, and each job the watcher set aside, from `cedarloom list`.
-- Review: each pull request with its checks, its follow-ups and why it waits on you.
-- Done: the merges in the overview's period.
+New work is the project's work mode as one switch: on is Build, off is Fix, in which nothing new starts while running tasks and their pull requests still end. Undo restores the mode it had. The mode menu in Projects also offers Watch and Off.
 
-A line above shows the workers against their cap and the next start.
+A line below shows the workers against their cap and the next start.
 
-In the panel of a cell, and on a task's page, a task whose agent runs has Stop. It asks once, as the running step is lost, then runs `cedarloom cancel` for that one job; the other agents go on, and a refusal of the command shows in the question. An app that an agent's session started only reads and has no Stop. Change cap opens the token limit of the task: it takes only a limit above what the job used, and says after how many more tokens the job stops.
+Beside a cell's number, and on a task's page, a task whose agent runs has Stop. It asks once, as the running step is lost, then runs `cedarloom cancel` for that one job; the other agents go on, and a refusal of the command shows in the question. An app that an agent's session started only reads and has no Stop. Change cap opens the token limit of the task: it takes only a limit above what the job used, and says after how many more tokens the job stops.
 
 Narrow the Board, or any view the Filter covers, to the projects you care about.
 
 ![The Board filtered to one project: the note above it names the project and how many items the counts cover.](../../../app/docs/screenshots/board-filtered-light.png#gh-light-mode-only)![The Board filtered to one project: the note above it names the project and how many items the counts cover.](../../../app/docs/screenshots/board-filtered-dark.png#gh-dark-mode-only)
 
-### Queue
+### Start order
 
 Decide what the watcher starts next.
 
-From `cedarloom queue`: what starts next from every source, in start order. To top and To bottom move an entry of your local queue with `cedarloom queue move`; both are off while the local queue holds one entry.
+The second tab of the Board, from `cedarloom queue`: what starts next from every source, with each ticket's place, when it starts or why it waits, why it stands there, and its risk. A ticket of a project without new work says so and never that it starts now.
+
+- Put first moves a ticket of your local queue to its top with `cedarloom queue move`; one that is not in the queue yet goes there with `cedarloom queue add`.
+- Hold and Release run `cedarloom hold` and `cedarloom release`. Tick several rows to put them first, hold or release them at once.
+- A row stays where it is and says its new place, until you sort the list or press Show in the new order. Undo takes the last change back.
+- A click on a ticket opens it beside the list: the reason it is held, its blockers, its model, and To bottom for an entry of your local queue.
 
 ### Pull requests
 
@@ -245,7 +247,9 @@ See and edit the steps a run follows, and the chains that run flows one after an
 From `cedarloom flow`, for your user folder or the project you pick:
 
 - A flow opens in Overview: its stages side by side, each with its steps. A square on a step is a task running there, a red outline is a stuck one and comes first, and a number such as +5 opens the list of all its tasks.
-- A click on a step opens Steps, the view to follow and edit a flow: one column of stages beside the settings, with ways back to an earlier step on the left and ways past steps on the right.
+- A click on a step opens Steps, the view to follow and edit a flow: one column of stages beside the settings, with ways back to an earlier step on the left and ways past steps on the right. In a narrow window a picked step opens in the side column over the page.
+- Risk level greys out the steps a run of that risk skips, in Overview and in Steps, by the gates of your config and of the flow.
+- A changed flow or chain stays in the browser while you work elsewhere, also over a reload, and a line below it says that it is not saved, until you save it or discard it.
 - A review step has Review rounds: pick 1 to 10 and it starts a [review loop](../../../docs/review-loop.md#the-review-loop-of-a-flow), Not set for a single review.
 - A chain opens as its flows in order, each with its stages, their running tasks as in Overview and a link to its editor, and what starts the next one.
 - Built-in flows and chains, and the flows of an [extension](/extensions/where-to-hook-in#flows), are read-only: Duplicate to edit makes a copy of your own.
@@ -258,7 +262,7 @@ Choose what starts work by itself, and with which flow.
 
 Open it with the tab Triggers of [Flows](#flows), or with the Triggers link of a flow there, which lists only the triggers that run that flow.
 
-From `cedarloom triggers list`, for the project you pick: every trigger with its event, state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that only the project's work mode keeps off names that mode, and a field shows what the layer you write to sets itself. With no project picked, it shows the triggers of your user config.
+From `cedarloom triggers list`, for the project you pick: every trigger with when it starts in words, its state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that only the project's work mode keeps off names that mode, and a field shows what the layer you write to sets itself. With no project picked, it shows the triggers of your user config.
 
 - Pick the config layer to write to: user, organization, local or project; all but user need a picked project. A project config only narrows a trigger or switches it off.
 - The switch turns a trigger on or off in that layer. Edit opens its form; on a default trigger, a field left blank stays inherited.
@@ -271,7 +275,7 @@ From `cedarloom triggers list`, for the project you pick: every trigger with its
 
 Compare how each flow's runs end and how long they take.
 
-At `/flows/runs`, from `cedarloom run list --since`: a table of each flow template's ended runs in a period (week, month or quarter), with its failure rate (runs with outcome `failed`), mean run time and run count, sortable by any column. A Refresh select (off, every 10 s or every 30 s, 30 s at first) reads the table again in place.
+At `/flows/runs`, from `cedarloom run list --since`: a table of each flow template's ended runs in a period (week, month or quarter), with its failure rate (runs with outcome `failed`), mean run time and run count, sortable by any column. Below it, the 20 newest runs, each with its step, its outcome and the tokens its jobs used. A Refresh select (off, every 10 s or every 30 s, 30 s at first) reads the table again in place.
 
 ### Kaizen
 

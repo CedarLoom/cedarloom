@@ -1577,9 +1577,24 @@ describe('the log route', () => {
   });
 });
 
+describe('putting a ticket first', () => {
+  it('puts a ticket that is not in the queue first with cedarloom queue add, and takes it out with queue remove', async () => {
+    const queue = { starts: [], queue: ['acme/docs#3'], unreached: ['acme/docs#3'] };
+    const { send, ran } = await served({
+      'cedarloom queue add acme/docs#3 1': '1. acme/docs#3\n',
+      'cedarloom queue remove acme/docs#3': 'The queue is empty.\n',
+      'cedarloom queue --json': JSON.stringify(queue),
+    });
+    const answer = [200, { ...queue, findings: [] }];
+    expect(await send('POST', '/api/queue/add', { issue: 'acme/docs#3', to: 'top' })).toEqual(answer);
+    expect(await send('POST', '/api/queue/remove', { issue: 'acme/docs#3' })).toEqual(answer);
+    expect(commands(ran)).toEqual(['queue add', 'queue', 'queue remove', 'queue']);
+  });
+});
+
 describe('the queue move', () => {
   it('moves an entry to the bottom with cedarloom queue move, then answers the queue', async () => {
-    const queue = { starts: [], unreached: ['acme/docs#3', 'acme/site#14'] };
+    const queue = { starts: [], queue: ['acme/site#14', 'acme/docs#3'], unreached: ['acme/site#14', 'acme/docs#3'] };
     const { send, ran } = await served({
       'cedarloom queue move acme/docs#3 999999': '1. acme/site#14\n2. acme/docs#3\n',
       'cedarloom queue --json': JSON.stringify(queue),
@@ -1592,7 +1607,7 @@ describe('the queue move', () => {
   });
 
   it('moves an outside entry by its own reference', async () => {
-    const queue = { starts: [], unreached: ['PROJ-5'] };
+    const queue = { starts: [], queue: ['PROJ-5'], unreached: ['PROJ-5'] };
     const { send, ran } = await served({
       'cedarloom queue move PROJ-5 1': '1. PROJ-5\n',
       'cedarloom queue --json': JSON.stringify(queue),

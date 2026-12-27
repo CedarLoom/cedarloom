@@ -1,19 +1,22 @@
+import type { TaskRecords } from '@cedarloom/core';
 import { Stack } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { Listing } from './listing.tsx';
-import { Load } from './load.tsx';
+import { dataOf, Failed, failureOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { useRefresh } from './refresh.tsx';
+import { type Run, recentRuns, runTokens } from './run-rows.ts';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
-import { durationText, percentText } from './task-format.ts';
+import { durationText, percentText, tokensText } from './task-format.ts';
 import { sortedTemplates, type TemplateColumn, type TemplateSort, templateRows } from './template-stats.ts';
 
 const WINDOWS = { week: '7d', month: '30d', quarter: '90d' } as const;
 type Window = keyof typeof WINDOWS;
 const NAMES = ['week', 'month', 'quarter'] as const;
+const RUN_COLUMNS = ['run', 'step', 'outcome', 'tokens'] as const;
 const COLUMNS = ['template', 'failure_rate', 'average', 'runs'] as const satisfies readonly TemplateColumn[];
 
 const cells = (row: ReturnType<typeof templateRows>[number]): [string, ...ReactNode[]] => [
@@ -24,6 +27,49 @@ const cells = (row: ReturnType<typeof templateRows>[number]): [string, ...ReactN
   String(row.runs),
 ];
 
+const runCells =
+  (tasks: TaskRecords) =>
+  (run: Run): [string, ...ReactNode[]] => [
+    run.runId,
+    `${run.repo ?? text('ui.flows.local')}${run.issue === null ? '' : `#${String(run.issue)}`}`,
+    run.step ?? run.steps?.at(-1)?.step ?? text('ui.tasks.none'),
+    run.outcome == null
+      ? text('ui.tasks.outcome', { key: 'running' })
+      : text('ui.history.outcome', { outcome: run.outcome }),
+    tokensText(runTokens(run, tasks)),
+  ];
+
+// How each flow did, then the newest runs, each with its step, result and cost.
+const RunListings = ({
+  runs,
+  tasks,
+  sort,
+  onSort,
+}: {
+  runs: readonly Run[];
+  tasks: TaskRecords;
+  sort: TemplateSort;
+  onSort: (column: TemplateColumn) => void;
+}): ReactNode => (
+  <Stack>
+    <Listing
+      columns={COLUMNS}
+      numbers={['failure_rate', 'average', 'runs']}
+      sortable={COLUMNS}
+      sort={sort}
+      onSort={onSort}
+      empty={text('ui.empty')}
+      rows={sortedTemplates(templateRows(runs), sort).map(cells)}
+    />
+    <Listing
+      columns={RUN_COLUMNS}
+      numbers={['tokens']}
+      empty={text('ui.empty')}
+      rows={recentRuns(runs).map(runCells(tasks))}
+    />
+  </Stack>
+);
+
 /**
  * The Runs tab of Flows: each flow template's ended runs of a period: its failure rate, mean run time and run count, sorted by a column; the
  * runs are read again as the refresh select says, and a row updates in place.
@@ -32,6 +78,9 @@ export const TemplateRuns = ({ client }: { client: Api }): ReactNode => {
   const [period, setPeriod] = useState<Window>('week');
   const [sort, setSort] = useState<TemplateSort>({ column: 'template', direction: 'asc' });
   const { every, control } = useRefresh();
+  const { answered } = useAnswer(['tasks'], () => client.GET('/api/tasks'));
+  const tasks = dataOf(answered)?.tasks ?? [];
+  const failed = failureOf(answered);
   const sortBy = (column: TemplateColumn): void =>
     setSort((was) => ({ column, direction: was.column === column && was.direction === 'asc' ? 'desc' : 'asc' }));
   return (
@@ -47,6 +96,7 @@ export const TemplateRuns = ({ client }: { client: Api }): ReactNode => {
           />
           {control}
         </Stack>
+        {failed !== null && <Failed message={failed} focus={false} />}
         <Load
           queryKey={['runs', WINDOWS[period]]}
           request={() => client.GET('/api/runs', { params: { query: { since: WINDOWS[period] } } })}
@@ -55,15 +105,7 @@ export const TemplateRuns = ({ client }: { client: Api }): ReactNode => {
           {({ runs }) => (
             <Scoped refs={runs.map(({ repo }) => repo)}>
               {(keep) => (
-                <Listing
-                  columns={COLUMNS}
-                  numbers={['failure_rate', 'average', 'runs']}
-                  sortable={COLUMNS}
-                  sort={sort}
-                  onSort={sortBy}
-                  empty={text('ui.empty')}
-                  rows={sortedTemplates(templateRows(runs.filter(({ repo }) => keep(repo))), sort).map(cells)}
-                />
+                <RunListings runs={runs.filter(({ repo }) => keep(repo))} tasks={tasks} sort={sort} onSort={sortBy} />
               )}
             </Scoped>
           )}

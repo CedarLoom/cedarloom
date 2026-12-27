@@ -19,7 +19,9 @@ import {
   type WatchedClones,
   ownerSteps,
   questionAnswer,
+  queueAdd,
   queueMove,
+  queueRemove,
   runCliFix,
   setupChecks,
   startQueue,
@@ -28,7 +30,7 @@ import {
   watcherCommand,
   watcherOverview,
 } from '@cedarloom/use-cases';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
@@ -297,16 +299,19 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
 const dropping = (log: (error: unknown) => void, kept: readonly Pick<Remembered<unknown>, 'reset'>[]) => (): void =>
   kept.forEach(({ reset }) => reset(log));
 
-// POST /api/queue/move: moves an issue in the start queue.
-const queueMoveRoute = (app: FastifyInstance, { exec, version }: Machine): void => {
+// POST /api/queue/add, /api/queue/move and /api/queue/remove: put an issue into the local queue, move it there and take it out.
+const queueEditRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { refuse, answer } = replies(version);
-  // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.
-  const move = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };
-  routes.post('/api/queue/move', move, async ({ body }, reply) => {
-    const moved = await queueMove(exec, body);
-    return moved.ok ? answer(reply, await startQueue(exec)) : refuse(reply, moved.refusal);
-  });
+  // The queue after the edit: its entries show it at once, its start order after the watcher's next poll.
+  const after = async (reply: FastifyReply, edited: Awaited<ReturnType<typeof queueMove>>) =>
+    edited.ok ? answer(reply, await startQueue(exec)) : refuse(reply, edited.refusal);
+  // Only a checked issue and position reach the command line.
+  const place = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };
+  routes.post('/api/queue/add', place, async ({ body }, reply) => after(reply, await queueAdd(exec, body)));
+  routes.post('/api/queue/move', place, async ({ body }, reply) => after(reply, await queueMove(exec, body)));
+  const remove = { schema: { body: BODIES.unqueue, response: { 200: BODIES.queue, ...ERRORS } } };
+  routes.post('/api/queue/remove', remove, async ({ body }, reply) => after(reply, await queueRemove(exec, body)));
 };
 
 /**
@@ -323,8 +328,8 @@ const queueMoveRoute = (app: FastifyInstance, { exec, version }: Machine): void 
  * What decides a merge or starts work never comes from such an answer: a write reads the watch list anew, and each command it
  * runs reads the state it changes itself. The queue, the tasks, one pull request, gates, runs, health and models are read live.
  * POST /api/watcher/stop: ends one job of a task, whose running step is lost.
- * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/move: the commands that change only the local
- * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
+ * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/add, move and remove: the commands that change only
+ * the local watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
  * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST stop, again and rescore below /api/bench/runs/<run>: stop a
  * running one, run it once more and grade its tries again. POST /api/score: grades the due
  * jobs of one or more tasks with the rubric judge. POST /api/score/mine and /api/score/wrong: keep the owner's own score of a
@@ -380,6 +385,6 @@ export const watcherRoutes = (
   settingsRoutes(app, machine, { clones, repos, stale: staleRepos, reset: installed });
   usageRoutes(app, machine);
   choiceRoutes(app, machine);
-  queueMoveRoute(app, machine);
+  queueEditRoutes(app, machine);
   return staleConfig;
 };

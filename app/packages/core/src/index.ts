@@ -188,6 +188,7 @@ export {
   QuestionAnswer,
   QuestionLetter,
   QueueMove,
+  QueueRemove,
   ModelChange,
   ModelChoices,
   ModelChoicesQuery,

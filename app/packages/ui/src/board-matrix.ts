@@ -1,6 +1,7 @@
 import { type FactoryTask, factoryTasks, TASK_STATES, type TaskState } from './factory-map.ts';
-import { GITHUB, pageOf } from './github-page.ts';
+import { GITHUB, pageOf, shortRepoOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
+import { isTicket, orderedStarts } from './queue-table.ts';
 import { isOutside, itemOf } from './starts.tsx';
 import type { Task } from './task-measures.ts';
 import { recentDone, type Usage } from './work-board.ts';
@@ -9,10 +10,6 @@ type Watched = components['schemas']['WatcherOverview'];
 type Queued = components['schemas']['StartQueue'];
 type Journal = components['schemas']['RunList'];
 type ReadyIssue = Watched['ready'][number]['issues'][number];
-
-/** Filters offered above the Board repository-by-state matrix. */
-export const MATRIX_FILTERS = ['all', 'needs', 'stuck'] as const;
-export type MatrixFilter = (typeof MATRIX_FILTERS)[number];
 
 /** A run of the watcher's journal: its flow and the step an agent works on, null between steps. */
 type OpenRun = Pick<Journal['runs'][number], 'step' | 'risk'> & {
@@ -61,18 +58,16 @@ export interface MatrixTask extends FactoryTask {
 export interface BoardMatrixRow {
   repo: string;
   shortRepo: string;
-  code: string;
-  total: number;
   cells: Record<TaskState, MatrixTask[]>;
 }
 
-/** The currently selected repository-and-state cell driving the side panel. */
+/** The repository-and-state cell whose tasks the side column lists. */
 export interface MatrixSelection {
   repo: string;
   state: TaskState;
 }
 
-/** The next start in queue order, shown in the Board slots bar. */
+/** The next start in queue order, shown below the Board's list. */
 interface NextStart {
   repo: string;
   number: number | null;
@@ -86,20 +81,16 @@ export interface BoardMatrixData {
   rows: BoardMatrixRow[];
   /** The tasks per state; shipped is null while the merged pull requests are not read. */
   totals: Record<TaskState, number> | (Record<Exclude<TaskState, 'shipped'>, number> & { shipped: null });
-  needsTotal: number;
   stuckTotal: number;
   doneOlder: number;
   slots: { workers: number; max: number | string } | null;
   next: NextStart | null;
 }
 
-// State order when choosing the initial side-panel selection: Waiting on you first, then active work.
-const PICK_ORDER: readonly TaskState[] = ['needs', 'working', 'review', 'queued', 'shipped'];
-
 const refKey = (repo: string, number: number | null): string => `${repo}#${String(number)}`.toLowerCase();
 
-// A blocker `#12` lies in the blocked issue's repository, `owner/repo#12` in another.
-const blockerOf = (repo: string, ref: string): { ref: string; url: string } => {
+/** A blocker of a ticket of `repo`: `#12` lies in that repository, `owner/repo#12` in another. */
+export const blockerOf = (repo: string, ref: string): { ref: string; url: string } => {
   const [named = '', number = ''] = ref.split('#');
   return { ref, url: `${GITHUB}/${named === '' ? repo : named}/issues/${number}` };
 };
@@ -175,28 +166,23 @@ const nextStartOf = (
   overview: Watched,
   queue: Queued,
   readyMap: Map<string, ReadyIssue>,
-  keep: (ref: string) => boolean,
+  { keep = () => true, builds = () => true }: Pick<MatrixOptions, 'keep' | 'builds'>,
 ): NextStart | null => {
   const taken = new Set([
     ...overview.inProgress.flatMap(({ repo, numbers }) => numbers.map((n) => refKey(repo, n))),
     ...overview.pullRequests.map(({ repo, number }) => refKey(repo, number)),
   ]);
-  for (const start of queue.starts) {
-    if (start.held === null || !keep(start.repo)) continue;
-    const key = refKey(start.repo, start.number);
-    const issue = readyMap.get(key);
-    const blocked = issue !== undefined && issue.blockers !== null && issue.blockers.length > 0;
-    if (taken.has(key) || blocked) continue;
-    // An outside tracker's issue has no GitHub page.
-    return {
-      repo: start.repo,
-      number: start.number,
-      issue: start.issue,
-      title: start.title,
-      url: isOutside(start) ? null : pageOf(start.repo, start.number),
-    };
-  }
-  return null;
+  const isNext = ({ held, repo, number, source }: Queued['starts'][number]): boolean =>
+    held !== null &&
+    keep(repo) &&
+    (builds(repo) || !isTicket({ source })) &&
+    !taken.has(refKey(repo, number)) &&
+    (readyMap.get(refKey(repo, number))?.blockers ?? []).length === 0;
+  const start = orderedStarts(queue).find(isNext);
+  if (start === undefined) return null;
+  const { repo, number, issue, title } = start;
+  // An outside tracker's issue has no GitHub page.
+  return { repo, number, issue, title, url: isOutside(start) ? null : pageOf(repo, number) };
 };
 
 const EMPTY_CAP = { tokens: null, capTask: null, jobLabel: null, capped: false, running: null };
@@ -257,7 +243,7 @@ const readyDetails = (
 // Each held start's place in the start order, 1 first, by repo#number; a held start without a number holds its place too.
 const indexPositions = (queue: Queued): Map<string, number> =>
   new Map(
-    queue.starts
+    orderedStarts(queue)
       .filter(({ held }) => held !== null)
       .flatMap(({ repo, number }, index) => (number === null ? [] : [[refKey(repo, number), index + 1] as const]))
       .toReversed(),
@@ -313,21 +299,20 @@ const enrichTask = (task: FactoryTask, { jobs, pulls, ready, positions, runs }: 
 const compareTasks = (a: MatrixTask, b: MatrixTask): number =>
   (b.ageMs ?? -1) - (a.ageMs ?? -1) || (a.number ?? 0) - (b.number ?? 0);
 
-const groupByRepo = (tasks: readonly MatrixTask[]): BoardMatrixRow[] => {
+// A row for each of `projects`, also without a task, and for each other project with one.
+const groupByRepo = (projects: readonly string[], tasks: readonly MatrixTask[]): BoardMatrixRow[] => {
   const rows = new Map<string, BoardMatrixRow>();
-  for (const task of tasks) {
-    const key = task.repo.toLowerCase();
-    let row = rows.get(key);
-    if (row === undefined) {
-      row = { repo: task.repo, shortRepo: task.shortRepo, code: task.code, total: 0, cells: emptyCells() };
-      rows.set(key, row);
-    }
-    row.cells[task.state].push(task);
-    row.total += 1;
-  }
-  // By the open tasks, so a row keeps its place when the merged ones arrive.
-  const open = ({ total, cells }: BoardMatrixRow): number => total - cells.shipped.length;
-  const sorted = [...rows.values()].toSorted((a, b) => open(b) - open(a) || a.repo.localeCompare(b.repo));
+  const rowOf = (repo: string): BoardMatrixRow => {
+    const row = rows.get(repo.toLowerCase()) ?? { repo, shortRepo: shortRepoOf(repo), cells: emptyCells() };
+    rows.set(repo.toLowerCase(), row);
+    return row;
+  };
+  for (const repo of projects) rowOf(repo);
+  for (const task of tasks) rowOf(task.repo).cells[task.state].push(task);
+  // By name, so a row keeps its place whatever its numbers become.
+  const sorted = [...rows.values()].toSorted(
+    (a, b) => a.shortRepo.localeCompare(b.shortRepo) || a.repo.localeCompare(b.repo),
+  );
   for (const row of sorted) {
     for (const state of TASK_STATES) row.cells[state].sort(compareTasks);
   }
@@ -339,24 +324,6 @@ export const matrixTaskOf = (data: BoardMatrixData, repo: string, number: number
   data.rows
     .flatMap((row) => TASK_STATES.flatMap((state) => row.cells[state]))
     .find((task) => task.number === number && task.repo.toLowerCase() === repo.toLowerCase());
-
-/** Whether `task` matches the chosen Board matrix filter. */
-export const matchesMatrixFilter = (task: MatrixTask, filter: MatrixFilter): boolean => {
-  if (filter === 'all') return true;
-  if (filter === 'stuck') return task.stuck;
-  return task.state === 'needs';
-};
-
-/** The initial cell selected for the Board side panel: first Waiting on you cell, else first non-empty cell. */
-export const defaultMatrixSelection = (rows: readonly BoardMatrixRow[]): MatrixSelection | null => {
-  if (rows.length === 0) return null;
-  for (const state of PICK_ORDER) {
-    const found = rows.find((row) => row.cells[state].length > 0);
-    if (found !== undefined) return { repo: found.repo, state };
-  }
-  const first = rows[0];
-  return first === undefined ? null : { repo: first.repo, state: 'queued' };
-};
 
 /** Every repository reference present on the Board, for the repository scope filter. */
 export const boardRefs = (overview: Watched, queue: Queued): string[] => {
@@ -377,6 +344,10 @@ interface MatrixOptions {
   stuckMinutes: number | null;
   now: number;
   keep?: (ref: string) => boolean;
+  /** The watched projects, each a row. */
+  projects?: readonly string[];
+  /** Whether a project takes new work: without it, none of its tickets starts next. */
+  builds?: (repo: string) => boolean;
 }
 
 /** Builds the Board repository-by-state matrix in scope at `now`, with every task appearing in exactly one cell. */
@@ -399,7 +370,7 @@ export const boardMatrix = (overview: Watched, options: MatrixOptions): BoardMat
   })
     .filter(({ repo }) => keep(repo))
     .map((task) => enrichTask(task, indexes));
-  const rows = groupByRepo(scoped);
+  const rows = groupByRepo((options.projects ?? []).filter(keep), scoped);
   const totals = emptyTotals();
   let stuckTotal = 0;
   for (const task of scoped) {
@@ -414,11 +385,10 @@ export const boardMatrix = (overview: Watched, options: MatrixOptions): BoardMat
   return {
     rows,
     totals,
-    needsTotal: totals.needs,
     stuckTotal,
     doneOlder,
     slots: host === undefined ? null : { workers: host.workers, max: overview.health.maxWorkers },
-    next: nextStartOf(overview, options.queue, ready, keep),
+    next: nextStartOf(overview, options.queue, ready, options),
   };
 };
 

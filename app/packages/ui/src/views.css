@@ -432,7 +432,6 @@ main:focus {
 /* On a phone or coarse pointer, every control is at least 44 px tall and inputs stay at 16 px so mobile browsers never zoom them. */
 @media (max-width: 56.25em), (pointer: coarse) {
   .skip,
-  .inbox-header a,
   .shell td .mantine-Anchor-root,
   .shell .mantine-Anchor-root[type="button"],
   .shell .mantine-Radio-label {
@@ -459,7 +458,6 @@ main:focus {
   .top-palette,
   .way,
   .inbox-groups a,
-  .inbox-header a,
   .shell td .mantine-Anchor-root,
   .shell .mantine-Anchor-root[type="button"],
   .nav a,

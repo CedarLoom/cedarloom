@@ -17,6 +17,8 @@ type StepCardData = {
   invalid: boolean;
   /** The place of the selected step, which may be one in a branch of this step. */
   selectedId: string | undefined;
+  /** The places the picked risk level skips. */
+  skipped: ReadonlySet<string>;
   onPick: (place: string) => void;
   /** Opens and folds the box of a parallel step. */
   onToggle: () => void;
@@ -59,6 +61,7 @@ const Branches = ({ box, data }: { box: NonNullable<PlacedStep['box']>; data: St
               type="button"
               className="flows-card flows-inner nodrag nopan"
               data-selected={String(place === data.selectedId)}
+              data-skipped={data.skipped.has(place) || undefined}
               aria-current={place === data.selectedId ? 'step' : undefined}
               onClick={(event) => {
                 event.stopPropagation();
@@ -66,7 +69,7 @@ const Branches = ({ box, data }: { box: NonNullable<PlacedStep['box']>; data: St
               }}
               onKeyDown={keepEnter}
             >
-              <StepText step={step} />
+              <StepText step={step} skipped={data.skipped.has(place)} />
             </button>
           );
         })}
@@ -89,6 +92,7 @@ export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode
       data-active={String(data.marks.length > 0)}
       data-selected={String(selected)}
       data-invalid={String(data.invalid)}
+      data-skipped={data.skipped.has(step.id) || undefined}
       style={{ width: placed.width, height: placed.height }}
     >
       <Handle
@@ -106,7 +110,7 @@ export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode
         <Notes data={data} />
       </span>
       <span className="flows-card-row">
-        <span className="flows-card-line">{lineOf(step)}</span>
+        <span className="flows-card-line">{data.skipped.has(step.id) ? text('ui.flows.skipped') : lineOf(step)}</span>
         <Tasks marks={data.marks} />
       </span>
       {box !== null && <Branches box={box} data={data} />}

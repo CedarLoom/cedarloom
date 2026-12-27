@@ -50,7 +50,9 @@ const answers = {
   'choices --json': () => recorded('choices.json'),
   // history --json [--since <window>]: the recorded entries, whatever the window.
   'history --json': () => recorded('history.json'),
+  'queue add': () => `1. ${args[2]}\n`,
   'queue move': () => `1. ${args[2]}\n`,
+  'queue remove': () => 'queue: empty\n',
   // model --json, and model set or clear --json: the recorded overrides, whatever the edit.
   'model --json': () => recorded('model.json'),
   'bench list --json': () => recorded('bench-list.json'),

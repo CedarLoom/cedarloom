@@ -189,9 +189,10 @@ const queueOf = ({ ready }: Work) =>
     starts: [
       ...queue.starts,
       ...ready.map(({ repo, number, title }) =>
-        Object.assign({}, queue.starts[1], { repo, number, issue: `${repo}#${number}`, title }),
+        Object.assign({}, queue.starts[0], { repo, number, issue: `${repo}#${number}`, title }),
       ),
     ],
+    queue: [...queue.queue, ...ready.map(({ repo, number }) => `${repo}#${number}`)],
   });
 
 const stepsOf = ({ pulls }: Work) =>

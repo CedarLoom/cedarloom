@@ -1,11 +1,10 @@
-/* The task state shapes of the Board matrix. */
+/* The task state shapes of the Board. */
 .task-square {
   display: block;
   width: 12px;
   height: 12px;
   flex: none;
   color: var(--cl-ink-2);
-  transition: opacity 150ms ease;
 }
 
 .task-square svg {
@@ -32,11 +31,7 @@
   color: var(--cl-danger-text);
 }
 
-.task-square[data-dim="true"] {
-  opacity: 0.14;
-}
-
-/* Shared segmented filter button of Home and the Board matrix; constant weight prevents width shift. */
+/* Shared segmented filter button of Home; constant weight prevents width shift. */
 .filter-seg {
   min-height: 2rem;
   padding-inline: var(--cl-space-sm-md);
@@ -79,7 +74,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .task-square[data-state="working"][data-static="false"]:not([data-stuck]),
   .live-dot {
     animation: cl-task-pulse 2.6s ease-in-out infinite;
   }
