@@ -170,9 +170,13 @@ export const benchRunSearch = (search: Record<string, unknown>): BenchRunSearch 
   vs: runId(search['vs']),
 });
 
-/** The run that the comparison on the Bench page starts with. */
-export type BenchSearch = { with?: string | undefined };
-export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({ with: runId(search['with']) });
+/** The run that the comparison on the Bench page starts with, and the two runs its diff is of, else the last two. */
+export type BenchSearch = { with?: string | undefined; before?: string | undefined; after?: string | undefined };
+export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
+  with: runId(search['with']),
+  before: runId(search['before']),
+  after: runId(search['after']),
+});
 
 /** The window of History and the actor and kind it keeps, every one where none is named. */
 export type HistorySearch = {

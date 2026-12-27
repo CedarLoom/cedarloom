@@ -17,6 +17,7 @@ import {
   benchExport,
   benchRescore,
   benchRunList,
+  benchDiff,
   benchShow,
   benchShowTry,
   benchStop,
@@ -64,6 +65,7 @@ const RunPath = z.strictObject({ run: BenchRunId });
 // As much as cedarloom bench compare reads.
 const COMPARE_BYTES = 8 * 1024 * 1024;
 const TryPath = z.strictObject({ run: BenchRunId, try: BenchTryNumber });
+const DiffQuery = z.strictObject({ before: BenchRunId, after: BenchRunId });
 
 // GET /api/bench/runs/<run>/export: the file made to be shared, which the page shows before it saves it. POST /api/bench/compare: such
 // files and own runs side by side.
@@ -85,7 +87,7 @@ const fileRoutes = (app: FastifyInstance, machine: Machine): void => {
 };
 
 // GET /api/bench/runs: every recorded bench run. GET /api/bench/runs/<run> and /tries/<try> below it: one in full, and one of its
-// tries. POST /stop below a run: ends it while it runs. POST /again: runs its plan once more, and /rescore: grades its kept tries
+// tries. GET /api/bench/diff: what changed between two runs. POST /stop below a run: ends it while it runs. POST /again: runs its plan once more, and /rescore: grades its kept tries
 // again, each started on its own in the clone of the repository the body names, which both need. GET /use: the settings its result
 // gives, in the clone of the repository `repo`. POST /use: sets them, only where they are the ones the client confirmed.
 export const benchRunRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
@@ -93,6 +95,10 @@ export const benchRunRoutes = (app: FastifyInstance, machine: Machine, lists: Re
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { exec } = machine;
   routes.get('/api/bench/runs', read(BODIES.benchRuns), async (_req, reply) => answer(reply, await benchRunList(exec)));
+  const diff = { schema: { querystring: DiffQuery, response: { 200: BODIES.benchDiff, ...ERRORS } } };
+  routes.get('/api/bench/diff', diff, async ({ query }, reply) =>
+    answer(reply, await benchDiff(exec, query.before, query.after)),
+  );
   const show = { schema: { params: RunPath, response: { 200: BODIES.benchShow, ...ERRORS } } };
   routes.get('/api/bench/runs/:run', show, async ({ params }, reply) =>
     answer(reply, await benchShow(exec, params.run)),

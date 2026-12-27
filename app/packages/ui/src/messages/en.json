@@ -159,6 +159,7 @@
           "watcher_restarted": ["Watcher restarts"],
           "choices_made": ["Choices made for you"],
           "kaizen_waits": ["Waiting for Kaizen"],
+          "bench_regression": ["Bench regressions"],
           "other": ["Waiting"]
         }
       ]
@@ -264,6 +265,7 @@
           "watcher_restarted": ["Restarted"],
           "choices_made": ["Choices"],
           "kaizen_waits": ["Kaizen"],
+          "bench_regression": ["Regression"],
           "other": ["Waiting"]
         }
       ]
@@ -786,6 +788,38 @@
         }
       ]
     ],
+    "ui.bench.diff": [
+      [
+        "what",
+        "select",
+        {
+          "about": ["Run ", ["before"], " to run ", ["after"], "."],
+          "added": ["Only in the newer run: ", ["list"]],
+          "removed": ["Only in the older run: ", ["list"]],
+          "same": ["Nothing of the setup changed."],
+          "unread": ["The settings were not compared, as a run did not record them."],
+          "few": ["Fewer than 2 tasks ran in both, so no measure compares."],
+          "change": ["Change"],
+          "name": ["Name"],
+          "old": ["Before"],
+          "new": ["After"],
+          "measure": ["Measure"],
+          "difference": ["Change (95%)"],
+          "unclear": ["not separable"],
+          "solved": ["Solved"],
+          "tokensPerSolved": ["Tokens per solved task"],
+          "timePerSolved": ["Time per solved task"],
+          "usdPerSolved": ["Cost per solved task"],
+          "inventory": ["Inventory"],
+          "settings": ["Setting"],
+          "model": ["Model"],
+          "rules": ["Flow or rules"],
+          "plugin": ["Plugin"],
+          "cli": ["CLI"],
+          "other": []
+        }
+      ]
+    ],
     "ui.bench.empty": ["No bench runs yet. A run tells you which setup solves your tasks best, cheapest and fastest."],
     "ui.bench.extra": [
       [
@@ -1021,6 +1055,7 @@
           "worse": ["What got worse"],
           "runs": ["Runs"],
           "compare": ["Compare runs and files"],
+          "diff": ["What changed"],
           "setups": ["How the setups compare"],
           "chart": ["Score against cost, tokens or time"],
           "other": ["Cost per model"]

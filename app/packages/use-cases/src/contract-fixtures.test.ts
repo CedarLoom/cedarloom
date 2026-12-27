@@ -13,6 +13,7 @@ const fixture = (name: string): Record<string, unknown> =>
 const documents: [string, string, () => unknown][] = [
   ...[
     'bench-compare',
+    'bench-diff',
     'bench-export',
     'bench-list',
     'bench-runs',

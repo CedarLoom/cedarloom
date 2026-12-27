@@ -30,11 +30,13 @@ const firstTry = BenchShowTry.parse(recordedRead('bench-show-try.json'));
 const earlier = BenchShow.parse(recordedRead('bench-show-earlier.json'));
 const RUN = '/bench/20261209070000000';
 const RUN_API = '/api/bench/runs/20261209070000000';
+const diff = recordedRead('bench-diff.json');
 
 // The answers of the pages of a run, whose document `show` gives anew for each read.
 const showAnswers = (show: () => BenchShow = () => ended): Answers => ({
   'GET /api/features': () => [200, featuresOf(true, 'user')],
   'GET /api/bench/runs': () => [200, benchRuns],
+  'GET /api/bench/diff': () => [200, diff],
   [`GET ${RUN_API}`]: () => [200, show()],
   [`GET ${RUN_API}/tries/1`]: () => [200, firstTry],
   'GET /api/bench/runs/20261208130000000': () => [200, earlier],
@@ -45,7 +47,8 @@ const startAnswers = () => {
   let { runs } = benchRuns;
   return {
     'GET /api/features': () => [200, featuresOf(true, 'user')],
-    'GET /api/bench/runs': () => [200, { runs, changed: null }],
+    'GET /api/bench/runs': () => [200, { runs, changed: null, regressions: [] }],
+    'GET /api/bench/diff': () => [200, diff],
     'GET /api/watcher/repos': () => [
       200,
       { repos: [{ repo: 'acme/site', workMode: 'build', clone: '/home/me/src/site' }], findings: [] },

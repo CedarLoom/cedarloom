@@ -10,10 +10,11 @@ import { benchLines, type Configuration, counts, isObject, labelOf, type Run, ro
 import { stateFolder } from '@cedarloom/shared/state';
 import { trialsOf } from './grade.mts';
 import { type Advice, adviceOf, type Agreement, agreementOf, brokenOf, cellScore, type Named, namedOf, type Owner, type Part, partsOf, type Score, scoreOf, severitiesOf, stateOf, usdOf } from './measures.mts';
+import { type Regression, regressionLine, regressionsOf } from './regression.mts';
 import { adviceLine, agreementLines, partLines, shown, table } from './report.mts';
 import { BENCH_LOCK, BENCH_RUN } from './run.mts';
 import type { Env } from './session.mts';
-import { type Changed, changedSince, configOf, type Today } from './today.mts';
+import { type Changed, changedSince, configOf, regressionPercent, type Today } from './today.mts';
 
 // state: running, done, or stopped before its planned tries, then stopped says why where that is known, which only the latest run's state
 // file does. ms: from its start to its end, so far for a running one. null for one that ended
@@ -23,7 +24,7 @@ type Cells = Run['cells'];
 type Latest = { suite: string; started: string; pid?: number; ended?: string; stopped?: string | null; repo?: string | null; k?: number; cells?: Cells; basis?: unknown };
 type Recorded = { summary: Summary; lines: Run[]; k: number | null; cells: Cells };
 
-const idOf = (started: string) => started.replace(/\D/g, '');
+export const idOf = (started: string) => started.replace(/\D/g, '');
 
 // The state of the latest bench run and whether it still runs: its own process, while that holds the bench's lock, which a run after it
 // takes before it writes its state; null without one.
@@ -66,9 +67,13 @@ function recorded(env: Env, now: number): Recorded[] {
 
 // Every bench run, the newest first, and what changed of the config of the latest one's repository since it started, null for nothing or
 // where that is not known: the document of bench runs --json.
-export const runsOf = (env: Env, now = Date.now()): { runs: Summary[]; changed: Changed | null } => {
-  const last = latest(env)?.latest;
-  return { runs: recorded(env, now).map((r) => r.summary), changed: last?.basis === undefined ? null : changedSince(last.basis, configOf(last.repo ?? null), last.repo ?? null) };
+export const runsOf = (env: Env, now = Date.now()): { runs: Summary[]; changed: Changed | null; regressions: Regression[] } => {
+  const last = latest(env)?.latest, all = recorded(env, now);
+  // A run still under way has not run all its tries, so it is judged once it ended.
+  const ended = all.filter((r) => r.summary.state !== 'running').flatMap((r) => r.lines);
+  const percent = new Map<string | null, number>();
+  const percentOf = (repo: string | null) => percent.get(repo) ?? percent.set(repo, regressionPercent(repo)).get(repo)!;
+  return { runs: all.map((r) => r.summary), changed: last?.basis === undefined ? null : changedSince(last.basis, configOf(last.repo ?? null), last.repo ?? null), regressions: regressionsOf(ended, percentOf) };
 };
 
 // A try with each of its measures, null for one that was not read. setup: its configuration as the report names it. uncounted: why it
@@ -158,9 +163,9 @@ const used = (tokens: number | null) => `${tokens ?? '-'} tokens`;
 const scored = (score: Score | null) => (score === null ? 'not scored' : `${score.value.toFixed(2)} by ${score.by === 'owner' ? 'you' : score.by === 'judge' ? 'the judge' : 'its checks'}${score.reason === null ? '' : `: ${escaped(score.reason)}`}`);
 const summaryLine = (s: Summary) => `${s.state}${s.stopped === null ? '' : ` (${escaped(s.stopped)})`}, ${s.solved} of ${s.tries} tries solved${s.planned === null ? '' : `, ${s.planned} planned`}, ${minutes(s.ms)}, ${used(s.tokens)}, ${shown(s.usd, 'usd')}`;
 
-export function runsLines({ runs, changed }: ReturnType<typeof runsOf>): string[] {
+export function runsLines({ runs, changed, regressions }: ReturnType<typeof runsOf>): string[] {
   if (!runs.length) return ['no bench run is recorded'];
-  return table([['RUN', 'SUITE', 'STATE', 'SETUPS', 'SOLVED', 'TRIES', 'TIME', 'TOKENS', 'COST'], ...runs.map((s) => [s.run, escaped(s.suite), s.state, String(s.setups.length), String(s.solved), `${s.tries}/${s.planned ?? '-'}`, minutes(s.ms), String(s.tokens ?? '-'), shown(s.usd, 'usd')])]).concat(changed === null ? [] : ['', `changed since the last run: ${[...changed.parts, ...changed.models.map((m) => `new model ${escaped(m)}`)].join(', ')}`]);
+  return table([['RUN', 'SUITE', 'STATE', 'SETUPS', 'SOLVED', 'TRIES', 'TIME', 'TOKENS', 'COST'], ...runs.map((s) => [s.run, escaped(s.suite), s.state, String(s.setups.length), String(s.solved), `${s.tries}/${s.planned ?? '-'}`, minutes(s.ms), String(s.tokens ?? '-'), shown(s.usd, 'usd')])]).concat(regressions.map(regressionLine), changed === null ? [] : ['', `changed since the last run: ${[...changed.parts, ...changed.models.map((m) => `new model ${escaped(m)}`)].join(', ')}`]);
 }
 
 export function showLines({ run, advice, named, parts, judge, tries }: Shown): string[] {

@@ -1,0 +1,58 @@
+{
+  "before": {
+    "run": "20261208130000000",
+    "suite": "default",
+    "started": "2026-12-08T13:00:00.000Z"
+  },
+  "after": {
+    "run": "20261209070000000",
+    "suite": "default",
+    "started": "2026-12-09T07:00:00.000Z"
+  },
+  "added": [],
+  "removed": [],
+  "setups": [
+    {
+      "setup": "claude/opus/high/full",
+      "changes": [
+        {
+          "kind": "plugin",
+          "name": "version",
+          "before": "0.64.0",
+          "after": "0.65.0"
+        },
+        {
+          "kind": "inventory",
+          "name": "mcp server search (user)",
+          "before": null,
+          "after": "active"
+        }
+      ],
+      "settingsRead": true,
+      "measures": [
+        {
+          "key": "solved",
+          "unit": "share",
+          "tasks": 6,
+          "before": 0.75,
+          "after": 0.5,
+          "difference": -0.25,
+          "low": -0.375,
+          "high": -0.125,
+          "separable": true
+        },
+        {
+          "key": "tokensPerSolved",
+          "unit": "tokens",
+          "tasks": 6,
+          "before": 42000,
+          "after": 56000,
+          "difference": 14000,
+          "low": 5000,
+          "high": 23000,
+          "separable": true
+        }
+      ]
+    }
+  ]
+}
