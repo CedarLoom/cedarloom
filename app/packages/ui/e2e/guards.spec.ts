@@ -273,8 +273,8 @@ test('Guards: the switch in the list asks in the side column before a rule goes 
   await rulesOf(page).getByRole('link', { name: 'shell-unread', exact: true }).click();
   await expect(open.getByRole('button', { name: 'Reset' })).toBeVisible();
   await expect(question).toHaveCount(0);
-  // Asked again about the rule that is open.
-  await listed.click({ force: true });
+  // Asked again about the rule that is open, by key, as the side column covers the switch at this width.
+  await listed.press('Space');
   await question.getByRole('button', { name: 'Switch the rule off' }).click();
   await expect(listed).not.toBeChecked();
   await open.getByRole('button', { name: 'Close' }).click();

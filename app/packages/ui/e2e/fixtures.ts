@@ -421,7 +421,7 @@ export const fitsEverywhere = async (page: Page): Promise<void> => {
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
     // The line that says what a call came to is there before one.
     // oxlint-disable-next-line no-await-in-loop -- as above
-    await expect(page.locator('[role="status"]:not(.feedback-line)')).toHaveCount(0);
+    await expect(page.getByRole('status').and(page.locator(':not(.feedback-line)'))).toHaveCount(0);
     for (const width of [320, 390, 768, 1280, 1440]) {
       // oxlint-disable-next-line no-await-in-loop -- as above
       await page.setViewportSize({ width, height: 900 });
