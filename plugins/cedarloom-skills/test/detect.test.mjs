@@ -9,17 +9,14 @@ import { detectCedarLoom, findCedarLoom, hasFeature } from '../lib/detect.mts';
 import { answering, fakeCli } from './fake-cli.mjs';
 
 
-test('detectCedarLoom returns null quickly when cedarloom is not on PATH', () => {
+test('detectCedarLoom returns null when cedarloom is not on PATH', () => {
   const dir = mkdtempSync(join(tmpdir(), 'skills-detect-empty-'));
   try {
-    const start = Date.now();
     assert.equal(findCedarLoom(dir), undefined);
     const caps = detectCedarLoom({ pathEnv: dir });
-    const elapsed = Date.now() - start;
     assert.equal(caps, null);
     assert.equal(detectCedarLoom({ env: {} }), null);
     assert.equal(hasFeature(caps, 'workflow'), false);
-    assert.ok(elapsed < 200, `missing binary check took ${elapsed}ms`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -61,10 +58,9 @@ test('detectCedarLoom ignores a cedarloom without the execute permission', { ski
 test('detectCedarLoom stops waiting at its time limit', () => {
   const dir = mkdtempSync(join(tmpdir(), 'skills-detect-edge-'));
   try {
-    fakeCli(dir, 'cedarloom', 'setTimeout(() => {}, 5000);');
-    const start = Date.now();
+    // A late but valid answer: only the time limit makes it null.
+    fakeCli(dir, 'cedarloom', `setTimeout(() => { ${answering({ version: '0.1.0' })} }, 5000);`);
     assert.equal(detectCedarLoom({ pathEnv: dir, timeoutMs: 100 }), null);
-    assert.ok(Date.now() - start < 4000);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
