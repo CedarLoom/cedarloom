@@ -272,6 +272,10 @@ msgid "attention.task-gave-up"
 msgstr "{task} hat aufgegeben: {outcome}."
 
 #. js-lingui-explicit-id
+msgid "attention.agent-stuck"
+msgstr "{task} hängt, {minutes} Min. still."
+
+#. js-lingui-explicit-id
 msgid "attention.check-failed"
 msgstr "Die Prüfung {check} ist fehlgeschlagen: {detail}"
 

@@ -493,7 +493,7 @@ describe('watcher entries', () => {
 // The entry of a watcher that stopped, resolved 30 minutes ago.
 const stoppedState = (ended: string | null, polledAt: string, start = ago(50)): string => {
   const item: Finding = { code: 'attention.watcher-stopped', severity: 'error', params: {} };
-  const overview = { health: { ended, polled: polledAt, beat: null } };
+  const overview = { health: { ended, polled: polledAt, beat: null }, inProgress: [] };
   const history = { running: false, started: null, runs: [{ start, end: null, cause: null, planned: false }] };
   const entry = entryOf(item, { overview, tasks: null, runs: history, steps: null });
   return entryState(entry, [mark('watcher-stopped', 'resolved', 30)]);
@@ -534,5 +534,22 @@ describe('what waits for Kaizen', () => {
     };
     expect(stateAt('2026-12-20T23:59:00.000Z')).toBe('resolved');
     expect(stateAt('2026-12-21T00:00:00.000Z')).toBe('new');
+  });
+});
+
+// The stuck agents of one running job silent for `silent` minutes.
+const stuckAgents = (running: boolean, silent: number): Finding[] => {
+  const inProgress = [{ ...job, lastOutput: ago(silent) }];
+  const overview = { health: { ...health, running }, pullRequests: [], inProgress };
+  const reads = { ...calm, overview, thresholds };
+  return attentionItems(reads, NOW).filter(({ code }) => code === 'attention.agent-stuck');
+};
+
+describe('a running agent', () => {
+  it('is a problem past app.stuckMinutes without output, not while the watcher is stopped', () => {
+    expect(stuckAgents(true, 30)).toEqual([
+      { code: 'attention.agent-stuck', severity: 'error', params: { job: 'job-1', task: 'acme/app#14', minutes: 30 } },
+    ]);
+    expect([stuckAgents(true, 29), stuckAgents(false, 90)]).toEqual([[], []]);
   });
 });

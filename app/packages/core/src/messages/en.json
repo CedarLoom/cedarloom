@@ -5,6 +5,7 @@
     "api.internal": ["Something went wrong in CedarLoom. The details are in the terminal where cedarloom-app runs."],
     "api.not-found": ["Not found."],
     "artifact.unknown": ["Run ", ["run"], " recorded no artifact ", ["id"], "."],
+    "attention.agent-stuck": [["task"], " is stuck, silent ", ["minutes"], " min."],
     "attention.check-failed": ["The check ", ["check"], " failed: ", ["detail"]],
     "attention.check-warned": ["The check ", ["check"], " warns: ", ["detail"]],
     "attention.choices-critical": [

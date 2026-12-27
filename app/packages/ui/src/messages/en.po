@@ -1861,7 +1861,7 @@ msgstr "Problem"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.problem"
-msgstr "{code, select, watcher_stopped {Watcher stopped} poll_stale {Watcher poll overdue} task_gave_up {Task gave up} check_failed {Setup check failed} choices_critical {Critical choices made for you} other {Problem}}"
+msgstr "{code, select, watcher_stopped {Watcher stopped} poll_stale {Watcher poll overdue} task_gave_up {Task gave up} agent_stuck {Agent stuck} check_failed {Setup check failed} choices_critical {Critical choices made for you} other {Problem}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.check"

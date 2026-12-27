@@ -63,6 +63,7 @@ export {
   markArgument,
   mishapEntry,
   proposalEntry,
+  taskRef,
 } from './attention-entries.ts';
 export {
   ChoiceLevel,

@@ -40,6 +40,8 @@ import {
   useMarksAnswer,
 } from './attention-marks.tsx';
 import { useChoices } from './choices.tsx';
+import { ProblemWork } from './problem-work.tsx';
+import type { AgentStop } from './stop-agent.tsx';
 import { referencePage } from './github-page.ts';
 import { useInboxJournal } from './inbox-gates.tsx';
 import { type Answered, type Asked, dataOf, Failed, failureOf, refusalOf, type Renewed, useAnswer } from './load.tsx';
@@ -142,9 +144,39 @@ const problemText = (item: Finding): { title: string; detail: string } =>
         detail: isCheck(item) ? text('ui.attention.check', item.params) : text(item.code, item.params),
       };
 
-const WAY_PROBLEMS: ReadonlySet<Finding['code']> = new Set(['attention.task-gave-up', 'attention.watcher-stopped']);
-/** Whether an item is a problem of the top bar, a failed task or a stopped watcher, which the Inbox leaves out. */
-export const isWayProblem = ({ code }: Finding): boolean => WAY_PROBLEMS.has(code);
+// The problems about a task or its agent, whose cards have that task's buttons.
+const WORK_PROBLEMS: ReadonlySet<Finding['code']> = new Set(['attention.agent-stuck', 'attention.task-gave-up']);
+
+// A card's buttons: its link or its task's buttons, the raw output of a check, its fix and its marks.
+const ProblemButtons = ({
+  item,
+  attention,
+  client,
+  stop,
+}: {
+  item: Finding;
+  attention: Attention;
+  client: Api;
+  stop: AgentStop;
+}): ReactNode => {
+  const fix = attentionFix(item, attention.reads);
+  const target = targetOf(item);
+  const open = target !== null && <OpenButton target={target} />;
+  return (
+    <Group gap="xs" align="flex-start" className="problem-actions">
+      {WORK_PROBLEMS.has(item.code) ? (
+        <ProblemWork name={String(item.params['task'])} client={client} stop={stop} fallback={open} />
+      ) : (
+        open
+      )}
+      {isCheck(item) && fix?.kind !== 'guide' && (
+        <GuideButton guide={String(item.params['detail'])} label={text('ui.attention.details')} />
+      )}
+      <RowAction client={client} fix={fix} />
+      <MarkButtons marks={attention} item={item} />
+    </Group>
+  );
+};
 
 /**
  * The problems as cards: a box that picks each for a bulk action, icon, short title, readable message, any failure
@@ -154,17 +186,17 @@ export const Problems = ({
   items,
   attention,
   client,
+  stop,
   picked,
 }: {
   items: readonly Finding[];
   attention: Attention;
   client: Api;
+  stop: AgentStop;
   picked?: Picked;
 }): ReactNode => (
   <ul className="problem-cards">
     {items.map((item, index) => {
-      const fix = attentionFix(item, attention.reads);
-      const target = targetOf(item);
       const key = attention.keyOf(item);
       const { title, detail } = problemText(item);
       // Keyed by the entry, so an open Details stays with its card when a refresh reorders them or changes their text;
@@ -182,14 +214,7 @@ export const Problems = ({
               {detail}
             </Text>
             <ItemReason item={item} />
-            <Group gap="xs" align="flex-start" className="problem-actions">
-              {target !== null && <OpenButton target={target} />}
-              {isCheck(item) && fix?.kind !== 'guide' && (
-                <GuideButton guide={String(item.params['detail'])} label={text('ui.attention.details')} />
-              )}
-              <RowAction client={client} fix={fix} />
-              <MarkButtons marks={attention} item={item} />
-            </Group>
+            <ProblemButtons item={item} attention={attention} client={client} stop={stop} />
           </Stack>
         </li>
       );
@@ -338,8 +363,7 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
 export const useAttentionCount = (client: Api): number => {
   const { layout } = useAttention(client, false);
   const { gates } = useInboxJournal(client);
-  const problems = layout.problems.filter((item) => !isWayProblem(item)).length;
-  return layout.groups.reduce((sum, { rows }) => sum + rows.length, problems) + gates.length;
+  return layout.groups.reduce((sum, { rows }) => sum + rows.length, layout.problems.length) + gates.length;
 };
 
 /** Why a read failed, each cause once, with Try again. */

@@ -59,7 +59,10 @@ export const proposalEntry = ({ id, updatedAt }: ProposalList['proposals'][numbe
 
 /** What the entries of attention items rest on beyond the items themselves. */
 export interface EntryReads {
-  overview: { health: { ended: string | null; polled: string | null; beat: string | null } } | null;
+  overview: {
+    health: { ended: string | null; polled: string | null; beat: string | null };
+    inProgress: readonly { job: string; lastOutput: string | null }[];
+  } | null;
   tasks: TaskRows | null;
   runs: RunHistory | null;
   steps: OwnerSteps | null;
@@ -108,6 +111,11 @@ const ENTRIES: Partial<Record<Finding['code'], EntryOf>> = {
   'attention.round-long': silence,
   'attention.watcher-restarted': (_params, { runs }) => [null, runs === null ? null : restartedAt(runs)],
   'attention.task-gave-up': (params, { tasks }) => [text(params['task']), taskEnd(text(params['task']), tasks)],
+  // New output ends a silence, so the next one is a new event.
+  'attention.agent-stuck': (params, { overview }) => [
+    text(params['job']),
+    overview?.inProgress.find(({ job }) => job === params['job'])?.lastOutput ?? null,
+  ],
   'attention.check-failed': byParam('check'),
   'attention.check-warned': byParam('check'),
   'attention.health': (params) => [text(params['check']), text(params['since'])],

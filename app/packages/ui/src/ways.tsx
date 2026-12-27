@@ -1,14 +1,13 @@
 import { pressedAlone } from './typing.ts';
 import './inbox.css';
 import type { Finding } from '@cedarloom/core';
-import { ActionIcon, Anchor, Kbd, Text, VisuallyHidden } from '@mantine/core';
+import { ActionIcon, Kbd, Text, VisuallyHidden } from '@mantine/core';
 import { ArrowDown, ArrowUp, Bell } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import type { Api } from './api.ts';
-import { type Attention, AttentionFailures, isWayProblem, Problems, useAttention } from './attention.tsx';
+import { type Attention, AttentionFailures, Problems, useAttention } from './attention.tsx';
 import { WithFindings } from './findings.tsx';
 import { SidePane } from './frame.tsx';
-import { pageOf } from './github-page.ts';
 import { type Answers, useSentAnswers } from './inbox-answers.ts';
 import { type Ask, arranged, picksAsk } from './inbox-asks.ts';
 import { AskCard } from './inbox-card.tsx';
@@ -16,54 +15,25 @@ import { useInboxJournal } from './inbox-gates.tsx';
 import { inboxRows } from './inbox-rows.ts';
 import { type Asked, dataOf, focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
-import { useOverview } from './overview-read.ts';
-import { isStuck, longestSilence } from './silence.ts';
 import { singleKeys, useSingleKeys } from './single-keys.ts';
+import { type AgentStop, useAgentStop } from './stop-agent.tsx';
 import { useAsks } from './use-asks.ts';
-import { useStuckMinutes } from './use-stuck-minutes.ts';
-import { useNow } from './when.tsx';
 
 const WAYS = ['questions', 'approvals', 'steps', 'problems'] as const;
 type Way = (typeof WAYS)[number];
 const KEY: Record<Way, string> = { questions: 'q', approvals: 'n', steps: 's', problems: 'p' };
 
-/** A card of a deck: what it asks for, or a problem's content. */
-type Card = { key: string; ask: Ask } | { key: string; ask: null; body: ReactNode };
+/** A card of a deck: what it asks for, or a problem. */
+type Card = { key: string; ask: Ask } | { key: string; ask: null; item: Finding };
 
-// Failed tasks and a stopped watcher as the attention list holds them, then each running job silent for too long.
-const useProblemCards = (client: Api, attention: Attention): Card[] => {
-  const now = useNow();
-  const minutes = useStuckMinutes(client);
-  const overview = dataOf(useOverview(client).answered);
-  const listed = attention.listed.problems.filter(isWayProblem).map(
-    (item): Card => ({
-      key: `${attention.keyOf(item)} ${JSON.stringify(item.params)}`,
-      ask: null,
-      body: <Problems items={[item]} attention={attention} client={client} />,
-    }),
-  );
-  const stuck = (overview?.inProgress ?? []).flatMap((job): Card[] => {
-    const silence = overview === null ? null : longestSilence(overview, [job], now);
-    if (!isStuck(silence, minutes) || typeof silence !== 'number') return [];
-    const [number] = job.numbers;
-    const name = number === undefined ? job.repo : `${job.repo}#${String(number)}`;
-    return [
-      {
-        key: `stuck ${job.job}`,
-        ask: null,
-        body: (
-          <>
-            <Anchor href={pageOf(job.repo, number ?? null)} target="_blank" rel="noreferrer">
-              {name}
-            </Anchor>
-            <Text size="sm">{text('ui.factory.stuck', { minutes: String(Math.floor(silence / 60_000)) })}</Text>
-          </>
-        ),
-      },
-    ];
-  });
-  return [...listed, ...stuck];
-};
+// The problems, as the Inbox's filter lists them.
+const problemCards = (attention: Attention): Card[] =>
+  attention.listed.problems.map((item) => ({
+    // Without the minutes of a stuck agent, which would make it another card as they pass.
+    key: `${attention.keyOf(item)} ${JSON.stringify({ ...item.params, minutes: undefined })}`,
+    ask: null,
+    item,
+  }));
 
 /** A way's cards, whether all the reads they rest on gave data, those reads, and what a read left out. */
 interface WayDeck {
@@ -84,8 +54,7 @@ const useDecks = (client: Api, answers: Answers): { decks: Record<Way, WayDeck>;
   const journal = useInboxJournal(client);
   const rows = inboxRows(attention.listed, attention.reads);
   const asked = useAsks(client, { attention, listed: rows, dismissed: [] }, journal);
-  const problems = useProblemCards(client, attention);
-  const { overview, tasks, thresholds, steps } = attention.answers;
+  const { overview, setup, health, tasks, thresholds, choices, steps } = attention.answers;
   const open = arranged(asked.listed).filter((ask) => !answers.isDone(ask));
   // No card before all is read: a step whose question is not read yet would show as a plain step.
   const asksOf = (way: Way, reads: WayDeck['reads'], findings: WayDeck['findings'] = []): WayDeck => {
@@ -93,14 +62,14 @@ const useDecks = (client: Api, answers: Answers): { decks: Record<Way, WayDeck>;
     const cards = complete ? open.filter((ask) => picksAsk(way, ask)).map((ask) => ({ key: ask.key, ask })) : [];
     return { cards, complete, reads, findings };
   };
-  const problemReads = [overview, tasks, thresholds];
+  const problemReads = [overview, setup, health, tasks, thresholds, choices];
   return {
     decks: {
       questions: asksOf('questions', [steps]),
       approvals: asksOf('approvals', [journal], journal.findings),
       steps: asksOf('steps', [steps]),
       // Each problem stands by itself, so a failed read hides none that another one shows.
-      problems: { cards: problems, complete: allRead(problemReads), reads: problemReads, findings: [] },
+      problems: { cards: problemCards(attention), complete: allRead(problemReads), reads: problemReads, findings: [] },
     },
     attention,
   };
@@ -115,8 +84,10 @@ const Face = ({
   answered,
   attention,
   answers,
+  stop,
 }: {
   client: Api;
+  stop: AgentStop;
   card: Card | null;
   gone: boolean;
   none: string;
@@ -134,7 +105,11 @@ const Face = ({
   if (card.ask === null) {
     return (
       <div key={card.key} tabIndex={-1} ref={focusedInPlace}>
-        {gone ? <Text size="sm">{text('ui.inbox.answer', { answer: 'gone' })}</Text> : card.body}
+        {gone ? (
+          <Text size="sm">{text('ui.inbox.answer', { answer: 'gone' })}</Text>
+        ) : (
+          <Problems items={[card.item]} attention={attention} client={client} stop={stop} />
+        )}
       </div>
     );
   }
@@ -219,6 +194,7 @@ const Deck = ({
   close: () => void;
 }): ReactNode => {
   const { decks, attention } = useDecks(client, answers);
+  const stop = useAgentStop(client);
   const { cards, complete, reads, findings } = decks[way];
   const count = countOf(decks[way]);
   const { card, place, others, step, answered } = useShownCard(way, cards);
@@ -227,23 +203,30 @@ const Deck = ({
     return pressed === way;
   });
   return (
-    <SidePane
-      title={text('ui.ways.title', { way, at: place + 1, count: place === -1 ? 0 : (count ?? 0) })}
-      onClose={close}
-      steps={<Steps others={others} step={step} />}
-    >
-      <AttentionFailures asked={reads} />
-      <Face
-        client={client}
-        card={card}
-        gone={complete && place === -1}
-        none={complete ? text('ui.ways.none', { way: count === null ? 'partial' : way }) : text('ui.loading')}
-        answered={answered}
-        attention={attention}
-        answers={answers}
-      />
-      {findings.length > 0 && <WithFindings findings={findings}>{null}</WithFindings>}
-    </SidePane>
+    <>
+      {stop.dialog}
+      <SidePane
+        title={text('ui.ways.title', { way, at: place + 1, count: place === -1 ? 0 : (count ?? 0) })}
+        onClose={close}
+        steps={<Steps others={others} step={step} />}
+      >
+        <AttentionFailures asked={reads} />
+        {/* Takes the focus once a stopped agent's button is gone. */}
+        <div tabIndex={-1} ref={(node) => void (stop.home.current = node)}>
+          <Face
+            stop={stop}
+            client={client}
+            card={card}
+            gone={complete && place === -1}
+            none={complete ? text('ui.ways.none', { way: count === null ? 'partial' : way }) : text('ui.loading')}
+            answered={answered}
+            attention={attention}
+            answers={answers}
+          />
+        </div>
+        {findings.length > 0 && <WithFindings findings={findings}>{null}</WithFindings>}
+      </SidePane>
+    </>
   );
 };
 

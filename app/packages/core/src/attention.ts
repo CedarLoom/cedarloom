@@ -70,6 +70,21 @@ const gaveUp = (tasks: TaskRows, { failedTaskHours }: AttentionThresholds, now: 
       red('attention.task-gave-up', { task: taskRef(task), outcome: task.outcome, reason: failureReason(task) }),
     );
 
+// Each running job whose agent put nothing out for `app.stuckMinutes`; while no watcher polls, its last output is an old reading.
+const stuckItems = (
+  overview: AttentionReads['overview'],
+  thresholds: AttentionThresholds | null,
+  now: number,
+): Finding[] =>
+  overview === null || thresholds === null || !overview.health.running
+    ? []
+    : overview.inProgress.flatMap(({ job, repo, numbers: [number], status, lastOutput }) => {
+        if (status !== 'running' || lastOutput === null) return [];
+        const minutes = Math.floor((now - Date.parse(lastOutput)) / MINUTE);
+        const task = number === undefined ? repo : `${repo}#${String(number)}`;
+        return minutes >= thresholds.stuckMinutes ? [red('attention.agent-stuck', { job, task, minutes })] : [];
+      });
+
 // The watcher check and owner step repeat the overview's stopped watcher, a needs-human step a pull request it flags.
 const WATCHER = 'watcher';
 
@@ -196,7 +211,7 @@ const kaizenItems = (kaizen: AttentionReads['kaizen'], now: number): Finding[] =
 
 /**
  * The attention list from the reads that answered, red before amber: the watcher stopped or without a sign of life
- * within the threshold, tasks that gave up within the threshold, failed checks and health checks, critical defaults taken for the owner in the last
+ * within the threshold, tasks that gave up within the threshold, stuck agents, failed checks and health checks, critical defaults taken for the owner in the last
  * day; then pull requests that need the owner, owner steps, checks with a warning, health checks with a warning, capped jobs, set-aside jobs, accounts
  * near their usage lines, the watcher's restarts of the last 24 hours, the other defaults of the last day and what waits for Kaizen while it does nothing by itself. `now` in
  * milliseconds.
@@ -209,6 +224,7 @@ export const attentionItems = (reads: AttentionReads, now: number): Finding[] =>
   return [
     ...watcher,
     ...(tasks === null || thresholds === null ? [] : gaveUp(tasks, thresholds, now)),
+    ...stuckItems(overview, thresholds, now),
     ...(setup === null ? [] : checkItems(setup, 'fail', stopped)),
     ...healthItems(health, 'fail', aboutWatcher),
     ...choiceItems(reads, now, true),

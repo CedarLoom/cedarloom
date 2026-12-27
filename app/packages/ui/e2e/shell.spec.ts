@@ -11,6 +11,8 @@ import {
   queue,
   usage,
   dashboards,
+  overview,
+  endedTask,
   accessibleInBoth,
   fitsEverywhere,
   stubOpen,
@@ -226,6 +228,38 @@ test('the numbers and the column move nothing as their reads arrive', async ({ p
     await expect(column.getByRole('listitem').filter({ hasText: 'A long title' })).toHaveCount(1);
     await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals 0/);
   });
+});
+
+test("a stuck agent's card watches, stops and opens its task by keyboard", async ({ page }) => {
+  // The running job put its last line out at 05:57, 43 minutes before.
+  await page.clock.install({ time: new Date('2026-11-19T06:40:00.000Z') });
+  const running = { ...endedTask('failed', '2026-11-19T05:40:00.000Z'), issue: 12, pr: null, outcome: null, end: null };
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/overview': () => [
+        200,
+        { ...overview, health: { ...overview.health, polled: '2026-11-19T06:39:00.000Z' } },
+      ],
+      'GET /api/setup': () => [200, { checks: [] }],
+      'GET /api/tasks': () => [200, { tasks: [running] }],
+      'POST /api/watcher/stop': () => [200, { output: '' }],
+    },
+    '/',
+  );
+  await expect(page.locator('.way[data-way="problems"]')).toHaveText(/^Problems 1/);
+  await page.keyboard.press('p');
+  const card = page.getByRole('complementary', { name: 'Problems: 1 of 1' }).locator('.problem-card');
+  await expect(card.getByRole('link', { name: 'Watch' })).toHaveAttribute('href', /acme\/app\/issues\/12$/);
+  await card.getByRole('button', { name: 'Stop the agent of acme/app#12' }).press('Enter');
+  const ask = page.getByRole('complementary', { name: 'Stop this agent?' });
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(ask).toHaveCount(0);
+  await card.getByRole('link', { name: 'Details' }).press('Enter');
+  await expect(page).toHaveURL(/\/tasks\//);
 });
 
 test.describe('in UTC', () => {
