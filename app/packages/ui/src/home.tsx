@@ -79,7 +79,7 @@ const Facts = ({
   const last = (outcome: string): string | null =>
     trends === null ? null : numberText(trends.outcomes.find((one) => one.outcome === outcome)?.days.at(-1) ?? 0);
   const today = new Date(now).toISOString().slice(0, 10);
-  const [most] = [...Map.groupBy(spent ?? [], ({ repo }) => repo)]
+  const [most = { repo: '', usd: 0 }] = [...Map.groupBy(spent ?? [], ({ repo }) => repo)]
     .flatMap(([repo, rows]) => (repo === null ? [] : [{ repo, usd: costOf(rows) ?? 0 }]))
     .toSorted((a, b) => b.usd - a.usd);
   return (
@@ -94,11 +94,8 @@ const Facts = ({
         <Fact value={money(costOf(spent))} label={text('ui.home.fact', { fact: 'week' })} />
       </Anchor>
       {/* Its place is there before it is known, so a row it takes on a phone moves nothing. */}
-      <div title={most?.repo} style={{ visibility: most === undefined || most.usd === 0 ? 'hidden' : undefined }}>
-        <Fact
-          value={costText(most?.usd ?? null)}
-          label={text('ui.home.most', { repo: shortRepoOf(most?.repo ?? '') })}
-        />
+      <div title={most.repo} style={{ visibility: most.usd === 0 ? 'hidden' : undefined }}>
+        <Fact value={costText(most.usd)} label={text('ui.home.most', { repo: shortRepoOf(most.repo) })} />
       </div>
     </div>
   );
