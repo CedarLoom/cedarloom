@@ -923,12 +923,12 @@ test('azure repository: a failed comment with the rest of a description is repai
     assert.deepEqual(seen(), whole);
   }
   const down = create(503, 2, false);
-  assert.throws(down.open, (e: Error) => e.message.includes(url) && e.message.includes('HTTP 503'));
+  assert.throws(down.open, { message: /^pull request https:\/\/dev\.azure\.com\/acme\/web\/_git\/app\/pullrequest\/22 was created, .*: HTTP 503: / });
   // Setting the description again, as the error says, brings the rest back.
   down.on.editPullRequestBody('acme/web/app', 22, body);
   assert.deepEqual(down.seen(), whole);
   // The client asks nothing of a host that limits it, so the error comes without a wait.
-  assert.throws(create(429, 1, false).open, (e: Error) => e.message.includes(url) && e.message.includes('HTTP 429'));
+  assert.throws(create(429, 1, false).open, { message: /^pull request https:\/\/dev\.azure\.com\/acme\/web\/_git\/app\/pullrequest\/22 was created, .*: HTTP 429: / });
 }));
 
 test('azure repository: a merge the host has queued is read again until it is done, and fails when it stays queued', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
