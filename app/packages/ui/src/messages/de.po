@@ -3941,7 +3941,7 @@ msgstr "Die rückgängig gemachte Änderung wiederholen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.palette"
-msgstr "Auf einem Palette-Eintrag: diesen Schritt in die Phase des ausgewählten einfügen"
+msgstr "Auf einem Palette-Eintrag: diesen Schritt nach dem ausgewählten einfügen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.check.idle"
@@ -5898,3 +5898,59 @@ msgstr "{row, select, theme {Auch die Taste t wechselt es.} usage {In der rechte
 #. js-lingui-explicit-id
 msgid "ui.config.undo-ask"
 msgstr "Den Stand von {key} von vorher zurückholen? Das betrifft die Sicherheit."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.custom-description"
+msgstr "Ein Arbeitsschritt, dann das Ende."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.done"
+msgstr "{name} gespeichert"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.waits"
+msgstr "Speichern wartet: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.step"
+msgstr "Schritt {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.length"
+msgstr "braucht 1 bis {max} Zeichen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.no-outcome"
+msgstr "braucht mindestens ein Ergebnis"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.unreachable"
+msgstr "kein Ergebnis führt hierher"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.instruction"
+msgstr "braucht einen Text oder eine Anweisungsdatei"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.script"
+msgstr "braucht ein Skript oder einen Befehl"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.program"
+msgstr "braucht den Namen eines Programms im PATH"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.missing"
+msgstr "fehlt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.id"
+msgstr "braucht Kleinbuchstaben, Ziffern und -, mit einem Buchstaben am Anfang"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.no-end"
+msgstr "kein Weg von hier führt zu einem Ende"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.unchecked"
+msgstr "er schreibt Code, also muss vor dem Ende {check, select, gate {ein Gate} review {ein Review} other {ein Sicherheits-Review}} bestehen"

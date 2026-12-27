@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { type SentDraft, validateFlow } from './flow-draft.ts';
+import { plainReason } from './flow-reason.ts';
 
 /** Where the live check of a draft stands: not run, waiting for its answer, or that answer. */
 export type DraftCheck =
@@ -34,6 +35,10 @@ export const useDraftCheck = (
         const check: DraftCheck = res.ok
           ? { state: 'valid' }
           : { state: 'invalid', message: res.error, step: res.step, unasked: res.code?.startsWith('flow.') !== true };
+        if (!res.ok && res.reason !== undefined && check.state === 'invalid') {
+          const plain = plainReason(res.reason, draft.template);
+          Object.assign(check, { message: plain.message, step: res.step ?? plain.step });
+        }
         if (current) setAnswer({ draft, check });
       });
     }, PAUSE_MS);

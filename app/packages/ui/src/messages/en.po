@@ -3941,7 +3941,7 @@ msgstr "Redo the undone change"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.palette"
-msgstr "On a palette entry: add that step to the stage of the selected one"
+msgstr "On a palette entry: add that step after the selected one"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.check.idle"
@@ -5898,3 +5898,59 @@ msgstr "{row, select, theme {The key t switches it too.} usage {In the right col
 #. js-lingui-explicit-id
 msgid "ui.config.undo-ask"
 msgstr "Bring back what {key} held before? It affects security."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.custom-description"
+msgstr "One work step, then the end."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.done"
+msgstr "Saved {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.waits"
+msgstr "Save waits: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.step"
+msgstr "Step {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.length"
+msgstr "needs 1 to {max} characters"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.no-outcome"
+msgstr "needs at least one outcome"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.unreachable"
+msgstr "no outcome leads to it"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.instruction"
+msgstr "needs a text or an instruction file"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.script"
+msgstr "needs a script or a command"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.program"
+msgstr "needs the name of a program on PATH"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.missing"
+msgstr "is missing"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.id"
+msgstr "needs lowercase letters, digits and -, starting with a letter"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.no-end"
+msgstr "no way from it leads to an end"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.unchecked"
+msgstr "it writes code, so a {check, select, gate {gate} review {review} other {security review}} must pass before the end"

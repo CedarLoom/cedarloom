@@ -264,6 +264,7 @@ From `cedarloom flow`, for your user folder or the project you pick:
 - A click on a step opens Steps, the view to follow and edit a flow: one column of stages beside the settings, with ways back to an earlier step on the left and ways past steps on the right. In a narrow window a picked step opens in the side column over the page.
 - Risk level greys out the steps a run of that risk skips, in Overview and in Steps, by the gates of your config and of the flow.
 - A changed flow or chain stays in the browser while you work elsewhere, also over a reload, and a line below it says that it is not saved, until you save it or discard it.
+- New starts a flow with a work step that leads to an end, and a step you add is connected after the selected one. The page checks a flow of your own as you edit: Preview & save waits until it is valid, and the line below the flow names the step and the field to change.
 - A review step has Review rounds: pick 1 to 10 and it starts a [review loop](../../../docs/review-loop.md#the-review-loop-of-a-flow), Not set for a single review.
 - A chain opens as its flows in order, each with its stages, their running tasks as in Overview and a link to its editor, and what starts the next one.
 - Built-in flows and chains, and the flows of an [extension](/extensions/where-to-hook-in#flows), are read-only: Duplicate to edit makes a copy of your own.
