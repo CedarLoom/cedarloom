@@ -1388,6 +1388,7 @@
           "accounts": ["Agent accounts"],
           "disk": ["Free disk space"],
           "claude_code": ["Version of Claude Code"],
+          "node": ["Node.js"],
           "config": ["Your settings"],
           "usage_lines": ["Usage limits"],
           "otel": ["Telemetry"],
@@ -2863,6 +2864,7 @@
       "You change a rule in your own rules, for all projects at once. A project or an organization can only make it stricter."
     ],
     "ui.guards.yours.open": ["Open it there"],
+    "ui.health.again": ["Check again"],
     "ui.health.cap": [
       ["cap", "select", { "auto": [["used"], " of an automatic cap"], "other": [["used"], " of ", ["cap"]] }]
     ],

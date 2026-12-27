@@ -1467,6 +1467,7 @@
           "accounts": ["Agent-Konten"],
           "disk": ["Freier Speicherplatz"],
           "claude_code": ["Version von Claude Code"],
+          "node": ["Node.js"],
           "config": ["Ihre Einstellungen"],
           "usage_lines": ["Nutzungsgrenzen"],
           "otel": ["Telemetrie"],
@@ -3031,6 +3032,7 @@
       "Geändert wird eine Regel in Ihren eigenen Regeln, für alle Projekte zugleich. Ein Projekt oder eine Organisation kann sie nur strenger machen."
     ],
     "ui.guards.yours.open": ["Dort öffnen"],
+    "ui.health.again": ["Erneut prüfen"],
     "ui.health.cap": [
       [
         "cap",

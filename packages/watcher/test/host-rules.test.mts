@@ -128,8 +128,7 @@ case "$*" in
   *repos/o/a/branches/main*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n2\\n{"protected":false,"checks":{}}\\n' ;;
   *releases/latest*) echo v2 ;;
   *matching-refs*) echo '[]' ;;
-  *defaultBranch*) echo '{"admin":true,"defaultBranch":"main"}' ;;
-  *autoMerge*) echo '{"admin":true,"org":null,"autoMerge":false,"deletes":true,"security":null}' ;;
+  *defaultBranch*) echo '{"admin":true,"push":true,"open":true,"defaultBranch":"main","org":null,"autoMerge":false,"deletes":true,"security":null}' ;;
   *immutable-releases*) echo '[true]' ;;
   *) echo '[]' ;;
 esac

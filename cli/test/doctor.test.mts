@@ -5,6 +5,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claude } from '@cedarloom/hosts/claude';
+import { nodeAdvice } from '../src/doctor/node.mts';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
 import { CLI, codexPlugin, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
@@ -526,4 +527,34 @@ test('cli: doctor notes that no project is watched, and fails nothing for the wa
   const { cli } = setup('{}');
   const watcher = JSON.parse(cli('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'watcher');
   assert.deepEqual([watcher.status, watcher.text], ['advice', 'no project is watched; to watch one: cedarloom watch add <owner/repo> <path>']);
+});
+
+test('cli: doctor asks GitHub once for the settings of each repository', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/a': {}, 'o/b': {} } } }));
+  const bin = join(home, 'bin'), log = join(home, 'gh.log');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+echo "$*" >> '${log}'
+case "$*" in
+  'api user --jq'*) echo me ;;
+  'api -i user'*) printf 'HTTP/2.0 200 OK\\r\\nX-Oauth-Scopes: repo\\r\\n\\r\\nme\\n' ;;
+  'api repos/o/'[ab]' --jq'*) echo '{"admin":true,"push":true,"open":true,"defaultBranch":"main","org":null,"autoMerge":false,"deletes":true,"security":null}' ;;
+  *rules/branches/main*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n{"type":"required_signatures","ruleset_id":1}\\n' ;;
+  *rulesets/1*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n2\\n{"name":"main","bypass":"never"}\\n' ;;
+  *branches/main*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n2\\n{"protected":false,"checks":{}}\\n' ;;
+  *rulesets*) ;;
+  *releases/latest*) echo v2 ;;
+  *) echo '[]' ;;
+esac
+`, { mode: 0o755 });
+  const { checks } = JSON.parse(cli.env({ PATH: `${bin}${delimiter}${process.env['PATH']}` })('doctor', '--json').stdout) as { checks: { id: string; text: string }[] };
+  for (const repo of ['o/a', 'o/b']) assert.match(checks.find((c) => c.id === `ruleset:${repo}`)?.text ?? '', /the settings: Allow auto-merge/);
+  const asked = readFileSync(log, 'utf8').split('\n').filter((call) => /^(?:api|repo view) (?:repos\/)?o\/[ab](?: |$)/.test(call));
+  assert.deepEqual(asked.map((call) => call.split(' ')[1] ?? '').sort((a, b) => a.localeCompare(b)), ['repos/o/a', 'repos/o/b'], asked.join('\n'));
+});
+
+test('cli: doctor advises against the Node.js of Homebrew, and says nothing of another', () => {
+  const said = (node: string) => nodeAdvice(node).map(({ id, status }) => [id, status]);
+  for (const node of ['/opt/homebrew/Cellar/node/26.14.0/bin/node', '/usr/local/Cellar/node@24/24.11.1/bin/node']) assert.deepEqual(said(node), [['node', 'advice']], node);
+  assert.deepEqual(said('/usr/local/bin/node'), []);
 });

@@ -60,7 +60,7 @@ const startStopAction = (client: Api, runs: WatcherRuns | null, queries: QueryCl
   ];
 };
 
-// Poll now, and Run the doctor, which opens Health where the doctor's checks show.
+// Poll now, and Run the doctor, which opens Health where the doctor's checks show and reads them anew.
 const watcherActions = (client: Api, doctor: () => void): PaletteCommand[] => [
   {
     id: 'action:poll',
@@ -217,7 +217,7 @@ export const usePaletteActions = (
     useAnswer(configKey('settings', undefined), opened ? () => client.GET('/api/settings') : null, REREAD_MS).answered,
   );
   const doctor = (): void => {
-    void queries.invalidateQueries({ queryKey: ['doctor'] });
+    void client.POST('/api/setup/again').finally(() => queries.invalidateQueries({ queryKey: ['setup'] }));
     void navigate({ to: '/health' });
   };
   const actions = [
