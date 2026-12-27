@@ -6,7 +6,7 @@ How the UI's Playwright tests run and how the screenshot baselines and showcase 
 
 When you build or change a page:
 
-- A number that changes in place starts at a fixed place: a narrower digit moves one aligned at its end, and `unmoved` fails.
+- A number that changes in place starts at a fixed place: a narrower digit moves one aligned at its end. `unmoved` can fail on that in Chromium, but does not catch every case.
 - A test scrolls to the start or the end of the page before axe: in between, the top bar or the status line can cover half of a control, which axe reports as too small.
 - From 1366 px the side column takes 348 px beside most pages, so check a page at 1366 px too: `fitsEverywhere` goes from 1280 to 1440 px.
 
