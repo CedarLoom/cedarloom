@@ -718,6 +718,44 @@ test('an answer counts down in the status line, which moves nothing, and z takes
   expect(sent).toEqual([]);
 });
 
+test('an answer on its way counts in the status line and leaves the focus on its card', async ({ page }) => {
+  const taken = Promise.withResolvers<void>();
+  const store = heldStore();
+  const { rows, card } = await waiting(page, {
+    ...store.answers,
+    'POST /api/held': async (request) => {
+      await taken.promise;
+      return store.answers['POST /api/held']?.(request) ?? [500, {}];
+    },
+  });
+  await rows.nth(2).getByRole('button').click();
+  await card.getByRole('button', { name: 'Approve' }).press('Enter');
+  await expect(outbox(page)).toHaveText('1 change is being sent');
+  await expect(card.getByRole('heading')).toBeFocused();
+  taken.resolve();
+  await expect(outbox(page)).toHaveText(/^1 goes out in \d+ s$/);
+});
+
+test('on a phone Back closes the card of an entry and leaves the inbox open, as its close button does', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { rows } = await waiting(page);
+  const row = rows.first().getByRole('button');
+  const sheet = page.getByRole('dialog', { name: 'Critical approval' });
+  const entry = (): Promise<unknown> => page.evaluate(() => Object(window.history.state).panes);
+  await row.click();
+  await expect(sheet).toBeVisible();
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(row).toBeFocused();
+  await row.click();
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(entry).toBeUndefined();
+});
+
 test('an answer the server did not send before it ended waits again', async ({ page }) => {
   const { sent, end, rows, card } = await waiting(page);
   await rows.nth(2).getByRole('button').click();

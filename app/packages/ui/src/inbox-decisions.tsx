@@ -9,6 +9,7 @@ import { Reference } from './inbox-reference.tsx';
 import { AskCard, askLabel, AskState, type CardProps } from './inbox-card.tsx';
 import { useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
+import { useBackCloses } from './pane-back.ts';
 
 /** An ask in the list, and the group it was first filed under, which it keeps. */
 type Placed = Shown & { group: AskKind };
@@ -196,7 +197,7 @@ const useOpenedCard = (shown: readonly Shown[], answers: Answers, list: RefObjec
 const Sheet = ({ ask, close, children }: { ask: Ask; close: () => void; children: ReactNode }): ReactNode => (
   <Drawer
     opened
-    onClose={close}
+    onClose={useBackCloses(close, false)}
     position="right"
     size="md"
     withinPortal={false}

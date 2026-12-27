@@ -7,7 +7,7 @@ import { useConfigClone } from './config-clone.ts';
 import { type CallResult, ResultLine } from './said.tsx';
 import { keyOf, RuleWords } from './guard-pane.tsx';
 import { RuleLink } from './guard-rule.tsx';
-import { answeredOf, dataOf, failureOf, received } from './load.tsx';
+import { answeredOf, dataOf, received, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import type { GuardsSearch } from './view-search.ts';
 
@@ -84,6 +84,7 @@ export const GuardTestBox = ({ client, search }: { client: Api; search: GuardsSe
   const [typed, setTyped] = useState<GuardTest>({ kind: 'command', text: '' });
   const { answered, old } = useGuardAnswer(client, typed);
   const answer = isBlank(typed) ? null : dataOf(answered);
+  const failure = useFailureOf()(answered);
   return (
     <section className="guards-test" aria-label={text('ui.guards.test')}>
       <Radio.Group<GuardTest['kind']>
@@ -110,7 +111,7 @@ export const GuardTestBox = ({ client, search }: { client: Api; search: GuardsSe
         onChange={({ currentTarget: { value } }) => setTyped({ ...typed, text: value })}
       />
       <div className="guards-answer" data-old={(old && !isBlank(typed)) || undefined}>
-        <ResultLine result={feedbackOf(typed, failureOf(answered), answer)} />
+        <ResultLine result={feedbackOf(typed, failure, answer)} />
         <section className="guards-result" tabIndex={0} aria-label={text('ui.guards.test.result')} aria-busy={old}>
           {answer !== null && <Result answer={answer} search={search} />}
         </section>

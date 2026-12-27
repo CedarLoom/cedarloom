@@ -25,6 +25,7 @@ import {
 } from 'react';
 import { type Api, api, nothingWhile, staleCsrf } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
+import { Carrying } from './carried-change.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
 import { FrameSlots, InNote, LostContext, PageNote, StatusLine, unansweredLeft, useLostSince } from './frame.tsx';
 import type { PaletteCommand } from './command-palette.ts';
@@ -38,7 +39,7 @@ import { APP_REPO_URL, bugReportInfo, detectOs, issueUrl, releaseNotesUrl } from
 import { Outbox } from './outbox.tsx';
 import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Shown, useAnswer } from './load.tsx';
-import { useMediaQuery } from './media-query.ts';
+import { NARROW, useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type Page, PAGE_GROUPS, PAGES, PageTabs, PLACES, usePage } from './pages.tsx';
@@ -162,9 +163,6 @@ const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
     .filter(({ approved }) => approved)
     .flatMap(({ id, views }) => views.filter(({ slot }) => slot === undefined).map(({ name }) => ({ id, view: name })));
 };
-
-// A phone's width, where the navigation and the filter move into a drawer.
-const NARROW = '(max-width: 56.25em)';
 
 export type Session = () => Promise<Answer<{ csrf: string; readOnly: boolean }>>;
 
@@ -618,7 +616,9 @@ const Content = ({
         <PageHeader title={title} toolbar={toolbar} />
         <PageNote since={lost} ref={setNote} />
         <OfferContext value={offer}>
-          <Views {...opened} />
+          <Carrying>
+            <Views {...opened} />
+          </Carrying>
         </OfferContext>
       </main>
       <StatusLine undoRef={setUndo} outbox={<Outbox client={opened.client} lost={lost !== null} />} />

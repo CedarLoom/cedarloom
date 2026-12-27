@@ -26,7 +26,7 @@ import {
 import { LatestLogLines } from './latest-logs.tsx';
 import { CopyLine } from './copy-line.tsx';
 import { useInboxJournal } from './inbox-gates.tsx';
-import { FailedAnswer } from './load.tsx';
+import { FailedAnswer, focusedInPlace } from './load.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { text } from './message.ts';
 import { NoProject } from './no-project.tsx';
@@ -239,7 +239,11 @@ const ApprovePicked = ({
       size="compact-sm"
       variant="default"
       disabled={chosen.length === 0}
-      onClick={() => void answers.give(chosen, 'approve').then((given) => given !== null && pick.clear())}
+      onClick={({ currentTarget }) => {
+        // The button switches off, so the focus waits in the main content.
+        focusedInPlace(currentTarget.closest('main'));
+        void answers.give(chosen, 'approve').then((given) => given !== null && pick.clear());
+      }}
     >
       {text('ui.attention.resolve-picked', { count: String(chosen.length), approve: 'true' })}
     </Button>

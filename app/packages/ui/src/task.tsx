@@ -14,7 +14,7 @@ import { CapChange } from './cap-change.tsx';
 import { chartColor } from './chart-color.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Empty, Listing } from './listing.tsx';
-import { dataOf, Failed, failureOf, focused, useAnswer } from './load.tsx';
+import { dataOf, Failed, focused, useAnswer, useFailureOf } from './load.tsx';
 import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { OwnerScoreMenu, scoredRef, useRecentScores } from './owner-score.tsx';
@@ -401,7 +401,7 @@ const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client:
   const last = useRef(read);
   const starts = read ?? last.current;
   last.current = starts;
-  const failure = failureOf(answered);
+  const failure = useFailureOf()(answered);
   if (failure !== null && starts === undefined) return <Failed message={failure} focus={false} />;
   if (starts === undefined)
     return (

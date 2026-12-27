@@ -31,7 +31,15 @@ import { InEffect, valueText } from './role-effect.tsx';
 import { type Back, backFrom } from './setting-rows.ts';
 import { SettingLine, SettingParts } from './setting-line.tsx';
 import { SettingName } from './setting-name.tsx';
-import { Ask, ChangedUnder, Outcome, saveSetting, useFocusBack, useSettingChange } from './setting-change.tsx';
+import {
+  Ask,
+  ChangedUnder,
+  Outcome,
+  saveSetting,
+  useFocusBack,
+  useSettingChange,
+  whileHeld,
+} from './setting-change.tsx';
 
 // The `models.<role>` value a config layer holds.
 const heldIn = (settings: SettingsRead, scope: ConfigScope, role: ModelRole): JsonValue | undefined => {
@@ -143,13 +151,18 @@ const useLayerDraft = ({ client, settings, role, scope }: EditorProps, made: () 
   const clone = use(CloneContext);
   const field = {
     path: ['models', role],
+    scope,
+    name: text('ui.agents.role-name', { role }),
     effects: settings.schema.properties?.['models']?.['x-effect'] ?? [],
     value: heldIn(settings, scope, role),
     hidden: false,
   };
   const change = useSettingChange(
     field,
-    (value) => saveSetting(client, queries, { path: field.path, scope, value }, clone),
+    (value, over) =>
+      whileHeld(client, { path: field.path, scope, clone }, over, () =>
+        saveSetting(client, queries, { path: field.path, scope, value }, clone),
+      ),
     () => {
       setPicked(null);
       made();
@@ -322,9 +335,7 @@ export const RoleCard = (props: EditorProps): ReactNode => {
       <RoleParts {...props} open={open} busy={busy} issue={issue} edit={() => setOpen(true)} reset={reset} />
       {open && <LayerEditor {...props} change={change} refused={issue !== null} close={close} />}
       {asked !== null && <Ask field={field} scope={scope} value={asked.value} send={confirm} cancel={cancel} />}
-      {asked === null && !isSaidThere && (
-        <Outcome change={change} field={field} name={text('ui.agents.role-name', { role })} scope={scope} />
-      )}
+      {asked === null && !isSaidThere && <Outcome change={change} field={field} scope={scope} />}
     </SettingLine>
   );
 };

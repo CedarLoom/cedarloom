@@ -10,7 +10,7 @@ import { Load, received, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { namedBy, SettingName } from './setting-name.tsx';
-import { Outcome } from './setting-change.tsx';
+import { changedSince, Outcome } from './setting-change.tsx';
 import { isWide, SavingControl, useSettingEdit } from './settings-form.tsx';
 
 const listed = (client: Api) => client.GET('/api/extensions');
@@ -26,9 +26,16 @@ const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
   const queries = useQueryClient();
   const setting = field.path.join('.');
   // `cedarloom ext set` takes no value out again, so the first one has no Undo, as a hidden one.
-  const saved = { ...field, hidden: field.value === undefined };
-  const { control, ...change } = useSettingEdit(saved, field, (value) =>
+  const saved = { ...field, hidden: field.value === undefined, words: text('ui.extension.saved', { setting }) };
+  const { control, ...change } = useSettingEdit(saved, field, (value, over) =>
     inTurn('extensions', async () => {
+      if (over !== undefined) {
+        const { data, error } = await listed(client);
+        if (data === undefined) return refusalText(error);
+        const held = data.find((one) => one.id === id)?.settings.find(({ name }) => name === setting);
+        const changed = changedSince(setting, held?.['value'], over);
+        if (changed !== null) return changed;
+      }
       const params = { path: { id, setting } };
       const answer = await client.POST('/api/extensions/{id}/settings/{setting}', { params, body: { value } });
       if (answer.data === undefined) return refusalText(answer.error);
@@ -57,7 +64,7 @@ const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
       >
         <SavingControl {...control} field={{ ...field, node, headedBy: namedBy(headed) }} />
       </SettingParts>
-      <Outcome change={change} field={field} scope="user" words={text('ui.extension.saved', { setting })} />
+      <Outcome change={change} field={saved} scope="user" />
     </SettingLine>
   );
 };

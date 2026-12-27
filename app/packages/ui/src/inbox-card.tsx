@@ -1,6 +1,6 @@
 import { type QuestionLetter, shellLine } from '@cedarloom/core';
 import { Button, Code, Text, Title } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { ApprovalProof, isMerged, useGatePull } from './approval-proof.tsx';
 import type { Attention } from './attention.tsx';
@@ -111,12 +111,16 @@ export interface CardProps {
   answered: (ask: Ask, given: Given) => void;
 }
 
+/** `focusTitle` gives the card's title the focus of a pressed button, which switches off or goes. */
+type PartProps = CardProps & { focusTitle: () => void };
+
 // The options of a step's question, each of which posts its letter as the owner's answer.
-const Options = ({ shown, answers, answered }: CardProps): ReactNode => {
+const Options = ({ shown, answers, answered, focusTitle }: PartProps): ReactNode => {
   const { step } = shown.ask;
   const question = step?.question;
   if (step === null || question === undefined || optionsOf(question).length === 0) return null;
   const press = async (letter: QuestionLetter): Promise<void> => {
+    focusTitle();
     const given = await answers.give([shown.ask], letter);
     if (given !== null) answered(shown.ask, given);
   };
@@ -130,7 +134,7 @@ const Options = ({ shown, answers, answered }: CardProps): ReactNode => {
   );
 };
 
-const Body = (props: CardProps): ReactNode => {
+const Body = (props: PartProps): ReactNode => {
   const { client, shown, answers, attention, by } = props;
   const { ask } = shown;
   // In the line it has anyway, so nothing moves as the connection breaks.
@@ -164,10 +168,11 @@ const Body = (props: CardProps): ReactNode => {
 };
 
 // Approve and Reject of the ask's gate.
-const Decide = ({ shown, answers, answered, gate }: CardProps & { gate: OpenGate }): ReactNode => {
+const Decide = ({ shown, answers, answered, focusTitle, gate }: PartProps & { gate: OpenGate }): ReactNode => {
   const { ask, gone } = shown;
   const sent = answers.sentOf(ask);
   const decide = async (decision: Decision, now: boolean): Promise<void> => {
+    focusTitle();
     const given = await answers.give([ask], decision, now);
     if (given !== null) answered(ask, given);
   };
@@ -195,7 +200,11 @@ const Outcome = ({ sent, state }: { sent: Sent | undefined; state: ReactNode }):
 };
 
 // Undo of a given answer, in the place of what gave it; off once the answer left, so nothing moves then.
-const TakeBack = ({ sent, answers }: { sent: Sent; answers: Answers }): ReactNode => {
+const TakeBack = ({
+  sent,
+  answers,
+  focusTitle,
+}: { sent: Sent } & Pick<PartProps, 'answers' | 'focusTitle'>): ReactNode => {
   const taking = useRequest((id: string) => answers.takeBack([id]));
   const { id, state } = sent;
   return (
@@ -204,12 +213,8 @@ const TakeBack = ({ sent, answers }: { sent: Sent; answers: Answers }): ReactNod
         size="xs"
         variant="default"
         disabled={(state !== 'held' && state !== 'kept') || id === null}
-        onClick={({ currentTarget }) => {
-          // The button goes with the answer, so the card's title takes its focus.
-          currentTarget
-            .closest('.inbox-card-parts')
-            ?.querySelector<HTMLElement>('.inbox-card-title')
-            ?.focus({ preventScroll: true });
+        onClick={() => {
+          focusTitle();
           if (id !== null) void taking.send(id);
         }}
       >
@@ -224,15 +229,15 @@ const TakeBack = ({ sent, answers }: { sent: Sent; answers: Answers }): ReactNod
 };
 
 // The controls and what they answered, each a box of its own at the card's end, so none moves as another comes.
-const Foot = (props: CardProps): ReactNode => {
-  const { shown, answers, attention } = props;
+const Foot = (props: PartProps): ReactNode => {
+  const { shown, answers, attention, focusTitle } = props;
   const { gate, row } = shown.ask;
   const sent = answers.sentOf(shown.ask);
   const given = answers.isDone(shown.ask);
   return (
     <>
       {(given || sent?.state === 'failed' || shown.gone) && <Outcome sent={sent} state={<AskState {...props} />} />}
-      {given && sent !== undefined && <TakeBack sent={sent} answers={answers} />}
+      {given && sent !== undefined && <TakeBack sent={sent} answers={answers} focusTitle={focusTitle} />}
       {!given && gate !== null && <Decide {...props} gate={gate} />}
       {row !== null && (
         <div className="inbox-actions">
@@ -244,14 +249,22 @@ const Foot = (props: CardProps): ReactNode => {
 };
 
 /** One ask with its proof: title, reason and what it rests on in a part that scrolls, its controls in a foot that stays. */
-export const AskCard = (props: CardProps): ReactNode => (
-  // Switched off as one, so a press meant for the card before does nothing here.
-  <fieldset
-    className="inbox-card-parts"
-    disabled={!useSettled(props.by === 'press')}
-    aria-label={askLabel(props.shown.ask)}
-  >
-    <Body {...props} />
-    <Foot {...props} />
-  </fieldset>
-);
+export const AskCard = (props: CardProps): ReactNode => {
+  const card = useRef<HTMLFieldSetElement>(null);
+  const parts = {
+    ...props,
+    focusTitle: () => focusedInPlace(card.current?.querySelector<HTMLElement>('.inbox-card-title') ?? null),
+  };
+  return (
+    // Switched off as one, so a press meant for the card before does nothing here.
+    <fieldset
+      ref={card}
+      className="inbox-card-parts"
+      disabled={!useSettled(props.by === 'press')}
+      aria-label={askLabel(props.shown.ask)}
+    >
+      <Body {...parts} />
+      <Foot {...parts} />
+    </fieldset>
+  );
+};

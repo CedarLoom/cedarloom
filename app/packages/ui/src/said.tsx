@@ -1,7 +1,7 @@
 import './said.css';
 import type { Finding, SettingField } from '@cedarloom/core';
 import { Button, Text } from '@mantine/core';
-import { createContext, type ReactNode, use, useId, useState } from 'react';
+import { createContext, type ReactNode, use, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { WithFindings } from './findings.tsx';
 import { InNote, InUndo } from './frame.tsx';
 import { Failed, focused } from './load.tsx';
@@ -35,6 +35,46 @@ export const useLastChange = (): { isLast: boolean; mark: (field: Changed) => vo
   return { isLast: last?.id === id, mark: ({ path, scope }) => setLast({ id, path, scope }) };
 };
 
+/** A change made on a page that was left, or why it was `failed`, as the page it leads to says it. */
+export interface Carried {
+  /** What Undo calls it. */
+  name: string;
+  words: string;
+  /** What the change left to look at. */
+  findings?: readonly Finding[];
+  failed?: boolean;
+  /** `run` takes it back and gives why it could not, else null; `ask` draws the question before it, null for none. */
+  undo: {
+    run: () => Promise<string | null>;
+    ask: ((send: () => void, cancel: () => void) => ReactNode) | null;
+  } | null;
+}
+
+/** Shows a change on the page after the one that made it; null once a newer one says what came last. */
+export const CarryContext = createContext<(change: Carried | null) => void>(() => undefined);
+
+/**
+ * Hands `shown`, the change the page says it made, to the next page as this component goes; null for none. What it gives
+ * hands over a change that ends only after that, and does nothing before.
+ */
+export const useCarry = (shown: Carried | null): ((change: Carried) => void) => {
+  const carry = use(CarryContext);
+  const gone = useRef(false);
+  const leave = useEffectEvent(() => {
+    if (shown !== null) carry(shown);
+  });
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      leave();
+    };
+  }, []);
+  return (change) => {
+    if (gone.current) carry(change);
+  };
+};
+
 /**
  * Says in the line under the page's title that a change of the setting `name` is made, with Undo in the status line unless
  * `undo` is null; with `focus` it takes the focus as it appears, as where the button that had it is gone.
@@ -54,6 +94,8 @@ export const SavedLine = ({
   children: ReactNode;
 }): ReactNode => {
   const [takesFocus] = useState(focus);
+  const carry = use(CarryContext);
+  useEffect(() => carry(null), [carry]);
   return (
     <InNote>
       <div className="page-said">
