@@ -104,7 +104,7 @@ const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3,
 const jobs = (list: object[]) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
 const memory = (red: Memory['red']): Memory => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), readyWaits: new Map(), labelers: new Map(), retried: new Map(), red, empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Map(), machine: { incident: null } });
 // The log lines of one cycle, and the gh calls it made; given, the memory of an earlier cycle of the same watcher run.
-const run = (red: Memory['red'] | undefined, given?: Memory) => {
+const run = async (red: Memory['red'] | undefined, given?: Memory) => {
   writeFileSync(calls, '');
   const lines: string[] = [];
   const log = console.log;
@@ -112,7 +112,7 @@ const run = (red: Memory['red'] | undefined, given?: Memory) => {
   // A fresh memory is a new watcher run, and so is the log's hold tracking.
   if (!given) logAt('info');
   const mem = given ?? memory(red!);
-  try { cycle(mem); } finally { console.log = log; }
+  try { await cycle(mem); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8'), mem };
 };
 const { cycle } = await import('../src/poll/cycle.mts');
@@ -146,16 +146,16 @@ const ownerNotes = () => [...notes.values()].filter((n) => n.hold === 'owner' &&
 // The one of them for its red fix.
 const fixStep = () => ownerNotes().find((n) => n.key === 'o/r main red fix')?.text;
 
-test('watcher red default branch: the fix of a red default branch comes first in the start order, and while its fix waits for room no other worker starts', () => {
+test('watcher red default branch: the fix of a red default branch comes first in the start order, and while its fix waits for room no other worker starts', async () => {
   jobs([busy]);
-  const { lines, gh } = run(new Map());
+  const { lines, gh } = await run(new Map());
   // The note names the red commit and its failed check; no issue or label does.
   assert.ok(lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: ')), lines.join('\n'));
   assert.deepEqual(tracked(gh), []);
   assert.ok(lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), lines.join('\n'));
 });
 
-test('watcher red default branch: a fix flow run that ended without a pull request raises one owner step with how it ended, no second run starts for that commit, and no issue is written', () => {
+test('watcher red default branch: a fix flow run that ended without a pull request raises one owner step with how it ended, no second run starts for that commit, and no issue is written', async () => {
   const runId = redRun('flow-red-1', { outcome: 'failed', reason: 'a step failed' });
   try {
     writeFileSync(calls, '');
@@ -163,7 +163,7 @@ test('watcher red default branch: a fix flow run that ended without a pull reque
     assert.deepEqual(tracked(readFileSync(calls, 'utf8')), []);
     // No fix starts or waits for the commit, and the other repository's start is not held for it.
     jobs([busy]);
-    const first = run(new Map());
+    const first = await run(new Map());
     assert.ok(!first.lines.some((l) => l.includes('the fix of red') || l.includes('the fix waits')), first.lines.join('\n'));
     assert.ok(first.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, fix flow run flow-red-1 of builtin/implement-review ended failed on cedarloom/red-bbbbbbb'), first.lines.join('\n'));
     // The one owner step names the commit, the failed check, the run and its end, and links the checks.
@@ -174,11 +174,11 @@ test('watcher red default branch: a fix flow run that ended without a pull reque
     assert.deepEqual(tracked(first.gh), []);
     // The next poll adds none, and a branch that is green again ends the step.
     jobs([busy]);
-    assert.equal(run(undefined, first.mem).lines.filter((l) => l.startsWith('o/r main red fix: ')).length, 0);
+    assert.equal((await run(undefined, first.mem)).lines.filter((l) => l.startsWith('o/r main red fix: ')).length, 0);
     assert.equal(ownerNotes().length, 1);
     writeFileSync(stateFile, 'SUCCESS');
     jobs([busy]);
-    run(new Map());
+    await run(new Map());
     assert.deepEqual(ownerNotes(), []);
   } finally {
     writeFileSync(stateFile, 'FAILURE');
@@ -186,11 +186,11 @@ test('watcher red default branch: a fix flow run that ended without a pull reque
   }
 });
 
-test('watcher red default branch: a failed job whose runner log says no runner took it reruns once, with no worker and nothing in the tracker', () => {
+test('watcher red default branch: a failed job whose runner log says no runner took it reruns once, with no worker and nothing in the tracker', async () => {
   writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', attempt: 1, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
   try {
     jobs([busy]);
-    const { lines, gh } = run(new Map());
+    const { lines, gh } = await run(new Map());
     assert.deepEqual(gh.split('\n').filter((l) => l.startsWith('run rerun ')), ['run rerun 12 --failed -R o/r <<>>']);
     assert.ok(lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, reran ci (12): the runs failed outside the code'), lines.join('\n'));
     assert.deepEqual(tracked(gh), []);
@@ -199,7 +199,7 @@ test('watcher red default branch: a failed job whose runner log says no runner t
   }
 });
 
-test('watcher red default branch: a run rerun once is not rerun again where the host keeps it at attempt 1, by the poll after a restart or a fix run that asks, and the commit waits while it runs; one the host refused does not count, and an unreadable record reruns nothing', () => {
+test('watcher red default branch: a run rerun once is not rerun again where the host keeps it at attempt 1, by the poll after a restart or a fix run that asks, and the commit waits while it runs; one the host refused does not count, and an unreadable record reruns nothing', async () => {
   const red = (status: string, conclusion: string | null, attempt = 1) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion, status, attempt, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
   const reruns = (gh: string) => gh.split('\n').filter((l: string) => l.startsWith('run rerun ')).length;
   try {
@@ -207,23 +207,23 @@ test('watcher red default branch: a run rerun once is not rerun again where the 
     jobs([busy]);
     red('completed', 'cancelled');
     writeFileSync(join(dir, 'reruns.json'), '{');
-    assert.equal(reruns(run(new Map()).gh), 0);
+    assert.equal(reruns((await run(new Map())).gh), 0);
     // The host's own count still holds the commit.
     red('in_progress', null, 2);
-    const held = run(new Map());
+    const held = await run(new Map());
     assert.ok(held.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, a rerun runs'), held.lines.join('\n'));
     red('completed', 'cancelled');
     forget();
     writeFileSync(refusedFile, '');
-    assert.equal(reruns(run(new Map()).gh), 1);
+    assert.equal(reruns((await run(new Map())).gh), 1);
     rmSync(refusedFile);
     // Asked for again, as the host refused the first.
-    assert.equal(reruns(run(new Map()).gh), 1);
+    assert.equal(reruns((await run(new Map())).gh), 1);
     red('in_progress', null);
-    const waits = run(new Map());
+    const waits = await run(new Map());
     assert.ok(waits.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, a rerun runs'), waits.lines.join('\n'));
     red('completed', 'cancelled');
-    assert.equal(reruns(run(new Map()).gh), 0);
+    assert.equal(reruns((await run(new Map())).gh), 0);
     redRun('flow-red-4', { outcome: 'failed', reason: 'a step failed' }, `${RERUN_ASKED}The runner lost its network.`);
     writeFileSync(calls, '');
     flowEnded(reduceRun('flow-red-4', readJournal('flow-red-4').events));
@@ -236,22 +236,22 @@ test('watcher red default branch: a run rerun once is not rerun again where the 
   }
 });
 
-test('watcher red default branch: runs that cannot be read hold the fix for two polls, a rerun found on the next one holds it on, and the third failed read lets it go on', () => {
+test('watcher red default branch: runs that cannot be read hold the fix for two polls, a rerun found on the next one holds it on, and the third failed read lets it go on', async () => {
   const waits = 'o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: ';
   const line = (lines: string[]) => lines.find((l) => l.startsWith('o/r main: red at'));
   try {
     forget();
     jobs([busy]);
     writeFileSync(unreadFile, '');
-    const first = run(new Map());
+    const first = await run(new Map());
     assert.equal(line(first.lines), `${waits}the commit's runs were not read, tried again next poll`);
     rmSync(unreadFile);
     writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: null, status: 'in_progress', attempt: 2, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
-    assert.equal(line(run(undefined, first.mem).lines), 'o/r main: red at bbbbbbb (ci / unit), merges held, a rerun runs');
+    assert.equal(line((await run(undefined, first.mem)).lines), 'o/r main: red at bbbbbbb (ci / unit), merges held, a rerun runs');
     writeFileSync(unreadFile, '');
-    const { mem } = run(new Map());
-    run(undefined, mem);
-    const third = line(run(undefined, mem).lines);
+    const { mem } = await run(new Map());
+    await run(undefined, mem);
+    const third = line((await run(undefined, mem)).lines);
     assert.ok(third?.startsWith(waits) && !third.includes('runs were not read'), third);
   } finally {
     writeFileSync(redRunsFile, '');
@@ -259,7 +259,7 @@ test('watcher red default branch: runs that cannot be read hold the fix for two 
   }
 });
 
-test('watcher red rerun asked: a fix flow run whose build found no cause in the code gets the failed runs rerun once, and a commit still red after it raises one owner step that quotes the cause', () => {
+test('watcher red rerun asked: a fix flow run whose build found no cause in the code gets the failed runs rerun once, and a commit still red after it raises one owner step that quotes the cause', async () => {
   const attempt = (n: number) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', attempt: n, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
   const end = (runId: string) => {
     redRun(runId, { outcome: 'failed', reason: 'a step failed' }, `${RERUN_ASKED}The runner lost its network.`);
@@ -278,11 +278,11 @@ test('watcher red rerun asked: a fix flow run whose build found no cause in the 
     // Pending while the rerun runs, then still red after it: no second rerun and no fix flow run, and the owner step quotes the cause.
     jobs([busy]);
     writeFileSync(stateFile, 'PENDING');
-    const mem = run(checked()).mem;
+    const mem = (await run(checked())).mem;
     assert.deepEqual(ownerNotes(), []);
     writeFileSync(stateFile, 'FAILURE');
     attempt(2);
-    const red = run(undefined, mem);
+    const red = await run(undefined, mem);
     assert.doesNotMatch(red.gh, /^run rerun /m);
     assert.deepEqual(tracked(red.gh), []);
     assert.ok(!red.lines.some((l) => l.includes('the fix waits')), red.lines.join('\n'));
@@ -297,31 +297,31 @@ test('watcher red rerun asked: a fix flow run whose build found no cause in the 
   }
 });
 
-test('watcher red default branch: a fork pull request run at the head commit neither turns it red nor hides the own red run', () => {
+test('watcher red default branch: a fork pull request run at the head commit neither turns it red nor hides the own red run', async () => {
   try {
     writeFileSync(contextsFile, `${context(12, 'SUCCESS', '2026-12-07T06:00:00Z')}\n${context(13, 'FAILURE', '2026-12-07T07:00:00Z')}\n`);
     jobs([busy]);
-    const green = run(new Map());
+    const green = await run(new Map());
     assert.ok(!green.lines.some((l) => l.startsWith('o/r main: red at')), green.lines.join('\n'));
     writeFileSync(contextsFile, `${context(12, 'FAILURE', '2026-12-07T06:00:00Z')}\n${context(13, 'SUCCESS', '2026-12-07T07:00:00Z')}\n`);
     jobs([busy]);
-    assert.ok(run(new Map()).lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, ')));
+    assert.ok((await run(new Map())).lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, ')));
     // A run whose head repository cannot be read keeps GitHub's red.
     writeFileSync(contextsFile, `${context(14, 'FAILURE', '2026-12-07T06:00:00Z')}\n`);
     jobs([busy]);
-    const unread = run(new Map());
+    const unread = await run(new Map());
     assert.ok(unread.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb')), unread.lines.join('\n'));
   } finally {
     writeFileSync(contextsFile, ownRed);
   }
 });
 
-test('watcher red default branch: a failed push-only run holds no merge and starts no fix, and its note names the workflow and its run', () => {
+test('watcher red default branch: a failed push-only run holds no merge and starts no fix, and its note names the workflow and its run', async () => {
   try {
     // Pull requests skip ci's unit job (its if:), so it runs on pushes only.
     writeFileSync(prChecksFile, prCheck('SKIPPED'));
     jobs([busy]);
-    const { lines, gh } = run(new Map());
+    const { lines, gh } = await run(new Map());
     assert.ok(!lines.some((l) => l.startsWith('o/r main: red at') || l.includes('the fix of red')), lines.join('\n'));
     assert.deepEqual(tracked(gh), []);
     assert.ok(lines.includes('o/r main push-only: failed at bbbbbbb, merges go on: ci https://github.com/o/r/actions/runs/12'), lines.join('\n'));
@@ -333,19 +333,19 @@ test('watcher red default branch: a failed push-only run holds no merge and star
 const WORKFLOW = '.github/workflows/refresh.yml';
 const TITLE = `Workflow failed: ${WORKFLOW}`;
 const wfRun = (id: number, conclusion: string, event = 'schedule') => JSON.stringify({ id, name: 'refresh', path: WORKFLOW, event, conclusion, status: 'completed', attempt: 1, workflowId: 9, createdAt: `2026-12-0${id}T06:00:00Z`, url: `https://github.com/o/r/actions/runs/${id}` });
-const workflowCase = (runs: string[], issues: object[]) => {
+const workflowCase = async (runs: string[], issues: object[]) => {
   writeFileSync(runsFile, `${runs.join('\n')}\n`);
   writeFileSync(issuesFile, JSON.stringify(issues));
   jobs([busy]);
-  try { return run(new Map()).gh.split('\n'); } finally {
+  try { return (await run(new Map())).gh.split('\n'); } finally {
     writeFileSync(runsFile, '');
     writeFileSync(issuesFile, '[]');
   }
 };
 const openIssue = [{ number: 6, title: TITLE, state: 'OPEN', body: 'https://github.com/o/r/actions/runs/7' }];
 
-test('watcher red workflow: a failed scheduled run opens one owner issue that quotes failing step, and a newer passing push run leaves it', () => {
-  const gh = workflowCase([wfRun(8, 'success', 'push'), wfRun(7, 'failure')], []);
+test('watcher red workflow: a failed scheduled run opens one owner issue that quotes failing step, and a newer passing push run leaves it', async () => {
+  const gh = await workflowCase([wfRun(8, 'success', 'push'), wfRun(7, 'failure')], []);
   const created = gh.filter((l) => l.startsWith(`issue create -R o/r --title ${TITLE} --label cl:needs-human `));
   assert.equal(created.length, 1, gh.join('\n'));
   assert.match(created[0]!, /actions\/runs\/7/);
@@ -374,20 +374,20 @@ esac
   assert.doesNotMatch(readFileSync(calls, 'utf8'), /internal-host/);
 });
 
-test('watcher red workflow: a newer failed run updates workflow issue, and the run it quotes already changes nothing', () => {
-  const edit = workflowCase([wfRun(8, 'failure')], openIssue).find((l) => l.startsWith('issue edit 6 -R o/r '));
+test('watcher red workflow: a newer failed run updates workflow issue, and the run it quotes already changes nothing', async () => {
+  const edit = (await workflowCase([wfRun(8, 'failure')], openIssue)).find((l) => l.startsWith('issue edit 6 -R o/r '));
   assert.match(edit!, /--title Workflow failed: \.github\/workflows\/refresh\.yml --add-label cl:needs-human /);
   assert.match(edit!, /actions\/runs\/8/);
-  const again = workflowCase([wfRun(7, 'failure')], openIssue);
+  const again = await workflowCase([wfRun(7, 'failure')], openIssue);
   assert.ok(!again.some((l) => l.startsWith('issue edit 6 ') || l.startsWith(`issue create -R o/r --title ${TITLE}`)), again.join('\n'));
 });
 
-test('watcher red workflow: a passing run closes workflow issue', () => {
-  const gh = workflowCase([wfRun(9, 'success')], openIssue);
+test('watcher red workflow: a passing run closes workflow issue', async () => {
+  const gh = await workflowCase([wfRun(9, 'success')], openIssue);
   assert.ok(gh.some((l) => l.startsWith('issue close 6 -R o/r --comment ') && l.includes('actions/runs/9')), gh.join('\n'));
 });
 
-test('watcher red default branch: adopts a green fix pull request containing the red commit, ignores one without it, and falls back on failure or close', () => {
+test('watcher red default branch: adopts a green fix pull request containing the red commit, ignores one without it, and falls back on failure or close', async () => {
   const pr = (number: number, headRefOid: string, conclusion = 'SUCCESS') => ({
     number,
     url: `https://github.com/o/r/pull/${number}`,
@@ -410,7 +410,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
     // A green pull request whose head does not contain RED is not adopted: it waits on the red hold and the fix flow run queues.
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD)]));
-    const stale = run(new Map());
+    const stale = await run(new Map());
     assert.ok(stale.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: ')), stale.lines.join('\n'));
     assert.ok(stale.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), stale.lines.join('\n'));
     assert.ok(stale.lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), stale.lines.join('\n'));
@@ -419,7 +419,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
     // A green pull request whose head contains RED is adopted: no fix flow run starts or holds other repositories, the log names it, no issue or label is written, and it passes the red hold.
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, FIX_HEAD)]));
-    const adopted = run(new Map());
+    const adopted = await run(new Map());
     assert.ok(adopted.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, adopted #3 as the fix'), adopted.lines.join('\n'));
     assert.deepEqual(tracked(adopted.gh), []);
     // It passes the red hold, and as a pull request of the watcher it merges once its head has valid verdicts.
@@ -429,7 +429,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
 
     // The trigger red-main switched off stops the fix run alone: the open fix is adopted all the same, and the owner has no step.
     config({ flow: { triggers: { 'red-main': { enabled: false } } } });
-    const off = run(new Map());
+    const off = await run(new Map());
     assert.ok(off.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, adopted #3 as the fix'), off.lines.join('\n'));
     assert.ok(off.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), off.lines.join('\n'));
     assert.equal(fixStep(), undefined);
@@ -437,7 +437,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
 
     // A new head of the adopted pull request that could not be compared with RED neither passes the red hold nor starts a fix flow run.
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, UNCOMPARED_HEAD)]));
-    const uncompared = run(new Map(), adopted.mem);
+    const uncompared = await run(new Map(), adopted.mem);
     assert.ok(uncompared.lines.includes("o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: a pull request's head was not compared with bbbbbbb"), uncompared.lines.join('\n'));
     assert.ok(uncompared.lines.includes('o/r#3: wait: main is red at bbbbbbb, only its fix merges'), uncompared.lines.join('\n'));
     assert.doesNotMatch(uncompared.gh, /cedarloom\/red-bbbbbbb/);
@@ -445,17 +445,17 @@ test('watcher red default branch: adopts a green fix pull request containing the
 
     // If the adopted pull request fails a check, adoption drops and the fix flow run queues as today.
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, FIX_HEAD, 'FAILURE')]));
-    const failed = run(new Map(), adopted.mem);
+    const failed = await run(new Map(), adopted.mem);
     assert.ok(failed.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: ')), failed.lines.join('\n'));
     assert.deepEqual(tracked(failed.gh), []);
 
     // If an adopted pull request closes, the fix flow run queues as today too.
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(3, FIX_HEAD)]));
-    const again = run(new Map());
+    const again = await run(new Map());
     assert.ok(again.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, adopted #3 as the fix'), again.lines.join('\n'));
     writeFileSync(prsFile, '[]');
-    const closed = run(new Map(), again.mem);
+    const closed = await run(new Map(), again.mem);
     assert.ok(closed.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: ')), closed.lines.join('\n'));
     assert.deepEqual(tracked(closed.gh), []);
   } finally {
@@ -464,12 +464,12 @@ test('watcher red default branch: adopts a green fix pull request containing the
   }
 });
 
-test('watcher red trigger: with red-main off for the repository no fix starts, merges stay held and the owner gets one step that names the layer, which ends once it is on; outside its activeHours the fix waits', () => {
+test('watcher red trigger: with red-main off for the repository no fix starts, merges stay held and the owner gets one step that names the layer, which ends once it is on; outside its activeHours the fix waits', async () => {
   const fix = (trigger: object, mode = 'build') => config({ watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r'), workMode: mode } } }, repos: { 'o/r': { flow: { triggers: { 'red-main': trigger } } } } });
   try {
     fix({ enabled: false });
     jobs([busy]);
-    const off = run(new Map());
+    const off = await run(new Map());
     assert.ok(off.lines.includes('o/r main: red at bbbbbbb (ci / unit), merges held, no fix: the trigger red-main is off (local)'), off.lines.join('\n'));
     // No fix is on its way, so the other repository's start is not held for it.
     assert.ok(!off.lines.some((l) => l.includes('the fix of red')), off.lines.join('\n'));
@@ -478,16 +478,16 @@ test('watcher red trigger: with red-main off for the repository no fix starts, m
     const hour = new Date().getHours(), at = (h: number) => `${String((hour + h) % 24).padStart(2, '0')}:00`;
     // Switched on while the repository is in work mode watch, the step ends too.
     fix({ enabled: true }, 'watch');
-    run(undefined, off.mem);
+    await run(undefined, off.mem);
     assert.equal(fixStep(), undefined);
     fix({ activeHours: `${at(2)}-${at(3)}` });
-    const later = run(undefined, off.mem);
+    const later = await run(undefined, off.mem);
     assert.ok(later.lines.includes(`o/r main: red at bbbbbbb (ci / unit), merges held, the fix waits: outside activeHours ${at(2)}-${at(3)} of the trigger red-main`), later.lines.join('\n'));
     assert.equal(fixStep(), undefined);
   } finally { config(); }
 });
 
-test('watcher red trigger: a red fix runs the flow red-main has for its repository over flow.select, else flow.select\'s pick, at class high', () => {
+test('watcher red trigger: a red fix runs the flow red-main has for its repository over flow.select, else flow.select\'s pick, at class high', async () => {
   // o/r's clone, with origin/main as a fetch leaves it; a fetch from origin does nothing.
   const clone = join(root, 'r');
   mkdirSync(clone);
@@ -497,12 +497,12 @@ test('watcher red trigger: a red fix runs the flow red-main has for its reposito
   const link = join(bin, 'git'), system = realpathSync(link);
   rmSync(link);
   writeFileSync(link, `#!/bin/sh\ncase " $* " in *" fetch "*" origin "*) exit 0 ;; esac\nexec '${system}' "$@"\n`, { mode: 0o755 });
-  const started = (repo: string): [unknown[][], string] => {
+  const started = async (repo: string): Promise<[unknown[][], string]> => {
     config({ session: providerScript, sandbox: 'none', repos: { [repo]: { flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } } } }, flow: { select: [{ when: { risk: ['high'] }, template: 'builtin/implement' }] } });
     jobs([]);
     // A home that does not exist: the host check cannot read the machine's load and allows 2.
     process.env['HOME'] = join(root, 'no-home');
-    const { lines } = run(new Map());
+    const { lines } = await run(new Map());
     process.env['HOME'] = root;
     const runs = listRuns().runs.filter((r) => r.repo === 'o/r');
     for (const r of runs) rmSync(runDir(r.runId), { recursive: true, force: true });
@@ -510,7 +510,7 @@ test('watcher red trigger: a red fix runs the flow red-main has for its reposito
   };
   try {
     for (const [repo, template] of [['o/r', 'builtin/implement-review'], ['o/a', 'builtin/implement']]) {
-      const [runs, lines] = started(repo!);
+      const [runs, lines] = await started(repo!);
       assert.deepEqual(runs, [[template, 'high', 'cedarloom/red-bbbbbbb']], lines);
     }
   } finally {

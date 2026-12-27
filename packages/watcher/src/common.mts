@@ -1,7 +1,7 @@
 // What the watcher's modules share (cedarloom.mts runs the watcher): the job and config types, the state files, the log, child
 // processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
 import type { RunState, Stage } from '@cedarloom/flow/journal';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
@@ -84,7 +84,8 @@ import { sameRepo } from '@cedarloom/shared/repository';
 // confirm its processes ended (poll/job-poll.mts withinLimits). halted: when its stop past a limit ended it (ISO), none while that stop
 // failed. slotless: a taken step job whose work closed, whose take holds no slot
 // (runs/taken-steps.mts stepClosed).
-export type Job = { job: string; sessionProvider: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; cut?: string; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; launched?: string; issue?: number; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; cleanupKept?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; unended?: true; halted?: string; stalled?: true; branch: string; started: string; lifts?: true; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; unlisted?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; causes?: Cause[]; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; pauseSpent?: true; stall?: number; state?: string; lastProgress?: string; lastOutput?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; slotless?: true; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind: 'build' | 'review' | 'follow-up'; critical?: string[]; asks?: true; reviewCommand?: { against: string | null }; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
+// starting: its session provider starts it now, so it holds its slot under a stand-in id, and jobs.json does not list it yet.
+export type Job = { job: string; starting?: true; sessionProvider: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; cut?: string; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; launched?: string; issue?: number; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; cleanupKept?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; unended?: true; halted?: string; stalled?: true; branch: string; started: string; lifts?: true; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; unlisted?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; causes?: Cause[]; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; pauseSpent?: true; stall?: number; state?: string; lastProgress?: string; lastOutput?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; slotless?: true; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind: 'build' | 'review' | 'follow-up'; critical?: string[]; asks?: true; reviewCommand?: { against: string | null }; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
@@ -183,7 +184,13 @@ export const log = (line: string, level: Level = 'info', hold: Hold | null = nul
 export const message = (e: unknown) => escaped(String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '');
 // The built-in providers store each job in <state>/<id>/job.json; ENOENT on that file means the job folder is already gone.
 export const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
-export const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { input, encoding: 'utf8', env: watcherEnv(), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
+const execOptions = () => ({ encoding: 'utf8' as const, env: watcherEnv(), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL' as const, windowsHide: true });
+export const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { ...execOptions(), input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+// exec without holding the loop: the same call, output and errors.
+export const execBeside = (file: string, args: string[]) => new Promise<string>((done, failed) => {
+  const child = execFile(file, args, execOptions(), (e, stdout, stderr) => { if (e) failed(Object.assign(e, { status: typeof e.code === 'number' ? e.code : null, stdout, stderr })); else done(stdout); });
+  child.stdin?.end();
+});
 // The repository and issue provider names of each repository, by its name in lower case, as its config's last read gave them (read
 // at first need, then by repoConfig and continueLimited), and of the watcher's user config (cycle), which a call of no repository
 // takes (the rate limits, an owner's listing). Each call gets its providers from the registry, over the
@@ -311,7 +318,7 @@ export function commitWaitedOutContinuation(jobs: Job[], waitedOutJob: Job, next
     if (c) return false;
     onCommit();
     jobs.push(nextJob);
-    writeJson(JOBS, jobs);
+    writeJson(JOBS, jobs.filter((j) => !j.starting));
     return true;
   });
 }
@@ -331,7 +338,7 @@ export function writeJobs(jobs: Job[]) {
         applyCancellation(job, c);
       }
     }
-    writeJson(JOBS, jobs);
+    writeJson(JOBS, jobs.filter((j) => !j.starting));
   });
 }
 // The tasks a person took via open run journals (runs/<runId>/journal.jsonl): owner/repo#n in lower case to claim metadata.
@@ -516,8 +523,9 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); clock: when the last poll began; slept: how long the computer slept in the waits since then (ms); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched);
 // lastReady: the source of the last ready issue whose worker started (startAll), unset until one starts in this watcher run;
+// late: the repositories (lower case) whose reads run on beside the loop, as their host has not answered in time (read-ahead.mts), and came: those whose reads came since, for their turn;
 // metRules: per <repo> <head commit> whose commits break no branch rule, the rules asked and what was not checked (merge/rule-check.mts).
-export type Memory = { save?: () => void; metRules?: Map<string, { asked: string; unchecked: string[] }>; open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; heads?: Map<string, { oid: string; state: CheckState; at: string }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; beat?: () => void; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; unread?: number; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; stale?: Map<string, { head: string; since: number }>; conflicts?: Map<string, { state: string; line: string | undefined }>; left?: Map<string, { head: string; at: number; verdicts: number; texts: number }>; fronted?: Map<string, string>; queueless?: Map<string, number>; unobjected?: Map<string, string>; undrafted?: Map<string, string[]>; stopped?: Map<string, { id: string; at: number; jobs: StoppedJob[] | null; after: string[]; cancelled: boolean }>; prFiles: Map<string, { head: string; files: string[] }>; openBefore?: Map<string, number[]>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: number; slept?: number; polled?: number; cleaned?: number; logins?: Map<string, string>; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null; room?: Room & { at: number } } };
+export type Memory = { save?: () => void; late?: Set<string>; came?: [string, string | undefined][]; metRules?: Map<string, { asked: string; unchecked: string[] }>; open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; heads?: Map<string, { oid: string; state: CheckState; at: string }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; beat?: () => void; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; unread?: number; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; stale?: Map<string, { head: string; since: number }>; conflicts?: Map<string, { state: string; line: string | undefined }>; left?: Map<string, { head: string; at: number; verdicts: number; texts: number }>; fronted?: Map<string, string>; queueless?: Map<string, number>; unobjected?: Map<string, string>; undrafted?: Map<string, string[]>; stopped?: Map<string, { id: string; at: number; jobs: StoppedJob[] | null; after: string[]; cancelled: boolean }>; prFiles: Map<string, { head: string; files: string[] }>; openBefore?: Map<string, number[]>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: number; slept?: number; polled?: number; cleaned?: number; logins?: Map<string, string>; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null; room?: Room & { at: number } } };
 // CODEOWNERS file precedence by repository provider: GitHub checks .github/ first; GitLab, Gitea and Forgejo check root and docs/ first.
 const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
   gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'],
@@ -550,7 +558,7 @@ export type Queued = { number: number; title: string; labels: { name: string }[]
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
 // (an alert; a red fix has none), for order.json; run starts it, or tells hold why it is held, or with notHeld null why it did not
 // start without being held, or tells idle it had nothing to start, which leaves it out of order.json.
-export type Queuing = Start & { repo: string; at: string; number?: number; title: string; run: (hold: (why: string, notHeld?: null) => void, idle: () => void) => void };
+export type Queuing = Start & { repo: string; at: string; number?: number; title: string; run: (hold: (why: string, notHeld?: null) => void, idle: () => void) => void | Promise<void> };
 // A line is logged when it changes, so a wait does not fill the log every poll.
 export const note = (poll: Pick<Memory, 'seen'>, at: string, line: string, level: Level = 'info', hold: Hold | null = null) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`, level, hold); poll.seen.set(at, line); };
 // Whether job's task is taken now, as the poll marked it (markTaken).

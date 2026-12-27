@@ -57,13 +57,13 @@ writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json
 
 const { cycle } = await import('../src/poll/cycle.mts');
 
-test('stale issue claim: a poll removes cl:session, with a comment, from a claim no worker or heartbeat holds, and keeps the others', () => {
+test('stale issue claim: a poll removes cl:session, with a comment, from a claim no worker or heartbeat holds, and keeps the others', async () => {
   const started = new Date(Date.now() - 600_000).toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'job-7', sessionProvider: provider, repo: 'o/a', branch: 'fix/7-x', issue: 7, started, flow: { run: 'r7', step: 'build', occurrence: 1, kind: 'build' } }]));
   writeFileSync(calls, '');
   const log = console.log;
   console.log = () => {};
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
   const gh = readFileSync(calls, 'utf8').split('\n');
   const removed = gh.filter((l) => l.startsWith('api -X DELETE repos/o/a/issues/') && l.endsWith('/labels/cl%3Asession'));
   assert.deepEqual(removed, ['api -X DELETE repos/o/a/issues/5/labels/cl%3Asession']);

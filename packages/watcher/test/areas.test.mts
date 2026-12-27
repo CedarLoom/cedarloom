@@ -74,7 +74,7 @@ const issues = (named: (string | string[])[], first = 1) => writeFileSync(join(r
 })));
 // The log lines of one cycle from the running jobs given, and the issues it has flow runs for, without the runs of the cycle before
 // unless it keeps them.
-const run = (jobs = [], keep = false) => {
+const run = async (jobs = [], keep = false) => {
   if (!keep) rmSync(join(dir, 'runs'), { recursive: true, force: true });
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
   const lines: string[] = [];
@@ -82,39 +82,39 @@ const run = (jobs = [], keep = false) => {
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   // A fresh memory is a new watcher run, and so is the log's hold tracking.
   logAt('info');
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
   const all = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
   return { lines, jobs: all, started: listRuns().runs.sort((a, b) => a.runId.localeCompare(b.runId)).map((r) => r.issue) };
 };
 // The agents of the build steps the next cycle starts for the open runs, as [issue, agent].
 const buildAgents = async () => {
   for (const r of listRuns().runs) await advanceFlowRun(r.runId);
-  return run(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), true).jobs.filter((j: Job) => j.flow?.step === 'build').map((j: Job) => [j.issue, j.agent]);
+  return (await run(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), true)).jobs.filter((j: Job) => j.flow?.step === 'build').map((j: Job) => [j.issue, j.agent]);
 };
 
-test('watcher areas apart: two ready issues in different areas both start under a repository limit of 2, prose words and a link in both bodies naming no file', () => {
+test('watcher areas apart: two ready issues in different areas both start under a repository limit of 2, prose words and a link in both bodies naming no file', async () => {
   issues(['apps/web/page.ts', 'apps/cli/main.ts']);
-  const { lines, started } = run();
+  const { lines, started } = await run();
   assert.deepEqual(started, [1, 2], lines.join('\n'));
 });
 
-test('watcher areas: two ready issues of one area naming one file both start under a repository limit of 2', () => {
+test('watcher areas: two ready issues of one area naming one file both start under a repository limit of 2', async () => {
   issues(['apps/web/page.ts', 'apps/web/page.ts']);
-  const { lines, started } = run();
+  const { lines, started } = await run();
   assert.deepEqual(started, [1, 2], lines.join('\n'));
 });
 
-test('watcher area limit: an area\'s maxWorkers of 1 holds its second issue below the repository\'s 2, while the other area starts', () => {
+test('watcher area limit: an area\'s maxWorkers of 1 holds its second issue below the repository\'s 2, while the other area starts', async () => {
   // #2 names the trailing part of packages/cli-x/index.ts.
   issues(['apps/cli/main.ts', 'cli-x/index.ts', 'apps/web/page.ts']);
-  const first = run();
+  const first = await run();
   assert.deepEqual(first.started, [1, 3], first.lines.join('\n'));
   assert.ok(first.lines.includes('o/mono#2: not picked: it waits for room under area cli maxWorkers 1 (0 running), with #1 picked, behind o/mono#1'), first.lines.join('\n'));
 
   // #1's run, without a pull request yet, counts in area cli by the files its issue names.
   rmSync(join(dir, 'runs', listRuns().runs.find((r) => r.issue === 3)!.runId), { recursive: true });
   issues(['cli-x/index.ts'], 2);
-  const { lines, started } = run([], true);
+  const { lines, started } = await run([], true);
   assert.deepEqual(started, [1], lines.join('\n'));
   assert.ok(lines.includes('o/mono#2: not picked: it waits for room under area cli maxWorkers 1 (1 running)'), lines.join('\n'));
 });
@@ -131,7 +131,7 @@ test('watcher area limit: when waiting issues share an area of maxWorkers 1, bot
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
   try {
     issues([['apps/cli/main.ts', 'cl:risk:critical'], ['cli-x/index.ts', 'cl:risk:critical'], 'apps/web/page.ts']);
-    const critical = run();
+    const critical = await run();
     assert.deepEqual(critical.started, [3], critical.lines.join('\n'));
     assert.deepEqual(await buildAgents(), [[3, 'antigravity']], critical.lines.join('\n'));
     assert.ok(critical.lines.some((l) => l.startsWith('o/mono#1: not picked: critical work waits for ')), critical.lines.join('\n'));
@@ -139,7 +139,7 @@ test('watcher area limit: when waiting issues share an area of maxWorkers 1, bot
 
     writeFileSync(join(root, 'comments.json'), `${JSON.stringify({ author: 'me', body: 'CedarLoom retries this issue once: its CedarLoom worker stalled without a pull request.\n\n<!-- cedarloom: agent -->' })}\n`);
     issues(['apps/cli/main.ts', 'cli-x/index.ts', 'apps/web/page.ts']);
-    const retried = run();
+    const retried = await run();
     assert.deepEqual(retried.started, [3], retried.lines.join('\n'));
     assert.deepEqual(await buildAgents(), [[3, 'antigravity']], retried.lines.join('\n'));
     assert.ok(retried.lines.some((l) => l.startsWith('o/mono#1: not picked: a retry waits for ')), retried.lines.join('\n'));

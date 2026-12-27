@@ -19,30 +19,30 @@ console.log(JSON.stringify(sub === 'status' ? { job, status: existsSync(${JSON.s
 `, { id: 'stuck-session' });
   const runId = startFlowRun(start('fan')), tree = flowWorktree(runId), folders = () => [tree, `${tree}.w`, `${tree}.out`].map((folder) => existsSync(folder));
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   assert.equal(jobs().filter((j) => j.flow?.run === runId).length, 2);
   writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().map((j) => (j.flow?.run === runId ? { ...j, sessionProvider: provider } : j))));
   mkdirSync(`${tree}.out`, { recursive: true });
   writeFileSync(stuck, '');
   stopFlowRun(runId);
   assert.deepEqual([stateOf(runId).outcome, ...folders()], ['stopped', true, true, true]);
-  poll();
+  await poll();
   assert.deepEqual(folders(), [true, true, true]);
   rmSync(stuck);
-  poll();
+  await poll();
   assert.deepEqual([existsSync(stopped), ...folders()], [true, false, false, false]);
 });
 
-test('an ended flow run whose commits cannot be kept keeps its worktree, and a later poll keeps them and removes it', () => {
+test('an ended flow run whose commits cannot be kept keeps its worktree, and a later poll keeps them and removes it', async () => {
   const { runId, tree, clone, head } = loose('checks'), ref = `refs/heads/cedarloom/kept/${runId}`, lock = join(clone, '.git', `${ref}.lock`);
   mkdirSync(dirname(lock), { recursive: true });
   writeFileSync(lock, '');
   stopFlowRun(runId);
   assert.deepEqual([stateOf(runId).outcome, inTree(tree, 'rev-parse', 'HEAD')], ['stopped', head]);
-  poll();
+  await poll();
   assert.equal(inTree(tree, 'rev-parse', 'HEAD'), head);
   rmSync(lock);
-  poll();
+  await poll();
   assert.deepEqual([inTree(clone, 'rev-parse', ref), existsSync(tree)], [head, false]);
 });
 
@@ -78,7 +78,7 @@ console.log(JSON.stringify(sub === 'status' ? { job, status: 'running', result: 
   const running = async () => {
     const run = loose('skill-build');
     await run.advance();
-    poll();
+    await poll();
     writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().map((j) => (j.flow?.run === run.runId ? { ...j, sessionProvider: provider } : j))));
     writeFileSync(at, run.tree);
     return { ...run, kept: () => inTree(run.clone, 'for-each-ref', '--format=%(contents:subject)', `refs/heads/cedarloom/kept/${run.runId}*`).split('\n') };
@@ -93,7 +93,7 @@ console.log(JSON.stringify(sub === 'status' ? { job, status: 'running', result: 
   stopFlowRun(stuck.runId);
   assert.deepEqual([stateOf(stuck.runId).outcome, stuck.kept(), existsSync(stuck.tree)], ['stopped', ['Change a'], true]);
   rmSync(held);
-  poll();
+  await poll();
   assert.deepEqual([stuck.kept(), existsSync(stuck.tree)], [['Change a', 'Last'], false]);
   drop(stuck.runId);
 });
@@ -110,23 +110,23 @@ test('the retry of a run whose worker ended without a result goes on from the co
     gh({ issue: { labels: [{ name: 'cl:risk:medium' }] }, autonomy: { level: 'medium' }, origin, branch: s.branch, checks: [], answers: [['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]] });
     const first = startFlowRun(s), tree = flowWorktree(first);
     await advanceFlowRun(first);
-    poll();
+    await poll();
     writeFileSync(join(tree, 'b.js'), 'b\n');
     git(tree, 'add', 'b.js');
     git(tree, 'commit', '-q', '-m', 'feat: build it');
     const head = git(tree, 'rev-parse', 'HEAD');
     status(jobs().find((j) => j.flow?.run === first)!.job, { status: 'failed', result: null });
-    poll();
+    await poll();
     assert.equal((await advanceFlowRun(first, { ended: flowEnded })).outcome, 'failed');
     assert.equal(git(origin, 'rev-parse', `refs/heads/${s.branch}`), head);
     const second = startFlowRun({ ...s, continues: true }), again = flowWorktree(second);
     await advanceFlowRun(second);
-    poll();
+    await poll();
     assert.equal(git(again, 'rev-parse', 'HEAD'), head);
     mkdirSync(join(again, '.cedarloom'), { recursive: true });
     writeFileSync(join(again, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build it', fields: { Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': 'Alignment: low - as the issue asks.\nImpact: low - one file.\nVerification: low - tested.\nDoor: two-way - a revert undoes it.\nError detection: low - tests fail.' } }));
     status(jobs().find((j) => j.flow?.run === second)!.job, { status: 'done', result: { summary: 'nothing was missing', reason: null } });
-    poll();
+    await poll();
     const opened = await advanceFlowRun(second);
     assert.deepEqual([opened.status, opened.pr, opened.prHead], ['open', 7, head]);
     drop(first, second);

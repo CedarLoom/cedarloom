@@ -49,7 +49,7 @@ console.log(JSON.stringify(sub === 'status' ? { job, status: 'running', result: 
   stopFlowRun(runId);
   const before = jobs();
   writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...before, { job: 'late', sessionProvider, repo: 'o/r', issue: 1, branch: 'cedarloom/1-x', started: new Date().toISOString(), flow: { run: runId, step: 'look', occurrence: 1 } }]));
-  poll();
+  await poll();
   assert.equal(readFileSync(stopped, 'utf8'), 'late');
   writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(before));
 });

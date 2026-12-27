@@ -69,14 +69,14 @@ export const reply = (body: string) => change({ comments: [...ticket().comments,
 export const lift = (label: string) => change({ labels: ticket().labels.filter((l) => l !== label), events: [...ticket().events, { event: 'unlabeled', label, at: after() }] });
 
 // Ends the worker of the run's open step, which a poll starts, with draft as the ticket it drafted and summary, after meanwhile; gives its brief.
-export function work(runId: string, draft: object | null, summary: string, meanwhile?: () => void): string {
-  poll();
+export async function work(runId: string, draft: object | null, summary: string, meanwhile?: () => void): Promise<string> {
+  await poll();
   meanwhile?.();
   const { job } = jobs().findLast((j) => j.flow?.run === runId && !j.handled)!;
   if (draft) writeFileSync(join(flowWorktree(runId), '.cedarloom', 'draft.json'), JSON.stringify({ ticket: draft }));
   const brief = readFileSync(join(root, `brief-${job}`), 'utf8');
   status(job, { status: 'done', result: { summary, reason: null } });
-  poll();
+  await poll();
   return brief;
 }
 
@@ -88,7 +88,7 @@ export async function withFlow<T>(flow: object, fn: () => Promise<T>): Promise<T
 }
 // The run a poll starts of the ticket, which its owner marked ready. The watched clone's origin, an SSH alias that names o/r, reaches a
 // repository of one commit here through a fake ssh.
-export function startReady(): string {
+export async function startReady(): Promise<string> {
   const { title, body, labels } = ticket(), at = '2026-12-01T00:00:00Z', ssh = join(root, 'fake-ssh'), own = gitAt(watched);
   gh({ answers: [
     ['issue list -R o/r --label cl:ready-for-agent ', [{ number: 1, title, labels: labels.map((name) => ({ name })), createdAt: at, updatedAt: at, body }]],
@@ -98,7 +98,7 @@ export function startReady(): string {
   writeFileSync(ssh, `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${join(root, `origin-${clones}`)}'\n`, { mode: 0o755 });
   Object.assign(process.env, { GIT_SSH_COMMAND: ssh, GIT_SSH_VARIANT: 'simple' });
   own('remote', 'set-url', 'origin', 'ghalias:o/r.git');
-  try { poll(); } finally {
+  try { await poll(); } finally {
     own('remote', 'set-url', 'origin', 'https://github.com/o/r.git');
     delete process.env['GIT_SSH_COMMAND'];
     delete process.env['GIT_SSH_VARIANT'];

@@ -76,10 +76,10 @@ test('flow runner gates without a sandbox, forged start: a step behind a checks 
   appendEvent(run.runId, { event: 'step.started', step: 'look', kind: 'skill' });
   // A poll also starts steps of the runs other tests left open.
   const begun = (runId: string) => starts().filter((l) => l.includes(runId)).length;
-  poll();
+  await poll();
   assert.equal(begun(run.runId), 0);
   run.forge({ checks: [GREEN] });
-  poll();
+  await poll();
   assert.equal(begun(run.runId), 1);
   drop(run.runId);
   // Once the gate can pass no more, the run that waits for that start ends.
@@ -88,7 +88,7 @@ test('flow runner gates without a sandbox, forged start: a step behind a checks 
   appendEvent(closed.runId, { event: 'step.started', step: 'look', kind: 'skill' });
   closed.forge({ state: 'CLOSED' });
   outside();
-  poll();
+  await poll();
   assert.deepEqual([stateOf(closed.runId).outcome, begun(closed.runId)], ['failed', 0]);
   writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => j.job !== 'loose')));
 });
@@ -155,7 +155,7 @@ test('flow runner owner gate without a sandbox, no gate behind it: its answer co
   await first.advance();
   const outside = { job: 'loose', repo: 'o/other', issue: 9, kind: 'build', sandbox: 'none', handled: true, started: new Date().toISOString() };
   writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...jobs(), outside]));
-  poll();
+  await poll();
   assert.equal(stateOf(first.runId).outcome, 'failed');
   writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => j.job !== 'loose')));
   const built = loose('owner-first');
@@ -169,11 +169,11 @@ test('flow runner owner gate without a sandbox, no gate behind it: its answer co
   forge(both.runId, 'approve');
   await advanceFlowRun(both.runId);
   writeFileSync(join(watcher, 'jobs.json'), '[]');
-  poll();
+  await poll();
   const held = jobs().find((j) => j.flow?.step === 'look-b')!;
   writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => j.job !== held.job)));
   assert.equal((await both.advance()).status, 'open');
-  poll();
+  await poll();
   assert.equal(stateOf(both.runId).status, 'open');
   drop(both.runId);
 });
@@ -314,7 +314,7 @@ test('flow runner stale work: the step that opens the pull request ends a run wh
   assert.deepEqual([(await advanceFlowRun(run.runId)).status, stateOf(run.runId).pr], ['open', null]);
   run.forge({ checks: [GREEN] });
   assert.deepEqual([(await advanceFlowRun(run.runId)).steps.at(-1)!.step, stateOf(run.runId).pr], ['look', 7]);
-  poll();
+  await poll();
   const { job } = jobs().findLast((j) => j.flow?.run === run.runId)!, brief = readFileSync(join(root, `brief-${job}`), 'utf8'), hash = inTree(origin, 'rev-parse', '--short', 'HEAD');
   assert.match(brief, new RegExp(`The default branch has 1 new commit since the run's base on files the run changed: ${hash}`));
   assert.doesNotMatch(brief, /Follow this subject/);

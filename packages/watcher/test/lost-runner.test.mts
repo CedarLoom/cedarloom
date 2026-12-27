@@ -76,7 +76,7 @@ const CANCELLED = 'The run was canceled by @someone.';
 // merge state; checks: whether it has the red checks at all; fresh: whether the reruns before are forgotten; memory: the watcher's, a new
 // one as after its restart.
 type PollOptions = { n?: number; branch?: string; minutes?: number; end?: string; says?: string; unread?: string | null; memory?: Memory; beside?: string | null; step?: number | null; lint?: number | null; bot?: boolean; refuses?: string | null; labels?: string[]; stage?: string | null; state?: string; mergeable?: string; checks?: boolean; fresh?: boolean };
-function poll({ n = 10, branch = `feat/${n}-x`, minutes = 20, end = ago(minutes), says = LOST, unread = null, memory = memoryAtStart(), beside = null, step = null, lint = null, bot = false, refuses = null, labels = [], stage = 'merge', state = 'BLOCKED', mergeable = 'MERGEABLE', checks = true, fresh = true }: PollOptions = {}) {
+async function poll({ n = 10, branch = `feat/${n}-x`, minutes = 20, end = ago(minutes), says = LOST, unread = null, memory = memoryAtStart(), beside = null, step = null, lint = null, bot = false, refuses = null, labels = [], stage = 'merge', state = 'BLOCKED', mergeable = 'MERGEABLE', checks = true, fresh = true }: PollOptions = {}) {
   const head = tip(branch);
   const job = (id: number, name: string, conclusion: string, at: string, step?: string) => ({ id, name, conclusion, startedAt: at, completedAt: at, steps: step ? [{ name: step, conclusion, startedAt: at, completedAt: at }] : [] });
   const others = [
@@ -126,7 +126,7 @@ esac
   console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
   try {
-    cycle(memory);
+    await cycle(memory);
   } finally { console.log = log; }
   const gh = readFileSync(calls, 'utf8').split('\n');
   return {
@@ -146,105 +146,105 @@ const aged = () => {
   writeFileSync(join(dir, 'reruns.json'), JSON.stringify(reruns));
 };
 const RERUN = ['run rerun 41 --failed -R o/a'];
-const quiet = ({ owner, comments, workers, stage }: ReturnType<typeof poll>) => ({ owner, comments, workers, stage });
+const quiet = ({ owner, comments, workers, stage }: Awaited<ReturnType<typeof poll>>) => ({ owner, comments, workers, stage });
 const UNTOUCHED = { owner: false, comments: 0, workers: '', stage: 'merge' };
 
-test('lost runner: at stage merge the failed jobs run again 15, 30 and 60 minutes after no runner took one, then the owner gets that reason', () => {
+test('lost runner: at stage merge the failed jobs run again 15, 30 and 60 minutes after no runner took one, then the owner gets that reason', async () => {
   for (const [at, [early, due]] of ([[14, 16], [29, 31], [59, 61]] as const).entries()) {
-    const wait = poll({ minutes: early, fresh: at === 0 });
+    const wait = await poll({ minutes: early, fresh: at === 0 });
     assert.deepEqual([wait.reruns, quiet(wait)], [[], UNTOUCHED], wait.line);
-    const again = poll({ minutes: due, fresh: false });
+    const again = await poll({ minutes: due, fresh: false });
     assert.deepEqual([again.reruns, quiet(again)], [RERUN, UNTOUCHED], again.line);
     aged();
   }
-  const last = poll({ minutes: 1, fresh: false });
+  const last = await poll({ minutes: 1, fresh: false });
   assert.deepEqual([last.reruns, last.owner, last.comments, last.workers], [[], true, 1, ''], last.line);
   assert.match(last.line, /no macos-latest runner was free \(mac\), and gate failed after it, also after 3 tries to start it again/);
 });
 
-test('lost runner: a pull request its worker did not hand back at merge gets the rerun too, and no follow-up', () => {
-  const { reruns, workers, comments, line } = poll({ stage: null });
+test('lost runner: a pull request its worker did not hand back at merge gets the rerun too, and no follow-up', async () => {
+  const { reruns, workers, comments, line } = await poll({ stage: null });
   assert.deepEqual([reruns, workers, comments], [RERUN, '', 0], line);
 });
 
-test('lost runner: a step that failed at stage merge before or after the lost job goes to the owner, with no rerun and no worker', () => {
+test('lost runner: a step that failed at stage merge before or after the lost job goes to the owner, with no rerun and no worker', async () => {
   for (const failed of [{ step: 25 }, { step: 10, lint: 5 }]) {
-    const { reruns, owner, workers, line } = poll(failed);
+    const { reruns, owner, workers, line } = await poll(failed);
     assert.deepEqual([reruns, owner, workers], [[], true, ''], line);
     assert.match(line, /handed back at merge, it needs a follow-up for /);
   }
 });
 
-test('lost runner: jobs the host cancelled with their matrix and a review bot\'s red status hold no rerun', () => {
+test('lost runner: jobs the host cancelled with their matrix and a review bot\'s red status hold no rerun', async () => {
   for (const beside of [{ beside: 'The strategy configuration was canceled because "mac" failed' }, { bot: true }]) {
-    const { reruns, owner, workers, comments, line } = poll(beside);
+    const { reruns, owner, workers, comments, line } = await poll(beside);
     assert.deepEqual([reruns, owner, workers, comments], [RERUN, false, '', 0], line);
   }
 });
 
-test('lost runner: a rerun the host refuses goes to the owner with that reason, one it fails to answer waits for the next', () => {
-  assert.equal(poll({ refuses: 'HTTP 403' }).owner, false);
-  const refused = poll({ fresh: false });
+test('lost runner: a rerun the host refuses goes to the owner with that reason, one it fails to answer waits for the next', async () => {
+  assert.equal((await poll({ refuses: 'HTTP 403' })).owner, false);
+  const refused = await poll({ fresh: false });
   assert.deepEqual([refused.reruns, refused.owner], [[], true], refused.line);
   assert.match(refused.line, /no macos-latest runner was free \(mac\), and gate failed after it, and the host refused to start it again/);
   for (const refuses of ['HTTP 502', 'dial tcp: lookup api.github.com: no such host']) {
-    poll({ refuses });
-    const failed = poll({ fresh: false });
+    await poll({ refuses });
+    const failed = await poll({ fresh: false });
     assert.deepEqual([failed.reruns, quiet(failed)], [[], UNTOUCHED], failed.line);
   }
 });
 
-test('lost runner: the owner\'s label holds no rerun, also where an earlier poll of the same watcher found it not due', () => {
+test('lost runner: the owner\'s label holds no rerun, also where an earlier poll of the same watcher found it not due', async () => {
   const memory = memoryAtStart(), end = ago(5), now = Date.now;
-  const early = poll({ end, memory, labels: ['cl:needs-human'] });
+  const early = await poll({ end, memory, labels: ['cl:needs-human'] });
   assert.deepEqual(early.reruns, [], early.line);
   Date.now = () => now() + 30 * 60_000;
   try {
-    const due = poll({ end, memory, labels: ['cl:needs-human'], fresh: false });
+    const due = await poll({ end, memory, labels: ['cl:needs-human'], fresh: false });
     assert.deepEqual([due.reruns, due.comments, due.workers], [RERUN, 0, ''], due.line);
   } finally { Date.now = now; }
 });
 
-test('lost runner: a release pull request the owner merges is not rerun, and its red checks stay the owner\'s step', () => {
-  const { reruns, lines } = poll({ n: 14, branch: 'release-please--main' });
+test('lost runner: a release pull request the owner merges is not rerun, and its red checks stay the owner\'s step', async () => {
+  const { reruns, lines } = await poll({ n: 14, branch: 'release-please--main' });
   assert.deepEqual(reruns, []);
   assert.ok(lines.some((l) => /^o\/a#14 release: release pull request .*, red: gate, mac/.test(l)), lines.join('\n'));
 });
 
-test('lost runner: where the host refuses to say why a job ended, the rules for a red check hold; a read that fails holds the pull request', () => {
-  const { reruns, workers, comments, line } = poll({ unread: 'HTTP 403', stage: null });
+test('lost runner: where the host refuses to say why a job ended, the rules for a red check hold; a read that fails holds the pull request', async () => {
+  const { reruns, workers, comments, line } = await poll({ unread: 'HTTP 403', stage: null });
   assert.deepEqual([reruns, workers, comments], [RERUN, '', 1], line);
-  const failed = poll({ unread: 'HTTP 502' });
+  const failed = await poll({ unread: 'HTTP 502' });
   assert.deepEqual([failed.reruns, quiet(failed)], [[], UNTOUCHED], failed.line);
 });
 
-test('lost runner: while the trigger pull-requests is off, or names a flow that reviews, a failure outside the code still runs again first', () => {
+test('lost runner: while the trigger pull-requests is off, or names a flow that reviews, a failure outside the code still runs again first', async () => {
   try {
     for (const care of [{ enabled: false }, { flow: 'builtin/implement-review' }]) {
       configure(care);
-      const lost = poll({ stage: null });
+      const lost = await poll({ stage: null });
       assert.deepEqual([lost.reruns, lost.workers], [RERUN, ''], lost.line);
       // The follow-up's own rerun, counted by its comment.
-      const { reruns, workers, comments, line } = poll({ unread: 'HTTP 403', stage: null });
+      const { reruns, workers, comments, line } = await poll({ unread: 'HTTP 403', stage: null });
       assert.deepEqual([reruns, workers, comments], [RERUN, '', 1], line);
     }
   } finally { configure({}); }
 });
 
-test('lost runner: a cancel by a person and a refusal that waiting cannot fix go to the owner at once', () => {
+test('lost runner: a cancel by a person and a refusal that waiting cannot fix go to the owner at once', async () => {
   for (const [ended, why] of [[{ says: CANCELLED, beside: CANCELLED }, /its run was cancelled on request \(linux, mac\)/], [{ says: REFUSED }, /GitHub refused to start it, for billing or a policy/]] as const) {
-    const { reruns, owner, workers, line } = poll(ended);
+    const { reruns, owner, workers, line } = await poll(ended);
     assert.deepEqual([reruns, owner, workers], [[], true, ''], line);
     assert.match(line, why);
   }
   // A real failure beside the cancel gets its follow-up, never a rerun.
-  assert.deepEqual(poll({ says: CANCELLED, step: 25, stage: null }).reruns, []);
+  assert.deepEqual((await poll({ says: CANCELLED, step: 25, stage: null })).reruns, []);
 });
 
-test('stage merge: a conflict that merges cleanly in code keeps the stage and needs nobody, a real one goes to the owner', () => {
-  const real = poll({ n: 12, checks: false, state: 'DIRTY', mergeable: 'CONFLICTING' });
+test('stage merge: a conflict that merges cleanly in code keeps the stage and needs nobody, a real one goes to the owner', async () => {
+  const real = await poll({ n: 12, checks: false, state: 'DIRTY', mergeable: 'CONFLICTING' });
   assert.deepEqual([real.owner, real.workers, tip('feat/12-x')], [true, '', git(work, 'rev-parse', 'feat/12-x')], real.line);
-  const clean = poll({ checks: false, state: 'DIRTY', mergeable: 'CONFLICTING' });
+  const clean = await poll({ checks: false, state: 'DIRTY', mergeable: 'CONFLICTING' });
   assert.deepEqual([clean.owner, clean.workers, clean.stage], [false, '', 'merge'], clean.line);
   assert.equal(git(origin, 'rev-parse', 'feat/10-x^2'), MAIN, clean.line);
 });

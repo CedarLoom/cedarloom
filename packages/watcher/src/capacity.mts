@@ -490,14 +490,14 @@ function keepUsage(folder: string, usage: Usage, byAgent: Partial<Record<Agent, 
 // The poll's own usage reading, so the history has no hole while no start asks for one: of the agents whose kept reading is PAIR_MIN_MS
 // old, at most once in that time, as an agent whose reader gives no windows never has one. Returns what failed.
 let usageAsked = -Infinity;
-export function pollUsage(folder: string, agents: Agent[], byAgent: Partial<Record<Agent, number>>, read: (agents: Agent[]) => AgentUsage[], now = Date.now()): string[] {
+export async function pollUsage(folder: string, agents: Agent[], byAgent: Partial<Record<Agent, number>>, read: (agents: Agent[]) => AgentUsage[] | Promise<AgentUsage[]>, now = Date.now()): Promise<string[]> {
   const notes: string[] = [];
   if (now - usageAsked < PAIR_MIN_MS || (readHost(folder) ?? HOST_DEFAULTS).usage === false) return notes;
   const kept = usageSamples(folder, notes);
   const due = agents.filter((a) => now - (kept[a]?.reading?.at ?? -Infinity) >= PAIR_MIN_MS);
   if (!due.length) return notes;
   usageAsked = now;
-  keepUsage(folder, { state: 'on', agents: read(due) }, byAgent, now, notes);
+  keepUsage(folder, { state: 'on', agents: await read(due) }, byAgent, now, notes);
   return notes;
 }
 

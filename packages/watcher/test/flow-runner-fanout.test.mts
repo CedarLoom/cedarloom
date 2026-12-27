@@ -30,7 +30,7 @@ test('flow runner parallel: each branch runs at once, a read-only one in a side 
   const runId = startFlowRun(start('pair'));
   const tree = flowWorktree(runId);
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   const trees = startedIn(runId);
   assert.equal(trees['make-step'], tree);
   assert.equal(trees['look-step'], join(`${tree}.w`, 'branch-both.look'));
@@ -41,12 +41,12 @@ test('flow runner parallel: each branch runs at once, a read-only one in a side 
   const continued = () => readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('continue ')).length;
   writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().map((j) => (j.flow!.run === runId && j.flow!.step === 'look-step' ? { ...j, limited: true } : j))));
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), maxWorkers: 1 }));
-  try { poll(); } finally { writeFileSync(config, before); }
+  try { await poll(); } finally { writeFileSync(config, before); }
   assert.equal(continued(), 0);
-  poll();
+  await poll();
   assert.equal(continued(), 1);
   for (const j of jobs().filter((x) => x.flow!.run === runId)) status(j.job, { status: 'done', result: { summary: 'done', reason: null } });
-  poll();
+  await poll();
   state = await advanceFlowRun(runId);
   assert.deepEqual([state.outcome, existsSync(`${tree}.w`), existsSync(tree)], ['escalated', false, false]);
 });
@@ -66,7 +66,7 @@ test('flow runner parallel: two reviews side by side send one fix the findings o
   writeFileSync(join(tree, 'src', 'a.js'), 'y\n');
   inTree(tree, 'commit', '-q', '-am', 'fix: change it');
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   const trees = startedIn(runId);
   assert.deepEqual(trees, { 'code-step': tree, 'security-step': join(`${tree}.w`, 'branch-reviews.security') });
   const git = (...args: string[]) => inTree(tree, ...args).trim();
@@ -80,10 +80,10 @@ test('flow runner parallel: two reviews side by side send one fix the findings o
     appendFileSync(join(dir, VERDICTS), `${JSON.stringify({ at: new Date().toISOString(), reviewer: `by-${step}`, round: 0, verdict: 'pass', ...at, headSha: at.baseSha, findings: none, raised: none, items: [] })}\n`);
     status(jobs().find((j) => j.flow?.run === runId && j.flow.step === step)!.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
   }
-  poll();
+  await poll();
   const state = await advanceFlowRun(runId);
   assert.deepEqual(state.steps.map((s) => [s.step, s.transition ?? s.status]), [['code-step', 'findings'], ['security-step', 'findings'], ['fix', 'running']]);
-  poll();
+  await poll();
   assert.equal(startedIn(runId)['fix'], tree);
   // The last line of each reviewer, which the fix reads, is the one the run took.
   const lines = readFileSync(join(tree, VERDICTS), 'utf8').trim().split('\n').map((line) => parseVerdict(line) as Verdict);
@@ -103,7 +103,7 @@ test('flow runner fanOut: each target runs on its own model in a worktree of its
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   // The workers of earlier tests' runs end first, so the cap below counts this run's alone.
   for (const j of jobs()) status(j.job, { status: 'done', result: { summary: 'done', reason: null } });
-  poll();
+  await poll();
   const runId = startFlowRun(start('fan'));
   const tree = flowWorktree(runId);
   let state = await advanceFlowRun(runId);
@@ -111,25 +111,25 @@ test('flow runner fanOut: each target runs on its own model in a worktree of its
   // At a cap of one worker, one target starts and the other waits for its end.
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), maxWorkers: 1 }));
   try {
-    poll();
+    await poll();
     assert.deepEqual(Object.keys(startedIn(runId)), ['fan.t0']);
     status(jobs().find((j) => j.flow!.run === runId)!.job, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
-    poll();
+    await poll();
+    await poll();
   } finally { writeFileSync(config, before); }
   const trees = startedIn(runId);
   assert.deepEqual(trees, { 'fan.t1': join(`${tree}.w`, 'fan.1.t1') });
   assert.match(starts().at(-1)!, /--model sonnet/);
   assert.ok(existsSync(join(`${tree}.w`, 'fan.1.t0')));
   status(jobs().find((j) => j.flow!.run === runId)!.job, { status: 'done', result: { summary: 'built', reason: null } });
-  poll();
+  await poll();
   state = await advanceFlowRun(runId);
   assert.deepEqual(state.steps.map((s) => [s.step, s.target, s.transition]), [['fan', 0, 'ok'], ['fan', 1, 'ok']]);
   assert.deepEqual([state.outcome, existsSync(`${tree}.w`)], ['escalated', false]);
   // A run stopped while its targets run stops their workers and removes their worktrees.
   const stopped = startFlowRun(start('fan'));
   await advanceFlowRun(stopped);
-  poll();
+  await poll();
   const live = jobs().filter((j) => j.flow!.run === stopped).map((j) => j.job).sort();
   assert.equal(live.length, 2);
   stopFlowRun(stopped);
@@ -149,14 +149,14 @@ test('flow runner fanOut: each target runs on its own model in a worktree of its
 
 test('flow runner merge: a merge gets the targets that ended well in its worktree, a pick moves the run\'s head to the one it names, and a pick of another fails', async () => {
   for (const j of jobs()) status(j.job, { status: 'done', result: { summary: 'done', reason: null } });
-  poll();
+  await poll();
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   // Each target commits a file of its own in its worktree; target 0 then fails and target 1 ends well, and the merge's worker starts in
   // the run's worktree.
   const fanned = async (id: string, extra: object = {}, before: (tree: string) => void = () => {}) => {
     const runId = startFlowRun(start(id, extra)), tree = flowWorktree(runId);
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     const heads = [0, 1].map((i) => {
       const side = join(`${tree}.w`, `fan.1.t${i}`);
       writeFileSync(join(side, `t${i}.md`), `${i}\n`);
@@ -167,10 +167,10 @@ test('flow runner merge: a merge gets the targets that ended well in its worktre
     const byTarget = Object.fromEntries(jobs().filter((j) => j.flow!.run === runId).map((j) => [j.flow!.target, j.job]));
     status(byTarget[0], { status: 'done', result: { summary: null, reason: 'no luck' } });
     status(byTarget[1], { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
+    await poll();
     before(tree);
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     return { runId, tree, heads };
   };
   const ended = (runId: string, step: string) => stateOf(runId).steps.find((s) => s.step === step && s.status !== 'running');
@@ -181,28 +181,28 @@ test('flow runner merge: a merge gets the targets that ended well in its worktre
   // Its worker picks target 1: a watcher just started records the step's end with it and moves the run's head there, and the run's
   // advance replays the pick and ends.
   status(jobs().find((j) => j.flow!.run === pick.runId)!.job, { status: 'done', result: { summary: 'picked', reason: null, selectedIndex: 1 } });
-  poll();
+  await poll();
   assert.deepEqual([ended(pick.runId, 'pick')!.transition, ended(pick.runId, 'pick')!.selectedIndex, git(pick.tree, 'rev-parse', 'HEAD')], ['ok', 1, pick.heads[1]]);
   const picked = await advanceFlowRun(pick.runId);
   assert.deepEqual([picked.status, picked.outcome, picked.steps.at(-1)!.step], ['ended', 'escalated', 'pick']);
   // A read-only pick names its target and moves nothing.
   const look = await fanned('fan-look');
   status(jobs().find((j) => j.flow!.run === look.runId)!.job, { status: 'done', result: { summary: 'picked', reason: null, selectedIndex: 1 } });
-  poll();
+  await poll();
   assert.deepEqual([ended(look.runId, 'look')!.transition, ended(look.runId, 'look')!.selectedIndex], ['ok', 1]);
   assert.notEqual(git(look.tree, 'rev-parse', 'HEAD'), look.heads[1]);
   stopFlowRun(look.runId);
   // A pick of a target that failed fails the merge, and the run.
   const wrong = await fanned('fan-pick');
   status(jobs().find((j) => j.flow!.run === wrong.runId)!.job, { status: 'done', result: { summary: 'picked', reason: null, selectedIndex: 0 } });
-  poll();
+  await poll();
   assert.deepEqual([ended(wrong.runId, 'pick')!.transition, ended(wrong.runId, 'pick')!.selectedIndex, (await advanceFlowRun(wrong.runId)).outcome], ['fail', undefined, 'failed']);
   assert.match(ended(wrong.runId, 'pick')!.reason!, /picked 0, which names no target that ended well \(1\)/);
   // A combine's worker commits the targets' work in the run's worktree; its end names no pick.
   const combine = await fanned('fan-combine');
   git(combine.tree, 'cherry-pick', 'refs/worktree/cedarloom/combine/1/t1');
   status(jobs().find((j) => j.flow!.run === combine.runId)!.job, { status: 'done', result: { summary: 'combined', reason: null } });
-  poll();
+  await poll();
   assert.deepEqual([ended(combine.runId, 'combine')!.transition, ended(combine.runId, 'combine')!.selectedIndex, (await advanceFlowRun(combine.runId)).outcome], ['ok', undefined, 'escalated']);
   // Under a sandbox, the targets come from worktrees that are repositories of their own; one whose git folder links to another
   // repository's objects is refused, and the run fails.
@@ -235,7 +235,7 @@ test('flow run outside tracker: a queued issue of an outside tracker starts a fl
     const lines: string[] = [];
     const log = console.log;
     console.log = (l: unknown) => lines.push(String(l));
-    try { cycle(memory()); } finally { console.log = log; }
+    try { await cycle(memory()); } finally { console.log = log; }
     const runId = lines.join('\n').match(/o\/tracker#5: flow run (\S+) of checks started/)?.[1];
     assert.ok(runId, lines.join('\n'));
     const started = stateOf(runId);
@@ -255,7 +255,7 @@ test('flow run outside tracker: a queued issue of an outside tracker starts a fl
     // Its merge closes the tracker's issue with a comment; the queue's next read finds it closed and starts nothing.
     const closed = { ...issue, state: 'CLOSED' };
     gh({ origin, branch: started.branch, state: 'MERGED', answers: [['issue view 5 -R o/tracker', { state: 'OPEN', stateReason: null, title: 'Issue 5', body: issue.body, labels: [], milestone: null, createdAt: issue.createdAt, updatedAt: issue.updatedAt }], ['closedByPullRequestsReferences', { data: { repository: { issue: closed } } }], ...answers] });
-    poll();
+    await poll();
     assert.match(calls(), /^issue close 5 -R o\/tracker --reason completed --comment .*https:\/\/github\.com\/o\/r\/pull\/7/m);
     // The watcher keeps the close on disk, so one restarted closes no reopened issue again.
     assert.deepEqual(JSON.parse(readFileSync(join(watcher, 'outside-closed.json'), 'utf8')), [runId]);
@@ -277,7 +277,7 @@ test('flow run build start: a build step of a small issue starts on the model a 
     const modelOf = async (extra: object) => {
       const runId = startFlowRun(start('sized', { body: small, ...extra }));
       await advanceFlowRun(runId);
-      poll();
+      await poll();
       const line = starts().at(-1);
       drop(runId);
       return line!.match(/--model (\S+)/)?.[1];
@@ -290,9 +290,9 @@ test('flow run build start: a build step of a small issue starts on the model a 
     const failing = async () => {
       const runId = startFlowRun(start('sized', { body: small }));
       await advanceFlowRun(runId);
-      poll();
+      await poll();
       status(jobs().find((j) => j.flow?.run === runId)!.job, { status: 'failed', result: null });
-      poll();
+      await poll();
       return advanceFlowRun(runId, { ended: flowEnded });
     };
     const failed = await failing();
@@ -312,10 +312,10 @@ test('flow runner rerun: a writing step\'s worker that asks for a rerun fails it
     const runId = startFlowRun(start(id));
     try {
       await advanceFlowRun(runId);
-      poll();
+      await poll();
       const job = jobs().find((j) => j.flow?.run === runId);
       status(job!.job, { status: 'done', result: { summary: 'none', reason: null, question: null, ...result } });
-      poll();
+      await poll();
       return stateOf(runId).steps[0]?.reason ?? '';
     } finally { drop(runId); }
   };
@@ -332,24 +332,24 @@ test('alert flow run: an open alert with a patched version, also one alerts.json
   // Dependabot is on and could make no fix.
   const alerting = [['vulnerabilityAlerts', { number: 7, dependabotUpdate: { error: { errorType: 'security_update_not_possible' }, pullRequest: null } }], ['automated-security-fixes', { enabled: true, paused: false }], ...answers, ['dependabot/alerts', `HTTP/2.0 200 OK\r\n\r\n1\n${JSON.stringify(alert)}`]];
   const lines: string[] = [];
-  const logged = () => {
+  const logged = async () => {
     const log = console.log;
     console.log = (l: unknown) => lines.push(String(l));
-    try { cycle(memory()); } finally { console.log = log; }
+    try { await cycle(memory()); } finally { console.log = log; }
   };
   try {
     writeFileSync(config, JSON.stringify({ ...JSON.parse(before), sandbox: 'none', watch: { repos: { 'o/r': { path: dir, workMode: 'build' } } }, flow: { select: [{ when: {}, template: 'builtin/implement' }], triggers: { alerts: { enabled: true, flow: 'alert-fix' } } } }));
     gh({ answers: alerting });
     // A worker no job or run lists any more, which ended without a pull request or an owner issue, holds the alert no longer.
     writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-7-fix': { job: 'gone-worker' } }));
-    logged();
+    await logged();
     const runId = lines.join('\n').match(/fix flow run (\S+) of alert-fix started for #7 on cedarloom\/dependabot-7, as Dependabot reports security_update_not_possible$/m)?.[1];
     assert.ok(runId, lines.join('\n'));
     assert.deepEqual(JSON.parse(readFileSync(alertsFile, 'utf8')), { 'o/r dependabot-7-fix': { job: runId } });
     // The run's build step starts its worker with the task; the next poll reads the alert again and starts no other fix.
     await advanceFlowRun(runId, { ended: flowEnded });
     lines.length = 0;
-    logged();
+    await logged();
     assert.doesNotMatch(lines.join('\n'), /fix (flow run|worker) .*started/);
     const [build] = jobs().filter((j) => j.flow?.run === runId);
     assert.equal(build!.flow!.step, 'build');
@@ -357,7 +357,7 @@ test('alert flow run: an open alert with a patched version, also one alerts.json
     // It ends; its checks gate opens its pull request, which closes no issue.
     status(build!.job, { status: 'done', result: { summary: 'built', reason: null } });
     gh({ origin, branch: stateOf(runId).branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }], answers: alerting });
-    logged();
+    await logged();
     // A commit after the read-only step, which the gate pushes.
     execFileSync(gitProgram()!, ['-C', flowWorktree(runId), '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'fix(deps): bump lodash in package.json']);
     let state = stateOf(runId);
@@ -419,10 +419,10 @@ if (args[0] === 'start') {
     if (build!.flow!.handOff) git(dir, 'push', '-q', 'origin', `HEAD:refs/heads/${build!.flow!.handOff.branch}`);
     const built = git(dir, 'rev-parse', 'HEAD');
     status(build!.job, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
+    await poll();
     await advanceFlowRun(runId);
     assert.equal(git(tree, 'rev-parse', 'HEAD'), built);
-    poll();
+    await poll();
     const review = step('review'), looked = work(review);
     const at = { headSha: built, treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('medium', resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.medium) };
     // A provider's start in the run's worktree keeps the verdicts file out of its changes, as worker-files.mts EXCLUDED does.
@@ -430,7 +430,7 @@ if (args[0] === 'start') {
     mkdirSync(join(looked, '.cedarloom'), { recursive: true });
     writeFileSync(join(looked, VERDICTS), ['a', 'b'].map((reviewer) => JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict: 'pass', ...at, findings: { blocking: 0, important: 0, minor: 0 }, raised: { blocking: 0, important: 0, minor: 0 }, items: [] })).join('\n') + '\n');
     status(review!.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
-    poll();
+    await poll();
     let state = stateOf(runId);
     for (let i = 0; i < 4 && state.status === 'open'; i++) state = await advanceFlowRun(runId, { ended: flowEnded });
     assert.deepEqual([state.verdicts.map((v) => [v.step, v.reviewer, v.verdict]), state.pr, state.outcome], [[['review', 'a', 'pass'], ['review', 'b', 'pass']], 7, 'escalated']);
@@ -448,7 +448,7 @@ if (args[0] === 'start') {
     gh({ origin, branch: s.branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     const handOff = `cedarloom/hand-off/${runId}`;
     const handed = (job: Job | undefined) => {
       assert.deepEqual([job!.flow!.handOff, starts().at(-1)!.includes(`--branch ${handOff} `), starts().at(-1)!.includes('--worktree')], [{ branch: handOff, head: git(flowWorktree(runId), 'rev-parse', 'HEAD') }, true, false]);
@@ -465,14 +465,14 @@ if (args[0] === 'start') {
     gh({ origin: forgedOrigin, branch: f.branch, checks: [] });
     const forged = startFlowRun(f);
     await advanceFlowRun(forged);
-    poll();
+    await poll();
     const build = jobs().find((j) => j.flow?.run === forged);
     const blob = execFileSync(gitProgram()!, ['-C', build!.worktree!, 'hash-object', '-w', '--stdin'], { input: '{}\n', encoding: 'utf8' }).trim();
     git(build!.worktree!, 'update-index', '--add', '--cacheinfo', `100644,${blob},.CedarLoom/Verdict\u017f.jsonl`);
     git(build!.worktree!, 'commit', '-q', '-m', 'feat: build it');
     git(build!.worktree!, 'push', '-q', 'origin', `HEAD:refs/heads/${build!.flow!.handOff!.branch}`);
     status(build!.job, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
+    await poll();
     const ended = await advanceFlowRun(forged);
     assert.deepEqual([ended.steps[0]!.status, ended.outcome], ['failed', 'failed']);
     assert.match(ended.steps[0]!.reason!, /tracks \.CedarLoom\/Verdict\u017f\.jsonl/);
@@ -485,7 +485,7 @@ if (args[0] === 'start') {
     gh({ origin: cancelledOrigin, branch: c.branch, checks: [] });
     const cancelled = startFlowRun(c);
     await advanceFlowRun(cancelled);
-    poll();
+    await poll();
     const pushed = jobs().find((j) => j.flow?.run === cancelled)!;
     git(pushed.worktree!, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');
     git(pushed.worktree!, 'push', '-q', 'origin', `HEAD:refs/heads/${pushed.flow!.handOff!.branch}`);
@@ -497,17 +497,17 @@ if (args[0] === 'start') {
     writeFileSync(join(root, 'hand-origin'), pairOrigin);
     const pair = startFlowRun(b), of = () => jobs().filter((j) => j.flow?.run === pair);
     await advanceFlowRun(pair);
-    poll();
-    poll();
+    await poll();
+    await poll();
     assert.deepEqual(of().map((j) => j.flow!.step), ['make-step']);
     const [make] = of();
     git(make!.worktree!, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');
     git(make!.worktree!, 'push', '-q', 'origin', `HEAD:refs/heads/${make!.flow!.handOff!.branch}`);
     const made = git(make!.worktree!, 'rev-parse', 'HEAD');
     status(make!.job, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
+    await poll();
     await advanceFlowRun(pair);
-    poll();
+    await poll();
     assert.deepEqual([git(flowWorktree(pair), 'rev-parse', 'HEAD'), of().find((j) => j.flow!.step === 'look-step')?.flow!.handOff!.head], [made, made]);
     stopFlowRun(pair);
     drop(pair);
@@ -520,7 +520,7 @@ if (args[0] === 'start') {
     gh({ origin, branch: s.branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     const build = jobs().find((j) => j.flow?.run === runId);
     assert.deepEqual([build!.model, starts().at(-1)!.includes(`--worktree ${flowWorktree(runId)} `)], ['gpu/Qwen/Qwen3.8-27B-FP8', true]);
     await through(runId, origin, () => flowWorktree(runId));

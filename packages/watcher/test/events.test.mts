@@ -42,41 +42,41 @@ test('events: a sleep of the computer during the wait is what the wall clock mov
   assert.equal(await w.sleep(60_000, 0, () => { wall += 600_000; return true; }), 0);
 });
 
-test('events: a probe reads each watched repository once, wakes on a change, and backs off per repository after a failure', () => {
+test('events: a probe reads each watched repository once, wakes on a change, and backs off per repository after a failure', async () => {
   let clock = 0, paused = false;
   const failing = new Set();
   const state: Record<string, string> = { 'o/r': 'a', 'o/s': 'x' };
   const reads: string[] = [], logs: string[] = [];
   const p = prober((repo) => { reads.push(repo); if (failing.has(repo)) throw new Error('HTTP 502'); return state[repo]!; }, (line) => logs.push(line), () => paused, () => clock);
-  p.watch([{ repo: 'o/r', number: 1 }, { repo: 'o/r', number: 2 }, { repo: 'o/s', number: 3 }], []);
+  await p.watch([{ repo: 'o/r', number: 1 }, { repo: 'o/r', number: 2 }, { repo: 'o/s', number: 3 }], []);
   assert.deepEqual(reads, ['o/r', 'o/s']);
-  assert.equal(p.changed(), false);
+  assert.equal(await p.changed(), false);
   state['o/s'] = 'y';
-  assert.equal(p.changed(), true);
-  assert.equal(p.changed(), false);
+  assert.equal(await p.changed(), true);
+  assert.equal(await p.changed(), false);
   // o/r fails twice in a row: one log line, then waits of 1 and 2 minutes without its read, while o/s is read and still wakes.
   failing.add('o/r');
   reads.length = 0;
-  assert.equal(p.changed(), false);
+  assert.equal(await p.changed(), false);
   clock = 60_000;
-  assert.equal(p.changed(), false);
+  assert.equal(await p.changed(), false);
   clock = 60_000 + 119_999;
   state['o/s'] = 'z';
-  assert.equal(p.changed(), true);
+  assert.equal(await p.changed(), true);
   assert.deepEqual(reads, ['o/r', 'o/s', 'o/r', 'o/s', 'o/s']);
   assert.equal(logs.length, 1);
   // Held GitHub calls read nothing and count as no failure.
   paused = true;
   reads.length = 0;
   clock = 180_000;
-  assert.equal(p.changed(), false);
+  assert.equal(await p.changed(), false);
   assert.deepEqual(reads, []);
   // A repository whose poll failed keeps its pull requests; one no longer handled is not read.
   paused = false;
   failing.clear();
-  p.watch([{ repo: 'o/s', number: 3 }], ['o/r']);
+  await p.watch([{ repo: 'o/s', number: 3 }], ['o/r']);
   assert.deepEqual(reads, ['o/s', 'o/r']);
   reads.length = 0;
-  p.watch([], []);
+  await p.watch([], []);
   assert.deepEqual(reads, []);
 });

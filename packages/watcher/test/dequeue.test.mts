@@ -65,14 +65,14 @@ const queued = (n: number) => ({ event: 'queued', at: '2026-12-01T08:00:00.000Z'
 const write = (events: object[]) => writeFileSync(file, events.map((e) => JSON.stringify(e)).join('\n'));
 type Row = { event: string; repo: string; issue: number; state?: string; closedBy?: number | null; at: string };
 const events = (): Row[] => readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-const quiet = (run: () => void) => { const { log } = console; console.log = () => {}; try { run(); } finally { console.log = log; } };
+const quiet = async (run: () => unknown) => { const { log } = console; console.log = () => {}; try { await run(); } finally { console.log = log; } };
 const left = () => events().filter((e) => e.event === 'dequeued').map((e) => [e.issue, e.state, e.closedBy, e.at]).sort((a, b) => Number(a[0]) - Number(b[0]));
 
-test('queued tasks: a held issue that closed or lost its ready label leaves the queue, one still ready or unread stays, and one made ready again is queued again', () => {
+test('queued tasks: a held issue that closed or lost its ready label leaves the queue, one still ready or unread stays, and one made ready again is queued again', async () => {
   write([1, 2, 3, 4, 5, 6, 7, 8].map(queued));
   const kept = memory();
   kept.seen.set('o/a#3', 'held: x');
-  quiet(() => cycle(kept));
+  await quiet(() => cycle(kept));
   assert.deepEqual(left(), [
     [1, 'closed', 91, '2026-12-01T10:00:00.000Z'],
     [2, 'closed', null, '2026-12-01T10:00:00.000Z'],
@@ -82,38 +82,39 @@ test('queued tasks: a held issue that closed or lost its ready label leaves the 
   ]);
   // The start order holds #3 again in the same watcher run.
   const start: Queuing = { repo: 'o/a', work: 'ready', at: 'o/a#3', number: 3, title: 't', priority: 'normal', tier: 2, age: '2026-11-01T00:00:00Z', run: (hold) => hold('held: x') };
-  quiet(() => startAll(pollOf({ ...kept, starts: [start] })));
+  await quiet(() => startAll(pollOf({ ...kept, starts: [start] })));
   assert.deepEqual(events().filter((e) => e.issue === 3).map((e) => e.event), ['queued', 'dequeued', 'queued']);
 });
 
-test('queued tasks: one read of a repository reads at most 20 issues, and the next ones go on', () => {
+test('queued tasks: one read of a repository reads at most 20 issues, and the next ones go on', async () => {
   write(Array.from({ length: 45 }, (_, i) => queued(100 + i)));
-  const counts = [1, 2, 3].map(() => { quiet(() => pollDequeued('o/a', pollOf())); return left().length; });
+  const counts: number[] = [];
+  for (let i = 0; i < 3; i++) { await quiet(() => pollDequeued('o/a', pollOf())); counts.push(left().length); }
   assert.deepEqual(counts, [20, 40, 45]);
 });
 
-test("queued tasks: an unlabelled issue the owner's queue holds, as an entry or its blocker, stays until the queue is empty", () => {
+test("queued tasks: an unlabelled issue the owner's queue holds, as an entry or its blocker, stays until the queue is empty", async () => {
   write([queued(9)]);
-  const round = (queue: string[]) => { writeFileSync(join(dir, 'queue.json'), JSON.stringify(queue)); quiet(() => pollDequeued('o/a', pollOf())); return left().map(([n, state]) => [n, state]); };
-  assert.deepEqual([round(['o/a#9']), round(['o/a#10']), round([])], [[], [], [[9, 'stopped']]]);
+  const round = async (queue: string[]) => { writeFileSync(join(dir, 'queue.json'), JSON.stringify(queue)); await quiet(() => pollDequeued('o/a', pollOf())); return left().map(([n, state]) => [n, state]); };
+  assert.deepEqual([await round(['o/a#9']), await round(['o/a#10']), await round([])], [[], [], [[9, 'stopped']]]);
 });
 
-test('queued tasks: those of a repository that is not watched or that its host no longer finds stop; those of one that did not answer, of an owner not listed yet or with a job stay', () => {
+test('queued tasks: those of a repository that is not watched or that its host no longer finds stop; those of one that did not answer, of an owner not listed yet or with a job stay', async () => {
   const of = (repo: string) => ({ ...queued(1), repo });
   const stopped = () => events().filter((e) => e.event === 'dequeued').map((e) => [e.repo, e.state]).sort((a, b) => String(a).localeCompare(String(b)));
   write(['o/dropped', 'o/gone', 'o/down'].map(of));
   const kept = memory();
   kept.seen.set('o/dropped#1', 'held: x');
-  quiet(() => cycle(kept));
+  await quiet(() => cycle(kept));
   assert.deepEqual(stopped(), [['o/dropped', 'stopped'], ['o/gone', 'stopped']]);
   // Watched again, the start order holds the issue again.
   const start: Queuing = { repo: 'o/dropped', work: 'ready', at: 'o/dropped#1', number: 1, title: 't', priority: 'normal', tier: 2, age: '2026-11-01T00:00:00Z', run: (hold) => hold('held: x') };
-  quiet(() => startAll(pollOf({ ...kept, starts: [start] })));
+  await quiet(() => startAll(pollOf({ ...kept, starts: [start] })));
   assert.deepEqual(events().filter((e) => e.repo === 'o/dropped').map((e) => e.event), ['queued', 'dequeued', 'queued']);
   write(['p/a', 'q/a', 'r/a'].map(of));
   const job = { job: 'j', sessionProvider: 'claude', repo: 'r/a', issue: 1, branch: 'b', started: '2026-12-01T08:00:00.000Z' };
   const { cfg } = pollOf();
   const poll = pollOf({ jobs: [job], discovered: new Map([['q', { at: 0, listed: [] }]]), cfg: { ...cfg, watch: { ...cfg.watch, owners: { p: {}, q: {} } } } });
-  quiet(() => endUnpolled([], [], poll));
+  await quiet(() => endUnpolled([], [], poll));
   assert.deepEqual(stopped(), [['q/a', 'stopped']]);
 });

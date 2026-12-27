@@ -1,6 +1,6 @@
-// What the polls of the watched repositories read first, read for several of them at once before their turns, and what the decision on a
-// pull request rests on, read at once within its turn, so nothing older leads to a merge. The turns stay one after the other: they
-// decide, start, merge and write, and read all else themselves.
+// What the polls of the watched repositories read first, read for several of them at once beside the loop before their turns, and what the
+// decision on a pull request rests on, read at once within its turn, so nothing older leads to a merge. The turns stay one after the
+// other: they decide, start, merge and write, and read all else themselves.
 import { inScope } from '@cedarloom/config/config';
 import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
 import { ALERT_KINDS } from '@cedarloom/contracts/tracker';
@@ -37,32 +37,53 @@ function readsOf(repo: string, poll: Poll) {
 }
 // shortcut: repositories on GitHub alone; the others read in their turns until their providers' calls go through one gate too.
 const onGithub = (repo: string) => { try { return Object.values(namesOf(repo)).every((name) => name === 'github'); } catch { return false; } };
-// Makes the reads of asks at once and gives the slow repositories; without them each read goes out where it is needed.
-function atOnce(poll: Poll, asks: Parameters<typeof budget.ahead.read>[0]): Set<string> {
-  try { return budget.ahead.read(asks); } catch (e) {
-    budget.ahead.clear();
-    note(poll, 'reads ahead', `none, each repository reads in its turn: ${message(e)}`, 'warn');
-    return new Set();
-  }
-}
 // Reads at once what the decision on pr reads in any case (decidePull): its texts, its label events and, once per head, its head's date.
 export function readPull(repo: string, { number: n, headRefOid }: Pick<Pr, 'number' | 'headRefOid'>, poll: Poll) {
   if (!onGithub(repo)) return;
   const of = repositoryOf(repo);
-  atOnce(poll, [() => of.pullRequestComments(repo, n, true), () => of.reviews(repo, n, true), () => of.reviewComments(repo, n, true), () => of.pullRequestLabelEvents(repo, n, true), () => commitDate(repo, headRefOid)].map((reads) => ({ repo, reads })));
-}
-// The repositories read ahead before their turns come: few, so an answer is still fresh in its turn.
-const GROUP = 8;
-// Gives repos in the order of their turns, as listed, those with slow reads last; reads ahead for each group as its first turn comes.
-export function* readAhead<R extends [string, ...unknown[]]>(poll: Poll, repos: R[]): Generator<R> {
-  const last: R[] = [];
-  for (let i = 0; i < repos.length; i += GROUP) {
-    const group = repos.slice(i, i + GROUP), asks = group.filter(([repo]) => onGithub(repo)).map(([repo]) => ({ repo, reads: () => readsOf(repo, poll) }));
-    // One repository alone has nothing to read beside.
-    const slow = asks.length > 1 ? atOnce(poll, asks) : new Set<string>();
-    // Where most are slow, GitHub is, and no repository holds up the others.
-    const some = slow.size * 2 <= asks.length;
-    for (const entry of group) if (some && slow.has(entry[0])) last.push(entry); else yield entry;
+  const asks = [() => of.pullRequestComments(repo, n, true), () => of.reviews(repo, n, true), () => of.reviewComments(repo, n, true), () => of.pullRequestLabelEvents(repo, n, true), () => commitDate(repo, headRefOid)].map((reads) => ({ repo, reads }));
+  try { budget.ahead.read(asks); } catch (e) {
+    budget.ahead.clear(repo);
+    note(poll, 'reads ahead', `none, each pull request reads in its turn: ${message(e)}`, 'warn');
   }
-  yield* last;
+}
+// Gives what ask reads of repo's host, asked under name beside the loop; throws where the host does not answer in time. Its read then runs on alone.
+export async function readBeside<T>(repo: string, name: string, ask: () => T): Promise<T> {
+  if (!onGithub(repo)) return ask();
+  await new Promise<void>((done, failed) => { budget.ahead.beside({ repo: name, reads: ask }, () => failed(new Error('the host has not answered in time'))).then(() => done(), failed); });
+  try { return ask(); } finally { budget.ahead.clear(name); }
+}
+// An older answer is read again (packages/providers/src/tracker/github/read-ahead.mts FRESH), which would hold the loop as long again.
+const TOO_OLD = 60_000;
+// Gives repos for their turns as their reads come, which run beside the loop. A repository whose host does not answer in time gets no
+// turn now (poll.late), so it holds up no other: arrived tells the loop once its reads came (poll.came), for a turn of its own.
+export async function* readAhead(poll: Poll, repos: [string, string | undefined][], arrived: () => void): AsyncGenerator<[string, string | undefined]> {
+  const late = (poll.late ??= new Set()), came = (poll.came ??= []), ready: [string, string | undefined][] = [];
+  let left = 0, wake = () => {};
+  for (const entry of repos) {
+    const [repo] = entry, at = repo.toLowerCase();
+    // Its reads of an earlier round still run.
+    if (late.has(at)) continue;
+    if (!onGithub(repo)) { ready.push(entry); continue; }
+    left++;
+    const settle = () => { left--; wake(); };
+    void budget.ahead.beside({ repo, reads: () => readsOf(repo, poll) }, () => {
+      late.add(at);
+      note(poll, repo, 'its host has not answered in time, polled once it has');
+      settle();
+    }).catch(() => 0).then((ms) => {
+      if (!late.delete(at)) { ready.push(entry); settle(); }
+      else if (ms < TOO_OLD) { came.push(entry); arrived(); }
+      else {
+        budget.ahead.clear(repo);
+        note(poll, repo, `not polled: its reads took ${Math.round(ms / 1000)} s, tried again next poll`, 'warn');
+      }
+    });
+  }
+  for (;;) {
+    const entry = ready.shift();
+    if (entry) yield entry;
+    else if (left) await new Promise<void>((go) => { wake = go; });
+    else return;
+  }
 }

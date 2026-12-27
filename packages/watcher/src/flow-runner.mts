@@ -247,7 +247,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         }
         const tree = branchTree(runId, plan, place.branchPath);
         if (tree !== flowWorktree(runId)) placeSide(now, tree);
-        return runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>, tree, place, namedOutputs(plan.steps, (file) => instructionOf(now, file)).has(step.id));
+        return inTurn(() => runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>, tree, place, namedOutputs(plan.steps, (file) => instructionOf(now, file)).has(step.id)));
       },
     });
     if (settled === 'returned') endFlowRun(runId, 'done', undefined, hooks);
@@ -297,15 +297,40 @@ function noteGate(state: RunState) {
 }
 // A run whose host refused the token a right waits for a new token.
 const rightsHold = ({ repo, tracker }: Pick<RunState, 'repo' | 'tracker'>) => repo !== null && lacksRights(repo, tracker ?? undefined);
-// Advances every open flow run, one after another; a run that fails to advance is logged by say and tried again on the next poll.
-export async function advanceFlowRuns(hooks: FlowHooks, say: (line: string) => void): Promise<void> {
-  for (const u of listRuns({ only: isFlowRun }).unreadable) say(`flow run ${u.runId} unreadable: ${u.error}`);
-  for (const r of openFlowRuns()) {
-    if (rightsHold(r)) continue;
-    // A run whose task a person took goes on after the handback: no script, gate or push meanwhile.
-    if (readJobs().jobs.some((j) => j.flow?.run === r.runId && isTaken(j))) continue;
-    try { noteGate(await advanceFlowRun(r.runId, hooks)); } catch (e) { say(`flow run ${r.runId} not advanced: ${(e as Error).message.split('\n')[0] ?? ''}`); }
+// The runs that advance now, beside the loop: none is advanced twice at once.
+const advancing = new Set<string>();
+// The script steps that run at once: each may run a project's whole suite.
+const SCRIPTS_AT_ONCE = 3;
+let scripts = 0;
+const queuedScripts: (() => void)[] = [];
+async function inTurn<T>(script: () => Promise<T>): Promise<T> {
+  while (scripts >= SCRIPTS_AT_ONCE) await new Promise<void>((go) => queuedScripts.push(go));
+  scripts++;
+  try { return await script(); } finally {
+    scripts--;
+    queuedScripts.shift()?.();
   }
+}
+// Advances the open flow runs beside each other, those of only where given; a run that fails to advance is logged by say and tried again on
+// the next poll. moved is called as each run ends its own advance, if its journal changed: a step of it may wait for its worker. A run whose
+// repository's host has not answered (late) waits.
+export async function advanceFlowRuns(hooks: FlowHooks, say: (line: string) => void, { moved = () => {}, only, late }: { moved?: () => void; only?: Set<string>; late?: Set<string> | undefined } = {}): Promise<void> {
+  if (!only) for (const u of listRuns({ only: isFlowRun }).unreadable) say(`flow run ${u.runId} unreadable: ${u.error}`);
+  const events = (runId: string) => readJournal(runId).events.length;
+  await Promise.all(openFlowRuns().map(async (r) => {
+    const { runId } = r;
+    if ((only && !only.has(runId)) || advancing.has(runId) || rightsHold(r) || late?.has(r.repo?.toLowerCase() ?? '')) return;
+    // A run whose task a person took goes on after the handback: no script, gate or push meanwhile.
+    if (readJobs().jobs.some((j) => j.flow?.run === runId && isTaken(j))) return;
+    advancing.add(runId);
+    try {
+      // The timers get their turn between two runs, whose own calls hold the loop.
+      await new Promise((go) => { setImmediate(go); });
+      const before = events(runId);
+      noteGate(await advanceFlowRun(runId, hooks));
+      if (events(runId) !== before) moved();
+    } catch (e) { say(`flow run ${runId} not advanced: ${(e as Error).message.split('\n')[0] ?? ''}`); } finally { advancing.delete(runId); }
+  }));
   // One the owner cancelled meanwhile is no longer open.
   const open = new Set(openFlowRuns().map((r) => r.runId));
   for (const [runId, at] of askedAt) if (!open.has(runId)) endNote(runId, at);
@@ -412,7 +437,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     try { clone = watched && cloneOf(watched[0], watched[1], false); } catch (e) { noteHeld(poll, at, `${what} waits for its worker: ${message(e)}`, 'start', 'warn'); continue; }
     if (!clone) { noteHeld(poll, at, `${what} waits for its worker: ${repo} is not watched, or has no clone`); continue; }
     const from = clone;
-    queue(poll, { repo, work: 'flow', at, title: `flow run ${runId} ${what}`, ...(state.issue === null ? {} : { number: state.issue }) }, (held) => {
+    queue(poll, { repo, work: 'flow', at, title: `flow run ${runId} ${what}`, ...(state.issue === null ? {} : { number: state.issue }) }, async (held) => {
       // A start held keeps the asked worker's slot, which its continue would take, but for one set aside, which holds none, and the run's own (holdRunSlots), which its step takes.
       const own = state.pr === null && poll.running.has(branchKey(repo, state.branch ?? runId)) ? branchKey(repo, state.branch ?? runId) : null;
       const hold = (...a: Parameters<typeof held>) => {
@@ -489,7 +514,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         if (read.ticket) recordRead(state, step.id, read.ticket);
         const handed = asked?.flow?.handOff ?? (hands ? handOff(state) : undefined);
         pushed = !asked && handed !== undefined;
-        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), ...(handed ? {} : { worktree: tree }), flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(risk !== 'critical' && step.role === 'build' ? { critical: criticalModels(p, cfg) } : {}), ...(asks ? { asks: true as const } : {}), ...(how.command === null ? {} : { reviewCommand: { against: how.command.against } }), ...(handed ? { handOff: handed } : {}) } }, undefined, { ...room, ...(existsSync(outputs) ? { reads: [outputs] } : {}) }, poll, asked ?? null);
+        const job = await startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), ...(handed ? {} : { worktree: tree }), flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(risk !== 'critical' && step.role === 'build' ? { critical: criticalModels(p, cfg) } : {}), ...(asks ? { asks: true as const } : {}), ...(how.command === null ? {} : { reviewCommand: { against: how.command.against } }), ...(handed ? { handOff: handed } : {}) } }, undefined, { ...room, ...(existsSync(outputs) ? { reads: [outputs] } : {}) }, poll, asked ?? null);
         poll.running.add(live(job));
         // The asked worker ends with its continue: one set aside, in startWorker's swap.
         if (asked && !asked.waitedOut) {

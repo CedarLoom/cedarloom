@@ -85,13 +85,13 @@ const { batchCommand } = await import('../src/batch-command.mts');
 const { flowEnded } = await import('../src/issues.mts');
 const { reduceRun, readJournal } = await import('@cedarloom/flow/journal');
 // The log lines of one cycle with no job running, and the issues it started a flow run for.
-const run = () => {
+const run = async () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const lines: string[] = [];
   const log = console.log;
   console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
   return { lines, started: lines.flatMap((l) => /^o\/a#(\d+): flow run \S+ of \S+ (?:started on|continues) /.exec(l)?.[1] ?? []).map(Number) };
 };
 
@@ -100,10 +100,10 @@ const origin = join(root, 'a-origin');
 mkdirSync(origin);
 initRepo(origin);
 writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()!}' upload-pack '${origin}'\n`, { mode: 0o755 });
-const withOrigin = (fn: () => void) => {
+const withOrigin = async (fn: () => void | Promise<void>) => {
   Object.assign(process.env, { GIT_SSH_COMMAND: join(bin, 'fake-ssh'), GIT_SSH_VARIANT: 'simple' });
   gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
-  try { fn(); } finally {
+  try { await fn(); } finally {
     delete process.env['GIT_SSH_COMMAND'];
     delete process.env['GIT_SSH_VARIANT'];
     gitAt(clone)('remote', 'set-url', 'origin', 'https://github.com/o/a.git');
@@ -116,10 +116,10 @@ const configure = (limits: { host: object; repo: object }, build = true, flow = 
 const runIssues = () => openFlowRuns().map((r) => r.issue).sort((a, b) => a! - b!);
 const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
 
-test('ready issue starts plain: a ready issue that flow.select leaves to flow.default starts a flow run of builtin/implement, which records the review config of the repository\'s default branch', () => withOrigin(() => {
+test('ready issue starts plain: a ready issue that flow.select leaves to flow.default starts a flow run of builtin/implement, which records the review config of the repository\'s default branch', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 1 }, repo: {} });
   writeFileSync(calls, '');
-  assert.deepEqual(run().started, [2]);
+  assert.deepEqual((await run()).started, [2]);
   const runs = openFlowRuns().filter((r) => r.issue === 2);
   assert.deepEqual(runs.map((r) => [r.repo, r.issue, r.template, r.risk, r.branch, r.taskKeys]), [['o/a', 2, 'builtin/implement', 'high', 'feat/2-issue-2', ['o/a#2']]]);
   assert.ok(readFileSync(calls, 'utf8').split('\n').includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session'));
@@ -129,19 +129,19 @@ test('ready issue starts plain: a ready issue that flow.select leaves to flow.de
   stopAll();
 }));
 
-test('ready issue of a flow with an owner gate: without a sandbox it starts no run, keeps its ready label and says why', () => withOrigin(() => {
+test('ready issue of a flow with an owner gate: without a sandbox it starts no run, keeps its ready label and says why', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 1 }, repo: {} }, true, { select: [{ when: {}, template: 'builtin/shape' }] });
   writeFileSync(calls, '');
-  const { started, lines } = run();
+  const { started, lines } = await run();
   assert.deepEqual([started, openFlowRuns().length], [[], 0]);
   assert.ok(lines.some((l) => l.startsWith('o/a#2: not started: flow builtin/shape has the owner gate approve')), lines.join('\n'));
   assert.doesNotMatch(readFileSync(calls, 'utf8'), /issues\/2\/labels/);
 }));
 
-test('batch run: with flow.batch on, ready issues of one cl:batch label start one flow run of the batch flow, which claims each, and with it off each starts alone', () => withOrigin(() => {
+test('batch run: with flow.batch on, ready issues of one cl:batch label start one flow run of the batch flow, which claims each, and with it off each starts alone', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true, flow: 'builtin/implement-review' } });
   writeFileSync(calls, '');
-  assert.deepEqual(run().started, [2]);
+  assert.deepEqual((await run()).started, [2]);
   const batch = openFlowRuns()[0]!;
   assert.deepEqual([openFlowRuns().length, batch.issue, batch.template, batch.batch, batch.taskKeys, batch.risk], [1, 2, 'builtin/implement-review', { issues: [4], hardFiles: 100 }, ['o/a#2', 'o/a#4'], 'high']);
   const sent = readFileSync(calls, 'utf8').split('\n');
@@ -149,58 +149,58 @@ test('batch run: with flow.batch on, ready issues of one cl:batch label start on
   assert.deepEqual(JSON.parse(readArtifact(batch.runId, batch.artifacts.find((a) => a.name === 'batch-issues.json')!.id).toString('utf8')).map((i: { number: number }) => i.number), [4]);
   stopAll();
   configure({ host: { maxWorkers: 2 }, repo: {} });
-  assert.deepEqual(run().started, [2, 4]);
+  assert.deepEqual((await run()).started, [2, 4]);
   assert.deepEqual(openFlowRuns().map((r) => r.batch), [null, null]);
   stopAll();
 }));
 
-test('batch run: a ready issue without a risk label starts alone first, for its triage, and joins no batch before it has a class', () => withOrigin(() => {
+test('batch run: a ready issue without a risk label starts alone first, for its triage, and joins no batch before it has a class', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true } });
   writeFileSync(unclassed, '');
   try {
-    assert.deepEqual(run().started, [2, 4]);
+    assert.deepEqual((await run()).started, [2, 4]);
     assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.risk]).sort((a, b) => String(a).localeCompare(String(b))), [[2, null, 'high'], [4, null, null]]);
   } finally { rmSync(unclassed); }
   stopAll();
 }));
 
-test('batch run: a ready issue with a risk label but without the ready form starts alone where only its own flow triages, and joins no batch', () => withOrigin(() => {
+test('batch run: a ready issue with a risk label but without the ready form starts alone where only its own flow triages, and joins no batch', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true, flow: 'builtin/shape' } });
   writeFileSync(thin, '');
   try {
-    assert.deepEqual(run().started, [2, 4]);
+    assert.deepEqual((await run()).started, [2, 4]);
     assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch, r.template]).sort((a, b) => String(a).localeCompare(String(b))), [[2, null, 'builtin/implement'], [4, null, 'builtin/implement']]);
   } finally { rmSync(thin); }
   stopAll();
 }));
 
-test('ready issue with an open pull request: one of the repository that closes it holds its start and keeps it out of a batch, one of a fork or on its own branch does not', () => withOrigin(() => {
+test('ready issue with an open pull request: one of the repository that closes it holds its start and keeps it out of a batch, one of a fork or on its own branch does not', () => withOrigin(async () => {
   const closedBy = (n: number, headRefName: string, isCrossRepository: boolean) => writeFileSync(`${closer}n=${n}`, JSON.stringify({ data: { repository: { issue: { state: 'OPEN', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [{ number: 7, state: 'OPEN', headRefName, headRefOid: 'e'.repeat(40), isCrossRepository }] } } } } }));
   configure({ host: { maxWorkers: 2 }, repo: {} });
   try {
     closedBy(2, 'by-hand', false);
-    const { started, lines } = run();
+    const { started, lines } = await run();
     assert.deepEqual(started, [4]);
     assert.ok(lines.some((l) => l.startsWith('o/a#2: not started: an open pull request closes it')), lines.join('\n'));
     stopAll();
     for (const [branch, fork] of [['by-hand', true], ['feat/2-issue-2', false]] as const) {
       closedBy(2, branch, fork);
-      assert.deepEqual(run().started, [2, 4], branch);
+      assert.deepEqual((await run()).started, [2, 4], branch);
       stopAll();
     }
     // Held once, it leaves its room to the next issue while that pull request is open.
     closedBy(2, 'by-hand', false);
     configure({ host: { maxWorkers: 1 }, repo: {} });
     writeFileSync(pulls, JSON.stringify([{ number: 7, url: 'https://github.com/o/a/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'by-hand', headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', files: [], changedFiles: 0 }]));
-    run();
+    await run();
     stopAll();
-    assert.deepEqual(run().started, [4]);
+    assert.deepEqual((await run()).started, [4]);
     stopAll();
     rmSync(pulls);
     rmSync(`${closer}n=2`);
     closedBy(4, 'by-hand', false);
     configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true, flow: 'builtin/implement-review' } });
-    assert.deepEqual(run().started, [2]);
+    assert.deepEqual((await run()).started, [2]);
     assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch]), [[2, null]]);
   } finally { for (const n of [2, 4]) rmSync(`${closer}n=${n}`, { force: true }); rmSync(pulls, { force: true }); }
   stopAll();
@@ -213,7 +213,7 @@ const listed = () => {
   return result;
 };
 
-test('batch hand: a group started by hand needs flow.batch on, shows with what the last read planned until the next read finds none, ends when its batch starts, and drops by its issue', () => withOrigin(() => {
+test('batch hand: a group started by hand needs flow.batch on, shows with what the last read planned until the next read finds none, ends when its batch starts, and drops by its issue', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 2 }, repo: {} });
   assert.throws(() => batchCommand(['start', 'o/a#2', 'o/a#4']), /flow\.batch\.enabled is off/);
   configure({ host: { maxWorkers: 2 }, repo: {} }, true, { batch: { enabled: true } });
@@ -223,11 +223,11 @@ test('batch hand: a group started by hand needs flow.batch on, shows with what t
   assert.deepEqual(batchCommand(['drop', 'o/a#4']).hand, []);
   assert.throws(() => batchCommand(['drop', 'o/a#4']), /in no group started by hand/);
   batchCommand(['start', 'o/a#2', 'o/a#4']);
-  assert.deepEqual(run().started, [2]);
+  assert.deepEqual((await run()).started, [2]);
   const { planned, hand } = listed();
   assert.deepEqual(planned.map((p) => [p.repo, p.batches.map((b) => [b.issues, b.by.split(' ')[0]])]), [['o/a', [[[2, 4], 'hand']]]]);
   assert.deepEqual([hand, openFlowRuns().map((r) => r.batch?.issues)], [[], [[4]]]);
-  run();
+  await run();
   assert.deepEqual(listed().planned, []);
   stopAll();
 }));
@@ -310,7 +310,7 @@ const shapeEnded = (n: number, filed?: number[], earlier?: number[], batch?: { i
 // The open runs a chain's run started, as [issue, template, depth, chain, next].
 const followers = (parent: string) => openFlowRuns().filter((r) => r.parentRunId === parent).map((r) => [r.issue, r.template, r.chainDepth, r.chainOf, r.next]);
 
-test('chain full runs shape then build: a start of builtin/full starts its Shape run with Implement with review to follow, and a done Shape run starts Implement with review on the same issue', () => withOrigin(() => {
+test('chain full runs shape then build: a start of builtin/full starts its Shape run with Implement with review to follow, and a done Shape run starts Implement with review on the same issue', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 2 }, repo: {} }, false);
   const runId = startFlowRun({ repo: 'o/a', clone, base: 'main', branch: 'shape/2', issue: 2, body: 'Body 2', risk: 'medium', labels: [], taskKeys: ['o/a#2'], template: 'builtin/full', sandbox: 'none', files: [], config: resolveConfig({ project: clone, repo: 'o/a' }) }, { approve: () => false });
   assert.deepEqual(openFlowRuns().filter((r) => r.runId === runId).map((r) => [r.template, r.chainOf, r.next]), [['builtin/shape', 'builtin/full', ['builtin/implement-review']]]);
@@ -322,46 +322,46 @@ test('chain full runs shape then build: a start of builtin/full starts its Shape
   // The end keeps the issue claimed and leaves the next run to the poll.
   assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(dir, 'unsettled.json'), 'utf8')), parent));
   assert.ok(readFileSync(calls, 'utf8').split('\n').includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session'));
-  run();
+  await run();
   assert.deepEqual(followers(parent), [[2, 'builtin/implement-review', 1, 'builtin/full', []]]);
   // Started once: the next poll starts no second.
-  run();
+  await run();
   assert.equal(followers(parent).length, 1);
   stopAll();
 }));
 
-test('batch chain: a done link of a chain goes on with its batch where its first issue does, and a batch issue no next run took goes to the owner', () => withOrigin(() => {
+test('batch chain: a done link of a chain goes on with its batch where its first issue does, and a batch issue no next run took goes to the owner', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 3 }, repo: {} }, false);
   const batch = { issues: [4], hardFiles: 100 };
   const parent = shapeEnded(2, undefined, undefined, batch);
-  run();
+  await run();
   assert.deepEqual(openFlowRuns().filter((r) => r.parentRunId === parent).map((r) => [r.issue, r.batch, r.taskKeys]), [[2, batch, ['o/a#2', 'o/a#4']]]);
   stopAll();
   writeFileSync(calls, '');
   shapeEnded(2, [6], undefined, batch);
-  run();
+  await run();
   const sent = readFileSync(calls, 'utf8').split('\n');
   assert.ok(sent.includes('api -X POST repos/o/a/issues/4/labels -f labels[]=cl:needs-human'), 'the batch issue the split left goes to the owner');
   assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.batch]), [[6, null]]);
   stopAll();
 }));
 
-test('batch chain: a batch issue that the run\'s own issue blocks goes on with it to the next run', () => withOrigin(() => {
+test('batch chain: a batch issue that the run\'s own issue blocks goes on with it to the next run', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 3 }, repo: {} }, false);
   writeFileSync(blocked, '');
   try {
     const parent = shapeEnded(2, undefined, undefined, { issues: [4], hardFiles: 100 });
-    run();
+    await run();
     assert.deepEqual(openFlowRuns().filter((r) => r.parentRunId === parent).map((r) => [r.issue, r.batch?.issues]), [[2, [4]]]);
   } finally { rmSync(blocked); }
   stopAll();
 }));
 
-test('chain split parts: each issue the Shape run\'s last step filed gets its Implement with review run, one an earlier step named, one gone or filed before that step gets none, and the split issue loses its claim', () => withOrigin(() => {
+test('chain split parts: each issue the Shape run\'s last step filed gets its Implement with review run, one an earlier step named, one gone or filed before that step gets none, and the split issue loses its claim', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 3 }, repo: {} }, false);
   const parent = shapeEnded(2, [6, 4, 8], [7]);
   writeFileSync(calls, '');
-  const { lines } = run();
+  const { lines } = await run();
   assert.deepEqual(followers(parent), [[6, 'builtin/implement-review', 1, 'builtin/full', []]]);
   assert.ok(lines.some((l) => /^o\/a#4: no builtin\/implement-review run after flow run \S+: #4 was not filed by the step that ended the run/.test(l)), lines.join('\n'));
   assert.ok(lines.some((l) => /^o\/a#8: no builtin\/implement-review run after flow run /.test(l)), lines.join('\n'));
@@ -369,33 +369,33 @@ test('chain split parts: each issue the Shape run\'s last step filed gets its Im
   stopAll();
 }));
 
-test('chain last step: what an earlier step filed starts nothing when the step that ended the run filed none; its own issue goes on', () => withOrigin(() => {
+test('chain last step: what an earlier step filed starts nothing when the step that ended the run filed none; its own issue goes on', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 3 }, repo: {} }, false);
   const parent = shapeEnded(2, undefined, [6]);
-  run();
+  await run();
   assert.deepEqual(followers(parent), [[2, 'builtin/implement-review', 1, 'builtin/full', []]]);
   stopAll();
 }));
 
-test('chain refused: the run\'s own issue goes to the owner with the reason where the next flow is gone or its own text does not count, and one that is gone does not', () => withOrigin(() => {
+test('chain refused: the run\'s own issue goes to the owner with the reason where the next flow is gone or its own text does not count, and one that is gone does not', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 3 }, repo: {} }, false);
-  const sent = (n: number, next?: string) => {
+  const sent = async (n: number, next?: string) => {
     const parent = shapeEnded(n, undefined, undefined, undefined, next);
     writeFileSync(calls, '');
-    run();
+    await run();
     assert.deepEqual([followers(parent), Object.hasOwn(JSON.parse(readFileSync(join(dir, 'unsettled.json'), 'utf8')), parent)], [[], false]);
     const said = readFileSync(calls, 'utf8').split('\n');
     return [said.includes(`api -X POST repos/o/a/issues/${n}/labels -f labels[]=cl:needs-human`), said.filter((l) => l.startsWith('> ')).map((l) => l.slice(0, 40))];
   };
-  assert.deepEqual(sent(2, 'gone-flow'), [true, ['> #2: flow template gone-flow: not found']]);
-  assert.deepEqual(sent(5), [true, ['> #5: its title and body are not by trus']]);
-  assert.deepEqual(sent(8), [false, []]);
+  assert.deepEqual(await sent(2, 'gone-flow'), [true, ['> #2: flow template gone-flow: not found']]);
+  assert.deepEqual(await sent(5), [true, ['> #5: its title and body are not by trus']]);
+  assert.deepEqual(await sent(8), [false, []]);
 }));
 
-test('chain hold: a filed part on hold waits for its Implement with review run, and the chain run stays pending', () => withOrigin(() => {
+test('chain hold: a filed part on hold waits for its Implement with review run, and the chain run stays pending', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 3 }, repo: {} }, false);
   const parent = shapeEnded(2, [9]);
-  const { lines } = run();
+  const { lines } = await run();
   assert.deepEqual(followers(parent), []);
   assert.ok(lines.some((l) => /^o\/a#9: the builtin\/implement-review run after flow run \S+ waits: it is on hold \(cl:deferred\)/.test(l)), lines.join('\n'));
   const unsettled = join(dir, 'unsettled.json'), held = JSON.parse(readFileSync(unsettled, 'utf8'));
@@ -405,22 +405,22 @@ test('chain hold: a filed part on hold waits for its Implement with review run, 
   stopAll();
 }));
 
-test('chain dedup: with the implement trigger on, an issue a chain hands to Implement with review gets one run, the chain\'s, and another ready issue its own', () => withOrigin(() => {
+test('chain dedup: with the implement trigger on, an issue a chain hands to Implement with review gets one run, the chain\'s, and another ready issue its own', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
   const parent = shapeEnded(2);
-  run();
+  await run();
   assert.deepEqual(openFlowRuns().filter((r) => r.issue === 2).map((r) => [r.template, r.parentRunId]), [['builtin/implement-review', parent]]);
   assert.deepEqual(runIssues(), [2, 4]);
   stopAll();
 }));
 
-test('default flow limits: a flow run without a pull request holds its slot from its start and between its steps, so a second ready issue waits under maxOpenPullRequests', () => withOrigin(() => {
+test('default flow limits: a flow run without a pull request holds its slot from its start and between its steps, so a second ready issue waits under maxOpenPullRequests', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 3 }, repo: { maxOpenPullRequests: 1 } });
-  const first = run();
+  const first = await run();
   assert.deepEqual(runIssues(), [2]);
   assert.ok(first.lines.some((l) => /^o\/a#4: .*maxOpenPullRequests 1 \(0 open, 1 starting\)/.test(l)), first.lines.join('\n'));
   // The next poll, with no step job running: the run's slot still counts.
-  run();
+  await run();
   assert.deepEqual(runIssues(), [2]);
   stopAll();
 }));

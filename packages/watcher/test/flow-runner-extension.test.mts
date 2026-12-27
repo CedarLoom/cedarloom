@@ -33,7 +33,7 @@ test('extension flow: a worker gets the skill of the approved commit, and a run 
 
   const first = startFlowRun(start('acme/audit'));
   await advanceFlowRun(first);
-  poll();
+  await poll();
   const job = jobs().find((j) => j.flow?.run === first)!;
   assert.match(readFileSync(join(root, `brief-${job.job}`), 'utf8'), /Skill: acme\/look \(layer: extension,[\s\S]*Look at version one\./);
 
@@ -69,7 +69,7 @@ test('ponytail audit: a read-only worker with the extension\'s skill, whose draf
   gh({ answers: [['issue create', 'https://github.com/o/r/issues/90']] });
   const runId = startFlowRun(start('ponytail/audit', { issue: null, taskKeys: [], body: 'Flow trigger audit fired on schedule.\n', branch: 'cedarloom/audit', trigger: { name: 'audit', event: 'schedule', dedupKey: 'schedule:2026-12-21T04:00:00.000Z' } }));
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   const audit = jobs().find((j) => j.flow?.run === runId)!;
   const brief = readFileSync(join(root, `brief-${audit.job}`), 'utf8');
   assert.match(brief, /Skill: ponytail\/ponytail-audit \(layer: extension,/);
@@ -79,7 +79,7 @@ test('ponytail audit: a read-only worker with the extension\'s skill, whose draf
   assert.match(ext(...args), /^\{\n {2}"lines": \[\n {4}"---",\n {4}"name: ponytail-audit",\n/);
   const drafts = [{ security: 2, body: 'The token leaks in src/login.ts.' }, { key: 'lean:src/a.ts', title: 'Delete a', why: 'w', impact: 'i', evidence: 'src/a.ts:1', removal: true, risk: 'low', body: 'Delete a.' }];
   status(audit.job, { status: 'done', result: { summary: 'audited all, 3 findings, 2 of them security', drafts, reason: null } });
-  poll();
+  await poll();
   assert.equal((await advanceFlowRun(runId, { ended: flowEnded })).outcome, 'proposals-only');
   const created = readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.startsWith('issue create'));
   assert.equal(created.length, 1);

@@ -20,7 +20,7 @@ test('batch pull request: a batch run\'s pull request closes each issue and hold
     gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     const tree = flowWorktree(runId);
     for (const f of ['a', 'b']) writeFileSync(join(tree, f), f);
     git(tree, 'add', 'a', 'b');
@@ -28,7 +28,7 @@ test('batch pull request: a batch run\'s pull request closes each issue and hold
     mkdirSync(join(tree, '.cedarloom'), { recursive: true });
     writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build both', fields: { Summary: 'Builds both.', 'Done when': rows, 'Merge risk': risk.join('\n') } }));
     status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
+    await poll();
     return advanceFlowRun(runId);
   };
   const three = '- It builds: met.\n- It also builds: met.\n- It stays built: met.';
@@ -71,7 +71,7 @@ test('Implement flow: the build step runs on the build model of the run\'s curre
     await advanceFlowRun(runId);
     // A rise before the worker starts, as a build's changed files cause after a step that writes: the step reads the class it holds now.
     if (raiseTo) appendEvent(runId, { event: 'run.escalated', fromRisk: risk, toRisk: raiseTo, reason: 'it changed a sensitive path', changedPaths: [] });
-    poll();
+    await poll();
     const [, model] = /--model (\S+)/.exec(starts().at(-1)!) ?? [];
     const effort = /--effort (\S+)/.exec(starts().at(-1)!)?.[1];
     drop(runId);
@@ -124,25 +124,25 @@ const builtPlain = async (t: TestContext, model: string) => {
   const runId = startFlowRun(s);
   t.after(() => { drop(runId); gh({}); });
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   const build = jobs().find((j) => j.flow?.run === runId)!;
   assert.deepEqual([build.flow!.step, build.model], ['build', model]);
   buildIn(flowWorktree(runId), 'CODEOWNERS', 'feat: name the owners');
   status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
-  poll();
+  await poll();
   return runId;
 };
 
 test('Implement flow second build: a build below the critical model whose files raise the run to critical is built once more on that model, on the first build\'s commits, and never a third time', async (t) => {
   const runId = await builtPlain(t, 'sonnet'), tree = flowWorktree(runId);
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   const again = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'rebuild')!;
   assert.deepEqual([again.model, again.worktree, readFileSync(join(tree, 'CODEOWNERS'), 'utf8')], ['opus', tree, 'feat: name the owners\n']);
   // The second build changes the sensitive file too: the run goes on to its checks.
   buildIn(tree, 'CODEOWNERS', 'fix: correct the owners');
   status(again.job, { status: 'done', result: { summary: 'corrected', reason: null } });
-  poll();
+  await poll();
   const state = await advanceFlowRun(runId);
   assert.deepEqual([state.pr, state.steps.map((s) => s.step)], [7, ['triage', 'refine', 'write', 'build', 'rebuild', 'checks']]);
   // The run's decision record is the second build's.
@@ -160,7 +160,7 @@ test('Implement flow: builtin/implement takes a ready issue with a risk label to
   gh({ issue, origin, branch: s.branch, checks: [] });
   const runId = startFlowRun(s);
   assert.deepEqual((await advanceFlowRun(runId)).steps.map((x) => [x.step, x.status]), [['triage', 'skipped'], ['refine', 'skipped'], ['write', 'skipped'], ['build', 'running']]);
-  poll();
+  await poll();
   // The build worker's brief is the instruction step's: the issue's thread, the step's text and the pull request fields, with no skill.
   const build = jobs().find((j) => j.flow?.run === runId)!;
   const brief = readFileSync(join(root, `brief-${build.job}`), 'utf8');
@@ -168,7 +168,7 @@ test('Implement flow: builtin/implement takes a ready issue with a risk label to
   assert.doesNotMatch(brief, /^Skill: /m);
   buildIn(flowWorktree(runId), 'b.js', 'feat: build it');
   status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
-  poll();
+  await poll();
   const opened = await advanceFlowRun(runId);
   assert.deepEqual([opened.status, opened.pr, opened.steps.map((x) => x.step)], ['open', 7, ['triage', 'refine', 'write', 'build', 'checks']]);
   assert.match(readFileSync(join(root, 'gh.log'), 'utf8'), /pr create .*--title feat: build it/);

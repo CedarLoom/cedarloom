@@ -52,7 +52,7 @@ const labelled = { event: 'labeled', label: 'cl:needs-human', at: '2026-12-09T10
 const thread = { id: 'PRRT_1', comment: '41', path: 'src/a.ts', line: 1, outdated: false, author: 'rabbit[bot]', bot: true, url: 'https://github.com/o/w/pull/7#discussion_r1', body: 'handle null' };
 const jsonLines = (rows: readonly object[]) => rows.map((r) => JSON.stringify(r)).join('\n');
 // The log lines and gh calls of one cycle on #7 at head, with its comments, label events and open review threads.
-const poll = (head: string, { said = [left], labels = [labelled], open = [] }: { said?: object[]; labels?: object[]; open?: readonly object[] } = {}) => {
+const poll = async (head: string, { said = [left], labels = [labelled], open = [] }: { said?: object[]; labels?: object[]; open?: readonly object[] } = {}) => {
   writeFileSync(calls, '');
   writeFileSync(prs, JSON.stringify([owned(head)]));
   writeFileSync(comments, jsonLines(said));
@@ -61,28 +61,28 @@ const poll = (head: string, { said = [left], labels = [labelled], open = [] }: {
   const lines: string[] = [];
   const log = console.log;
   console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
   const gh = readFileSync(calls, 'utf8');
   return { lines: lines.filter((l) => l.startsWith('o/w#7: ')), gh, lifted: gh.includes('api -X DELETE repos/o/w/issues/7/labels/cl%3Aneeds-human') };
 };
 
-test('watcher cl:needs-human: lifts its own cl:needs-human, with a log line, once no review thread is open, the checks are green and the head moved', () => {
-  const lifted = poll(NEW);
+test('watcher cl:needs-human: lifts its own cl:needs-human, with a log line, once no review thread is open, the checks are green and the head moved', async () => {
+  const lifted = await poll(NEW);
   assert.ok(lifted.lifted, lifted.gh);
   assert.equal(lifted.lines.filter((l) => l.startsWith('o/w#7: lift: ')).length, 1, lifted.lines.join('\n'));
   // The head the threads were left at, or a thread still open: the label stays.
   for (const [head, open, action] of [[OLD, [], 'skip'], [NEW, [thread], 'wait']] as const) {
-    const kept = poll(head, { open });
+    const kept = await poll(head, { open });
     assert.equal(kept.lifted, false, kept.gh);
     assert.ok(kept.lines.some((l) => l.startsWith(`o/w#7: ${action}: `)), kept.lines.join('\n'));
   }
 });
 
-test('watcher cl:needs-human: keeps another cl:needs-human, set for another reason, by a person after the watcher\'s was removed, or kept by a worker out of time', () => {
+test('watcher cl:needs-human: keeps another cl:needs-human, set for another reason, by a person after the watcher\'s was removed, or kept by a worker out of time', async () => {
   const person = [labelled, { event: 'unlabeled', label: 'cl:needs-human', at: '2026-12-09T11:00:00Z' }, { event: 'labeled', label: 'cl:needs-human', at: '2026-12-09T12:00:00Z' }];
   const late = { ...left, body: 'The CedarLoom worker on this pull request ran out of time (6 hours) and was stopped, so it waits for you.\n\n<!-- cedarloom: agent -->', at: '2026-12-09T13:00:00Z' };
   for (const c of [{ said: [] }, { labels: person }, { said: [left, late] }]) {
-    const kept = poll(NEW, c);
+    const kept = await poll(NEW, c);
     assert.equal(kept.lifted, false, kept.gh);
     assert.ok(kept.lines.some((l) => l.startsWith('o/w#7: skip: ')), JSON.stringify(c));
   }

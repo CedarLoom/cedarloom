@@ -75,7 +75,7 @@ const { logAt } = await import('../src/common.mts');
 const memory = (): Memory => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 
 // One poll over no jobs; its log lines.
-const poll = () => {
+const poll = async () => {
   writeFileSync(calls, '');
   const lines: string[] = [];
   const log = console.log;
@@ -83,15 +83,15 @@ const poll = () => {
   logAt('info');
   // A home that does not exist: the host check cannot read the machine's load and allows 2.
   process.env['HOME'] = join(root, 'no-home');
-  try { cycle(memory()); } finally { console.log = log; process.env['HOME'] = root; }
+  try { await cycle(memory()); } finally { console.log = log; process.env['HOME'] = root; }
   return lines;
 };
 const shadow = (lines: string[]) => lines.filter((l) => l.includes('round gate shadow'));
 
-test('round gate shadow: a second follow-up for review bot threads logs would-start for a thread on the last push and would-skip for one away from it, starts as before, and its ended event carries the counts', () => {
+test('round gate shadow: a second follow-up for review bot threads logs would-start for a thread on the last push and would-skip for one away from it, starts as before, and its ended event carries the counts', async () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   writeFileSync(comments, `${JSON.stringify(count)}\n`);
-  const lines = poll();
+  const lines = await poll();
   const at = (r: number) => `https://github.com/o/a/pull/1#discussion_r${r}`;
   assert.deepEqual(shadow(lines), [`o/a#1: round gate shadow, follow-up 2: would-start ${at(11)}`, `o/a#1: round gate shadow, follow-up 2: would-skip ${at(12)}`, `o/a#1: round gate shadow, follow-up 2: would-start ${at(13)}`, `o/a#1: round gate shadow, follow-up 2: would-skip ${at(14)}`], lines.join('\n'));
   assert.ok(lines.includes(`o/a#1: follow-up 2 started: 4 unresolved review thread(s) at ${HEAD}`), lines.join('\n'));
@@ -100,17 +100,17 @@ test('round gate shadow: a second follow-up for review bot threads logs would-st
 
   // Its worker ends: the ended event in tasks.jsonl carries the counts.
   writeFileSync(done, '');
-  try { poll(); } finally { rmSync(done); }
+  try { await poll(); } finally { rmSync(done); }
   const ended = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.event === 'ended' && e.job === 'started');
   assert.deepEqual(ended.map((e) => e.roundGate), [{ wouldStart: 2, wouldSkip: 2 }]);
 });
 
-test('round gate shadow: a first follow-up for review bot threads logs and records none, also after a review fix pushed', () => {
+test('round gate shadow: a first follow-up for review bot threads logs and records none, also after a review fix pushed', async () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   // A review fix counts toward fixRounds, not toward the follow-ups.
   const fix = { ...count, body: `CedarLoom review fix 1 of 2 at ${PREV}: the review's findings. A worker is on it.\n\n<!-- cedarloom: agent -->` };
   writeFileSync(comments, `${JSON.stringify(fix)}\n`);
-  const lines = poll();
+  const lines = await poll();
   assert.deepEqual(shadow(lines), [], lines.join('\n'));
   assert.ok(lines.includes(`o/a#1: follow-up 1 started: 4 unresolved review thread(s) at ${HEAD}`), lines.join('\n'));
   const [job] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
@@ -119,7 +119,7 @@ test('round gate shadow: a first follow-up for review bot threads logs and recor
 
 // One poll over the pull requests #21 and #22, whose merge of main conflicts in a.js and in b.js, and which change files as listed; its
 // lines on follow-ups.
-const conflicting = (files: Record<21 | 22, string[]>, changedFiles?: number) => {
+const conflicting = async (files: Record<21 | 22, string[]>, changedFiles?: number) => {
   const commit = (parent: string[], a: string, b: string) => {
     writeFileSync(join(clone, 'a.js'), a);
     writeFileSync(join(clone, 'b.js'), b);
@@ -133,14 +133,14 @@ const conflicting = (files: Record<21 | 22, string[]>, changedFiles?: number) =>
   writeFileSync(join(dir, 'jobs.json'), '[]');
   writeFileSync(comments, '');
   writeFileSync(prs, JSON.stringify(([21, 22] as const).map((n) => ({ ...pr, number: n, url: `https://github.com/o/a/pull/${n}`, headRefName: `feat/${n}-x`, headRefOid: heads[n], mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', files: files[n].map((path) => ({ path })), changedFiles: changedFiles ?? files[n].length }))));
-  try { return poll().flatMap((l) => /^o\/a#2[12]: (?:follow-up held: .*|conflict follow-up started)/.exec(l)?.[0] ?? []); } finally { writeFileSync(prs, JSON.stringify([pr])); }
+  try { return (await poll()).flatMap((l) => /^o\/a#2[12]: (?:follow-up held: .*|conflict follow-up started)/.exec(l)?.[0] ?? []).sort(); } finally { writeFileSync(prs, JSON.stringify([pr])); }
 };
 
-test('conflict follow-ups: two pull requests that share only a generated file both get theirs in one round', () => {
-  assert.deepEqual(conflicting({ 21: ['a.js', 'pnpm-lock.yaml'], 22: ['b.js', 'pnpm-lock.yaml'] }), ['o/a#21: conflict follow-up started', 'o/a#22: conflict follow-up started']);
+test('conflict follow-ups: two pull requests that share only a generated file both get theirs in one round', async () => {
+  assert.deepEqual(await conflicting({ 21: ['a.js', 'pnpm-lock.yaml'], 22: ['b.js', 'pnpm-lock.yaml'] }), ['o/a#21: conflict follow-up started', 'o/a#22: conflict follow-up started']);
 });
 
-test('conflict follow-ups: with a shared file, or a file list the host cut, the second waits and names the first', () => {
-  assert.deepEqual(conflicting({ 21: ['a.js', 'c.js'], 22: ['b.js', 'c.js'] }), ['o/a#21: conflict follow-up started', 'o/a#22: follow-up held: a conflict follow-up runs on o/a#21, which also changes c.js, behind o/a#21']);
-  assert.deepEqual(conflicting({ 21: ['a.js'], 22: ['b.js'] }, 101), ['o/a#21: conflict follow-up started', 'o/a#22: follow-up held: a conflict follow-up runs on o/a#21, and not every file #22 changes is known, behind o/a#21']);
+test('conflict follow-ups: with a shared file, or a file list the host cut, the second waits and names the first', async () => {
+  assert.deepEqual(await conflicting({ 21: ['a.js', 'c.js'], 22: ['b.js', 'c.js'] }), ['o/a#21: conflict follow-up started', 'o/a#22: follow-up held: a conflict follow-up runs on o/a#21, which also changes c.js, behind o/a#21']);
+  assert.deepEqual(await conflicting({ 21: ['a.js'], 22: ['b.js'] }, 101), ['o/a#21: conflict follow-up started', 'o/a#22: follow-up held: a conflict follow-up runs on o/a#21, and not every file #22 changes is known, behind o/a#21']);
 });

@@ -63,7 +63,7 @@ for (const name of ['gitea', 'forgejo']) {
           const m = memory(), from = lines.length, log = console.log;
           m.green.set(`${repo}#${n}`, { head, since: 0 });
           console.log = (line: unknown) => lines.push(String(line));
-          try { cycle(m); } finally { console.log = log; }
+          try { await cycle(m); } finally { console.log = log; }
           if (asks && lines.slice(from).some((l) => l.includes(`${repo}#${n}: not merged, labelled cl:needs-human: merge at medium risk asks you first`))) gateCommand(['approve', `${repo}#${n}`]);
         };
         const merged = async (n: number, runId: string) => {

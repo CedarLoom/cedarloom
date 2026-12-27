@@ -53,13 +53,13 @@ const { ciWaited, spent, timesOf } = await import('../src/starts.mts');
 const { defaultBranch } = await import('../src/common.mts');
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 // One poll over jobs, else over jobs.json as it is; returns jobs.json after it, the provider's calls and the agent's workers (its slots).
-const poll = (jobs?: object[]) => {
+const poll = async (jobs?: object[]) => {
   if (jobs) writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
   writeFileSync(providerCalls, '');
   const log = console.log;
   console.log = () => {};
-  let scopes: ReturnType<typeof cycle>['scopes'] = [];
-  try { ({ scopes } = cycle(memory())); } finally { console.log = log; }
+  let scopes: Awaited<ReturnType<typeof cycle>>['scopes'] = [];
+  try { ({ scopes } = await cycle(memory())); } finally { console.log = log; }
   const after: Job[] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
   return { jobs: after, calls: readFileSync(providerCalls, 'utf8').trim().split('\n').filter(Boolean), workers: scopes.find((s) => s.name === 'host')?.workers ?? 0 };
 };
@@ -217,20 +217,20 @@ test('watcher: time cap history: a kind\'s minutes cap is 1.5 times the 99th per
   assert.deepEqual(capsOf(runs(10, 'build', 20), 'build', []), {});
 });
 
-test('watcher: nudge: the poll nudges a worker its status offers it for, which then runs and opens no owner wait; one that asked gets none', () => {
+test('watcher: nudge: the poll nudges a worker its status offers it for, which then runs and opens no owner wait; one that asked gets none', async () => {
   const at = { sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: minutesAgo(30), agent: 'claude' };
-  const nudged = poll([{ ...at, job: 'p1' }]);
+  const nudged = await poll([{ ...at, job: 'p1' }]);
   assert.deepEqual([nudged.calls, nudged.jobs[0]!.waited, nudged.workers], [['status p1', 'nudge p1'], undefined, 1]);
-  assert.deepEqual(poll([{ ...at, job: 'p2', asked: true }]).calls, ['status p2']);
+  assert.deepEqual((await poll([{ ...at, job: 'p2', asked: true }])).calls, ['status p2']);
 });
 
-test('watcher: time cap stop: a worker past its active minutes stops as capped with its worktree, commit and uncommitted edit kept; one under them runs on; cap x2 doubles them', () => {
+test('watcher: time cap stop: a worker past its active minutes stops as capped with its worktree, commit and uncommitted edit kept; one under them runs on; cap x2 doubles them', async () => {
   const under = { job: 'u1', sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: minutesAgo(60), agent: 'claude', caps: { minutes: 90 } };
   // 60 active minutes of 90: it runs on, and its use shows.
-  const first = poll([under]);
+  const first = await poll([under]);
   assert.deepEqual([first.jobs[0]!.outOfTime, first.jobs[0]!.used!.minutes, first.calls], [undefined, 60, ['status u1']]);
   // 100 minutes since its start, 20 of them waiting for an answer: 80 active minutes, under its 90.
-  assert.equal(poll([{ ...under, started: minutesAgo(100), waited: [{ cause: 'owner', from: minutesAgo(50), to: minutesAgo(30) }] }]).jobs[0]!.outOfTime, undefined);
+  assert.equal((await poll([{ ...under, started: minutesAgo(100), waited: [{ cause: 'owner', from: minutesAgo(50), to: minutesAgo(30) }] }])).jobs[0]!.outOfTime, undefined);
   // 100 minutes since its start, 20 of them in a CI watch this poll reads first: 80 active minutes, it runs on.
   const cwd = join(root, 'w', 'u2');
   const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
@@ -239,10 +239,10 @@ test('watcher: time cap stop: a worker past its active minutes stops as capped w
     { cwd, timestamp: minutesAgo(30), type: 'assistant', message: { content: [{ type: 'tool_use', id: 'w1', name: 'Bash', input: { command: 'gh run watch 7' } }] } },
     { cwd, timestamp: minutesAgo(10), type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }] } },
   ].map((l) => `${JSON.stringify(l)}\n`).join(''));
-  const watched = poll([{ ...under, job: 'u2', started: minutesAgo(100) }]).jobs[0]!;
+  const watched = (await poll([{ ...under, job: 'u2', started: minutesAgo(100) }])).jobs[0]!;
   assert.deepEqual([watched.outOfTime, watched.used!.minutes], [undefined, 80]);
   const { path, head } = worktree('c1');
-  const { jobs, calls } = poll([{ ...under, job: 'c1', started: minutesAgo(91) }]);
+  const { jobs, calls } = await poll([{ ...under, job: 'c1', started: minutesAgo(91) }]);
   assert.deepEqual([jobs[0]!.capped, jobs[0]!.handled, calls.filter((c) => !c.startsWith('status'))], [{ metric: 'minutes', cap: 90 }, true, ['stop c1']]);
   // It did not finish, so a draft for an objection stays one (merge/objection.mts).
   assert.ok(jobs[0]!.cut);
@@ -254,7 +254,7 @@ test('watcher: time cap stop: a worker past its active minutes stops as capped w
   assert.equal(script('cap', 'o/r#7', 'x2').json.metrics.minutes.cap, 180);
 });
 
-test('watcher: last output: a running Claude Code worker of the plain provider has the time of its last transcript write, not of its empty output file; one from before its launch or of another worktree is none, as is one beside a status not read or before the first poll of a restarted watcher', (t) => {
+test('watcher: last output: a running Claude Code worker of the plain provider has the time of its last transcript write, not of its empty output file; one from before its launch or of another worktree is none, as is one beside a status not read or before the first poll of a restarted watcher', async (t) => {
   // The transcripts are looked for beside the home folder's too, which must exist.
   mkdirSync(join(root, 'home'));
   // A watcher of this process that started and ended its last poll then.
@@ -264,7 +264,7 @@ test('watcher: last output: a running Claude Code worker of the plain provider h
   };
   watching(minutesAgo(60), minutesAgo(0));
   t.after(() => { for (const path of [join(root, 'home'), join(dir, 'watcher.json'), join(dir, 'poll.json')]) rmSync(path, { recursive: true }); });
-  const written = (minutes: number, folderOf = (cwd: string) => cwd) => {
+  const written = async (minutes: number, folderOf = (cwd: string) => cwd) => {
     const id = randomUUID();
     const folder = join(root, 'state', 'cedarloom', 'session', 'plain', id), cwd = join(root, 'w', id);
     mkdirSync(folder, { recursive: true });
@@ -277,25 +277,25 @@ test('watcher: last output: a running Claude Code worker of the plain provider h
     at.setMilliseconds(0);
     writeFileSync(file, `${JSON.stringify({ type: 'user', cwd: folderOf(cwd) })}\n`);
     utimesSync(file, at, at);
-    poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', launched: minutesAgo(50), started: minutesAgo(30), agent: 'claude' }]);
+    await poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', launched: minutesAgo(50), started: minutesAgo(30), agent: 'claude' }]);
     return [script('list').json[0].status, script('list').json[0].lastOutput, at.toISOString()];
   };
-  const [status, last, at] = written(40);
+  const [status, last, at] = await written(40);
   assert.deepEqual([status, last], ['running', at]);
-  assert.deepEqual(written(55).slice(0, 2), ['running', null]);
+  assert.deepEqual((await written(55)).slice(0, 2), ['running', null]);
   // Another worktree whose path gives the same transcript folder.
-  assert.deepEqual(written(40, (cwd) => cwd.replaceAll('-', '_')).slice(0, 2), ['running', null]);
+  assert.deepEqual((await written(40, (cwd) => cwd.replaceAll('-', '_'))).slice(0, 2), ['running', null]);
   // The watcher started again and has ended no poll yet.
-  written(40);
+  await written(40);
   watching(minutesAgo(1), minutesAgo(2));
   assert.deepEqual([script('list').json[0].status, script('list').json[0].lastOutput], ['running', null]);
   watching(minutesAgo(60), minutesAgo(0));
   // Its status cannot be read: the time an earlier poll read goes.
-  written(40);
+  await written(40);
   const [job] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) as Job[];
   assert.ok(job?.lastOutput);
   writeFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job.job, 'job.json'), '{');
-  poll();
+  await poll();
   assert.deepEqual([script('list').json[0].status, script('list').json[0].lastOutput], ['running', null]);
 });
 
@@ -307,49 +307,49 @@ function unswept(id: string) {
   writeFileSync(join(folder, 'srt.json'), '{}');
   return folder;
 }
-test('watcher: a worker whose processes may still run keeps its job and slot past its time limit, and ends once they are gone', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, () => {
+test('watcher: a worker whose processes may still run keeps its job and slot past its time limit, and ends once they are gone', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, async () => {
   const id = randomUUID(), folder = unswept(id);
-  const held = poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/8-x', pr: 8, followUp: true, started: minutesAgo(91), agent: 'claude', sandbox: 'srt', caps: { minutes: 90 } }]);
+  const held = await poll([{ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/8-x', pr: 8, followUp: true, started: minutesAgo(91), agent: 'claude', sandbox: 'srt', caps: { minutes: 90 } }]);
   assert.deepEqual([held.jobs[0]!.handled, held.workers, held.jobs[0]!.capped, endedOf(id)], [undefined, 1, { metric: 'minutes', cap: 90 }, []]);
   // A status that fails another way confirms nothing.
   const record = readFileSync(join(folder, 'job.json'));
   writeFileSync(join(folder, 'job.json'), '{');
-  const unread = poll();
+  const unread = await poll();
   assert.deepEqual([unread.jobs[0]!.handled, unread.workers], [undefined, 1]);
   writeFileSync(join(folder, 'job.json'), record);
   rmSync(join(folder, 'srt.json'));
-  assert.equal(poll().jobs[0]!.handled, true);
+  assert.equal((await poll()).jobs[0]!.handled, true);
   assert.deepEqual(endedOf(id).map((e) => e.outcome), ['capped']);
 });
 
 // A codex follow-up on pull request #7 in the worktree <root>/w/<id>, started minutes ago, that stalls after 30 active minutes without progress.
 const idle = (id: string, minutes: number, over: object = {}) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: minutesAgo(minutes), agent: 'codex', stall: 30, worktree: join(root, 'w', id), ...over });
 
-test('watcher: stall no progress: 30 active minutes without a new HEAD or a change in git status stop a worker as stalled with its work kept; progress, a wait and progress off do not', () => {
+test('watcher: stall no progress: 30 active minutes without a new HEAD or a change in git status stop a worker as stalled with its work kept; progress, a wait and progress off do not', async () => {
   const { path } = worktree('s1');
   const git = (...a: string[]) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' }).stdout.trim();
   // 20 minutes in, the first read records what it reads, which is no progress yet.
-  const first = poll([idle('s1', 20)]).jobs[0]!;
+  const first = (await poll([idle('s1', 20)])).jobs[0]!;
   assert.deepEqual([first.outOfTime, first.lastProgress, typeof first.state], [undefined, undefined, 'string']);
   // A newer write of a file git status already lists is progress: its 40 minutes without one so far are its longest gap.
   const later = (Date.now() + 60_000) / 1000;
   utimesSync(join(path, 'work.txt'), later, later);
-  const edited = poll([idle('s1', 40, { state: first.state })]).jobs[0]!;
+  const edited = (await poll([idle('s1', 40, { state: first.state })])).jobs[0]!;
   assert.deepEqual([edited.outOfTime, edited.state === first.state, edited.maxGap, typeof edited.lastProgress], [undefined, false, 40, 'string']);
   assert.equal(script('list').json[0].lastProgress, edited.lastProgress);
   // A new HEAD alone is progress.
   git('commit', '-q', '--allow-empty', '-m', 'more');
-  const committed = poll([idle('s1', 40, { state: edited.state })]).jobs[0]!;
+  const committed = (await poll([idle('s1', 40, { state: edited.state })])).jobs[0]!;
   assert.deepEqual([committed.outOfTime, committed.state === edited.state], [undefined, false]);
   // 40 active minutes since its start without progress: stopped as stalled, its commits and uncommitted edit kept.
   const head = git('rev-parse', 'HEAD');
-  const { jobs, calls } = poll([idle('s1', 40, { state: committed.state })]);
+  const { jobs, calls } = await poll([idle('s1', 40, { state: committed.state })]);
   assert.deepEqual([jobs[0]!.stalled, jobs[0]!.handled, calls.filter((c) => !c.startsWith('status'))], [true, true, ['stop s1']]);
   const event = endedOf('s1').at(-1);
   assert.deepEqual([event.outcome, event.reason, event.maxGap], ['stalled', { class: 'out of time', text: 'stopped after 30 active minutes without progress' }, 40]);
   assert.deepEqual([git('rev-parse', 'HEAD'), git('log', '-1', '--format=%s'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'more', 'committed\nuncommitted\n']);
   // 40 minutes since its last progress, 15 of them waiting for an answer; one that waits now: none stalls.
-  const waits = poll([
+  const waits = await poll([
     idle('s1', 50, { state: committed.state, lastProgress: minutesAgo(40), waited: [{ cause: 'owner', from: minutesAgo(30), to: minutesAgo(15) }] }),
     idle('q5', 60, { state: committed.state, worktree: path, waited: [{ cause: 'owner', from: minutesAgo(50) }] }),
   ]);
@@ -357,43 +357,43 @@ test('watcher: stall no progress: 30 active minutes without a new HEAD or a chan
   // With progress off in caps, it runs on.
   config({ caps: { progress: false } });
   try {
-    assert.equal(poll([idle('s1', 40, { state: committed.state })]).jobs[0]!.outOfTime, undefined);
+    assert.equal((await poll([idle('s1', 40, { state: committed.state })])).jobs[0]!.outOfTime, undefined);
   } finally { config(); }
 });
 
-test('watcher: stall no progress in a checkout with a submodule: a newer file time is progress, and without one it stalls; git status never runs there', () => {
+test('watcher: stall no progress in a checkout with a submodule: a newer file time is progress, and without one it stalls; git status never runs there', async () => {
   const { path } = worktree('s2');
   const git = (...a: string[]) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' });
   // A gitlink in the index, as a submodule leaves: hookFreeGit refuses git status here.
   git('update-index', '--add', '--cacheinfo', `160000,${git('rev-parse', 'HEAD').stdout.trim()},sub`);
-  const first = poll([idle('s2', 20)]).jobs[0]!;
+  const first = (await poll([idle('s2', 20)])).jobs[0]!;
   assert.equal(typeof first.state, 'string');
   const later = (Date.now() + 60_000) / 1000;
   mkdirSync(join(path, 'src'));
   writeFileSync(join(path, 'src', 'new.txt'), 'x\n');
   utimesSync(join(path, 'src', 'new.txt'), later, later);
-  const edited = poll([idle('s2', 40, { state: first.state })]).jobs[0]!;
+  const edited = (await poll([idle('s2', 40, { state: first.state })])).jobs[0]!;
   assert.deepEqual([edited.outOfTime, edited.state === first.state, typeof edited.lastProgress], [undefined, false, 'string']);
   // A file in a dependency folder is no progress.
   mkdirSync(join(path, 'node_modules'));
   writeFileSync(join(path, 'node_modules', 'dep.js'), 'x\n');
   utimesSync(join(path, 'node_modules', 'dep.js'), later + 60, later + 60);
-  const { jobs } = poll([idle('s2', 40, { state: edited.state })]);
+  const { jobs } = await poll([idle('s2', 40, { state: edited.state })]);
   assert.deepEqual([jobs[0]!.stalled, jobs[0]!.handled], [true, true]);
 });
 
-test('watcher: stall no progress where hookFreeGit refuses the worktree: its files\' change times stand in, and without a newer one it stalls', () => {
+test('watcher: stall no progress where hookFreeGit refuses the worktree: its files\' change times stand in, and without a newer one it stalls', async () => {
   const { path } = worktree('s3');
   // A config key that runs a command, which a worker can set: hookFreeGit refuses every git call here.
   spawnSync('git', ['-C', path, 'config', 'core.pager', 'cat']);
-  const first = poll([idle('s3', 20)]).jobs[0]!;
+  const first = (await poll([idle('s3', 20)])).jobs[0]!;
   assert.equal(typeof first.state, 'string');
   const later = (Date.now() + 60_000) / 1000;
   writeFileSync(join(path, 'new.txt'), 'x\n');
   utimesSync(join(path, 'new.txt'), later, later);
-  const edited = poll([idle('s3', 40, { state: first.state })]).jobs[0]!;
+  const edited = (await poll([idle('s3', 40, { state: first.state })])).jobs[0]!;
   assert.deepEqual([edited.outOfTime, edited.state === first.state], [undefined, false]);
-  const { jobs } = poll([idle('s3', 40, { state: edited.state })]);
+  const { jobs } = await poll([idle('s3', 40, { state: edited.state })]);
   assert.deepEqual([jobs[0]!.stalled, jobs[0]!.handled], [true, true]);
 });
 
@@ -417,40 +417,40 @@ const claude = { build: { candidates: [{ agent: 'claude', model: 'opus' }] } };
 const limited = (id: string, hours: number) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: hoursAgo(hours + 1), agent: 'claude', role: claude, limited: true, outcome: true, waited: [{ cause: 'limit', from: hoursAgo(hours) }] });
 const resetLater = () => writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
 
-test('watcher: wait limit: past 24 hours of owner or limit waits a job is set aside, its session stopped, its worktree kept and its slots freed; unwatched time does not count, and with waits off it is not', () => {
+test('watcher: wait limit: past 24 hours of owner or limit waits a job is set aside, its session stopped, its worktree kept and its slots freed; unwatched time does not count, and with waits off it is not', async () => {
   resetLater();
   // 23 hours of waiting for an answer: it keeps its slot.
-  const under = poll([asking('q1', 23)]);
+  const under = await poll([asking('q1', 23)]);
   assert.deepEqual([under.jobs[0]!.waitedOut, under.calls, under.workers], [undefined, ['status q1'], 1]);
   // 30 hours, 10 of them while no watcher ran: 20 count.
-  assert.equal(poll([asking('q1', 30, { waited: [{ cause: 'owner', from: hoursAgo(30) }, { cause: 'unwatched', from: hoursAgo(20), to: hoursAgo(10) }] })]).jobs[0]!.waitedOut, undefined);
+  assert.equal((await poll([asking('q1', 30, { waited: [{ cause: 'owner', from: hoursAgo(30) }, { cause: 'unwatched', from: hoursAgo(20), to: hoursAgo(10) }] })])).jobs[0]!.waitedOut, undefined);
   // 25 hours: its session stops, it frees its slot and stays in jobs.json, its ended event marks it and has no worker outcome.
   const { path, head } = worktree('q2');
-  const out = poll([asking('q2', 25)]);
+  const out = await poll([asking('q2', 25)]);
   assert.deepEqual([out.jobs[0]!.waitedOut, out.jobs[0]!.handled, out.calls, out.workers], [true, undefined, ['status q2', 'stop q2'], 0]);
   const [event] = endedOf('q2');
   assert.deepEqual([event.waitedOut, event.outcome, event.waits.owner], [true, null, 25 * 60]);
   const git = (...a: string[]) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' }).stdout.trim();
   assert.deepEqual([git('rev-parse', 'HEAD'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'committed\nuncommitted\n']);
   // The next poll leaves it set aside: no status read, no slot.
-  assert.deepEqual([poll().calls, poll().workers], [[], 0]);
+  assert.deepEqual([(await poll()).calls, (await poll()).workers], [[], 0]);
   assert.equal(script('list').json[0].status, 'waited out');
   // A job that waits to continue after its usage limit: no session to stop, its slot freed.
-  const left = poll([limited('l1', 25)]);
+  const left = await poll([limited('l1', 25)]);
   assert.deepEqual([left.jobs[0]!.waitedOut, left.calls, left.workers], [true, [], 0]);
-  assert.deepEqual([poll([limited('l1', 23)]).jobs[0]!.waitedOut, poll([limited('l1', 23)]).workers], [undefined, 1]);
+  assert.deepEqual([(await poll([limited('l1', 23)])).jobs[0]!.waitedOut, (await poll([limited('l1', 23)])).workers], [undefined, 1]);
   // With waits off, neither is set aside.
   config({ caps: { waits: false } });
   try {
-    const off = poll([asking('q3', 25), { ...limited('l3', 25), pr: 8, branch: 'feat/8-x' }]);
+    const off = await poll([asking('q3', 25), { ...limited('l3', 25), pr: 8, branch: 'feat/8-x' }]);
     assert.deepEqual([off.jobs.map((j) => j.waitedOut), off.workers], [[undefined, undefined], 2]);
   } finally { config(); }
 });
 
-test('watcher: a job no flow run or pull request holds is stopped and ends as failed with the reason, never continued', () => {
+test('watcher: a job no flow run or pull request holds is stopped and ends as failed with the reason, never continued', async () => {
   writeFileSync(join(dir, 'limits.json'), '{}');
   const loose = { sessionProvider: providerScript, repo: 'o/r', branch: 'feat/9-x', issue: 9, started: hoursAgo(1), agent: 'claude', role: claude };
-  const { jobs, calls, workers } = poll([{ ...loose, job: 'b1' }, { ...loose, job: 'b2', limited: true, outcome: true, waited: [{ cause: 'limit', from: hoursAgo(1) }] }]);
+  const { jobs, calls, workers } = await poll([{ ...loose, job: 'b1' }, { ...loose, job: 'b2', limited: true, outcome: true, waited: [{ cause: 'limit', from: hoursAgo(1) }] }]);
   assert.deepEqual([jobs.map((j) => j.handled), calls, workers], [[true, true], ['stop b1', 'stop b2'], 0]);
   for (const id of ['b1', 'b2']) {
     const event = endedOf(id).at(-1);
@@ -458,13 +458,13 @@ test('watcher: a job no flow run or pull request holds is stopped and ends as fa
   }
 });
 
-test('watcher: waited out continues: a set-aside job continues in its worktree through continue once its wait ends, and a reply continues a set-aside follow-up', () => {
+test('watcher: waited out continues: a set-aside job continues in its worktree through continue once its wait ends, and a reply continues a set-aside follow-up', async () => {
   resetLater();
   const { path, head } = worktree('l2');
-  assert.equal(poll([limited('l2', 25)]).jobs[0]!.waitedOut, true);
+  assert.equal((await poll([limited('l2', 25)])).jobs[0]!.waitedOut, true);
   // Its agent's reset came: the next poll continues it on claude, where its worktree moves to the new run.
   writeFileSync(join(dir, 'limits.json'), '{}');
-  const { jobs, calls } = poll();
+  const { jobs, calls } = await poll();
   assert.deepEqual(calls, ['continue l2 --agent claude --permission-mode bypassPermissions --model opus']);
   const [next] = jobs;
   assert.deepEqual([next!.job, next!.first, next!.waitedOut, next!.limited, next!.worktree, next!.waited!.every((w) => w.to !== undefined)], ['n-l2', 'l2', undefined, undefined, path, true]);
@@ -474,8 +474,8 @@ test('watcher: waited out continues: a set-aside job continues in its worktree t
   // One whose continue fails ends as a failed worker on the next poll, its worktree kept.
   const failing = worktree('x1');
   writeFileSync(join(dir, 'limits.json'), '{}');
-  assert.deepEqual(poll([limited('x1', 25)]).jobs.map((j) => [j.waitedOut, j.stuck]), [[true, true]]);
-  const after = poll();
+  assert.deepEqual((await poll([limited('x1', 25)])).jobs.map((j) => [j.waitedOut, j.stuck]), [[true, true]]);
+  const after = await poll();
   assert.deepEqual([after.jobs[0]!.handled, after.calls[0], endedOf('x1').at(-1).outcome], [true, 'status x1', 'failed']);
   assert.equal(readFileSync(join(failing.path, 'work.txt'), 'utf8'), 'committed\nuncommitted\n');
   const aside: ReturnType<typeof asking> & { waitedOut: true } = { ...asking('q4', 25), waitedOut: true };
@@ -483,10 +483,10 @@ test('watcher: waited out continues: a set-aside job continues in its worktree t
   assert.equal(cappedRun([aside, { job: 'b', repo: 'o/r', pr: 7, handled: true }], 'o/r', 7), null);
 });
 
-test('watcher: a worker at its usage limit whose processes may still run waits to continue instead of ending', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, () => {
+test('watcher: a worker at its usage limit whose processes may still run waits to continue instead of ending', { skip: process.platform !== 'darwin' && 'srt ends them itself on Linux' }, async () => {
   const id = randomUUID();
   unswept(id);
   writeFileSync(join(dir, 'limits.json'), '{}');
-  const [job] = poll([{ ...limited(id, 1), sessionProvider: 'plain', sandbox: 'srt' }]).jobs;
+  const [job] = (await poll([{ ...limited(id, 1), sessionProvider: 'plain', sandbox: 'srt' }])).jobs;
   assert.deepEqual([job!.job, job!.limited, job!.stuck], [id, true, undefined]);
 });

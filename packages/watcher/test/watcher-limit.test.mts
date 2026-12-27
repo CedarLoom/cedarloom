@@ -37,14 +37,14 @@ mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true 
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, workerPermissionMode: 'bypassPermissions', watch: { repos: {} } }));
 const { cycle } = await import('../src/poll/cycle.mts');
 
-test('watcher usage limit: a follow-up that stopped at the claude limit pauses claude until its 14:00 reset and continues on the antigravity candidate', () => {
+test('watcher usage limit: a follow-up that stopped at the claude limit pauses claude until its 14:00 reset and continues on the antigravity candidate', async () => {
   const role = { build: { candidates: [{ agent: 'claude', model: 'opus' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }] } };
   const started = new Date().toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, agent: 'claude', role }]));
   const log = console.log;
   console.log = () => {};
   const before = Date.now();
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
   const after = Date.now();
 
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'limits.json'), 'utf8')), { claude: '2099-12-03T14:00:00.000Z' });
@@ -62,12 +62,12 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'limit', sessionProvider: provider, agent: 'claude', model: null, effort: null, calls: 'unreadable' });
 });
 
-test('watcher usage limit: a worker that `cedarloom stop` found ended at its limit ends as stopped and does not continue', () => {
+test('watcher usage limit: a worker that `cedarloom stop` found ended at its limit ends as stopped and does not continue', async () => {
   writeFileSync(runs, '');
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: new Date().toISOString(), agent: 'claude', ended: true }]));
   const log = console.log;
   console.log = () => {};
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
 
   assert.ok(!readFileSync(runs, 'utf8').includes('continue'));
   const [job] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
@@ -76,11 +76,11 @@ test('watcher usage limit: a worker that `cedarloom stop` found ended at its lim
 
 // One poll with kaizen.auto as given, the judge switched on, and its lines about Kaizen's own run.
 const state = join(dir, 'kaizen-auto.json');
-function kaizenPoll(auto?: object): string[] {
+async function kaizenPoll(auto?: object): Promise<string[]> {
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, watch: { repos: {} }, features: { judge: true }, models: { judge: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] }, ...(auto ? { kaizen: { auto } } : {}) }));
   const lines: string[] = [], log = console.log;
   console.log = (line: string) => { lines.push(line); };
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
   return lines.filter((l) => l.includes('kaizen run'));
 }
 // A process group that goes on, recorded as Kaizen's own run.
@@ -93,17 +93,17 @@ function going() {
 
 test('watcher kaizen by itself: off it starts nothing; on it starts one run an hour, within its hours', async () => {
   for (const f of ['limits.json', 'jobs.json']) rmSync(join(dir, f), { force: true });
-  assert.deepEqual(kaizenPoll(), []);
+  assert.deepEqual(await kaizenPoll(), []);
   const hour = (h: number) => `${String((new Date().getHours() + h + 24) % 24).padStart(2, '0')}:00`;
-  assert.deepEqual(kaizenPoll({ tokensPerWeek: 1000, hours: `${hour(2)}-${hour(4)}` }), []);
+  assert.deepEqual(await kaizenPoll({ tokensPerWeek: 1000, hours: `${hour(2)}-${hour(4)}` }), []);
   assert.throws(() => readFileSync(state), { code: 'ENOENT' });
-  assert.match(kaizenPoll({ tokensPerWeek: 1000 }).join('\n'), /started \d+ on claude/);
+  assert.match((await kaizenPoll({ tokensPerWeek: 1000 })).join('\n'), /started \d+ on claude/);
   const { run } = JSON.parse(readFileSync(state, 'utf8'));
   assert.ok(await gone(run.pid));
-  assert.match(kaizenPoll({ tokensPerWeek: 1000 }).join('\n'), /ended with exit status 0/);
-  assert.deepEqual(kaizenPoll({ tokensPerWeek: 1000 }), []);
+  assert.match((await kaizenPoll({ tokensPerWeek: 1000 })).join('\n'), /ended with exit status 0/);
+  assert.deepEqual(await kaizenPoll({ tokensPerWeek: 1000 }), []);
   writeFileSync(state, JSON.stringify({ at: new Date(Date.now() - 3_700_000).toISOString() }));
-  assert.match(kaizenPoll({ tokensPerWeek: 1000 }).join('\n'), /started \d+ on claude/);
+  assert.match((await kaizenPoll({ tokensPerWeek: 1000 })).join('\n'), /started \d+ on claude/);
   assert.ok(await gone(JSON.parse(readFileSync(state, 'utf8')).run.pid));
 });
 
@@ -120,7 +120,7 @@ test('watcher kaizen by itself: its hours end at their end, also where a clock c
 
 test('watcher kaizen by itself: a run stops once it is switched off, and once a start waits, which holds the next one too', async () => {
   const off = going();
-  assert.match(kaizenPoll().join('\n'), /stopped: kaizen\.auto is off/);
+  assert.match((await kaizenPoll()).join('\n'), /stopped: kaizen\.auto is off/);
   assert.ok(await gone(off));
   const { pollKaizen } = await import('../src/runs.mts');
   const poll = () => ({ seen: new Map(), hostWaits: new Set(['no room']), readyWaits: new Map(), cfg: { kaizen: { auto: { tokensPerWeek: 1000, actions: ['score'], repos: null, hours: null } } } }) as unknown as Parameters<typeof pollKaizen>[0];

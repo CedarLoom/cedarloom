@@ -111,12 +111,13 @@ const gate = rateGate((args: string[], input?: string) => {
   try { return free(args, input); } catch (e) { countUnchanged(e); throw e; }
 }, (line) => warn(line));
 // The reads made for several repositories at once, each let out by the gate and counted as any other call.
+const isLimits = (args: string[]) => args[1] === 'rate_limit';
 const ahead = readsAhead((args) => {
-  gate.enter();
+  if (!isLimits(args)) gate.enter();
   const command = commandOf(OWN, args);
-  count(args);
+  if (!isLimits(args)) count(args);
   return command;
-}, (e) => { countUnchanged(e); gate.left(e); });
+}, (e, args) => { if (!isLimits(args)) { countUnchanged(e); gate.left(e); } });
 // of: another provider's tool in the watcher, uncounted, each held by a rate gate of its own.
 // shortcut: paused() tells of GitHub's gate alone, so a step another host's rate limit stops counts as failed; ask per repository once such a provider leaves experimental.
 const gates = new Map<string, Run>();
@@ -125,12 +126,12 @@ const of = (tool: string) => {
   gates.set(tool, known);
   return known;
 };
-// ahead: read makes the reads of several repositories, whose answers the next equal calls get, until clear. While the gate holds, a
+// ahead: read makes the reads of several repositories, and beside those of one without holding the caller, whose answers the next equal calls get, until clear. While the gate holds, a
 // call throws even where its answer is there, as a repository read in part would decide on it.
 export const budget = Object.assign((args: string[], input?: string) => {
-  if (args[1] === 'rate_limit') return free(args, input);
+  if (isLimits(args)) return ahead.answer(args, input) ?? free(args, input);
   return (ahead.planning() || !gate.paused() ? ahead.answer(args, input) : undefined) ?? gate(args, input);
-}, { paused: gate.paused, why: gate.why, hold: gate.hold, of, ahead: { read: ahead.read, clear: ahead.clear } });
+}, { paused: gate.paused, why: gate.why, hold: gate.hold, of, ahead: { read: ahead.read, beside: ahead.beside, clear: ahead.clear } });
 
 // Each line of a --paginate --jq that prints one JSON object per item.
 export const parsed = <T,>(out: string) => out.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);

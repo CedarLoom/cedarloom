@@ -79,7 +79,7 @@ test('flow draft: step 1 writes fields to the shared draft and step 2 receives t
   const tree = flowWorktree(runId);
 
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   const job1 = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'one')!;
   assert.ok(job1);
   assert.equal(existsSync(join(tree, DRAFT_FILE)), false);
@@ -88,11 +88,11 @@ test('flow draft: step 1 writes fields to the shared draft and step 2 receives t
     decisions: ['Store draft as versioned journal artifacts'],
   });
   status(job1.job, { status: 'done', result: { summary: 'step one drafted', reason: null } });
-  poll();
+  await poll();
   assert.equal(stateOf(runId).steps[0]!.transition, 'ok');
 
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   const job2 = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'two')!;
   assert.ok(job2);
   const seenByStep2 = readDraft(tree);
@@ -106,10 +106,10 @@ test('flow draft: step 1 writes fields to the shared draft and step 2 receives t
     decisions: [...seenByStep2.decisions, 'Keep .cedarloom/draft.json excluded from git'],
   });
   status(job2.job, { status: 'done', result: { summary: 'step two updated', reason: null } });
-  poll();
+  await poll();
 
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   const job3 = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'three')!;
   assert.ok(job3);
   assert.deepEqual(readDraft(tree).decisions, [
@@ -118,7 +118,7 @@ test('flow draft: step 1 writes fields to the shared draft and step 2 receives t
   ]);
   assert.ok(briefOf(job3).includes('Keep .cedarloom/draft.json excluded from git'));
   status(job3.job, { status: 'done', result: { summary: 'step three done', reason: null } });
-  poll();
+  await poll();
   assert.equal((await advanceFlowRun(runId)).outcome, 'done');
 });
 

@@ -23,7 +23,7 @@ test('triage step: a ticket with a risk label builds at once at that class, with
   await advanceFlowRun(runId, hooks);
   assert.deepEqual(steps(runId), ['triage skipped', 'refine skipped', 'write skipped', 'build running']);
   assert.deepEqual([stateOf(runId).risk, prompts().length], ['medium', 0]);
-  work(runId, null, 'Built.', () => {
+  await work(runId, null, 'Built.', () => {
     const tree = flowWorktree(runId), git = gitAt(tree);
     mkdirSync(join(tree, '.github', 'workflows'), { recursive: true });
     writeFileSync(join(tree, '.github', 'workflows', 'ci.yml'), 'on: push\n');
@@ -83,13 +83,13 @@ test('triage step: a ticket too thin to build waits for its owner, and A refines
   reply('A');
   await advanceFlowRun(runId, hooks);
   assert.deepEqual([steps(runId), ticket().labels], [['triage ok', 'refine running'], ['cl:session', 'cl:risk:high', 'cl:p1', 'cl:refine']]);
-  work(runId, { title: 'Fix the start page title', body: 'The title of /start is wrong.', risk: 'critical' }, 'Named the page.');
+  await work(runId, { title: 'Fix the start page title', body: 'The title of /start is wrong.', risk: 'critical' }, 'Named the page.');
   await advanceFlowRun(runId, hooks);
   assert.deepEqual(steps(runId), ['triage ok', 'refine ok', 'write ok', 'build running']);
   const { title, body, labels } = ticket();
   assert.deepEqual([title, body, labels, stateOf(runId).risk], ['Fix the start page title', 'The title of /start is wrong.', ['cl:session', 'cl:p1', 'cl:risk:critical'], 'critical']);
   assert.match(lastComment(), /Named the page\./);
-  assert.match(work(runId, null, 'built'), /The title of \/start is wrong\./);
+  assert.match(await work(runId, null, 'built'), /The title of \/start is wrong\./);
   drop(runId);
 });
 
@@ -213,7 +213,7 @@ test('refine step: a ticket its owner changed meanwhile is not overwritten and w
   const runId = startFlowRun(start(FLOW, { risk: 'medium', branch: 'feat/1-x', labels: ['cl:ready-for-agent', 'cl:refine', 'cl:risk:medium'] }));
   await advanceFlowRun(runId, hooks);
   assert.deepEqual(steps(runId), ['triage skipped', 'refine running']);
-  work(runId, { body: 'The draft.' }, 'Drafted.', () => change({ body: 'The owner wrote this.' }));
+  await work(runId, { body: 'The draft.' }, 'Drafted.', () => change({ body: 'The owner wrote this.' }));
   await advanceFlowRun(runId, hooks);
   assert.deepEqual([stateOf(runId).outcome, ticket().body, ticket().labels], ['escalated', 'The owner wrote this.', ['cl:risk:medium', 'cl:needs-human']]);
 });
@@ -223,7 +223,7 @@ test('refine step: the checks of the build read the refined text only where ever
     setTicket(['cl:session', 'cl:refine', 'cl:risk:medium']);
     const runId = startFlowRun(start(FLOW, { risk: 'medium', branch: 'feat/1-x', labels: ['cl:ready-for-agent', 'cl:refine', 'cl:risk:medium'] }));
     await advanceFlowRun(runId, hooks);
-    work(runId, { body: 'The draft.' }, 'Drafted.', () => change({ editor }));
+    await work(runId, { body: 'The draft.' }, 'Drafted.', () => change({ editor }));
     await advanceFlowRun(runId, hooks);
     assert.deepEqual([ticket().body, bodyOf(stateOf(runId))], ['The draft.', body], editor);
     drop(runId);
@@ -260,10 +260,10 @@ test('run of a ready ticket: once its triage gave it a class, it goes back to it
 
 test('ready ticket without a risk label: after its triage the next start runs the flow its class picks', () => withFlow({ default: 'builtin/implement-review', select: [{ when: { risk: ['high'] }, template: 'builtin/shape' }] }, async () => {
   setTicket(['cl:ready-for-agent'], { body: SPEC, triage: [enough] });
-  const first = startReady();
+  const first = await startReady();
   await advanceFlowRun(first, hooks);
   assert.deepEqual([stateOf(first).template, stateOf(first).returned, ticket().labels.toSorted()], ['builtin/implement', 'builtin/implement-review builds this medium ticket', ['cl:p2', 'cl:ready-for-agent', 'cl:risk:medium']]);
-  const next = startReady();
+  const next = await startReady();
   assert.deepEqual([stateOf(next).template, stateOf(next).risk, prompts().length], ['builtin/implement-review', 'medium', 1]);
   drop(next);
 }));

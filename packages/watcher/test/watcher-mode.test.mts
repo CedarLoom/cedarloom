@@ -57,7 +57,7 @@ const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
 
 // What the log says of the repository after one poll in mode, its owner in another one, with every kind of start due and the one worker of maxWorkers running elsewhere.
-const poll = (mode: string, owner: string) => {
+const poll = async (mode: string, owner: string) => {
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     maxWorkers: 1, flow: { triggers: { alerts: { enabled: true }, analyze: { enabled: true } } },
     watch: { owners: { CedarLoom: { workMode: owner, repos: { [REPO]: { path: join(root, 'clone'), workMode: mode } } } } },
@@ -69,7 +69,7 @@ const poll = (mode: string, owner: string) => {
   const lines: string[] = [], { log } = console;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
-  try { cycle({ ...memory(), discovered: new Map([['cedarloom', { at: Date.now(), listed: [] }]]) }); } finally { console.log = log; }
+  try { await cycle({ ...memory(), discovered: new Map([['cedarloom', { at: Date.now(), listed: [] }]]) }); } finally { console.log = log; }
   return lines.filter((l) => l.startsWith(REPO)).map((l) => l.slice(REPO.length));
 };
 // What each kind of start does by mode: due waits for room alone, held for the mode; none is not read at all.
@@ -82,9 +82,9 @@ const TABLE = {
   off: ['none', 'none', 'none', 'none', 'none', 'none'],
 };
 
-test('mode: build starts everything, fix only what exists, watch and off nothing, and a repository\'s mode beats its owner\'s', () => {
+test('mode: build starts everything, fix only what exists, watch and off nothing, and a repository\'s mode beats its owner\'s', async () => {
   for (const [mode, starts] of Object.entries(TABLE)) {
-    const lines = poll(mode, mode === 'off' ? 'build' : 'off');
+    const lines = await poll(mode, mode === 'off' ? 'build' : 'off');
     const outcome = (start: string) => {
       const line = lines.find((l) => l.startsWith(start));
       return line === undefined ? 'none' : line.includes(`the repository is in work mode ${mode}`) ? 'held' : /ceiling|worker cap|goes first|a ready issue of the repository waits/.test(line) ? 'due' : line;

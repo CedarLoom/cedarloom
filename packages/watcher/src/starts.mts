@@ -1,5 +1,6 @@
 // Starting workers: which candidate a start takes and whether the host has room for it (admitted), the start queue and its scopes,
 // the worker's start through its session provider (startWorker), and the reads of a job's status, end and waits.
+import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PickedAccount } from '@cedarloom/contracts/accounts';
@@ -35,7 +36,8 @@ import { inventoryOf } from './records/inventory.mts';
 import { hasLabel } from './records/pull-request.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
-import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
+import { standingIn } from './starts/stand-in.mts';
+import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, execBeside, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 export const NO_RESULT_ENDS = 3;
@@ -174,14 +176,21 @@ export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'st
   return null;
 }
 // The JSON of a session provider (packages/providers/src/session/run.mts, docs/providers/session.md#choose-a-provider). cleanup refuses with exit 1 and still prints it.
+const refusal = (e: unknown) => {
+  const { status, stdout } = e as { status?: number; stdout?: string };
+  if (status === 1 && stdout) return JSON.parse(stdout);
+  throw e;
+};
 export function provider(name: string, ...args: string[]) {
   const [file, lead] = registered('session', name);
+  if (args[0] === 'continue') uncut();
+  try { return JSON.parse(exec(file, [...lead, ...args])); } catch (e) { return refusal(e); }
+}
+// provider without holding the loop, as a worker's start and continue take, which can fetch and set up a worktree.
+export async function providerBeside(name: string, ...args: string[]) {
+  const [file, lead] = registered('session', name);
   if (args[0] === 'start' || args[0] === 'continue') uncut();
-  try { return JSON.parse(exec(file, [...lead, ...args])); } catch (e) {
-    const out = (e as { status?: number; stdout?: string }).status === 1 ? (e as { stdout?: string }).stdout : undefined;
-    if (out) return JSON.parse(out);
-    throw e;
-  }
+  try { return JSON.parse(await execBeside(file, [...lead, ...args])); } catch (e) { return refusal(e); }
 }
 // The host limit for one more start on build's candidates whose agent runs a worker in workerPermissionMode, in the order routed()
 // gives by each agent's urgency, without the agents at their usage limit (limits.json): critical work keeps the first candidate and those
@@ -444,12 +453,15 @@ const experimentalSandboxLogged = new Set<string>();
 // origin, while the capped run keeps its worktree; a flow run's step worker's throws, as its run's worktree is the capped run's. merge: the commit of origin's base branch that the provider's start merges into the
 // new worktree (--merge); a continued run merges it in itself. A flow run's step (job.flow) starts in job.worktree, the run's worktree
 // (--worktree), on a provider with the worktree capability, else it throws; a hand-off step (job.flow.handOff) starts on its branch on
-// origin instead, in a worktree its provider makes. reads: the folders of earlier flow steps' outputs the worker reads (--read), on a
+// origin instead, in a worktree its provider makes. Until the provider's start ends, a stand-in job (starting) holds its slot, agent and
+// memory, so the starts beside it see it as running. reads: the folders of earlier flow steps' outputs the worker reads (--read), on a
 // provider with the read capability, else it throws.
-export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, modelServer, reads = [] }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; modelServer?: string; reads?: string[] }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
+export async function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, modelServer, reads = [] }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; modelServer?: string; reads?: string[] }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Promise<Job> {
   if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
-  const file = join(DIR, 'briefs', `${job.repo.replaceAll('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
+  const id = `starting-${randomUUID()}`;
+  // Two steps of a flow run may start on one branch at once.
+  const file = join(DIR, 'briefs', `${job.repo.replaceAll('/', '-')}-${job.branch.replaceAll('/', '-')}-${id}.md`);
   // An unreadable tasks.jsonl starts the worker without caps, as one below 10 ended jobs of its kind.
   const on = onOf(poll.cfg.caps);
   let caps: Metrics = {};
@@ -472,6 +484,10 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     // A take of its task that landed since the poll read the takes holds the start: checked right before each provider call, after the
     // reads that prepare it.
     const fence = () => { if (takeMoved(poll.takes, keysOf(job, poll.jobs))) throw new Error('skip: taken'); };
+    const holding = <T,>(account: PickedAccount | null, start: () => Promise<T>) => {
+      const now = new Date(begun).toISOString();
+      return standingIn(poll, { ...job, job: id, starting: true, sessionProvider, agent: candidate.agent, model: candidate.model, role, launched: now, started: now, ...(account ? { account: account.id } : {}) }, begun, start);
+    };
     if (capped && !modelServer) {
       const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`, was = capped.waitedOut ? 'set-aside' : capped.flow ? 'asked' : 'capped';
       let cappedCaps: Capabilities | null = null;
@@ -487,7 +503,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
         fence();
         try {
           const cappedPicked = pickedAccountOf(poll, candidate, usage, cappedCaps);
-          const out = provider(capped.sessionProvider, 'continue', capped.job, '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, cappedCaps), ...cappedPlugins, ...accountArgs(cappedPicked), ...sandboxArgs(capped.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
+          const out = await holding(cappedPicked, () => providerBeside(capped.sessionProvider, 'continue', capped.job, '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, cappedCaps), ...cappedPlugins, ...accountArgs(cappedPicked), ...sandboxArgs(capped.sessionProvider, poll.cfg.sandbox))) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
           // Its start head stays the capped run's, which its brief names, so a run continued again names it too.
           started = { ...out, ...(capped.head === undefined ? {} : { head: capped.head }) };
           sessionProvider = capped.sessionProvider;
@@ -510,12 +526,12 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       if (job.flow && !handOff && (given === undefined || !caps.worktree)) throw new Error(`session provider ${escaped(sessionProvider)} cannot start a worker in the worktree its caller made (no worktree capability)`);
       if (reads.length && !caps.read) throw new Error(`session provider ${escaped(sessionProvider)} cannot give a worker an earlier step's output to read (no read capability)`);
       fence();
-      picked = pickedAccountOf(poll, candidate, usage, caps);
-      started = provider(sessionProvider, 'start', '--repo', clone, '--branch', handOff?.branch ?? job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), ...(given === undefined ? [] : ['--worktree', given]), '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, caps),
+      const account = picked = pickedAccountOf(poll, candidate, usage, caps);
+      started = await holding(account, () => providerBeside(sessionProvider, 'start', '--repo', clone, '--branch', handOff?.branch ?? job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), ...(given === undefined ? [] : ['--worktree', given]), '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, caps),
         ...(caps.terminalCommand && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
         ...(caps.worktreesBesideClone && worktreesBesideClone && given === undefined ? ['--worktrees-beside-clone'] : []),
         ...reads.flatMap((folder) => ['--read', folder]),
-        ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown };
+        ...pluginArgs(caps), ...accountArgs(account), ...sandboxArgs(sessionProvider, poll.cfg.sandbox))) as { job: string; worktree?: unknown };
     }
     if (sessionProvider === 'plain' && CONTAINER_SANDBOXES.includes(poll.cfg.sandbox) && agent(candidate.agent).token?.experimental) {
       const marked = `${poll.cfg.sandbox}: ${candidate.agent} workers in a container sandbox are experimental, untested live to a commit`;
@@ -553,21 +569,25 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     rmSync(file, { force: true });
   }
 }
-// A start in a repository whose providers the guard does not cover (unguarded) is held with that reason.
+// A start in a repository whose providers the guard does not cover (unguarded), or whose host has not answered (late), is held with that reason.
 export const queue = (poll: Poll, s: Omit<Queuing, 'priority' | 'tier' | 'age' | 'run'> & { tier?: number; age?: string }, run: Queuing['run']) => {
-  const open = poll.unguarded.get(s.repo.toLowerCase()) ?? null;
+  const open = poll.unguarded.get(s.repo.toLowerCase()) ?? (poll.late?.has(s.repo.toLowerCase()) ? 'held: its repository host has not answered yet' : null);
   poll.starts.push({ tier: 0, age: '', ...s, priority: priorityOf(poll.cfg.watch, s.repo, poll.committed.get(s.repo.toLowerCase())), run: open === null ? run : (hold) => hold(open) });
 };
 // A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label; issue: a ready
 // start's issue as the queue writes it (owner/repo#12, PROJ-12), null for any other start.
 const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ class: s.work, source: s.work !== 'ready' ? s.work : sourceOf(s), repo: s.repo, number: s.number ?? null, issue: s.work === 'ready' ? s.at : null, title: s.title, priority: s.priority, held });
+// The starts whose session provider has not answered yet: the watcher ends only after them, as a worker nothing recorded would run on (loop.mts).
+export const starting = new Set<Promise<void>>();
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
 // one earlier in the order takes a free slot first, and a held one logs once per reason the start before it in the order, which it waits
-// behind. After a rate limit, or while the GitHub budget is kept, the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
+// behind. The checks run one after the other, the session providers' starts beside each other, and it ends once all have. After a rate limit, or while the GitHub budget is kept, the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
 // the order with each start's hold to order.json, after those of an earlier call in this poll. The ready source that did not start the last ready worker (lastReady) goes first.
-export function startAll(poll: Poll) {
+export async function startAll(poll: Poll): Promise<void> {
   let before: string | undefined;
   const idle = new Set<Queuing>();
+  // Why each start did not go through, also one that its provider's answer says.
+  const held = new Map<Queuing, string>();
   // The repositories with work in hand, what maxOpenPullRequests counts; within a poll that only grows.
   const busy = new Set<string>();
   const inHand = ({ repo }: Queuing) => {
@@ -576,23 +596,38 @@ export function startAll(poll: Poll) {
   };
   const ran = startInOrder(poll.starts, (s) => {
     poll.beat?.();
-    let held: string | null = null, failed: string | null = null;
-    let kind: Hold | null = s.work === 'red' ? 'merges' : 'start';
+    const behind = before;
+    let failed = false;
+    const hold = (why: string, kind: Hold | null = s.work === 'red' ? 'merges' : 'start') => {
+      held.set(s, why);
+      if (poll.seen.get(s.at) !== why) log(`${s.at}: ${why}${behind ? `, behind ${behind}` : ''}`, 'info', kind);
+      // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen. Task records
+      // hold the repository's own issues only, so an outside tracker's (at names that tracker) records none.
+      if (s.work === 'ready' && s.number !== undefined && s.at === `${s.repo}#${s.number}` && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
+      poll.seen.set(s.at, why);
+    };
+    const fail = (e: unknown) => {
+      failed = true;
+      held.set(s, message(e));
+      note(poll, s.at, message(e), 'error');
+    };
     if (budget.paused()) {
       if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
-      held = `held: GitHub calls paused ${budget.why()}, it waits for the next poll`;
-    } else try { s.run((why, notHeld) => { held = why; if (notHeld === null) kind = null; }, () => idle.add(s)); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
-    if (idle.has(s) && !held && !failed) return null;
-    if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`, 'info', kind);
-    // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen. Task records
-    // hold the repository's own issues only, so an outside tracker's (at names that tracker) records none.
-    if (held && s.work === 'ready' && s.number !== undefined && s.at === `${s.repo}#${s.number}` && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
-    if (held) poll.seen.set(s.at, held);
-    else if (!failed && s.work === 'ready') poll.lastReady = sourceOf(s);
+      hold(`held: GitHub calls paused ${budget.why()}, it waits for the next poll`);
+    } else try {
+      const going = s.run((why, notHeld) => { if (notHeld === null) hold(why, null); else hold(why); }, () => idle.add(s));
+      if (going) {
+        const settled = going.catch(fail).finally(() => starting.delete(settled));
+        starting.add(settled);
+      }
+    } catch (e) { fail(e); }
+    if (idle.has(s) && !held.has(s)) return null;
+    if (!held.has(s) && !failed && s.work === 'ready') poll.lastReady = sourceOf(s);
     before = s.at;
-    return held ?? failed;
+    return held.get(s) ?? null;
   }, poll.lastReady === 'queue' ? 'label' : 'queue', inHand);
-  try { writeJson(ORDER, (poll.ran = [...(poll.ran ?? []), ...ran.filter((r) => !idle.has(r.start))]).map(row)); } catch (e) { note(poll, 'order', `not written: ${message(e)}`, 'error'); }
+  await Promise.all(starting);
+  try { writeJson(ORDER, (poll.ran = [...(poll.ran ?? []), ...ran.filter((r) => !idle.has(r.start)).map(({ start }) => ({ start, held: held.get(start) ?? null }))]).map(row)); } catch (e) { note(poll, 'order', `not written: ${message(e)}`, 'error'); }
 }
 // Each repository's use, by its name in lower case: its workers (the cap's slots), and of them those starting, without a pull request
 // yet, which count as open: a slot under a branch that no open pull request has as its head.

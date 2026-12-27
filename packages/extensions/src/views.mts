@@ -69,20 +69,22 @@ function keep(file: string, approval: string, run: Run): void {
 // Runs view's command holding the store lock, and keeps its output where the view sets `refresh` and the extension is approved;
 // the command refuses an extension that is not. A failed keep goes to warn; only a lock that cannot be taken throws.
 async function runView(env: NodeJS.ProcessEnv, realStore: string, id: string, view: View, now: number, wait: number, warn: (line: string) => void): Promise<Run> {
-  return withLockAsync(storeLock(realStore), async () => {
-    const approval = approvalOf(id, env);
-    const at = new Date(now).toISOString();
-    let run: Run;
-    try {
-      run = { at, data: await runExtensionCommand(realStore, id, view.command, { env }) };
-    } catch (e) {
-      run = { at, error: reason(e) };
-    }
-    if (view.refresh !== undefined && approval !== null) {
-      try { keep(keptFile(env, id, view.name), approval, run); } catch (e) { warn(`extension ${id} view ${view.name}: its output not kept: ${reason(e)}`); }
-    }
-    return run;
-  }, wait);
+  return withLockAsync(storeLock(realStore), () => runHeld(env, realStore, id, view, now, warn), wait);
+}
+// runView for a caller that holds the store lock.
+async function runHeld(env: NodeJS.ProcessEnv, realStore: string, id: string, view: View, now: number, warn: (line: string) => void): Promise<Run> {
+  const approval = approvalOf(id, env);
+  const at = new Date(now).toISOString();
+  let run: Run;
+  try {
+    run = { at, data: await runExtensionCommand(realStore, id, view.command, { env }) };
+  } catch (e) {
+    run = { at, error: reason(e) };
+  }
+  if (view.refresh !== undefined && approval !== null) {
+    try { keep(keptFile(env, id, view.name), approval, run); } catch (e) { warn(`extension ${id} view ${view.name}: its output not kept: ${reason(e)}`); }
+  }
+  return run;
 }
 
 // When this process last started each view's refresh (`<id>/<view>`), whether or not its output could be kept.
@@ -91,8 +93,8 @@ const started = new Map<string, number>();
 // Runs the command of each approved extension's view with `refresh` whose last run, under the current approval, is at least that
 // old, and keeps its output, or why it failed so a failing view waits its interval too. The view whose last start, kept or in
 // this process, is oldest goes first, one never run before all, so the views a poll leaves run first at the next even where no
-// output can be kept. It starts no view once the clock passes until, or while a change of the store holds its lock, so a slow
-// extension holds the poll up only so long. Each failure goes to log.
+// output can be kept. The extensions run beside each other, the views of one after each other, so one that hangs holds up its own alone.
+// It starts no view once the clock passes until, or while a change of the store holds its lock. Each failure goes to log.
 export async function refreshViews(env: NodeJS.ProcessEnv, now: number, log: (line: string) => void, until: number): Promise<void> {
   const due: { id: string; view: View; last: number }[] = [];
   for (const id of Object.keys(recordsIn(env)).filter((key) => ID.test(key)).sort()) {
@@ -107,18 +109,19 @@ export async function refreshViews(env: NodeJS.ProcessEnv, now: number, log: (li
   }
   if (!due.length) return;
   const realStore = madeStoreDir(storeOf(env));
-  for (const { id, view } of due.sort((a, b) => a.last - b.last)) {
-    if (Date.now() >= until) return;
-    let run: Run;
-    try {
-      run = await runView(env, realStore, id, view, now, 0, log);
-    } catch (e) {
-      // A change of the store holds its lock: the views left wait for the next poll.
-      log(`extension views not refreshed: ${reason(e)}`);
-      return;
-    }
-    started.set(`${id}/${view.name}`, now);
-    if ('error' in run) log(`extension ${id} view ${view.name} not refreshed: ${run.error}`);
+  const byExtension = Map.groupBy(due.sort((a, b) => a.last - b.last), ({ id }) => id);
+  try {
+    await withLockAsync(storeLock(realStore), () => Promise.all([...byExtension.values()].map(async (views) => {
+      for (const { id, view } of views) {
+        if (Date.now() >= until) return;
+        const run = await runHeld(env, realStore, id, view, now, log);
+        started.set(`${id}/${view.name}`, now);
+        if ('error' in run) log(`extension ${id} view ${view.name} not refreshed: ${run.error}`);
+      }
+    })));
+  } catch (e) {
+    // A change of the store holds its lock: the views wait for the next poll.
+    log(`extension views not refreshed: ${reason(e)}`);
   }
 }
 
