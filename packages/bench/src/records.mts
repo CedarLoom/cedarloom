@@ -10,11 +10,11 @@ import { benchLines, type Configuration, counts, isObject, labelOf, type Run, ro
 import { stateFolder } from '@cedarloom/shared/state';
 import { trialsOf } from './grade.mts';
 import { type Advice, adviceOf, type Agreement, agreementOf, brokenOf, cellScore, type Named, namedOf, type Owner, type Part, partsOf, type Score, scoreOf, severitiesOf, stateOf, usdOf } from './measures.mts';
-import { REGRESSION, type Regression, regressionLine, regressionsOf } from './regression.mts';
+import { type Regression, regressionLine, regressionsOf } from './regression.mts';
 import { adviceLine, agreementLines, partLines, shown, table } from './report.mts';
 import { BENCH_LOCK, BENCH_RUN } from './run.mts';
 import type { Env } from './session.mts';
-import { type Changed, changedSince, configOf, type Today } from './today.mts';
+import { type Changed, changedSince, configOf, regressionPercent, type Today } from './today.mts';
 
 // state: running, done, or stopped before its planned tries, then stopped says why where that is known, which only the latest run's state
 // file does. ms: from its start to its end, so far for a running one. null for one that ended
@@ -72,7 +72,7 @@ export const runsOf = (env: Env, now = Date.now()): { runs: Summary[]; changed: 
   // A run still under way has not run all its tries, so it is judged once it ended.
   const ended = all.filter((r) => r.summary.state !== 'running').flatMap((r) => r.lines);
   const percent = new Map<string | null, number>();
-  const percentOf = (repo: string | null) => percent.get(repo) ?? percent.set(repo, configOf(repo)?.bench.regression ?? REGRESSION).get(repo)!;
+  const percentOf = (repo: string | null) => percent.get(repo) ?? percent.set(repo, regressionPercent(repo)).get(repo)!;
   return { runs: all.map((r) => r.summary), changed: last?.basis === undefined ? null : changedSince(last.basis, configOf(last.repo ?? null), last.repo ?? null), regressions: regressionsOf(ended, percentOf) };
 };
 

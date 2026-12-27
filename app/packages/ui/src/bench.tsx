@@ -38,9 +38,16 @@ const Changed = ({ changed }: Pick<BenchRunList, 'changed'>): ReactNode => (
   </Text>
 );
 
+interface BenchProps {
+  client: Api;
+  picked: string | undefined;
+  before: string | undefined;
+  after: string | undefined;
+}
+
 // The runs below what changed since the last one, then what compares runs and files. That waits for the first answer, so the list pushes
 // nothing down when it arrives, and then stays, so Try again keeps what was picked.
-const BenchPage = ({ client, picked }: { client: Api; picked: string | undefined }): ReactNode => {
+const BenchPage = ({ client, picked, before, after }: BenchProps): ReactNode => {
   const read = useAnswer(['bench', 'runs'], () => client.GET('/api/bench/runs'), EVERY_MS);
   const [ready, setReady] = useState(false);
   if (read.answered !== null && !ready) setReady(true);
@@ -66,18 +73,18 @@ const BenchPage = ({ client, picked }: { client: Api; picked: string | undefined
       </Shown>
       <BenchComparePanel client={client} runs={dataOf(read.answered)?.runs ?? []} first={picked} />
       {/* Last, as its answer comes later: above, it would push the panel out of view. */}
-      <BenchDiff client={client} runs={dataOf(read.answered)?.runs ?? []} />
+      <BenchDiff client={client} runs={dataOf(read.answered)?.runs ?? []} before={before} after={after} />
     </Stack>
   );
 };
 
 /**
  * The bench runs of `cedarloom bench runs --json` under the filter by each run's repository, read again while the page shows, below what
- * changed since the last one, then the panel that compares them, with the run `picked` already in it; only a notice while the feature is
- * off.
+ * changed since the last one, then the panel that compares them, with the run `picked` already in it, and the diff of the runs `before` and
+ * `after`; only a notice while the feature is off.
  */
-export const Bench = ({ client, picked }: { client: Api; picked: string | undefined }): ReactNode => (
-  <FeatureGate client={client} feature="bench">
-    <BenchPage client={client} picked={picked} />
+export const Bench = (props: BenchProps): ReactNode => (
+  <FeatureGate client={props.client} feature="bench">
+    <BenchPage {...props} />
   </FeatureGate>
 );

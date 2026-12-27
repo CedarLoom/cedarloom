@@ -193,8 +193,8 @@ test('bench facts: a run\'s cost, waiting time and repeated calls come from its 
   const ccusage = join(root, 'ccusage.js');
   writeFileSync(ccusage, `console.log(JSON.stringify({ sessions: ['1', '2'].map((n) => ({ sessionId: 'aaaaaaaa-0000-4000-8000-00000000000' + n, totalTokens: 300, modelBreakdowns: [{ modelName: 'claude-opus-5-6', cost: Number(n) * 0.5, inputTokens: 200, outputTokens: 100, cacheCreationTokens: 0, cacheReadTokens: 0 }] })) }));`);
   const env = { ...process.env, CLAUDE_CONFIG_DIR: join(root, 'claude'), XDG_STATE_HOME: join(root, 'state') };
-  const facts = await factsOf(dir, at(-10), 60_000, env, ccusage);
+  const facts = await factsOf(dir, at(-10), 60_000, env, ccusage, assert.fail);
   const used = { input_tokens: 200, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
   assert.deepEqual(facts, { shares: { plugin: [], skill: [], subagent: [], mcp: [{ name: 'search', tokens: used, ms: 10_000, usd: 0.5 }] }, spend: [{ agent: 'claude', model: 'claude-opus-5-6', tokens: used, usd: 0.5 }], waitMs: 8000, repeats: 1 });
-  assert.equal((await factsOf(dir, at(-10), 60_000, env, '')).spend![0]!.usd, null);
+  assert.equal((await factsOf(dir, at(-10), 60_000, env, '', assert.fail)).spend![0]!.usd, null);
 });

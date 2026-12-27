@@ -10,7 +10,7 @@
       ["setup"],
       ", ",
       ["risk"],
-      " risk: ",
+      " risk, on its unchanged tasks: ",
       [
         "measure",
         "select",
@@ -20,7 +20,7 @@
           "other": ["higher cost per solved task"]
         }
       ],
-      ". See: cedarloom bench diff ",
+      ". All tasks both runs ran: cedarloom bench diff ",
       ["before"],
       " ",
       ["after"]

@@ -147,10 +147,15 @@ export function valueOf(measure: Measure, runs: Run[]) {
   const parts = partsFor(measure, runs);
   return parts && rangeOf(parts, measure.unit);
 }
+// The tries of before and of after that count, on the tasks with such a try in both.
+export function shared(before: Run[], after: Run[]): [Run[], Run[]] {
+  const [a, b] = [before.filter(counts), after.filter(counts)], [inA, inB] = [new Set(a.map(taskKey)), new Set(b.map(taskKey))];
+  return [a.filter((r) => inB.has(taskKey(r))), b.filter((r) => inA.has(taskKey(r)))];
+}
 // One of PER_SOLVED of before and of after on the tasks both ran, and after less before with its paired 95% interval; separable when
 // that holds no 0, with the same difference on each task only from SIGN_TASKS tasks on. null where it has no such pair.
 export function changeOf(measure: Measure, before: Run[], after: Run[]) {
-  const [a, b] = [partsFor(measure, before), partsFor(measure, after)], p = a && b && paired(a, b);
+  const [a, b] = shared(before, after).map((runs) => partsFor(measure, runs)) as [Parts | null, Parts | null], p = a && b && paired(a, b);
   if (!p) return null;
   const difference = p.b - p.a, low = difference - p.half, high = difference + p.half;
   return { tasks: p.tasks, before: p.a, after: p.b, difference, low, high, separable: (low > 0 || high < 0) && (!p.flat || p.tasks >= SIGN_TASKS) };

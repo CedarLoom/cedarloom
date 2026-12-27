@@ -88,12 +88,17 @@ const choicesLink =
   );
 const kaizenLink = (props: Record<string, unknown>): ReactNode => <Link to="/kaizen" {...props} />;
 
-const benchLink = (props: Record<string, unknown>): ReactNode => <Link to="/bench" {...props} />;
+// The router link to the diff of the two runs a bench regression names.
+const benchLink =
+  ({ before, after }: Finding['params']) =>
+  (props: Record<string, unknown>): ReactNode => (
+    <Link to="/bench" search={{ before: String(before), after: String(after) }} {...props} />
+  );
 
 const targetOf = ({ code, params }: Finding): Target => {
   if (Object.hasOwn(CHOICE_ROWS, code)) return { link: choicesLink(CHOICE_ROWS[code]) };
   if (code === 'attention.kaizen-waits') return { link: kaizenLink };
-  if (code === 'attention.bench-regression') return { link: benchLink };
+  if (code === 'attention.bench-regression') return { link: benchLink(params) };
   const ref = typeof params['task'] === 'string' ? params['task'] : params['at'];
   const page = typeof ref === 'string' ? referencePage(ref.replace(/\s+#(\d+).*$/, '#$1')) : null;
   return page === null ? null : { page };
@@ -123,7 +128,7 @@ const OpenButton = ({ target }: { target: NonNullable<Target> }): ReactNode =>
     </Button>
   ) : (
     <Button renderRoot={target.link} size="compact-xs" variant="default">
-      {text(target.link === benchLink ? 'ui.attention.bench' : 'ui.attention.choices')}
+      {text('ui.attention.choices')}
     </Button>
   );
 

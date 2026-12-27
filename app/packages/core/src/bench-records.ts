@@ -73,6 +73,8 @@ export const BenchDiff = z.object({
           after: z.string().nullable(),
         }),
       ),
+      // False where a run did not record its settings, so changes holds none of them.
+      settingsRead: z.boolean(),
       measures: z.array(
         z.object({
           key: z.enum(['solved', 'tokensPerSolved', 'timePerSolved', 'usdPerSolved']),

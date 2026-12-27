@@ -1,7 +1,7 @@
 // bench report --by: the runs split by what was active in them, or by their model, account or inventory.
 import { load } from '@cedarloom/monitor/inventory';
 import { escaped } from '@cedarloom/shared/child';
-import { counts, type Run } from '@cedarloom/watcher/bench-lines';
+import { counts, type Run, taskKey } from '@cedarloom/watcher/bench-lines';
 import { PER_SOLVED, valueOf } from './measures.mts';
 import { shown, table } from './report.mts';
 
@@ -28,7 +28,7 @@ export function factorLines(by: By, runs: Run[], setupOf: (hash: string) => Retu
     for (const name of names.length ? names : ['(none)']) groups.set(name, [...(groups.get(name) ?? []), r]);
   }
   if (!groups.size) return [];
-  const rows = [...groups].toSorted(([a], [b]) => a.localeCompare(b)).map(([name, own]) => [escaped(name), String(new Set(own.map((r) => r.task)).size), String(own.length), ...PER_SOLVED.map((measure) => {
+  const rows = [...groups].toSorted(([a], [b]) => a.localeCompare(b)).map(([name, own]) => [escaped(name), String(new Set(own.map(taskKey)).size), String(own.length), ...PER_SOLVED.map((measure) => {
     const v = valueOf(measure, own);
     return v === null ? shown(null, measure.unit) : `${shown(v.value, measure.unit)}${v.low === null ? '' : ` (${shown(v.low, measure.unit)} to ${shown(v.high, measure.unit)})`}`;
   })]);

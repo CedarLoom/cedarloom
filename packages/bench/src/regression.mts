@@ -3,7 +3,7 @@
 import { escaped } from '@cedarloom/shared/child';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { labelOf, type Run } from '@cedarloom/watcher/bench-lines';
-import { changeOf, PER_SOLVED, valueOf } from './measures.mts';
+import { changeOf, PER_SOLVED, shared, valueOf } from './measures.mts';
 import { shown } from './report.mts';
 
 // The percent of bench.regression where no config can be read.
@@ -13,11 +13,10 @@ export type Regression = { before: string; after: string; at: string; repo: stri
 
 const [SOLVED, TOKENS, , USD] = PER_SOLVED;
 
-// The tries of before and after on the tasks whose content is one and the same in both.
+// The tries of before and after whose own task content the other side ran too; one without its content is left out.
 function unchanged(before: Run[], after: Run[]): [Run[], Run[]] {
-  const content = (runs: Run[]) => new Map(runs.map((r) => [r.task, r.content]));
-  const a = content(before), b = content(after);
-  const same = (r: Run) => a.get(r.task) !== undefined && a.get(r.task) === b.get(r.task);
+  const key = (r: Run) => JSON.stringify([r.task, r.content]), a = new Set(before.map(key)), b = new Set(after.map(key));
+  const same = (r: Run) => r.content !== undefined && a.has(key(r)) && b.has(key(r));
   return [before.filter(same), after.filter(same)];
 }
 
@@ -29,8 +28,8 @@ export function regressionsOf(all: Run[], percentOf: (repo: string | null) => nu
     const [[was, older], [at, newer]] = runs.slice(-2) as [[string, Run[]], [string, Run[]]];
     const [before, after] = unchanged(older, newer);
     const { repo, suite, configuration } = newer[0]!, percent = percentOf(repo);
-    return [...Map.groupBy(after, (r) => r.risk ?? 'unknown')].flatMap(([risk, own]) => {
-      const old = before.filter((r) => own.some((o) => o.task === r.task));
+    return [...Map.groupBy(after, (r) => r.risk ?? 'unknown')].flatMap(([risk, tries]) => {
+      const [old, own] = shared(before, tries);
       const found = (measure: Regression['measure'], a: number, b: number): Regression => ({ before: was.replace(/\D/g, ''), after: at.replace(/\D/g, ''), at, repo, suite, setup: labelOf(configuration), risk, measure, was: a, now: b });
       const solved = changeOf(SOLVED!, old, own);
       return [
@@ -47,5 +46,5 @@ export function regressionsOf(all: Run[], percentOf: (repo: string | null) => nu
 const UNITS = { solved: ['solve rate', 'share'], tokensPerSolved: ['tokens per solved task', 'tokens'], usdPerSolved: ['cost per solved task', 'usd'] } as const;
 export const regressionLine = (r: Regression): string => {
   const [name, unit] = UNITS[r.measure];
-  return `regression: ${escaped(r.suite)} ${escaped(r.setup)}, ${r.risk} risk: ${name} ${shown(r.was, unit)} to ${shown(r.now, unit)}: cedarloom bench diff ${r.before} ${r.after}`;
+  return `regression: ${escaped(r.suite)} ${escaped(r.setup)}, ${r.risk} risk, on its unchanged tasks: ${name} ${shown(r.was, unit)} to ${shown(r.now, unit)}; all tasks both ran: cedarloom bench diff ${r.before} ${r.after}`;
 };

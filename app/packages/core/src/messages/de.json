@@ -12,7 +12,7 @@
       ["setup"],
       ", Risiko ",
       ["risk"],
-      ": ",
+      ", bei den unveränderten Aufgaben: ",
       [
         "measure",
         "select",
@@ -22,7 +22,7 @@
           "other": ["höhere Kosten je gelöster Aufgabe"]
         }
       ],
-      ". Siehe: cedarloom bench diff ",
+      ". Alle Aufgaben beider Läufe: cedarloom bench diff ",
       ["before"],
       " ",
       ["after"]

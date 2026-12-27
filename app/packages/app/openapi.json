@@ -5829,6 +5829,7 @@
                     "required": ["kind", "name", "before", "after"]
                   }
                 },
+                "settingsRead": { "type": "boolean" },
                 "measures": {
                   "type": "array",
                   "items": {
@@ -5851,7 +5852,7 @@
                   }
                 }
               },
-              "required": ["setup", "changes", "measures"]
+              "required": ["setup", "changes", "settingsRead", "measures"]
             }
           }
         },
@@ -17400,6 +17401,7 @@
                     "additionalProperties": false
                   }
                 },
+                "settingsRead": { "type": "boolean" },
                 "measures": {
                   "type": "array",
                   "items": {
@@ -17423,7 +17425,7 @@
                   }
                 }
               },
-              "required": ["setup", "changes", "measures"],
+              "required": ["setup", "changes", "settingsRead", "measures"],
               "additionalProperties": false
             }
           }

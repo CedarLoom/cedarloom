@@ -43,4 +43,14 @@ describe('bench regressions in the Inbox', () => {
       { id: 'bench-regression:20261202000000000/claude/opus/high/full/high/usdPerSolved', event: regression.at },
     ]);
   });
+
+  it('stay entries of their own with a setup longer than an id holds', () => {
+    const setup = `claude/opus/high/full@${'a'.repeat(180)}`;
+    const long = { ...regression, setup } as const;
+    const regressions = [long, { ...long, measure: 'usdPerSolved' } as const];
+    const items = attentionItems({ ...reads, bench: { regressions } }, Date.parse(regression.at));
+    const ids = items.map((item) => itemEntry(item, reads)?.id ?? '');
+    expect(new Set(ids).size).toBe(2);
+    expect(ids.map((id) => id.length)).toEqual(['bench-regression:'.length + 200, 'bench-regression:'.length + 200]);
+  });
 });

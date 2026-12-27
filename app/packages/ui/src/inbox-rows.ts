@@ -42,6 +42,7 @@ const checkRepo = (check: unknown): string | undefined =>
 const refOf = (row: WarningRow | null, { params }: Finding): { repo: string | null; number: number | null } => {
   const candidates = [
     row?.ref,
+    params['repo'],
     params['task'],
     params['pull'],
     stepTarget(params['step']),

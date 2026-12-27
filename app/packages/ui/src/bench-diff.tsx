@@ -3,6 +3,7 @@ import type { BenchDiff as Diff, BenchRunSummary } from '@cedarloom/core';
 import { Stack, Table, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
+import { EVERY_MS } from './bench-format.ts';
 import { language, text } from './message.ts';
 import { Shown, useAnswer } from './load.tsx';
 import { Section } from './section.tsx';
@@ -49,11 +50,12 @@ const Rows = ({ head, rows }: { head: readonly string[]; rows: readonly (readonl
   </div>
 );
 
-const Setup = ({ setup, changes, measures }: Diff['setups'][number]): ReactNode => (
+const Setup = ({ setup, changes, settingsRead, measures }: Diff['setups'][number]): ReactNode => (
   <Stack gap="xs">
     <Text fw={600}>{setup}</Text>
+    {!settingsRead && <Text size="sm">{say('unread')}</Text>}
     {changes.length === 0 ? (
-      <Text size="sm">{say('same')}</Text>
+      settingsRead && <Text size="sm">{say('same')}</Text>
     ) : (
       <Rows
         head={['change', 'name', 'old', 'new']}
@@ -77,8 +79,11 @@ const Setup = ({ setup, changes, measures }: Diff['setups'][number]): ReactNode 
 );
 
 const Between = ({ client, before, after }: { client: Api; before: string; after: string }): ReactNode => {
-  const read = useAnswer(['bench', 'diff', before, after], () =>
-    client.GET('/api/bench/diff', { params: { query: { before, after } } }),
+  // Read again as the run list is: a rescore changes a run's results, not its id.
+  const read = useAnswer(
+    ['bench', 'diff', before, after],
+    () => client.GET('/api/bench/diff', { params: { query: { before, after } } }),
+    EVERY_MS,
   );
   return (
     <Section id="bench-diff" title={text('ui.bench.section', { section: 'diff' })}>
@@ -100,8 +105,22 @@ const Between = ({ client, before, after }: { client: Api; before: string; after
   );
 };
 
-/** What changed between the newest ended run and the one before it of its suite and repository; nothing without such a pair. */
-export const BenchDiff = ({ client, runs }: { client: Api; runs: readonly BenchRunSummary[] }): ReactNode => {
+/**
+ * What changed between the runs `before` and `after`, as a regression in the Inbox names them, else between the newest ended run and the
+ * one before it of its suite and repository; nothing without such a pair.
+ */
+export const BenchDiff = ({
+  client,
+  runs,
+  before,
+  after,
+}: {
+  client: Api;
+  runs: readonly BenchRunSummary[];
+  before: string | undefined;
+  after: string | undefined;
+}): ReactNode => {
+  if (before !== undefined && after !== undefined) return <Between client={client} before={before} after={after} />;
   // The list is the newest first.
   const ended = runs.filter(({ state, tries }) => state !== 'running' && tries > 0);
   const [newest] = ended;

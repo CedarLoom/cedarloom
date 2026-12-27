@@ -10899,6 +10899,7 @@ export interface components {
           before: string | null;
           after: string | null;
         }[];
+        settingsRead: boolean;
         measures: {
           /** @enum {string} */
           key: 'solved' | 'tokensPerSolved' | 'timePerSolved' | 'usdPerSolved';
@@ -16575,6 +16576,7 @@ export interface components {
           before: string | null;
           after: string | null;
         }[];
+        settingsRead: boolean;
         measures: {
           /** @enum {string} */
           key: 'solved' | 'tokensPerSolved' | 'timePerSolved' | 'usdPerSolved';

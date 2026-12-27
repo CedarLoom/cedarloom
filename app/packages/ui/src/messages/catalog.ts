@@ -50,7 +50,6 @@ export const MESSAGE_IDS = [
   'ui.artifacts.open',
   'ui.artifacts.size',
   'ui.attention.all-seen',
-  'ui.attention.bench',
   'ui.attention.check',
   'ui.attention.choices',
   'ui.attention.details',
@@ -1547,7 +1546,6 @@ export interface MessagePlaceholders {
   'ui.artifacts.open': never;
   'ui.artifacts.size': 'amount' | 'unit';
   'ui.attention.all-seen': never;
-  'ui.attention.bench': never;
   'ui.attention.check': 'check';
   'ui.attention.choices': never;
   'ui.attention.details': never;

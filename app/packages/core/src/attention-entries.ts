@@ -21,9 +21,20 @@ export interface Entry {
 /** The marks an entry's state rests on: null while they are not read, which leaves every entry new. */
 export type Marks = AttentionMarks['marks'] | null;
 
+// The most characters `cedarloom attention` takes of a subject.
+const SUBJECT_MAX = 200;
+// A subject cut to that length, its end a checksum of all of it, so two that differ only past the cut stay apart.
+const shortened = (subject: string): string => {
+  if (subject.length <= SUBJECT_MAX) return subject;
+  const sum = Array.from(subject)
+    .reduce((n, char) => (n * 31 + char.charCodeAt(0)) % 4_294_967_291, 0)
+    .toString(36);
+  return `${subject.slice(0, SUBJECT_MAX - sum.length - 1)}~${sum}`;
+};
+
 // A subject keeps its printable ASCII; a space or another character becomes its URI escape, so the id stays one argument.
 const entryId = (kind: string, subject: string): string =>
-  subject === '' ? kind : `${kind}:${subject.replace(/[^\x21-\x7E]/gu, encodeURIComponent).slice(0, 200)}`;
+  subject === '' ? kind : `${kind}:${shortened(subject.replace(/[^\x21-\x7E]/gu, encodeURIComponent))}`;
 
 /** An entry's state: new without a mark or when its latest event is newer than the marked one (the mark where it holds none), else the mark's. */
 export const entryState = ({ id, event }: Entry, marks: Marks): EntryState => {
