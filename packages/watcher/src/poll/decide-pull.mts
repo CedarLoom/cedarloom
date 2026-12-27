@@ -24,6 +24,7 @@ import { holdsRed } from '../select/red.mts';
 import { asPending, type Lost, lostRunner, refusal } from '../starts/lost-runner.mts';
 import { changesAsked, decide, held, objections, sessionEnd, withoutBots } from '../watch.mts';
 import type { On, PullHold, PullPoll } from './pull-poll.mts';
+import { readPull } from './read-ahead.mts';
 import type { RepoPoll } from './repo.mts';
 
 // The pull request's unresolved review threads, each by its opening comment; one without a readable author counts as a person's.
@@ -75,6 +76,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   const rules = (part: RulePart, clean: boolean, recent?: boolean) => { const found = ruleCheck(shown, part, clean, recent); for (const u of found.unchecked) unchecked.add(u); return found; };
   const contextOf = () => read ??= ((): Parameters<typeof decide>[1] => {
     readAt = Date.now();
+    readPull(repo, pr, poll);
     const all = texts(repo, pr.number);
     const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors, reviewBots: cfg.reviewBots.logins };
     const headDate = commitDate(repo, pr.headRefOid);

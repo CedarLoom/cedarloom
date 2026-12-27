@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { test, type TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import type { Status } from '@cedarloom/contracts/session';
 import { SKILLS } from '../../shared/test/bundled.mts';
 import { jobContainers, removeContainers, removeFolderImages } from '@cedarloom/providers/session/containers';
@@ -12,7 +14,11 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, cleanupDue, heldPaths, jobsAt, mergedLookup, projectGone, pruneDependencies, pruneUnlisted, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepSessions, unlisted, walk } from '../src/cleanup.mts';
 import { readLog, rotate } from '@cedarloom/shared/log';
 import { decide, salvage } from '@cedarloom/providers/session/salvage';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { clonedRepo, gitAt, initRepo, plainJob } from '../../shared/test/git-repo.mts';
+import { stopAfter } from '../../shared/test/leftovers.mts';
+
+const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 
 const sorted = (paths: string[]) => paths.toSorted();
 type Git = ReturnType<typeof gitAt>;
@@ -1044,6 +1050,25 @@ test('watcher cleanup: a Compose repository keeps the images of its newest key, 
   removeContainers({ containers: [], kept: [] }, { watched: new Set(['cedarloom-app-0000abcd']), engines: ['podman'] });
   assert.deepEqual(logged('rmi'), ['localhost/cedarloom-app-0000abcd/worker:old', 'localhost/cedarloom-app-0000abcd/app:old', 'localhost/cedarloom-app-0000abcd:older', 'localhost/cedarloom-gone-0000abcd/app:k']);
   assert.deepEqual(logged('volume'), ['cedarloom-gone-0000abcd-packages']);
+});
+
+test('watcher cleanup: the first round starts its work before the cleanup, which holds up all else', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-first-round-'));
+  stopAfter(t, root);
+  const bin = join(root, 'bin'), dir = join(root, 'state', 'cedarloom', 'watcher');
+  for (const folder of [bin, dir]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  // A home that does not exist: the host check cannot read the machine and allows 2.
+  const env = { HOME: join(root, 'home'), XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
+  const sessionProvider = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
+console.log(JSON.stringify(cmd === 'capabilities' ? { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false } : cmd === 'continue' ? { job: 'next', worktree: '/none', branch: 'feat/7-x' } : { job: id, status: 'running', result: null }));
+`, { id: 'first-ext', provider: 'p', env });
+  // A follow-up whose usage limit has reset: the round starts its next worker. The stage build needs no read of GitHub.
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', agent: 'claude', role: { build: { candidates: [{ agent: 'claude', model: 'opus' }] } }, limited: true, outcome: true, stage: 'build', started: new Date().toISOString() }]));
+  const watcher = spawn(process.execPath, [WATCHER, 'run', 'info'], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+  t.after(() => watcher.kill('SIGKILL'));
+  for await (const line of createInterface({ input: watcher.stdout })) if (line.includes('cleanup started')) break;
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j: { job: string }) => j.job), ['next']);
 });
 
 test('watcher cleanup: the daily detect records the mishaps of the watcher\'s files while monitor.scripts is on, and nothing while it is off', async (t) => {

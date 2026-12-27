@@ -15,7 +15,7 @@ import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel, rotate } from '@cedarloom/shared/log';
 import { cleanupDue, retain } from '../cleanup.mts';
 import { CLEAN_NOW, configFileOf, DIR, HOUR, isUp, log, logAt, type Memory, message, note, ownRepository, pending, POLL_STATE, readJobs, readJson, repositoryOf, RESOURCES, STOP_REASON, UNCUT, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
-import { pollUsage } from '../capacity.mts';
+import { askUsage, pollUsage } from '../capacity.mts';
 import { prober, waker } from '../events.mts';
 import { advanceFlowRuns } from '../flow-runner.mts';
 import { heartbeat, writeNotes } from '../records/pulls.mts';
@@ -191,7 +191,7 @@ export async function run(level: LogLevel) {
         } catch (e) { log(`cleanup: records older than watch.logDays not deleted: ${message(e)}`, 'warn'); }
       }
       endIfAsked();
-      for (const failed of pollUsage(DIR, cfg.agents, after.workers, (agents) => readAccounts(agents, accountsMap(cfg.accounts)))) log(`usage reading: ${failed}`, 'warn');
+      for (const failed of pollUsage(DIR, cfg.agents, after.workers, (agents) => askUsage(agents, (due) => readAccounts(due, accountsMap(cfg.accounts))))) log(`usage reading: ${failed}`, 'warn');
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
       try { pending.push(...actionNotices().map((body) => notice('new action kind', body))); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
       try { pending.push(...guardFailures().map((body) => notice('guard failure', body))); } catch (e) { log(`guard check: ${message(e)}`, 'warn'); }
