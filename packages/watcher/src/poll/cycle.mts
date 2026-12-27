@@ -284,6 +284,7 @@ export function cycle(memory: Memory) {
   memory.stale ??= new Map();
   memory.conflicts ??= new Map();
   memory.left ??= new Map();
+  memory.fronted ??= new Map();
   memory.queueless ??= new Map();
   memory.unobjected ??= new Map();
   memory.undrafted ??= new Map();

@@ -110,8 +110,8 @@ export function baseLinks(repo: string, baseTip: string): [string, () => string]
 // pinned to that head, and the queue merges it later by its own merge method; not where a take landed since the poll's read (taken).
 // The review bots (bots) are never waited on (withoutBots). A part of a stack (stacked) merges by the asynchronous merge, which the legacy
 // merge endpoints cannot do for one, and which queues it where the base has a merge queue. learn keeps the branch rules a refusal's text
-// names and returns those new to it: the next poll checks them, so only another refusal is the owner's. approves: one the host blocks for an approval is approved here (approve.mts), not merged. Returns what happened.
-export function merge(repo: string, n: number, head: string, judged: { body: string; labels: Pr['labels'] }, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => [], stacked = false, learn: (refusal: string) => string[] = () => [], approves = false): string {
+// names and returns those new to it: the next poll checks them, so only another refusal is the owner's. approves: one the host blocks for an approval is approved here (approve.mts), not merged. first: it goes to the front of the queue where the host can. Returns what happened.
+export function merge(repo: string, n: number, head: string, judged: { body: string; labels: Pr['labels'] }, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => [], stacked = false, learn: (refusal: string) => string[] = () => [], approves = false, first = false): string {
   // Read again: a check can turn red after the list was read (merge.mts does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
@@ -148,7 +148,7 @@ export function merge(repo: string, n: number, head: string, judged: { body: str
       if (result === 'queued') queued = head;
       else if (result === 'pending') running = true;
     } else if (queue) {
-      queued = repositoryOf(repo).enqueuePullRequest(repo, n, head);
+      queued = repositoryOf(repo).enqueuePullRequest(repo, n, head, first);
       if (queued === null) failed = 'the merge queue gave no entry';
     } else repositoryOf(repo).mergePullRequest(repo, n, head);
   } catch (e) {

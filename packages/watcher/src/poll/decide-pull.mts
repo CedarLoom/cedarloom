@@ -24,6 +24,7 @@ import { holdsRed } from '../select/red.mts';
 import { asPending, type Lost, lostRunner, refusal } from '../starts/lost-runner.mts';
 import { changesAsked, decide, held, objections, sessionEnd, withoutBots } from '../watch.mts';
 import type { On, PullHold, PullPoll } from './pull-poll.mts';
+import { faultFor } from './queue-faults.mts';
 import { readPull } from './read-ahead.mts';
 import type { RepoPoll } from './repo.mts';
 
@@ -104,10 +105,12 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     d = decide(judged, context);
     if (d.action === 'merge' || d.action === 'follow-up') {
       const { queued, away } = queueOf();
+      const left = !queued && d.action === 'merge' ? away() : null, fault = left && faultFor(r, pr, left);
       // Its own failure in the queue is a red check of its head. A release pull request that only merges goes to the owner (mergePull).
-      const runs = !queued && d.action === 'merge' && !release?.passes ? away()?.runs ?? [] : [];
+      const runs = release?.passes ? [] : left?.runs ?? [];
       // A push takes a queued pull request out of the queue, or the host refuses it.
       if (queued) d = { action: 'wait', reason: `in the merge queue of ${pr.baseRefName}, which takes no push` };
+      else if (fault) d = { action: 'wait', reason: `${fault.name} fails in the merge queue of ${pr.baseRefName} for other pull requests too, queued again once that is fixed` };
       else if (runs.length) {
         d = decide(judged, { ...context, queueFailed: failedJobs(runs) });
         if (d.action === 'follow-up') d.runs = runs;
