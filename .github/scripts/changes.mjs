@@ -95,14 +95,15 @@ const JOBS = {
   app: () => [...AREAS.app, SETUP, '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   srt: () => [...srtFiles(), 'packages/providers/src/', 'packages/config/src/', ...['.claude-plugin/', 'hooks/', 'release.json'].map((f) => `plugins/cedarloom/${f}`), ...TEST_ENV, ...INSTALL, 'ci/srt/', '.github/claude-code/', ...SELF],
-  // The dev container and container sandbox engine tests and the code they build, start and clean up, and what the build of this
-  // repository's own dev container image reads.
+  // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [
     ...['sandbox/devcontainer.mts', 'sandbox/container.mts', 'sandbox/registry.mts', 'sandbox/srt.mts', 'session/'].map((f) => `packages/providers/src/${f}`),
     ...['antigravity', 'claude', 'codex', 'copilot', 'opencode'].map((host) => `packages/hosts/src/${host}.mts`),
     'packages/contracts/src/sandbox.mts', 'packages/providers/test/devcontainer-engine.test.mts', 'packages/providers/test/container-engine.test.mts', 'packages/shared/test/git-repo.mts', 'packages/shared/src/git.mts', 'packages/shared/src/lock.mts',
-    '.devcontainer/', '.dockerignore', 'app/tools/uv-requirements.txt', '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
+    '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],
+  // What the build of this repository's own dev container image reads.
+  image: () => ['.devcontainer/', '.dockerignore', 'app/tools/uv-requirements.txt', 'ci/tools/', SETUP, ...SELF],
   // What the site in site/ renders: its own sources, the pages it publishes from the repository, the skill front matter of the
   // Skills page (skills-doc.mjs reads plugins/), the config schema of the Settings page, the steps, gates and levels of the flow picker (packages/config, packages/flow, packages/shared), the agents' names, the extension contract
   // and schemas of the extension reference (extension-docs.mjs), and the app screenshots the pages bundle.

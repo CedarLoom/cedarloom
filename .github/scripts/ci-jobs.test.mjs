@@ -18,7 +18,7 @@ function value(source, scope) {
   return runInNewContext(js, scope);
 }
 
-const everything = ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'site'];
+const everything = ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'image', 'site'];
 // A text with expressions in it, as a concurrency group.
 const filled = (source, scope) => String(source).replace(/\$\{\{.*?\}\}/g, (x) => value(x, scope));
 
@@ -64,8 +64,8 @@ function run({ event = 'pull_request', action = 'synchronize', draft = false, br
 const ALWAYS = ['gates', 'codeql', 'static', 'pictures', 'changes', 'release-pr'];
 const jobsOf = (r) => r.ran.filter((id) => !ALWAYS.includes(id)).sort();
 // The jobs of a ready pull request whose change reaches all, and of a draft; then those only the release pull request runs before a release.
-const ready = ['app', 'app-e2e', 'cli', 'devcontainer', 'plugin-tests', 'site', 'srt-linux'];
-const drafted = ['app', 'cli', 'devcontainer', 'plugin-tests', 'site'];
+const ready = ['app', 'app-e2e', 'cli', 'devcontainer', 'devcontainer-image', 'plugin-tests', 'site', 'srt-linux'];
+const drafted = ['app', 'cli', 'devcontainer', 'devcontainer-image', 'plugin-tests', 'site'];
 const releaseOnly = ['app-e2e-firefox', 'app-platforms', 'cli-windows', 'plugin-tests', 'plugin-tests-macos'];
 
 test('ci.yml: a draft never reports `check`, whatever its jobs did', () => {

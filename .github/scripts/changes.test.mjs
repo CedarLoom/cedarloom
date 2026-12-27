@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AREAS, decide } from './changes.mjs';
 
-const none = { plugin: false, app: false, cli: false, srt: false, devcontainer: false, site: false };
-const all = { plugin: true, app: true, cli: true, srt: true, devcontainer: true, site: true };
+const none = { plugin: false, app: false, cli: false, srt: false, devcontainer: false, image: false, site: false };
+const all = { plugin: true, app: true, cli: true, srt: true, devcontainer: true, image: true, site: true };
 
 test('changes: a pull request runs the jobs its files reach', () => {
   assert.deepEqual(decide('pull_request', ['CONTRIBUTING.md', '.github/dependabot.yml']), none);
@@ -15,7 +15,7 @@ test('changes: a pull request runs the jobs its files reach', () => {
   assert.deepEqual(decide('pull_request', ['docs/cli/export.md']), { ...none, plugin: true, site: true });
   assert.deepEqual(decide('pull_request', ['app/packages/ui/src/main.tsx']), { ...none, app: true });
   // srt.mts is imported by the live srt tests and built by the engine tests; cli runs for every plugin change.
-  assert.deepEqual(decide('pull_request', ['packages/providers/src/sandbox/srt.mts']), { ...all, app: false, site: false });
+  assert.deepEqual(decide('pull_request', ['packages/providers/src/sandbox/srt.mts']), { ...all, app: false, image: false, site: false });
   assert.deepEqual(decide('pull_request', ['packages/config/src/cedarloom.schema.json']), { ...none, plugin: true, cli: true, srt: true, site: true });
   // The app imports the package's agents.mts, and codex.mts through the config package's file reader.
   assert.deepEqual(decide('pull_request', ['packages/hosts/src/codex.mts']), { ...none, plugin: true, app: true, cli: true, devcontainer: true, srt: true, site: true });
@@ -23,8 +23,9 @@ test('changes: a pull request runs the jobs its files reach', () => {
   // The Claude Code that the live srt tests start loads the plugin by its manifest and hooks.
   for (const file of ['.claude-plugin/plugin.json', 'hooks/claude-code.json']) assert.equal(decide('merge_group', [`plugins/cedarloom/${file}`]).srt, true, file);
   assert.deepEqual(decide('pull_request', ['ci/srt/pnpm-lock.yaml']), { ...none, srt: true });
-  // The inputs of this repository's own dev container image, which the job devcontainer builds.
-  for (const file of ['.devcontainer/Dockerfile', '.dockerignore', 'app/tools/uv-requirements.txt']) assert.equal(decide('pull_request', [file]).devcontainer, true, file);
+  // The dev container's own files build its image, without the engine tests.
+  for (const file of ['.devcontainer/Dockerfile', '.dockerignore']) assert.deepEqual(decide('pull_request', [file]), { ...none, image: true }, file);
+  assert.equal(decide('pull_request', ['ci/tools/package-lock.json']).image, true);
   assert.deepEqual(decide('pull_request', ['.github/workflows/ci.yml']), all);
   assert.deepEqual(decide('pull_request', ['.github/actions/setup/action.yml']), all);
 });
