@@ -164,10 +164,19 @@ const KILL_AFTER_MS = 5000;
 // The stop of each command `run` waits for: no signal of the terminal reaches a process group of its own.
 const awaited = new Set<() => void>();
 
-/** Stops each command that runs to its end, so that the app can close. */
+let closing = false;
+
+/** Stops each command that runs to its end and starts no other, so that the app can close. */
 export const stopCommands = (): void => {
+  closing = true;
   for (const stop of awaited) stop();
 };
+
+// The groups told to stop whose SIGKILL is still due: an app that exits first sends it then, as its timers go with it.
+const ending = new Set<number>();
+process.on('exit', () => {
+  for (const pid of ending) killGroup(pid);
+});
 
 // Ends a command `run` started, with what it started: its process group, also once the command itself exited.
 const stopRun = (child: ChildProcess): void => {
@@ -179,7 +188,11 @@ const stopRun = (child: ChildProcess): void => {
     } catch {
       // The group already ended.
     }
-    setTimeout(() => killGroup(pid), KILL_AFTER_MS).unref();
+    ending.add(pid);
+    setTimeout(() => {
+      ending.delete(pid);
+      killGroup(pid);
+    }, KILL_AFTER_MS).unref();
   }
   // What left the group may still hold the output.
   child.stdout?.destroy();
@@ -210,10 +223,10 @@ const stoppable = (child: ChildProcess, timeout: number, signal: AbortSignal | u
 };
 
 // Keeps what a stream prints, up to MAX_OUTPUT.
-const collect = (stream: NodeJS.ReadableStream, full: () => void): (() => Buffer) => {
+const collect = (stream: ChildProcess['stdout'], full: () => void): (() => Buffer) => {
   const chunks: Buffer[] = [];
   let bytes = 0;
-  stream.on('data', (chunk: Buffer) => {
+  stream?.on('data', (chunk: Buffer) => {
     bytes += chunk.length;
     if (bytes > MAX_OUTPUT) full();
     else chunks.push(chunk);
@@ -237,12 +250,13 @@ const run = (
       resolve({ exitCode: 127, stdout: Buffer.alloc(0), stderr: Buffer.from(how.refused) });
       return;
     }
-    if (signal?.aborted === true) {
+    if (closing || signal?.aborted === true) {
       resolve({ exitCode: 130, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) });
       return;
     }
     const env = envFor(command, args, process.env);
-    const child = spawn(how.file, how.args, {
+    // Without its streams when the app is out of file handles: the error event then says so.
+    const child: ChildProcess = spawn(how.file, how.args, {
       windowsVerbatimArguments: how.windowsVerbatimArguments,
       cwd,
       // A process group of its own, so a stop reaches what the command started; Windows ends the tree by taskkill.
@@ -267,9 +281,8 @@ const run = (
       else resolve({ exitCode: code, stdout: stdout(), stderr: stderr() });
     });
     // Stdin write errors (such as EPIPE when the child exits early) are ignored; the exit status reports them.
-    child.stdin.on('error', () => {});
-    if (input === undefined) child.stdin.end();
-    else child.stdin.end(input, 'utf8');
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(input, 'utf8');
   });
 
 /** Runs a command from PATH in cwd as `run` does, and answers what it printed as text. */
@@ -354,7 +367,7 @@ export const sharingReads = (exec: (cwd: string) => Exec): ((cwd: string) => Exe
 
 /**
  * `exec` that runs its commands one after the other. One whose `signal` aborts while it waits never starts, and answers as a
- * stopped one. One that runs goes on to its end.
+ * stopped one. One that runs goes on to its end: what a stopped one started may take a moment to end, beside the next.
  */
 export const oneAtATime = (exec: Exec): Exec => {
   let last: Promise<unknown> = Promise.resolve();
