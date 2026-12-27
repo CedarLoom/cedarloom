@@ -358,6 +358,28 @@ export const fits = async (page: Page): Promise<void> => {
   expect(wide).toEqual([]);
 };
 
+/** The side column titled `title`. */
+export const sidePane = (page: Page, title: string): Locator =>
+  page.getByRole('complementary', { name: title, exact: true });
+
+/** Nothing in the open side column reaches past its edge, on a phone and beside the page. */
+export const paneFits = async (page: Page, pane: Locator): Promise<void> => {
+  const before = page.viewportSize();
+  for (const width of [320, 390, 1280]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
+    await page.setViewportSize({ width, height: 844 });
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    const wide = await pane.evaluate((column) => {
+      const edge = column.getBoundingClientRect().right;
+      return [...column.querySelectorAll('*')]
+        .filter((box) => box.checkVisibility() && box.getBoundingClientRect().right > edge + 1)
+        .map((box) => `${box.tagName} ${box.textContent.slice(0, 80)}`);
+    });
+    expect(wide).toEqual([]);
+  }
+  if (before !== null) await page.setViewportSize(before);
+};
+
 // The page fits a phone, and has its own width again afterwards.
 export const fitsPhone = async (page: Page): Promise<void> => {
   const before = page.viewportSize();
@@ -397,8 +419,9 @@ export const fitsEverywhere = async (page: Page): Promise<void> => {
     await expect(page.locator('html')).toHaveAttribute('lang', language);
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+    // The line that says what a call came to is there before one.
     // oxlint-disable-next-line no-await-in-loop -- as above
-    await expect(page.getByRole('status')).toHaveCount(0);
+    await expect(page.locator('[role="status"]:not(.feedback-line)')).toHaveCount(0);
     for (const width of [320, 390, 768, 1280, 1440]) {
       // oxlint-disable-next-line no-await-in-loop -- as above
       await page.setViewportSize({ width, height: 900 });

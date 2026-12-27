@@ -220,9 +220,8 @@ const TASKS: Task[] = [
       await user.click(tab(page, 'Guards'));
       await user.click(main(page).getByLabel('Search', { exact: true }));
       await user.type(main(page).getByLabel('Search', { exact: true }), 'github-merge');
-      await user.click(main(page).getByRole('link', { name: 'github-merge', exact: true }));
-      await user.click(main(page).getByRole('switch', { name: 'Rule is on' }));
-      await user.click(main(page).getByRole('button', { name: 'Switch the rule off' }));
+      await user.click(main(page).getByRole('switch', { name: 'github-merge', exact: true }));
+      await user.click(page.getByRole('button', { name: 'Switch the rule off' }));
     },
   },
   {

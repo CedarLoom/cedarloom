@@ -1,6 +1,8 @@
 {
   "messages": {
+    "ui.accounts.full-again": ["wieder voll ", ["at"]],
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.held": ["An der Grenze bis ", ["until"]],
     "ui.accounts.legend": [
       "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis ",
       ["end"],
@@ -11,8 +13,6 @@
       ": neue Arbeit stoppt bei ",
       ["line"]
     ],
-    "ui.accounts.limits": ["Grenzen"],
-    "ui.accounts.limits-of": ["Grenzen von ", ["id"]],
     "ui.accounts.lines": [
       [
         "from",
@@ -24,7 +24,6 @@
         }
       ]
     ],
-    "ui.accounts.more": ["Weitere Aktionen für ", ["id"]],
     "ui.accounts.none": ["Keine Konten."],
     "ui.accounts.source": [
       [
@@ -2837,7 +2836,6 @@
       "Ein Teil eines solchen Befehls ist für den Guard verborgen. Er geht dann durch, was dieser Teil auch tut, selbst was andere Regeln ablehnen."
     ],
     "ui.guards.on": [["on", "select", { "true": ["Der Guard ist an."], "other": ["Der Guard ist aus."] }]],
-    "ui.guards.open": ["Geöffnete Regel"],
     "ui.guards.own": ["Eigene Regeln"],
     "ui.guards.part": [
       [
@@ -2853,7 +2851,10 @@
         }
       ]
     ],
-    "ui.guards.pick": ["Wählen Sie eine Regel in der Liste, um sie hier zu sehen."],
+    "ui.guards.parts": ["Teil der Guards"],
+    "ui.guards.parts.name": [
+      ["part", "select", { "rules": ["Regeln"], "texts": ["Regeltexte"], "other": ["Branch-Regeln"] }]
+    ],
     "ui.guards.providers": ["Anbieter"],
     "ui.guards.reason": ["Was eine Sitzung erfährt, in Ihren Worten"],
     "ui.guards.reason.example": ["Das mache ich selbst: Sagen Sie mir, was bereit ist."],
@@ -2925,12 +2926,12 @@
           "off": [
             "Ist diese Regel aus, hält der Guard Folgendes nicht mehr auf: ",
             ["description"],
-            ". Jede Sitzung kann das dann ohne Sie tun, außer eine andere Regel hält es auf."
+            ". Jeder Agent kann das dann ohne Sie tun, außer eine andere Regel hält es auf."
           ],
           "allow": [
             "Der Guard lässt dann Folgendes durch und vermerkt es nur im Aktionsprotokoll: ",
             ["description"],
-            ". Jede Sitzung kann das ohne Sie tun, außer eine andere Regel hält es auf."
+            ". Jeder Agent kann das dann ohne Sie tun, außer eine andere Regel hält es auf."
           ],
           "delete": [
             "Das nimmt die Regel endgültig aus Ihrer Konfiguration. Der Guard hält dann Folgendes nicht mehr auf, außer eine andere Regel tut es: ",
@@ -2945,11 +2946,11 @@
         }
       ]
     ],
-    "ui.guards.sure.sample": ["Was die Regel jetzt erfasst, zum Beispiel"],
     "ui.guards.switch": ["Regel ist an"],
     "ui.guards.test": ["Einen Befehl oder Pfad testen"],
-    "ui.guards.test.empty": ["Tippen Sie, um die Antwort des Guards zu sehen. Nichts davon wird ausgeführt."],
+    "ui.guards.test.empty": ["Tippen Sie, um die Antwort des Guards zu sehen."],
     "ui.guards.test.kind": [["kind", "select", { "command": ["Befehl"], "other": ["Pfad"] }]],
+    "ui.guards.test.nothing": ["Sie fragen nur, was der Guard antworten würde. Nichts davon wird ausgeführt."],
     "ui.guards.test.off": ["Der Guard ist aus, daher geht es durch."],
     "ui.guards.test.others": ["Trifft auch zu:"],
     "ui.guards.test.outcome": [
@@ -3944,6 +3945,7 @@
           "issues": ["Issues"],
           "jobs": ["Jobs"],
           "keys": ["Einstellungsschlüssel"],
+          "rules": ["Guard-Regeln"],
           "inbox": ["Eingang"],
           "other": [["group"]]
         }
@@ -4021,6 +4023,7 @@
     "ui.palette.title": ["Befehlspalette"],
     "ui.palette.trigger": ["Befehle"],
     "ui.plugins.approve": ["Freigeben"],
+    "ui.plugins.approved": ["Freigegeben"],
     "ui.plugins.built-in": ["Mitgeliefert"],
     "ui.plugins.confirm.button": [
       [
@@ -4073,10 +4076,26 @@
         }
       ]
     ],
+    "ui.plugins.fact": [
+      [
+        "fact",
+        "select",
+        {
+          "version": ["Version"],
+          "source": ["Quelle"],
+          "commit": ["Commit"],
+          "views": ["Ansichten"],
+          "actions": ["Aktionen"],
+          "settings": ["Einstellungen"],
+          "other": [["fact"]]
+        }
+      ]
+    ],
     "ui.plugins.granted": ["Läuft ohne Nachfrage:"],
     "ui.plugins.installed.lead": [
       "Die Erweiterungen, die mit CedarLoom kommen, jede aus, bis Sie sie einschalten, und die mit cedarloom ext installierten, die erst nach Freigabe laufen."
     ],
+    "ui.plugins.none": ["Keine Erweiterung ist installiert."],
     "ui.plugins.remove": ["Entfernen"],
     "ui.plugins.replaces": [
       "Ersetzt die aus ",

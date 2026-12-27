@@ -1,88 +1,81 @@
-import { Code, Group, List, Stack, Table, Text } from '@mantine/core';
+import { Code, Group, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { Listing, ListingSkeleton } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { Section } from './section.tsx';
 
-type Part = 'skills' | 'hooks' | 'rules' | 'extensions';
+type Inventory = components['schemas']['Inventory'];
+type Row = [string, ...ReactNode[]];
 
-/** A part of the inventory under its heading, its empty line where it lists nothing. */
-const Part = ({ part, count, children }: { part: Part; count: number; children: ReactNode }): ReactNode => (
-  <Section title={text('ui.inventory.part', { part })}>
-    {count === 0 ? <Text c="dimmed">{text('ui.inventory.empty', { part })}</Text> : children}
-  </Section>
-);
-
-type Hook = components['schemas']['Inventory']['hooks'][number];
-
+const COLUMNS = ['kind', 'name', 'detail'] as const;
 const BADGE = { on: 'pass', off: 'fail', unknown: 'skipped' } as const;
 
-/** Each agent's CedarLoom hooks: on, or off or unknown with the fix that turns them on. */
-const Hooks = ({ hooks }: { hooks: Hook[] }): ReactNode => (
-  <Part part="hooks" count={hooks.length}>
-    <Table>
-      <Table.Tbody>
-        {hooks.map(({ agent, state, fix }) => (
-          <Table.Tr key={agent}>
-            <Table.Td>{agent}</Table.Td>
-            <Table.Td>
-              <StatusBadge kind="doctor" status={BADGE[state]}>
-                {text('ui.inventory.hooks', { state })}
-              </StatusBadge>
-            </Table.Td>
-            <Table.Td>{fix}</Table.Td>
-          </Table.Tr>
-        ))}
-      </Table.Tbody>
-    </Table>
-  </Part>
-);
+// The rows of one kind, or the one that says it has none.
+const partOf = (part: keyof Inventory, rows: readonly (readonly [string, ReactNode, ReactNode])[]): Row[] => {
+  const kind = text('ui.inventory.part', { part });
+  return rows.length === 0
+    ? [[part, kind, null, text('ui.inventory.empty', { part })]]
+    : rows.map(([key, name, detail]) => [`${part} ${key}`, kind, name, detail]);
+};
+
+// What may be missing comes first: each agent's hooks, on, or off or unknown with the fix, and the rule layers.
+const rowsOf = ({ skills, hooks, rules, extensions }: Inventory): Row[] => [
+  ...partOf(
+    'hooks',
+    hooks.map(({ agent, state, fix }) => [
+      agent,
+      agent,
+      <Group key="state" gap="xs">
+        <StatusBadge kind="doctor" status={BADGE[state]}>
+          {text('ui.inventory.hooks', { state })}
+        </StatusBadge>
+        {fix}
+      </Group>,
+    ]),
+  ),
+  ...partOf(
+    'rules',
+    rules.map(({ name, file, error }) => [
+      file,
+      name,
+      <Stack key="file" gap={2} align="flex-start">
+        <Code fz="sm">{file}</Code>
+        {error !== null && <Text size="sm">{text('ui.inventory.notAdded', { error })}</Text>}
+      </Stack>,
+    ]),
+  ),
+  ...partOf(
+    'extensions',
+    extensions.map(({ id, version }) => [id, id, version]),
+  ),
+  ...partOf(
+    'skills',
+    skills.map((skill) => [skill, skill, null]),
+  ),
+];
 
 /**
- * What CedarLoom adds to the agents on this machine, read-only: its active skills, each agent's CedarLoom hooks (on, or
- * off or unknown with the fix), the rule layers of its rules hook (with why one is not added), and the approved extensions.
+ * What CedarLoom adds to the agents on this machine, read-only, as one table: each agent's CedarLoom hooks (on, or off or
+ * unknown with the fix), the rule layers of its rules hook (with why one is not added), the approved extensions and its
+ * active skills.
  */
 export const InventoryTab = ({ client }: { client: Api }): ReactNode => (
-  <Load queryKey={['inventory']} request={() => client.GET('/api/inventory')}>
-    {({ skills, hooks, rules, extensions }) => (
-      <Stack gap="xl">
+  <Load
+    queryKey={['inventory']}
+    request={() => client.GET('/api/inventory')}
+    pending={<ListingSkeleton columns={COLUMNS} lines={1} />}
+  >
+    {(inventory) => (
+      <Stack gap="md">
         <Text size="sm" c="dimmed">
           {text('ui.inventory.lead')}
         </Text>
-        <Part part="skills" count={skills.length}>
-          <Group gap="xs">
-            {skills.map((skill) => (
-              <Code key={skill}>{skill}</Code>
-            ))}
-          </Group>
-        </Part>
-        <Hooks hooks={hooks} />
-        <Part part="rules" count={rules.length}>
-          <List>
-            {rules.map(({ name, file, error }) => (
-              <List.Item key={file}>
-                {name} <Code>{file}</Code>
-                {error === null ? null : (
-                  <Text size="sm" c="dimmed">
-                    {text('ui.inventory.notAdded', { error })}
-                  </Text>
-                )}
-              </List.Item>
-            ))}
-          </List>
-        </Part>
-        <Part part="extensions" count={extensions.length}>
-          <List>
-            {extensions.map(({ id, version }) => (
-              <List.Item key={id}>
-                <Code>{id}</Code> {version}
-              </List.Item>
-            ))}
-          </List>
-        </Part>
+        <div className="inventory">
+          <Listing columns={COLUMNS} rows={rowsOf(inventory)} />
+        </div>
       </Stack>
     )}
   </Load>

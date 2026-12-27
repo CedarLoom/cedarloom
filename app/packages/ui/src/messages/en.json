@@ -1,6 +1,8 @@
 {
   "messages": {
+    "ui.accounts.full-again": ["full again ", ["at"]],
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.held": ["At its line until ", ["until"]],
     "ui.accounts.legend": [
       "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until ",
       ["end"],
@@ -11,8 +13,6 @@
       ": new work stops at ",
       ["line"]
     ],
-    "ui.accounts.limits": ["Limits"],
-    "ui.accounts.limits-of": ["Limits of ", ["id"]],
     "ui.accounts.lines": [
       [
         "from",
@@ -24,7 +24,6 @@
         }
       ]
     ],
-    "ui.accounts.more": ["More actions for ", ["id"]],
     "ui.accounts.none": ["No accounts."],
     "ui.accounts.source": [
       [
@@ -2691,7 +2690,6 @@
       "Part of such a command is hidden from the guard. It then passes, whatever that part does, even what other rules refuse."
     ],
     "ui.guards.on": [["on", "select", { "true": ["The guard is on."], "other": ["The guard is off."] }]],
-    "ui.guards.open": ["Open rule"],
     "ui.guards.own": ["Own rules"],
     "ui.guards.part": [
       [
@@ -2707,7 +2705,10 @@
         }
       ]
     ],
-    "ui.guards.pick": ["Pick a rule in the list to see it here."],
+    "ui.guards.parts": ["Part of the guards"],
+    "ui.guards.parts.name": [
+      ["part", "select", { "rules": ["Rules"], "texts": ["Rule texts"], "other": ["Branch rules"] }]
+    ],
     "ui.guards.providers": ["Provider"],
     "ui.guards.reason": ["What a session is told, in your words"],
     "ui.guards.reason.example": ["I do this myself: tell me what is ready."],
@@ -2775,12 +2776,12 @@
           "off": [
             "With this rule off, the guard no longer stops ",
             ["description"],
-            ". Every session can then do this without you, unless another rule stops it."
+            ". Every agent can then do this without you, unless another rule stops it."
           ],
           "allow": [
             "The guard then lets through ",
             ["description"],
-            ", and only notes it in the action log. Every session can do this without you, unless another rule stops it."
+            ", and only notes it in the action log. Every agent can then do this without you, unless another rule stops it."
           ],
           "delete": [
             "This takes the rule out of your config for good. The guard then no longer stops ",
@@ -2795,11 +2796,11 @@
         }
       ]
     ],
-    "ui.guards.sure.sample": ["What the rule catches now, for example"],
     "ui.guards.switch": ["Rule is on"],
     "ui.guards.test": ["Test a command or a path"],
-    "ui.guards.test.empty": ["Type to see what the guard answers. Nothing of it runs."],
+    "ui.guards.test.empty": ["Type to see what the guard answers."],
     "ui.guards.test.kind": [["kind", "select", { "command": ["Command"], "other": ["Path"] }]],
+    "ui.guards.test.nothing": ["You only ask what the guard would answer. Nothing of it runs."],
     "ui.guards.test.off": ["The guard is off, so it passes."],
     "ui.guards.test.others": ["Also matches:"],
     "ui.guards.test.outcome": [
@@ -3733,6 +3734,7 @@
           "issues": ["Issues"],
           "jobs": ["Jobs"],
           "keys": ["Settings keys"],
+          "rules": ["Guard rules"],
           "inbox": ["Inbox"],
           "other": [["group"]]
         }
@@ -3802,6 +3804,7 @@
     "ui.palette.title": ["Command palette"],
     "ui.palette.trigger": ["Commands"],
     "ui.plugins.approve": ["Approve"],
+    "ui.plugins.approved": ["Approved"],
     "ui.plugins.built-in": ["Built in"],
     "ui.plugins.confirm.button": [
       [
@@ -3852,10 +3855,26 @@
         }
       ]
     ],
+    "ui.plugins.fact": [
+      [
+        "fact",
+        "select",
+        {
+          "version": ["Version"],
+          "source": ["From"],
+          "commit": ["Commit"],
+          "views": ["Views"],
+          "actions": ["Actions"],
+          "settings": ["Settings"],
+          "other": [["fact"]]
+        }
+      ]
+    ],
     "ui.plugins.granted": ["Runs without asking:"],
     "ui.plugins.installed.lead": [
       "The extensions that ship with CedarLoom, each off until you turn it on, and the ones cedarloom ext installed, which run only once approved."
     ],
+    "ui.plugins.none": ["No extension is installed."],
     "ui.plugins.remove": ["Remove"],
     "ui.plugins.replaces": [
       "Takes the place of the copy installed from ",

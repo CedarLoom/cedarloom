@@ -728,6 +728,14 @@ msgid "ui.accounts.state"
 msgstr "{state, select, active {Aktiv} off {Aus} other {Bereit}}"
 
 #. js-lingui-explicit-id
+msgid "ui.accounts.full-again"
+msgstr "wieder voll {at}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.held"
+msgstr "An der Grenze bis {until}"
+
+#. js-lingui-explicit-id
 msgid "ui.accounts.legend"
 msgstr "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis {end} weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
 
@@ -740,20 +748,8 @@ msgid "ui.accounts.switch"
 msgstr "Konto {id} an"
 
 #. js-lingui-explicit-id
-msgid "ui.accounts.limits"
-msgstr "Grenzen"
-
-#. js-lingui-explicit-id
-msgid "ui.accounts.limits-of"
-msgstr "Grenzen von {id}"
-
-#. js-lingui-explicit-id
 msgid "ui.accounts.limit-line"
 msgstr "{window, select, fiveHour {5 Stunden} other {7 Tage}}: neue Arbeit stoppt bei {line}"
-
-#. js-lingui-explicit-id
-msgid "ui.accounts.more"
-msgstr "Weitere Aktionen für {id}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.actions-of"
@@ -886,6 +882,18 @@ msgstr "Die Erweiterungen, die mit CedarLoom kommen, jede aus, bis Sie sie einsc
 #. js-lingui-explicit-id
 msgid "ui.plugins.built-in"
 msgstr "Mitgeliefert"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.fact"
+msgstr "{fact, select, version {Version} source {Quelle} commit {Commit} views {Ansichten} actions {Aktionen} settings {Einstellungen} other {{fact}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.none"
+msgstr "Keine Erweiterung ist installiert."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.approved"
+msgstr "Freigegeben"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.replaces"
@@ -3029,7 +3037,7 @@ msgstr "Keine passenden Befehle."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {Ansicht} links {Links} actions {Aktionen} suggested {Vorschläge} modes {Arbeitsmodus} projects {Projekte} features {Funktionen} settings {Einstellungen} pulls {Pull Requests} issues {Issues} jobs {Jobs} keys {Einstellungsschlüssel} inbox {Eingang} other {{group}}}"
+msgstr "{group, select, views {Ansicht} links {Links} actions {Aktionen} suggested {Vorschläge} modes {Arbeitsmodus} projects {Projekte} features {Funktionen} settings {Einstellungen} pulls {Pull Requests} issues {Issues} jobs {Jobs} keys {Einstellungsschlüssel} rules {Guard-Regeln} inbox {Eingang} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"
@@ -4968,6 +4976,14 @@ msgid "ui.guards.rules"
 msgstr "Regeln"
 
 #. js-lingui-explicit-id
+msgid "ui.guards.parts"
+msgstr "Teil der Guards"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.parts.name"
+msgstr "{part, select, rules {Regeln} texts {Regeltexte} other {Branch-Regeln}}"
+
+#. js-lingui-explicit-id
 msgid "ui.guards.none"
 msgstr "Keine Regel passt zur Suche und zu den Filtern."
 
@@ -5048,14 +5064,6 @@ msgid "ui.guards.state"
 msgstr "{state, select, on {An} off {Aus} changed {Geändert} locked {Gesperrt} other {{state}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.guards.open"
-msgstr "Geöffnete Regel"
-
-#. js-lingui-explicit-id
-msgid "ui.guards.pick"
-msgstr "Wählen Sie eine Regel in der Liste, um sie hier zu sehen."
-
-#. js-lingui-explicit-id
 msgid "ui.guards.unknown"
 msgstr "Der Guard hat keine Regel {id}."
 
@@ -5101,11 +5109,7 @@ msgstr "{kind, select, off {Regel ausschalten} allow {Diese Aufrufe durchlassen}
 
 #. js-lingui-explicit-id
 msgid "ui.guards.sure.ask"
-msgstr "{kind, select, off {Ist diese Regel aus, hält der Guard Folgendes nicht mehr auf: {description}. Jede Sitzung kann das dann ohne Sie tun, außer eine andere Regel hält es auf.} allow {Der Guard lässt dann Folgendes durch und vermerkt es nur im Aktionsprotokoll: {description}. Jede Sitzung kann das ohne Sie tun, außer eine andere Regel hält es auf.} delete {Das nimmt die Regel endgültig aus Ihrer Konfiguration. Der Guard hält dann Folgendes nicht mehr auf, außer eine andere Regel tut es: {description}.} other {Claude Code fragt Sie dann bei Folgendem und führt es aus, sobald Sie Ja sagen: {description}. Wo niemand antworten kann, lehnt der Guard es weiter ab.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.guards.sure.sample"
-msgstr "Was die Regel jetzt erfasst, zum Beispiel"
+msgstr "{kind, select, off {Ist diese Regel aus, hält der Guard Folgendes nicht mehr auf: {description}. Jeder Agent kann das dann ohne Sie tun, außer eine andere Regel hält es auf.} allow {Der Guard lässt dann Folgendes durch und vermerkt es nur im Aktionsprotokoll: {description}. Jeder Agent kann das dann ohne Sie tun, außer eine andere Regel hält es auf.} delete {Das nimmt die Regel endgültig aus Ihrer Konfiguration. Der Guard hält dann Folgendes nicht mehr auf, außer eine andere Regel tut es: {description}.} other {Claude Code fragt Sie dann bei Folgendem und führt es aus, sobald Sie Ja sagen: {description}. Wo niemand antworten kann, lehnt der Guard es weiter ab.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.unsaved"
@@ -5337,7 +5341,11 @@ msgstr "{kind, select, command {Befehl} other {Pfad}}"
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test.empty"
-msgstr "Tippen Sie, um die Antwort des Guards zu sehen. Nichts davon wird ausgeführt."
+msgstr "Tippen Sie, um die Antwort des Guards zu sehen."
+
+#. js-lingui-explicit-id
+msgid "ui.guards.test.nothing"
+msgstr "Sie fragen nur, was der Guard antworten würde. Nichts davon wird ausgeführt."
 
 #. js-lingui-explicit-id
 msgid "ui.guards.test.off"
