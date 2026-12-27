@@ -89,29 +89,29 @@ const MishapList = ({
   const opened = rows.find(({ slug }) => slug === open);
   return (
     <>
-    <MarkedList marks={marks} items={rows} approves={false}>
-      {(listed, picked) => (
-        <ShowMore items={listed} count={SHOWN}>
-          {(shown) => (
-            <Listing
-              columns={COLUMNS}
-              numbers={['days_7', 'days_14', 'seen', 'before', 'after']}
-              empty={empty}
-              rows={shown.map((row) => rowOf(row, marks, picked, setOpen))}
-            />
-          )}
-        </ShowMore>
+      <MarkedList marks={marks} items={rows} approves={false}>
+        {(listed, picked) => (
+          <ShowMore items={listed} count={SHOWN}>
+            {(shown) => (
+              <Listing
+                columns={COLUMNS}
+                numbers={['days_7', 'days_14', 'seen', 'before', 'after']}
+                empty={empty}
+                rows={shown.map((row) => rowOf(row, marks, picked, setOpen))}
+              />
+            )}
+          </ShowMore>
+        )}
+      </MarkedList>
+      {opened !== undefined && (
+        <MishapPane
+          client={client}
+          causes={causes}
+          slug={opened.slug}
+          foot={<MarkButtons marks={marks} item={opened} />}
+          close={() => setOpen(null)}
+        />
       )}
-    </MarkedList>
-    {opened !== undefined && (
-      <MishapPane
-        client={client}
-        causes={causes}
-        slug={opened.slug}
-        foot={<MarkButtons marks={marks} item={opened} />}
-        close={() => setOpen(null)}
-      />
-    )}
     </>
   );
 };

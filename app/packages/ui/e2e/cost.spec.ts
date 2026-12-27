@@ -267,12 +267,16 @@ test('details pages open for scored tasks, mishaps, held starts and tool rows wi
   await accessible(page);
 });
 
-test('Cost says its latest week in a sentence with the numbers in a table, or that there is nothing', async ({ page }) => {
+test('Cost says its latest week in a sentence with the numbers in a table, or that there is nothing', async ({
+  page,
+}) => {
   let answer: object = cost;
   await viewWith(page, { 'GET /api/cost': () => [200, answer] }, '/cost');
   const panel = page.getByRole('main');
   await expect(panel).toContainText('In the week of 2026-12-07, the median merged pull request cost $2.00.');
-  await expect(panel.getByRole('table', { name: 'Median cost per merged pull request and week' })).toContainText('$4.10');
+  await expect(panel.getByRole('table', { name: 'Median cost per merged pull request and week' })).toContainText(
+    '$4.10',
+  );
   await fitsEverywhere(page);
   answer = { ...cost, weeks: [] };
   await page.reload();

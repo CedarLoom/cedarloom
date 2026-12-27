@@ -192,7 +192,12 @@ test('kaizen proposals: the tab lists each open proposal as text, and File asks 
   page,
 }) => {
   const filed = { id: '3f9a1c0b7d2e', repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' };
-  const { panel, pane: card, openProposal, sent } = await proposalsOn(page, {
+  const {
+    panel,
+    pane: card,
+    openProposal,
+    sent,
+  } = await proposalsOn(page, {
     'POST /api/proposals/file': () => [200, filed],
   });
   await openProposal('Retry the <b>flaky</b> checkout test');
@@ -238,7 +243,11 @@ test('kaizen proposals: Dismiss asks why, shows a refusal, keeps the dismissed p
     },
   };
   let refuse = true;
-  const { pane: card, openProposal, sent } = await proposalsOn(page, {
+  const {
+    pane: card,
+    openProposal,
+    sent,
+  } = await proposalsOn(page, {
     'POST /api/proposals/dismiss': () =>
       refuse ? [502, refused] : [200, { id: '8c41e2a95b07', status: 'dismissed', type: 'fixed' }],
     'POST /api/proposals/restore': () => [200, { id: '8c41e2a95b07', status: 'open' }],
@@ -402,12 +411,13 @@ test('kaizen: "The judge was wrong" on a judge\'s row keeps that verdict, and th
 
 // A check of a task as a score run prints it.
 const checked = (passed: boolean) => ({ scorer: 'efficiency', passed });
+// The tasks the score run takes.
+const tasks = ['acme/site#7', 'acme/site#9'];
 
 test('kaizen cards: a score run asks once with its tokens, shows each result as it comes, and Stop takes the place of its button', async ({
   page,
 }) => {
   const sent = postsOf(page);
-  const tasks = ['acme/site#7', 'acme/site#9'];
   const lines: unknown[] = [];
   let run: object = { running: false, of: [], lines };
   let unscored: [number, unknown] = [200, recordedRead('score-unscored.json')];
@@ -442,9 +452,7 @@ test('kaizen cards: a score run asks once with its tokens, shows each result as 
   await expect(card.getByRole('listitem')).toHaveText([
     'acme/site#7: 1 of 2 checks passedacme-site-7-1: verbosity not graded: usage limit reached',
   ]);
-  // Stop stays while the card's own read fails.
   unscored = [502, { code: 'command.missing', params: { command: 'cedarloom' } }];
-  // A page opened again shows the run that still goes.
   await page.reload();
   await expect(card.getByRole('status')).toHaveText('1 of 2 tasks done');
   unscored = [200, recordedRead('score-unscored.json')];

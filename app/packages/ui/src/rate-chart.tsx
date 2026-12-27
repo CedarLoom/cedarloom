@@ -30,18 +30,18 @@ export const RateChart = ({
   summary !== undefined && rates.every((rate) => rate === null) ? (
     <Empty>{text('ui.chart.none')}</Empty>
   ) : (
-  <ChartFrame
-    summary={summary}
-    label={label}
-    legend={[]}
-    x={{ bands: bands.map((band) => band.slice(5)) }}
-    y={{ ticks: ticks(1), text: percentText }}
-    tips={titles.map((title, index) => ({
-      title,
-      x: index,
-      y: rates[index] ?? 0,
-      values: [{ name, color, value: percentText(rates[index] ?? null) }],
-    }))}
-    marks={(place) => <ChartLine place={place} values={rates} color={color} format={percentText} />}
-  />
+    <ChartFrame
+      summary={summary}
+      label={label}
+      legend={[]}
+      x={{ bands: bands.map((band) => band.slice(5)) }}
+      y={{ ticks: ticks(1), text: percentText }}
+      tips={titles.map((title, index) => ({
+        title,
+        x: index,
+        y: rates[index] ?? 0,
+        values: [{ name, color, value: percentText(rates[index] ?? null) }],
+      }))}
+      marks={(place) => <ChartLine place={place} values={rates} color={color} format={percentText} />}
+    />
   );

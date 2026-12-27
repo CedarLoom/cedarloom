@@ -268,6 +268,28 @@ const Figures = ({ label, tips }: { label: string; tips: readonly Tip[] }): Reac
   );
 };
 
+// A chart between its sentence and its numbers, or alone where it has no sentence.
+const Summed = ({
+  summary,
+  label,
+  tips,
+  children,
+}: {
+  summary: string | undefined;
+  label: string;
+  tips: readonly Tip[];
+  children: ReactNode;
+}): ReactNode =>
+  summary === undefined ? (
+    children
+  ) : (
+    <Stack gap="xs">
+      <Text>{summary}</Text>
+      {children}
+      <Figures label={label} tips={tips} />
+    </Stack>
+  );
+
 /**
  * A chart in one frame: the legend above it, y ticks with gridlines from a 0 baseline, x labels under the bands or the
  * ticks of a linear axis, all at the caption size whatever the width, and the marks `marks` draws. A band or point shows
@@ -317,12 +339,9 @@ export const ChartFrame = ({
       </div>
     </ChartCard>
   );
-  if (summary === undefined) return chart;
   return (
-    <Stack gap="xs">
-      <Text>{summary}</Text>
+    <Summed summary={summary} label={label} tips={tips}>
       {chart}
-      <Figures label={label} tips={tips} />
-    </Stack>
+    </Summed>
   );
 };

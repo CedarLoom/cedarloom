@@ -43,9 +43,7 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
     '2026-12-02Build1Fix0Follow-up0Conflict0',
     '2026-12-03Build0Fix0Follow-up0Conflict0',
   ]);
-  await panel.getByRole('img', { name: 'Jobs per day by kind' }).blur();
   await expect(panel.locator('table:not(.chart-figures)').locator('tbody tr')).toHaveText(['review-bot[bot]475%']);
-  // Each chart's sentence and, below it, its numbers.
   await expect(panel).toContainText('Pull requests in this time: 1 opened, 1 merged.');
   await expect(panel.getByRole('table', { name: 'Pull requests per day' }).locator('tbody tr')).toHaveText([
     '2026-11-3010',

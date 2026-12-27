@@ -1,11 +1,4 @@
-import {
-  type AttentionMarks,
-  autonomyLevel,
-  ChoiceLevel,
-  ChoiceQuery,
-  ChoiceRisk,
-  choiceEntry,
-} from '@cedarloom/core';
+import { type AttentionMarks, autonomyLevel, ChoiceLevel, ChoiceQuery, ChoiceRisk, choiceEntry } from '@cedarloom/core';
 import { Anchor, Box, Button, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -68,6 +61,55 @@ const useAskNext = (client: Api, made: ChoiceMade) => {
   return { level, asksAlready, request };
 };
 
+const levelName = (name: string): string => text('ui.autonomy.level', { level: name });
+
+// Takes a choice as it is, or asks to be asked next time and then sets the stricter level.
+const ChoiceFoot = ({
+  client,
+  made,
+  marks,
+}: {
+  client: Api;
+  made: ChoiceMade;
+  marks: Marks<ChoiceMade>;
+}): ReactNode => {
+  const { level, asksAlready, request } = useAskNext(client, made);
+  const [asking, setAsking] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  if (asking && level !== null) {
+    return (
+      <ConfirmBox
+        label={text('ui.choices.ask-next')}
+        prompt={text('ui.choices.ask-next-question', { from: levelName(level), to: levelName(made.asks) })}
+        sending={request.sending}
+        confirmLabel={text('ui.choices.ask-next-confirm')}
+        onConfirm={() => void request.send().then(() => setAsking(false))}
+        onCancel={() => setAsking(false)}
+      >
+        {null}
+      </ConfirmBox>
+    );
+  }
+  return (
+    <Stack gap="xs">
+      {asksAlready && <Text size="sm">{text('ui.choices.asks-already')}</Text>}
+      <Group gap="xs">
+        <Button
+          size="xs"
+          disabled={marks.stateOf(made) === 'resolved'}
+          onClick={() => void marks.mark([made], 'resolve').then(setRefused)}
+        >
+          {text('ui.choices.fine')}
+        </Button>
+        <Button size="xs" variant="default" disabled={level === null || asksAlready} onClick={() => setAsking(true)}>
+          {text('ui.choices.ask-next')}
+        </Button>
+      </Group>
+      <SentAnswer failed={refused ?? request.error} />
+    </Stack>
+  );
+};
+
 // A choice with why it was taken; its foot takes it as it is or makes CedarLoom ask next time.
 const ChoicePane = ({
   client,
@@ -80,40 +122,7 @@ const ChoicePane = ({
   marks: Marks<ChoiceMade>;
   close: () => void;
 }): ReactNode => {
-  const { level, asksAlready, request } = useAskNext(client, made);
-  const [asking, setAsking] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
-  const levelName = (name: string): string => text('ui.autonomy.level', { level: name });
-  const foot =
-    asking && level !== null ? (
-      <ConfirmBox
-        label={text('ui.choices.ask-next')}
-        prompt={text('ui.choices.ask-next-question', { from: levelName(level), to: levelName(made.asks) })}
-        sending={request.sending}
-        confirmLabel={text('ui.choices.ask-next-confirm')}
-        onConfirm={() => void request.send().then(() => setAsking(false))}
-        onCancel={() => setAsking(false)}
-      >
-        {null}
-      </ConfirmBox>
-    ) : (
-      <Stack gap="xs">
-        {asksAlready && <Text size="sm">{text('ui.choices.asks-already')}</Text>}
-        <Group gap="xs">
-          <Button
-            size="xs"
-            disabled={marks.stateOf(made) === 'resolved'}
-            onClick={() => void marks.mark([made], 'resolve').then(setRefused)}
-          >
-            {text('ui.choices.fine')}
-          </Button>
-          <Button size="xs" variant="default" disabled={level === null || asksAlready} onClick={() => setAsking(true)}>
-            {text('ui.choices.ask-next')}
-          </Button>
-        </Group>
-        <SentAnswer failed={refused ?? request.error} />
-      </Stack>
-    );
+  const foot = <ChoiceFoot client={client} made={made} marks={marks} />;
   return (
     <SidePane title={text('ui.kaizen.pane', { kind: 'choice' })} onClose={close} foot={foot}>
       <Stack gap="xs">

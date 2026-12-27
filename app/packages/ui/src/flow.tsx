@@ -83,11 +83,11 @@ const WaitsBar = ({ totals }: { totals: FlowWaits['totals'] }): ReactNode => {
       </Group>
       <div className="segment-bar" role="img" aria-label={summary}>
         {TIME_CAUSES.map((cause) => {
-            const hours = totals[cause];
-            return hours === 0 ? null : (
-              <span key={cause} style={{ width: `${String((hours / total) * 100)}%`, background: CAUSES[cause] }} />
-            );
-          })}
+          const hours = totals[cause];
+          return hours === 0 ? null : (
+            <span key={cause} style={{ width: `${String((hours / total) * 100)}%`, background: CAUSES[cause] }} />
+          );
+        })}
       </div>
       <Listing
         columns={['cause', 'duration']}
@@ -116,7 +116,7 @@ const WaitsDays = ({ days: all, since }: { days: FlowWaits['days']; since: Measu
       </Title>
       <DayBars
         summary={text('ui.flow.summary.waits', {
-          total: hoursText(series.reduce((all, { counts }) => all + counts.reduce((sum, n) => sum + n, 0), 0)),
+          total: hoursText(sumOf(series.flatMap(({ counts }) => counts))),
         })}
         label={title}
         days={days.map(({ day }) => day)}
@@ -202,14 +202,10 @@ const RevertChart = ({ days, weekly }: { days: readonly Day[]; weekly: boolean }
   );
 };
 
-// Pull requests opened against merged, jobs by kind and the revert rate, from the first active day, per week in a 90-day window.
-const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWindow }): ReactNode => {
-  const first = all.findIndex(active);
-  const days = first > 0 ? all.slice(first) : all;
-  const named = days.map(({ day }) => day);
-  const weekly = since === '90d';
-  const pulls = text('ui.flow.section', { section: weekly ? 'pulls_weekly' : 'pulls' });
-  const jobs = text('ui.flow.section', { section: weekly ? 'jobs_weekly' : 'jobs' });
+const sumOf = (counts: readonly number[]): number => counts.reduce((sum, count) => sum + count, 0);
+
+// The series of the pull requests and of the jobs over the days.
+const seriesOf = (days: readonly Day[]) => {
   const pullSeries = (['opened', 'merged'] as const).map((column) => ({
     name: text('ui.column', { column }),
     color: PULLS[column],
@@ -220,33 +216,31 @@ const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWind
     color: KINDS[kind].color,
     counts: days.map((day) => day.jobs[kind]),
   }));
+  return { pullSeries, jobSeries };
+};
+
+// Pull requests opened against merged, jobs by kind and the revert rate, from the first active day, per week in a 90-day window.
+const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWindow }): ReactNode => {
+  const first = all.findIndex(active);
+  const days = first > 0 ? all.slice(first) : all;
+  const named = days.map(({ day }) => day);
+  const weekly = since === '90d';
+  const pulls = text('ui.flow.section', { section: weekly ? 'pulls_weekly' : 'pulls' });
+  const jobs = text('ui.flow.section', { section: weekly ? 'jobs_weekly' : 'jobs' });
+  const { pullSeries, jobSeries } = seriesOf(days);
+  const pulled = text('ui.flow.summary.pulls', {
+    opened: sumOf(days.map((day) => day.opened)),
+    merged: sumOf(days.map((day) => day.merged)),
+  });
+  const ran = text('ui.flow.summary.jobs', { count: sumOf(jobSeries.flatMap(({ counts }) => counts)) });
   return (
     <Stack gap="xs">
       <Stack gap="xl">
         <Section title={pulls}>
-          <DayBars
-            summary={text('ui.flow.summary.pulls', {
-              opened: days.reduce((all, day) => all + day.opened, 0),
-              merged: days.reduce((all, day) => all + day.merged, 0),
-            })}
-            label={pulls}
-            days={named}
-            series={pullSeries}
-            stacked={false}
-            weekly={weekly}
-          />
+          <DayBars summary={pulled} label={pulls} days={named} series={pullSeries} stacked={false} weekly={weekly} />
         </Section>
         <Section title={jobs}>
-          <DayBars
-            summary={text('ui.flow.summary.jobs', {
-              count: jobSeries.reduce((all, { counts }) => all + counts.reduce((sum, n) => sum + n, 0), 0),
-            })}
-            label={jobs}
-            days={named}
-            series={jobSeries}
-            stacked
-            weekly={weekly}
-          />
+          <DayBars summary={ran} label={jobs} days={named} series={jobSeries} stacked weekly={weekly} />
         </Section>
         <RevertChart days={days} weekly={weekly} />
       </Stack>
@@ -283,27 +277,27 @@ const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactN
   !flow.days.some(active) && flow.waits === undefined && flow.bots.length === 0 ? (
     <Empty>{text('ui.chart.none')}</Empty>
   ) : (
-  <Stack gap="xl">
-    <FlowTiles
-      medianHours={flow.medianHours}
-      ownerTouchesPerMerge={flow.ownerTouchesPerMerge}
-      fixedAfterRate={flow.fixedAfterRate}
-      days={flow.days}
-    />
-    {flow.waits !== undefined && <Waits waits={flow.waits} since={since} />}
-    <Charts days={flow.days} since={since} />
-    <BotThreads bots={flow.bots} roundGate={flow.roundGate} />
-    {since === '90d' && (
-      <Section title={text('ui.flow.section', { section: 'days' })}>
-        <Listing
-          columns={['day', 'opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
-          numbers={['opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
-          empty={text('ui.empty')}
-          rows={flow.days.filter(active).toReversed().map(rowOf)}
-        />
-      </Section>
-    )}
-  </Stack>
+    <Stack gap="xl">
+      <FlowTiles
+        medianHours={flow.medianHours}
+        ownerTouchesPerMerge={flow.ownerTouchesPerMerge}
+        fixedAfterRate={flow.fixedAfterRate}
+        days={flow.days}
+      />
+      {flow.waits !== undefined && <Waits waits={flow.waits} since={since} />}
+      <Charts days={flow.days} since={since} />
+      <BotThreads bots={flow.bots} roundGate={flow.roundGate} />
+      {since === '90d' && (
+        <Section title={text('ui.flow.section', { section: 'days' })}>
+          <Listing
+            columns={['day', 'opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
+            numbers={['opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
+            empty={text('ui.empty')}
+            rows={flow.days.filter(active).toReversed().map(rowOf)}
+          />
+        </Section>
+      )}
+    </Stack>
   );
 
 /**

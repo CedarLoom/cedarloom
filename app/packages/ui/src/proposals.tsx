@@ -51,38 +51,38 @@ const Actions = ({
 // One proposal: its title, repository, origin and age, why, impact and evidence.
 const Card = ({ proposal }: { proposal: Proposal }): ReactNode => (
   <Stack gap="xs" component="article" aria-label={proposal.title}>
-      <Title order={3} size="h5" tabIndex={-1} ref={focused}>
-        {proposal.title}
-      </Title>
-      <Group gap="xs">
-        <Anchor href={pageOf(proposal.repo, null)} target="_blank" rel="noreferrer" size="sm">
-          {proposal.repo}
-        </Anchor>
+    <Title order={3} size="h5" tabIndex={-1} ref={focused}>
+      {proposal.title}
+    </Title>
+    <Group gap="xs">
+      <Anchor href={pageOf(proposal.repo, null)} target="_blank" rel="noreferrer" size="sm">
+        {proposal.repo}
+      </Anchor>
+      <Text size="sm" c="dimmed">
+        {text('ui.proposals.origin', { origin: proposal.origin })}
+      </Text>
+      <Text size="sm" c="dimmed">
+        <When time={proposal.createdAt} />
+      </Text>
+      {proposal.removal && (
+        <StatusBadge kind="proposal" status="removal">
+          {text('ui.proposals.removal')}
+        </StatusBadge>
+      )}
+      {proposal.recurrenceOf !== undefined && (
         <Text size="sm" c="dimmed">
-          {text('ui.proposals.origin', { origin: proposal.origin })}
+          {text('ui.proposals.recurs', { id: proposal.recurrenceOf })}
         </Text>
-        <Text size="sm" c="dimmed">
-          <When time={proposal.createdAt} />
-        </Text>
-        {proposal.removal && (
-          <StatusBadge kind="proposal" status="removal">
-            {text('ui.proposals.removal')}
-          </StatusBadge>
-        )}
-        {proposal.recurrenceOf !== undefined && (
-          <Text size="sm" c="dimmed">
-            {text('ui.proposals.recurs', { id: proposal.recurrenceOf })}
-          </Text>
-        )}
-      </Group>
-      {FIELDS.map((field) => (
-        <Text key={field} size="sm">
-          <Text span fw={600} inherit>
-            {text('ui.proposals.field', { field })}
-          </Text>{' '}
-          {proposal[field]}
-        </Text>
-      ))}
+      )}
+    </Group>
+    {FIELDS.map((field) => (
+      <Text key={field} size="sm">
+        <Text span fw={600} inherit>
+          {text('ui.proposals.field', { field })}
+        </Text>{' '}
+        {proposal[field]}
+      </Text>
+    ))}
   </Stack>
 );
 
@@ -242,6 +242,27 @@ const useProposalMarks = (
   };
 };
 
+// A proposal in the side column, with File, Dismiss and its marks in the foot.
+const ProposalPane = ({
+  proposal,
+  act,
+  marks,
+  close,
+}: {
+  proposal: Proposal;
+  act: (proposal: Proposal, act: Act) => void;
+  marks: Marks<Proposal>;
+  close: () => void;
+}): ReactNode => (
+  <SidePane
+    title={text('ui.kaizen.pane', { kind: 'proposal' })}
+    onClose={close}
+    foot={<Actions proposal={proposal} act={(chosen) => act(proposal, chosen)} marks={marks} />}
+  >
+    <Card proposal={proposal} />
+  </SidePane>
+);
+
 // The proposals with their marks, the resolved ones left out until Show resolved asks for them.
 const Proposals = ({
   client,
@@ -284,15 +305,7 @@ const Proposals = ({
           />
         )}
       </MarkedList>
-      {opened !== undefined && (
-        <SidePane
-          title={text('ui.kaizen.pane', { kind: 'proposal' })}
-          onClose={() => setOpen(null)}
-          foot={<Actions proposal={opened} act={(chosen) => act(opened, chosen)} marks={marks} />}
-        >
-          <Card proposal={opened} />
-        </SidePane>
-      )}
+      {opened !== undefined && <ProposalPane proposal={opened} act={act} marks={marks} close={() => setOpen(null)} />}
     </>
   );
 };
