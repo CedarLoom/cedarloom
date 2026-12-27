@@ -53,19 +53,19 @@ const { loader, setUserConfig } = await import('../src/common.mts');
 const { retried } = await import('../src/select/ready-list.mts');
 const { resolveConfig } = await import('@cedarloom/config/config');
 
-test('watcher login: a repository on GitLab is polled as the glab login, whether or not gh is signed in', () => {
+test('watcher login: a repository on GitLab is polled as the glab login, whether or not gh is signed in', async () => {
   // The repositories whose poll failed, the merge requests of o/lab taken for another account's, and the errors of o/lab.
-  const poll = () => {
+  const poll = async () => {
     const lines: string[] = [], log = console.log;
     console.log = (line) => lines.push(String(line));
     try {
-      const { unread } = cycle(memory());
+      const { unread } = await cycle(memory());
       return { unread, others: lines.flatMap((l) => /(o\/lab#\d+): skip: its author/.exec(l)?.[1] ?? []), failed: lines.filter((l) => / error o\/lab/.test(l)) };
     } finally { console.log = log; }
   };
-  assert.deepEqual(poll(), { unread: ['o/hub'], others: ['o/lab#1'], failed: [] });
+  assert.deepEqual(await poll(), { unread: ['o/hub'], others: ['o/lab#1'], failed: [] });
   writeFileSync(signedIn, '');
-  const { others, failed } = poll();
+  const { others, failed } = await poll();
   assert.deepEqual({ others, failed }, { others: ['o/lab#1'], failed: [] });
 });
 

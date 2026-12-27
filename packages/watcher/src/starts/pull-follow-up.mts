@@ -80,7 +80,7 @@ function heldCare({ r: { poll }, pr, at, careHeld }: PullAct, needs: string): bo
 }
 type HoldStart = Parameters<Parameters<typeof queue>[2]>[0];
 // Starts the follow-up's worker, or the job that regenerates its conflicted files, where there is room for it.
-function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], conflicts: string[], hold: HoldStart) {
+async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], conflicts: string[], hold: HoldStart) {
   const { r: { repo, poll, cfg, names, base, prs, clone, redFixes, signs, mergeMessage, fixMessage }, pr, at, flowRuns, labelledCritical, reviewAfter, noReviews, waiting, all, takenNow, fence } = a;
   // The start order runs this later in the poll: a take that landed since holds it.
   if (takenNow()) return hold('skip: taken');
@@ -136,11 +136,15 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
     }
     if (takenNow()) return hold('skip: taken');
   }
+  // Before the start, so a conflict follow-up decided beside it sees it.
+  if (merges) poll.merging.add(key(repo, pr.number));
   const logged = !regenerating && resolvedRoom ? withLogs(repo, runs) : [];
-  if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
+  if (!regenerating && resolvedRoom) try { await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll); } catch (e) {
+    if (merges) poll.merging.delete(key(repo, pr.number));
+    throw e;
+  }
   if (f.resume) pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
   poll.running.add(key(repo, pr.number));
-  if (merges) poll.merging.add(key(repo, pr.number));
   note(poll, at, regenerating ? (merges ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : `follow-up: red CI job ${regenerating.job} started: ${f.reasons.join('; ')}, no worker`) : startedLine(f, conflicts, picturesOnly(logged)));
 }
 // A review follow-up: the merge waits for the verdicts it gives, with no label; the start order logs the line, once per state.
@@ -149,7 +153,7 @@ export function reviewPull(a: PullAct, d: On<'review'>) {
   if (heldCare(a, `a review, ${d.reason}`)) return;
   queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => runReview(a, d, hold));
 }
-function runReview({ r: { repo, poll, cfg, clone, redFixes }, pr, at, riskOf }: PullAct, r: On<'review'>, hold: HoldStart) {
+async function runReview({ r: { repo, poll, cfg, clone, redFixes }, pr, at, riskOf }: PullAct, r: On<'review'>, hold: HoldStart) {
   const risk = riskOf();
   // A review of a red fix branch is part of that fix, which goes first (hostRoom).
   const role: Role = { build: cfg.models.levels?.build[risk] ?? cfg.models.build, risk, ...(risk === 'critical' ? { critical: true as const } : {}), ...(redFixes.includes(pr.headRefName) ? { fix: true as const } : {}) };
@@ -160,7 +164,7 @@ function runReview({ r: { repo, poll, cfg, clone, redFixes }, pr, at, riskOf }: 
   if (!room.fits) return hold(`wait: ${r.reason}, review follow-up held: ${room.line}`);
   // A start that fails still names the wait it leaves: the start order logs the error.
   let job: Job;
-  try { job = startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), sandboxed: poll.cfg.sandbox !== 'none', head: r.head, recheck: r.recheck, findings: inFull(repo, pr.number, r.findings) }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll); } catch (e) { throw new Error(`wait: ${r.reason}, review follow-up not started: ${message(e)}`); }
+  try { job = await startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), sandboxed: poll.cfg.sandbox !== 'none', head: r.head, recheck: r.recheck, findings: inFull(repo, pr.number, r.findings) }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll); } catch (e) { throw new Error(`wait: ${r.reason}, review follow-up not started: ${message(e)}`); }
   try { countJob(job, poll.jobs); } catch (e) { log(`${at}: review follow-up comment not posted yet: ${message(e)}`, 'warn'); }
   poll.running.add(key(repo, pr.number));
   note(poll, at, `wait: ${r.reason}, review follow-up started`);

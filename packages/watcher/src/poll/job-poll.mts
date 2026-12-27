@@ -12,7 +12,7 @@ import { applied, capOf, overrides } from '../caps.mts';
 import { isTaken, COMMIT, homeOf, type Job, labelsOf, live, log, message, missingJob, ownerLift, pending, syncCancelled, writeJobs } from '../common.mts';
 import { labelTimes, limitEnd, setAside, stalled, texts, wait } from '../ends.mts';
 import { linkOf } from '../records/takes.mts';
-import { ciWaited, ended, endWaits, GONE, provider, spent, timesOf } from '../starts.mts';
+import { ciWaited, ended, endWaits, GONE, provider, providerBeside, spent, timesOf } from '../starts.mts';
 import { counted, countJob } from '../starts/follow-up.mts';
 import { stepClosed } from '../runs/taken-steps.mts';
 import { lacksRights } from '../token-rights.mts';
@@ -73,12 +73,33 @@ function quietJob({ cfg }: JobsPoll, job: Job, now: number): boolean {
 // Whether a session provider's call failed as a process the ended worker left may still run and write its worktree (exit 4,
 // docs/providers/session.md#command): the job's end waits for a later poll.
 const mayRun = (e: unknown) => (e as { status?: unknown } | undefined)?.status === 4;
+// The time a job's status gets: a session provider that hangs, as an extension's may, holds up no other job. Its job counts as not read.
+const STATUS_WAIT = 15_000;
+// The status calls that run, by job: one that hangs is not asked again beside itself.
+const asking = new Map<string, Promise<{ s: Status } | { unread: unknown }>>();
+// Reads the status of each job the poll reads (unreadJob), all beside each other.
+export async function readStatuses(jobs: Job[]): Promise<NonNullable<JobsPoll['statuses']>> {
+  const read = new Map<string, { s: Status } | { unread: unknown }>();
+  await Promise.all(jobs.filter((j) => !j.handled && !j.unlisted && !j.limited && !j.waitedOut && !isTaken(j) && (inFlow(j) || onPull(j))).map(async ({ job, sessionProvider }) => {
+    const answer = asking.get(job) ?? providerBeside(sessionProvider, 'status', job).then((s) => ({ s: s as Status }), (unread: unknown) => ({ unread })).finally(() => asking.delete(job));
+    asking.set(job, answer);
+    let timer: NodeJS.Timeout | undefined;
+    const limit = new Promise<{ unread: unknown }>((done) => { timer = setTimeout(() => done({ unread: new Error(`its session provider gave no status in ${STATUS_WAIT / 1000} s`) }), STATUS_WAIT); });
+    read.set(job, await Promise.race([answer, limit]));
+    clearTimeout(timer);
+  }));
+  return read;
+}
 // Its status, or why it could not be read.
-function readStatus({ dropped }: JobsPoll, job: Job): { s: Status | undefined; unread: unknown } {
+function readStatus({ dropped, statuses }: JobsPoll, job: Job): { s: Status | undefined; unread: unknown } {
   // Its status; one that cannot be read is decided once its active time is known, below.
   let s: Status | undefined;
   let unread: unknown;
-  try { s = provider(job.sessionProvider, 'status', job.job) as Status; } catch (e) {
+  const read = statuses?.get(job.job);
+  try {
+    if (read && 'unread' in read) throw read.unread;
+    s = read ? read.s : provider(job.sessionProvider, 'status', job.job) as Status;
+  } catch (e) {
     // A clean-up removed its job folder: it ends as failed by its usual end below, holds no slot and leaves jobs.json once handled.
     if (gone(e, job.job)) {
       dropped.add(job);
@@ -364,6 +385,8 @@ function pollJob(p: JobsPoll, job: Job) {
   }
   const s = withinLimits(p, job, read, quiet, now);
   if (s === null || goesOn(p, job, s, now)) return;
+  // Its end asks its repository's host, which has not answered: a later poll ends it.
+  if (p.memory.late?.has(job.repo.toLowerCase())) return hold(p, job);
   endJob(p, job, s, now);
 }
 // Polls each of the watcher's jobs, in the order of jobs.json.

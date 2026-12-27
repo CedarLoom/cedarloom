@@ -64,15 +64,15 @@ test('watcher: a poll reads the token by its reference, and a 403 that names a r
   const { cycle } = await import('../src/poll/cycle.mts');
   // Only the API's: another program of the machine may look at a port that opens.
   const kept = memory(), requests = () => readFileSync(asked, 'utf8').split('\n').filter((r) => r.includes(' /api/v1/'));
-  const poll = () => {
+  const poll = async () => {
     const lines: string[] = [], log = console.log;
     console.log = (line) => lines.push(String(line));
-    try { return { unread: cycle(kept).unread, steps: lines.filter((l) => l.includes('lacks the right')) }; } finally { console.log = log; }
+    try { return { unread: (await cycle(kept)).unread, steps: lines.filter((l) => l.includes('lacks the right')) }; } finally { console.log = log; }
   };
-  const first = poll();
+  const first = await poll();
   assert.equal(first.steps.filter((l) => l.includes('GITEA_TOKEN rights: the token in GITEA_TOKEN lacks the right write:repository')).length, 1, first.steps.join('\n'));
   assert.ok(requests().length > 0 && requests().every((r) => r.startsWith('token planted-token ')), requests().join('\n'));
   const before = requests().length;
-  assert.deepEqual([poll(), poll()], [{ unread: [], steps: [] }, { unread: [], steps: [] }]);
+  assert.deepEqual([await poll(), await poll()], [{ unread: [], steps: [] }, { unread: [], steps: [] }]);
   assert.equal(requests().length, before);
 });

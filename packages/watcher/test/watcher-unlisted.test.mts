@@ -41,7 +41,7 @@ process.env['PATH'] = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
 const { cycle } = await import('../src/poll/cycle.mts');
 
-test('watcher poll: a listed repository whose poll fails and that its owner no longer lists leaves pulls.json; one still listed or with a watch entry stays', () => {
+test('watcher poll: a listed repository whose poll fails and that its owner no longer lists leaves pulls.json; one still listed or with a watch entry stays', async () => {
   const polled = '2026-12-18T00:00:00.000Z';
   writeFileSync(join(dir, 'pulls.json'), JSON.stringify({ owners: {}, repos: { 'acme/gone': { polled }, 'acme/kept': { polled }, 'acme/entry': { polled } }, pulls: {} }));
   const listed = (name: string) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
@@ -53,15 +53,15 @@ test('watcher poll: a listed repository whose poll fails and that its owner no l
   const marks = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j: Job) => [j.job, j.handled === true]);
   // A worker whose stop fails keeps its job, which a later poll stops, though none drops the repository again.
   writeFileSync(stuck, '');
-  cycle(mem);
+  await cycle(mem);
   assert.deepEqual(marks(), [['g1', false], ['g2', true], ['g3', true], ['k1', false], ['e1', false]]);
   // Nor does its end go to the repository while its stop fails.
   writeFileSync(done, '');
-  cycle(mem);
+  await cycle(mem);
   assert.deepEqual(marks()[0], ['g1', false]);
   rmSync(done);
   rmSync(stuck);
-  const { repos, unread } = cycle(mem);
+  const { repos, unread } = await cycle(mem);
   assert.deepEqual(marks(), [['g1', true], ['g2', true], ['g3', true], ['k1', false], ['e1', false]]);
   assert.ok(readFileSync(stops, 'utf8').split('\n').includes('g1'));
   assert.ok(!readFileSync(stops, 'utf8').split('\n').some((id) => ['g2', 'k1', 'e1'].includes(id)));

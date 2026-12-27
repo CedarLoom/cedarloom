@@ -43,11 +43,11 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result:
 `);
 const { cycle } = await import('../src/poll/cycle.mts');
 
-test('watcher poll: a repository of work mode off is not polled, one with another mode under an owner of work mode off is, and the off one\'s merged pull request frees its job', () => {
+test('watcher poll: a repository of work mode off is not polled, one with another mode under an owner of work mode off is, and the off one\'s merged pull request frees its job', async () => {
   writeFileSync(calls, '');
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j', sessionProvider: providerScript, repo: 'o/off', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-12-09T00:00:00Z', handled: true }]));
   const listed = (name: string) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
-  const { repos } = cycle({ ...memory(), discovered: new Map([['beta', { at: Date.now(), listed: [listed('beta/app'), listed('beta/off')] }]]) });
+  const { repos } = await cycle({ ...memory(), discovered: new Map([['beta', { at: Date.now(), listed: [listed('beta/app'), listed('beta/off')] }]]) });
   assert.deepEqual(repos.map(([repo]) => repo).sort(), ['acme/api', 'beta/app', 'o/on']);
   assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith('cleanup ')), ['cleanup j']);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);

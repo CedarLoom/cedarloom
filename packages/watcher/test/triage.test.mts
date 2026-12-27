@@ -62,7 +62,7 @@ test('triage prompt: a ticket cannot close the block it stands in, and nothing o
 // The run a poll starts of a ready ticket in free text with labels, under the user config's flow, once it advanced: its template, class and triage, the ticket's risk labels, and the triage's calls.
 const started = (flow: object, labels: string[]) => withFlow(flow, async () => {
   setTicket(['cl:ready-for-agent', ...labels], { triage: [entry(1, { risk: 'high' })] });
-  const runId = startReady();
+  const runId = await startReady();
   await advanceFlowRun(runId);
   const state = stateOf(runId);
   drop(runId);

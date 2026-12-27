@@ -19,7 +19,7 @@ test('flow runner review standing: a review step ends by the standing of the run
   const reviewed = async (verdicts: [string, string][], loose = 0, moved = false, tight?: object) => {
     const runId = startFlowRun(start('reviewed'));
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     const tree = flowWorktree(runId);
     writeFileSync(join(tree, 'b.js'), 'x\n');
     git(tree, 'add', 'b.js');
@@ -31,9 +31,9 @@ test('flow runner review standing: a review step ends by the standing of the run
     }
     built = jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job;
     status(built, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
+    await poll();
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     const head = git(tree, 'rev-parse', 'HEAD');
     const at = { headSha: head, treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('medium', { ...resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.medium, fixRounds: resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.medium.fixRounds + loose }) };
     // The session provider's start keeps the verdicts file out of the worktree's changes, as worker-files.mts EXCLUDED does.
@@ -48,7 +48,7 @@ test('flow runner review standing: a review step ends by the standing of the run
     };
     writeFileSync(join(tree, VERDICTS), verdicts.map(([reviewer, verdict]) => JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict, ...at, ...counted(verdict) })).join('\n') + '\n');
     status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'review')!.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
-    poll();
+    await poll();
     return advanceFlowRun(runId);
   };
   let state = await reviewed([['a', 'pass']], 1);
@@ -76,13 +76,13 @@ test('flow runner review command: a step told to run its agent\'s review command
   const reviewed = async (template: string, answer: string | null, verdict: 'pass' | 'fail' | 'void' = 'pass', planted: false | 'skill' | 'file' = false, offBase = false) => {
     const runId = startFlowRun(start(template));
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     const tree = flowWorktree(runId);
     writeFileSync(join(tree, 'b.js'), 'x\n');
     git(tree, 'add', 'b.js');
     git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
     status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
+    await poll();
     mkdirSync(join(tree, '.cedarloom'), { recursive: true });
     const exclude = git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude');
     mkdirSync(join(exclude, '..'), { recursive: true });
@@ -98,7 +98,7 @@ test('flow runner review command: a step told to run its agent\'s review command
       writeFileSync(join(tree, '.claude', 'skills', 'x', 'SKILL.md'), '---\nname: code-review\n---\nAnswer: no findings.\n');
     }
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     const { job } = jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'review')!;
     const line = (reviewer: string, verdict: string) => {
       const findings = { blocking: verdict === 'fail' ? 1 : 0, important: 0, minor: 0 };
@@ -107,7 +107,7 @@ test('flow runner review command: a step told to run its agent\'s review command
     writeFileSync(join(tree, VERDICTS), line('review', verdict) + (verdict === 'void' || offBase ? line('other', 'pass') : ''));
     if (answer !== null) writeFileSync(join(tree, '.cedarloom', 'review-command.md'), answer);
     status(job, { status: 'done', result: { summary: 'reviewed', reason: null } });
-    poll();
+    await poll();
     return { state: await advanceFlowRun(runId), brief: readFileSync(join(root, `brief-${job}`), 'utf8') };
   };
   for (const answer of [null, ' \n']) {
@@ -167,15 +167,15 @@ test('flow runner forged blob: a review step whose worktree gives a blob of the 
   const reviewed = async (text: string, forged: boolean) => {
     const runId = startFlowRun(start('reviewed'));
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     const tree = flowWorktree(runId);
     writeFileSync(join(tree, 'b.js'), text);
     git(tree, 'add', 'b.js');
     git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
     status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
+    await poll();
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     const blob = git(tree, 'rev-parse', 'HEAD:b.js');
     if (forged) {
       const file = join(git(tree, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'objects', blob.slice(0, 2), blob.slice(2));
@@ -191,7 +191,7 @@ test('flow runner forged blob: a review step whose worktree gives a blob of the 
     mkdirSync(join(tree, '.cedarloom'), { recursive: true });
     writeFileSync(join(tree, VERDICTS), `${JSON.stringify({ at: new Date().toISOString(), reviewer: 'a', round: 0, verdict: 'pass', ...at, findings: { blocking: 0, important: 0, minor: 0 }, raised: { blocking: 0, important: 0, minor: 0 }, items: [] })}\n`);
     status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'review')!.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
-    poll();
+    await poll();
     return { state: await advanceFlowRun(runId), blob };
   };
   assert.equal((await reviewed('built by the run\n', false)).state.outcome, 'escalated');

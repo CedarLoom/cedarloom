@@ -206,10 +206,10 @@ mkdirSync(watcher, { recursive: true });
 // The labels made, kept over the polls of a file: making them again costs a dozen processes a poll.
 const made = { labelled: new Set<string>(), readyLabelled: new Set<string>() };
 export const memory = (): Memory => ({ ...made, scoped: new Map(), seen: new Map(), green: new Map(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
-export const poll = () => {
+export const poll = async () => {
   const log = console.log;
   console.log = () => {};
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
 };
 export const starts = () => readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('start '));
 export const jobs = (): Job[] => JSON.parse(readFileSync(join(watcher, 'jobs.json'), 'utf8'));
@@ -285,14 +285,14 @@ template('checks', 'checks', [
 export async function built(file: string, id = 'guarded', text = 'x\n') {
   const runId = startFlowRun(start(id));
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   const tree = flowWorktree(runId);
   mkdirSync(join(tree, file, '..'), { recursive: true });
   writeFileSync(join(tree, file), text);
   execFileSync(git, ['-C', tree, 'add', file]);
   execFileSync(git, ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build']);
   status(jobs().find((j) => j.flow?.run === runId)!.job, { status: 'done', result: { summary: 'built', reason: null } });
-  poll();
+  await poll();
   const state = await advanceFlowRun(runId);
   drop(runId);
   return state;

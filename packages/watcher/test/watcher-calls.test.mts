@@ -54,18 +54,18 @@ writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'jobs.json'), '[]');
 const { cycle } = await import('../src/poll/cycle.mts');
 const { budget, conditional } = await import('@cedarloom/providers/tracker/github/repository');
 // The gh calls of fn, its log kept out of the test output.
-const traced = (fn: () => void) => {
+const traced = async (fn: () => unknown) => {
   writeFileSync(calls, '');
   const log = console.log;
   console.log = () => {};
-  try { fn(); } finally { console.log = log; }
+  try { await fn(); } finally { console.log = log; }
   return { gh: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
 };
 const poll = () => traced(() => cycle(memory()));
 
-test('watcher calls: pull request list sized to the open count plus 10, read up to 200 when that fills', () => {
+test('watcher calls: pull request list sized to the open count plus 10, read up to 200 when that fills', async () => {
   // Sorted: the repositories are read at the same time.
-  const lists = poll().gh.filter((c) => c.startsWith('pr list')).map((c) => c.split(' --json')[0]!).sort((a, b) => a.localeCompare(b));
+  const lists = (await poll()).gh.filter((c) => c.startsWith('pr list')).map((c) => c.split(' --json')[0]!).sort((a, b) => a.localeCompare(b));
   assert.deepEqual(lists, [
     'pr list -R o/busy --state open --limit 12',
     'pr list -R o/full --state open --limit 11',
@@ -73,10 +73,10 @@ test('watcher calls: pull request list sized to the open count plus 10, read up 
   ]);
 });
 
-test('watcher calls: a poll after one that counted open pull requests reads them from the lists in the count query', () => {
+test('watcher calls: a poll after one that counted open pull requests reads them from the lists in the count query', async () => {
   const mem = memory();
-  traced(() => cycle(mem));
-  const { gh } = traced(() => cycle(mem));
+  await traced(() => cycle(mem));
+  const { gh } = await traced(() => cycle(mem));
   const query = gh.find((c) => c.includes('r0: repository'));
   assert.match(query!, /r1: repository\(owner: "o", name: "busy"\) \{ pullRequests\(states: OPEN, first: 12, /);
   assert.match(query!, /r0: repository\(owner: "o", name: "idle"\) \{ pullRequests\(states: OPEN\) \{ totalCount \}/);
@@ -85,15 +85,15 @@ test('watcher calls: a poll after one that counted open pull requests reads them
   assert.deepEqual(mem.scoped.get('o/busy')!.heads, ['b-1', 'b-2']);
 });
 
-test('watcher calls: the four reads of each unchanged pull request go out once a round, all four at once', () => {
+test('watcher calls: the four reads of each unchanged pull request go out once a round, all four at once', async () => {
   const before = readFileSync(busyPrs, 'utf8');
   writeFileSync(busyPrs, JSON.stringify([1, 2].map((n) => ({ ...JSON.parse(before)[0], number: n, title: 'x', author: { login: 'me' }, headRefName: `b-${n}`, mergeStateStatus: 'BLOCKED', statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'IN_PROGRESS', conclusion: '', startedAt: '2026-12-13T00:00:00Z', detailsUrl: '' }] }))));
   try {
     const mem = memory();
-    traced(() => cycle(mem));
+    await traced(() => cycle(mem));
     // Without the last count the second round lists them by gh pr list too, as the count query's lists hold others.
     mem.open!.clear();
-    const reads = traced(() => cycle(mem)).gh.filter((c) => /^(ended )?api -i repos\/o\/busy\/(issues|pulls)\//.test(c));
+    const reads = (await traced(() => cycle(mem))).gh.filter((c) => /^(ended )?api -i repos\/o\/busy\/(issues|pulls)\//.test(c));
     let open = 0, most = 0;
     for (const line of reads) most = Math.max(most, line.startsWith('ended') ? open-- : ++open);
     assert.equal(most, 4);
@@ -101,20 +101,20 @@ test('watcher calls: the four reads of each unchanged pull request go out once a
   } finally { writeFileSync(busyPrs, before); }
 });
 
-test('watcher calls: conditional read reuses a 304 answer, and reads every page of a full page', () => {
-  const first = traced(() => assert.deepEqual(conditional(budget, 'repos/o/c/issues/1/comments', '.[]'), [{ n: 1 }]));
-  const again = traced(() => assert.deepEqual(conditional(budget, 'repos/o/c/issues/1/comments', '.[]'), [{ n: 1 }]));
+test('watcher calls: conditional read reuses a 304 answer, and reads every page of a full page', async () => {
+  const first = await traced(() => assert.deepEqual(conditional(budget, 'repos/o/c/issues/1/comments', '.[]'), [{ n: 1 }]));
+  const again = await traced(() => assert.deepEqual(conditional(budget, 'repos/o/c/issues/1/comments', '.[]'), [{ n: 1 }]));
   assert.deepEqual([...first.gh, ...again.gh], ['api -i repos/o/c/issues/1/comments?per_page=100 --jq length, (.[])', 'api -i -H If-None-Match: "e1" repos/o/c/issues/1/comments?per_page=100 --jq length, (.[])']);
   // Not kept: the next read asks without an ETag.
   for (let i = 0; i < 2; i++) assert.deepEqual(conditional(budget, 'repos/o/c/issues/2/comments', '.[]'), [{ n: 1 }, { n: 2 }]);
-  assert.deepEqual(traced(() => conditional(budget, 'repos/o/c/issues/2/comments', '.[]')).gh[0], 'api -i repos/o/c/issues/2/comments?per_page=100 --jq length, (.[])');
+  assert.deepEqual((await traced(() => conditional(budget, 'repos/o/c/issues/2/comments', '.[]'))).gh[0], 'api -i repos/o/c/issues/2/comments?per_page=100 --jq length, (.[])');
   // A path with a query gets the page size as one more parameter.
-  assert.deepEqual(traced(() => conditional(budget, 'repos/o/c/alerts?state=open', '.[]')).gh[0], 'api -i repos/o/c/alerts?state=open&per_page=100 --jq length, (.[])');
+  assert.deepEqual((await traced(() => conditional(budget, 'repos/o/c/alerts?state=open', '.[]'))).gh[0], 'api -i repos/o/c/alerts?state=open&per_page=100 --jq length, (.[])');
 });
 
-test('watcher calls: a poll writes the open pull requests and each repository\'s poll time to pulls.json, and keeps run heads in run-heads.json', () => {
+test('watcher calls: a poll writes the open pull requests and each repository\'s poll time to pulls.json, and keeps run heads in run-heads.json', async () => {
   const before = Date.now();
-  const { gh } = poll();
+  const { gh } = await poll();
   const after = Date.now();
   const state = join(root, 'state', 'cedarloom', 'watcher');
   const doc = JSON.parse(readFileSync(join(state, 'pulls.json'), 'utf8'));

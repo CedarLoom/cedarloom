@@ -62,38 +62,38 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, ...(id === 'took' ? too
 const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy]));
 // The log lines of one cycle on the open pull requests open.
-const run = (open: object[]) => {
+const run = async (open: object[]) => {
   writeFileSync(prs, JSON.stringify(open));
   writeFileSync(calls, '');
   const lines: string[] = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8') };
 };
 const { cycle } = await import('../src/poll/cycle.mts');
 
-test('watcher resume: a default taken is posted on the pull request without cl:needs-human at autonomy medium, and as a question with cl:needs-human at none', () => {
+test('watcher resume: a default taken is posted on the pull request without cl:needs-human at autonomy medium, and as a question with cl:needs-human at none', async () => {
   const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
   const kept = readFileSync(user, 'utf8');
-  const end = (level: string | null) => {
+  const end = async (level: string | null) => {
     writeFileSync(user, JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a'), ...(level ? { autonomy: { level } } : {}) } } } }));
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'took', sessionProvider: providerScript, repo: 'o/a', pr: 30, followUp: true, branch: 'feat/30-x', started: new Date().toISOString() }]));
-    return run([pr(30)]).gh;
+    return (await run([pr(30)])).gh;
   };
   try {
-    const medium = end('medium');
+    const medium = await end('medium');
     assert.match(medium, /pr comment 30 -R o\/a --body-file - << CedarLoom default taken: .*Port 8080\./);
     assert.doesNotMatch(medium, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
 
-    const every = end(null);
+    const every = await end(null);
     assert.doesNotMatch(every, /CedarLoom default taken:/);
     assert.match(every, /pr comment 30 -R o\/a --body-file - << CedarLoom follow-up question: .*Port 8080\./);
     assert.match(every, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
   } finally { writeFileSync(user, kept); }
 });
 
-test('watcher resume: a worker that waits for an answer ends as stopped once a reply starts the next one', () => {
+test('watcher resume: a worker that waits for an answer ends as stopped once a reply starts the next one', async () => {
   const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
   const kept = readFileSync(user, 'utf8');
   const comments = [
@@ -107,9 +107,9 @@ test('watcher resume: a worker that waits for an answer ends as stopped once a r
     writeFileSync(user, JSON.stringify({ maxWorkers: 3, session: providerScript, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'asks', sessionProvider: providerScript, repo: 'o/a', pr: 31, followUp: true, asked: true, branch: 'feat/31-x', started: ago(120), waited: [{ cause: 'owner', from: ago(59) }] }]));
     const open = [pr(31, { labels: [{ name: 'cl:needs-human' }] })];
-    const { lines } = run(open);
+    const { lines } = await run(open);
     assert.ok(existsSync(join(root, 'asks-stopped')), lines.join('\n'));
-    run(open);
+    await run(open);
     const ended = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.event === 'ended' && e.job === 'asks');
     assert.deepEqual(ended.map((e) => e.outcome), ['stopped']);
   } finally { writeFileSync(user, kept); }

@@ -65,13 +65,13 @@ const { logAt } = await import('../src/common.mts');
 const { openFlowRuns, stopFlowRun } = await import('../src/flow-runner.mts');
 const { gitProgram } = await import('@cedarloom/shared/git');
 // The log lines of one cycle with no job running.
-const run = () => {
+const run = async () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const lines: string[] = [];
   const log = console.log;
   console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
   return { lines };
 };
 
@@ -80,10 +80,10 @@ const origin = join(root, 'a-origin');
 mkdirSync(origin);
 initRepo(origin);
 writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${origin}'\n`, { mode: 0o755 });
-const withOrigin = (fn: () => void) => {
+const withOrigin = async (fn: () => void | Promise<void>) => {
   Object.assign(process.env, { GIT_SSH_COMMAND: join(bin, 'fake-ssh'), GIT_SSH_VARIANT: 'simple' });
   gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
-  try { fn(); } finally {
+  try { await fn(); } finally {
     delete process.env['GIT_SSH_COMMAND'];
     delete process.env['GIT_SSH_VARIANT'];
     gitAt(clone)('remote', 'set-url', 'origin', 'https://github.com/o/a.git');
@@ -97,10 +97,10 @@ const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
 const modelsOf = (n: number) => openFlowRuns().find((r) => r.issue === n)?.models ?? null;
 const opus = [{ agent: 'claude', model: 'opus', effort: 'high' }];
 
-test('model override: a writer\'s cl:model:frontier runs every step of the high issue on frontier; a non-writer\'s label is ignored and recorded with the login', () => withOrigin(() => {
+test('model override: a writer\'s cl:model:frontier runs every step of the high issue on frontier; a non-writer\'s label is ignored and recorded with the login', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
   writeFileSync(join(dir, 'limits.json'), '{}');
-  run();
+  await run();
   assert.deepEqual(modelsOf(2), {
     build: { candidates: opus, from: 'label', by: 'me', asked: ['cl:model:frontier'] },
     review: { candidates: opus, from: 'label', by: 'me', asked: ['cl:model:frontier'] },
@@ -110,22 +110,22 @@ test('model override: a writer\'s cl:model:frontier runs every step of the high 
   stopAll();
 }));
 
-test('model override: with its only model at its usage limit, the issue waits with a hold line that names the override, and no flow run starts on another model', () => withOrigin(() => {
+test('model override: with its only model at its usage limit, the issue waits with a hold line that names the override, and no flow run starts on another model', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ 'claude:opus': '2099-01-01T00:00:00Z' }));
-  const { lines } = run();
+  const { lines } = await run();
   assert.equal(modelsOf(2), null);
   assert.ok(lines.some((l) => l.startsWith('o/a#2: ') && l.includes('the model override (claude opus high) waits for usage room, with no fallback')), lines.join('\n'));
   writeFileSync(join(dir, 'limits.json'), '{}');
   stopAll();
 }));
 
-test('model override: the owner\'s stored override replaces the issue\'s labels, which are recorded as ignored', () => withOrigin(() => {
+test('model override: the owner\'s stored override replaces the issue\'s labels, which are recorded as ignored', () => withOrigin(async () => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
   writeFileSync(join(dir, 'limits.json'), '{}');
   writeFileSync(join(dir, 'overrides.json'), JSON.stringify({ 'O/A#4': { from: 'app', at: '2026-12-01T00:00:00Z', texts: ['Model:build:frontier', 'effort:review:max'] } }));
   try {
-    run();
+    await run();
     const { build, review, ignored } = modelsOf(4)!;
     assert.deepEqual(build, { candidates: opus, from: 'app', asked: ['Model:build:frontier'] });
     assert.deepEqual([review!.candidates.map((c: { effort?: string }) => c.effort), review!.from, review!.asked], [['max'], 'app', ['effort:review:max']]);

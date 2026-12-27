@@ -47,6 +47,8 @@ export type JobsPoll = Pick<Poll, 'cfg' | 'jobs' | 'caps' | 'takes' | 'appBot' |
   dropped: Set<Job>;
   // The status each job ended with this poll, for noResultEnds.
   ends: Map<Job, Status>;
+  // What each job's session provider said of its status beside the loop (readStatuses): its answer, or its error.
+  statuses?: Map<string, { s: Status } | { unread: unknown }>;
 };
 export type FlowJob = Job & { flow: NonNullable<Job['flow']> };
 export const inFlow = (job: Job): job is FlowJob => job.flow !== undefined;

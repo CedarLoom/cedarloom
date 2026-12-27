@@ -98,10 +98,10 @@ const poll = async (jobs: object[], rounds = 0) => {
   process.env['HOME'] = join(root, 'no-home');
   const m = memory();
   try {
-    cycle(m);
+    await cycle(m);
     for (let i = 0; i < rounds; i++) {
       for (const r of listRuns().runs) await advanceFlowRun(r.runId);
-      cycle(m);
+      await cycle(m);
     }
   } finally { console.log = log; process.env['HOME'] = home; }
   return readFileSync(calls, 'utf8').split('\n').filter((l) => /^(start|continue) /.test(l));

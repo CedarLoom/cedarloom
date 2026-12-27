@@ -34,9 +34,9 @@ export const cycles = (rounds = 1) => `
     const { listRuns } = await import(${JSON.stringify(fileURLToPath(new URL('../../flow/src/journal.mts', import.meta.url)))});
     const { advanceFlowRun } = await import(${JSON.stringify(fileURLToPath(new URL('../src/flow-runner.mts', import.meta.url)))});
     const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
-    cycle(memory);
+    await cycle(memory);
     for (let i = 0; i < ${rounds}; i++) {
       for (const r of listRuns().runs) await advanceFlowRun(r.runId);
-      cycle(memory);
+      await cycle(memory);
     }
   `;

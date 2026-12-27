@@ -89,7 +89,7 @@ const REMOVED = { reason: 'failed_checks', at: '2026-12-09T00:03:00Z', commit: G
 // label events of #10.
 // Its log lines, its gh calls and the briefs of the workers it started.
 type Scene = { state?: string; mergeable?: string; queue?: { required?: boolean; queued?: boolean; removed?: object | null }; testBase?: string; since?: object[]; own?: object[]; rules?: object; headRun?: string | null; group?: { run: object; jobs: object[] }; under?: string; commits?: number; review?: string; kept?: Memory; verdicts?: Verdict['verdict'][]; comments?: object[]; asks?: boolean; dequeues?: boolean | null; labels?: string[]; says?: boolean; draft?: string | true; reviewer?: string; drafts?: boolean | null; approves?: boolean | string; jobs?: object[]; history?: object[] };
-function poll(numbers: number[], { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '', kept, verdicts = [], comments = [], asks = false, dequeues = true, labels = [], says = true, draft, reviewer = 'w', drafts = true, approves = false, jobs = [], history = [] }: Scene = {}) {
+async function poll(numbers: number[], { state = 'CLEAN', mergeable = 'MERGEABLE', queue = {}, testBase = MAIN, since = [file('b.txt')], own = [file('a.txt')], rules = {}, headRun = '2026-12-08T00:00:00Z', group = { run: run(), jobs: [FAILED] }, under = 'ahead', commits = 1, review = '', kept, verdicts = [], comments = [], asks = false, dequeues = true, labels = [], says = true, draft, reviewer = 'w', drafts = true, approves = false, jobs = [], history = [] }: Scene = {}) {
   const { required = false, queued = false, removed = null } = queue;
   const head = (n: number) => tip(`feat/${n}-x`);
   const prs = numbers.map((n: number) => ({ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${n}-x`, headRefOid: head(n), baseRefName: 'main', isDraft: draft !== undefined, isCrossRepository: false, labels: labels.map((name) => ({ name })), mergeable, mergeStateStatus: state, reviewDecision: review, statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: labels.includes('cl:session') ? new Date().toISOString() : '2026-12-09T00:00:00Z' }));
@@ -153,28 +153,28 @@ esac
   const log = console.log;
   console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
-  try { cycle(memory); } finally { console.log = log; }
+  try { await cycle(memory); } finally { console.log = log; }
   return { memory, lines, gh: readFileSync(calls, 'utf8').split('\n'), briefs: readFileSync(starts, 'utf8').split('\n').filter(Boolean).map((l): string => JSON.parse(l)) };
 }
 const merges = (gh: string[]) => gh.filter((c: string) => c.startsWith('pr merge') || c.includes('enqueuePullRequest'));
 
-test('merge queue: a head behind the base is enqueued as it is, also where the rules ask for an up-to-date branch, and no branch gets a push', () => {
+test('merge queue: a head behind the base is enqueued as it is, also where the rules ask for an up-to-date branch, and no branch gets a push', async () => {
   for (const state of ['CLEAN', 'BEHIND']) {
-    const { lines } = poll([10], { state, queue: { required: true }, testBase: OLD, rules: { upToDate: true } });
+    const { lines } = await poll([10], { state, queue: { required: true }, testBase: OLD, rules: { upToDate: true } });
     assert.ok(lines.includes(`o/a#10: queued ${HEADS[10]}`), lines.join('\n'));
     assert.equal(tip('feat/10-x'), HEADS[10]);
   }
 });
 
-test('merge queue: a queued pull request gets no push, though it conflicts with the base and the merge would apply cleanly', () => {
-  const { lines, briefs } = poll([10], { mergeable: 'CONFLICTING', state: 'DIRTY', queue: { required: true, queued: true } });
+test('merge queue: a queued pull request gets no push, though it conflicts with the base and the merge would apply cleanly', async () => {
+  const { lines, briefs } = await poll([10], { mergeable: 'CONFLICTING', state: 'DIRTY', queue: { required: true, queued: true } });
   assert.ok(lines.includes('o/a#10: wait: in the merge queue of main, which takes no push'), lines.join('\n'));
   assert.equal(tip('feat/10-x'), HEADS[10]);
   assert.deepEqual(briefs, []);
 });
 
-test('merge queue removal: the pull request\'s own failure in its merge group starts the red-check follow-up with that run\'s log, and enqueues it no more', () => {
-  const { lines, gh, briefs } = poll([10], { queue: { required: true, removed: REMOVED } });
+test('merge queue removal: the pull request\'s own failure in its merge group starts the red-check follow-up with that run\'s log, and enqueues it no more', async () => {
+  const { lines, gh, briefs } = await poll([10], { queue: { required: true, removed: REMOVED } });
   assert.ok(lines.includes('o/a#10: follow-up 1 started: merge queue CI red: unit'), lines.join('\n'));
   assert.equal(briefs.length, 1);
   assert.ok(briefs[0]!.includes('ci / unit / test:\n\n> 1 test failed: merged together'), briefs[0]);
@@ -182,7 +182,7 @@ test('merge queue removal: the pull request\'s own failure in its merge group st
   assert.deepEqual(merges(gh), []);
 });
 
-test('merge queue removal: a cancelled run, a job that lost its runner or a group on a pull request that did not land is no red check: the owner gets it, and it is not queued again', () => {
+test('merge queue removal: a cancelled run, a job that lost its runner or a group on a pull request that did not land is no red check: the owner gets it, and it is not queued again', async () => {
   const lost = { ...FAILED, conclusion: 'cancelled', steps: [] };
   const gate = { ...FAILED, id: 62, name: 'check', startedAt: '2026-12-09T00:05:00Z' };
   for (const [why, more] of Object.entries({
@@ -190,73 +190,73 @@ test('merge queue removal: a cancelled run, a job that lost its runner or a grou
     'lost runner': { group: { run: run(), jobs: [lost, gate] } },
     'other pull request': { under: 'diverged' },
   })) {
-    const { lines, gh, briefs } = poll([10], { queue: { required: true, removed: REMOVED }, ...more });
+    const { lines, gh, briefs } = await poll([10], { queue: { required: true, removed: REMOVED }, ...more });
     assert.ok(lines.includes(`o/a#10: not queued again, labelled cl:needs-human: ${HEADS[10].slice(0, 7)} left the merge queue of main unmerged: \`failed_checks\``), `${why}: ${lines.join('\n')}`);
     assert.deepEqual([briefs, merges(gh)], [[], []], why);
   }
 });
 
-test('merge queue removal: a run of the merge group that goes on holds the pull request, with no label, until its failed jobs show', () => {
-  const { lines, gh, briefs } = poll([10], { queue: { required: true, removed: REMOVED }, group: { run: run({ status: 'in_progress', conclusion: null }), jobs: [FAILED] } });
+test('merge queue removal: a run of the merge group that goes on holds the pull request, with no label, until its failed jobs show', async () => {
+  const { lines, gh, briefs } = await poll([10], { queue: { required: true, removed: REMOVED }, group: { run: run({ status: 'in_progress', conclusion: null }), jobs: [FAILED] } });
   assert.ok(lines.includes('o/a#10: wait: it left the merge queue of main, and the checks of its merge group run on'), lines.join('\n'));
   assert.deepEqual([briefs, merges(gh), gh.filter((c) => c.includes('issues/10/labels -f'))], [[], [], []]);
 });
 
-test('merge queue removal: a rebase queue\'s group stands below each commit of the pull request but its merges, so its own failure starts the follow-up', () => {
+test('merge queue removal: a rebase queue\'s group stands below each commit of the pull request but its merges, so its own failure starts the follow-up', async () => {
   const queue = { kind: 'queue', method: 'rebase', groupSize: null, timeoutMinutes: null };
   const own = git(work, 'commit-tree', '-p', HEADS[10], '-m', 'more', `${HEADS[10]}^{tree}`);
   const head = git(work, 'commit-tree', '-p', own, '-p', MAIN, '-m', 'Merge main', `${own}^{tree}`);
   git(work, 'push', '--quiet', origin, `${head}:refs/heads/feat/10-x`);
   try {
-    const { lines } = poll([10], { queue: { required: true, removed: REMOVED }, rules: { queue }, commits: 2 });
+    const { lines } = await poll([10], { queue: { required: true, removed: REMOVED }, rules: { queue }, commits: 2 });
     assert.ok(lines.includes('o/a#10: follow-up 1 started: merge queue CI red: unit'), lines.join('\n'));
     // One commit of its own: the group stood on another pull request's commit, which did not land.
     const one = git(work, 'commit-tree', '-p', HEADS[10], '-p', MAIN, '-m', 'Merge main', `${HEADS[10]}^{tree}`);
     git(work, 'push', '--quiet', '--force', origin, `${one}:refs/heads/feat/10-x`);
-    const other = poll([10], { queue: { required: true, removed: REMOVED }, rules: { queue }, commits: 2 });
+    const other = await poll([10], { queue: { required: true, removed: REMOVED }, rules: { queue }, commits: 2 });
     assert.ok(other.lines.some((l) => l.startsWith('o/a#10: not queued again, labelled cl:needs-human: ')), other.lines.join('\n'));
   } finally { git(origin, 'update-ref', 'refs/heads/feat/10-x', HEADS[10]); }
 });
 
-test('merge queue removal: runs that cannot be read hold no conflict follow-up', () => {
-  const { lines } = poll([10], { mergeable: 'CONFLICTING', state: 'DIRTY', queue: { required: true, removed: REMOVED }, headRun: null });
+test('merge queue removal: runs that cannot be read hold no conflict follow-up', async () => {
+  const { lines } = await poll([10], { mergeable: 'CONFLICTING', state: 'DIRTY', queue: { required: true, removed: REMOVED }, headRun: null });
   const pushed = tip('feat/10-x');
   git(origin, 'update-ref', 'refs/heads/feat/10-x', HEADS[10]);
   assert.ok(lines.includes(`o/a#10: conflict follow-up: merged main in code and pushed ${pushed}, no worker`), lines.join('\n'));
 });
 
-test('merge queue removal: a head the watcher enqueued on an earlier poll is not queued again, though no run of it shows that the removal was of it', () => {
-  const { memory } = poll([10], { queue: { required: true } });
-  const { lines, gh } = poll([10], { queue: { required: true, removed: { ...REMOVED, commit: null } }, headRun: '2026-12-09T00:10:00Z', kept: memory });
+test('merge queue removal: a head the watcher enqueued on an earlier poll is not queued again, though no run of it shows that the removal was of it', async () => {
+  const { memory } = await poll([10], { queue: { required: true } });
+  const { lines, gh } = await poll([10], { queue: { required: true, removed: { ...REMOVED, commit: null } }, headRun: '2026-12-09T00:10:00Z', kept: memory });
   assert.ok(lines.some((l) => l.startsWith('o/a#10: not queued again, labelled cl:needs-human: ')), lines.join('\n'));
   assert.deepEqual(merges(gh), []);
 });
 
-test('merge queue removal: a head pushed since the removal is queued', () => {
-  const { lines } = poll([10], { queue: { required: true, removed: REMOVED }, headRun: '2026-12-09T00:10:00Z' });
+test('merge queue removal: a head pushed since the removal is queued', async () => {
+  const { lines } = await poll([10], { queue: { required: true, removed: REMOVED }, headRun: '2026-12-09T00:10:00Z' });
   assert.ok(lines.includes(`o/a#10: queued ${HEADS[10]}`), lines.join('\n'));
 });
 
-test('stale test merge: a head behind a base that asks for no up-to-date branch merges as it is, by the files of a test merge on an earlier commit of the base', () => {
-  const { lines } = poll([10], { testBase: OLD });
+test('stale test merge: a head behind a base that asks for no up-to-date branch merges as it is, by the files of a test merge on an earlier commit of the base', async () => {
+  const { lines } = await poll([10], { testBase: OLD });
   assert.ok(lines.includes(`o/a#10: merged ${HEADS[10]}`), lines.join('\n'));
   assert.equal(tip('feat/10-x'), HEADS[10]);
 });
 
-test('stale test merge: a base that since changed or renamed a file of the pull request gets merged into its branch, and with a queue holds the enqueue', () => {
+test('stale test merge: a base that since changed or renamed a file of the pull request gets merged into its branch, and with a queue holds the enqueue', async () => {
   for (const more of [
     { since: [file('a.txt')] },
     { since: [file('.github/workflows/a.yml', { status: 'renamed', previousPath: 'a.txt' })] },
     { since: [file('d.txt')], own: [file('a.txt'), file('d.txt')] },
     { since: Array.from({ length: 300 }, (_, i) => file(`f${i}`)) },
   ]) {
-    const held = poll([10], { testBase: OLD, queue: { required: true }, ...more });
+    const held = await poll([10], { testBase: OLD, queue: { required: true }, ...more });
     assert.ok(held.lines.some((l) => l.startsWith('o/a#10: not merged: the base ') && !l.includes('labelled')), held.lines.join('\n'));
     held.memory.stale!.get('o/a#10')!.since -= 61 * 60_000;
-    const long = poll([10], { testBase: OLD, queue: { required: true }, kept: held.memory, ...more });
+    const long = await poll([10], { testBase: OLD, queue: { required: true }, kept: held.memory, ...more });
     assert.ok(long.lines.some((l) => l.startsWith('o/a#10: not merged: the base ') && l.endsWith(', labelled cl:needs-human: merge main into it, or merge it yourself')), long.lines.join('\n'));
     assert.equal(tip('feat/10-x'), HEADS[10]);
-    const { lines, gh } = poll([10], { testBase: OLD, ...more });
+    const { lines, gh } = await poll([10], { testBase: OLD, ...more });
     const pushed = tip('feat/10-x');
     git(origin, 'update-ref', 'refs/heads/feat/10-x', HEADS[10]);
     assert.ok(lines.includes(`o/a#10: wait: main moved to ${MAIN.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`), lines.join('\n'));
@@ -264,11 +264,11 @@ test('stale test merge: a base that since changed or renamed a file of the pull 
   }
 });
 
-test('up-to-date branch: a base that asks for one gets merged into one branch behind it per poll, by its rules or the host\'s merge state', () => {
+test('up-to-date branch: a base that asks for one gets merged into one branch behind it per poll, by its rules or the host\'s merge state', async () => {
   const reset = () => { for (const [n, oid] of Object.entries(HEADS)) git(origin, 'update-ref', `refs/heads/feat/${n}-x`, oid); };
   for (const more of [{ rules: { upToDate: true } }, { state: 'BEHIND' }]) {
     try {
-      const { lines, gh } = poll([10, 12], more);
+      const { lines, gh } = await poll([10, 12], more);
       const pushed = tip('feat/10-x');
       assert.deepEqual(git(origin, 'rev-list', '--parents', '-n', '1', pushed).split(' ').slice(1), [HEADS[10], MAIN]);
       assert.ok(lines.includes(`o/a#10: wait: main moved to ${MAIN.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`), lines.join('\n'));
@@ -279,8 +279,8 @@ test('up-to-date branch: a base that asks for one gets merged into one branch be
   }
 });
 
-test('up-to-date branch: a pull request behind its base that lacks a review gets no push', () => {
-  const { lines } = poll([10], { state: 'BEHIND', review: 'REVIEW_REQUIRED' });
+test('up-to-date branch: a pull request behind its base that lacks a review gets no push', async () => {
+  const { lines } = await poll([10], { state: 'BEHIND', review: 'REVIEW_REQUIRED' });
   assert.ok(lines.includes('o/a#10: wait: merge state BEHIND: a required review is missing'), lines.join('\n'));
   assert.equal(tip('feat/10-x'), HEADS[10]);
 });
@@ -291,46 +291,46 @@ const QUEUED = { required: true, queued: true };
 const DRAFTS = join(dir, 'drafts.json'), DRAFT = 'pr ready 10 -R o/a --undo', READY = 'pr ready 10 -R o/a';
 const OUT = `o/a#10: taken out of the merge queue of main: a review has Blocking or Important findings at ${HEADS[10]}`;
 
-test('merge queue finding: a queued pull request leaves the queue before its fix starts, and is queued again at that head only once its review passes', () => {
-  const out = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND] });
+test('merge queue finding: a queued pull request leaves the queue before its fix starts, and is queued again at that head only once its review passes', async () => {
+  const out = await poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND] });
   assert.ok(out.lines.includes(OUT), out.lines.join('\n'));
   assert.equal(out.gh.filter((c) => c.includes('dequeuePullRequest')).length, 1);
   assert.deepEqual(out.briefs, []);
   const left = { queue: { required: true, removed: { reason: 'manual', at: '2026-12-09T00:03:00Z', commit: null } }, comments: [FOUND, comment(`CedarLoom took this pull request out of the merge queue at ${HEADS[10]}: a finding.`, '2026-12-09T00:03:01Z')] };
-  const fix = poll([10], { ...left, verdicts: ['fail'] });
+  const fix = await poll([10], { ...left, verdicts: ['fail'] });
   assert.ok(fix.lines.includes(`o/a#10: follow-up 1 started: review findings at ${HEADS[10]}`), fix.lines.join('\n'));
   assert.deepEqual(merges(fix.gh), []);
-  const passed = poll([10], { ...left, verdicts: ['fail', 'pass'] });
+  const passed = await poll([10], { ...left, verdicts: ['fail', 'pass'] });
   assert.ok(passed.lines.includes(`o/a#10: queued ${HEADS[10]}`), passed.lines.join('\n'));
 });
 
-test('merge queue finding: a failed review takes a queued pull request out also where another reviewer asks for the owner', () => {
-  const { lines } = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail', 'needs-human'], comments: [FOUND] });
+test('merge queue finding: a failed review takes a queued pull request out also where another reviewer asks for the owner', async () => {
+  const { lines } = await poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail', 'needs-human'], comments: [FOUND] });
   assert.ok(lines.includes(OUT), lines.join('\n'));
 });
 
-test('merge queue finding: a trusted text that asks for changes takes a queued pull request out of the queue, whatever holds its follow-up', () => {
+test('merge queue finding: a trusted text that asks for changes takes a queued pull request out of the queue, whatever holds its follow-up', async () => {
   const ran = [1, 2].map((n) => comment(`CedarLoom follow-up ${n} of 2: 1 trusted review text(s) asking for changes`, `2026-12-08T0${n}:00:00Z`));
   for (const more of [{}, { comments: ran }, { labels: ['cl:session'] }, { labels: ['cl:needs-human'], comments: ran }]) {
     rmSync(DRAFTS, { force: true });
-    const { lines, briefs, gh } = poll([10], { queue: QUEUED, asks: true, ...more });
+    const { lines, briefs, gh } = await poll([10], { queue: QUEUED, asks: true, ...more });
     assert.ok(lines.includes('o/a#10: taken out of the merge queue of main: a trusted text asks for changes; made a draft: a trusted text asks for changes'), lines.join('\n'));
     assert.ok(gh.findIndex((c) => c.includes('dequeuePullRequest')) < gh.indexOf(DRAFT), gh.join('\n'));
     assert.deepEqual(briefs, []);
   }
 });
 
-test('merge queue finding: a person\'s plain comment leaves a queued pull request in the queue', () => {
+test('merge queue finding: a person\'s plain comment leaves a queued pull request in the queue', async () => {
   const said = { url: 'https://github.com/o/a/pull/10#issuecomment-2', author: 'w', association: 'MEMBER', body: 'Looks good, I queued it.', at: '2026-12-09T00:01:00Z' };
-  const { lines, gh } = poll([10], { queue: QUEUED, comments: [said] });
+  const { lines, gh } = await poll([10], { queue: QUEUED, comments: [said] });
   assert.ok(lines.includes('o/a#10: wait: in the merge queue of main, which takes no push'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.includes('dequeuePullRequest')), []);
 });
 
-test('merge queue finding: a removal the host refuses is said on the pull request, goes to the owner and starts no follow-up', () => {
+test('merge queue finding: a removal the host refuses is said on the pull request, goes to the owner and starts no follow-up', async () => {
   for (const labels of [[], ['cl:needs-human']]) {
     writeFileSync(join(dir, 'owner.json'), JSON.stringify({ 'o/a#10': { reason: 'another reason', cap: null } }));
-    const { lines, gh, briefs } = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND], dequeues: false, labels });
+    const { lines, gh, briefs } = await poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND], dequeues: false, labels });
     const line = lines.find((l) => l.startsWith(`o/a#10: not taken out of the merge queue of main, though a review has Blocking or Important findings at ${HEADS[10]}: `));
     assert.ok(line, lines.join('\n'));
     assert.equal(gh.filter((c) => c.startsWith('pr comment 10 ')).length, 1);
@@ -341,47 +341,47 @@ test('merge queue finding: a removal the host refuses is said on the pull reques
   }
 });
 
-test('merge queue finding: a pull request that left the queue just before its removal gets no comment and no label', () => {
-  const { lines, gh } = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND], dequeues: null });
+test('merge queue finding: a pull request that left the queue just before its removal gets no comment and no label', async () => {
+  const { lines, gh } = await poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND], dequeues: null });
   assert.ok(lines.includes('o/a#10: wait: it left the merge queue of main before the watcher took it out'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('pr comment') || c.includes('issues/10/labels -f')), []);
 });
 
-test('merge queue finding: a removal whose comment could not be posted still counts as the watcher\'s, so the passed head is queued again', () => {
-  const { memory } = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND], says: false });
-  const { lines } = poll([10], { queue: { required: true, removed: { reason: 'manual', at: new Date().toISOString(), commit: null } }, comments: [FOUND], verdicts: ['fail', 'pass'], kept: memory });
+test('merge queue finding: a removal whose comment could not be posted still counts as the watcher\'s, so the passed head is queued again', async () => {
+  const { memory } = await poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND], says: false });
+  const { lines } = await poll([10], { queue: { required: true, removed: { reason: 'manual', at: new Date().toISOString(), commit: null } }, comments: [FOUND], verdicts: ['fail', 'pass'], kept: memory });
   assert.ok(lines.includes(`o/a#10: queued ${HEADS[10]}`), lines.join('\n'));
 });
 
-test('merge queue finding: a pull request queued again by hand after its removal stays queued until a newer finding', () => {
-  const { memory } = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND] });
+test('merge queue finding: a pull request queued again by hand after its removal stays queued until a newer finding', async () => {
+  const { memory } = await poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND] });
   const old = { state: 'UNKNOWN', queue: QUEUED, asks: true, kept: memory };
-  const kept = poll([10], old);
+  const kept = await poll([10], old);
   assert.deepEqual(kept.gh.filter((c) => c.includes('dequeuePullRequest')), [], kept.lines.join('\n'));
   // The fixture records its verdicts now, so this fail is newer than the removal.
-  const again = poll([10], { ...old, asks: false, verdicts: ['fail'], comments: [FOUND] });
+  const again = await poll([10], { ...old, asks: false, verdicts: ['fail'], comments: [FOUND] });
   assert.ok(again.lines.includes(OUT), again.lines.join('\n'));
 });
 
-test('merge queue finding: a text posted while the poll that removed the pull request ran is no newer finding, a verdict recorded then is', () => {
+test('merge queue finding: a text posted while the poll that removed the pull request ran is no newer finding, a verdict recorded then is', async () => {
   const now = Date.now();
-  const removed = () => ({ ...poll([10], { queue: QUEUED }).memory, left: new Map([['o/a#10', { head: HEADS[10], at: now + 60_000, verdicts: 0, texts: now }]]) });
+  const removed = async () => ({ ...(await poll([10], { queue: QUEUED })).memory, left: new Map([['o/a#10', { head: HEADS[10], at: now + 60_000, verdicts: 0, texts: now }]]) });
   // The stand-in dates the change request 2026-12-09T00:01Z and the verdict now.
-  const text = poll([10], { state: 'UNKNOWN', queue: QUEUED, asks: true, kept: removed() });
+  const text = await poll([10], { state: 'UNKNOWN', queue: QUEUED, asks: true, kept: await removed() });
   assert.deepEqual(text.gh.filter((c) => c.includes('dequeuePullRequest')), [], text.lines.join('\n'));
-  const verdict = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND], kept: removed() });
+  const verdict = await poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND], kept: await removed() });
   assert.ok(verdict.lines.includes(OUT), verdict.lines.join('\n'));
 });
 
-test('merge queue finding: a session on the branch holds the fix, not the removal from the queue', () => {
+test('merge queue finding: a session on the branch holds the fix, not the removal from the queue', async () => {
   git(clone, 'fetch', '--quiet', 'origin', 'feat/10-x:feat/10-x');
   const lead = join(root, 'lead');
   git(clone, 'worktree', 'add', '--quiet', lead, 'feat/10-x');
   const busy = spawn('sleep', ['60'], { cwd: lead, stdio: 'ignore' });
   try {
-    const out = poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND] });
+    const out = await poll([10], { state: 'UNKNOWN', queue: QUEUED, verdicts: ['fail'], comments: [FOUND] });
     assert.ok(out.lines.includes(OUT), out.lines.join('\n'));
-    const held = poll([10], { queue: { required: true }, verdicts: ['fail'], comments: [FOUND] });
+    const held = await poll([10], { queue: { required: true }, verdicts: ['fail'], comments: [FOUND] });
     assert.ok(held.lines.some((l) => l.startsWith('o/a#10: skip: a session works on its branch in ')), held.lines.join('\n'));
     assert.deepEqual([out.briefs, held.briefs], [[], []]);
   } finally {
@@ -398,148 +398,148 @@ const made = () => new Date(Date.now() - 600_000).toISOString();
 const ANSWERED = { ...comment(`CedarLoom follow-up 1 of 2 at ${OLD}: 1 trusted review text(s) asking for changes. A worker is on it. It got the trusted text up to 2026-12-09T00:01:00Z.`, '2026-12-09T00:02:00Z'), association: 'OWNER' };
 const drafting = (gh: string[]) => gh.filter((c) => c.startsWith('pr ready '));
 
-test('objection: a change request makes a ready pull request a draft once, its fix follow-up starts on the draft, and a pushed fix makes it ready again', () => {
+test('objection: a change request makes a ready pull request a draft once, its fix follow-up starts on the draft, and a pushed fix makes it ready again', async () => {
   rmSync(DRAFTS, { force: true });
-  const first = poll([10], { asks: true });
+  const first = await poll([10], { asks: true });
   assert.ok(first.lines.includes('o/a#10: made a draft: a trusted text asks for changes'), first.lines.join('\n'));
   assert.deepEqual([drafting(first.gh), first.briefs, merges(first.gh)], [[DRAFT], [], []]);
-  const fix = poll([10], { asks: true, state: 'DRAFT', draft: new Date().toISOString() });
+  const fix = await poll([10], { asks: true, state: 'DRAFT', draft: new Date().toISOString() });
   assert.ok(fix.lines.includes('o/a#10: follow-up 1 started: 1 trusted review text(s) asking for changes'), fix.lines.join('\n'));
   assert.deepEqual(drafting(fix.gh), []);
   record(OLD);
-  const pushed = poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED] });
+  const pushed = await poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED] });
   assert.ok(pushed.lines.includes('o/a#10: ready: the text that asked for changes is settled'), pushed.lines.join('\n'));
   assert.deepEqual(drafting(pushed.gh), [READY]);
 });
 
-test('objection: an open draft older than 90 days stays the watcher\'s own after its record is written again', () => {
+test('objection: an open draft older than 90 days stays the watcher\'s own after its record is written again', async () => {
   const at = '2026-01-01T00:00:00.000Z';
   record(HEADS[10], { at, told: undefined });
-  poll([10], { asks: true, state: 'DRAFT', draft: at, comments: [ANSWERED] });
-  const back = poll([10], { state: 'DRAFT', draft: at });
+  await poll([10], { asks: true, state: 'DRAFT', draft: at, comments: [ANSWERED] });
+  const back = await poll([10], { state: 'DRAFT', draft: at });
   assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
   // Without a date from the host it may be a person's later draft.
   record(HEADS[10], { at });
-  const undated = poll([10], { state: 'DRAFT', draft: true });
+  const undated = await poll([10], { state: 'DRAFT', draft: true });
   assert.deepEqual(drafting(undated.gh), [], undated.lines.join('\n'));
   // Ready again only now, it stays ready for the objection it was made a draft for.
   record(HEADS[10], { at, ready: made() });
-  const ready = poll([10], { asks: true });
+  const ready = await poll([10], { asks: true });
   assert.deepEqual(drafting(ready.gh), [], ready.lines.join('\n'));
 });
 
-test('objection: an answer without a push leaves the draft, and a change request its author took back makes it ready', () => {
+test('objection: an answer without a push leaves the draft, and a change request its author took back makes it ready', async () => {
   record(HEADS[10]);
-  const answered = poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED] });
+  const answered = await poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED] });
   assert.ok(answered.lines.includes('o/a#10: wait: a draft: the text that asked for changes was answered without a push, or its worker did not finish; push, or mark it ready yourself'), answered.lines.join('\n'));
   assert.deepEqual(drafting(answered.gh), [], answered.lines.join('\n'));
-  const back = poll([10], { state: 'DRAFT', draft: made() });
+  const back = await poll([10], { state: 'DRAFT', draft: made() });
   assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
 });
 
-test('objection: in the work mode watch the watcher\'s own draft stays one though its objections are settled', () => {
+test('objection: in the work mode watch the watcher\'s own draft stays one though its objections are settled', async () => {
   const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const parsed = JSON.parse(before);
   parsed.watch.repos['o/a'].workMode = 'watch';
   writeFileSync(config, JSON.stringify(parsed));
   try {
     record(HEADS[10]);
-    const { lines, gh } = poll([10], { state: 'DRAFT', draft: made() });
+    const { lines, gh } = await poll([10], { state: 'DRAFT', draft: made() });
     assert.deepEqual(drafting(gh), [], lines.join('\n'));
   } finally { writeFileSync(config, before); }
 });
 
-test('objection: a draft a person made is left alone, also where the watcher made an earlier one, and one a person made ready stays ready', () => {
+test('objection: a draft a person made is left alone, also where the watcher made an earlier one, and one a person made ready stays ready', async () => {
   const settledNow = { asks: true, state: 'DRAFT', comments: [ANSWERED] };
   for (const [set, draft] of [[() => rmSync(DRAFTS, { force: true }), true], [() => record(OLD), new Date().toISOString()], [() => record(OLD, { ready: made() }), made()]] as const) {
     set();
-    const { lines, gh, briefs } = poll([10], { ...settledNow, draft });
+    const { lines, gh, briefs } = await poll([10], { ...settledNow, draft });
     assert.ok(lines.includes('o/a#10: skip: a draft'), lines.join('\n'));
     assert.deepEqual([drafting(gh), briefs], [[], []]);
   }
   record(HEADS[10]);
-  const ready = poll([10], { asks: true });
+  const ready = await poll([10], { asks: true });
   assert.deepEqual(drafting(ready.gh), [], ready.lines.join('\n'));
 });
 
-test('objection: a review bot\'s change request makes a draft only where trustedAuthors names the bot', () => {
+test('objection: a review bot\'s change request makes a draft only where trustedAuthors names the bot', async () => {
   const file = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), config = readFileSync(file, 'utf8');
   try {
     for (const [more, calls] of [[{}, []], [{ trustedAuthors: ['coderabbitai[bot]'] }, [DRAFT]]] as const) {
       rmSync(DRAFTS, { force: true });
       writeFileSync(file, JSON.stringify({ ...JSON.parse(config), ...more }));
-      const { lines, gh } = poll([10], { asks: true, reviewer: 'coderabbitai[bot]' });
+      const { lines, gh } = await poll([10], { asks: true, reviewer: 'coderabbitai[bot]' });
       assert.deepEqual(drafting(gh), calls, lines.join('\n'));
     }
   } finally { writeFileSync(file, config); }
 });
 
-test('objection: where the host makes no draft, the follow-up starts at once', () => {
+test('objection: where the host makes no draft, the follow-up starts at once', async () => {
   rmSync(DRAFTS, { force: true });
-  const { lines, gh, memory } = poll([10], { asks: true, drafts: false });
+  const { lines, gh, memory } = await poll([10], { asks: true, drafts: false });
   assert.ok(lines.some((l) => l.startsWith('o/a#10 draft: not made a draft, though a trusted text asks for changes: ')), lines.join('\n'));
   assert.ok(lines.includes('o/a#10: follow-up 1 started: 1 trusted review text(s) asking for changes'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('pr comment') && c.includes('draft')), []);
-  const next = poll([10], { asks: true, drafts: false, labels: ['cl:session'], kept: memory });
+  const next = await poll([10], { asks: true, drafts: false, labels: ['cl:session'], kept: memory });
   assert.deepEqual([drafting(gh), drafting(next.gh)], [[DRAFT], []], next.lines.join('\n'));
 });
 
-test('objection: a lost connection during the call, or a comment that failed, is made up for on the next poll', () => {
+test('objection: a lost connection during the call, or a comment that failed, is made up for on the next poll', async () => {
   rmSync(DRAFTS, { force: true });
-  const lost = poll([10], { asks: true, drafts: null });
+  const lost = await poll([10], { asks: true, drafts: null });
   assert.ok(lost.lines.some((l) => l.startsWith('o/a#10 draft: not made a draft')), lost.lines.join('\n'));
-  const again = poll([10], { asks: true, kept: lost.memory, says: false });
+  const again = await poll([10], { asks: true, kept: lost.memory, says: false });
   assert.deepEqual(drafting(again.gh), [DRAFT], again.lines.join('\n'));
   const told = (gh: string[]) => gh.filter((c) => c.startsWith('pr comment 10 ')).length;
-  const next = poll([10], { asks: true, state: 'DRAFT', draft: new Date().toISOString(), labels: ['cl:session'] });
+  const next = await poll([10], { asks: true, state: 'DRAFT', draft: new Date().toISOString(), labels: ['cl:session'] });
   assert.deepEqual([told(next.gh), drafting(next.gh)], [1, []], next.lines.join('\n'));
-  assert.equal(told(poll([10], { asks: true, state: 'DRAFT', draft: new Date().toISOString(), labels: ['cl:session'] }).gh), 0);
+  assert.equal(told((await poll([10], { asks: true, state: 'DRAFT', draft: new Date().toISOString(), labels: ['cl:session'] })).gh), 0);
 });
 
-test('objection: one that came while the pull request was the watcher\'s draft makes no new draft once a person marked it ready', () => {
+test('objection: one that came while the pull request was the watcher\'s draft makes no new draft once a person marked it ready', async () => {
   record(OLD, { asked: {} });
-  poll([10], { asks: true, state: 'DRAFT', draft: made(), labels: ['cl:session'] });
-  const { gh, lines } = poll([10], { asks: true });
+  await poll([10], { asks: true, state: 'DRAFT', draft: made(), labels: ['cl:session'] });
+  const { gh, lines } = await poll([10], { asks: true });
   assert.deepEqual(drafting(gh), [], lines.join('\n'));
 });
 
-test('objection: a change request whose author approved since makes no draft, and makes the watcher\'s own ready', () => {
+test('objection: a change request whose author approved since makes no draft, and makes the watcher\'s own ready', async () => {
   rmSync(DRAFTS, { force: true });
-  const { gh, lines } = poll([10], { asks: true, approves: true });
+  const { gh, lines } = await poll([10], { asks: true, approves: true });
   assert.deepEqual(drafting(gh), [], lines.join('\n'));
   record(HEADS[10]);
-  const back = poll([10], { asks: true, approves: true, state: 'DRAFT', draft: made() });
+  const back = await poll([10], { asks: true, approves: true, state: 'DRAFT', draft: made() });
   assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
 });
 
-test('objection: a push of a worker that did not finish leaves the draft, one of a worker that ended before it or that finished does not', () => {
+test('objection: a push of a worker that did not finish leaves the draft, one of a worker that ended before it or that finished does not', async () => {
   const job = { job: 'fix-10', sessionProvider: session, repo: 'o/a', pr: 10, branch: 'feat/10-x', followUp: true, requested: true, head: OLD, started: '2026-12-09T00:02:00Z', handled: true };
   for (const [ends, calls] of [[{ cut: new Date().toISOString() }, []], [{ cut: '2026-12-01T00:00:00Z' }, [READY]], [{ left: [HEADS[10]] }, [READY]]] as const) {
     record(OLD);
-    const { gh, lines } = poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED], jobs: [{ ...job, ...ends }] });
+    const { gh, lines } = await poll([10], { asks: true, state: 'DRAFT', draft: made(), comments: [ANSWERED], jobs: [{ ...job, ...ends }] });
     assert.deepEqual(drafting(gh), calls, lines.join('\n'));
   }
 });
 
-test('reply: an answered question keeps its label until a worker has the reply, also where its start fails or the watcher stops right after it', () => {
+test('reply: an answered question keeps its label until a worker has the reply, also where its start fails or the watcher stops right after it', async () => {
   rmSync(DRAFTS, { force: true });
   const NEEDS = 'cl:needs-human', LIFT = `api -X DELETE repos/o/a/issues/10/labels/${encodeURIComponent(NEEDS)}`;
   const asked = comment('CedarLoom follow-up question:\n\n> Keep the flag?', '2026-12-09T00:03:00Z');
   const waits = { labels: [NEEDS], comments: [{ ...asked, association: 'OWNER' }], approves: 'Yes, but rename it.', history: [{ event: 'labeled', label: NEEDS, at: '2026-12-09T00:03:01Z', by: 'me' }] };
   writeFileSync(noStart, '');
-  const failed = poll([10], waits);
+  const failed = await poll([10], waits);
   rmSync(noStart);
   assert.ok(failed.lines.some((l) => l.includes('no start')) && !failed.briefs.length, failed.lines.join('\n'));
   const lifted = failed.gh.includes(LIFT);
   // GitHub as that poll left it.
-  const next = poll([10], lifted ? { ...waits, labels: [], history: [...waits.history, { event: 'unlabeled', label: NEEDS, at: new Date().toISOString(), by: 'me' }] } : waits);
+  const next = await poll([10], lifted ? { ...waits, labels: [], history: [...waits.history, { event: 'unlabeled', label: NEEDS, at: new Date().toISOString(), by: 'me' }] } : waits);
   assert.deepEqual(merges(next.gh), [], next.lines.join('\n'));
   assert.equal(lifted, false, failed.lines.join('\n'));
   assert.ok(next.briefs.length === 1 && next.briefs[0]!.includes('Keep the flag?') && next.briefs[0]!.includes('Yes, but rename it.'), next.lines.join('\n'));
   assert.ok(next.gh.includes(LIFT) && !next.gh.some((c) => c.includes(`labels[]=${NEEDS}`)), next.gh.join('\n'));
   // The watcher stopped once jobs.json held the worker: the label goes before the count comment, and no second worker starts.
   const job = { job: 'job-10', sessionProvider: session, repo: 'o/a', pr: 10, branch: 'feat/10-x', followUp: true, requested: true, lifts: true, count: 'CedarLoom follow-up 1 of 2', head: HEADS[10], started: new Date().toISOString() };
-  const back = poll([10], { ...waits, jobs: [job] });
+  const back = await poll([10], { ...waits, jobs: [job] });
   const lift = back.gh.indexOf(LIFT);
   assert.ok(lift >= 0 && lift < back.gh.findIndex((c) => c.startsWith('pr comment 10 ')) && !back.briefs.length, back.gh.join('\n'));
 });

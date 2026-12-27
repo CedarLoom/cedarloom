@@ -336,15 +336,15 @@ test('host capacity: each agent\'s usage sample counts that agent\'s workers', (
   assert.deepEqual([saved.claude.reading.working, saved.codex.reading.working], [1, 2]);
 });
 
-test('usage readings: with no start asking, each poll keeps a reading ten minutes after the last one, for the chart of the last day', () => {
+test('usage readings: with no start asking, each poll keeps a reading ten minutes after the last one, for the chart of the last day', async () => {
   const dir = folder(), start = Date.parse('2026-12-14T08:00:00.000Z');
   const asked: Agent[][] = [];
   // Antigravity's reader gives no agent windows, so it never has a kept reading and is not asked at each poll for it.
-  const poll = (minutes: number, pct: number) => pollUsage(dir, ['claude', 'antigravity'], { claude: 1 }, (agents) => {
+  const poll = async (minutes: number, pct: number) => await pollUsage(dir, ['claude', 'antigravity'], { claude: 1 }, (agents) => {
     asked.push(agents);
     return [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', 'someone@example.com', pct)] }, { agent: 'antigravity', reader: 'agy usage', state: 'unknown', why: 'none' }];
   }, start + minutes * 60_000);
-  for (const [minutes, pct] of [[0, 10], [3, 11], [9, 12], [12, 20]] as const) assert.deepEqual(poll(minutes, pct), []);
+  for (const [minutes, pct] of [[0, 10], [3, 11], [9, 12], [12, 20]] as const) assert.deepEqual(await poll(minutes, pct), []);
   assert.deepEqual(asked, [['claude', 'antigravity'], ['claude', 'antigravity']]);
   assert.deepEqual(pastReadings(join(dir, 'usage.jsonl'), '2026-12-14T00:00:00.000Z'), [
     { agent: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 1, pct: 10 }] },

@@ -6,6 +6,7 @@ import { entryOf, type Place, resolve } from '../queue.mts';
 import { openBlockers } from '../select/issue-reads.mts';
 import { markRed } from '../select/red.mts';
 import { ended, endWaits, provider } from '../starts.mts';
+import { readBeside } from './read-ahead.mts';
 
 // The owner's queue (queue.json), read as ready issues are: at start, every 10 minutes, on `poll` (which the cedarloom command's queue
 // edits send) and on the next poll after a queued start found no room. Gives the issues it starts by the repository they build in
@@ -76,7 +77,7 @@ const LISTED = 500;
 // pull requests at the last read also gets their list, as gh pr list gives it, into memory.lists: the count then plus 10, newest first,
 // below 100 at that read (pollRepo). A read that fails (a repository gone, say), and a repository whose providers cannot be read, leave
 // those repositories red as their last read had them, and without a count or list.
-export function readHeads(repos: [string, string | undefined][], memory: Memory) {
+export async function readHeads(repos: [string, string | undefined][], memory: Memory) {
   const open = (memory.open ??= new Map()), lists = (memory.lists ??= new Map()), heads = (memory.heads ??= new Map());
   const before = new Map(open);
   open.clear();
@@ -104,7 +105,7 @@ export function readHeads(repos: [string, string | undefined][], memory: Memory)
     });
     const at = new Date().toISOString();
     try {
-      const found = repositoryOf(part[0]?.[0] ?? '').openPullRequests(part.map(([repo], j) => ({ repo, list: asked[j] ?? 0 })));
+      const first = part[0]![0], found = await readBeside(first, `heads ${provider} ${i}`, () => repositoryOf(first).openPullRequests(part.map(([repo], j) => ({ repo, list: asked[j] ?? 0 }))));
       part.forEach(([repo], j) => {
         const got = found[j];
         if (typeof got?.count === 'number') open.set(repo.toLowerCase(), got.count);

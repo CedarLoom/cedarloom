@@ -1,6 +1,6 @@
-// GitHub reads that several repositories' polls make later, made for a few repositories at once while the caller waits. A poll is
-// synchronous, so its reads run on threads, each one gh call at a time; the caller lets each out through its rate gate.
-import type { ExecFileSyncOptions } from 'node:child_process';
+// GitHub reads that several repositories' polls make later, made for a few repositories at once: beside the caller (beside), or while
+// it waits (read). A decision is synchronous, so the reads it waits for run on threads, each one gh call at a time; the caller lets each out through its rate gate.
+import { execFile, type ExecFileSyncOptions } from 'node:child_process';
 import { MessageChannel, type MessagePort, receiveMessageOnPort, Worker } from 'node:worker_threads';
 
 // The repositories read at once: GitHub asks for few calls at a time (https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).
@@ -9,6 +9,10 @@ const AT_ONCE = 4;
 const SLOW = 15_000;
 // An older answer is not used, but read again.
 const FRESH = 60_000;
+// A repository read beside the caller for this long is late: its caller goes on without it, and its place goes to the next one.
+const LATE = 5_000;
+// The most repositories read beside the caller, the late ones with them.
+const MOST_BESIDE = 12;
 // Past gh's own time limit (120 s): a thread that does not answer by then is given up.
 const GIVE_UP = 130_000;
 
@@ -16,8 +20,9 @@ export type Command = { file: string; args: string[]; options: ExecFileSyncOptio
 type Failure = { message: string; status?: number | null; signal?: string | null; code?: string; stdout?: string; stderr?: string };
 type Answer = { out: string } | { error: Failure };
 type WorkerData = { port: MessagePort; done: Int32Array };
-type Read = { repo: string; at: number; answer?: Answer };
-type Thread = { worker: Worker; port: MessagePort; read?: Read | undefined };
+// beside: no thread brings its answer, so nothing may wait for it.
+type Read = { repo: string; at: number; beside?: true; answer?: Answer };
+type Thread = { worker: Worker; port: MessagePort; read?: Read & { args: string[] } | undefined };
 // reads: every read of repo, through the budget, each caught on its own. It runs again after each round of answers, until none is missing.
 export type Ahead = { repo: string; reads: () => void };
 
@@ -50,8 +55,18 @@ export const unchanged = (e: unknown) => /^HTTP\/\S+ 304\b/.test(String((e as { 
 const errorOf = ({ message, ...rest }: Failure) => Object.assign(new Error(message), rest);
 const given = (answer: Answer) => { if ('error' in answer) throw errorOf(answer.error); return answer.out; };
 
+// Runs a read without holding the caller, with the errors execFileSync gives.
+const asked = ({ file, args, options: { input: _input, stdio: _stdio, ...options } }: Command) => new Promise<Answer>((done) => {
+  const child = execFile(file, args, { ...options, encoding: 'utf8' }, (e, stdout, stderr) => {
+    if (!e) return done({ out: stdout });
+    const { code } = e;
+    done({ error: { message: e.message, status: typeof code === 'number' ? code : null, signal: e.signal ?? null, ...(typeof code === 'string' ? { code } : e.killed ? { code: 'ETIMEDOUT' } : {}), stdout, stderr } });
+  });
+  child.stdin?.end();
+});
+
 // pass lets one call out (it throws while the calls are paused) and gives its command; ended takes how it went.
-export function readsAhead(pass: (args: string[]) => Command, ended: (error?: unknown) => void) {
+export function readsAhead(pass: (args: string[]) => Command, ended: (error: unknown, args: string[]) => void) {
   const done = new Int32Array(new SharedArrayBuffer(4));
   const threads: Thread[] = [];
   const kept = new Map<string, Read>();
@@ -84,7 +99,7 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
         if (!answer) continue;
         thread.read = undefined;
         read.answer = answer;
-        ended('error' in answer ? errorOf(answer.error) : undefined);
+        ended('error' in answer ? errorOf(answer.error) : undefined, read.args);
         came = true;
       }
       if (came) return true;
@@ -93,7 +108,54 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
       Atomics.wait(done, 0, seen, left);
     }
   };
-  const clear = () => { kept.clear(); repos.clear(); };
+  // The repositories read beside the caller, whose answers stay until each is cleared by its name.
+  const own = new Set<string>();
+  const clear = (repo?: string) => {
+    if (repo !== undefined) own.delete(repo.toLowerCase());
+    for (const [k, r] of kept) if (repo === undefined ? !own.has(r.repo) : r.repo === repo.toLowerCase()) kept.delete(k);
+    for (const name of repos) if (!own.has(name)) repos.delete(name);
+  };
+  // The repositories read beside the caller now, those of them that are not late, and the ones that wait for a place.
+  let out = 0, prompt = 0;
+  const waiting: (() => void)[] = [];
+  const turnedAway = () => prompt >= AT_ONCE || out >= MOST_BESIDE;
+  const next = () => { if (!turnedAway()) waiting.shift()?.(); };
+  // Makes the reads of one repository without holding the caller, one call at a time, and gives how long they took (ms). late runs once
+  // where they take over LATE. A call the gate lets not out ends them, as the repository's turn says why.
+  const beside = async ({ repo, reads }: Ahead, late: () => void = () => {}): Promise<number> => {
+    const name = repo.toLowerCase();
+    clear(name);
+    own.add(name);
+    repos.add(name);
+    while (turnedAway()) await new Promise<void>((go) => waiting.push(go));
+    out++;
+    prompt++;
+    const began = Date.now();
+    let held = true;
+    const leave = () => { if (held) { held = false; prompt--; next(); } };
+    const timer = setTimeout(() => { leave(); late(); }, LATE);
+    try {
+      for (;;) {
+        const wanted: string[][] = planned = [];
+        // A failed read is its repository's own, which meets it again in its turn.
+        try { reads(); } catch { /* as above */ } finally { planned = undefined; }
+        if (!wanted.length) return Date.now() - began;
+        for (const args of wanted) {
+          let command: Command;
+          try { command = pass(args); } catch { return Date.now() - began; }
+          const read: Read = { repo: name, at: Date.now(), beside: true };
+          kept.set(keyOf(args), read);
+          read.answer = await asked(command);
+          ended('error' in read.answer ? errorOf(read.answer.error) : undefined, args);
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+      out--;
+      leave();
+      next();
+    }
+  };
   // Reads each of asks, one call at a time for each repository, and gives the slow repositories (as asked).
   const read = (asks: Ahead[]): Set<string> => {
     // Frees the threads whose slow read ended meanwhile.
@@ -123,7 +185,7 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
         try { command = pass(args); } catch { todo.length = 0; break; }
         const { port } = thread;
         port.postMessage(command);
-        thread.read = { repo: next.repo.toLowerCase(), at: Date.now() };
+        thread.read = { repo: next.repo.toLowerCase(), at: Date.now(), args };
         kept.set(keyOf(args), thread.read);
         next.since ||= thread.read.at;
         running.set(thread.read, [next]);
@@ -156,6 +218,7 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
     const known = kept.get(key);
     if (!known) return undefined;
     kept.delete(key);
+    if (known.beside && !known.answer) return undefined;
     // One that came during other turns has its age; one still awaited is as fresh as a call made now.
     if (!known.answer) takeIn(0);
     if (known.answer && Date.now() - known.at > FRESH) return undefined;
@@ -164,5 +227,5 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error?: un
     if ('error' in known.answer && unchanged(known.answer.error) && !args.some(isEtag)) return undefined;
     return given(known.answer);
   };
-  return { read, clear, answer, planning: () => planned !== undefined };
+  return { read, beside, clear, answer, planning: () => planned !== undefined };
 }

@@ -67,7 +67,7 @@ else if (/^(pr|issue|label) list|--paginate/.test(args)) say('[]');
   const path = `${bin}:/usr/bin:/bin`;
   const poll = () => {
     writeFileSync(log, '');
-    execFileSync(process.execPath, ['--input-type=module', '-e', `const { cycle } = await import(${JSON.stringify(POLL)}); const { memory } = await import(${JSON.stringify(MEMORY)}); cycle(memory());`], { env: { ...env, PATH: path }, stdio: 'ignore' });
+    execFileSync(process.execPath, ['--input-type=module', '-e', `const { cycle } = await import(${JSON.stringify(POLL)}); const { memory } = await import(${JSON.stringify(MEMORY)}); await cycle(memory());`], { env: { ...env, PATH: path }, stdio: 'ignore' });
     return readFileSync(log, 'utf8');
   };
   // The reads that a change alone brings back: the question of an item, the merged list, the release, the comments and the project's facts.

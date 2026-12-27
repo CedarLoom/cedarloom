@@ -80,7 +80,7 @@ writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a':
 
 const { cycle }: typeof import('../src/poll/cycle.mts') = await import(WATCHER);
 // One poll over jobs; the plain provider's start and continue command lines in it.
-const poll = (jobs: object[]) => {
+const poll = async (jobs: object[]) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
   writeFileSync(calls, '');
   const log = console.log;
@@ -88,21 +88,21 @@ const poll = (jobs: object[]) => {
   // A home that does not exist: the host check cannot read the machine's load and allows 2.
   const home = process.env['HOME']!;
   process.env['HOME'] = join(root, 'no-home');
-  try { cycle(memory()); } finally { console.log = log; process.env['HOME'] = home; }
+  try { await cycle(memory()); } finally { console.log = log; process.env['HOME'] = home; }
   return readFileSync(calls, 'utf8').split('\n').filter((l) => /^(start|continue) /.test(l));
 };
 
-test('watcher guarded: a repository whose provider the guard does not cover starts no worker and continues none', () => {
+test('watcher guarded: a repository whose provider the guard does not cover starts no worker and continues none', async () => {
   // A red default branch: its fix would start.
   writeFileSync(red, '');
-  assert.deepEqual(poll([]), []);
+  assert.deepEqual(await poll([]), []);
   rmSync(red);
 
   // A worker that stopped at its usage limit waits instead of continuing.
   const limited = { job: 'old', sessionProvider: 'plain', repo: 'o/a', pr: 7, followUp: true, branch: 'feat/7-x', agent: 'claude', role: { build: { candidates: [{ agent: 'claude', model: 'opus', effort: 'high' }] } }, limited: true, outcome: true, started: new Date().toISOString() };
-  assert.deepEqual(poll([limited]), []);
+  assert.deepEqual(await poll([limited]), []);
 
   // In a repository the watcher does not poll, the job waits too: its providers come from the user config.
   writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a': { path: clone, workMode: 'off' } } } }));
-  assert.deepEqual(poll([limited]), []);
+  assert.deepEqual(await poll([limited]), []);
 });

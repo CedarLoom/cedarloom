@@ -202,7 +202,7 @@ esac
       const { cycle } = await import(${JSON.stringify(WATCHER)});
       const mem = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(['o/r']), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
       ${setupScript}
-      cycle(mem);
+      await cycle(mem);
       ${extraAfter}
     `);
   // closeDone of the done build worker of App-authored issue #30 at TIP, with appBot as the poll read the App's bot login (undefined: unread).
@@ -221,7 +221,7 @@ esac
   const secondPr = JSON.stringify([prObj(12, 'app/cedar-app')]);
   const first = await runCycle(
     `mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now());`,
-    `const { writeFileSync } = await import('node:fs'); writeFileSync(${JSON.stringify(prsFile)}, ${JSON.stringify(secondPr)}); mem.green.set('o/r#12', { head: ${JSON.stringify(HEAD)}, since: 0 }); cycle(mem);`,
+    `const { writeFileSync } = await import('node:fs'); writeFileSync(${JSON.stringify(prsFile)}, ${JSON.stringify(secondPr)}); mem.green.set('o/r#12', { head: ${JSON.stringify(HEAD)}, since: 0 }); await cycle(mem);`,
   );
   assert.equal(first.status, 0, first.stderr);
   assert.ok(first.gh.some((c) => c.startsWith('pr merge 10 -R o/r --squash --match-head-commit ')), first.gh.join('\n') + '\n' + first.stdout);

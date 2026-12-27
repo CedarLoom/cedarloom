@@ -180,7 +180,7 @@ test('flow runner merged base: a build that merged a base with a changed workflo
     gh({ origin, branch: s.branch, checks: [] });
     const runId = startFlowRun(s), tree = flowWorktree(runId), ci = '.github/workflows/ci.yml';
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     mkdirSync(join(origin, '.github', 'workflows'), { recursive: true });
     writeFileSync(join(origin, ci), 'on: push\n');
     git(origin, 'add', '.');
@@ -195,7 +195,7 @@ test('flow runner merged base: a build that merged a base with a changed workflo
       git(tree, 'commit', '-q', '-a', '-m', 'Change CI');
     }
     status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
+    await poll();
     const state = await advanceFlowRun(runId);
     drop(runId);
     return { state, pushed: git(origin, 'for-each-ref', '--format=%(objectname)', `refs/heads/${s.branch}`), head: state.prHead };
@@ -261,7 +261,7 @@ test('flow runner hidden file: a review step whose run worktree holds a file tha
   // A run of reviewed whose build commits b.js and a.js, then hides an edit of b.js.
   const runId = startFlowRun(start('reviewed'));
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   const tree = flowWorktree(runId);
   writeFileSync(join(tree, 'a.js'), 'a\n');
   writeFileSync(join(tree, 'b.js'), 'b\n');
@@ -270,9 +270,9 @@ test('flow runner hidden file: a review step whose run worktree holds a file tha
   git(tree, 'update-index', '--assume-unchanged', 'b.js');
   writeFileSync(join(tree, 'b.js'), 'hidden\n');
   status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null } });
-  poll();
+  await poll();
   await advanceFlowRun(runId);
-  poll();
+  await poll();
   const review = stateOf(runId).steps.find((x) => x.step === 'review')!;
   assert.deepEqual([review.transition, jobs().some((j) => j.flow?.run === runId && j.flow.step === 'review')], ['fail', false]);
   assert.match(review.reason!, /its worker did not start: the worktree's files differ from its head: b\.js$/);
@@ -466,7 +466,7 @@ test('flow runner pull request body: the build step\'s worker gives the title an
     gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { autonomy: { level: 'none' } } : {}) });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
-    poll();
+    await poll();
     const tree = flowWorktree(runId);
     if (!done) git(tree, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');
     if (fields) {
@@ -475,7 +475,7 @@ test('flow runner pull request body: the build step\'s worker gives the title an
     }
     save?.(tree);
     status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null, ...(done ? { done } : {}) } });
-    poll();
+    await poll();
     return advanceFlowRun(runId);
   };
   const opened = await shipped({ Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': risk.join('\n') });
@@ -559,15 +559,15 @@ test('flow runner pull request body: an outage while the owner\'s templates are 
   await advanceFlowRun(runId);
   // The clone names the owner whose templates are read.
   git(s.clone, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git');
-  poll();
+  await poll();
   git(tree, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');
   mkdirSync(join(tree, '.cedarloom'), { recursive: true });
   writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build it as asked', fields: { Summary: 'Builds it.' } }));
   status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null } });
-  poll();
+  await poll();
   assert.deepEqual(stateOf(runId).steps.map((x) => [x.step, x.status]), [['build', 'running']]);
   templates('REFUSED');
-  poll();
+  await poll();
   const refused = stateOf(runId).steps.at(-1)!;
   assert.equal(refused.status, 'failed');
   assert.match(refused.reason!, /fail the template check: could not read the templates of o\/\.github \(.*HTTP 403/);

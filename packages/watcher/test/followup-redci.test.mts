@@ -83,7 +83,7 @@ const { runStep } = await import('@cedarloom/flow/point-step');
 const { redCiContext } = await import('../src/start-points.mts');
 const memory = (): Memory => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 
-test('followUp.redCi: a red-check follow-up gets the text of each step that passed in its brief, without control or format characters, and every output in its run journal; a step that fails is logged and the worker starts', () => {
+test('followUp.redCi: a red-check follow-up gets the text of each step that passed in its brief, without control or format characters, and every output in its run journal; a step that fails is logged and the worker starts', async () => {
   step('ci-notes', '{"pass":true,"text":"unit fails on Node 22 only\\u202e\\r\\nsee the flaky list\\u0007"}');
   step('ci-crash', '');
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, watch: { repos: { 'o/a': { path: clone } } }, flow: { points: { followUp: { redCi: [{ run: ['ci-notes'] }, { run: ['ci-crash'] }] } } } }));
@@ -92,7 +92,7 @@ test('followUp.redCi: a red-check follow-up gets the text of each step that pass
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
   assert.ok(lines.includes('o/a#10: followUp.redCi run ci-crash (user): no verdict: exit 1'), lines.join('\n'));
   const [brief] = readFileSync(starts, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.ok(brief.includes('\n\nrun ci-notes (user):\n\n> unit fails on Node 22 only\n> see the flaky list\n'), brief);
@@ -102,13 +102,13 @@ test('followUp.redCi: a red-check follow-up gets the text of each step that pass
 });
 
 // One cycle over #10 with the followUp.redCiFix command name; its log lines on the pull request.
-const fixCycle = (name: string) => {
+const fixCycle = async (name: string) => {
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, watch: { repos: { 'o/a': { path: clone } } }, repos: { 'o/a': { flow: { points: { followUp: { redCiFix: [{ run: [name, '--red-ci'] }] } } } } } }));
   const lines: string[] = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
-  try { cycle(memory()); } finally { console.log = log; }
+  try { await cycle(memory()); } finally { console.log = log; }
   return lines.filter((l) => l.startsWith('o/a#10'));
 };
 // The job the cycle started before the agent, once its process ended (a deadline of a minute).
@@ -125,7 +125,7 @@ test('followUp.redCiFix: what the command changed is committed and pushed, and n
   writeFileSync(join(bin, 'take-pictures'), `#!/bin/sh\ncat > '${join(root, 'take-pictures.json')}'\necho new > view.png\necho 3 > a.txt\n`, { mode: 0o755 });
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const before = readFileSync(starts, 'utf8');
-  const lines = fixCycle('take-pictures');
+  const lines = await fixCycle('take-pictures');
   const { job, log } = await fixJob();
   assert.deepEqual(lines, [`o/a#10: follow-up: red CI job ${job.job} started: CI red: unit, no worker`]);
   const pushed = git(origin, 'rev-parse', 'refs/heads/feat/10-x');
@@ -135,7 +135,7 @@ test('followUp.redCiFix: what the command changed is committed and pushed, and n
     const { point, pr: number, head, failed, runs } = JSON.parse(readFileSync(join(root, 'take-pictures.json'), 'utf8'));
     assert.deepEqual({ point, number, head, failed, runs }, { point: 'followUp.redCiFix', number: 10, head: HEAD, failed: ['unit'], runs: [] });
     writeFileSync(prs, '[]');
-    const next = fixCycle('take-pictures');
+    const next = await fixCycle('take-pictures');
     assert.ok(next.includes(`o/a#10: follow-up: take-pictures --red-ci changed a.txt, view.png, pushed ${pushed}, no worker`), next.join('\n'));
     assert.equal(readFileSync(starts, 'utf8'), before);
   } finally {
@@ -153,10 +153,10 @@ test('followUp.redCiFix: a command that fails, or changes nothing, pushes nothin
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     writeFileSync(join(dir, 'jobs.json'), '[]');
     writeFileSync(starts, '');
-    fixCycle(name);
+    await fixCycle(name);
     const { job, log } = await fixJob();
     assert.equal(readFileSync(starts, 'utf8'), '', name);
-    const next = fixCycle(name);
+    const next = await fixCycle(name);
     assert.equal(git(origin, 'rev-parse', 'refs/heads/feat/10-x'), HEAD, log);
     assert.ok(next.includes(`o/a#10: follow-up: red CI job ${job.job} failed: ${why}`), next.join('\n'));
     assert.ok(next.includes('o/a#10: follow-up 1 started: CI red: unit'), next.join('\n'));
@@ -179,7 +179,7 @@ test('follow-up: a pull request whose branch a lead works on in a worktree of th
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
-  try { cycle(memory()); } finally {
+  try { await cycle(memory()); } finally {
     console.log = log;
     busy.kill();
     git(clone, 'worktree', 'remove', '--force', lead);
@@ -231,7 +231,7 @@ printf '{"pass":%s,"text":"diagnostic"}\\n' "$1"
   }
 });
 
-test('follow-up: red CI with a conflict starts while the conflict of another pull request that changes the same file is solved', () => {
+test('follow-up: red CI with a conflict starts while the conflict of another pull request that changes the same file is solved', async () => {
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, watch: { repos: { 'o/a': { path: clone } } } }));
   const conflict = { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', files: [{ path: 'a.txt' }], changedFiles: 1 };
   writeFileSync(prs, JSON.stringify([{ ...pr, ...conflict }, { ...pr, ...conflict, number: 11, url: 'https://github.com/o/a/pull/11', headRefName: 'feat/11-x', statusCheckRollup: [] }]));
@@ -240,6 +240,6 @@ test('follow-up: red CI with a conflict starts while the conflict of another pul
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
-  try { cycle(memory()); } finally { console.log = log; writeFileSync(prs, JSON.stringify([pr])); }
+  try { await cycle(memory()); } finally { console.log = log; writeFileSync(prs, JSON.stringify([pr])); }
   assert.ok(lines.includes('o/a#10: follow-up 1 started: CI red: unit; a merge conflict with main'), lines.join('\n'));
 });

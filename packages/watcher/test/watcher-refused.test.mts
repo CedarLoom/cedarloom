@@ -70,65 +70,65 @@ const { advanceFlowRun } = await import('../src/flow-runner.mts');
 const { expireRefusals } = await import('../src/starts.mts');
 const jobs = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
 // One cycle, its log lines kept out of the test output.
-const run = (m: Memory) => {
+const run = async (m: Memory) => {
   const log = console.log;
   console.log = () => {};
-  try { cycle(m); } finally { console.log = log; }
+  try { await cycle(m); } finally { console.log = log; }
 };
 
 test('watcher refused start: an Antigravity start agy would run in its default mode starts nothing, and the next poll starts the next candidate', async () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const m = memory();
   // The first poll starts the issue's flow run, which then waits at its build step.
-  run(m);
+  await run(m);
   for (const r of listRuns().runs) await advanceFlowRun(r.runId);
-  run(m);
+  await run(m);
   assert.deepEqual(jobs(), []);
-  run(m);
+  await run(m);
   assert.deepEqual(jobs().map((j: Job) => j.agent), ['claude']);
 });
 
-test('watcher refused start: a worker whose agent denied its work ends as refused', () => {
+test('watcher refused start: a worker whose agent denied its work ends as refused', async () => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'denied', sessionProvider: providerScript, repo: 'o/x', pr: 1, followUp: true, branch: 'feat/1-x', agent: 'antigravity', started: new Date().toISOString() }]));
-  run(memory());
+  await run(memory());
   const ended = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.job === 'denied');
   assert.deepEqual(ended.map((e) => e.outcome), ['refused']);
 });
 
-test('watcher refused start: a continue after a usage limit that Antigravity refuses keeps the job waiting, and the next poll continues it on the next candidate', () => {
+test('watcher refused start: a continue after a usage limit that Antigravity refuses keeps the job waiting, and the next poll continues it on the next candidate', async () => {
   const role = { build: { candidates: [{ agent: 'antigravity', model: 'gemini-x-high' }, { agent: 'claude', model: 'opus' }] } };
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: providerScript, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', agent: 'claude', role, limited: true, outcome: true, started: new Date().toISOString() }]));
   const m = memory();
-  run(m);
+  await run(m);
   assert.deepEqual(jobs().filter((j: Job) => j.repo === 'o/x').map((j: Job) => [j.job, j.limited, j.stuck]), [['old', true, undefined]]);
-  run(m);
+  await run(m);
   assert.deepEqual(jobs().filter((j: Job) => j.repo === 'o/x').map((j: Job) => [j.job, j.agent, j.first]), [['job-claude', 'claude', 'old']]);
 });
 
-test('watcher: while the trigger pull-requests is off a follow-up and a review that stopped at a usage limit wait, and one handed back at build continues', () => {
+test('watcher: while the trigger pull-requests is off a follow-up and a review that stopped at a usage limit wait, and one handed back at build continues', async () => {
   const role = { build: { candidates: [{ agent: 'claude', model: 'opus' }] } };
   const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8'), config = JSON.parse(before);
-  const next = (job: Partial<Job>) => {
+  const next = async (job: Partial<Job>) => {
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: providerScript, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', agent: 'claude', role, limited: true, outcome: true, started: new Date().toISOString(), ...job }]));
-    run(memory());
+    await run(memory());
     return jobs().filter((j: Job) => j.repo === 'o/x').map((j: Job) => j.job);
   };
   try {
     writeFileSync(user, JSON.stringify({ ...config, flow: { ...config.flow, triggers: { ...config.flow.triggers, 'pull-requests': { enabled: false } } } }));
-    assert.deepEqual([next({}), next({ review: true }), next({ stage: 'build' })], [['old'], ['old'], ['job-claude']]);
+    assert.deepEqual([await next({}), await next({ review: true }), await next({ stage: 'build' })], [['old'], ['old'], ['job-claude']]);
   } finally { writeFileSync(user, before); }
-  assert.deepEqual(next({ review: true }), ['job-claude']);
+  assert.deepEqual(await next({ review: true }), ['job-claude']);
 });
 
-test('watcher refused start: a job waiting after its usage limit whose every candidate agent refused its work ends as failed, and one whose agent refused a start this hour waits', () => {
+test('watcher refused start: a job waiting after its usage limit whose every candidate agent refused its work ends as failed, and one whose agent refused a start this hour waits', async () => {
   const role = { build: { candidates: [{ agent: 'antigravity', model: 'gemini-x-high' }] } };
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'gone', sessionProvider: providerScript, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', agent: 'claude', role, limited: true, outcome: true, started: new Date().toISOString() }]));
   const m = memory();
   m.refused.set('antigravity', { why: 'refused start', at: Date.now() });
-  run(m);
+  await run(m);
   assert.deepEqual(jobs().filter((j: Job) => j.repo === 'o/x').map((j: Job) => [j.job, j.stuck, j.limited]), [['gone', undefined, true]]);
   m.refused.set('antigravity', { why: 'refused its work', at: null });
-  run(m);
+  await run(m);
   assert.deepEqual(jobs().filter((j: Job) => j.repo === 'o/x').map((j: Job) => [j.job, j.stuck]), [['gone', true]]);
 });
 

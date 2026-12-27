@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { notice } from '@cedarloom/contracts/notify';
 import type { Status } from '@cedarloom/contracts/session';
-import { effectiveClaimKeys, listRuns, releaseClaim } from '@cedarloom/flow/journal';
+import { effectiveClaimKeys, listRuns, readJournal, releaseClaim } from '@cedarloom/flow/journal';
 import { budget, calls } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
 import { loginAt } from '../branch-rules.mts';
@@ -10,7 +10,7 @@ import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
 import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log, type Memory, message, note, notes, pending, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
 import { endUnpolled } from '../dequeue.mts';
 import { continueLimited, uncapped } from '../ends.mts';
-import { queueFlowSteps } from '../flow-runner.mts';
+import { openFlowRuns, queueFlowSteps } from '../flow-runner.mts';
 import { holdRunSlots } from '../issues.mts';
 import { noPools, reapIdle, serverIdOf, type ServerPools, serversUp, stopServer, syncPools } from '../model-servers.mts';
 import { noteOwnerSettings } from '../owner-settings.mts';
@@ -31,7 +31,7 @@ import type { HostAnswers } from '@cedarloom/contracts/tracker';
 import { expireRefusals, NO_RESULT_ENDS, QUEUE_READ, readCaps, scopesNow, startAll, workersByAgent } from '../starts.mts';
 import { lacksRights, noteRights } from '../token-rights.mts';
 import { settleSteps } from '../unsent-steps.mts';
-import { pollJobs } from './job-poll.mts';
+import { pollJobs, readStatuses } from './job-poll.mts';
 import { crashed, type JobsPoll } from './jobs.mts';
 import { restContainers } from './machine-checks.mts';
 import { readAhead } from './read-ahead.mts';
@@ -131,8 +131,8 @@ function readRuns(poll: Poll, listedRepos: Listed) {
   try { settleFlowRuns(); } catch (e) { note(poll, 'flow run ends', `not settled, tried again next poll: ${message(e)}`, 'error'); }
 }
 type Listed = ReturnType<typeof watched>;
-// Polls each listed repository; one that fails is noted, a config file's error once for all that read it.
-function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed): { unread: string[]; newlyFailed: string[] } {
+// Polls each repository of turns, as they come; one that fails is noted, a config file's error once for all that read it.
+async function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed, turns: AsyncIterable<Listed[number]> | Listed): Promise<{ unread: string[]; newlyFailed: string[] }> {
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   // The repositories whose poll failed with an error the last poll did not log for them.
@@ -140,7 +140,7 @@ function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed): { un
   // The config files whose errors failed a repository's poll, with their repositories and errors; the repositories whose config this poll read.
   const failedFiles = new Map<string, { repos: Set<string>; errors: Set<string> }>();
   const readRepos = new Set<string>();
-  for (const [repo, path] of readAhead(poll, listedRepos)) {
+  for await (const [repo, path] of turns) {
     memory.beat?.();
     // It counts as neither read nor failed: its token's note says why.
     if (lacksRights(repo)) continue;
@@ -161,7 +161,7 @@ function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed): { un
         failed.errors.add(message(e).slice(file.length + 2));
         failedFiles.set(file, failed);
       } else note(poll, repo, message(e), 'error');
-    }
+    } finally { budget.ahead.clear(repo); }
   }
   // What decides after the repositories' turns, a start above all, reads GitHub itself.
   budget.ahead.clear();
@@ -205,27 +205,45 @@ function markTakes(jobs: Job[], takes: Poll['takes']) {
 function queueSteps(poll: Poll, repos: Listed) {
   try { queueFlowSteps(poll, repos, { ...flowHooks, untrusted: (run) => unsandboxed(poll.jobs, run.startedAt ?? '') }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
 }
-// Starts the workers of the steps that became ready after the poll's starts, as its flow runs advanced: by the same order and checks,
-// from what the poll read of the repositories. What a command may have changed since is read again. Gives the scopes and workers after them.
-function startNewSteps(poll: Poll, listedRepos: Listed, repos: Listed) {
+// The events of each open flow run's journal.
+const eventsByRun = () => new Map(openFlowRuns().map((r) => [r.runId, readJournal(r.runId).events.length]));
+// What the loop does at once when a piece beside it finished, without a round: ends the workers that ended, takes the turns of the
+// repositories whose reads came late, and starts the workers of the steps that became ready, by the same order and checks as the round
+// of poll, from what it read of the other repositories. What a command may have changed since is read again. Gives the scopes and
+// workers after it, the flow runs whose journal moved, which the loop advances, and whether a repository had its turn.
+async function pass(poll: Poll, memory: Memory, listedRepos: Listed, repos: Listed) {
+  const before = eventsByRun(), wall = Date.now(), turns = memory.came?.splice(0) ?? [];
   poll.starts = [];
   // A run the poll started counts by its slot and then its worker, no longer as its one claim.
   poll.claimed = false;
   try {
-    poll.jobs = readJobs().jobs;
+    const jobs = poll.jobs = readJobs().jobs;
+    memory.save = () => writeJobs(jobs);
     poll.takes = readActiveTakes();
     // A take since the poll marked its jobs is in these takes, so the fence of a start (takeMoved) would not see it.
-    markTakes(poll.jobs, poll.takes);
+    markTakes(jobs, poll.takes);
     poll.caps = readCaps();
-    // A run that ended or opened its pull request as it advanced holds its slot no more, which holdRunSlots gives the others again.
-    for (const slot of poll.runFiles.keys()) if (!poll.jobs.some((j) => !j.handled && live(j) === slot)) poll.running.delete(slot);
+    // Each job and open flow run holds its slot anew, so one that ended, or opened its pull request, holds none.
+    for (const held of [poll.running, poll.waiting, poll.aside, poll.merging]) held.clear();
+    const p: JobsPoll = { cfg: poll.cfg, on: onOf(poll.cfg.caps), memory, jobs, caps: poll.caps, takes: poll.takes, appBot: poll.appBot, wall, before: Math.min(memory.clock ?? wall, wall), dropped: new Set(), ends: new Map(), running: poll.running, waiting: poll.waiting, aside: poll.aside, merging: poll.merging, statuses: await readStatuses(jobs) };
+    pollJobs(p);
+    noResultEnds(p);
+    dropGone(p);
+    readServers(p, listedRepos);
     holdRunSlots(poll, listedRepos);
+    if (turns.length) await pollRepositories(poll, memory, listedRepos, turns);
     queueSteps(poll, repos);
-    startAll(poll);
+    await startAll(poll);
+    writeJobs(jobs);
+    if (turns.length) writePulls(poll.cfg, repos, poll.pulls, memory.discovered);
   } catch (e) { note(poll, 'flow runs', `new steps not started, tried again next poll: ${message(e)}`, 'error'); }
-  return { scopes: scopesNow(poll), workers: workersByAgent(poll) };
+  delete memory.save;
+  const after = eventsByRun();
+  return { scopes: scopesNow(poll), workers: workersByAgent(poll), moved: new Set([...after].flatMap(([run, n]) => (before.get(run) === n ? [] : [run]))), turned: turns.length > 0 };
 }
-export function cycle(memory: Memory) {
+// One round. Its decisions run one after the other here, on the loop, which alone writes the watcher's state; what it waits for runs beside
+// it: the status of the jobs, the repositories' first reads and the workers' starts. arrived: called once a late repository's reads came.
+export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader();
   setUserConfig(cfg);
@@ -259,6 +277,10 @@ export function cycle(memory: Memory) {
   endUnlisted(jobs, (j) => j.unlisted === true);
   // Before anything of this poll labels: a label set again after its step was settled is told again.
   settleSteps(memory);
+  // Those this round reads again have no turn left of the round before.
+  memory.late ??= new Set();
+  memory.came = [];
+  p.statuses = await readStatuses(jobs);
   pollJobs(p);
   // After the jobs, whose poll ends a worker that a run's end could not stop.
   clearEndedRuns(memory);
@@ -272,7 +294,7 @@ export function cycle(memory: Memory) {
   const listedFrom = Date.now();
   const listedRepos = watched(cfg, memory);
   for (const k of memory.scoped.keys()) if (!listedRepos.some(([repo]) => repo.toLowerCase() === k)) memory.scoped.delete(k);
-  readHeads(listedRepos, memory);
+  await readHeads(listedRepos, memory);
   // Before queueDue: a model server left up has the queue read on this poll.
   const pools = readServers(p, listedRepos);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
@@ -293,7 +315,9 @@ export function cycle(memory: Memory) {
   const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
   readRuns(poll, listedRepos);
   // The repositories whose poll failed, which the change probe keeps reading, and those of them the last poll logged no such error for.
-  const { unread, newlyFailed } = pollRepositories(poll, memory, listedRepos);
+  const { unread, newlyFailed } = await pollRepositories(poll, memory, listedRepos, readAhead(poll, listedRepos, arrived));
+  const late = new Set([...memory.late, ...memory.came.map(([repo]) => repo.toLowerCase())]);
+  unread.push(...listedRepos.map(([repo]) => repo.toLowerCase()).filter((repo) => late.has(repo)));
   noteRights(memory);
   const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
   const unlisted = new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase()));
@@ -304,7 +328,7 @@ export function cycle(memory: Memory) {
   memory.beat?.();
   queueSteps(poll, repos);
   continueLimited(poll);
-  startAll(poll);
+  await startAll(poll);
   if (poll.lastReady) memory.lastReady = poll.lastReady;
   try { pollKaizen(poll, repos); } catch (e) { note(poll, 'kaizen run', message(e), 'error'); }
   reapServers(poll);
@@ -317,9 +341,9 @@ export function cycle(memory: Memory) {
   // An entry is as old as its list, which the default branches' read before the first turn may have given.
   for (const [repo, entry] of poll.pulls) entry.polled = memory.heads?.get(repo)?.at ?? entry.polled;
   writePulls(cfg, repos, poll.pulls, memory.discovered, answers, own);
-  try { fillOrigins(repos.map(([repo]) => repo), poll); } catch (e) { note(poll, 'task origins', `not filled, tried again next poll: ${message(e)}`, 'warn'); }
+  try { fillOrigins(repos.map(([repo]) => repo).filter((repo) => !late.has(repo.toLowerCase())), poll); } catch (e) { note(poll, 'task origins', `not filled, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
-  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), scopes: scopesNow(poll), machine: host.machine, startNewSteps: () => startNewSteps(poll, listedRepos, repos) };
+  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), late, scopes: scopesNow(poll), workers: workersByAgent(poll), machine: host.machine, pass: () => pass(poll, memory, listedRepos, repos) };
 }
