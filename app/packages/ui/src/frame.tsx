@@ -2,7 +2,17 @@ import { pressedAlone } from './typing.ts';
 import './frame.css';
 import { Button, CloseButton, Kbd, Modal, Portal, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useIsMutating, useQueryClient } from '@tanstack/react-query';
-import { createContext, type ReactNode, use, useEffect, useEffectEvent, useId, useLayoutEffect, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { detectOs } from './github-page.ts';
 import { text } from './message.ts';
@@ -212,6 +222,19 @@ const useFocusReturn = (): void => {
   );
 };
 
+// Whether a dialog lay over the page as the last key went down. Noted before the dialog closes itself on Escape: it takes
+// the focus only a tick after it opens, so the key can still come from the pane.
+const useKeyOverDialog = (): { current: boolean } => {
+  const over = useRef(false);
+  // A layout effect: a dialog listens from a passive one, so this listener is added, and runs, before it.
+  useLayoutEffect(() => {
+    const note = (): void => void (over.current = document.querySelector('[aria-modal="true"]') !== null);
+    window.addEventListener('keydown', note, true);
+    return () => window.removeEventListener('keydown', note, true);
+  }, []);
+  return over;
+};
+
 /**
  * A question or detail in the side column, under the top bar and above the status line, with its buttons at its foot and
  * the `steps` to its neighbors beside its title. It takes no other part of the page, so nothing moves. Escape closes it; the focus then returns to where it came from.
@@ -233,6 +256,7 @@ export const SidePane = ({
   children: ReactNode;
 }): ReactNode => {
   useFocusReturn();
+  const overDialog = useKeyOverDialog();
   return (
     <Portal>
       <aside
@@ -240,8 +264,8 @@ export const SidePane = ({
         aria-label={title}
         onKeyDown={(event) => {
           // Not from a dialog the pane opened, which closes itself and lies outside it.
-          if (event.key === 'Escape' && event.target instanceof Node && event.currentTarget.contains(event.target))
-            onClose();
+          const inPane = event.target instanceof Node && event.currentTarget.contains(event.target);
+          if (event.key === 'Escape' && inPane && !overDialog.current) onClose();
         }}
       >
         <div className="side-pane-head">

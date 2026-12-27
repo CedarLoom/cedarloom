@@ -629,8 +629,11 @@ test('the token limit and Stop stand beside the list, and Escape of the limit ke
   await panel.getByRole('button', { name: 'acme/app#12', exact: true }).click();
   const pane = page.getByRole('complementary', { name: 'Task', exact: true });
   await expect(pane.getByRole('button', { name: STOP })).toBeVisible();
-  await pane.getByRole('button', { name: 'Change cap of acme/app#12' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  const change = pane.getByRole('button', { name: 'Change cap of acme/app#12' });
+  await change.click();
+  await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused();
+  // As in the tick before the dialog takes the focus: Escape comes from the pane.
+  await change.focus();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(pane).toBeVisible();
