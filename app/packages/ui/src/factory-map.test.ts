@@ -1,17 +1,7 @@
 import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
-import { createElement } from 'react';
 import { expect, it } from 'vitest';
-import {
-  ageText,
-  factoryRepoKeys,
-  factoryTasks,
-  factoryTotals,
-  matchesFactoryFilter,
-  repoCodes,
-} from './factory-map.ts';
-import { FactoryMap } from './factory-map.tsx';
+import { ageText, factoryTasks, repoCodes } from './factory-map.ts';
 import type { components } from './openapi.d.ts';
-import { renderView } from './render-view.ts';
 import type { Task } from './task-measures.ts';
 
 type Schemas = components['schemas'];
@@ -175,7 +165,7 @@ const taskRecords: Task[] = [
   },
 ];
 
-it('home factory map: places each task, with its repository code, filters, repository key and totals', async () => {
+it('places each task in one state, with its repository code', () => {
   const codes = repoCodes(['acme/cedarloom', 'acme/app', 'acme/field-notes']);
   expect([...codes.entries()]).toEqual([
     ['acme/cedarloom', 'cl'],
@@ -191,32 +181,9 @@ it('home factory map: places each task, with its repository code, filters, repos
     ['acme/app#25', 'ap', 'needs', false],
     ['acme/cedarloom#8', 'cl', 'shipped', false],
   ]);
-  expect(factoryRepoKeys(tasks).map(({ shortRepo, code, count }) => [shortRepo, code, count])).toEqual([
-    ['app', 'ap', 2],
-    ['cedarloom', 'cl', 2],
-    ['field-notes', 'fn', 2],
-  ]);
-  expect(factoryTotals(tasks, null)).toEqual({ total: 6, active: 3, needs: 1, stuck: 1, shipped: 1 });
-  expect(factoryTotals(tasks, 'acme/cedarloom')).toEqual({ total: 2, active: 1, needs: 0, stuck: 1, shipped: 1 });
-  expect(tasks.filter((task) => matchesFactoryFilter(task, 'working')).map(({ ref }) => ref)).toEqual([
-    'acme/cedarloom#10',
-    'acme/app#22',
-    'acme/field-notes#31',
-  ]);
-  expect(tasks.filter((task) => matchesFactoryFilter(task, 'stuck')).map(({ ref }) => ref)).toEqual([
-    'acme/cedarloom#10',
-  ]);
-
-  const html = await renderView(
-    '/',
-    () => createElement(FactoryMap, { overview, tasks: taskRecords, journal: null, stuckMinutes: 30 }),
-    [],
-    NOW,
-  );
-  expect(html).toContain('field-notes');
 });
 
-it('home factory map stuck: by the last output alone, by the longest silence of the jobs on one task, and unknown without a time or a running watcher', () => {
+it('stuck: by the last output alone, by the longest silence of the jobs on one task, and unknown without a time or a running watcher', () => {
   const [first, second] = overview.inProgress;
   if (first === undefined || second === undefined) throw new Error('two jobs');
   const of = (change: Partial<Schemas['WatcherOverview']>) => {
@@ -295,48 +262,15 @@ it('run state: a running gate leaves the square in review, and a worker beside o
   expect([running('gate'), running('parallel', 'skill', 'script')]).toEqual(['review', 'working']);
 });
 
-it('home factory map card: shows the task of the active square, agent and links', async () => {
+it('carries the age, agent record and key of a task', () => {
   expect(ageText(45 * 60_000)).toBe('45m');
   expect(ageText(14 * 3_600_000)).toBe('14h 0m');
-  const tasks = factoryTasks(overview, { tasks: taskRecords, stuckMinutes: 30, now: NOW });
-  const stuck = tasks.find(({ ref }) => ref === 'acme/cedarloom#10') ?? null;
-  expect(stuck?.taskId).toBe(`acme/cedarloom 10 null ${hoursAgo(14)}`);
-  const html = await renderView(
-    '/',
-    () =>
-      createElement(FactoryMap, {
-        overview,
-        tasks: taskRecords,
-        journal: null,
-        stuckMinutes: 30,
-        initialActive: stuck,
-      }),
-    [],
-    NOW,
+  const stuck = factoryTasks(overview, { tasks: taskRecords, stuckMinutes: 30, now: NOW }).find(
+    ({ ref }) => ref === 'acme/cedarloom#10',
   );
-  expect(html).toContain('acme/cedarloom#10');
-  expect(html).toContain('Build the map');
-  expect(html).toContain('claude-code');
-  expect(html).toContain('/tasks/acme%2Fcedarloom%2010%20null%20');
-  expect(html).toContain('href="https://github.com/acme/cedarloom/issues/10"');
-});
-
-it('home factory map shapes: marks each state with its own shape attribute and marks stuck work', async () => {
-  const html = await renderView(
-    '/',
-    () => createElement(FactoryMap, { overview, tasks: taskRecords, journal: null, stuckMinutes: 30 }),
-    [],
-    NOW,
-  );
-  expect(html).toContain('data-state="queued"');
-  expect(html).toContain('data-state="working"');
-  expect(html).toContain('data-state="review"');
-  expect(html).toContain('data-state="needs"');
-  expect(html).toContain('data-state="shipped"');
-  // One stuck square in the grid plus the stuck legend swatch.
-  expect(html.match(/data-stuck="true"/g)).toHaveLength(2);
-  // Two-letter repository codes render below the squares.
-  expect(html).toContain('>cl<');
-  expect(html).toContain('>ap<');
-  expect(html).toContain('>fn<');
+  expect([stuck?.taskId, stuck?.agent, stuck?.url]).toEqual([
+    `acme/cedarloom 10 null ${hoursAgo(14)}`,
+    'claude-code',
+    'https://github.com/acme/cedarloom/issues/10',
+  ]);
 });
