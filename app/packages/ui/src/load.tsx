@@ -3,7 +3,7 @@ import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { RefusalAction } from './cli-update.tsx';
-import { InNote } from './frame.tsx';
+import { InNote, useLost } from './frame.tsx';
 import { text } from './message.ts';
 import { clockText } from './task-format.ts';
 import { relativeText, useNow } from './when.tsx';
@@ -269,10 +269,14 @@ export const refusalOf = (answered: Answered<unknown>): Refusal | null => {
   return Refusal.safeParse(latest.error).data ?? answered.kept?.refusal ?? null;
 };
 
-/** The alert of an answer that failed, with what its refusal offers and Try again; nothing for another. */
+/**
+ * The alert of an answer that failed, with what its refusal offers and Try again; nothing for another, nor over data that
+ * stays while the connection is lost, which the line under the title says once.
+ */
 export const FailedAnswer = ({ answered, again, focus = false }: Asked<unknown> & { focus?: boolean }): ReactNode => {
+  const stays = useLost() && dataOf(answered) !== null;
   const message = failureOf(answered);
-  if (message === null) return null;
+  if (message === null || stays) return null;
   return <Failed message={message} focus={focus} again={again} refusal={refusalOf(answered)} />;
 };
 

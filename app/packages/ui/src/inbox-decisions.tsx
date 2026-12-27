@@ -2,7 +2,7 @@ import { Drawer, VisuallyHidden } from '@mantine/core';
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { PickBox, type Picked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
-import { type Answers, type Shown, takes } from './inbox-answers.ts';
+import { type Answers, type Given, type Shown, takes } from './inbox-answers.ts';
 import { type Ask, type AskKind, arranged, inGroup } from './inbox-asks.ts';
 import { Listing, TickBox } from './listing.tsx';
 import { Reference } from './inbox-reference.tsx';
@@ -228,8 +228,8 @@ export const InboxDecisions = ({
   const { beside, opened, card, close, show, next } = useOpenedCard(shown, of.answers, list);
   const [said, setSaid] = useState('');
   if (shown.length === 0) return null;
-  const answered = (ask: Ask, now: boolean): void => {
-    setSaid(text('ui.inbox.said', { title: ask.title, held: String(!now) }));
+  const answered = (ask: Ask, given: Given): void => {
+    setSaid(text('ui.inbox.said', { title: ask.title, given }));
     next(ask);
   };
   const parts = card !== undefined && (

@@ -239,7 +239,7 @@ const ApprovePicked = ({
       size="compact-sm"
       variant="default"
       disabled={chosen.length === 0}
-      onClick={() => void answers.give(chosen, 'approve').then((took) => took && pick.clear())}
+      onClick={() => void answers.give(chosen, 'approve').then((given) => given !== null && pick.clear())}
     >
       {text('ui.attention.resolve-picked', { count: String(chosen.length), approve: 'true' })}
     </Button>

@@ -1318,6 +1318,15 @@ describe('a change of the held answers', () => {
     expect(ran).toEqual([REJECT]);
   });
 
+  it('sends an answer that was taken once, also where a browser gives it again', async () => {
+    const { send, ran, pass, states } = await holding({ [APPROVE]: decided('approved') });
+    await send('POST', '/api/held', held([GATE], true));
+    await send('POST', '/api/held', held([GATE]));
+    expect(await states()).toEqual([[GATE_ID, 'done', 0]]);
+    await pass(20_000);
+    expect(ran).toEqual([APPROVE]);
+  });
+
   it('sends an answer at once where asked, as a critical approval is, and a held one early', async () => {
     const { send, ran, pass } = await holding({ [APPROVE]: decided('approved'), [ANSWER]: 'answered\n' });
     const [, { answers }] = await send('POST', '/api/held', held([GATE], true));

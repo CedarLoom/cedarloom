@@ -818,6 +818,7 @@ export const MESSAGE_IDS = [
   'ui.inbox.keys',
   'ui.inbox.leaves',
   'ui.inbox.look-again',
+  'ui.inbox.needs-connection',
   'ui.inbox.newer-commit',
   'ui.inbox.none',
   'ui.inbox.owner',
@@ -941,6 +942,7 @@ export const MESSAGE_IDS = [
   'ui.outbox.count',
   'ui.outbox.row',
   'ui.outbox.said',
+  'ui.outbox.unused',
   'ui.outbox.words',
   'ui.overview.health',
   'ui.overview.never',
@@ -2313,6 +2315,7 @@ export interface MessagePlaceholders {
   'ui.inbox.keys': never;
   'ui.inbox.leaves': 'state';
   'ui.inbox.look-again': never;
+  'ui.inbox.needs-connection': 'ask';
   'ui.inbox.newer-commit': 'head';
   'ui.inbox.none': 'picked';
   'ui.inbox.owner': 'owner';
@@ -2320,7 +2323,7 @@ export interface MessagePlaceholders {
   'ui.inbox.proposals-failed': never;
   'ui.inbox.pull': never;
   'ui.inbox.review': 'findings' | 'rounds';
-  'ui.inbox.said': 'held' | 'title';
+  'ui.inbox.said': 'given' | 'title';
   'ui.inventory.empty': 'part';
   'ui.inventory.hooks': 'state';
   'ui.inventory.lead': never;
@@ -2430,12 +2433,13 @@ export interface MessagePlaceholders {
   'ui.organization.link': 'owner';
   'ui.organization.note': never;
   'ui.outbox': never;
-  'ui.outbox.about': never;
+  'ui.outbox.about': 'lost';
   'ui.outbox.all': 'act';
   'ui.outbox.answered': 'letter';
   'ui.outbox.count': 'count';
   'ui.outbox.row': 'seconds' | 'state';
   'ui.outbox.said': 'state';
+  'ui.outbox.unused': 'why';
   'ui.outbox.words': 'count' | 'seconds' | 'state';
   'ui.overview.health': 'item';
   'ui.overview.never': never;

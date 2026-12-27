@@ -1,6 +1,6 @@
 import type { AttentionReads, Finding, OwnerSteps } from '@cedarloom/core';
 import { attentionLayout, type WarningGroup } from './attention-groups.ts';
-import { gateTask, isCritical, type OpenGate } from './inbox-gates.tsx';
+import { gateTask, isCritical, type OpenGate } from './open-gates.ts';
 import { type InboxGroup, type InboxPick, type InboxRow, inboxRows } from './inbox-rows.ts';
 import { optionsOf, type Step } from './owner-steps.tsx';
 import { stepName } from './row-actions.ts';

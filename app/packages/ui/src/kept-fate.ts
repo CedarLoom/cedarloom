@@ -1,0 +1,51 @@
+import type { HeldAnswers, OwnerAnswer } from '@cedarloom/core';
+import { gateTask, isCritical, type OpenGate } from './open-gates.ts';
+import type { KeptAnswer, Unused } from './kept-answers.ts';
+import type { Step } from './owner-steps.tsx';
+
+/** What the app reads before a kept answer goes out; `readAt` is null where a read left something out. */
+export interface Reads {
+  held: HeldAnswers['answers'];
+  gates: { open: readonly OpenGate[]; readAt: number | null };
+  steps: { open: readonly Step[]; readAt: number | null };
+}
+
+type Of<K extends OwnerAnswer['kind']> = Extract<OwnerAnswer, { kind: K }>;
+type Fate = 'send' | 'there' | Unused;
+
+// Only a whole read made after the answer was given can say that nothing waits for it; else cedarloom decides.
+const missing = (readAt: number | null, { press }: KeptAnswer): Fate =>
+  readAt !== null && readAt >= press ? 'closed' : 'send';
+
+const choiceOf = (answer: OwnerAnswer): string => (answer.kind === 'gate' ? answer.decision : answer.letter);
+
+// What the server has says of an answer to the same, null where it may still go out.
+const onServer = ({ id, answer }: KeptAnswer, held: Reads['held']): Fate | null => {
+  const there = held.find((one) => one.id === id);
+  if (there?.state !== 'sending' && there?.state !== 'done') return null;
+  return choiceOf(there.answer) === choiceOf(answer) ? 'there' : 'closed';
+};
+
+const ofGate = (kept: KeptAnswer, answer: Of<'gate'>, { open, readAt }: Reads['gates']): Fate => {
+  const task = gateTask(answer).toLowerCase();
+  const gate = open.find((one) => gateTask(one).toLowerCase() === task);
+  if (gate === undefined) return missing(readAt, kept);
+  if (gate.head !== answer.head) return 'commit';
+  return answer.decision === 'approve' && isCritical(gate.risk) ? 'risk' : 'send';
+};
+
+const ofQuestion = (kept: KeptAnswer, answer: Of<'question'>, { open, readAt }: Reads['steps']): Fate =>
+  open.some(({ target, question }) => target === answer.target && question?.id === answer.question)
+    ? 'send'
+    : missing(readAt, kept);
+
+/**
+ * What becomes of a kept answer: sent; dropped as the server has it already, from a request whose answer never came; or
+ * not used, for an old commit, for a change that needs the question of a critical one, or where nothing waits for it.
+ */
+export const fateOf = (kept: KeptAnswer, { held, gates, steps }: Reads): Fate => {
+  const { answer } = kept;
+  return (
+    onServer(kept, held) ?? (answer.kind === 'gate' ? ofGate(kept, answer, gates) : ofQuestion(kept, answer, steps))
+  );
+};
