@@ -5,14 +5,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
+import { REPO_VARS } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { telemetryEnv, telemetrySettings } from './otel.mts';
 
 /** The file of the project's values, in the job's folder. */
 export const ENV_FILE = 'env.sh';
 export const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
-// The variables that point git at another repository.
-export const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
 
 // Pinned whatever a file sets at the start, as a checkout or the worker may add one during the run: what steers node, git, gh or a
 // shell, where Claude Code sends the session, and what a hook reads of CedarLoom's own.

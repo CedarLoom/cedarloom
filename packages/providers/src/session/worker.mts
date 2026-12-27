@@ -11,12 +11,13 @@ import { agent } from '@cedarloom/hosts/agent/contract';
 import { hostPlugin } from '@cedarloom/hosts/agent/installs';
 import { HOSTS, workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
 import { startShortAnswers } from '@cedarloom/hosts/short-answers';
+import { REPO_VARS } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { lastWrite, stateFolder, userFolder } from '@cedarloom/shared/state';
 import { accountsProvider } from '../accounts/registry.mts';
 import { telemetrySettings } from './otel.mts';
-import { mainCheckout, REPO_VARS } from './pinned-env.mts';
+import { mainCheckout } from './pinned-env.mts';
 import { JOB_ID, readJob } from './process.mts';
 import { BRIEF, readBrief, RESULT } from './worker-files.mts';
 
