@@ -273,7 +273,7 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     const takenNow = () => takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName));
     const fence = () => { if (takenNow()) throw new NextPoll('skip: taken'); };
     // A draft's head counts from when it is ready: a workflow may run only then.
-    const wait = greenWait(pr.isDraft ? undefined : poll.green.get(at), pr.headRefOid, Date.now());
+    const wait = greenWait(pr.isDraft ? undefined : poll.green.get(at), pr.headRefOid, Date.now(), poll.pollMs);
     const act = { ...p, ...h, all, queueOf, takenNow, fence };
     // An objection makes it a draft first, once it left the queue, and what d starts comes on a later poll.
     const out = objected.length && d.action === 'dequeue' ? actOn(act, d, wait) : null;

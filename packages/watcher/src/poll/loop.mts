@@ -65,7 +65,8 @@ function rateLimits(): RateLimits | null {
 // Each rate limit at a poll's end with what the poll's own calls spent of it: REST calls less those answered 304, and GraphQL calls.
 const budgetsOf = (after: RateLimits): Budget[] => [{ ...after.core, spent: calls.rest - calls.unchanged }, { ...after.graphql, spent: calls.graphql }];
 
-export async function run(level: LogLevel) {
+// poll: the poll interval, which only a test shortens: no command, config key or variable sets it.
+export async function run(level: LogLevel, poll = POLL) {
   logAt(level);
   // Its supervisor names itself and when it started, and is recorded only while it is still the parent: an orphan's parent is another process.
   const [named = '', supAt = ''] = (process.env[SUPERVISOR] ?? '').split(' ');
@@ -106,7 +107,7 @@ export async function run(level: LogLevel) {
   };
   const wake = waker();
   const probe = prober((repo, numbers) => repositoryOf(repo).pullRequestDigest(repo, numbers), (line) => log(line, 'warn'), budget.paused);
-  const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), sessionSeen: new Map(), machine: { incident: null } };
+  const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), sessionSeen: new Map(), machine: { incident: null }, pollMs: poll };
   // The last poll of the watcher before stays in watcher.json until this one ends a poll, so a crash before then loses no unwatched time.
   const last = readOwn<Watcher>(WATCHER)?.polled;
   const polled = Date.parse(last ?? '');
@@ -214,11 +215,11 @@ export async function run(level: LogLevel) {
     // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
     // workers are still checked and stopped, and the machine check and heartbeat run.
     const after = rateLimits();
-    const wait = after ? pace(budgetsOf(after), Date.now()) : POLL;
+    const wait = after ? pace(budgetsOf(after), Date.now(), poll) : poll;
     if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
-    if (after && wait > POLL && budget.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
+    if (after && wait > poll && budget.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
     // Added up, as a poll that fails at its start books none of it.
-    const slept = await wake.sleep(POLL, HINT_GAP, probe.changed);
+    const slept = await wake.sleep(poll, Math.min(HINT_GAP, poll), probe.changed);
     memory.slept = (memory.slept ?? 0) + slept;
   }
 }
