@@ -98,6 +98,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
     const configFile = join(codexHome(), 'config.toml');
     const tables = codexTables();
     const market = tables.get(`marketplaces.${MARKETPLACE}`);
+    const unquoted = (value: string | undefined) => value?.replace(/^"(.*)"$/, '$1');
     const id = `${PLUGIN}@${MARKETPLACE}`;
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];
     // The plugin's trust check, run from the plugin agent's install, whose watcher runs the session providers, else from Codex's; a reply of
@@ -112,7 +113,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
       return [
         compared('codex', 'installed', true, true, ''),
         compared('codex', 'version', latest, inCodex.version, versionFix(updateFix())),
-        (() => { const actual = sourceOf(market?.['source'], market?.['ref']); return compared('codex', 'source', sourceMatches(actual) ? actual : SOURCE, actual, `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`); })(),
+        (() => { const actual = sourceOf(unquoted(market?.['source']), unquoted(market?.['ref'])); return compared('codex', 'source', sourceMatches(actual) ? actual : SOURCE, actual, `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`); })(),
         compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
         compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`),
       ];
