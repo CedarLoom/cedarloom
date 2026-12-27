@@ -18,6 +18,9 @@ import {
   boxOf,
   usageAccount,
   usageAgent,
+  fitsPhone,
+  tasksView,
+  machine,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -53,7 +56,8 @@ const resourcesPast: unknown = Object.assign(
 );
 
 const checkResourceTables = async (panel: ReturnType<Page['getByRole']>) => {
-  const table = (index: number) => panel.getByRole('table').nth(index);
+  // The first table is the ring's numbers.
+  const table = (index: number) => panel.getByRole('table').nth(index + 1);
   await expect(table(0).locator('tbody tr')).toHaveText([
     /^Sandbox runtime39\.3 GiB81%24%VM of 12 GiB, shared with other containers$/,
     /^Workers281\.6 GiB14%21%3 jobs$/,
@@ -94,7 +98,7 @@ const checkResourceOverview = async (panel: ReturnType<Page['getByRole']>) => {
   const memoryChart = panel.getByRole('img', { name: /^Memory, last 24 hours/ });
   const ringBox = await boxOf(ring);
   const chartBox = await boxOf(memoryChart);
-  const breakdownBox = await boxOf(panel.getByRole('table').first());
+  const breakdownBox = await boxOf(panel.getByRole('table').nth(1));
   expect(ringBox.x + ringBox.width).toBeLessThan(chartBox.x);
   expect(breakdownBox.y + breakdownBox.height).toBeLessThanOrEqual(720);
 };
@@ -103,6 +107,23 @@ const checkResourceOverview = async (panel: ReturnType<Page['getByRole']>) => {
 const onOverview = async (page: Page, panel: Locator): Promise<void> => {
   await expect(page).toHaveURL(new URL('/health', target.url).href);
   await expect(panel.getByRole('row', { name: /^Free disk space/ }).first()).toBeVisible();
+};
+
+const openFoldedChecks = async (panel: Locator): Promise<void> => {
+  await panel.getByText('1 check passed or gave advice').click();
+  await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
+};
+
+// Each chart's numbers, folded under it: the watcher's week first, the usage lines last.
+const checkChartNumbers = async (page: Page): Promise<void> => {
+  const numbers = page.getByRole('main').locator('.chart-numbers');
+  await numbers.first().locator('summary').click();
+  await expect(numbers.first().getByRole('columnheader')).toHaveText(['From', 'State', 'Duration']);
+  await numbers.first().locator('summary').click();
+  await numbers.last().locator('summary').click();
+  await expect(numbers.last()).toContainText('92% used');
+  await fitsPhone(page);
+  await numbers.last().locator('summary').click();
 };
 
 test('the health view lists the failing checks first, meters each scope against its caps, ranks the held starts and counts the actions', async ({
@@ -116,6 +137,7 @@ test('the health view lists the failing checks first, meters each scope against 
   await viewWith(page, { ...dashboards, ...answers }, '/health');
   const panel = page.getByRole('main');
   const table = (index: number) => panel.getByRole('table').nth(index);
+  await expect(panel).toContainText('One check failed and needs you.');
   await expect(panel).toContainText('Running, process 4242');
   await expect(panel).toContainText('Checks1 of 2 pass1 failed, 0 warnings');
   await expect(table(0).getByRole('row')).toHaveText([/^Check/, /^Free disk space.*free disk 12 GiB/]);
@@ -151,8 +173,8 @@ test('the health view lists the failing checks first, meters each scope against 
   await expect(panel.getByText('1 check passed or gave advice')).toBeVisible();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
   await accessibleInBoth(page);
-  await panel.getByText('1 check passed or gave advice').click();
-  await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
+  await checkChartNumbers(page);
+  await openFoldedChecks(panel);
 });
 
 test('the health tiles show the age of a kept overview and the failed read after it, and nothing for a fresh one', async ({
@@ -299,14 +321,21 @@ test('the Logs tab of Health charts, folds, searches and filters the log lines a
   const rows = panel.getByRole('table').locator('tbody tr');
   // The filter keeps the lines of acme/site and the watcher's own.
   await expect(rows).toHaveText([
-    /^44 minutes ago.*Warning.*machine check: Podman answers failed \(no answer in time\)2$/,
-    /^55 minutes ago.*Warning.*acme\/site.*secret-scanning alerts: not read.*3$/,
-    /^55 minutes ago.*Warning.*acme\/site.*code-scanning alerts: not read.*3$/,
+    /^44 minutes ago.*Warning.*machine check: Podman answers failed \(no answer in time\)1$/,
+    /^55 minutes ago.*Warning.*acme\/site.*secret-scanning alerts: not read.*1$/,
+    /^55 minutes ago.*Warning.*acme\/site.*code-scanning alerts: not read.*1$/,
+    /secret-scanning alerts: not read.*1$/,
+    /code-scanning alerts: not read.*1$/,
     /^2 hours ago.*Error.*started1$/,
+    /machine check: Podman answers failed.*1$/,
+    /secret-scanning alerts: not read.*1$/,
+    /code-scanning alerts: not read.*1$/,
   ]);
   await accessibleInBoth(page);
   await page.getByRole('button', { name: 'Clear filter' }).first().click();
-  await expect(rows).toHaveCount(8);
+  // Only equal lines in a row count up: the two of acme/app#14.
+  await expect(rows).toHaveCount(13);
+  await expect(rows.filter({ hasText: 'acme/app#14' })).toHaveText([/2$/]);
   await expect(
     panel.getByRole('img', {
       name: 'Lines per hour, UTC; 2026-12-14 11:00: Error 2, Warning 3; 2026-12-14 13:00: Error 2, Warning 3; 2026-12-14 14:00: Error 1, Warning 3',
@@ -418,4 +447,26 @@ test('a failed read asks again on Try again, says what it reads while it is slow
   again.resolve();
   await expect(panel.getByRole('row', { name: /disk/ }).first()).toContainText('free disk 12 GiB');
   await expect(panel.getByRole('status')).toHaveCount(0);
+});
+
+test('the live output counts equal lines in a row, stops following once scrolled up and says so', async ({ page }) => {
+  const lines = [...Array.from({ length: 60 }, (_, at) => `line ${String(at)}`), 'waiting', 'waiting', 'waiting'];
+  const chunk = { step: 'build', text: `${lines.join('\n')}\n`, next: 1 };
+  const run = { runId: 'run-7', repo: 'acme/app', tracker: null, issue: 18, pr: null, step: 'build', gates: {} };
+  await tasksView(page, { ...machine, 'GET /api/journal': () => [200, { runs: [run], findings: [] }] });
+  // After the answers of the view, so this route is asked first.
+  await page.route('**/api/live/runs/run-7/log', (route) =>
+    route.fulfill({ contentType: 'text/event-stream', body: `event: log\ndata: ${JSON.stringify(chunk)}\n\n` }),
+  );
+  const panel = page.getByRole('main');
+  await panel.getByRole('button', { name: 'acme/app#18', exact: true }).click();
+  const log = panel.getByRole('log', { name: 'Live output of step build' });
+  await expect(log.getByRole('listitem').last()).toHaveText('waiting× 3');
+  const note = panel.getByRole('status').filter({ hasText: 'Not following' });
+  await expect(note).toHaveCount(0);
+  await log.focus();
+  await page.keyboard.press('Home');
+  await expect(note).toHaveText('Not following new output. Scroll to the end to follow again.');
+  await page.keyboard.press('End');
+  await expect(note).toHaveCount(0);
 });

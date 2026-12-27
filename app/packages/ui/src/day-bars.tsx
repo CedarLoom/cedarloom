@@ -82,6 +82,7 @@ export const DayBars = ({
   weekly,
   whole = true,
   format = numberText,
+  numbers = false,
 }: {
   label: string;
   days: readonly string[];
@@ -90,6 +91,8 @@ export const DayBars = ({
   weekly: boolean;
   whole?: boolean;
   format?: (count: number) => string;
+  /** The counts also stand in a table folded under the chart. */
+  numbers?: boolean;
 }): ReactNode => {
   const { bands, series } = weekly ? weeksOf(days, daily) : { bands: days, series: daily };
   const counts = bands.map((_, index) => series.map((one) => one.counts[index] ?? 0));
@@ -97,6 +100,7 @@ export const DayBars = ({
   const heights = counts.map((band) => (stacked ? band.reduce((sum, n) => sum + n, 0) : Math.max(0, ...band)));
   return (
     <ChartFrame
+      numbers={numbers}
       label={label}
       legend={series}
       x={{ bands: bands.map((band) => band.slice(5)) }}

@@ -17,7 +17,7 @@ import {
 import { Ellipsis } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { ActionDialog } from './extension-actions.tsx';
+import { ActionColumn } from './extension-actions.tsx';
 import { contextOf, rowContexts, sectionParts } from './accounts-slot.tsx';
 import { ExtensionSlotSection, ON_SCREEN, SectionControls } from './extension-slot.tsx';
 import { Empty } from './listing.tsx';
@@ -367,7 +367,7 @@ const INLINE: readonly AccountRole[] = ['use', 'turn-on', 'turn-off', 'set-limit
 
 /**
  * An account's actions: use as its button, turn-on and turn-off as one switch, set-limit and reset-limit in a limits popover,
- * and the rest in a menu, remove marked; each opens its confirmation in a dialog, and an action that is off says why.
+ * and the rest in a menu, remove marked; each opens its confirmation in the side column, and an action that is off says why.
  */
 const AccountActions = ({ client, parts, account }: { client: Api; parts: Parts; account: Account }): ReactNode => {
   const [open, setOpen] = useState<Found | null>(null);
@@ -383,7 +383,7 @@ const AccountActions = ({ client, parts, account }: { client: Api; parts: Parts;
       {(set ?? reset) && <Limits {...props} set={set} reset={reset} />}
       {menu.length > 0 && <RowMenu {...props} menu={menu} />}
       {open && (
-        <ActionDialog
+        <ActionColumn
           client={client}
           id={open.id}
           refresh={ON_SCREEN}

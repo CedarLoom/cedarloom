@@ -1,12 +1,22 @@
 import './confirm-box.css';
 import { Box, Button, Group, Stack, Text } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, use } from 'react';
+import { createPortal } from 'react-dom';
 import { focused, focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 
+/** The foot of the side column a question stands in, where its buttons go; null where it stands in the page. */
+export const FootContext = createContext<HTMLElement | null>(null);
+
+// A question's buttons: under it in the page, or in the foot of the side column it stands in.
+const Buttons = ({ children }: { children: ReactNode }): ReactNode => {
+  const foot = use(FootContext);
+  return foot === null ? <Group gap="xs">{children}</Group> : createPortal(children, foot);
+};
+
 /**
  * Inline confirmation banner: focuses `prompt`, renders `children` (command or change list), and offers confirm and cancel
- * buttons while locking Cancel during `sending`.
+ * buttons while locking Cancel during `sending`. In a side column, the buttons stand in its foot.
  */
 export const ConfirmBox = ({
   label,
@@ -42,7 +52,7 @@ export const ConfirmBox = ({
         {prompt}
       </Text>
       {children}
-      <Group gap="xs">
+      <Buttons>
         <Button
           size="xs"
           loading={sending}
@@ -55,7 +65,7 @@ export const ConfirmBox = ({
         <Button size="xs" variant="default" disabled={sending || locked} onClick={onCancel}>
           {text('ui.feature.cancel')}
         </Button>
-      </Group>
+      </Buttons>
     </Stack>
   </Box>
 );

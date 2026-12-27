@@ -273,6 +273,8 @@ export const MESSAGE_IDS = [
   'ui.cap.open-task',
   'ui.cap.step',
   'ui.cap.tokens',
+  'ui.chart.numbers',
+  'ui.chart.point',
   'ui.chart.week',
   'ui.check.many',
   'ui.check.name',
@@ -749,6 +751,7 @@ export const MESSAGE_IDS = [
   'ui.health.section',
   'ui.health.session',
   'ui.health.tab',
+  'ui.health.verdict',
   'ui.history.actor',
   'ui.history.details',
   'ui.history.filter',
@@ -1071,7 +1074,9 @@ export const MESSAGE_IDS = [
   'ui.runs.field',
   'ui.runs.findings',
   'ui.runs.freshness',
+  'ui.runs.live-log-count',
   'ui.runs.live-log-label',
+  'ui.runs.live-log-stopped',
   'ui.runs.live-log-title',
   'ui.runs.live-log-waiting',
   'ui.runs.progress',
@@ -1354,6 +1359,7 @@ export const MESSAGE_IDS = [
   'ui.unreachable',
   'ui.uptime.band',
   'ui.uptime.band.planned',
+  'ui.uptime.column',
   'ui.uptime.edge',
   'ui.uptime.planned.heading',
   'ui.uptime.planned.item',
@@ -1673,6 +1679,8 @@ export interface MessagePlaceholders {
   'ui.cap.open-task': 'action' | 'task';
   'ui.cap.step': 'step';
   'ui.cap.tokens': never;
+  'ui.chart.numbers': never;
+  'ui.chart.point': never;
   'ui.chart.week': 'week';
   'ui.check.many': 'count' | 'name';
   'ui.check.name': 'id' | 'key';
@@ -2149,6 +2157,7 @@ export interface MessagePlaceholders {
   'ui.health.section': 'section';
   'ui.health.session': 'provider';
   'ui.health.tab': 'tab';
+  'ui.health.verdict': 'failed' | 'warned';
   'ui.history.actor': 'actor';
   'ui.history.details': never;
   'ui.history.filter': 'filter';
@@ -2471,7 +2480,9 @@ export interface MessagePlaceholders {
   'ui.runs.field': 'field';
   'ui.runs.findings': 'raised' | 'taken';
   'ui.runs.freshness': 'current' | 'tree';
+  'ui.runs.live-log-count': 'count';
   'ui.runs.live-log-label': 'step';
+  'ui.runs.live-log-stopped': never;
   'ui.runs.live-log-title': 'step';
   'ui.runs.live-log-waiting': never;
   'ui.runs.progress': 'step';
@@ -2754,6 +2765,7 @@ export interface MessagePlaceholders {
   'ui.unreachable': never;
   'ui.uptime.band': 'down' | 'restarts' | 'running';
   'ui.uptime.band.planned': 'down' | 'planned' | 'restarts' | 'running';
+  'ui.uptime.column': 'column';
   'ui.uptime.edge': 'edge';
   'ui.uptime.planned.heading': never;
   'ui.uptime.planned.item': 'duration' | 'reason';

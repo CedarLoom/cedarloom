@@ -1,6 +1,8 @@
 import { Group, Text } from '@mantine/core';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useId, useState } from 'react';
 import { ChartCard } from './chart-card.tsx';
+import { ChartNumbers } from './chart-numbers.tsx';
+import { text } from './message.ts';
 
 /** A series by its name and color, as the legend and the tooltip name it, and its swatch where a square of its color is not. */
 export type Key = { name: string; color: string; swatch?: ReactNode };
@@ -221,10 +223,34 @@ const Plot = ({
   </>
 );
 
+// The tips as a table: a row per tip, a column per series. Two series of one name keep a column each.
+const Numbers = ({ label, tips }: { label: string; tips: readonly Tip[] }): ReactNode => {
+  const rows = tips.map(({ title, values }) => {
+    const seen = new Map<string, number>();
+    const cells = values.map(({ name, value }) => {
+      const nth = seen.get(name) ?? 0;
+      seen.set(name, nth + 1);
+      return [JSON.stringify([name, nth]), { name, value }] as const;
+    });
+    return { title, cells: new Map(cells) };
+  });
+  const columns = new Map(rows.flatMap(({ cells }) => [...cells].map(([key, { name }]) => [key, name])));
+  return (
+    <ChartNumbers
+      label={label}
+      columns={[text('ui.chart.point'), ...columns.values()]}
+      rows={rows.map(({ title, cells }) =>
+        [title].concat(Array.from(columns.keys(), (key) => cells.get(key)?.value ?? '–')),
+      )}
+    />
+  );
+};
+
 /**
  * A chart in one frame: the legend above it, y ticks with gridlines from a 0 baseline, x labels under the bands or the
  * ticks of a linear axis, all at the caption size whatever the width, and the marks `marks` draws. A band or point shows
  * its tooltip on hover and on keyboard focus, where the arrow keys, Home and End step through them and Escape closes it.
+ * With `numbers`, the tips also stand in a table folded under the chart.
  */
 export const ChartFrame = ({
   label,
@@ -235,6 +261,7 @@ export const ChartFrame = ({
   tips,
   marks,
   height = HEIGHT,
+  numbers = false,
 }: {
   label: string;
   legend: readonly Key[];
@@ -244,6 +271,7 @@ export const ChartFrame = ({
   tips: readonly Tip[];
   marks: (place: Place) => ReactNode;
   height?: number;
+  numbers?: boolean;
 }): ReactNode => {
   const [width, measured] = useWidth();
   const id = useId();
@@ -266,6 +294,7 @@ export const ChartFrame = ({
         </svg>
         {tip && <TipBox id={id} tip={tip} at={tipX(place, tip)} width={width} />}
       </div>
+      {numbers && <Numbers label={label} tips={tips} />}
     </ChartCard>
   );
 };

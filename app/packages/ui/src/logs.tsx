@@ -8,7 +8,7 @@ import { Choice } from './choice.tsx';
 import { DayBars } from './day-bars.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { type Renewed, Shown, useAnswer } from './load.tsx';
-import { type Folded, foldedLines, hourlyCounts, type LogLevel, type LogLine, searched } from './log-lines.ts';
+import { countedLines, type Folded, hourlyCounts, type LogLevel, type LogLine, searched } from './log-lines.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
@@ -81,7 +81,7 @@ const Hours = ({ lines }: { lines: readonly LogLine[] }): ReactNode => {
   });
   return (
     <Section title={title}>
-      <DayBars label={[title, ...counted].join('; ')} days={hours} series={series} stacked weekly={false} />
+      <DayBars label={[title, ...counted].join('; ')} days={hours} series={series} stacked weekly={false} numbers />
     </Section>
   );
 };
@@ -94,7 +94,7 @@ const KeptLines = ({ lines }: { lines: readonly LogLine[] }): ReactNode =>
     <>
       <Hours lines={lines} />
       <Section title={text('ui.logs.lines')}>
-        <ShowMore items={foldedLines(lines)} count={FIRST}>
+        <ShowMore items={countedLines(lines)} count={FIRST}>
           {(first) => <LogRows rows={first} />}
         </ShowMore>
       </Section>

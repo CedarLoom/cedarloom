@@ -150,6 +150,17 @@ const HealthTiles = ({
   );
 };
 
+// The one sentence the view opens with. That CedarLoom works waits for both check reads; a failure shows at once.
+const Verdict = ({ checks, read }: { checks: CheckList<Check> | null; read: boolean }): ReactNode => {
+  const count = (status: string): number => checks?.problems.filter((check) => check.status === status).length ?? 0;
+  const failed = count('fail');
+  return (
+    <Text fw={600} size="lg">
+      {failed === 0 && !read ? '\u00a0' : text('ui.health.verdict', { failed, warned: count('warn') })}
+    </Text>
+  );
+};
+
 // A count against its cap: a meter where the cap is a number, else the count and the cap in words.
 const GaugeCell = ({ scope, cap: kind, gauge }: { scope: string; cap: 'workers' | 'pulls'; gauge: Gauge }) => {
   const { used, cap } = gauge;
@@ -262,8 +273,8 @@ const CheckReads = ({
 );
 
 /**
- * The watcher's health: tiles of the watcher, its last poll and the checks that pass; the failed checks, then the
- * advice; each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
+ * The watcher's health: one sentence on whether CedarLoom works; the failed checks, then the advice; tiles of the
+ * watcher, its last poll and the checks that pass; each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
  * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check, the passed ones and the advice folded, the anonymous report to save, and where the cedarloom plugin lives.
  * The checks are those of `cedarloom doctor` and `cedarloom health`, shown as each answers. Each read loads on its own.
  */
@@ -280,11 +291,7 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
   const failed = checks?.problems.filter(({ status }) => status === 'fail') ?? [];
   return (
     <Stack gap="xl">
-      <HealthTiles
-        overview={overview.answered}
-        checks={checks}
-        pending={setup.answered === null || healthRead.answered === null}
-      />
+      <Verdict checks={checks} read={cli !== null && health !== null} />
       <Section title={text('ui.health.section', { section: 'problems' })}>
         <CheckReads setup={setup} health={healthRead} />
         {failed.length > 0 ? (
@@ -294,6 +301,11 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
         )}
       </Section>
       {checks !== null && <Advice checks={[...checks.problems, ...checks.folded]} client={client} />}
+      <HealthTiles
+        overview={overview.answered}
+        checks={checks}
+        pending={setup.answered === null || healthRead.answered === null}
+      />
       <Section title={text('ui.health.section', { section: 'limits' })}>
         <Shown {...overview} reads="pulls">
           {(watched) => (
