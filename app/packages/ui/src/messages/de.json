@@ -4671,6 +4671,9 @@
         { "true": ["Geprüft @ ", ["tree"]], "false": ["Veraltet"], "other": ["Kopf nicht gelesen"] }
       ]
     ],
+    "ui.runs.last-output-label": ["Letzte Ausgabe von Schritt ", ["step"]],
+    "ui.runs.last-output-none": ["Keine Ausgabe festgehalten."],
+    "ui.runs.last-output-title": ["Letzte Ausgabe: ", ["step"]],
     "ui.runs.live-log-label": ["Live-Ausgabe des Schritts ", ["step"]],
     "ui.runs.live-log-title": ["Live-Ausgabe: ", ["step"]],
     "ui.runs.live-log-waiting": ["Warte auf Ausgabe."],
@@ -5200,6 +5203,7 @@
     "ui.tasks.more": [["count", "plural", { "0": ["Weitere Filter"], "other": ["Weitere Filter (", "#", ")"] }]],
     "ui.tasks.no-author": ["Kein Konto genannt"],
     "ui.tasks.none": ["keine"],
+    "ui.tasks.open": ["Aufgabe öffnen"],
     "ui.tasks.option": [["value"], " (", ["count"], ")"],
     "ui.tasks.outcome": [
       [
@@ -5224,6 +5228,7 @@
         }
       ]
     ],
+    "ui.tasks.pane": ["Aufgabe"],
     "ui.tasks.period": [
       [
         "period",
@@ -5372,6 +5377,16 @@
           "high": ["Erhöht"],
           "critical": ["Kritisch"],
           "other": [["value"]]
+        }
+      ]
+    ],
+    "ui.tasks.verdict": [
+      [
+        "why",
+        "select",
+        {
+          "none": ["Es hat nicht geklappt. CedarLoom hat keinen Grund festgehalten."],
+          "other": ["Es hat nicht geklappt: ", ["reason"]]
         }
       ]
     ],

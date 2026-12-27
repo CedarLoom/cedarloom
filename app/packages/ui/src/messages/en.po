@@ -5574,3 +5574,27 @@ msgstr "Clear ticks"
 #. js-lingui-explicit-id
 msgid "ui.show-more"
 msgstr "Show {step} more of {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.verdict"
+msgstr "{why, select, none {It did not work. CedarLoom recorded no reason.} other {It did not work: {reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.pane"
+msgstr "Task"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.open"
+msgstr "Open the task"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-title"
+msgstr "Last output: {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-label"
+msgstr "Last output of step {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-none"
+msgstr "No output was recorded."

@@ -5574,3 +5574,27 @@ msgstr "Haken entfernen"
 #. js-lingui-explicit-id
 msgid "ui.show-more"
 msgstr "{step} weitere von {count} zeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.verdict"
+msgstr "{why, select, none {Es hat nicht geklappt. CedarLoom hat keinen Grund festgehalten.} other {Es hat nicht geklappt: {reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.pane"
+msgstr "Aufgabe"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.open"
+msgstr "Aufgabe öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-title"
+msgstr "Letzte Ausgabe: {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-label"
+msgstr "Letzte Ausgabe von Schritt {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-none"
+msgstr "Keine Ausgabe festgehalten."

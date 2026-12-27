@@ -4408,6 +4408,9 @@
     "ui.runs.freshness": [
       ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
     ],
+    "ui.runs.last-output-label": ["Last output of step ", ["step"]],
+    "ui.runs.last-output-none": ["No output was recorded."],
+    "ui.runs.last-output-title": ["Last output: ", ["step"]],
     "ui.runs.live-log-label": ["Live output of step ", ["step"]],
     "ui.runs.live-log-title": ["Live output: ", ["step"]],
     "ui.runs.live-log-waiting": ["Waiting for output."],
@@ -4919,6 +4922,7 @@
     "ui.tasks.more": [["count", "plural", { "0": ["More filters"], "other": ["More filters (", "#", ")"] }]],
     "ui.tasks.no-author": ["No account named"],
     "ui.tasks.none": ["none"],
+    "ui.tasks.open": ["Open the task"],
     "ui.tasks.option": [["value"], " (", ["count"], ")"],
     "ui.tasks.outcome": [
       [
@@ -4943,6 +4947,7 @@
         }
       ]
     ],
+    "ui.tasks.pane": ["Task"],
     "ui.tasks.period": [
       [
         "period",
@@ -5083,6 +5088,13 @@
           "critical": ["Critical"],
           "other": [["value"]]
         }
+      ]
+    ],
+    "ui.tasks.verdict": [
+      [
+        "why",
+        "select",
+        { "none": ["It did not work. CedarLoom recorded no reason."], "other": ["It did not work: ", ["reason"]] }
       ]
     ],
     "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],

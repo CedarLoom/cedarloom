@@ -1071,6 +1071,9 @@ export const MESSAGE_IDS = [
   'ui.runs.field',
   'ui.runs.findings',
   'ui.runs.freshness',
+  'ui.runs.last-output-label',
+  'ui.runs.last-output-none',
+  'ui.runs.last-output-title',
   'ui.runs.live-log-label',
   'ui.runs.live-log-title',
   'ui.runs.live-log-waiting',
@@ -1197,8 +1200,10 @@ export const MESSAGE_IDS = [
   'ui.tasks.more',
   'ui.tasks.no-author',
   'ui.tasks.none',
+  'ui.tasks.open',
   'ui.tasks.option',
   'ui.tasks.outcome',
+  'ui.tasks.pane',
   'ui.tasks.period',
   'ui.tasks.phase',
   'ui.tasks.search',
@@ -1211,6 +1216,7 @@ export const MESSAGE_IDS = [
   'ui.tasks.tile',
   'ui.tasks.trend',
   'ui.tasks.value',
+  'ui.tasks.verdict',
   'ui.theme',
   'ui.tiles',
   'ui.title',
@@ -2471,6 +2477,9 @@ export interface MessagePlaceholders {
   'ui.runs.field': 'field';
   'ui.runs.findings': 'raised' | 'taken';
   'ui.runs.freshness': 'current' | 'tree';
+  'ui.runs.last-output-label': 'step';
+  'ui.runs.last-output-none': never;
+  'ui.runs.last-output-title': 'step';
   'ui.runs.live-log-label': 'step';
   'ui.runs.live-log-title': 'step';
   'ui.runs.live-log-waiting': never;
@@ -2597,8 +2606,10 @@ export interface MessagePlaceholders {
   'ui.tasks.more': 'count';
   'ui.tasks.no-author': never;
   'ui.tasks.none': never;
+  'ui.tasks.open': never;
   'ui.tasks.option': 'count' | 'value';
   'ui.tasks.outcome': 'key' | 'outcome';
+  'ui.tasks.pane': never;
   'ui.tasks.period': 'period';
   'ui.tasks.phase': 'phase';
   'ui.tasks.search': never;
@@ -2611,6 +2622,7 @@ export interface MessagePlaceholders {
   'ui.tasks.tile': 'tile';
   'ui.tasks.trend': 'trend';
   'ui.tasks.value': 'key' | 'value';
+  'ui.tasks.verdict': 'reason' | 'why';
   'ui.theme': 'scheme';
   'ui.tiles': never;
   'ui.title': never;

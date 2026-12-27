@@ -76,7 +76,7 @@ test('history: an edit that a later one of a key above it followed has no revert
     config: { ...config, key: 'models.build', before: { model: 'sonnet' }, after: { model: 'haiku' } },
   });
   await viewWith(page, { 'GET /api/history': () => [200, { entries: [newer, older] }] }, '/history');
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('complementary', { name: /^config set / });
   const revert = dialog.getByRole('button', { name: 'Revert this change' });
   await page.getByRole('button', { name: `Details config set user models.build ${newer.at}` }).click();
   await expect(revert).toBeVisible();
@@ -106,7 +106,7 @@ test('history: a config write shows its values before and after, and revert send
     .getByRole('button', { name: /^Details config set user daysKept/ })
     .first()
     .click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('complementary', { name: /^config set / });
   await expect(dialog).toContainText('- 14');
   await expect(dialog).toContainText('+ 7');
   await dialog.getByRole('button', { name: 'Revert this change' }).click();
@@ -118,7 +118,7 @@ test('history: a config write shows its values before and after, and revert send
 test('history: a secret value is not shown and has no revert', async ({ page }) => {
   await viewWith(page, answers, '/history');
   await page.getByRole('button', { name: /^Details config set user notify.ntfy/ }).click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('complementary', { name: /^config set / });
   await expect(dialog).toContainText('The value is a secret and is not shown.');
   await expect(dialog.getByRole('button', { name: 'Revert this change' })).toHaveCount(0);
 });

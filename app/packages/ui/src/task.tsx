@@ -1,5 +1,6 @@
 import { roundsOf, statusOf } from '@cedarloom/core';
 import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, type RefObject, useRef } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
@@ -44,6 +45,8 @@ import { TaskLive, TaskSpec } from './task-live.tsx';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
+import { FailedTask } from './task-verdict.tsx';
+import { TASK_TABS, type TaskTab } from './view-search.ts';
 
 /** A task's status: its outcome, or Running or Waiting for you while it has none. */
 export const statusText = (status: string): string =>
@@ -249,8 +252,6 @@ const Metadata = ({ task }: { task: Task }): ReactNode => (
   />
 );
 
-const TABS = ['timeline', 'runs', 'scores', 'artifacts', 'metadata'] as const;
-type TaskTab = (typeof TABS)[number];
 type RubricFailure = components['schemas']['RubricScores']['failed'][number];
 
 type Detail = {
@@ -312,7 +313,7 @@ const TaskTitle = ({
 };
 
 // The agent at work on the task, else the one stopped here: its button stays and says so once the board holds it no more.
-const agentOf = (task: Task, card: MatrixTask | undefined, { stopped }: AgentStop): RunningJob | null => {
+export const agentOf = (task: Task, card: MatrixTask | undefined, { stopped }: AgentStop): RunningJob | null => {
   const refs = new Set([task.issue, task.pr].map((number) => `${task.repo}#${String(number)}`.toLowerCase()));
   return card?.running ?? stopped.findLast((job) => refs.has(job.task.toLowerCase())) ?? null;
 };
@@ -340,6 +341,16 @@ const HeaderActions = ({
   </>
 );
 
+/** The task's state as the board shows it, or its record's status where the board does not hold it. */
+export const TaskState = ({ task, board }: { task: Task; board: Board }): ReactNode =>
+  board?.card === undefined ? (
+    <StatusBadge kind="outcome" status={statusOf(task)}>
+      {statusText(statusOf(task))}
+    </StatusBadge>
+  ) : (
+    <TaskLive task={board.card} data={board.data} />
+  );
+
 // The task's title, reference and GitHub page; then its state as the board shows it, or its record's status where the
 // board does not hold it; then its actions, and its issue's Goal and Done when items.
 const TaskHeader = ({
@@ -363,13 +374,7 @@ const TaskHeader = ({
         {text('ui.tasks.back')}
       </Button>
       <TaskTitle task={task} title={card?.title ?? null} heading={stop.home} />
-      {board?.card === undefined ? (
-        <StatusBadge kind="outcome" status={statusOf(task)}>
-          {statusText(statusOf(task))}
-        </StatusBadge>
-      ) : (
-        <TaskLive task={board.card} data={board.data} />
-      )}
+      <TaskState task={task} board={board} />
       <HeaderActions task={task} card={card} client={client} stop={stop} />
       {task.issue !== null && (
         <Box mih={56}>
@@ -424,13 +429,28 @@ const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client:
 // undefined where it holds none, or only one of a newer task of the same issue or pull request.
 type Board = { data: BoardMatrixData; card: MatrixTask | undefined } | null;
 
-const useBoardTask = (task: Task, tasks: readonly Task[], client: Api): Board => {
+export const useBoardTask = (task: Task, tasks: readonly Task[], client: Api): Board => {
   const data = useBoardMatrix(client, tasks);
   if (data === null) return null;
   const card = [task.issue, task.pr]
     .flatMap((number) => (number === null ? [] : [matrixTaskOf(data, task.repo, number)]))
     .find((found) => found?.taskId === taskKey(task));
   return { data, card };
+};
+
+/** A task's score, time to merge, rounds and tokens in a line. */
+export const TaskSummary = ({ task }: { task: Task }): ReactNode => {
+  const hours = hoursToMerge(task);
+  return (
+    <Text size="sm">
+      {text('ui.tasks.summary', {
+        score: numberText(task.score),
+        toMerge: durationText(hours === null ? null : hours * 3_600_000),
+        rounds: String(roundsOf(task)),
+        tokens: tokensText(tokensOf(task)),
+      })}
+    </Text>
+  );
 };
 
 // A task's score, time to merge, rounds and tokens, its score's parts, and its time per phase against `tasks`.
@@ -440,23 +460,13 @@ const Scores = ({
   now,
   client,
   rubricFailed,
-}: Pick<Detail, 'task' | 'tasks' | 'now' | 'client'> & { rubricFailed: readonly RubricFailure[] }): ReactNode => {
-  const hours = hoursToMerge(task);
-  return (
-    <Stack gap="lg">
-      <Text>
-        {text('ui.tasks.summary', {
-          score: numberText(task.score),
-          toMerge: durationText(hours === null ? null : hours * 3_600_000),
-          rounds: String(roundsOf(task)),
-          tokens: tokensText(tokensOf(task)),
-        })}
-      </Text>
-      <ScoreBreakdown client={client} task={task} rubricFailed={rubricFailed} />
-      <Phases task={task} tasks={tasks} now={now} />
-    </Stack>
-  );
-};
+}: Pick<Detail, 'task' | 'tasks' | 'now' | 'client'> & { rubricFailed: readonly RubricFailure[] }): ReactNode => (
+  <Stack gap="lg">
+    <TaskSummary task={task} />
+    <ScoreBreakdown client={client} task={task} rubricFailed={rubricFailed} />
+    <Phases task={task} tasks={tasks} now={now} />
+  </Stack>
+);
 
 // How often the Task detail page reads the open runs for the risk class its slot matches.
 const RUNS_MS = 60_000;
@@ -476,6 +486,22 @@ const TaskSlot = ({ task, runs, client }: { task: Task; runs: readonly JournalRu
   return <ExtensionSlotSection client={client} slot="task.detail" contexts={[context]} />;
 };
 
+// The open tab, kept in the address, the view's first one as none, and how to pick another.
+const useTaskTab = (first: TaskTab): [TaskTab, (value: string | null) => void] => {
+  const tab = useSearch({ strict: false, select: (search) => ('tab' in search ? search.tab : undefined) });
+  const navigate = useNavigate();
+  const pick = (value: string | null): void => {
+    const picked = TASK_TABS.find((one) => one === value);
+    void navigate({
+      to: '.',
+      search: (prev) => ({ ...prev, tab: picked === first ? undefined : picked }),
+      replace: true,
+      resetScroll: false,
+    });
+  };
+  return [TASK_TABS.find((one) => one === tab) ?? first, pick];
+};
+
 /**
  * A task's outcome and, for a task of an issue or pull request, the actions to add it to a bench suite or score it,
  * then tabs of its timeline, runs, scores, artifacts and metadata; its phase times compare with those of `tasks`; `back`
@@ -493,19 +519,21 @@ export const TaskDetail = ({
   const board = useBoardTask(task, tasks, client);
   const journalRuns = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs ?? [];
   const running = openRunOf(task, journalRuns);
+  const [tab, pick] = useTaskTab(defaultTab);
   return (
     <Stack align="flex-start">
       <TaskHeader task={task} board={board} back={back} client={client} />
+      <FailedTask task={task} client={client} />
       {running !== null && (
         <Box w="100%">
           <LiveLog runId={running.runId} step={running.step} />
         </Box>
       )}
-      <Tabs defaultValue={defaultTab} w="100%">
+      <Tabs value={tab} onChange={pick} w="100%">
         <Tabs.List>
-          {TABS.map((tab) => (
-            <Tabs.Tab key={tab} value={tab}>
-              {text('ui.tasks.tab', { tab })}
+          {TASK_TABS.map((one) => (
+            <Tabs.Tab key={one} value={one}>
+              {text('ui.tasks.tab', { tab: one })}
             </Tabs.Tab>
           ))}
         </Tabs.List>

@@ -1,5 +1,5 @@
 import { HistoryQuery, revertable } from '@cedarloom/core';
-import { Box, Button, Code, Group, Modal, Stack, Text, Title } from '@mantine/core';
+import { Box, Button, Code, Group, Stack, Text, Title } from '@mantine/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { diffLines } from 'diff';
 import { type ReactNode, useState } from 'react';
@@ -7,9 +7,10 @@ import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Choice, WindowChoice } from './choice.tsx';
+import { SidePane } from './frame.tsx';
 import { entriesOf, type HistoryEntry } from './history-kept.ts';
 import { Listing, ListingSkeleton } from './listing.tsx';
-import { Shown, useAnswer } from './load.tsx';
+import { focusedInPlace, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
 import type { HistorySearch } from './view-search.ts';
@@ -96,38 +97,28 @@ const Config = ({ client, entry, entries, done }: RowProps): ReactNode => {
   );
 };
 
-// An entry's reason and, for a config write, what it changed, in a dialog.
-const Details = ({ client, entry, entries, done }: RowProps): ReactNode => {
-  const [open, setOpen] = useState(false);
-  const title = `${entry.command} ${entry.target}`;
-  return (
-    <>
-      <Button
-        size="compact-sm"
-        variant="default"
-        data-opens
-        aria-label={`${text('ui.history.details')} ${title} ${entry.at}`}
-        onClick={() => setOpen(true)}
-      >
-        {text('ui.history.details')}
-      </Button>
-      <Modal opened={open} onClose={() => setOpen(false)} title={title} size="lg">
-        <Stack>
-          {entry.reason !== null && <Text>{entry.reason}</Text>}
-          <Config client={client} entry={entry} entries={entries} done={done} />
-          {entry.reason === null && entry.config === null && <Text>{text('ui.history.no-details')}</Text>}
-        </Stack>
-      </Modal>
-    </>
-  );
-};
+// An entry's reason and, for a config write, what it changed, beside the list.
+const Details = ({ client, entry, entries, done, close }: RowProps & { close: () => void }): ReactNode => (
+  <SidePane title={`${entry.command} ${entry.target}`} onClose={close}>
+    <Stack>
+      {/* The focus comes beside the list, so Escape closes it and gives the focus back. */}
+      <Text c="dimmed" size="sm" tabIndex={-1} ref={focusedInPlace}>
+        <When time={entry.at} />
+      </Text>
+      {entry.reason !== null && <Text>{entry.reason}</Text>}
+      <Config client={client} entry={entry} entries={entries} done={done} />
+      {entry.reason === null && entry.config === null && <Text>{text('ui.history.no-details')}</Text>}
+    </Stack>
+  </SidePane>
+);
 
-// An entry as a row: its time, actor, kind, command and target, outcome and details.
-const rowOf = (props: RowProps) => {
-  const { entry } = props;
+const keyOf = ({ at, command, target }: HistoryEntry): string => `${at} ${command} ${target}`;
+
+// An entry as a row: its time, actor, kind, command and target, outcome and the button of its details.
+const rowOf = (entry: HistoryEntry, show: (key: string) => void) => {
   const { at, actor, kind, command, target, outcome } = entry;
   return [
-    `${at} ${command} ${target}`,
+    keyOf(entry),
     <Box component="span" style={{ whiteSpace: 'nowrap' }}>
       <When time={at} />
     </Box>,
@@ -139,8 +130,40 @@ const rowOf = (props: RowProps) => {
         {text('ui.history.outcome', { outcome: outcome.replace(' ', '_') })}
       </StatusBadge>
     ),
-    <Details {...props} />,
+    <Button
+      size="compact-sm"
+      variant="default"
+      data-opens
+      aria-label={`${text('ui.history.details')} ${command} ${target} ${at}`}
+      onClick={() => show(keyOf(entry))}
+    >
+      {text('ui.history.details')}
+    </Button>,
   ] as const;
+};
+
+// The entries of one read, and beside them the one whose details are asked for.
+const Entries = ({
+  client,
+  shown: listed,
+  entries,
+  done,
+}: {
+  client: Api;
+  shown: readonly HistoryEntry[];
+  entries: readonly HistoryEntry[];
+  done: () => void;
+}): ReactNode => {
+  const [open, setOpen] = useState<string | null>(null);
+  const entry = listed.find((one) => keyOf(one) === open);
+  return (
+    <>
+      <Listing columns={COLUMNS} empty={text('ui.history.none')} rows={listed.map((one) => rowOf(one, setOpen))} />
+      {entry !== undefined && (
+        <Details key={open} client={client} entry={entry} entries={entries} done={done} close={() => setOpen(null)} />
+      )}
+    </>
+  );
 };
 
 // The window, actor and kind the view keeps, each changed in the address.
@@ -208,21 +231,15 @@ export const History = ({ client }: { client: Api }): ReactNode => {
         {({ entries }) => (
           <Scoped refs={entries.map(({ repo }) => repo)}>
             {(keep) => (
-              <Listing
-                columns={COLUMNS}
-                empty={text('ui.history.none')}
-                rows={entriesOf(entries, { actor, kind }, keep).map((entry) =>
-                  rowOf({
-                    client,
-                    entry,
-                    entries,
-                    // The reload takes the entry's dialog away, so the view says that it worked.
-                    done: () => {
-                      setReverted(true);
-                      asked.again();
-                    },
-                  }),
-                )}
+              <Entries
+                client={client}
+                shown={entriesOf(entries, { actor, kind }, keep)}
+                entries={entries}
+                // The reload takes the entry's details away, so the view says that it worked.
+                done={() => {
+                  setReverted(true);
+                  asked.again();
+                }}
               />
             )}
           </Scoped>

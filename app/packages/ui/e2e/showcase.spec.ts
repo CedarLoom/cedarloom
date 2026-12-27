@@ -42,13 +42,13 @@ const SHOTS: {
   {
     name: 'task',
     path: '/tasks',
-    open: (page) => page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).click(),
+    open: (page) => page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).press('Enter'),
   },
   {
     name: 'task-runs',
     path: '/tasks',
     open: async (page) => {
-      await page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).click();
+      await page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).press('Enter');
       await page.getByRole('main').getByRole('tab', { name: 'Runs' }).click();
     },
   },
@@ -56,7 +56,7 @@ const SHOTS: {
     name: 'task-artifact',
     path: '/tasks',
     open: async (page) => {
-      await page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).click();
+      await page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).press('Enter');
       await page.getByRole('main').getByRole('tab', { name: 'Artifacts' }).click();
       await page.getByRole('main').getByRole('button', { name: 'Open' }).first().click();
     },
@@ -108,7 +108,7 @@ const SHOTS: {
       await page
         .getByRole('main')
         .getByRole('button', { name: `${FIELD}#52` })
-        .click();
+        .press('Enter');
       await page.getByRole('main').getByRole('button', { name: 'second-review' }).scrollIntoViewIfNeeded();
     },
   },

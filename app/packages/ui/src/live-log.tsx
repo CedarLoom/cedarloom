@@ -113,7 +113,15 @@ export const openRunOf = (task: Task, runs: readonly JournalRun[]): (JournalRun 
 };
 
 /** Read-only `<ol role="log">` of a running flow step's output that keeps the newest line in view while at the bottom. */
-export const LiveLogList = ({ step, lines }: { step: string; lines: readonly LogLine[] }): ReactNode => {
+export const LiveLogList = ({
+  step,
+  lines,
+  ended = false,
+}: {
+  step: string;
+  lines: readonly LogLine[];
+  ended?: boolean;
+}): ReactNode => {
   const listRef = useRef<HTMLOListElement | null>(null);
   const followRef = useRef(true);
   const lastId = lines.at(-1)?.id;
@@ -126,20 +134,20 @@ export const LiveLogList = ({ step, lines }: { step: string; lines: readonly Log
   }, [lastId]);
 
   return (
-    <Section title={text('ui.runs.live-log-title', { step })}>
+    <Section title={text(ended ? 'ui.runs.last-output-title' : 'ui.runs.live-log-title', { step })}>
       <ol
         ref={listRef}
         role="log"
         className="live-log"
         tabIndex={0}
-        aria-label={text('ui.runs.live-log-label', { step })}
+        aria-label={text(ended ? 'ui.runs.last-output-label' : 'ui.runs.live-log-label', { step })}
         onScroll={(event) => {
           const el = event.currentTarget;
           followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK_PX;
         }}
       >
         {lines.length === 0 ? (
-          <li className="live-log-empty">{text('ui.runs.live-log-waiting')}</li>
+          <li className="live-log-empty">{text(ended ? 'ui.runs.last-output-none' : 'ui.runs.live-log-waiting')}</li>
         ) : (
           lines.map((line) => (
             <li key={line.id} className="live-log-line">
@@ -152,8 +160,16 @@ export const LiveLogList = ({ step, lines }: { step: string; lines: readonly Log
   );
 };
 
-/** Tails `GET /api/live/runs/:runId/log` while a flow step is running and renders its lines in `<ol role="log">`. */
-export const LiveLog = ({ runId, step }: { runId: string; step: string }): ReactNode => {
+/** Tails `GET /api/live/runs/:runId/log` and renders its lines in `<ol role="log">`; for an `ended` run, its last output. */
+export const LiveLog = ({
+  runId,
+  step,
+  ended = false,
+}: {
+  runId: string;
+  step: string;
+  ended?: boolean;
+}): ReactNode => {
   const [state, setState] = useState<{ step: string; lines: LogLine[]; nextId: number }>({
     step,
     lines: [],
@@ -178,5 +194,5 @@ export const LiveLog = ({ runId, step }: { runId: string; step: string }): React
   }, [runId]);
 
   const activeStep = state.lines.length > 0 ? state.step : step;
-  return <LiveLogList step={activeStep} lines={state.lines} />;
+  return <LiveLogList step={activeStep} lines={state.lines} ended={ended} />;
 };

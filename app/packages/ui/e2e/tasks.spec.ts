@@ -235,7 +235,7 @@ test('the runs of a task show each round of a review loop with its findings and 
   const panel = await tasksView(page, {
     'GET /api/task-runs': () => [200, { runs: [RunShow.parse({ state: run }).state], findings: [] }],
   });
-  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
+  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).press('Enter');
   await panel.getByRole('tab', { name: 'Runs' }).click();
   await expect(panel.getByText('is still there after its fix in round 1')).toBeVisible();
   const rounds = panel
@@ -287,7 +287,7 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
     'GET /api/task-runs': () => [200, { runs: [RunShow.parse(recordedRead('run-show.json')).state], findings: [] }],
   });
   await panel.getByLabel('Model').selectOption('gpt-6');
-  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
+  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).press('Enter');
   await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%207%209%20.*\?model=gpt-6$/);
   await expect(panel.getByRole('tabpanel').getByRole('row')).toHaveText([
     'PhaseTimeTimeline',
@@ -324,7 +324,7 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await panel.getByRole('button', { name: 'All tasks' }).click();
   await expect(panel.getByRole('button', { name: 'acme/site#7', exact: true })).toBeFocused();
   // The browser's Back returns to the list with its filter as well.
-  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
+  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).press('Enter');
   await page.goBack();
   await expect(panel.getByLabel('Model')).toHaveValue('gpt-6');
   await expect(panel.getByRole('button', { name: 'acme/site#7', exact: true })).toBeFocused();
@@ -347,7 +347,7 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   // A task opened past the first 50 shows again on the way back, its button focused.
   await page.reload();
   await panel.getByRole('button', { name: 'Show 10 more of 60' }).click();
-  await panel.getByRole('button', { name: 'acme/app#100', exact: true }).click();
+  await panel.getByRole('button', { name: 'acme/app#100', exact: true }).press('Enter');
   await panel.getByRole('button', { name: 'All tasks' }).click();
   await expect(panel.getByRole('button', { name: 'acme/app#100', exact: true })).toBeFocused();
 
@@ -596,8 +596,89 @@ test('a click anywhere on a task row opens it, and its box and buttons keep thei
   await expect(page).toHaveURL(/\/tasks$/);
   // The cell of the outcome holds no control.
   await row.locator('td[data-label="Outcome"]').click();
-  await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%207%20/);
+  await expect(page).toHaveURL(/\/tasks\?sel=acme/);
+  await expect(page.getByRole('complementary', { name: 'Task', exact: true })).toContainText('acme/site#7');
 });
+
+test('a row opens its task beside the list, Enter opens its page, and back returns to the row', async ({ page }) => {
+  const panel = await tasksView(page);
+  const name = panel.getByRole('button', { name: 'acme/site#7', exact: true });
+  const pane = page.getByRole('complementary', { name: 'Task', exact: true });
+  await name.click();
+  await expect(pane).toContainText('acme/site#7');
+  await expect(page).toHaveURL(/\/tasks\?sel=/);
+  await expect(pane.getByRole('button', { name: 'Open the task' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await name.press('Space');
+  await expect(pane.getByRole('button', { name: 'Open the task' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%207%20/);
+  await page.goBack();
+  await expect(name).toBeFocused();
+  await expect(pane).toHaveCount(0);
+});
+
+test('the tab of a task is in the address and holds after a reload', async ({ page }) => {
+  const panel = await tasksView(page);
+  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).press('Enter');
+  await panel.getByRole('tab', { name: 'Metadata' }).click();
+  await expect(page).toHaveURL(/tab=metadata/);
+  await page.reload();
+  await expect(panel.getByRole('tab', { name: 'Metadata' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a failed task says why in words, with its last output', async ({ page }) => {
+  const panel = await tasksView(page, {
+    'GET /api/task-runs': () => [200, { runs: [RunShow.parse(recordedRead('run-show.json')).state], findings: [] }],
+  });
+  const chunk = JSON.stringify({ step: 'follow-up', text: 'the tests failed\n', next: 17 });
+  await page.route('**/api/live/runs/*/log', (route) =>
+    route.fulfill({ contentType: 'text/event-stream', body: `event: log\ndata: ${chunk}\n\nevent: end\ndata: {}\n\n` }),
+  );
+  await panel.getByRole('button', { name: 'acme/app#15', exact: true }).click();
+  const pane = page.getByRole('complementary', { name: 'Task', exact: true });
+  await expect(pane).toContainText('It did not work: ended failed without a pull request');
+  await expect(pane.getByRole('log')).toContainText('the tests failed');
+  await page.keyboard.press('Enter');
+  await expect(panel).toContainText('It did not work: ended failed without a pull request');
+  await expect(panel.getByRole('log')).toContainText('the tests failed');
+});
+
+test('the token limit and Stop stand beside the list, and Escape of the limit keeps the task open', async ({
+  page,
+}) => {
+  const panel = await runningView(page, {}, '/tasks');
+  await panel.getByRole('button', { name: 'acme/app#12', exact: true }).click();
+  const pane = page.getByRole('complementary', { name: 'Task', exact: true });
+  await expect(pane.getByRole('button', { name: STOP })).toBeVisible();
+  await pane.getByRole('button', { name: 'Change cap of acme/app#12' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(pane).toBeVisible();
+});
+
+for (const locale of ['en-US', 'de-DE']) {
+  test.describe(`a task beside the list in ${locale}`, () => {
+    test.use({ locale });
+    for (const width of [320, 390, 768, 1280, 1440]) {
+      test(`fits ${String(width)} px, moves nothing and passes axe`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const panel = await tasksView(page);
+        const name = panel.getByRole('button', { name: 'acme/site#7', exact: true });
+        await name.focus();
+        await unmoved(page, async () => {
+          await page.keyboard.press('Space');
+          await expect(page.getByRole('complementary', { name: /^(Task|Aufgabe)$/ })).toBeVisible();
+        });
+        await fits(page);
+        await accessibleInBoth(page);
+      });
+    }
+  });
+}
 
 test('j, k, x and Enter move, tick and open a task, and the focus stays after an action', async ({ page }) => {
   const panel = await tasksView(page);

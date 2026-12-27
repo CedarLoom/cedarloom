@@ -231,7 +231,9 @@ export const SidePane = ({
         className="side-pane"
         aria-label={title}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') onClose();
+          // Not from a dialog the pane opened, which closes itself and lies outside it.
+          if (event.key === 'Escape' && event.target instanceof Node && event.currentTarget.contains(event.target))
+            onClose();
         }}
       >
         <div className="side-pane-head">
