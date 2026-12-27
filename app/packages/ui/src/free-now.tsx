@@ -11,16 +11,15 @@ import { useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
 import { useOverview } from './overview-read.ts';
 import { type QueueRow, queueRows } from './queue-table.ts';
+import { useStartText } from './start-text.ts';
 import { useInScope } from './repo-scope.tsx';
 import { ItemLink, itemOf } from './starts.tsx';
 import { percentText } from './task-format.ts';
 import { useAccounts } from './use-accounts.ts';
 import { Resets, UsageBar } from './usage-lines.tsx';
 import { usageText, useUsageShows } from './usage-shows.tsx';
-import { useWatcherLight, watcherWord } from './use-watcher.ts';
 import { vendorUsage } from './vendor-usage.ts';
 import type { WatchedRepos } from './watched-repos.ts';
-import type { WatcherLight } from './watcher-light.ts';
 import { useNow } from './when.tsx';
 
 const REFRESH_MS = 60_000;
@@ -221,14 +220,6 @@ const Usage = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-// Whether a ticket starts, or why not; "Starts now" only while the watcher polls and may start work.
-const startText = (row: QueueRow, light: WatcherLight | null, runs: WatcherRuns | null): string => {
-  if (runs?.running === false) return text('ui.free.stopped');
-  if (row.state !== 'started') return text('ui.queue.state', { state: row.state.replaceAll('-', '_') });
-  if (light === null) return text('ui.loading');
-  return light === 'running' ? text('ui.free.now') : watcherWord(light, runs);
-};
-
 // The order is that of the last poll, so a ticket it started is left out once its task runs.
 const Next = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const now = useNow();
@@ -236,11 +227,10 @@ const Next = ({ client, watched }: { client: Api; watched: WatchedRepos }): Reac
   const queueRead = useAnswer(['queue'], () => client.GET('/api/queue'));
   const queue = dataOf(queueRead.answered);
   const running = dataOf(useOverview(client).answered)?.inProgress ?? [];
-  const runs = dataOf(useAnswer<WatcherRuns>(['runs'], null).answered);
-  const light = useWatcherLight(watched, now);
+  const startText = useStartText(watched);
   const runsAlready = ({ repo, number }: QueueRow): boolean =>
     running.some((job) => job.repo === repo && job.numbers.some((one) => one === number));
-  const rows = queueRows(queue?.starts ?? [], {}, now)
+  const rows = (queue === null ? [] : queueRows(queue, {}, now))
     .filter((row) => inScope(row.repo) && !(row.state === 'started' && runsAlready(row)))
     .slice(0, NEXT);
   return (
@@ -266,11 +256,12 @@ const Next = ({ client, watched }: { client: Api; watched: WatchedRepos }): Reac
       )}
       {rows.length > 0 && (
         <ul className="free-next">
+          {/* By its position: a new order changes what a line says, and no line moves. */}
           {rows.map((row) => (
-            <li key={`${row.issue ?? itemOf(row)} ${String(row.position)}`}>
+            <li key={row.position}>
               {row.issue === null ? <ItemLink item={itemOf(row)}>{row.title}</ItemLink> : <span>{row.title}</span>}
               <Text size="xs" c="dimmed" title={row.held ?? undefined}>
-                {startText(row, light, runs)}, {row.repo}
+                {`${startText(row).words}, ${row.repo}`}
               </Text>
             </li>
           ))}

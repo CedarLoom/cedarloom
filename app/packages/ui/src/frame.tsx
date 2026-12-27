@@ -199,6 +199,19 @@ export const StatusLine = ({ lost, undoRef }: { lost: boolean; undoRef: (node: H
   );
 };
 
+// Gives the focus back to where it came from once the side pane closes.
+const useFocusReturn = (): void => {
+  const [opener] = useState(() => document.activeElement);
+  useLayoutEffect(
+    () => () => {
+      const now = document.activeElement;
+      if (now !== document.body && now?.closest('.side-pane') === null) return;
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    },
+    [opener],
+  );
+};
+
 /**
  * A question or detail in the side column, under the top bar and above the status line, with its buttons at its foot and
  * the `steps` to its neighbors beside its title. It takes no other part of the page, so nothing moves. Escape closes it; the focus then returns to where it came from.
@@ -219,22 +232,16 @@ export const SidePane = ({
   footKey?: string | null;
   children: ReactNode;
 }): ReactNode => {
-  const [opener] = useState(() => document.activeElement);
-  useLayoutEffect(
-    () => () => {
-      const now = document.activeElement;
-      if (now !== document.body && now?.closest('.side-pane') === null) return;
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-    },
-    [opener],
-  );
+  useFocusReturn();
   return (
     <Portal>
       <aside
         className="side-pane"
         aria-label={title}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') onClose();
+          // React also brings the keys of a popover opened from here, which Escape closes on its own.
+          if (event.key === 'Escape' && event.target instanceof Node && event.currentTarget.contains(event.target))
+            onClose();
         }}
       >
         <div className="side-pane-head">

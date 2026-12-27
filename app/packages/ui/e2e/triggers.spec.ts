@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   dashboards,
+  fits,
   fitsPhone,
   inBothSchemes,
   machine,
@@ -238,4 +239,39 @@ test('the focus goes back to the button after a confirm or cancel on a trigger c
   await card.getByRole('group').getByRole('button', { name: 'Delete' }).press('Enter');
   await expect(card).toHaveCount(0);
   await expect(page.locator(':focus')).toHaveText('Deleted greet from the user config.');
+});
+
+for (const locale of ['en', 'de'])
+  test.describe(`in ${locale}`, () => {
+    test.use({ locale });
+    for (const width of [320, 390, 768, 1280, 1440])
+      test(`the Triggers page fits ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await viewWith(page, answers, '/triggers?clone=acme/app');
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        await expect(page.getByRole('group', { name: 'red-main' })).toBeVisible();
+        await fits(page);
+      });
+  });
+
+test('a trigger says in words when it starts, and saving it moves nothing', async ({ page }) => {
+  await viewWith(
+    page,
+    { ...answers, 'PUT /api/triggers/red-main': () => [200, { repo: 'acme/app', triggers: TRIGGERS }] },
+    '/triggers?clone=acme/app',
+  );
+  const redMain = page.getByRole('group', { name: 'red-main' });
+  await expect(redMain).toContainText('When the checks of a branch fail');
+  const edit = redMain.getByRole('button', { name: 'Edit' });
+  await edit.scrollIntoViewIfNeeded();
+  const places = () =>
+    page
+      .locator('main [role="group"][aria-labelledby]')
+      .evaluateAll((cards) => cards.map((card) => JSON.stringify(card.getBoundingClientRect())));
+  const before = await places();
+  await edit.click();
+  const form = page.getByRole('dialog', { name: 'Edit trigger' });
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toHaveCount(0);
+  await expect.poll(places).toEqual(before);
 });

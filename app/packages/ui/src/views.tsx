@@ -200,7 +200,7 @@ const routeTree = root.addChildren([
     }),
   }).lazy(() =>
     import('./board-tabs.tsx').then(({ BoardTabs }) =>
-      createLazyRoute('/board')({ component: () => <BoardTabs client={useClient()} /> }),
+      createLazyRoute('/board')({ component: () => <BoardTabs client={useClient()} watched={useWatched()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/pulls' }).lazy(() =>

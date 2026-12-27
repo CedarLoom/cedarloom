@@ -35,6 +35,8 @@ interface DiagramProps {
   runsMap: ReadonlyMap<string, FlowRun[]>;
   readOnly: boolean;
   invalidStep: string | undefined;
+  /** The places the picked risk level skips. */
+  skipped: ReadonlySet<string>;
   check: DraftCheck;
   history: HistoryControls;
   onSelect: (stepId: string | undefined) => void;
@@ -124,6 +126,7 @@ const toCard = (p: DiagramProps, card: PlacedStep, onToggle: () => void): StepCa
       editable: !p.readOnly,
       invalid: id === p.invalidStep,
       selectedId: p.selectedId,
+      skipped: p.skipped,
       onPick: p.onSelect,
       onToggle,
     },
@@ -376,6 +379,7 @@ const CANVAS = {
 
 // The page view shrinks the flow to its width down to this zoom, then scrolls sideways.
 const PAGE_MIN_ZOOM = 0.75;
+const PHONE = 900;
 
 // In the page view the wheel and touch belong to the page: the viewport stays where the layout put it.
 const PAGE_ONLY = {
@@ -394,7 +398,9 @@ const PAGE_ONLY = {
 // The page view: the flow in the middle of `avail` pixels of width, shrunk to them when it is wider, and the size that holds it.
 const pageViewOf = (layout: FlowLayout, avail: number) => {
   const wide = layout.width + 2 * PAGE_PAD;
-  const zoom = avail > 0 ? Math.min(1, Math.max(PAGE_MIN_ZOOM, avail / wide)) : 1;
+  // A phone's page keeps the words at their size and scrolls them.
+  const least = globalThis.innerWidth <= PHONE ? 1 : PAGE_MIN_ZOOM;
+  const zoom = avail > 0 ? Math.min(1, Math.max(least, avail / wide)) : 1;
   const width = Math.max(avail, wide * zoom);
   const x = (width - layout.width * zoom) / 2;
   return {

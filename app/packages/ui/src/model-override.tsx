@@ -544,7 +544,7 @@ export const ModelCell = ({ client, issue, read }: { client: Api; issue: string;
       ? cellOf(override, gradesOf(read.overrides?.grades, issue))
       : text('ui.model.unread');
   return (
-    <Popover position="bottom-end" withinPortal trapFocus>
+    <Popover position="bottom-end" withinPortal trapFocus returnFocus>
       <Popover.Target>
         <Button
           size="compact-sm"
