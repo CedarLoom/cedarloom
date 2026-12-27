@@ -1,11 +1,12 @@
 import type { GuardList } from '@cedarloom/core';
 import { Anchor, Code, List, Stack, Text, Title } from '@mantine/core';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import type { Feedback } from './feedback-line.tsx';
 import { OWN_PREFIX } from './guard-draft.ts';
-import { fixedBy, GuardSwitch, NewRule, Said } from './guard-switch.tsx';
+import { fixedBy, GuardPane, keyOf, layerOf, RuleWords, Said } from './guard-pane.tsx';
+import { GuardSwitch, NewRule } from './guard-switch.tsx';
 import type { Rule } from './guard-write.ts';
 import { Empty } from './listing.tsx';
 import { text } from './message.ts';
@@ -14,16 +15,8 @@ import type { GuardsSearch } from './view-search.ts';
 import { When } from './when.tsx';
 
 type Example = Rule['examples']['refused'][number];
-type Named = Pick<Rule, 'id' | 'origin'>;
-
-// The layer in the address of a rule: the one an own rule is written in, as only of those two may have one id.
-const layerOf = ({ origin }: Named): string | undefined => origin ?? undefined;
-
-/** Names one row of the list: a built-in rule by its id, whose layer changes with its switch. */
-export const keyOf = (rule: Named): string => [rule.id, layerOf(rule)].join(' ');
-
-/** The id of a rule, which opens it beside the list and keeps the filters. */
-export const RuleLink = ({ rule, search }: { rule: Named; search: GuardsSearch }): ReactNode => (
+/** The id of a rule, which opens it in the side column and keeps the filters. */
+export const RuleLink = ({ rule, search }: { rule: Pick<Rule, 'id' | 'origin'>; search: GuardsSearch }): ReactNode => (
   <Anchor
     size="sm"
     renderRoot={(props) => (
@@ -31,24 +24,13 @@ export const RuleLink = ({ rule, search }: { rule: Named; search: GuardsSearch }
         to="."
         search={{ ...search, tab: 'guards', rule: rule.id, layer: layerOf(rule) }}
         resetScroll={false}
+        data-opens
         {...props}
       />
     )}
   >
     <Code fz="inherit">{rule.id}</Code>
   </Anchor>
-);
-
-/** A text of the rule, which a project config words as the repository's and not as the owner's. */
-export const RuleWords = ({ rule, children }: { rule: Named; children: ReactNode }): ReactNode => (
-  <Text size="sm">
-    {layerOf(rule) === 'project' && (
-      <Text span size="xs" c="dimmed">
-        {text('ui.guards.words')}{' '}
-      </Text>
-    )}
-    {children}
-  </Text>
 );
 
 const Part = ({ title, children }: { title: string; children: ReactNode }): ReactNode => (
@@ -171,97 +153,94 @@ const Opened = ({
   guard,
   rule,
   elsewhere,
-  done,
-  deleted,
-}: OpenedProps & { rule: Rule; done: Feedback; deleted: () => void }): ReactNode => {
+  ...shown
+}: OpenedProps & {
+  rule: Rule;
+  done: Feedback;
+  deleted: () => void;
+  close: () => void;
+  asks: boolean;
+  ended: () => void;
+}): ReactNode => {
   const by = fixedBy(guard, rule);
-  return (
-    <Stack gap="sm">
-      <div>
-        <Title order={2} size="h5">
-          <Code fz="inherit">{rule.id}</Code>
-        </Title>
-        <RuleWords rule={rule}>{rule.description}</RuleWords>
-      </div>
-      {elsewhere ? (
-        <>
+  if (elsewhere)
+    return (
+      <GuardPane title={rule.id} close={shown.close}>
+        <Stack gap="sm">
+          <RuleWords rule={rule}>{rule.description}</RuleWords>
           {by === 'repository' || by === 'section' ? (
             <Text size="sm">{text('ui.guards.fixed', { by })}</Text>
           ) : (
             <Elsewhere rule={rule} />
           )}
           <Details rule={rule} counted={false} />
-        </>
+        </Stack>
+      </GuardPane>
+    );
+  return (
+    <GuardSwitch client={client} guard={guard} rule={rule} {...shown}>
+      {/* The form of an own rule shows the rest. */}
+      {rule.provider === 'own' && by === null ? (
+        rule.refusals !== null && <Refusals refusals={rule.refusals} />
       ) : (
-        <GuardSwitch
-          client={client}
-          guard={guard}
-          rule={rule}
-          done={done}
-          deleted={deleted}
-          sample={<Examples title={text('ui.guards.sure.sample')} examples={rule.examples.refused} />}
-        >
-          {/* The form of an own rule shows the rest. */}
-          {rule.provider === 'own' && by === null ? (
-            rule.refusals !== null && <Refusals refusals={rule.refusals} />
-          ) : (
-            <Details rule={rule} counted />
-          )}
-        </GuardSwitch>
+        <Details rule={rule} counted />
       )}
-    </Stack>
+    </GuardSwitch>
   );
 };
 
+/** The rule a switch in the list last asked to turn off, how often one did, and whether that question is still open. */
+export type OffAsked = { rule: string | null; count: number; open: boolean };
+
 /**
- * The rule the address names, with its controls, or the way to it where the list stands `elsewhere` than in Settings; the form of a
- * new one; or that none is picked.
+ * The rule the address names in the side column, with its controls, or the way to it where the list stands `elsewhere` than
+ * in Settings; the form of a new one; nothing where none is picked.
  */
-export const OpenRule = ({ search, ...shown }: OpenedProps & { search: GuardsSearch }): ReactNode => {
+export const OpenRule = ({
+  search,
+  off,
+  ended,
+  ...shown
+}: OpenedProps & { search: GuardsSearch; off: OffAsked; ended: () => void }): ReactNode => {
   const navigate = useNavigate();
   const { rule: id, layer } = search;
   // A rule just added opens in a pane of its own, and a deleted one leaves none: neither pane made the change it tells of.
   const [done, setDone] = useState<{ id: string; change: 'added' | 'deleted' } | null>(null);
+  if (id === undefined) return null;
   const said: Feedback =
     done !== null && done.id === id ? { tone: 'ok', message: text('ui.guards.saved', { change: done.change }) } : null;
   const rule = shown.guard.rules.find((one) => one.id === id && layerOf(one) === (layer ?? layerOf(one)));
+  const show = (change: GuardsSearch, replace: boolean): void =>
+    void navigate({ to: '.', search: { ...search, tab: 'guards', ...change }, replace, resetScroll: false });
+  const close = (): void => {
+    ended();
+    show({ rule: undefined, layer: undefined }, false);
+  };
   const added = (made: string): void => {
     setDone({ id: made, change: 'added' });
-    void navigate({
-      to: '.',
-      search: { ...search, tab: 'guards', rule: made, layer: 'user' },
-      replace: true,
-      resetScroll: false,
-    });
+    show({ rule: made, layer: 'user' }, true);
   };
-  // A rule picked in the list comes into view where it opens below; the one the address came with moves nothing.
-  const pane = useRef<HTMLElement>(null);
-  const picked = [id, layer].join(' ');
-  const last = useRef(picked);
-  useEffect(() => {
-    if (last.current === picked) return;
-    last.current = picked;
-    pane.current?.scrollIntoView({ block: 'nearest' });
-  }, [picked]);
-  const isNew = id === OWN_PREFIX && !shown.elsewhere;
+  if (id === OWN_PREFIX && !shown.elsewhere)
+    return <NewRule client={shown.client} guard={shown.guard} close={close} added={added} />;
+  if (rule === undefined)
+    return (
+      <GuardPane title={id} close={close}>
+        {said !== null && <Said feedback={said} moved />}
+        <Empty>{text('ui.guards.unknown', { id })}</Empty>
+      </GuardPane>
+    );
+  const asks = off.rule === keyOf(rule);
   return (
-    <section className="guards-rule" ref={pane} tabIndex={0} aria-label={text('ui.guards.open')}>
-      {isNew && <NewRule client={shown.client} guard={shown.guard} added={added} />}
-      {rule !== undefined && (
-        <Opened
-          key={keyOf(rule)}
-          rule={rule}
-          done={said}
-          deleted={() => setDone({ id: rule.id, change: 'deleted' })}
-          {...shown}
-        />
-      )}
-      {!isNew && rule === undefined && (
-        <>
-          {said !== null && <Said feedback={said} moved />}
-          <Empty>{id === undefined ? text('ui.guards.pick') : text('ui.guards.unknown', { id })}</Empty>
-        </>
-      )}
-    </section>
+    <Opened
+      // A switch in the list asks anew, also about the rule that is open.
+      key={asks ? `${keyOf(rule)} ${String(off.count)}` : keyOf(rule)}
+      rule={rule}
+      asks={asks && off.open}
+      ended={ended}
+      done={said}
+      deleted={() => setDone({ id: rule.id, change: 'deleted' })}
+      close={close}
+      {...shown}
+    />
   );
 };

@@ -6,7 +6,7 @@ import { optionsOf, type Step } from './owner-steps.tsx';
 import { stepName } from './row-actions.ts';
 
 /** What the Inbox asks the owner for: an approval, a critical one apart, an answer or a step only the owner can take. */
-type AskKind = 'critical' | 'question' | 'step' | 'approval';
+export type AskKind = 'critical' | 'question' | 'step' | 'approval';
 
 /** One entry the owner decides or does: an open owner gate, or an owner step with its row. */
 export interface Ask {
@@ -126,9 +126,9 @@ const PICKS: Partial<Record<InboxPick, (ask: Ask) => boolean>> = {
 export const picksAsk = (picked: InboxPick | undefined, ask: Ask): boolean =>
   picked === undefined || picked === 'dismissed' || (PICKS[picked]?.(ask) ?? ask.row?.group === picked);
 
-const ORDER: readonly AskKind[] = ['critical', 'question', 'step', 'approval'];
+const ORDER: readonly AskKind[] = ['critical', 'question', 'approval', 'step'];
 
-/** The asks in the order they show: critical approvals, questions, steps, other approvals, each the oldest first. */
+/** The asks in the order they show: critical approvals, questions, other approvals, steps, each the oldest first. */
 export const arranged = (asks: readonly Ask[]): Ask[] =>
   asks.toSorted(
     (a, b) =>

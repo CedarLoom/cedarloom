@@ -1,11 +1,12 @@
 import type { GuardAnswer, GuardTest } from '@cedarloom/core';
 import { Group, List, Radio, Stack, Text, Textarea } from '@mantine/core';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import type { Api } from './api.ts';
 import { useConfigClone } from './config-clone.ts';
 import { type Feedback, FeedbackLine } from './feedback-line.tsx';
-import { keyOf, RuleLink, RuleWords } from './guard-rule.tsx';
+import { keyOf, RuleWords } from './guard-pane.tsx';
+import { RuleLink } from './guard-rule.tsx';
 import { answeredOf, dataOf, failureOf, received } from './load.tsx';
 import { text } from './message.ts';
 import type { GuardsSearch } from './view-search.ts';
@@ -79,6 +80,7 @@ const Result = ({ answer, search }: { answer: GuardAnswer; search: GuardsSearch 
 
 /** Asks the guard about a command or a path while it is typed; nothing of it runs. */
 export const GuardTestBox = ({ client, search }: { client: Api; search: GuardsSearch }): ReactNode => {
+  const note = useId();
   const [typed, setTyped] = useState<GuardTest>({ kind: 'command', text: '' });
   const { answered, old } = useGuardAnswer(client, typed);
   const answer = isBlank(typed) ? null : dataOf(answered);
@@ -95,7 +97,11 @@ export const GuardTestBox = ({ client, search }: { client: Api; search: GuardsSe
           ))}
         </Group>
       </Radio.Group>
+      <Text size="sm" c="dimmed" id={note}>
+        {text('ui.guards.test.nothing')}
+      </Text>
       <Textarea
+        aria-describedby={note}
         aria-label={text('ui.guards.test.kind', { kind: typed.kind })}
         placeholder={typed.kind === 'command' ? 'gh pr merge 5' : '.github/workflows/ci.yml'}
         rows={2}

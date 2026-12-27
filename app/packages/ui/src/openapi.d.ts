@@ -8307,6 +8307,7 @@ export interface components {
         day: string;
         model: string;
         tokens: number;
+        costUsd: number | null;
       }[];
       calls: {
         repo: string | null;
@@ -13750,6 +13751,7 @@ export interface components {
         day: string;
         model: string;
         tokens: number;
+        costUsd: number | null;
       }[];
       calls: {
         repo: string | null;

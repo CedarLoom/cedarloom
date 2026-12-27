@@ -119,6 +119,13 @@ interface Task {
   run: (user: User, page: Page, agents: number) => Promise<void>;
 }
 const main = (page: Page): Locator => page.getByRole('main');
+// The button that opens the stuck task, on its line of Home's running agents.
+const stuckLine = (page: Page): Locator =>
+  main(page)
+    .getByRole('region', { name: 'Running now' })
+    .getByRole('row')
+    .filter({ hasText: 'Stuck,' })
+    .getByRole('button');
 const tab = (page: Page, name: string): Locator => main(page).getByRole('tab', { name, exact: true });
 
 const TASKS: Task[] = [
@@ -151,8 +158,8 @@ const TASKS: Task[] = [
   {
     name: 'find the stuck task and see why',
     run: async (user, page) => {
-      await user.click(main(page).getByRole('button', { name: 'Stuck', exact: true }));
-      await user.click(main(page).getByRole('button', { name: `${STUCK}, Stuck` }));
+      await user.click(main(page).getByRole('button', { name: /^Stuck \d+$/ }));
+      await user.click(stuckLine(page));
       await user.see(page.getByRole('log').getByText('still waiting after'));
     },
   },
@@ -220,9 +227,8 @@ const TASKS: Task[] = [
       await user.click(tab(page, 'Guards'));
       await user.click(main(page).getByLabel('Search', { exact: true }));
       await user.type(main(page).getByLabel('Search', { exact: true }), 'github-merge');
-      await user.click(main(page).getByRole('link', { name: 'github-merge', exact: true }));
-      await user.click(main(page).getByRole('switch', { name: 'Rule is on' }));
-      await user.click(main(page).getByRole('button', { name: 'Switch the rule off' }));
+      await user.click(main(page).getByRole('switch', { name: 'github-merge', exact: true }));
+      await user.click(page.getByRole('button', { name: 'Switch the rule off' }));
     },
   },
   {
@@ -240,8 +246,8 @@ const TASKS: Task[] = [
     name: 'find why a pull request does not merge',
     run: async (user, page) => {
       await user.click(viewLink(page, 'Pull requests'));
-      await user.click(main(page).getByRole('link', { name: 'Paginate the station readings endpoint' }));
-      await user.see(main(page).getByText('unit-tests is not green'));
+      await user.click(main(page).getByRole('button', { name: 'Paginate the station readings endpoint' }));
+      await user.see(page.getByRole('complementary', { name: 'Pull request' }).getByText('unit-tests is not green'));
     },
   },
   {
@@ -274,7 +280,7 @@ const measure = async (context: BrowserContext, answers: Answers, task: Task, ag
       body: `event: log\ndata: ${JSON.stringify({ step: 'build', text: `${LOG.join('\n')}\n`, next: 1 })}\n\nevent: end\ndata: {}\n\n`,
     }),
   );
-  await expect(main(page).getByRole('button', { name: `${STUCK}, Stuck` })).toBeVisible();
+  await expect(stuckLine(page)).toBeVisible();
   const posted: string[] = [];
   page.on('request', (request) => {
     if (request.method() === 'POST') posted.push(new URL(request.url()).pathname);

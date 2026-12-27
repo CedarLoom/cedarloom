@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
-import { keyOf } from './guard-rule.tsx';
-import { fixedBy } from './guard-switch.tsx';
+import { fixedBy, keyOf } from './guard-pane.tsx';
 
 it('two own rules of one id stay apart by the layer each is written in, also where a third makes both stricter', () => {
   const stricter = { id: 'custom-live', provider: 'own', layer: 'local', state: 'on' as const };

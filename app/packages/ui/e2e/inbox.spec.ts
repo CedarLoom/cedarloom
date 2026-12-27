@@ -96,7 +96,9 @@ test('the inbox keeps the proposals link hidden while none wait, and shows it wh
   );
 });
 
-test('the inbox lists what waits for you with counts as filters, and j and k move along its rows', async ({ page }) => {
+test('the inbox lists what waits for you in one table below its filters, and j and k move along its rows', async ({
+  page,
+}) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   await viewWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/inbox');
   const panel = page.getByRole('main');
@@ -113,29 +115,30 @@ test('the inbox lists what waits for you with counts as filters, and j and k mov
   ]);
   await expect(groups.first()).toHaveAttribute('aria-current', 'page');
   await expectProblemCards(panel.locator('.problem-card'));
-  const repos = panel.getByRole('navigation', { name: 'Projects' });
-  await expect(repos.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute('href', 'https://github.com/acme');
-  await expect(repos.getByRole('link', { name: 'app 6' })).toHaveAttribute('href', 'https://github.com/acme/app');
-  await repos.getByRole('button', { name: 'acme 6' }).click();
-  await expect(repos.getByRole('link', { name: 'app 6' })).toHaveCount(0);
-  await repos.getByRole('button', { name: 'acme 6' }).click();
-  await expect(repos.getByRole('link', { name: 'app 6' })).toBeVisible();
+  // The side bar's project filter narrows the list, so the Inbox draws no project tree of its own.
+  await expect(panel.getByRole('navigation', { name: 'Projects' })).toHaveCount(0);
+  // The filters stand above the list, not beside it.
+  const lowest = await groups.evaluateAll((all) => Math.max(...all.map((one) => one.getBoundingClientRect().bottom)));
+  expect((await boxOf(panel.locator('.inbox-ask-list'))).y).toBeGreaterThanOrEqual(lowest);
   await groups.nth(3).click();
   await expect(page).toHaveURL(new URL('/inbox?group=steps', target.url).href);
   await expect(panel.locator('.problem-card')).toHaveCount(0);
   await expect(panel.getByText('cedarloom todo --script owner-steps.sh')).toBeVisible();
-  const rows = panel.locator('.inbox-ask');
+  const asks = panel.getByRole('region', { name: 'What waits for your answer' });
+  await expect(asks.getByRole('columnheader')).toHaveText(['Select', 'What', 'Project', 'Risk', 'Wait', 'Your steps']);
+  const rows = asks.locator('tr[data-row]');
+  // No read says the risk of a step or since when it waits, so both cells hold the dash of no value.
   await expect(rows).toHaveText([
-    'Plan: split the catalogPlanacme/app#1Waits for you',
-    'Issue 2Needs youacme/app#2Waits for you',
-    'Issue 3Needs youacme/app#3Waits for you',
-    'Issue 4Needs youacme/app#4Waits for you',
-    'Issue 5Needs youacme/app#5Waits for you',
-    'Issue 6Needs youacme/app#6Waits for you',
+    'Plan: split the catalogPlanacme/app#1–none–none',
+    'Issue 2Needs youacme/app#2–none–none',
+    'Issue 3Needs youacme/app#3–none–none',
+    'Issue 4Needs youacme/app#4–none–none',
+    'Issue 5Needs youacme/app#5–none–none',
+    'Issue 6Needs youacme/app#6–none–none',
   ]);
   await page.keyboard.press('j');
   await page.keyboard.press('j');
-  await expect(rows.nth(1)).toBeFocused();
+  await expect(rows.nth(1).getByRole('button')).toBeFocused();
   await page.keyboard.press('x');
   await expect(rows.nth(1).getByRole('checkbox')).toBeChecked();
   await page.keyboard.press('Enter');
@@ -197,15 +200,15 @@ test('the inbox names each problem and lists many repositories below its filters
 });
 
 for (const width of [1000, 1100, 1200, 1280, 1400]) {
-  test(`the inbox keeps its filters beside the list in a window ${String(width)} px wide`, async ({ page }) => {
+  test(`the inbox keeps its filters above the list in a window ${String(width)} px wide`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await manyFilters(page);
-    // What of the filters reaches past the list's left edge, and how far the page is wider than its window.
+    // What of the filters reaches below the list's top edge, and how far the page is wider than its window.
     const { over, past } = await page.locator('.inbox').evaluate((inbox) => {
-      const left = inbox.querySelector('.inbox-rows')?.getBoundingClientRect().left ?? 0;
+      const top = inbox.querySelector('.inbox-rows')?.getBoundingClientRect().top ?? 0;
       return {
-        over: [...inbox.querySelectorAll(':is(.inbox-groups, .owner-repo-list) :is(a, button, span)')]
-          .filter((one) => one.getBoundingClientRect().right > left)
+        over: [...inbox.querySelectorAll('.inbox-groups :is(a, span)')]
+          .filter((one) => one.getBoundingClientRect().bottom > top)
           .map((one) => one.textContent),
         past: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
@@ -263,7 +266,7 @@ test('attention: the Inbox marks every new item seen and dismisses the picked on
   await expect(dismiss).toBeDisabled();
   const list = panel.locator('.inbox-ask-list');
   const listBefore = await boxOf(list);
-  const pick = (title: string) => list.getByRole('listitem').filter({ hasText: title }).getByRole('checkbox');
+  const pick = (title: string) => list.getByRole('row').filter({ hasText: title }).getByRole('checkbox');
   await pick('Issue 2').check();
   await pick('Issue 3').check();
   await panel.getByRole('button', { name: 'Dismiss selected (2)' }).click();
@@ -438,15 +441,23 @@ const waiting = async (page: Page, over: Answers = {}, path = '/inbox') => {
     },
     path,
   );
-  await expect(page.locator('.inbox-ask').first()).toBeVisible();
-  return { sent, merged, rows: page.locator('.inbox-ask'), card: page.locator('.inbox-card') };
+  await expect(page.locator('.inbox-asks tr[data-row]').first()).toBeVisible();
+  return { sent, merged, rows: page.locator('.inbox-asks tr[data-row]'), card: page.locator('.inbox-card') };
 };
 
 test('the critical approval stands first and alone asks a second time, with its full commit, before it is sent', async ({
   page,
 }) => {
   const { sent, rows, card } = await waiting(page);
-  await expect(rows).toHaveText([/Critical approval/, /Question/, /Merge ready/, /Approval/]);
+  await expect(rows).toHaveText([/Critical approval/, /Question/, /Approval/, /Merge ready/]);
+  await expect(page.locator('.inbox-asks .listing-group')).toHaveText([
+    'Critical approvals',
+    'Questions',
+    'Approvals',
+    'Your steps',
+  ]);
+  await expect(rows.first()).toContainText('Critical');
+  await expect(rows.nth(2)).toContainText('High');
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(card).toContainText(HEAD);
   expect(sent).toEqual([]);
@@ -456,9 +467,9 @@ test('the critical approval stands first and alone asks a second time, with its 
   await card.getByRole('button', { name: 'Yes, merge it' }).click();
   await expect(rows.first()).toContainText('Approved');
   expect(sent).toEqual([{ repo: 'acme/app', pr: 14, head: HEAD, decision: 'approve' }]);
-  await rows.last().getByRole('button').click();
+  await rows.nth(2).getByRole('button').click();
   await card.getByRole('button', { name: 'Approve' }).click();
-  await expect(rows.last()).toContainText('Approved');
+  await expect(rows.nth(2)).toContainText('Approved');
   expect(sent.at(-1)).toEqual({ repo: 'acme/app', pr: 15, head: HEAD, decision: 'approve' });
 });
 

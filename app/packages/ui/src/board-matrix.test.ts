@@ -331,11 +331,11 @@ it('board matrix squares: renders each cell count and one shape per task, with s
 
   const html = await renderView('/board', () => createElement(BoardMatrix, { data, client: api() }), [], NOW);
   // One shape per state; stuck work carries data-stuck="true".
-  expect(html).toContain('data-state="queued" data-size="sm"');
-  expect(html).toContain('data-state="working" data-size="sm" data-stuck="true"');
-  expect(html).toContain('data-state="review" data-size="sm"');
-  expect(html).toContain('data-state="needs" data-size="sm"');
-  expect(html).toContain('data-state="shipped" data-size="sm"');
+  expect(html).toContain('data-state="queued"');
+  expect(html).toContain('data-state="working" data-stuck="true"');
+  expect(html).toContain('data-state="review"');
+  expect(html).toContain('data-state="needs"');
+  expect(html).toContain('data-state="shipped"');
   expect(html).toContain('data-empty="true"');
 });
 

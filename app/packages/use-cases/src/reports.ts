@@ -212,14 +212,25 @@ export const report = async (exec: Exec, window: MeasureWindow): Promise<Opened<
   const tokens = summed(
     scan.tokens,
     ({ repo, day, model }) => JSON.stringify([repo, day, model]),
-    (row) => [row.input_tokens + row.output_tokens + row.cache_creation_input_tokens],
+    // The cost, and how many rows had one: with none the sum is unknown, not 0.
+    (row) => [
+      row.input_tokens + row.output_tokens + row.cache_creation_input_tokens,
+      row.cost_usd ?? 0,
+      row.cost_usd === null ? 0 : 1,
+    ],
   );
   const from = scan.since?.slice(0, 10) ?? '';
   return {
     ok: true,
     value: {
       sessions: [...sessions].map(([repo, ids]) => ({ repo, sessions: ids.size })),
-      tokens: tokens.map(({ row: { repo, day, model }, sums: [sum = 0] }) => ({ repo, day, model, tokens: sum })),
+      tokens: tokens.map(({ row: { repo, day, model }, sums: [sum = 0, usd = 0, priced = 0] }) => ({
+        repo,
+        day,
+        model,
+        tokens: sum,
+        costUsd: priced === 0 ? null : usd,
+      })),
       calls: callSummaries(scan),
       tasks: tasks.filter(({ before }) => !before).map(({ before: _before, ...task }) => task),
       held,
