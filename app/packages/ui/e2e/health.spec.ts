@@ -122,7 +122,8 @@ const checkChartNumbers = async (page: Page): Promise<void> => {
   await expect(numbers.first().getByRole('columnheader')).toHaveText(['From', 'State', 'Duration']);
   await numbers.first().locator('summary').click();
   await numbers.last().locator('summary').click();
-  await expect(numbers.last()).toContainText('92% used');
+  // The readings of the past day; the chart's name holds the use now.
+  await expect(numbers.last()).toContainText('40% used');
   await fitsPhone(page);
   await numbers.last().locator('summary').click();
 };
