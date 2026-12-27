@@ -237,7 +237,7 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => {
     config: io.config,
     open: io.open,
     now: io.now,
-    answered: new EventEmitter<{ read: [] }>().setMaxListeners(0),
+    answered: new EventEmitter<{ read: []; held: [] }>().setMaxListeners(0),
     stored: answerStore({
       folder: join(io.stateDir, 'app-answers'),
       env: io.env,

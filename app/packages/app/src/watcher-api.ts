@@ -18,7 +18,6 @@ import {
   rootOf,
   type WatchedClones,
   ownerSteps,
-  questionAnswer,
   queueAdd,
   queueMove,
   queueRemove,
@@ -39,6 +38,7 @@ import { replies } from './replies.ts';
 import { type Machine, watchLists } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 import { benchRoutes, benchRunRoutes } from './bench-api.ts';
+import { heldAnswerRoutes } from './held-answers.ts';
 import { flowRoutes } from './flows-api.ts';
 import { branchRulesRoutes } from './branch-rules-api.ts';
 import { guardRulesRoutes } from './guard-rules-api.ts';
@@ -162,19 +162,6 @@ const cliRoutes = (
       forgetAnswers();
     }
     if (done.ok && body.kind === 'config-set') stale();
-    return output(reply, done);
-  });
-};
-
-// POST /api/answer: posts the owner's choice on the open question of a todo step with `cedarloom answer`. Only a checked
-// owner/repo#n, letter and question id reach the command line. A posted answer closes the question and a refusal says the
-// steps changed (a newer question, a reply already there), so `stale` drops the steps read before either.
-const answerRoute = (app: FastifyInstance, { exec, version }: Machine, stale: () => void): void => {
-  const { output } = replies(version);
-  const schema = { body: BODIES.answer, response: { 200: BODIES.output, ...ERRORS } };
-  app.withTypeProvider<ZodTypeProvider>().post('/api/answer', { schema }, async ({ body }, reply) => {
-    const done = await questionAnswer(exec, body);
-    stale();
     return output(reply, done);
   });
 };
@@ -333,9 +320,9 @@ const queueEditRoutes = (app: FastifyInstance, { exec, version }: Machine): void
  * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST stop, again and rescore below /api/bench/runs/<run>: stop a
  * running one, run it once more and grade its tries again. POST /api/score: grades the due
  * jobs of one or more tasks with the rubric judge. POST /api/score/mine and /api/score/wrong: keep the owner's own score of a
- * task and their verdict on a judge's row. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
- * posts the owner's choice on the open question of a todo step with `cedarloom answer`. Returns what drops the kept answers a write
- * of the config changes.
+ * task and their verdict on a judge's row. POST /api/features/switch: turns a feature on or off in a config scope. The
+ * routes below /api/held keep the owner's answers for 10 seconds (held-answers.ts). Returns what drops the kept answers a
+ * write of the config changes.
  */
 export const watcherRoutes = (
   app: FastifyInstance,
@@ -354,7 +341,7 @@ export const watcherRoutes = (
   extensionRoutes(app, machine);
   routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
   const resetSteps = stepsRoutes(app, machine);
-  answerRoute(app, machine, () => resetSteps(log));
+  heldAnswerRoutes(app, machine, { stale: () => resetSteps(log), log });
   const resetPulls = pullRoutes(app, machine);
   const projects = projectRoute(app, machine, repos, () => staleRepos());
   // The projects are read from the watch list.

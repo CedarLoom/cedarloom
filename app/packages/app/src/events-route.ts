@@ -18,12 +18,13 @@ const STREAM = z
       'store.changed',
       'settings.changed',
       'answers.changed',
+      'held.changed',
     ]),
     data: z.string().meta({ contentMediaType: 'application/json' }),
   })
   .meta({
     description:
-      'Server-sent events: `run.changed` with `{"runId"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `choices.changed` with `{}` when it recorded a decision, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew.',
+      'Server-sent events: `run.changed` with `{"runId"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `choices.changed` with `{}` when it recorded a decision, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew, `held.changed` with `{}` when the answers it holds back did.',
   });
 const eventFrame = ({ event, data }: z.infer<typeof STREAM>): string => `event: ${event}\ndata: ${data}\n\n`;
 
@@ -35,7 +36,7 @@ const clonesOf = async (exec: Machine['exec']): Promise<string[]> => {
 
 /**
  * GET /api/events: a server-sent event stream of the changes in the watcher's state folder, of the config files and of the
- * kept answers read anew, open until the client leaves. A watch that fails is logged; that stream, and one opened while the folder is
+ * kept answers read anew, and of the answers held back, open until the client leaves. A watch that fails is logged; that stream, and one opened while the folder is
  * missing, ends after RETRY_MS, so the client's next one follows a watcher that starts later.
  */
 export const eventRoutes = (
@@ -46,9 +47,10 @@ export const eventRoutes = (
   const schema = { response: { 200: { content: { 'text/event-stream': { schema: STREAM } } }, ...ERRORS } };
   app.get('/api/events', { schema }, (_req, reply) => {
     const stream = new PassThrough();
-    const send = ({ type, ...data }: WatcherEvent | { type: 'answers.changed' }): void =>
+    const send = ({ type, ...data }: WatcherEvent | { type: 'answers.changed' | 'held.changed' }): void =>
       void stream.write(eventFrame({ event: type, data: JSON.stringify(data) }));
     const renewed = (): void => send({ type: 'answers.changed' });
+    const held = (): void => send({ type: 'held.changed' });
     let retry: NodeJS.Timeout | undefined;
     const endLater = (): void => {
       retry ??= setTimeout(() => stream.end(), RETRY_MS);
@@ -60,9 +62,9 @@ export const eventRoutes = (
     if (stop === null) endLater();
     const changed = (): void => send({ type: 'settings.changed' });
     const stopConfigs = watchConfigs({ userConfig, clones: () => clonesOf(exec) }, changed, log);
-    answered.on('read', renewed);
+    answered.on('read', renewed).on('held', held);
     reply.raw.once('close', () => {
-      answered.off('read', renewed);
+      answered.off('read', renewed).off('held', held);
       clearTimeout(retry);
       stop?.();
       stopConfigs();
