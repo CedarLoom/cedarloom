@@ -12,7 +12,7 @@ The path is a fixed spine, and one `flow` key of `cedarloom.json` sets what vari
 
 - **The spine.** Its steps and their order are code. No config adds, removes, skips or reorders a step.
 - **The key.** `flow` holds the gates per risk class (`flow.gates`), the follow-up caps and the hook points (`flow.points`). `packages/config/src/flow.mts` holds the table of defaults and points, and the config loader checks each layer against it.
-- **Hook points.** A point is `<step>.<point>`, set as `flow.points.<step>.<point>`: a list of steps, each a `run` command, a `container` command or an extension's check. There are 8:
+- **Hook points.** A point is `<step>.<point>`, set as `flow.points.<step>.<point>`: a list of steps, each a `run` command, a `container` command or an extension's check. There are 10:
 
 | Point | Runs in | Fails |
 |---|---|---|
@@ -22,10 +22,12 @@ The path is a fixed spine, and one `flow` key of `cedarloom.json` sets what vari
 | `review.findings` | `review.mts`, after the reviewers | open, closed at critical |
 | `pr.before` | `gate.mts`, after the gate passed | closed |
 | `followUp.redCi` | the watcher, on a red check | open |
+| `followUp.redCiFix` | the watcher, before the agent on red checks | open |
+| `followUp.conflictFix` | the watcher, before the agent on a conflict in generated files only | open |
 | `followUp.conflict` | the watcher, in the dev container | open |
 | `merge.before` | the watcher, after the built-in merge checks | closed, with an `atNever` setting per step |
 
-- **Add-only effects.** A step adds a hold, a finding or context. It never skips a step, approves, merges or lowers a risk class.
+- **Add-only effects.** A step adds a hold, a finding or context. It never skips a step, approves, merges or lowers a risk class. The three points that push a commit in place of a follow-up's agent (`followUp.redCiFix`, `followUp.conflictFix`, `followUp.conflict`) leave every check and merge rule of that commit in force.
 - **Tighten-only layers.** A project config adds steps and tightens gates. Only the user or local config loosens a gate or drops a step. A watcher point takes no project `run` step: a cloned repository must not choose a command the watcher runs on this machine.
 - **Apart from hooks.** Flow points are not agent-host hooks and not the guard. Hooks steer one agent session; the guard refuses commands in it; a flow point runs a check of the CedarLoom path. Each keeps its own config and its own rules.
 - **Wiring by need.** `gate.before`, `followUp.conflict` and `review.before` are wired first. Each other point is wired when a real check needs it.

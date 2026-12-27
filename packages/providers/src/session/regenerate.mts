@@ -1,13 +1,16 @@
 // A regenerate job (docs/providers/session.md#regenerate-jobs): `node regenerate.mts <job folder> <branch>`, which plain.mts regenerate
 // runs in the job's worktree, mid-merge. It takes the base's side of each conflicting generated file, runs the project config's
 // flow.points.followUp.conflict steps and its gate in the worktree's dev container, then commits the merge and pushes it to the branch.
-// No agent runs, and no command of the repository runs on this host: only git, node, the dev container CLI and the container engine
-// do. Its result goes to <job folder>/.cedarloom/result.json, out of the container's reach.
+// No agent runs, and no command the repository names runs on this host: only git, node, the dev container CLI and the container engine
+// do. A spec with run holds the owner's own commands instead (followUp.redCiFix, followUp.conflictFix), which do run on this host, in the
+// worktree and without a dev container; for red checks nothing is merged. Its result goes to <job folder>/.cedarloom/result.json, out of
+// the container's reach.
 import { spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { POINTS } from '@cedarloom/config/flow';
-import { hookFreeGit } from '@cedarloom/shared/git';
+import type { RegenerateSpec } from '@cedarloom/contracts/session';
+import { hookFreeGit, program } from '@cedarloom/shared/git';
 import { engineEnv as engineVars } from '../sandbox/container.mts';
 import { OVERRIDE, SCRIPT as DEVCONTAINER } from '../sandbox/devcontainer.mts';
 import { regenerateSpec } from './start.mts';
@@ -17,8 +20,11 @@ import { jobContainers, stopContainers } from './containers.mts';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 
-// Each command, the dev container's start and the gate stop after this long.
+// Each command in the dev container, its start and the gate stop after this long.
 const STEP = POINTS['followUp.conflict'].timeout * 1000;
+// Each of the owner's commands stops after this long, and may print this much.
+const FIX_STEP = POINTS['followUp.redCiFix'].timeout * 1000;
+const FIX_OUTPUT = 16 << 20;
 // The reason's length at most: the watcher logs it as one line.
 const REASON = 300;
 const engineEnv = () => engineVars(workerEnv());
@@ -48,11 +54,13 @@ function regular(path: string): Buffer | null {
 // command wrote leads no git call elsewhere.
 type Git = (...args: string[]) => string;
 
+const listed = (out: string) => out.split('\0').filter(Boolean);
+// The files changed against the index, and new files git does not ignore.
+const changes = (g: Git) => [...new Set([...listed(g('diff', '--name-only', '-z')), ...listed(g('ls-files', '--others', '--exclude-standard', '-z'))])];
+
 function regenerate(dir: string, branch: string, worktree: string, g: Git, head: string, gitDir: string): string {
   const spec = regenerateSpec(readFileSync(join(dir, 'spec.json'), 'utf8'));
-  const listed = (out: string) => out.split('\0').filter(Boolean);
   if (head !== spec.head) fail(`the worktree is at ${head}, not at the head the watcher checked, ${spec.head}`);
-  const base = g('rev-parse', '--verify', 'MERGE_HEAD');
   const files = new Set(spec.files);
   const unmerged = [...new Set(listed(g('diff', '--name-only', '--diff-filter=U', '-z')))];
   if (unmerged.length !== files.size || unmerged.some((f) => !files.has(f))) fail(`the conflicting files are not the generated ones the watcher found: ${named(unmerged)}`);
@@ -60,6 +68,53 @@ function regenerate(dir: string, branch: string, worktree: string, g: Git, head:
     g('checkout', '--theirs', '--', file);
     g('add', '--', file);
   }
+  let did: string;
+  if ('run' in spec) {
+    did = fix(spec, worktree, g);
+    g('commit', '--quiet', ...(spec.signed ? ['-S'] : []), '-m', spec.message);
+  } else {
+    inContainer(spec, worktree, g, gitDir);
+    did = `regenerated ${named(spec.files)}, gate passed`;
+    g('commit', '--quiet', '-m', `Merge branch '${spec.base}' into ${branch}`);
+  }
+  const sha = g('rev-parse', 'HEAD');
+  // No force: a head pushed since the watcher checked it makes the push fail.
+  try { g('push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`); } catch (e) { fail(`push refused: ${(e as Error).message}`); }
+  return `${did}, pushed ${sha}`;
+}
+
+// Runs the owner's commands in the worktree, each with the spec's input on stdin and the engine's variables alone, so no token of the
+// watcher's environment reaches one; then stages what they changed: in a merge the conflicting files alone, else at least one file.
+// Returns what they did.
+function fix(spec: Extract<RegenerateSpec, { run: unknown }>, worktree: string, g: Git): string {
+  const ran = spec.run.map((command) => command.join(' ')).join(', then ');
+  const state = () => [g('rev-parse', 'HEAD'), g('write-tree')].join(' ');
+  const before = state();
+  for (const [name = '', ...args] of spec.run) {
+    const line = [name, ...args].join(' ');
+    const file = program(name) ?? fail(`${name} is in no absolute folder of PATH`);
+    const r = spawnSync(file, args, { cwd: worktree, env: engineEnv(), input: JSON.stringify(spec.input), encoding: 'utf8', timeout: FIX_STEP, maxBuffer: FIX_OUTPUT, killSignal: 'SIGKILL', windowsHide: true });
+    process.stdout.write(`${r.stdout ?? ''}${r.stderr ?? ''}`);
+    const code = (r.error as NodeJS.ErrnoException | undefined)?.code;
+    // EPIPE: it ended without reading its input.
+    if (r.status === 0 && (code === undefined || code === 'EPIPE')) continue;
+    const why = code === 'ETIMEDOUT' ? `no end after ${FIX_STEP / 60_000} minutes` : code === 'ENOBUFS' ? `printed more than ${FIX_OUTPUT >> 20} MB` : r.error ? r.error.message : ended(r.status ?? `signal ${r.signal}`);
+    const said = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.trim().split('\n').at(-1) ?? '';
+    fail(`${line}: ${why}${said ? `: ${said}` : ''}`);
+  }
+  // A command that commits or stages would get past the check of what it changed.
+  if (state() !== before) fail(`${ran} committed or staged files itself`);
+  const changed = changes(g);
+  const other = spec.files.length ? changed.filter((f) => !spec.files.includes(f)) : [];
+  if (other.length) fail(`${ran} changed other files: ${named(other)}`);
+  if (!changed.length && !spec.files.length) fail(`${ran} changed no file`);
+  if (changed.length) g('add', '--', ...changed);
+  return `${ran} ${spec.files.length ? `regenerated ${named(spec.files)}` : `changed ${named(changed)}`}`;
+}
+
+// Runs the project config's steps and gate in the worktree's dev container, and stages the generated files they changed.
+function inContainer(spec: Exclude<RegenerateSpec, { run: unknown }>, worktree: string, g: Git, gitDir: string) {
+  const base = g('rev-parse', '--verify', 'MERGE_HEAD');
   // The dev container config up reads must be the base's, at its own path with no link on the way: a config the pull request changed
   // could mount this host. exec reads the config up wrote to the git folder, which no command reaches.
   const config = join(worktree, spec.config);
@@ -87,9 +142,8 @@ function regenerate(dir: string, branch: string, worktree: string, g: Git, head:
     const status = inside(command);
     if (status !== 0) fail(`regeneration failed: ${command} ${ended(status)}`);
   }
-  // Changed against the index, and new files git does not ignore: the commands may rewrite the generated files only.
-  const changed = [...new Set([...listed(g('diff', '--name-only', '-z')), ...listed(g('ls-files', '--others', '--exclude-standard', '-z'))])];
-  const other = changed.filter((f) => !files.has(f));
+  const changed = changes(g);
+  const other = changed.filter((f) => !spec.files.includes(f));
   if (other.length) fail(`the regeneration changed other files: ${named(other)}`);
   if (changed.length) g('add', '--', ...changed);
   const gate = inside(spec.gate);
@@ -97,11 +151,6 @@ function regenerate(dir: string, branch: string, worktree: string, g: Git, head:
   // The gate may write too; nothing it wrote is committed, and it may not touch a tracked file.
   const after = listed(g('diff', '--name-only', '-z'));
   if (after.length) fail(`the gate changed files: ${named(after)}`);
-  g('commit', '--quiet', '-m', `Merge branch '${spec.base}' into ${branch}`);
-  const sha = g('rev-parse', 'HEAD');
-  // No force: a head pushed since the watcher checked it makes the push fail.
-  try { g('push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`); } catch (e) { fail(`push refused: ${(e as Error).message}`); }
-  return `regenerated ${named(spec.files)}, gate passed, pushed ${sha}`;
 }
 
 function write(dir: string, result: { summary: string; reason: null } | { reason: string }) {

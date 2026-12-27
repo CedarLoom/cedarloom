@@ -6,7 +6,7 @@ import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, rmSync, w
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { configHome, containerLine } from '@cedarloom/config/config';
+import { configHome, containerLine, programLine } from '@cedarloom/config/config';
 import { MAX_STEPS } from '@cedarloom/config/flow';
 import type { SandboxJob, SandboxProvider, Tokens } from '@cedarloom/contracts/sandbox';
 import type { RegenerateSpec } from '@cedarloom/contracts/session';
@@ -233,27 +233,37 @@ const REGENERATE = fileURLToPath(new URL('regenerate.mts', import.meta.url));
 export function regenerateSpec(text: string): RegenerateSpec {
   const v = JSON.parse(text) as Record<string, unknown>;
   const lines = (a: unknown, max: number, ok: (x: unknown) => boolean) => Array.isArray(a) && a.length >= 1 && a.length <= max && a.every(ok);
-  if (typeof v !== 'object' || v === null || Array.isArray(v) || Object.keys(v).some((k) => !['files', 'commands', 'gate', 'base', 'head', 'config', 'engine'].includes(k))) throw new Error('usage: the spec must be { files, commands, gate, base, head, config, engine }');
-  if (!lines(v['files'], 1000, (x) => typeof x === 'string' && PATH.test(x))) throw new Error('usage: the spec\'s files must be 1 to 1000 paths');
+  const only = (keys: string[]) => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).every((k) => keys.includes(k));
+  const fix = only(['files', 'run', 'input', 'message', 'signed', 'head']);
+  if (!fix && !only(['files', 'commands', 'gate', 'base', 'head', 'config', 'engine'])) throw new Error('usage: the spec must be { files, commands, gate, base, head, config, engine } or { files, run, input, message, signed, head }');
+  const none = fix && Array.isArray(v['files']) && v['files'].length === 0;
+  if (!none && !lines(v['files'], 1000, (x) => typeof x === 'string' && PATH.test(x))) throw new Error('usage: the spec\'s files must be 1 to 1000 paths');
+  if (typeof v['head'] !== 'string' || !COMMIT.test(v['head'])) throw new Error('usage: the spec\'s head must be a full commit id');
+  if (fix) {
+    // Each config layer sets at most MAX_STEPS.
+    if (!lines(v['run'], MAX_STEPS * 3, programLine)) throw new Error(`usage: the spec's run must be 1 to ${MAX_STEPS * 3} lists of a program and its arguments`);
+    if (typeof v['input'] !== 'object' || v['input'] === null || typeof v['message'] !== 'string' || !v['message'] || typeof v['signed'] !== 'boolean') throw new Error('usage: the spec\'s input must be an object, its message a text and signed true or false');
+    return v as RegenerateSpec;
+  }
   if (!lines(v['commands'], MAX_STEPS, containerLine)) throw new Error(`usage: the spec's commands must be 1 to ${MAX_STEPS} command lines`);
   if (!(containerLine(v['gate']))) throw new Error('usage: the spec\'s gate must be a command line');
   if (typeof v['base'] !== 'string' || !v['base']) throw new Error('usage: the spec\'s base must be a branch name');
-  if (typeof v['head'] !== 'string' || !COMMIT.test(v['head'])) throw new Error('usage: the spec\'s head must be a full commit id');
   if (!DEV_CONFIGS.includes(v['config'] as string)) throw new Error(`usage: the spec's config must be one of ${DEV_CONFIGS.join(', ')}`);
   if (!(v['engine'] === null || (typeof v['engine'] === 'string' && /^[A-Za-z0-9_./-]{1,4096}$/.test(v['engine']) && !v['engine'].startsWith('-')))) throw new Error('usage: the spec\'s engine must be a program or null');
   return v as RegenerateSpec;
 }
 
-// A regenerate job: the branch's worktree with --merge merged in (prepareJob), then regenerate.mts run there, detached in its own
+// A regenerate job: the branch's worktree with --merge, which a spec with files needs, merged in (prepareJob), then regenerate.mts run there, detached in its own
 // process group, with the spec copied to the job folder as spec.json; no agent runs. job.json marks it a script job.
 export function regenerate(argv: string[]) {
   const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, merge: { type: 'string' }, 'spec-file': { type: 'string' }, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
   const { repo, branch, merge, 'spec-file': specFile, 'worktrees-beside-clone': beside } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
-  if (!branch || !merge || !specFile) throw new Error('usage: --branch, --merge and --spec-file are required');
+  if (!branch || !specFile) throw new Error('usage: --branch and --spec-file are required');
   mergeArg(merge);
   const spec = regenerateSpec(readFileSync(specFile, 'utf8'));
-  for (const name of [branch, spec.base]) git(repo, 'check-ref-format', '--branch', name);
+  if ((merge === undefined) !== (spec.files.length === 0)) throw new Error('usage: --merge goes with a spec that names files, and only with one');
+  for (const name of [branch, ...('base' in spec ? [spec.base] : [])]) git(repo, 'check-ref-format', '--branch', name);
   const { job, worktree } = prepareJob({ repo, from: branch, merge, beside, root: jobsDir(), excluded: [], clone: false }, (job, dir, worktree, gitDir) => {
     // The job runs at the head the watcher checked, or not at all.
     const head = git(worktree, 'rev-parse', 'HEAD');

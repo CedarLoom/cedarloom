@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -56,9 +57,9 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-// git: the system's, but a fetch does nothing (origin is GitHub).
+// git: the system's, but a fetch does nothing and a push only logs its refspec (origin is GitHub).
 const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
-writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*) exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
+writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*) exit 0 ;; *" push "*) for last; do :; done; echo "$last" >> '${join(root, 'pushes')}'; exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 
 // A session provider whose start runs a worker named started, which runs until the file done exists.
@@ -143,4 +144,47 @@ test('conflict follow-ups: two pull requests that share only a generated file bo
 test('conflict follow-ups: with a shared file, or a file list the host cut, the second waits and names the first', () => {
   assert.deepEqual(conflicting({ 21: ['a.js', 'c.js'], 22: ['b.js', 'c.js'] }), ['o/a#21: conflict follow-up started', 'o/a#22: follow-up held: a conflict follow-up runs on o/a#21, which also changes c.js, behind o/a#21']);
   assert.deepEqual(conflicting({ 21: ['a.js'], 22: ['b.js'] }, 101), ['o/a#21: conflict follow-up started', 'o/a#22: follow-up held: a conflict follow-up runs on o/a#21, and not every file #22 changes is known, behind o/a#21']);
+});
+
+test('followUp.conflictFix: a conflict only in generated files is solved by the command on this machine, without an agent or a dev container', async () => {
+  const commit = (parent: string[], a: string, lock: string) => {
+    writeFileSync(join(clone, 'a.js'), a);
+    writeFileSync(join(clone, 'pnpm-lock.yaml'), lock);
+    git('add', 'a.js', 'pnpm-lock.yaml');
+    return String(git('commit-tree', ...parent, '-m', 'x', String(git('write-tree')).trim())).trim();
+  };
+  const fork = commit([], '1\n', 'fork\n');
+  const head = commit(['-p', fork], '2\n', 'head\n'), base = commit(['-p', fork], '1\n', 'base\n');
+  git('update-ref', 'refs/remotes/origin/main', base);
+  git('update-ref', 'refs/remotes/origin/feat/23-x', head);
+  // The command sees the merged sources and the base's lockfile.
+  writeFileSync(join(bin, 'make-lock'), '#!/bin/sh\necho "$(cat pnpm-lock.yaml) and $(cat a.js)" > pnpm-lock.yaml\n', { mode: 0o755 });
+  const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
+  const former = readFileSync(user, 'utf8');
+  writeFileSync(user, JSON.stringify({ ...JSON.parse(former), flow: { points: { followUp: { conflictFix: [{ run: ['make-lock'] }] } } } }));
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  writeFileSync(comments, '');
+  writeFileSync(prs, JSON.stringify([{ ...pr, number: 23, url: 'https://github.com/o/a/pull/23', headRefName: 'feat/23-x', headRefOid: head, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' }]));
+  try {
+    const lines = poll();
+    const jobs = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
+    assert.equal(jobs.length, 1, lines.join('\n'));
+    const [job] = jobs;
+    assert.ok(lines.includes(`o/a#23: conflict follow-up: regenerate job ${job.job} started for pnpm-lock.yaml, no worker`), lines.join('\n'));
+    const folder = join(root, 'state', 'cedarloom', 'session', 'plain', job.job);
+    const { pid } = JSON.parse(readFileSync(join(folder, 'job.json'), 'utf8'));
+    const alive = () => (spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim()[0] ?? 'Z') !== 'Z';
+    for (const end = Date.now() + 60_000; alive() && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+    const log = readFileSync(join(folder, 'regenerate.log'), 'utf8');
+    assert.equal(readFileSync(join(root, 'pushes'), 'utf8'), 'HEAD:refs/heads/feat/23-x\n', log);
+    const merged = String(spawnSync(GIT!, ['-C', job.worktree, 'log', '-1', '--format=%P %s'], { encoding: 'utf8' }).stdout).trim();
+    assert.equal(merged, `${head} ${base} Merge branch 'main' into feat/23-x`);
+    assert.equal(readFileSync(join(job.worktree, 'pnpm-lock.yaml'), 'utf8'), 'base and 2\n');
+    writeFileSync(prs, '[]');
+    const next = poll();
+    assert.ok(next.some((l) => l.startsWith('o/a#23: conflict follow-up: make-lock regenerated pnpm-lock.yaml, pushed ')), next.join('\n'));
+  } finally {
+    writeFileSync(user, former);
+    writeFileSync(prs, JSON.stringify([pr]));
+  }
 });

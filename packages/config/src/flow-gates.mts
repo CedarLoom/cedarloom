@@ -40,7 +40,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     high: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
-  points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
+  points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [], redCiFix: [], conflictFix: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
   default: DEFAULT_TEMPLATE,
   select: [],
   triggers: {},
