@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { keepReading } from '../src/day-readings.mts';
-import { attribute, keepPoll, parseProcesses, type Reading } from '../src/resources.mts';
+import { attribute, keepPoll, parseCwds, parseProcesses, type Reading } from '../src/resources.mts';
 
 const KiB = 1024, MiB = 2 ** 20;
 // pid ppid rss(KiB) %cpu command
@@ -56,6 +56,10 @@ test('resources: each process counts once, in the most specific component, a wor
   assert.deepEqual([sandbox.rssBytes, sandbox.processes, sandbox.vmBytes, sandbox.shared], [(12000 + 40000 + 9000000 + 3000 + 50000) * KiB, 5, 12288 * MiB, true]);
   // A shell command that only names a CedarLoom path, the reading process and the cedarloom command that started it count nowhere.
   assert.deepEqual([other.rssBytes, other.processes], [20000 * KiB, 1]);
+});
+
+test('resources: a working folder lsof escapes outside ASCII reads as the folder', () => {
+  assert.deepEqual(parseCwds('p42\nfcwd\nn/Users/j\\xc3\\xbcrgen/w\np43\nfcwd\nn/tmp\n'), new Map([[42, '/Users/jürgen/w'], [43, '/tmp']]));
 });
 
 test('resources: history: each kept reading drops the lines older than 24 hours before its time, and the file stays under 1 MiB', () => {

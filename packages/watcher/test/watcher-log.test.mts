@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { startedLine } from '../src/watch.mts';
+import { conflictedFiles, startedLine } from '../src/watch.mts';
 import { picturesOnly } from '../src/starts/failed-runs.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 
@@ -46,6 +47,26 @@ test('logs json: each line as an object with the task or repository it names and
   assert.deepEqual(lines('--level', 'warn'), [all[0], all[1]]);
   assert.deepEqual(lines('--since', '2026-12-02', '--level', 'info', '-n', '2'), [all[2], all[4]]);
   assert.equal(logs('--level', 'off').status, 2);
+});
+
+test('watcher log: conflict log names the files: a conflict follow-up\'s started line names each file git merge-tree left conflicted', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'conflict-log-'));
+  const git = initRepo(repo);
+  for (const f of ['a.txt', 'b.txt', 'c.txt']) writeFileSync(join(repo, f), '1\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('checkout', '-qb', 'feature');
+  for (const f of ['a.txt', 'c.txt']) writeFileSync(join(repo, f), 'feature\n');
+  git('commit', '-qam', 'feature');
+  git('checkout', '-q', 'main');
+  for (const f of ['a.txt', 'b.txt', 'c.txt']) writeFileSync(join(repo, f), 'main\n');
+  git('commit', '-qam', 'main');
+  const merged = spawnSync('git', ['-C', repo, 'merge-tree', '--write-tree', '--name-only', '--no-messages', 'feature', 'main'], { encoding: 'utf8' });
+  assert.equal(merged.status, 1, merged.stderr);
+  const files = conflictedFiles(merged.stdout);
+  assert.deepEqual(files, ['a.txt', 'c.txt']);
+  assert.equal(startedLine({ conflict: 'main abc', reasons: ['a merge conflict with main'], failed: [], texts: [] }, files), 'conflict follow-up started: a merge conflict with main; conflicted files: a.txt, c.txt');
+  assert.equal(startedLine({ n: 1, of: 3, head: 'abc', reasons: ['CI red: lint'], failed: ['lint'], texts: [] }, []), 'follow-up 1 started: CI red: lint');
 });
 
 test('pictures only: a job whose failed tests all failed on a picture comparison is named as such on the follow-up line', () => {
