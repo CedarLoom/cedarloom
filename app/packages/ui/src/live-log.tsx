@@ -1,5 +1,5 @@
 import './live-log.css';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
@@ -132,7 +132,8 @@ export const LiveLogList = ({ step, lines }: { step: string; lines: readonly Log
   const [following, setFollowing] = useState(true);
   const lastId = lines.at(-1)?.id;
 
-  useEffect(() => {
+  // Before the browser paints: the scroll event of the last lines would else find new ones below and stop following.
+  useLayoutEffect(() => {
     const el = listRef.current;
     if (el !== null && following && typeof el.scrollTo === 'function') {
       el.scrollTo({ top: el.scrollHeight });

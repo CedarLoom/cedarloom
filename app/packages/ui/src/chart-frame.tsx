@@ -129,18 +129,22 @@ const Grid = ({ place: { left, plot, yOf }, y }: { place: Place; y: Ticks }): Re
     </g>
   ));
 
-// The x labels: under the bands, from the last one back as many as fit, or under each tick of a linear axis.
+// The x labels under the bands or the ticks of a linear axis, from the last one back as many as fit.
 const XLabels = ({ place, x }: { place: Place; x: XAxis }): ReactNode => {
-  const every = Math.ceil(LABEL / Math.max(place.band, 1));
   const labels =
+    'bands' in x ? x.bands.map((name, at) => ({ at, name })) : x.ticks.map((at) => ({ at, name: x.text(at) }));
+  const [apart, room] =
     'bands' in x
-      ? x.bands.flatMap((name, at) => ((x.bands.length - 1 - at) % every === 0 ? [{ at, name }] : []))
-      : x.ticks.map((at) => ({ at, name: x.text(at) }));
-  return labels.map(({ at, name }) => (
-    <text key={at} x={place.xOf(at)} y={place.base + 16} textAnchor="middle">
-      {name}
-    </text>
-  ));
+      ? [place.band, LABEL]
+      : [place.plot / Math.max(labels.length - 1, 1), Math.max(...labels.map(({ name }) => name.length)) * CHAR];
+  const every = Math.ceil(room / Math.max(apart, 1));
+  return labels
+    .filter((_, index) => (labels.length - 1 - index) % every === 0)
+    .map(({ at, name }) => (
+      <text key={at} x={place.xOf(at)} y={place.base + 16} textAnchor="middle">
+        {name}
+      </text>
+    ));
 };
 
 // The tooltip beside the band or point at `at`, growing away from the nearer edge of a chart `width` wide.

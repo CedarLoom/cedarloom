@@ -9,6 +9,7 @@ import {
   inBothSchemes,
   tasksView,
   postsOf,
+  fitsEverywhere,
   fitsPhone,
 } from './fixtures.ts';
 import { extensionFixture, extensions, stats } from './view-fixtures.ts';
@@ -203,12 +204,13 @@ const withLogin = async (
   const listed = extensionFixture('ext-list.json');
   if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
   const login = { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply };
+  const reread = { name: 'reread', description: 'Read the accounts again.', view: 'accounts' };
   await viewWith(
     page,
     {
       ...extensions,
       ...runs.answers,
-      'GET /api/extensions': () => [200, [{ ...listed[0], actions: [login] }, ...listed.slice(1)]],
+      'GET /api/extensions': () => [200, [{ ...listed[0], actions: [login, reread] }, ...listed.slice(1)]],
     },
     '/x/cswap/accounts',
   );
@@ -314,6 +316,7 @@ test('extension views: one Extensions group links the approved views, each kind 
   ]);
   await expect(main.getByRole('row').nth(1).getByRole('cell')).toHaveText(['1', 'Yes', '62%', '41%', 'uses global']);
   await inBothSchemes(page, 'extension-table');
+  await fitsEverywhere(page);
 
   await nav.getByRole('link', { name: 'usage cswap' }).click();
   await expect(main).toBeFocused();
@@ -334,6 +337,7 @@ test('extension views: one Extensions group links the approved views, each kind 
   await expect(main.getByRole('img', { name: 'usage-trend' })).toBeVisible();
   await expect(main).toContainText('Account 1');
   await inBothSchemes(page, 'extension-chart');
+  await fitsEverywhere(page);
 });
 
 test('extension cards: each card with its figures, linked items and buttons; a card action asks in a dialog and leaves the list of actions', async ({
@@ -598,10 +602,16 @@ test('extension long-running action: a secret reply is typed masked, offers no s
   ]);
 });
 
-test('extension long-running action: Stop stops its run, and leaving the page stops the run it left', async ({
+test('extension long-running action: Stop stops its run, another action leaves it going, and leaving the page stops the run it left', async ({
   page,
 }) => {
   const { sent, runs, ask } = await runLogin(page);
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  // The column holds one question: that of a run under way stays, and takes the focus.
+  await page.getByRole('main').getByRole('button', { name: 'reread' }).click();
+  await expect(page.getByRole('complementary', { name: 'Confirm the action reread' })).toHaveCount(0);
+  await expect(ask.locator(':focus')).toHaveCount(1);
+  expect(sent).toHaveLength(1);
   await ask.getByRole('button', { name: 'Stop' }).click();
   await expect(ask.getByRole('alert')).toContainText('cedarloom ext run cswap login --confirm --json');
   await expect(ask.getByRole('button', { name: 'Cancel' })).toBeEnabled();

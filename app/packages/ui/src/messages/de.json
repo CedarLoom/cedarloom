@@ -3060,6 +3060,7 @@
         { "overview": ["Übersicht"], "resources": ["Ressourcen"], "logs": ["Logs"], "other": [["tab"]] }
       ]
     ],
+    "ui.health.unread": ["Nicht jede Prüfung war lesbar, daher ist nicht sicher, ob CedarLoom arbeitet."],
     "ui.health.verdict": [
       [
         "failed",

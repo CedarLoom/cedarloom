@@ -125,6 +125,10 @@
   text-align: left;
 }
 
+.resources-ring-legend .segment-key {
+  display: inline-block;
+}
+
 .resources-ring-name {
   margin-left: 0.375rem;
   color: var(--cl-ink);

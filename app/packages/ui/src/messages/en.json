@@ -2902,6 +2902,7 @@
     "ui.health.tab": [
       ["tab", "select", { "overview": ["Overview"], "resources": ["Resources"], "logs": ["Logs"], "other": [["tab"]] }]
     ],
+    "ui.health.unread": ["Not every check could be read, so it is not certain that CedarLoom works."],
     "ui.health.verdict": [
       [
         "failed",

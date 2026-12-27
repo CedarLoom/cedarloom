@@ -15,9 +15,9 @@ import {
   VisuallyHidden,
 } from '@mantine/core';
 import { Ellipsis } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
-import { ActionColumn } from './extension-actions.tsx';
+import { ActionColumn, useColumn } from './extension-actions.tsx';
 import { contextOf, rowContexts, sectionParts } from './accounts-slot.tsx';
 import { ExtensionSlotSection, ON_SCREEN, SectionControls } from './extension-slot.tsx';
 import { Empty } from './listing.tsx';
@@ -269,14 +269,17 @@ const LimitsBody = ({
 const Limits = ({ account, set, reset, onOpen }: Open & { set: Found | undefined; reset: Found | undefined }) => {
   const [opened, setOpened] = useState(false);
   const label = text('ui.accounts.limits-of', { id: account.id });
+  const target = useRef<HTMLButtonElement>(null);
   const open = (found: Found): void => {
     setOpened(false);
+    // The focus comes back there from the side column, as the popover's own button is gone.
+    target.current?.focus();
     onOpen(found);
   };
   return (
     <Popover opened={opened} onChange={setOpened} position="bottom-end" withArrow shadow="md" trapFocus>
       <Popover.Target>
-        <Button variant="default" size="xs" aria-label={label} onClick={() => setOpened((now) => !now)}>
+        <Button ref={target} variant="default" size="xs" aria-label={label} onClick={() => setOpened((now) => !now)}>
           {text('ui.accounts.limits')}
         </Button>
       </Popover.Target>
@@ -347,20 +350,28 @@ const MenuEntry = ({ account, one, onOpen }: Open & { one: Found }): ReactNode =
 };
 
 // The row's menu, for sign-in, remove and each action without a role.
-const RowMenu = ({ account, menu, onOpen }: Open & { menu: Found[] }): ReactNode => (
-  <Menu position="bottom-end" withinPortal>
-    <Menu.Target>
-      <ActionIcon variant="subtle" aria-label={text('ui.accounts.more', { id: account.id })}>
-        <Ellipsis size={16} aria-hidden />
-      </ActionIcon>
-    </Menu.Target>
-    <Menu.Dropdown>
-      {menu.map((one) => (
-        <MenuEntry key={`${one.id}:${one.action.name}`} account={account} one={one} onOpen={onOpen} />
-      ))}
-    </Menu.Dropdown>
-  </Menu>
-);
+const RowMenu = ({ account, menu, onOpen }: Open & { menu: Found[] }): ReactNode => {
+  const target = useRef<HTMLButtonElement>(null);
+  const open = (found: Found): void => {
+    target.current?.focus();
+    onOpen(found);
+  };
+  return (
+    // Its own return of the focus comes after the question opened, and would take the focus from it.
+    <Menu position="bottom-end" withinPortal returnFocus={false}>
+      <Menu.Target>
+        <ActionIcon ref={target} variant="subtle" aria-label={text('ui.accounts.more', { id: account.id })}>
+          <Ellipsis size={16} aria-hidden />
+        </ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {menu.map((one) => (
+          <MenuEntry key={`${one.id}:${one.action.name}`} account={account} one={one} onOpen={open} />
+        ))}
+      </Menu.Dropdown>
+    </Menu>
+  );
+};
 
 // A role's action that the row places inline; the others go to its menu.
 const INLINE: readonly AccountRole[] = ['use', 'turn-on', 'turn-off', 'set-limit', 'reset-limit'];
@@ -371,11 +382,15 @@ const INLINE: readonly AccountRole[] = ['use', 'turn-on', 'turn-off', 'set-limit
  */
 const AccountActions = ({ client, parts, account }: { client: Api; parts: Parts; account: Account }): ReactNode => {
   const [open, setOpen] = useState<Found | null>(null);
+  const column = useColumn();
   const found = parts.flatMap(({ id, actions }) => actions.map((action) => ({ id, action })));
   const [use, on, off, set, reset] = INLINE.map((role) => found.find(({ action }) => action.role === role));
   const inline = new Set([use, on, off, set, reset]);
   const menu = found.filter((one) => !inline.has(one));
-  const props = { account, onOpen: setOpen };
+  const onOpen = (one: Found): void => {
+    if (column.ask()) setOpen(one);
+  };
+  const props = { account, onOpen };
   return (
     <Group gap="xs" wrap="nowrap" justify="flex-end">
       {use && <UseButton {...props} use={use} />}
@@ -390,8 +405,7 @@ const AccountActions = ({ client, parts, account }: { client: Api; parts: Parts;
           action={open.action}
           row={account.id}
           initial={open.action.role === 'set-limit' ? account.lines.fiveHour : undefined}
-          opened
-          onClose={() => setOpen(null)}
+          column={column}
         />
       )}
     </Group>

@@ -18,6 +18,7 @@ import {
   boxOf,
   usageAccount,
   usageAgent,
+  fitsEverywhere,
   fitsPhone,
   tasksView,
   machine,
@@ -175,6 +176,11 @@ test('the health view lists the failing checks first, meters each scope against 
   await accessibleInBoth(page);
   await checkChartNumbers(page);
   await openFoldedChecks(panel);
+});
+
+test('the health view fits every width in English and German', async ({ page }) => {
+  await viewWith(page, { ...overviewWith(), 'GET /api/accounts': () => [200, nearUsage] }, '/health');
+  await fitsEverywhere(page);
 });
 
 test('the health tiles show the age of a kept overview and the failed read after it, and nothing for a fresh one', async ({
@@ -336,6 +342,7 @@ test('the Logs tab of Health charts, folds, searches and filters the log lines a
   // Only equal lines in a row count up: the two of acme/app#14.
   await expect(rows).toHaveCount(13);
   await expect(rows.filter({ hasText: 'acme/app#14' })).toHaveText([/2$/]);
+  await fitsEverywhere(page);
   await expect(
     panel.getByRole('img', {
       name: 'Lines per hour, UTC; 2026-12-14 11:00: Error 2, Warning 3; 2026-12-14 13:00: Error 2, Warning 3; 2026-12-14 14:00: Error 1, Warning 3',
@@ -390,6 +397,7 @@ test('the resources tab gives the CedarLoom total, where the machine memory goes
   await expect(panel.getByText(/Recording started .+; shaded spans mark hours without samples\./)).toHaveCount(2);
   await checkResourceTables(panel);
   await inBothSchemes(page, 'health-resources');
+  await fitsEverywhere(page);
 });
 
 test('resources charts with one latest reading shade the prior 24 hours as a gap with a recording-start note and draw no false line', async ({
@@ -435,6 +443,7 @@ test('a failed read asks again on Try again, says what it reads while it is slow
   );
   const panel = page.getByRole('main');
   await expect(panel.getByRole('alert')).toContainText('The CedarLoom app does not answer.');
+  await expect(panel).toContainText('Not every check could be read, so it is not certain that CedarLoom works.');
   await panel.getByRole('button', { name: 'Try again' }).click();
   await expect(panel.getByRole('alert')).toHaveCount(0);
   // The button left with the alert; the focus waits in the main content.

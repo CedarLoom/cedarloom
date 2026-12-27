@@ -751,6 +751,7 @@ export const MESSAGE_IDS = [
   'ui.health.section',
   'ui.health.session',
   'ui.health.tab',
+  'ui.health.unread',
   'ui.health.verdict',
   'ui.history.actor',
   'ui.history.details',
@@ -2157,6 +2158,7 @@ export interface MessagePlaceholders {
   'ui.health.section': 'section';
   'ui.health.session': 'provider';
   'ui.health.tab': 'tab';
+  'ui.health.unread': never;
   'ui.health.verdict': 'failed' | 'warned';
   'ui.history.actor': 'actor';
   'ui.history.details': never;

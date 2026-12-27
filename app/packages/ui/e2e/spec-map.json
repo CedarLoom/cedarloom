@@ -23,7 +23,7 @@
     ],
     "filter.spec.ts": "all",
     "flows.spec.ts": ["flows.tsx", "template-runs.tsx"],
-    "health.spec.ts": ["health-tabs.tsx", "held-detail.tsx"],
+    "health.spec.ts": ["health-tabs.tsx", "held-detail.tsx", "tasks.tsx"],
     "guards.spec.ts": ["settings.tsx", "projects.tsx", "project.tsx", "organization.tsx"],
     "history.spec.ts": ["history.tsx"],
     "home.spec.ts": ["board-tabs.tsx", "health-tabs.tsx", "home.tsx", "inbox.tsx", "tasks.tsx"],

@@ -5584,6 +5584,10 @@ msgid "ui.chart.point"
 msgstr "Punkt"
 
 #. js-lingui-explicit-id
+msgid "ui.health.unread"
+msgstr "Nicht jede Prüfung war lesbar, daher ist nicht sicher, ob CedarLoom arbeitet."
+
+#. js-lingui-explicit-id
 msgid "ui.health.verdict"
 msgstr "{failed, plural, =0 {{warned, plural, =0 {CedarLoom arbeitet. Nichts braucht Sie.} one {CedarLoom arbeitet. Eine Sache braucht bald einen Blick.} other {CedarLoom arbeitet. # Sachen brauchen bald einen Blick.}}} one {Eine Prüfung ist fehlgeschlagen und braucht Sie.} other {# Prüfungen sind fehlgeschlagen und brauchen Sie.}}"
 

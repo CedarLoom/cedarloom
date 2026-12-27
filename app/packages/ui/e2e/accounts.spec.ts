@@ -197,11 +197,28 @@ test('accounts: a row per account with its name, state, whole-number meters and 
   await expect(main.getByRole('heading', { name: 'spent' })).toBeVisible();
   await accessibleInBoth(page);
 
+  await toolbar.getByRole('button', { name: 'swap settings' }).click();
+  await expect(page.getByRole('dialog').getByRole('group', { name: 'threshold' })).toBeVisible();
+});
+
+test('accounts: a row action asks in the side column, one question at a time, and Cancel gives the focus back', async ({
+  page,
+}) => {
+  await viewWith(page, accountsAnswers, '/accounts');
+  const main = page.getByRole('main');
   // The switch of an account that is off asks to run turn-on.
   await main.getByRole('switch', { name: 'Account 2 on' }).click();
   const ask = page.getByRole('complementary', { name: 'turn-on of the extension swap' });
   await expect(ask.getByText(`cedarloom ext run swap turn-on --row '"2"' --confirm --json`)).toBeVisible();
-  await ask.getByRole('button', { name: 'Cancel' }).click();
-  await toolbar.getByRole('button', { name: 'swap settings' }).click();
-  await expect(page.getByRole('dialog').getByRole('group', { name: 'threshold' })).toBeVisible();
+  // Another action, by the keyboard as the column covers its button, takes the column with a question of its own.
+  await main.getByRole('button', { name: 'More actions for signed-in' }).press('Enter');
+  await page.getByRole('menuitem', { name: 'login for signed-in' }).click();
+  await expect(ask).toHaveCount(0);
+  const login = page.getByRole('complementary', { name: 'login of the extension swap' });
+  await expect(login).toContainText(`cedarloom ext run swap login --row '"signed-in"' --confirm --json`);
+  // The menu that closed leaves the focus in the question, so Escape closes it.
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(login.locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(main.getByRole('button', { name: 'More actions for signed-in' })).toBeFocused();
 });

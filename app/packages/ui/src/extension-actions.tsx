@@ -132,7 +132,7 @@ const ActionAsk = ({
       <ActionInput action={action} row={row} input={input} disabled={sending} />
       {offerGrant && action.input === undefined && (
         <Checkbox
-          size="xs"
+          size="sm"
           label={text('ui.extension.remember')}
           description={text('ui.extension.remember.hint')}
           checked={remember}
@@ -216,7 +216,7 @@ const LongActionAsk = ({
   const input = useInput({ id, action, row }, initial);
   const run = useExtensionRun({ client, id, action: action.name, row, refresh });
   const lines = useRef<HTMLDivElement>(null);
-  // The dialog stays open from Run on: a run started and then left could not be stopped.
+  // The question stays open from Run on: a run started and then left could not be stopped.
   const busy = run.sending || run.running;
   useEffect(() => onBusy?.(busy), [busy, onBusy]);
   return (
@@ -311,8 +311,43 @@ const useGranted = ({ client, id, refresh, action, row }: ActionProps) => {
   };
 };
 
-// Closes the question asked last: the side column holds one.
-let closeAsked: (() => void) | undefined;
+// Closes the question that holds the side column, which holds one, and says whether it did: one whose run is under way stays.
+let leaveAsked: (() => boolean) | undefined;
+let turns = 0;
+
+/** A question's place in the side column: `turn` counts anew each time it opens and is null while it is closed. */
+export const useColumn = () => {
+  const [turn, setTurn] = useState<number | null>(null);
+  const busy = useRef(false);
+  const onBusy = useCallback((now: boolean) => {
+    busy.current = now;
+  }, []);
+  // Closing would stop a long run, and hide the answer of another.
+  const leave = useCallback((): boolean => {
+    if (!busy.current) setTurn(null);
+    return !busy.current;
+  }, []);
+  useEffect(
+    () => () => {
+      if (leaveAsked === leave) leaveAsked = undefined;
+    },
+    [leave],
+  );
+  /** Opens the question in place of the last one, or goes to that one where its run is under way; says whether it opened. */
+  const ask = (): boolean => {
+    if (leaveAsked?.() === false) {
+      document.querySelector<HTMLElement>('.side-pane .confirm-box [tabindex="-1"]')?.focus();
+      return false;
+    }
+    leaveAsked = leave;
+    turns += 1;
+    setTurn(turns);
+    return true;
+  };
+  return { turn, ask, leave, onBusy };
+};
+
+type Column = ReturnType<typeof useColumn>;
 
 // An action's question in the side column, with the question's buttons at its foot.
 const AskPane = ({
@@ -332,37 +367,28 @@ const AskPane = ({
   );
 };
 
-// Whether an action's question is open. A long run under way keeps it open: closing would stop the run.
-const useAsked = () => {
-  const [asking, setAsking] = useState(false);
+// An action's question beside its button `trigger`, which gets the focus back from Cancel, and the run it sends: an answer closes it.
+const useAskedRun = ({ client, id, refresh, action, row }: ActionProps) => {
+  const { turn, ask, leave, onBusy } = useColumn();
   const trigger = useRef<HTMLButtonElement>(null);
-  const busy = useRef(false);
-  const onBusy = useCallback((now: boolean) => {
-    busy.current = now;
-  }, []);
-  const ask = (): void => {
-    closeAsked?.();
-    closeAsked = () => {
-      if (!busy.current) setAsking(false);
-    };
-    setAsking(true);
+  const done = (): void => {
+    onBusy(false);
+    leave();
   };
-  const cancel = (sending: boolean): void => {
-    if (busy.current || sending) return;
-    setAsking(false);
-    trigger.current?.focus();
+  const { running, run } = useRun({ client, id, refresh, action: action.name, row, done });
+  useEffect(() => onBusy(running.sending), [running.sending, onBusy]);
+  const cancel = (): void => {
+    if (leave()) trigger.current?.focus();
   };
-  return { asking, setAsking, trigger, onBusy, ask, cancel };
+  return { asking: turn !== null, ask, cancel, onBusy, trigger, running, run };
 };
 
 // An action's button, which asks first, and only the confirmation's Run sends the request, unless the action is granted; the
 // views of `refresh` read their data again after an answer. A row action's button names its row.
 const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
-  const { asking, setAsking, trigger, onBusy, ask, cancel: close } = useAsked();
   const named = { id, action: action.name, row: String(row) };
-  const { running, run } = useRun({ client, id, refresh, action: action.name, row, done: () => setAsking(false) });
+  const { asking, ask, cancel, onBusy, trigger, running, run } = useAskedRun({ client, id, refresh, action, row });
   const granted = useGranted({ client, id, refresh, action, row });
-  const cancel = (): void => close(running.sending);
   return (
     <Stack gap="xs" align="flex-start">
       <Group gap="sm" wrap="nowrap">
@@ -372,7 +398,7 @@ const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
           size="xs"
           aria-label={row === undefined ? undefined : text('ui.extension.row-action', named)}
           loading={granted.sending}
-          onClick={granted.start ?? ask}
+          onClick={granted.start ?? (() => void ask())}
         >
           {action.name}
         </Button>
@@ -485,7 +511,12 @@ const ColumnBody = ({
   const named = { id, action: action.name, row: row === undefined ? '' : String(row) };
   const { running, run } = useRun({ client, id, refresh, action: action.name, row, done: () => undefined });
   const answered = running.data !== undefined;
-  if (action.timeout !== undefined)
+  const long = action.timeout !== undefined;
+  // A long run says so itself.
+  useEffect(() => {
+    if (!long) onBusy(running.sending);
+  }, [long, running.sending, onBusy]);
+  if (long)
     return (
       <Stack gap="md">
         {row === undefined && <Text size="sm">{action.description}</Text>}
@@ -503,10 +534,7 @@ const ColumnBody = ({
           initial={initial}
           offerGrant={offerGrant}
           sending={running.sending}
-          onRun={(input, remember) => {
-            onBusy(true);
-            void run(input, remember ? 'remember' : 'confirm').finally(() => onBusy(false));
-          }}
+          onRun={(input, remember) => void run(input, remember ? 'remember' : 'confirm')}
           onCancel={close}
         />
       )}
@@ -516,27 +544,24 @@ const ColumnBody = ({
 };
 
 /**
- * An action's confirmation, input and answer in the side column while `opened`, so the page around it keeps its height; it
- * runs only after the owner confirms it, and the column stays open while it runs.
+ * An action's confirmation, input and answer in its place `column` of the side column while open, so the page around it
+ * keeps its height; it runs only after the owner confirms it, and stays open while it runs, so its answer shows and it
+ * cannot be sent again before that.
  */
 export const ActionColumn = ({
-  opened,
-  onClose,
+  column: { turn, leave, onBusy },
   ...props
-}: ColumnProps & { opened: boolean; onClose: () => void }): ReactNode => {
-  // While the action runs the column stays open, so its answer shows and it cannot be sent again before that.
-  const [busy, setBusy] = useState(false);
-  const close = (): void => {
-    if (!busy) onClose();
-  };
-  return (
-    opened && (
-      <AskPane title={text('ui.extension.dialog', { id: props.id, action: props.action.name })} onClose={close}>
-        <ColumnBody {...props} close={close} onBusy={setBusy} />
-      </AskPane>
-    )
+}: ColumnProps & { column: Column }): ReactNode =>
+  turn !== null && (
+    // Each question anew, so its input is its own and the focus goes back to the button that asked it.
+    <AskPane
+      key={turn}
+      title={text('ui.extension.dialog', { id: props.id, action: props.action.name })}
+      onClose={leave}
+    >
+      <ColumnBody {...props} close={leave} onBusy={onBusy} />
+    </AskPane>
   );
-};
 
 /** An action's name as words in sentence case, as a manifest has no label: `add-key` reads `Add key`. */
 export const actionLabel = (name: string): string => {
@@ -547,28 +572,15 @@ export const actionLabel = (name: string): string => {
 // What a button or menu entry does: `start` runs a granted action at once and else opens its confirmation; `parts` holds
 // that column and the toast, so it stays mounted while a menu closes.
 const useColumnAction = ({ client, id, refresh, action }: Omit<ActionProps, 'row'>) => {
-  const [open, setOpen] = useState(false);
+  const column = useColumn();
   const granted = useGranted({ client, id, refresh, action });
-  const ask = (): void => {
-    closeAsked?.();
-    closeAsked = () => setOpen(false);
-    setOpen(true);
-  };
   return {
-    start: granted.start ?? ask,
+    start: granted.start ?? (() => void column.ask()),
     sending: granted.sending,
     parts: (
       <>
         {granted.toast}
-        <ActionColumn
-          client={client}
-          id={id}
-          refresh={refresh}
-          action={action}
-          offerGrant
-          opened={open}
-          onClose={() => setOpen(false)}
-        />
+        <ActionColumn client={client} id={id} refresh={refresh} action={action} offerGrant column={column} />
       </>
     ),
   };
@@ -613,23 +625,36 @@ const MenuAction = ({
   return parts;
 };
 
-/** Several of an extension's actions behind one menu button, each running as its own button would. */
-export const ExtensionActionMenu = ({
-  actions,
-  ...props
-}: Omit<ActionProps, 'row' | 'action'> & { actions: readonly Action[] }): ReactNode => {
-  const hosts = useRef(new Map<string, MenuHost | null>());
+// The names of the menu's actions that run now, as each entry says it starts and ends.
+const useRunning = () => {
   const [running, setRunning] = useState<readonly string[]>([]);
   const onSending = useCallback(
     (name: string, sending: boolean) =>
       setRunning((now) => (sending ? [...now, name] : now.filter((one) => one !== name))),
     [],
   );
+  return { running, onSending };
+};
+
+/** Several of an extension's actions behind one menu button, each running as its own button would. */
+export const ExtensionActionMenu = ({
+  actions,
+  ...props
+}: Omit<ActionProps, 'row' | 'action'> & { actions: readonly Action[] }): ReactNode => {
+  const hosts = useRef(new Map<string, MenuHost | null>());
+  const target = useRef<HTMLButtonElement>(null);
+  const start = (name: string): void => {
+    target.current?.focus();
+    hosts.current.get(name)?.start();
+  };
+  const { running, onSending } = useRunning();
   return (
     <>
-      <Menu position="bottom-end" withinPortal>
+      {/* Its own return of the focus comes after the question opened, and would take the focus from it. */}
+      <Menu position="bottom-end" withinPortal returnFocus={false}>
         <Menu.Target>
           <Button
+            ref={target}
             variant="default"
             size="xs"
             loading={running.length > 0}
@@ -640,7 +665,7 @@ export const ExtensionActionMenu = ({
         </Menu.Target>
         <Menu.Dropdown>
           {actions.map((action) => (
-            <Menu.Item key={action.name} onClick={() => hosts.current.get(action.name)?.start()}>
+            <Menu.Item key={action.name} onClick={() => start(action.name)}>
               <Text size="sm">{actionLabel(action.name)}</Text>
               <Text size="xs" c="dimmed" maw={280}>
                 {action.description}

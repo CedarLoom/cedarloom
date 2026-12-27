@@ -294,6 +294,8 @@ html {
 
 .chart svg {
   display: block;
+  /* Until it is drawn anew for a narrower window, it does not widen the page. */
+  max-width: 100%;
 }
 
 .chart svg:focus-visible {
