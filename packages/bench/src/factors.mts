@@ -15,7 +15,7 @@ function namesOf(by: By, r: Run, setupOf: (hash: string) => ReturnType<typeof lo
   if (by === 'inventory') return r.inventory === undefined ? [] : [r.inventory];
   const setup = r.inventory === undefined ? null : setupOf(r.inventory);
   if (setup === null) return [];
-  if (by === 'plugin') return setup.plugins.filter((p) => p.enabled !== false).map((p) => p.name);
+  if (by === 'plugin') return setup.plugins.filter((p) => p.enabled).map((p) => p.name);
   return (by === 'skill' ? setup.skills : setup.mcp_servers).map((i) => i.name);
 }
 

@@ -60,7 +60,7 @@ export type Tokens = { input_tokens: number; output_tokens: number; cache_creati
 // settings: the settings by which the run's user config differed from the owner's, by their paths (changedSettings).
 // One plugin's, skill's, subagent type's or MCP server's share of a run: its tokens, the time its calls ran and their list-price dollars.
 export const FACTORS = ['plugin', 'skill', 'subagent', 'mcp'] as const;
-export type Share = { name: string; tokens: Tokens; ms: number; usd: number | null };
+type Share = { name: string; tokens: Tokens; ms: number; usd: number | null };
 export type Shares = Record<(typeof FACTORS)[number], Share[]>;
 export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; inventory?: string; texts?: string; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number; steps?: StepSpend[]; escalated?: string; settings?: Doc; size?: string; language?: string; failure?: Failure; before?: boolean[]; defects?: Defect[]; judge?: { score: number; reason: string; by: string }; spend?: Spend[]; waitMs?: number; questions?: number; repeats?: number; refused?: number; content?: string; scope?: { files: number; added: number; removed: number }; shares?: Shares };
 type Failure = 'crash' | 'halt' | 'bench';
