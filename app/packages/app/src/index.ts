@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { constants, homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,7 @@ import {
   spawnIn,
   startIn,
   userConfigFile,
+  stopCommands,
 } from '@cedarloom/use-cases';
 import { z } from 'zod';
 import { opener } from './opener.ts';
@@ -79,24 +80,36 @@ const startedAs = (): StartedAs => {
   };
 };
 
-/** What a listening server needs of its process: the signals that stop it, and the exit with a code. */
+const SIGNALS = ['SIGHUP', 'SIGINT', 'SIGTERM'] as const;
+
+/** What a server needs of its process: the signals that stop it, and the exit with a code. */
 export interface Host {
-  once: (signal: 'SIGHUP' | 'SIGINT' | 'SIGTERM', listener: () => void) => void;
+  on: (signal: (typeof SIGNALS)[number], listener: () => void) => void;
   exit: (exitCode: number) => void;
 }
 
-/** Closes the server on the first SIGINT, SIGTERM or SIGHUP, which a closed terminal sends, then exits with the close's code; a failed close may hold the process open. */
-export const closeOnSignal = (started: Exclude<Started, { exitCode: number }>, host: Host): void => {
+/** Closes the server on the first SIGINT, SIGTERM or SIGHUP, which a closed terminal sends, then exits with the close's code, or while the server still starts with the signal's; a failed close may hold the process open, as a running update does until it ends. */
+export const closeOnSignal = (starting: Promise<Started>, host: Host): void => {
+  let close: (() => Promise<number>) | undefined;
+  starting.then(
+    (started) => {
+      if ('close' in started) close = started.close;
+    },
+    // The caller reports a start that failed.
+    () => {},
+  );
   let closing = false;
   // One close only: a SIGTERM after a SIGINT would close twice and could exit with the second close's code.
-  const stop = (): void => {
+  const stop = (signal: (typeof SIGNALS)[number]): void => {
     if (closing) return;
     closing = true;
-    void started.close().then(host.exit);
+    // Before the close, which waits for the requests that wait for a command.
+    const stopped = stopCommands();
+    const code = close === undefined ? 128 + constants.signals[signal] : close();
+    void Promise.all([code, stopped]).then(([exitCode]) => host.exit(exitCode));
   };
-  host.once('SIGHUP', stop);
-  host.once('SIGINT', stop);
-  host.once('SIGTERM', stop);
+  // Kept after the first signal: a second one would else end the process at once, without its exit hook.
+  for (const signal of SIGNALS) host.on(signal, () => stop(signal));
 };
 
 // An exit drops what a pipe has not taken yet, so it waits for the writes before it on stdout and stderr.
@@ -164,10 +177,11 @@ export const run = (manifest: { version: string }): void => {
     probe,
     respawn: respawner(exit),
   };
-  start(io).then(
+  const starting = start(io);
+  closeOnSignal(starting, { on: (signal, listener) => process.on(signal, listener), exit });
+  starting.then(
     (started) => {
       if ('exitCode' in started) process.exitCode = started.exitCode;
-      else closeOnSignal(started, { once: (signal, listener) => process.once(signal, listener), exit });
     },
     (error: unknown) => {
       process.exitCode = crashed(io, error);
