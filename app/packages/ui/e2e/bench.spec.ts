@@ -75,9 +75,7 @@ test('the bench view lists every run, and one opens its page: its result in word
 }) => {
   await viewWith(page, showAnswers(), '/bench');
   const panel = page.getByRole('main');
-  await expect(
-    panel.getByText('Changed since the last run: new model claude/claude-opus-5-6 and your models.'),
-  ).toBeVisible();
+  await expect(panel.getByText('Changed since the last run: new model Claude Opus 5.6 and your models.')).toBeVisible();
   const rows = panel.getByRole('table').first().locator('tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('default');

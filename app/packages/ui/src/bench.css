@@ -389,13 +389,9 @@ a.bench-cell:hover {
   font-size: var(--cl-type-small-font-size);
 }
 
-.bench-fit {
-  container-type: inline-size;
-}
-
 /* Where the columns would be too narrow, a row is lines under its name, each value under its setup.
    shortcut: many setups stand narrow above this width, count them in once runs compare more than a few. */
-@container (max-width: 44rem) {
+@container listing (max-width: 44rem) {
   .bench-table,
   .bench-table :is(thead, tbody, tr, th, td) {
     display: block;

@@ -8080,6 +8080,21 @@
                 "listed": { "type": "boolean" },
                 "state": { "type": "string", "enum": ["read", "unknown"] },
                 "why": { "type": "string" },
+                "signIn": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "state": { "type": "string", "enum": ["signed-in", "signed-out", "not-installed", "unread"] },
+                        "why": { "type": "string" },
+                        "command": { "type": "string" },
+                        "app": { "type": "boolean" }
+                      },
+                      "required": ["state", "command", "app"]
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "accounts": {
                   "type": "array",
                   "items": {
@@ -8269,7 +8284,7 @@
                   }
                 }
               },
-              "required": ["agent", "provider", "reader", "vendor", "listed", "state", "accounts"]
+              "required": ["agent", "provider", "reader", "vendor", "listed", "state", "signIn", "accounts"]
             }
           },
           "past": {
@@ -19531,6 +19546,22 @@
                 "listed": { "type": "boolean" },
                 "state": { "type": "string", "enum": ["read", "unknown"] },
                 "why": { "type": "string" },
+                "signIn": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "state": { "type": "string", "enum": ["signed-in", "signed-out", "not-installed", "unread"] },
+                        "why": { "type": "string" },
+                        "command": { "type": "string" },
+                        "app": { "type": "boolean" }
+                      },
+                      "required": ["state", "command", "app"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "accounts": {
                   "type": "array",
                   "items": {
@@ -19729,7 +19760,7 @@
                   }
                 }
               },
-              "required": ["agent", "provider", "reader", "vendor", "listed", "state", "accounts"],
+              "required": ["agent", "provider", "reader", "vendor", "listed", "state", "signIn", "accounts"],
               "additionalProperties": false
             }
           },
@@ -23332,6 +23363,36 @@
             "schema": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
             "in": "path",
             "name": "action",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionRunState" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/accounts/{agent}/sign-in": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionConfirmInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode", "copilot"] },
+            "in": "path",
+            "name": "agent",
             "required": true
           }
         ],

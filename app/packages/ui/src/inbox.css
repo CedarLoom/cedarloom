@@ -84,10 +84,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.inbox-list .listing-scroll .mantine-TableScrollContainer-scrollContainerInner {
-  min-width: 0;
-}
-
 .inbox-list td {
   overflow-wrap: anywhere;
 }
@@ -101,7 +97,7 @@
   min-width: 0;
 }
 
-@media (min-width: 56.26em) {
+@container listing (min-width: 42.51rem) {
   .inbox-list .listing-pick {
     width: calc(1.75rem + 2 * var(--mantine-spacing-xs));
   }
@@ -128,14 +124,16 @@
   }
 }
 
-@media (min-width: 56.26em) and (pointer: coarse) {
-  .inbox-list .listing-pick {
-    width: calc(var(--cl-size-target-coarse) + 2 * var(--mantine-spacing-xs));
+@media (pointer: coarse) {
+  @container listing (min-width: 42.51rem) {
+    .inbox-list .listing-pick {
+      width: calc(var(--cl-size-target-coarse) + 2 * var(--mantine-spacing-xs));
+    }
   }
 }
 
-/* A row of a narrow screen: the box, then what waits over one line of the rest, the risk alone under its name. */
-@media (max-width: 56.25em) {
+/* A row of a narrow list: the box, then what waits over one line of the rest, the risk alone under its name. */
+@container listing (max-width: 42.5rem) {
   .inbox-list tbody tr:has(.listing-pick) {
     display: flex;
     flex-wrap: wrap;

@@ -2975,7 +2975,7 @@
               "warned",
               "plural",
               {
-                "0": ["CedarLoom works. Nothing needs you."],
+                "0": ["CedarLoom works. Every check passes."],
                 "one": ["CedarLoom works. One thing needs a look soon."],
                 "other": ["CedarLoom works. ", "#", " things need a look soon."]
               }
@@ -3071,7 +3071,7 @@
         }
       ]
     ],
-    "ui.home.most": ["most by ", ["repo"], ": ", ["cost"]],
+    "ui.home.most": ["most by ", ["repo"]],
     "ui.home.none": [["filter", "select", { "all": ["No agent runs"], "other": ["No agent in this state"] }]],
     "ui.home.open-task": ["Open the task"],
     "ui.home.running": ["Running now"],
@@ -4971,6 +4971,25 @@
           "support": ["Support this project"],
           "other": [["link"]]
         }
+      ]
+    ],
+    "ui.sign-in.ask": [
+      "Sign in to ",
+      ["agent"],
+      "? This runs its own command on this machine. The account that signs in replaces the one ",
+      ["agent"],
+      " uses now, for every session and worker."
+    ],
+    "ui.sign-in.button": ["Sign in"],
+    "ui.sign-in.by-hand": ["To sign in, run this in a terminal:"],
+    "ui.sign-in.code": ["Sign-in code"],
+    "ui.sign-in.done": [["agent"], " is signed in."],
+    "ui.sign-in.of": ["Sign in to ", ["agent"]],
+    "ui.sign-in.state": [
+      [
+        "state",
+        "select",
+        { "signed_in": ["Signed in."], "signed_out": ["Signed out."], "other": ["Not installed on this machine."] }
       ]
     ],
     "ui.skip": ["Skip to the main content"],

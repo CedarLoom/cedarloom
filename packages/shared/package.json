@@ -41,6 +41,7 @@
     "./task-filters": "./src/task-filters.mts",
     "./task-record": "./src/task-record.mts",
     "./test-files": "./src/test-files.mts",
-    "./thread": "./src/thread.mts"
+    "./thread": "./src/thread.mts",
+    "./ticket-states": "./src/ticket-states.mts"
   }
 }

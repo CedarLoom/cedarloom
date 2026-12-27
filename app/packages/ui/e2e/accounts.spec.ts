@@ -40,6 +40,7 @@ const antigravityAccounts = {
   provider: 'signed-in',
   reader: 'agy usage',
   vendor: 'google',
+  signIn: { state: 'signed-in', command: 'agy', app: false },
   listed: true,
   state: 'read',
   accounts: [
@@ -65,6 +66,22 @@ const antigravityAccounts = {
     },
   ],
 };
+const opencodeAccounts = {
+  agent: 'opencode',
+  provider: 'signed-in',
+  reader: 'opencode',
+  vendor: null,
+  signIn: {
+    state: 'unread',
+    why: 'OpenCode has no command that tells',
+    command: 'opencode auth login',
+    app: false,
+  },
+  listed: true,
+  state: 'unknown',
+  why: 'the accounts readers failed',
+  accounts: [],
+};
 const accountsAnswers: Answers = {
   ...machine,
   ...dashboards,
@@ -78,6 +95,7 @@ const accountsAnswers: Answers = {
           provider: 'cswap/cswap',
           reader: 'cswap/cswap',
           vendor: 'anthropic',
+          signIn: null,
           listed: true,
           state: 'read',
           accounts: [
@@ -94,6 +112,7 @@ const accountsAnswers: Answers = {
           provider: 'signed-in',
           reader: 'codex-auth',
           vendor: 'openai',
+          signIn: { state: 'signed-in', command: 'codex login', app: true },
           listed: true,
           state: 'read',
           accounts: [
@@ -104,16 +123,7 @@ const accountsAnswers: Answers = {
           ],
         },
         antigravityAccounts,
-        {
-          agent: 'opencode',
-          provider: 'signed-in',
-          reader: 'opencode',
-          vendor: null,
-          listed: true,
-          state: 'unknown',
-          why: 'opencode not on PATH',
-          accounts: [],
-        },
+        opencodeAccounts,
       ],
     },
   ],
@@ -190,7 +200,7 @@ test('accounts: a row per account with its name, state, whole-number meters and 
   await expect(antigravity.getByRole('row').nth(1)).toContainText('1%');
   await expect(antigravity.getByRole('row').nth(1)).toContainText('94%');
   await expect(antigravity.getByRole('columnheader')).toHaveCount(3);
-  await expect(main.getByText('Not read: opencode not on PATH')).toBeVisible();
+  await expect(main.getByText('Not read: the accounts readers failed')).toBeVisible();
   await fitsPhone(page);
   // use matches cswap's rows, off on the active account and on one that is off; login, with no role, stands in the side
   // column of the openai vendor's account.
@@ -259,6 +269,7 @@ test('accounts: each account shows both windows and when each is full again, and
     provider: 'signed-in',
     reader: 'claude',
     vendor: 'anthropic',
+    signIn: { state: 'signed-in', command: 'claude auth login', app: true },
     listed: true,
     state: 'read',
     accounts: [{ ...accountRow('1', true, false, 40), name: 'work' }, held],
@@ -288,4 +299,146 @@ test('accounts: an agent without an account says so', async ({ page }) => {
   );
   await expect(page.getByRole('main').getByText('No accounts.')).toBeVisible();
   await accessibleInBoth(page);
+});
+
+// An agent on the signed-in provider whose usage is unread, with the state of its sign-in.
+const signedAgent = (agent: string, signIn: object, extra: object = {}) => ({
+  agent,
+  provider: 'signed-in',
+  reader: agent,
+  vendor: null,
+  signIn,
+  listed: true,
+  state: 'unknown',
+  why: `${agent} gave no usage`,
+  accounts: [],
+  ...extra,
+});
+const reportOf =
+  (...agents: object[]) =>
+  (): [number, unknown] => [200, { past: [], agents }];
+const claudeOut = signedAgent('claude', { state: 'signed-out', command: 'claude auth login', app: true });
+const claudeIn = signedAgent('claude', { state: 'signed-in', command: 'claude auth login', app: true });
+
+test('accounts: system account state: each section says signed in, signed out, not installed or why it is unread, and the command to run by hand where the app cannot', async ({
+  page,
+}) => {
+  const agents = [
+    claudeOut,
+    signedAgent('codex', { state: 'signed-in', command: 'codex login', app: true }),
+    signedAgent('antigravity', { state: 'not-installed', command: 'agy', app: false }),
+    signedAgent(
+      'copilot',
+      { state: 'unread', why: 'no command prints it', command: 'copilot login', app: false },
+      { why: 'no command prints it' },
+    ),
+  ];
+  await viewWith(page, { ...accountsAnswers, 'GET /api/accounts': reportOf(...agents) }, '/accounts');
+  const main = page.getByRole('main');
+  await expect(main.getByText('Signed out.')).toHaveCount(1);
+  await expect(main.getByText('Signed in.')).toHaveCount(1);
+  await expect(main.getByText('Not installed on this machine.')).toHaveCount(1);
+  // The reason shows once, and only a signed-in agent also says why its usage is unread.
+  await expect(main.getByText('Not read: no command prints it')).toHaveCount(1);
+  await expect(main.getByText('Not read: codex gave no usage')).toBeVisible();
+  await expect(main.getByText('Not read: claude gave no usage')).toHaveCount(0);
+  await expect(main.getByText('copilot login', { exact: true })).toBeVisible();
+  await expect(main.getByText('agy', { exact: true })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: /^Sign in to / })).toHaveCount(2);
+  await accessibleInBoth(page);
+  await fitsEverywhere(page);
+});
+
+const RUN = '3f2b8c1d-4e5a-4b6c-8d7e-9f0a1b2c3d4e';
+const SIGN_IN_LINK = 'https://claude.com/cai/oauth/authorize?state=example';
+const linkLine = { progress: `Open this link in a browser on this machine and sign in: ${SIGN_IN_LINK}` };
+const askLine = { ask: 'Enter the code if the sign-in page shows one.' };
+
+test('accounts: system account sign-in asks first, shows the link, sends the code once and says when it is signed in', async ({
+  page,
+}) => {
+  let state = { run: RUN, lines: [linkLine, askLine], asking: true, ended: false } as object;
+  let agent = claudeOut;
+  const sent: [string, unknown][] = [];
+  await viewWith(
+    page,
+    {
+      ...accountsAnswers,
+      'GET /api/accounts': () => reportOf(agent)(),
+      'POST /api/accounts/claude/sign-in': () => [200, state],
+      [`GET /api/extension-runs/${RUN}`]: () => [200, state],
+      [`POST /api/extension-runs/${RUN}/reply`]: () => {
+        agent = claudeIn;
+        state = {
+          run: RUN,
+          lines: [linkLine, askLine],
+          asking: false,
+          ended: true,
+          output: '{"done":"Claude Code is signed in."}',
+        };
+        return [200, state];
+      },
+    },
+    '/accounts',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);
+  });
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Sign in to claude' }).click();
+  const ask = page.getByRole('complementary', { name: 'Sign in to claude' });
+  await expect(ask.getByText('claude auth login', { exact: true })).toBeVisible();
+  expect(sent).toEqual([]);
+  await ask.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(ask.getByRole('link', { name: SIGN_IN_LINK })).toHaveAttribute('href', SIGN_IN_LINK);
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  const code = ask.getByLabel('Sign-in code', { exact: true });
+  await expect(code).toHaveAttribute('type', 'password');
+  await accessibleInBoth(page);
+  await code.fill('abc#123');
+  await ask.getByRole('button', { name: 'Send' }).click();
+  await expect(ask.getByText('claude is signed in.')).toBeVisible();
+  await expect(main.getByText('Signed in.', { exact: true })).toBeVisible();
+  expect(sent).toEqual([
+    ['/api/accounts/claude/sign-in', { confirm: true }],
+    [`/api/extension-runs/${RUN}/reply`, { value: 'abc#123', ask: 1 }],
+  ]);
+});
+
+test('accounts: system account sign-in can be stopped while it runs', async ({ page }) => {
+  const going = { run: RUN, lines: [linkLine], asking: false, ended: false };
+  let state: object = going;
+  const command = 'cedarloom sign-in claude --confirm --json';
+  await viewWith(
+    page,
+    {
+      ...accountsAnswers,
+      'GET /api/accounts': reportOf(claudeOut),
+      'POST /api/accounts/claude/sign-in': () => [200, state],
+      [`GET /api/extension-runs/${RUN}`]: () => [200, state],
+      [`POST /api/extension-runs/${RUN}/stop`]: () => {
+        state = { ...going, ended: true, refusal: { code: 'command.stopped', params: { command } } };
+        return [200, state];
+      },
+    },
+    '/accounts',
+  );
+  await page.getByRole('main').getByRole('button', { name: 'Sign in to claude' }).click();
+  const ask = page.getByRole('complementary', { name: 'Sign in to claude' });
+  await ask.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await ask.getByRole('button', { name: 'Stop' }).click();
+  await expect(ask.getByText(command)).toBeVisible();
+  await expect(ask.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toHaveCount(0);
+});
+
+test("accounts: extension section actions: a section on an extension's provider has no sign-in of the app's own", async ({
+  page,
+}) => {
+  await viewWith(page, accountsAnswers, '/accounts');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('button', { name: 'use for 2' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Sign in to codex' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Sign in to claude' })).toHaveCount(0);
 });

@@ -33,10 +33,11 @@ test('branch rules kept: a read within a day takes the kept rules of its login; 
   assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'main', at, file).signedCommits, false);
   assert.equal(keptBranchRules(host, 'worker-bot', 'O/R', 'main', at + 23 * H, file).signedCommits, false);
   assert.deepEqual(asked, ['o/r main']);
-  // Another login reads its own rules; an expired read is asked again and drops the other expired entry.
+  // Another login reads its own rules; an expired read is asked again and leaves the other's entry.
   assert.equal(keptBranchRules(host, 'owner', 'o/r', 'main', at + 1 * H, file).signedCommits, true);
   assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'main', at + 25 * H, file).signedCommits, true);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {
+    '["https://git.example.com/o/r.git","owner","main"]': { at: '2026-12-21T11:00:00.000Z', rules: { ...noRules(), signedCommits: true } },
     '["https://git.example.com/o/r.git","worker-bot","main"]': { at: '2026-12-22T11:00:00.000Z', rules: { ...noRules(), signedCommits: true } },
   });
   // A read kept in this clock's future is asked again, and the newer read stays.
@@ -117,6 +118,18 @@ test('branch rules refreshed: the host is read again within the day, and what ch
   assert.deepEqual(refreshedBranchRules(host, 'worker-bot', 'o/r', 'main', at + 2 * H, file).changed, []);
   assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'main', at + 3 * H, file).signedCommits, true);
   assert.equal(asked.length, 3);
+});
+
+test('branch rules refreshed: a repository read again after more than a day names what changed, though another was read in between, and its entry goes after 30 days', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'branch-rules-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'branch-rules.json');
+  const host = provider([]);
+  assert.equal(refreshedBranchRules(host, 'worker-bot', 'o/r', 'main', at, file).changed, null);
+  refreshedBranchRules(host, 'worker-bot', 'o/other', 'main', at + 48 * H, file);
+  assert.deepEqual(refreshedBranchRules(host, 'worker-bot', 'o/r', 'main', at + 49 * H, file).changed, ['signedCommits']);
+  refreshedBranchRules(host, 'worker-bot', 'o/other', 'main', at + 49 * H + 31 * 24 * H, file);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(file, 'utf8'))), ['["https://git.example.com/o/other.git","worker-bot","main"]']);
 });
 
 test('branch rules learned: a rule a refusal names is new once, and stays until a read with nothing unread', (t) => {

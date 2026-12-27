@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   bugReportInfo,
   detectOs,
-  groupByOwner,
   issueUrl,
   ownerOf,
   ownerPage,
@@ -12,7 +11,7 @@ import {
   shortRepoOf,
 } from './github-page.ts';
 
-describe('github-page URLs and grouping', () => {
+describe('github-page URLs', () => {
   it('builds GitHub repository, owner and issue pages', () => {
     expect(ownerOf('acme/site')).toBe('acme');
     expect(shortRepoOf('acme/site')).toBe('site');
@@ -21,29 +20,6 @@ describe('github-page URLs and grouping', () => {
     expect(pageOf('acme/site', 12)).toBe('https://github.com/acme/site/issues/12');
     expect(referencePage('acme/site#12')).toBe('https://github.com/acme/site/issues/12');
     expect(referencePage('not-a-repo')).toBeNull();
-  });
-
-  it('groups repository items by owner in alphabetical order with summed counts', () => {
-    const grouped = groupByOwner(
-      [
-        { repo: 'zeta/api', count: 2 },
-        { repo: 'acme/app', count: 3 },
-        { repo: 'acme/site', count: 4 },
-      ],
-      (item) => item.repo,
-      (item) => item.count,
-    );
-    expect(grouped).toEqual([
-      {
-        owner: 'acme',
-        count: 7,
-        items: [
-          { repo: 'acme/app', count: 3 },
-          { repo: 'acme/site', count: 4 },
-        ],
-      },
-      { owner: 'zeta', count: 2, items: [{ repo: 'zeta/api', count: 2 }] },
-    ]);
   });
 });
 

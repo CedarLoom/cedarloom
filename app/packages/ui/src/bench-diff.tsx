@@ -22,7 +22,7 @@ const shown = (value: number, unit: Measure['unit']): string => {
 };
 
 const Rows = ({ head, rows }: { head: readonly string[]; rows: readonly (readonly string[])[] }): ReactNode => (
-  <div className="bench-fit">
+  <div className="listing-scroll">
     <Table role="table" className="bench-table">
       <Table.Thead role="rowgroup">
         <Table.Tr role="row">

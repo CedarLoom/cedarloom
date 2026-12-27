@@ -119,7 +119,7 @@ test('the retry of a run whose worker ended without a result goes on from the co
     poll();
     assert.equal((await advanceFlowRun(first, { ended: flowEnded })).outcome, 'failed');
     assert.equal(git(origin, 'rev-parse', `refs/heads/${s.branch}`), head);
-    const second = startFlowRun({ ...s, continues: true, retry: true }), again = flowWorktree(second);
+    const second = startFlowRun({ ...s, continues: true }), again = flowWorktree(second);
     await advanceFlowRun(second);
     poll();
     assert.equal(git(again, 'rev-parse', 'HEAD'), head);

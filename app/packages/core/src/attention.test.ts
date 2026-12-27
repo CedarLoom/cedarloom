@@ -87,6 +87,7 @@ const usageOf = (fiveHour: number, sevenDay: number) => ({
       provider: 'signed-in',
       reader: 'claude',
       vendor: 'anthropic',
+      signIn: null,
       listed: true,
       state: 'read' as const,
       accounts: [account(fiveHour, sevenDay)],

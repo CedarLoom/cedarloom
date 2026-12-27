@@ -291,6 +291,7 @@ export const usageAgent = (agent: string, accounts: ReturnType<typeof usageAccou
   provider: 'signed-in',
   reader: agent,
   vendor: null,
+  signIn: null,
   listed: true,
   state: 'read',
   accounts,
@@ -442,7 +443,7 @@ export const fitsEverywhere = async (page: Page): Promise<void> => {
     // The line that says what a call came to is there before one.
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(page.getByRole('status').and(page.locator(':not(.result-line)'))).toHaveCount(0);
-    for (const width of [320, 390, 768, 1280, 1440]) {
+    for (const width of [320, 390, 768, 1280, 1366, 1440]) {
       // oxlint-disable-next-line no-await-in-loop -- as above
       await page.setViewportSize({ width, height: 900 });
       // oxlint-disable-next-line no-await-in-loop -- as above

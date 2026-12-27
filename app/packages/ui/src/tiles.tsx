@@ -5,12 +5,23 @@ import { text } from './message.ts';
 /** A key number: its name, its value and, if given, a line on what it holds. */
 export type Tile = { name: string; value: ReactNode; detail?: string };
 
-/** Key numbers side by side, one per column from a medium width on, as a list. */
+// A row takes as many of the `count` tiles as its own box has room for: all, half of them, two or one.
+const colsOf = (count: number): Record<string, number> => {
+  const half = Math.ceil(count / 2);
+  return {
+    base: 1,
+    '22rem': Math.min(2, count),
+    ...(half > 2 && { [`${String(half * 8)}rem`]: half }),
+    [`${String(Math.max(count * 8, 23))}rem`]: count,
+  };
+};
+
+/** Key numbers side by side, all in one row where the page has room, as a list. */
 export const Tiles = ({ tiles }: { tiles: readonly Tile[] }): ReactNode => (
-  <SimpleGrid role="list" aria-label={text('ui.tiles')} cols={{ base: 1, xs: 2, md: tiles.length }}>
+  <SimpleGrid type="container" role="list" aria-label={text('ui.tiles')} cols={colsOf(tiles.length)}>
     {tiles.map(({ name, value, detail }, index) => (
       <Paper key={index} role="listitem" withBorder radius="md" p="md">
-        <Text size="sm" c="dimmed" style={{ overflowWrap: 'break-word', hyphens: 'auto' }}>
+        <Text size="sm" c="dimmed" style={{ overflowWrap: 'break-word', hyphens: 'auto', hyphenateLimitChars: '12' }}>
           {name}
         </Text>
         <Text component="div" size="xl" fw={600} style={{ fontVariantNumeric: 'tabular-nums' }}>

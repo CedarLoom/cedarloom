@@ -65,7 +65,8 @@ function fileOf(lines: string[]): ComparedFile | null {
 }
 
 // Both hosts answer 200 before git ends and, where it fails, write their error right behind what it gave, even in the middle of a line.
-const failed = (text: string): boolean => /^\{"message":.*,"url":".*"\}\n$/.test(text.slice(text.lastIndexOf('{"message":')));
+// Its url is always the host's own API page, which tells it from a changed line of such JSON.
+const failed = (text: string): boolean => /^\{"message":.*,"url":"[^"]*\/api\/swagger"\}\n$/.test(text.slice(text.lastIndexOf('{"message":')));
 
 export function diffFiles(text: string): ComparedFile[] | null {
   if (text === '') return [];

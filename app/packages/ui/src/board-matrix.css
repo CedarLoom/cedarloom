@@ -76,8 +76,8 @@
   overflow-wrap: anywhere;
 }
 
-/* On a narrow screen a project is a card: its name, then its numbers and its switch in two lines of three. */
-@media (max-width: 56.25em) {
+/* In a narrow box a project is a card: its name, then its numbers and its switch in two lines of three. */
+@container listing (max-width: 42.5rem) {
   .board-list .listing :is(thead, tbody) tr {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -111,7 +111,12 @@
   }
 
   .board-cell {
-    min-height: var(--cl-size-target-coarse);
     margin-left: calc(-1 * var(--cl-space-xs));
+  }
+}
+
+@media (max-width: 56.25em), (pointer: coarse) {
+  .board-cell {
+    min-height: var(--cl-size-target-coarse);
   }
 }

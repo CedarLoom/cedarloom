@@ -168,18 +168,19 @@ test('accounts report: each agent prints its provider and reader and each accoun
     usage: { lines: { claude: lines(90, 95, 'default'), codex: lines(70, 95, 'user'), antigravity: lines(90, 95, 'default'), copilot: lines(90, 95, 'default'), opencode: lines(90, 95, 'default') } },
   };
   const account = (id: string, extra: object) => ({ id, kind: 'subscription', name: null, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, others: [], models: {}, ...extra });
-  assert.deepEqual(accountsReport(readings, resolved, now), { agents: [
-    { agent: 'claude', provider: 'pool/acc', reader: 'pool/acc', vendor: 'anthropic', listed: true, state: 'read', accounts: [
+  const signIn = { state: 'signed-in' as const, command: 'codex login', app: true };
+  assert.deepEqual(accountsReport(readings, resolved, now, { codex: signIn }), { agents: [
+    { agent: 'claude', provider: 'pool/acc', reader: 'pool/acc', vendor: 'anthropic', listed: true, signIn: null, state: 'read', accounts: [
       account('2', { name: 'work', fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95, from: 'account' } }),
       account('3', { active: false, disabled: true, status: 'relogin_required', readAt: null, lines: { fiveHour: 90, weekly: 95, from: 'default' } }),
     ] },
-    { agent: 'codex', provider: 'signed-in', reader: 'codex-auth', vendor: 'openai', listed: true, state: 'read', accounts: [account('#1', { readAt: null, others: [{ minutes: 43_200, pct: 1, resetsAt: '2026-12-14T12:00:00.000Z' }], lines: { fiveHour: 70, weekly: 95, from: 'user' } })] },
-    { agent: 'antigravity', provider: 'signed-in', reader: 'agy usage', vendor: 'google', listed: true, state: 'read', accounts: [account('signed-in', {
+    { agent: 'codex', provider: 'signed-in', reader: 'codex-auth', vendor: 'openai', listed: true, signIn, state: 'read', accounts: [account('#1', { readAt: null, others: [{ minutes: 43_200, pct: 1, resetsAt: '2026-12-14T12:00:00.000Z' }], lines: { fiveHour: 70, weekly: 95, from: 'user' } })] },
+    { agent: 'antigravity', provider: 'signed-in', reader: 'agy usage', vendor: 'google', listed: true, signIn: null, state: 'read', accounts: [account('signed-in', {
       readAt: '2026-12-14T09:00:00.000Z',
       models: { 'gemini-3-pro': { fiveHour: { pct: 20, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: null, others: [], group: 'Gemini Models' }, 'claude-opus': { fiveHour: null, sevenDay: null, others: [], group: null } },
       lines: { fiveHour: 90, weekly: 95, from: 'default' },
     })] },
-    { agent: 'opencode', provider: 'signed-in', reader: 'opencode', vendor: null, listed: false, state: 'unknown', why: 'opencode not on PATH', accounts: [] },
+    { agent: 'opencode', provider: 'signed-in', reader: 'opencode', vendor: null, listed: false, signIn: null, state: 'unknown', why: 'opencode not on PATH', accounts: [] },
   ] });
 });
 
