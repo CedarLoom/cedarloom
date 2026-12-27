@@ -11,7 +11,8 @@ module.exports = {
       startServerReadyPattern: 'Serving',
       url: pages.flatMap((page) => ['light', 'dark'].map((theme) => `${base}${page}?docusaurus-theme=${theme}`)),
       numberOfRuns: 1,
-      settings: {onlyCategories: ['accessibility']},
+      // Every other host is refused at once, as in scripts/built-site.mts.
+      settings: {onlyCategories: ['accessibility'], chromeFlags: '--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost"'},
     },
     assert: {
       assertions: {

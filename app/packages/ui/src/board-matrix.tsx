@@ -13,6 +13,7 @@ import { ownerOf } from './github-page.ts';
 import { Listing } from './listing.tsx';
 import { focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
+import { PageLink } from './page-link.tsx';
 import { ShowMore } from './show-more.tsx';
 import { silenceText, unknownOutput } from './silence-text.ts';
 import { type AgentStop, useAgentStop } from './stop-agent.tsx';
@@ -127,9 +128,9 @@ const ReadyBadges = ({ task }: { task: MatrixTask }): ReactNode => {
       )}
       {task.blockers.map(({ ref: blockerRef, url }) => (
         <StatusBadge key={blockerRef} kind="start" status="held">
-          <Anchor href={url} c="inherit" size="xs" fw={600}>
+          <PageLink href={url} c="inherit" size="xs" fw={600}>
             {text('ui.board.blocked-by', { blocker: blockerRef })}
-          </Anchor>
+          </PageLink>
         </StatusBadge>
       ))}
     </Group>
@@ -144,9 +145,9 @@ const PanelItem = ({ task, client, stop }: { task: MatrixTask; client: Api; stop
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
           <TaskSquare state={task.state} stuck={task.stuck} />
-          <Anchor href={task.url} target="_blank" rel="noreferrer" ff="monospace" fw={600}>
+          <PageLink href={task.url} target="_blank" rel="noreferrer" ff="monospace" fw={600}>
             {ref}
-          </Anchor>
+          </PageLink>
         </Group>
         {meta !== '' && (
           <Text size="xs" c="dimmed">

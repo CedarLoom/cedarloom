@@ -102,10 +102,17 @@ export const status = (capability: Hosted, name: string): ProviderStatus => {
 export const supportsEvent = (capability: Hosted, name: string, event: string) =>
   Object.hasOwn(STATUSES[capability], name) && (STATUSES[capability][name]!.supportedEvents as readonly string[]).includes(event);
 
-// The repository an origin URL names on any repository provider's host. GitHub goes last, because its rule for ssh aliases without a dot
-// would otherwise claim another host's remote.
-export const originRepository = (url: string): string | undefined =>
-  gitlabOrigin(url) ?? giteaOrigin(url, 'gitea') ?? giteaOrigin(url, 'forgejo') ?? azureOrigin(url) ?? githubOrigin(url);
+// Each repository provider's rule for the repository an origin URL names on its host. GitHub goes last, because its rule for ssh aliases
+// without a dot would otherwise claim another host's remote.
+export const ORIGINS: Record<string, (url: string) => string | undefined> = {
+  gitlab: gitlabOrigin, gitea: (url) => giteaOrigin(url, 'gitea'), forgejo: (url) => giteaOrigin(url, 'forgejo'), azure: azureOrigin, github: githubOrigin,
+};
+// The repository an origin URL names on any of their hosts, and the first provider whose host it is.
+export function originOf(url: string): { provider: string; repo: string } | undefined {
+  for (const [provider, rule] of Object.entries(ORIGINS)) { const repo = rule(url); if (repo) return { provider, repo }; }
+  return undefined;
+}
+export const originRepository = (url: string): string | undefined => originOf(url)?.repo;
 // A repository name as owner/repo (or org/project/repo for Azure DevOps Services): letters, digits, _, - and . per segment,
 // no . or .. in any segment, no leading - or . on the first segment, and no trailing .git.
 export const REPO_NAME = /^(?!.*\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$/;

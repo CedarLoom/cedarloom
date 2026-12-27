@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { ORIGINS, originOf } from '@cedarloom/contracts/names';
 import { inSession } from '@cedarloom/hosts/agents';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { shortAnswerSteps } from '@cedarloom/hosts/short-answers';
@@ -33,6 +34,16 @@ const asked = async (question: string) => isYes(await answered(question));
 // An item of the plan, as its cedarloom command says it.
 const itemText = (i: Edit) => (i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : i.name === 'mode' ? `mode ${i.target} ${i.mode}` : i.name === 'watch add' ? `watch add ${i.target} ${i.path ?? ''}` : i.name);
 
+const providerSettings = (name: string) => `run cedarloom config set --scope local providers.repository ${name} and cedarloom config set --scope local providers.issues ${name}, then cedarloom setup again`;
+// The provider whose host origin is on, where it is not GitHub and the config picks another for the repository, or leaves the issues at the
+// default, GitHub: every call would then ask the wrong host.
+function otherHost(origin: string, repo: string, { providers, issueMap, sources }: Resolved & { sources: Record<string, string> }): string | undefined {
+  const provider = originOf(origin)?.provider;
+  if (provider === undefined || provider === 'github') return undefined;
+  const mapped = Object.values(issueMap ?? {}).some((t) => same(t.repo, repo));
+  return !ORIGINS[providers?.['repository'] ?? 'github']?.(origin) || (!mapped && (sources['providers.issues'] ?? 'default') === 'default') ? provider : undefined;
+}
+
 // The basic setup of a repository and this machine, by the plugin's setup scripts: the keys the user config lacks (agents and the model
 // roles agents.mts proposes as balanced, and with Claude Code, whose sessions the watcher starts, the repository's watch entry where
 // owner discovery misses it, in the work mode the user picks) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
@@ -52,9 +63,12 @@ async function setupCommand(command: Setup) {
   try { planned = readFileSync(userFile()); } catch { /* none yet */ }
   const here = run(process.execPath, [loaderPath(), c.path, '--json']);
   if (here.status !== 0) throw new Error(`nothing planned: the config here is refused, fix it first:\n${here.stderr}`);
-  const cfg = JSON.parse(here.stdout) as Resolved & { repo?: string | null; features: Record<string, boolean> };
+  const cfg = JSON.parse(here.stdout) as Resolved & { repo?: string | null; features: Record<string, boolean>; sources: Record<string, string> };
   const repo = cfg.repo;
-  if (!repo) throw new Error(`${c.path}: no origin names a supported repository; add its remote first: git remote add origin <url>`);
+  const origin = run('git', ['-C', c.path, 'remote', 'get-url', 'origin']).stdout.trim();
+  if (!repo) throw new Error(`${c.path}: ${origin ? `its origin is on no host CedarLoom knows. For a host of your own, set the variable that names it (GH_HOST, GITLAB_HOST, GITEA_HOST, FORGEJO_HOST or AZURE_DEVOPS_ORG_URL), then ${providerSettings('<provider>')}` : 'no origin names a supported repository; add its remote first: git remote add origin <url>'}`);
+  const other = otherHost(origin, repo, cfg);
+  if (other) throw new Error(`${c.path}: its origin is on a ${other} host, and its providers are ${cfg.providers?.['repository']} for the repository and ${cfg.providers?.['issues']} for the issues. In that folder, ${providerSettings(other)}`);
   const agents: string[] = AGENTS.filter((a) => (c.agents?.includes(HOSTS[a].program) ?? true) && onPath(HOSTS[a].program));
   if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? PROGRAMS).join(', ')}`);
   const script = (name: string) => pluginScript(`skills/setup/scripts/${name}`);

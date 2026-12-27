@@ -6,7 +6,8 @@ import type { Api } from './api.ts';
 import { MarkButtons, MarkedList, type Marks, useHeld, WithMarks } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { SidePane } from './frame.tsx';
-import { pageOf } from './github-page.ts';
+import { useLinks } from './github-page.ts';
+import { PageLink } from './page-link.tsx';
 import { Listing } from './listing.tsx';
 import { Failed, focused, Load, refusalText } from './load.tsx';
 import { text } from './message.ts';
@@ -49,42 +50,45 @@ const Actions = ({
 );
 
 // One proposal: its title, repository, origin and age, why, impact and evidence.
-const Card = ({ proposal }: { proposal: Proposal }): ReactNode => (
-  <Stack gap="xs" component="article" aria-label={proposal.title}>
-    <Title order={3} size="h5" tabIndex={-1} ref={focused}>
-      {proposal.title}
-    </Title>
-    <Group gap="xs">
-      <Anchor href={pageOf(proposal.repo, null)} target="_blank" rel="noreferrer" size="sm">
-        {proposal.repo}
-      </Anchor>
-      <Text size="sm" c="dimmed">
-        {text('ui.proposals.origin', { origin: proposal.origin })}
-      </Text>
-      <Text size="sm" c="dimmed">
-        <When time={proposal.createdAt} />
-      </Text>
-      {proposal.removal && (
-        <StatusBadge kind="proposal" status="removal">
-          {text('ui.proposals.removal')}
-        </StatusBadge>
-      )}
-      {proposal.recurrenceOf !== undefined && (
+const Card = ({ proposal }: { proposal: Proposal }): ReactNode => {
+  const links = useLinks();
+  return (
+    <Stack gap="xs" component="article" aria-label={proposal.title}>
+      <Title order={3} size="h5" tabIndex={-1} ref={focused}>
+        {proposal.title}
+      </Title>
+      <Group gap="xs">
+        <PageLink href={links.page(proposal.repo, null)} target="_blank" rel="noreferrer" size="sm">
+          {proposal.repo}
+        </PageLink>
         <Text size="sm" c="dimmed">
-          {text('ui.proposals.recurs', { id: proposal.recurrenceOf })}
+          {text('ui.proposals.origin', { origin: proposal.origin })}
         </Text>
-      )}
-    </Group>
-    {FIELDS.map((field) => (
-      <Text key={field} size="sm">
-        <Text span fw={600} inherit>
-          {text('ui.proposals.field', { field })}
-        </Text>{' '}
-        {proposal[field]}
-      </Text>
-    ))}
-  </Stack>
-);
+        <Text size="sm" c="dimmed">
+          <When time={proposal.createdAt} />
+        </Text>
+        {proposal.removal && (
+          <StatusBadge kind="proposal" status="removal">
+            {text('ui.proposals.removal')}
+          </StatusBadge>
+        )}
+        {proposal.recurrenceOf !== undefined && (
+          <Text size="sm" c="dimmed">
+            {text('ui.proposals.recurs', { id: proposal.recurrenceOf })}
+          </Text>
+        )}
+      </Group>
+      {FIELDS.map((field) => (
+        <Text key={field} size="sm">
+          <Text span fw={600} inherit>
+            {text('ui.proposals.field', { field })}
+          </Text>{' '}
+          {proposal[field]}
+        </Text>
+      ))}
+    </Stack>
+  );
+};
 
 // The answer of a File or Dismiss: the issue it opened, the dismissal, or why the command refused.
 const Answered = ({ done, failed }: { done: Done | undefined; failed: string | null }): ReactNode => {

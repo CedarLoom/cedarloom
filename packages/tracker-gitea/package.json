@@ -7,6 +7,7 @@
   "exports": {
     "./guard": "./src/guard.mts",
     "./issues": "./src/issues.mts",
-    "./repository": "./src/repository.mts"
+    "./repository": "./src/repository.mts",
+    "./rights": "./src/rights.mts"
   }
 }

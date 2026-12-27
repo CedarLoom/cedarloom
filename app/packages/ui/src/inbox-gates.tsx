@@ -1,10 +1,11 @@
 import { answerId, type OwnerAnswer, TITLE_LENGTH } from '@cedarloom/core';
-import { Anchor, Button, Code, Group, Stack, Text } from '@mantine/core';
+import { Button, Code, Group, Stack, Text } from '@mantine/core';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { QuestionBox } from './question.tsx';
 import { WithFindings } from './findings.tsx';
-import { pageOf } from './github-page.ts';
+import { useLinks } from './github-page.ts';
+import { PageLink } from './page-link.tsx';
 import { useLost } from './frame.tsx';
 import { type HeldAnswer, refusedText, useHeldAnswers } from './held-answers.ts';
 import { Listing } from './listing.tsx';
@@ -189,24 +190,33 @@ const Actions = ({ client, gate }: { client: Api; gate: OpenGate }): ReactNode =
 };
 
 /** The open gates, each with its pull request, head, risk, age, and Approve and Reject. */
-const GateTable = ({ client, gates }: { client: Api; gates: readonly OpenGate[] }): ReactNode => (
-  <Listing
-    columns={['task', 'head', 'risk', 'opened', 'action']}
-    empty={text('ui.empty')}
-    rows={gates.map((gate): [string, ...ReactNode[]] => [
-      keyOf(gate),
-      <Anchor key="task" href={pageOf(gate.repo, gate.pr)} target="_blank" rel="noreferrer" size="sm">
-        {gateTask(gate)}
-      </Anchor>,
-      <Code key="head" title={gate.head}>
-        {gate.head.slice(0, 7)}
-      </Code>,
-      gate.risk === null ? text('ui.tasks.none') : text('ui.choices.risk', { risk: gate.risk }),
-      <When key="opened" time={gate.openedAt} />,
-      <Actions key="action" client={client} gate={gate} />,
-    ])}
-  />
-);
+const GateTable = ({ client, gates }: { client: Api; gates: readonly OpenGate[] }): ReactNode => {
+  const links = useLinks();
+  return (
+    <Listing
+      columns={['task', 'head', 'risk', 'opened', 'action']}
+      empty={text('ui.empty')}
+      rows={gates.map((gate): [string, ...ReactNode[]] => [
+        keyOf(gate),
+        <PageLink
+          key="task"
+          href={links.page(gate.repo, gate.pr, 'pullRequest')}
+          target="_blank"
+          rel="noreferrer"
+          size="sm"
+        >
+          {gateTask(gate)}
+        </PageLink>,
+        <Code key="head" title={gate.head}>
+          {gate.head.slice(0, 7)}
+        </Code>,
+        gate.risk === null ? text('ui.tasks.none') : text('ui.choices.risk', { risk: gate.risk }),
+        <When key="opened" time={gate.openedAt} />,
+        <Actions key="action" client={client} gate={gate} />,
+      ])}
+    />
+  );
+};
 
 const REFRESH_MS = 60_000;
 

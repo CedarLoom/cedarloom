@@ -11,7 +11,7 @@ import { ExtensionSlotSection } from './extension-slot.tsx';
 import { WithFindings } from './findings.tsx';
 import { checkList } from './health-measures.ts';
 import { type Trends, trendsOf } from './home-trends.ts';
-import { shortRepoOf } from './github-page.ts';
+import { shortRepoOf, useLinks } from './github-page.ts';
 import { Empty, Listing } from './listing.tsx';
 import { AttentionFailures, useAttentionAnswers } from './attention.tsx';
 import { dataOf, Pending, Shown, useAnswer, useOnceTrue } from './load.tsx';
@@ -110,7 +110,8 @@ const titleOf = ({ title, repo, issue, pr }: Task): string => title ?? itemOf({ 
 
 const Target = ({ task: { repo, issue, pr } }: { task: Task }): ReactNode => {
   const number = pr ?? issue;
-  return <ProjectLinks repo={repo} numbers={number === null ? [] : [number]} />;
+  const kind = pr === null ? 'issue' : 'pullRequest';
+  return <ProjectLinks repo={repo} numbers={number === null ? [] : [number]} kindAt={() => kind} />;
 };
 
 // The tasks that ended, newest first; a row opens its task in the side column.
@@ -207,6 +208,7 @@ const Looked = ({ runs, polled }: { runs: WatcherRuns | null; polled: string | n
 const Checks = ({ checks, client }: { checks: SetupChecks['checks']; client: Api }): ReactNode => {
   const { problems, passed, ran } = checkList(checks);
   const [first] = problems;
+  const links = useLinks();
   return (
     <Stack gap={4} align="flex-start">
       <StatusBadge kind="doctor" status={first?.status ?? (passed > 0 ? 'pass' : 'skipped')}>
@@ -222,7 +224,7 @@ const Checks = ({ checks, client }: { checks: SetupChecks['checks']; client: Api
             <RowAction
               key={first.id}
               client={client}
-              fix={checkFix({ id: first.id, status: first.status, detail: first.text })}
+              fix={checkFix({ id: first.id, status: first.status, detail: first.text }, links)}
             />
           </>
         )}

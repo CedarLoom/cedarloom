@@ -43,7 +43,7 @@ import {
 import { useChoices } from './choices.tsx';
 import { ProblemWork } from './problem-work.tsx';
 import type { AgentStop } from './stop-agent.tsx';
-import { referencePage } from './github-page.ts';
+import { type Links, useLinks } from './github-page.ts';
 import { useInboxJournal } from './inbox-gates.tsx';
 import {
   type Answered,
@@ -107,18 +107,18 @@ const benchLink =
     <Link to="/bench" search={{ before: String(before), after: String(after) }} {...props} />
   );
 
-const targetOf = ({ code, params }: Finding): Target => {
+const targetOf = ({ code, params }: Finding, links: Links): Target => {
   if (Object.hasOwn(CHOICE_ROWS, code)) return { link: choicesLink(CHOICE_ROWS[code]) };
   if (code === 'attention.kaizen-waits') return { link: kaizenLink };
   if (code === 'attention.bench-regression') return { link: benchLink(params) };
   const ref = typeof params['task'] === 'string' ? params['task'] : params['at'];
-  const page = typeof ref === 'string' ? referencePage(ref.replace(/\s+#(\d+).*$/, '#$1')) : null;
+  const page = typeof ref === 'string' ? links.reference(ref.replace(/\s+#(\d+).*$/, '#$1')) : null;
   return page === null ? null : { page };
 };
 
 /** An item's message, as a link to the page of the task it names or to the choices it counts. */
 export const ItemText = ({ item }: { item: Finding }): ReactNode => {
-  const target = targetOf(item);
+  const target = targetOf(item, useLinks());
   const message = text(item.code, item.params);
   if (target === null) return <Text span>{message}</Text>;
   return 'page' in target ? (
@@ -178,8 +178,8 @@ const ProblemButtons = ({
   client: Api;
   stop: AgentStop;
 }): ReactNode => {
-  const fix = attentionFix(item, attention.reads);
-  const target = targetOf(item);
+  const fix = attentionFix(item, attention.reads, useLinks());
+  const target = targetOf(item, useLinks());
   const open = target !== null && <OpenButton target={target} />;
   return (
     <Group gap="xs" align="flex-start" className="problem-actions">

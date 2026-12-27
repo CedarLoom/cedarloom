@@ -81,7 +81,7 @@ These keys of `workers` in the user config, each read only for a worker whose sa
 | `workers.claudeToken` | the token its Claude Code runs on, from `claude setup-token` |
 | `workers.codexToken` | the OpenAI API key a Codex worker in a container runs on, billed at API rates; Claude workers do not need it |
 | `workers.antigravityToken` | the Gemini API key an Antigravity worker in a container runs on, billed at API rates (experimental, untested live); Claude workers do not need it |
-| `workers.tokens.<provider>` | the token of a repository or issue provider, by its name in `providers` ([config](../watcher/config.md)); a worker gets the one of each provider its repository uses. `workers.tokens.github` is a fine-grained GitHub token, or a [GitHub App](#a-github-app) the host mints a token from for each job. `gh` and git push with it |
+| `workers.tokens.<provider>` | the token of a repository or issue provider, by its name in `providers` ([config](../watcher/config.md)); a worker gets the one of each provider its repository uses, and the watcher itself reads the one its environment lacks ([The watcher's token](index.md#the-watchers-token)). `workers.tokens.github` is a fine-grained GitHub token, or a [GitHub App](#a-github-app) the host mints a token from for each job. `gh` and git push with it |
 | `workers.signingKey` | the private SSH key it signs commits and tags with, without a passphrase |
 
 Each value names where the secret is, never the secret itself:

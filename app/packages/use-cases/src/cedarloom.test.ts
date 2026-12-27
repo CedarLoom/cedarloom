@@ -284,6 +284,7 @@ describe('the watcher reads', () => {
           { repo: 'acme/docs', workMode: 'build', clone: '/home/sam/src/docs', cloned: true },
           { repo: 'acme/site', workMode: 'watch', clone: '/home/sam/src/site', cloned: false },
         ],
+        pages: {},
         findings: [
           {
             code: 'command.partial',

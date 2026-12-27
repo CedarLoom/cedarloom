@@ -16,6 +16,7 @@ import {
   kaizenAnswers,
   postsOf,
 } from './fixtures.ts';
+import { linked } from './page-fixtures.ts';
 import { featuresOf, settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
@@ -288,7 +289,7 @@ test("kaizen: the view plots each scorer's passed and failed runs per day and li
     if (sent.pathname === '/api/scores' && sent.searchParams.get('since') !== '90d')
       asked.push([sent.searchParams.get('since'), sent.searchParams.getAll('repo')]);
   });
-  await viewWith(page, kaizenAnswers, '/kaizen?repo=acme/app');
+  await viewWith(page, { ...kaizenAnswers, ...linked }, '/kaizen?repo=acme/app');
   await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
   await expect(viewLink(page, 'Kaizen')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');
@@ -356,6 +357,7 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await viewWith(
     page,
     {
+      ...linked,
       'GET /api/choices': () => [200, { choices: choicesMade }],
       'GET /api/choices?since=24h': () => [200, { choices: [] }],
     },

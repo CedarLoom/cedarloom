@@ -8,7 +8,8 @@ import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel } from '@cedarloom/shared/log';
 import { CLONES, DIR, isUp, lead, loader, log, logAt, message, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
 import { alive, clearStopIntent, hasLiveStopIntent, readOwn, SUPERVISOR, type TargetProc, writeStopIntent } from '../records/watcher-process.mts';
-import { environment, foreign, load, manager, word } from '../service.mts';
+import { lackingTokens } from '../provider-tokens.mts';
+import { environment, foreign, gives, load, manager, word } from '../service.mts';
 import { lasting, supervise, took } from '../supervisor.mts';
 
 // How long start waits for the supervisor it started to name itself.
@@ -87,10 +88,11 @@ const UNATTENDED_MODES = ['auto', 'dontAsk', 'bypassPermissions'];
 // Starts the supervisor at the user config's watch.logLevel, or with debug at debug: under the user's service manager (service.mts),
 // else in the background, where a reboot or a killed supervisor leaves the watcher down. Its answer warns while unattended workers run
 // without a sandbox. A running watcher of another version is named (other) and left: the command replaces it. While the manager's service
-// serves another state folder it starts nothing, before that replacement too, and names the command that runs this watcher beside it.
+// serves another state folder it starts nothing, before that replacement too, and names the command that runs this watcher beside it; nor does
+// it while the token of a watched provider reaches the watcher neither by its environment nor by reference (lackingTokens).
 export function start(debug: boolean) {
   // Reads the user config once, so a bad config or loader fails here and not in the log.
-  const { watch, sandbox, workerPermissionMode } = loader();
+  const cfg = loader(), { watch, sandbox, workerPermissionMode } = cfg;
   const warning = sandbox === 'none' && UNATTENDED_MODES.includes(workerPermissionMode) ? { warning: `warning: sandbox is none and workerPermissionMode is ${workerPermissionMode}: unattended workers reach your whole account (home folder, SSH keys, other repositories)` } : {};
   // The cedarloom state folder (the watcher's and the providers' files) and the clones (with the worktrees beside them) hold private
   // repository names, issues, source and briefs: their owner's only.
@@ -105,6 +107,9 @@ export function start(debug: boolean) {
   const service = manager();
   const kept = service.kind && foreign(service.kind, DIR);
   if (kept) throw new Error(`not started: ${kept}. To run this watcher beside it, in the foreground: ${running ? `${environment(DIR)} cedarloom stop, then ` : ''}cd ${word(DIR)} && ${environment(DIR)} ${word(NODE)} ${word(SELF)} supervise ${level}`);
+  const { kind } = service;
+  const lacking = lackingTokens(cfg, (variable) => (kind ? gives(kind, variable) : Boolean(process.env[variable])), kind !== null);
+  if (lacking.length) throw new Error(`not started: ${lacking.join('; ')}`);
   if (running) return { other: `${w?.version ?? 'of an earlier version'} (process ${running.pid})` };
   const log = join(DIR, 'watcher.log');
   // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession). The service file

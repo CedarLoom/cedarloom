@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { AttentionMark, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
+import { withPages } from './page-fixtures.ts';
 import { taskAnswer } from './task-answers.ts';
 
 /** The URL of the app server the running spec file started. */
@@ -100,10 +101,12 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
   });
   await page.route('**/api/**', async (route) => {
     const request = route.request();
-    const answer = answerOf(all, request.method(), new URL(request.url()));
+    const address = new URL(request.url());
+    const answer = answerOf(all, request.method(), address);
     if (answer === undefined) return route.abort();
     const [status, json, headers] = await answer(request);
-    return route.fulfill({ status, json, ...(headers !== undefined && { headers }) });
+    const body = withPages(address.pathname, status, json);
+    return route.fulfill({ status, json: body, ...(headers !== undefined && { headers }) });
   });
   await page.goto(new URL(path, target.url).href);
 };

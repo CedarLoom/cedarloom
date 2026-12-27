@@ -18171,7 +18171,7 @@
                   }
                 }
               ],
-              "description": "A sandboxed worker's token for the gitlab provider, narrowed to the watched repositories."
+              "description": "The token for the gitlab provider, narrowed to the watched repositories: a sandboxed worker's, and the watcher's where its environment has none."
             },
             "gitea": {
               "title": "Gitea token",
@@ -18212,7 +18212,7 @@
                   }
                 }
               ],
-              "description": "A sandboxed worker's token for the gitea provider, narrowed to the watched repositories."
+              "description": "The token for the gitea provider, narrowed to the watched repositories: a sandboxed worker's, and the watcher's where its environment has none."
             },
             "forgejo": {
               "title": "Forgejo token",
@@ -18253,7 +18253,7 @@
                   }
                 }
               ],
-              "description": "A sandboxed worker's token for the forgejo provider, narrowed to the watched repositories."
+              "description": "The token for the forgejo provider, narrowed to the watched repositories: a sandboxed worker's, and the watcher's where its environment has none."
             },
             "azure": {
               "title": "Azure DevOps token",
@@ -18294,7 +18294,7 @@
                   }
                 }
               ],
-              "description": "A sandboxed worker's token for the azure provider, narrowed to the watched repositories."
+              "description": "The token for the azure provider, narrowed to the watched repositories: a sandboxed worker's, and the watcher's where its environment has none."
             },
             "linear": {
               "title": "Linear token",
@@ -18335,7 +18335,7 @@
                   }
                 }
               ],
-              "description": "A sandboxed worker's token for the linear provider, narrowed to the watched repositories."
+              "description": "The token for the linear provider, narrowed to the watched repositories: a sandboxed worker's, and the watcher's where its environment has none."
             },
             "jira": {
               "title": "Jira token",
@@ -18376,10 +18376,10 @@
                   }
                 }
               ],
-              "description": "A sandboxed worker's token for the jira provider, narrowed to the watched repositories."
+              "description": "The token for the jira provider, narrowed to the watched repositories: a sandboxed worker's, and the watcher's where its environment has none."
             }
           },
-          "description": "A sandboxed worker's token for each repository and issue provider of its repository, by provider name."
+          "description": "The token of each repository and issue provider, by provider name: a sandboxed worker gets those of its repository, and the watcher reads those its environment lacks."
         },
         "signingKey": {
           "title": "Commit signing key",

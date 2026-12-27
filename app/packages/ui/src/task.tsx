@@ -1,4 +1,6 @@
 import { type Phase, PHASES, phaseTime, roundsOf, statusOf, type TaskOpened } from '@cedarloom/core';
+import { PageLink } from './page-link.tsx';
+import { useLinks } from './github-page.ts';
 import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, type RefObject, useRef } from 'react';
@@ -20,7 +22,7 @@ import type { components } from './openapi.d.ts';
 import { OwnerScoreMenu, scoredRef, useRecentScores } from './owner-score.tsx';
 import { PullLink } from './pull-link.tsx';
 import { ScoreBreakdown } from './score-breakdown.tsx';
-import { taskGithubLinks } from './score-parts.ts';
+import { taskPageLinks } from './score-parts.ts';
 import { ScoreTask } from './score-task.tsx';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
@@ -208,21 +210,22 @@ const Phases = ({ task, typical, now }: Pick<Detail, 'task' | 'typical' | 'now'>
 };
 
 // The issue and the pull request of the task, then the files its runs recorded.
-const Artifacts = ({ task, client }: { task: Task; client: Api }): ReactNode =>
-  task.issue === null && task.pr === null ? (
+const Artifacts = ({ task, client }: { task: Task; client: Api }): ReactNode => {
+  const links = useLinks();
+  return task.issue === null && task.pr === null ? (
     <Empty>{text('ui.empty')}</Empty>
   ) : (
     <Stack gap="lg">
       <Group>
         {task.issue !== null && (
-          <Anchor href={`https://github.com/${task.repo}/issues/${String(task.issue)}`}>
+          <PageLink href={links.page(task.repo, task.issue, 'issue')}>
             {text('ui.tasks.link', { kind: 'issue', item: itemOf({ repo: task.repo, number: task.issue }) })}
-          </Anchor>
+          </PageLink>
         )}
         {task.pr !== null && (
-          <Anchor href={`https://github.com/${task.repo}/pull/${String(task.pr)}`}>
+          <PageLink href={links.page(task.repo, task.pr, 'pullRequest')}>
             {text('ui.tasks.link', { kind: 'pr', item: itemOf({ repo: task.repo, number: task.pr }) })}
-          </Anchor>
+          </PageLink>
         )}
       </Group>
       {/* The Runs tab stays mounted and reads the runs as its Refresh select says. */}
@@ -231,6 +234,7 @@ const Artifacts = ({ task, client }: { task: Task; client: Api }): ReactNode =>
       </LoadRuns>
     </Stack>
   );
+};
 
 // Each worker of the task: its agent, the models and hashed accounts its tokens went to, and its tokens.
 const Metadata = ({ task }: { task: FullTask }): ReactNode => (
@@ -290,7 +294,7 @@ const TaskTitle = ({
   title: string | null;
   heading: RefObject<HTMLElement | null>;
 }): ReactNode => {
-  const links = taskGithubLinks(task);
+  const links = taskPageLinks(useLinks(), task);
   const primaryGithub = links.pr ?? links.issue ?? links.repo;
   const ref = itemOf({ repo: task.repo, number: task.issue ?? task.pr });
   return (

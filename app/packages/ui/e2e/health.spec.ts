@@ -23,6 +23,7 @@ import {
   tasksView,
   machine,
 } from './fixtures.ts';
+import { linked } from './page-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -401,6 +402,7 @@ test('the resources tab gives the CedarLoom total, where the machine memory goes
       ...dashboards,
       'GET /api/resources': () => [200, resources],
       'GET /api/resources/past': () => [200, resourcesPast],
+      ...linked,
     },
     '/health',
   );

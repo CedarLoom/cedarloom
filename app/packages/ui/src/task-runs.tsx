@@ -1,4 +1,6 @@
-import { Anchor, Group, Progress, Stack, Text } from '@mantine/core';
+import { Group, Progress, Stack, Text } from '@mantine/core';
+import { PageLink } from './page-link.tsx';
+import { useLinks } from './github-page.ts';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
@@ -124,6 +126,7 @@ const StepOutcome = ({ status, reason }: { status: string; reason: string | unde
 // A run's trigger, agent, head commit, status, total time and artifacts, and its running step.
 const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNode => {
   const now = useSecond();
+  const links = useLinks();
   const running = run.steps.findLast(({ status }) => status === 'running');
   const end = run.endedAt === null ? now : Date.parse(run.endedAt);
   const status = runStatus(run);
@@ -134,7 +137,7 @@ const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNod
         <Field field="agent">{run.agent}</Field>
         <Field field="commit">
           {run.headSha !== null && run.repo !== null ? (
-            <Anchor href={`https://github.com/${run.repo}/commit/${run.headSha}`}>{run.headSha.slice(0, 7)}</Anchor>
+            <PageLink href={links.commit(run.repo, run.headSha)}>{run.headSha.slice(0, 7)}</PageLink>
           ) : null}
         </Field>
         <Field field="status">

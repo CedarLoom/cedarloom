@@ -44,6 +44,7 @@ import { flowStepEnded, recordStart } from './runs/step-ends.mts';
 import { recordRead, writeTicket } from './runs/ticket.mts';
 import { atStep, failsAt, forgeHolds, topStep } from './runs/trust.mts';
 import { runTriage } from './runs/triage.mts';
+import { lacksRights } from './token-rights.mts';
 import { admitted, capabilitiesOf, endWaits, faulted, HostFault, pluginArgs, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 
 export { alertsOf, type FlowHooks, flowWorktree, openFlowRuns, RERUN_ASKED } from './runs/facts.mts';
@@ -294,10 +295,13 @@ function noteGate(state: RunState) {
     if (issue !== null) ownerStep('needs-human', home, issue, 'issue', `${runId} ${gate.gateId}`);
   }
 }
+// A run whose host refused the token a right waits for a new token.
+const rightsHold = ({ repo, tracker }: Pick<RunState, 'repo' | 'tracker'>) => repo !== null && lacksRights(repo, tracker ?? undefined);
 // Advances every open flow run, one after another; a run that fails to advance is logged by say and tried again on the next poll.
 export async function advanceFlowRuns(hooks: FlowHooks, say: (line: string) => void): Promise<void> {
   for (const u of listRuns({ only: isFlowRun }).unreadable) say(`flow run ${u.runId} unreadable: ${u.error}`);
   for (const r of openFlowRuns()) {
+    if (rightsHold(r)) continue;
     // A run whose task a person took goes on after the handback: no script, gate or push meanwhile.
     if (readJobs().jobs.some((j) => j.flow?.run === r.runId && isTaken(j))) continue;
     try { noteGate(await advanceFlowRun(r.runId, hooks)); } catch (e) { say(`flow run ${r.runId} not advanced: ${(e as Error).message.split('\n')[0] ?? ''}`); }
@@ -352,7 +356,7 @@ function retireFlowJobs(poll: Poll) {
 export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][], hooks: FlowHooks) {
   let pending: (AgentStep & { asked?: Job })[] = [];
   for (const state of openFlowRuns()) {
-    if (state.questions[DECISION_CHANGE_QUESTION]?.status === 'open') continue;
+    if (state.questions[DECISION_CHANGE_QUESTION]?.status === 'open' || rightsHold(state)) continue;
     try {
       for (const p of agentStepsOf(state)) {
         const found = JSON.stringify([state.runId, p.step.id, p.occurrence, p.place]), taken = (poll.readySteps ??= new Set());

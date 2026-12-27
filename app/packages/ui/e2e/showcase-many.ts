@@ -9,6 +9,7 @@ import {
   WatcherOverviewResult,
   WatcherRunsResult,
 } from '@cedarloom/core';
+import { githubPages } from '../src/fixtures/pages.ts';
 import { ANSWERS } from './showcase-data.ts';
 import { APP, CLI, FIELD, minutesBefore, STORIES, type Story, taskOf, tasks, TIDE } from './showcase-tasks.ts';
 import { overview, pull, queue, todo, watcherRuns } from './showcase-watcher.ts';
@@ -246,6 +247,7 @@ export const manyAgents = (agents: number): Record<string, unknown> => {
       scopes: [{ name: 'host', workers: agents }],
     }),
     'GET /api/watcher/repos': WatchedRepos.parse({
+      pages: githubPages(...work.repos),
       repos: work.repos.map((repo) => ({ repo, workMode: 'build', clone: `/home/owner/src/${repo.split('/')[1]}` })),
       findings: [],
     }),

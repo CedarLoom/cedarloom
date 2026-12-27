@@ -390,11 +390,13 @@ async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Proj
     assert.deepEqual(last, [['edit.txt', null, 'modified', 1, '@@ -1 +1 @@\n-a\n+d'], ...files.slice(1)]);
   });
   const n = numberOf(on.createPullRequest(repo, 'left', 'main', 'A conflict', ''));
-  await steps.step('pull request in conflict', () => eventually(() => on.pullRequest(repo, n).mergeStateStatus === 'DIRTY', 'the conflict'));
   // The provider gives a host minutes to test the merge before it calls a conflict one: its clock runs ahead of them.
   const now = Date.now;
   Date.now = () => now() + 10 * 60_000;
-  try { await steps.events(on, repo, since, { 'pr.conflicted': [{}, n] }); } finally { Date.now = now; }
+  try {
+    await steps.step('pull request in conflict', () => eventually(() => on.pullRequest(repo, n).mergeStateStatus === 'DIRTY', 'the conflict'));
+    await steps.events(on, repo, since, { 'pr.conflicted': [{}, n] });
+  } finally { Date.now = now; }
   await steps.step('release', async () => {
     await forge.release('v1.0.0');
     assert.equal(on.latestRelease(repo), 'v1.0.0');

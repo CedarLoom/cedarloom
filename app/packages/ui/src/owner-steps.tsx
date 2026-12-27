@@ -1,4 +1,5 @@
 import { type OwnerAnswer, QuestionLetter, shellLine, TITLE_LENGTH } from '@cedarloom/core';
+import { useLinks } from './github-page.ts';
 import { Anchor, Button, Group, Stack } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
@@ -73,19 +74,22 @@ const AnswerLink = ({ repo }: { repo: string }): ReactNode => (
 );
 
 /** The steps of the project `repo` only the owner can take, each with its reason and its command or page; a question leads to the Inbox. */
-export const StepList = ({ client, repo, steps }: { client: Api; repo: string; steps: readonly Step[] }): ReactNode => (
-  <Listing
-    columns={['target', 'reason', 'action']}
-    rows={steps.map((step) => [
-      `${step.kind} ${step.target}`,
-      <ItemLink key="target" item={step.target} />,
-      step.reason,
-      <Group key="action" gap="xs" wrap="wrap" align="flex-start">
-        {optionsOf(step.question).length > 0 && <AnswerLink repo={repo} />}
-        <RowAction client={client} fix={ownerStepFix(step)} />
-        {'page' in step ? <Anchor href={step.page}>{step.page}</Anchor> : <CopyLine line={shellLine(step.command)} />}
-      </Group>,
-    ])}
-    empty={text('ui.steps.empty')}
-  />
-);
+export const StepList = ({ client, repo, steps }: { client: Api; repo: string; steps: readonly Step[] }): ReactNode => {
+  const links = useLinks();
+  return (
+    <Listing
+      columns={['target', 'reason', 'action']}
+      rows={steps.map((step) => [
+        `${step.kind} ${step.target}`,
+        <ItemLink key="target" item={step.target} kind={step.kind === 'merge' ? 'pullRequest' : 'item'} />,
+        step.reason,
+        <Group key="action" gap="xs" wrap="wrap" align="flex-start">
+          {optionsOf(step.question).length > 0 && <AnswerLink repo={repo} />}
+          <RowAction client={client} fix={ownerStepFix(step, links)} />
+          {'page' in step ? <Anchor href={step.page}>{step.page}</Anchor> : <CopyLine line={shellLine(step.command)} />}
+        </Group>,
+      ])}
+      empty={text('ui.steps.empty')}
+    />
+  );
+};
