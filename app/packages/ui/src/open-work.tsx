@@ -55,12 +55,11 @@ export const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode
 );
 
 /** A pull request's row key, its link and its title. */
-export const pullCells = (pull: {
-  repo: string;
-  number: number;
-  url: string;
-  title: string;
-}): [string, ReactNode, string] => [itemOf(pull), <Anchor href={pull.url}>{itemOf(pull)}</Anchor>, pull.title];
+const pullCells = (pull: { repo: string; number: number; url: string; title: string }): [string, ReactNode, string] => [
+  itemOf(pull),
+  <Anchor href={pull.url}>{itemOf(pull)}</Anchor>,
+  pull.title,
+];
 
 /** The open pull requests of an overview. */
 export const PullRequests = ({ pulls, client }: { pulls: Watched['pullRequests']; client: Api }): ReactNode => (

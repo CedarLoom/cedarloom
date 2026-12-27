@@ -15,6 +15,7 @@ import {
   LogRead,
   MergeCosts,
   MishapLog,
+  Report,
   AutonomyFull,
   OwnerStepsResult,
   ProposalList,
@@ -136,6 +137,19 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/accounts': UsageResult.parse(usage),
   'GET /api/watcher/runs': WatcherRunsResult.parse(watcherRuns),
   'GET /api/tasks': TaskList.parse({ tasks }),
+  // What the last days cost, the most for the API.
+  'GET /api/report': Report.parse({
+    sessions: [],
+    tokens: [
+      { repo: TIDE, day: minutesBefore(0).slice(0, 10), model: 'opus', tokens: 9_400_000, costUsd: 14.8 },
+      { repo: APP, day: minutesBefore(0).slice(0, 10), model: 'sonnet', tokens: 3_100_000, costUsd: 4.1 },
+      { repo: TIDE, day: minutesBefore(2 * 24 * 60).slice(0, 10), model: 'opus', tokens: 41_000_000, costUsd: 63.5 },
+    ],
+    calls: [],
+    tasks: [],
+    held: [],
+    mishaps: [],
+  }),
   'GET /api/task-runs': taskRuns,
   // A text answer goes out as text/plain, as the server sends a text artifact.
   'GET /api/artifact': ARTIFACT,

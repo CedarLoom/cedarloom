@@ -1,44 +1,42 @@
-import type { SetupChecks, WatcherRuns } from '@cedarloom/core';
-import { Anchor, Box, Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
+import './running.css';
+import { endedInQueue, type Report, type SetupChecks, type WatcherRuns } from '@cedarloom/core';
+import { Anchor, Box, Group, Paper, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import { CapBar } from './cap-bar.tsx';
 import { chartColor } from './chart-color.ts';
 import { DayBars } from './day-bars.tsx';
 import { ExtensionSlotSection } from './extension-slot.tsx';
-import { FactoryMap } from './factory-map.tsx';
 import { WithFindings } from './findings.tsx';
 import { checkList } from './health-measures.ts';
-import { endedWithin, type Trends, trendsOf } from './home-trends.ts';
+import { type Trends, trendsOf } from './home-trends.ts';
 import { Empty, Listing } from './listing.tsx';
 import { AttentionFailures, useAttentionAnswers } from './attention.tsx';
 import { dataOf, Shown, useAnswer } from './load.tsx';
 import { Scoped } from './repo-scope.tsx';
-import { InProgress, pullCells, PullRequests } from './open-work.tsx';
+import { PullRequests } from './open-work.tsx';
 import { Section } from './section.tsx';
-import { Sparkline } from './spark-line.tsx';
 import { ShowMore } from './show-more.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { RowAction } from './row-action.tsx';
 import { checkFix } from './row-actions.ts';
-import { START_COLUMNS, startCells } from './starts.tsx';
+import { OpenTitle, Outcome, ProjectLinks, Running, TaskPane } from './running.tsx';
+import { itemOf, START_COLUMNS, startCells } from './starts.tsx';
 import { statusText } from './task.tsx';
-import { durationText, numberText, timeText } from './task-format.ts';
-import type { Task } from './task-measures.ts';
+import { costText, durationText, numberText } from './task-format.ts';
+import { type Task, taskKey } from './task-measures.ts';
 import { endOf } from './watcher-end.ts';
 import { firstRound } from './watcher-light.ts';
 import { LastPoll } from './watcher-state.tsx';
-import { useStuckMinutes } from './use-stuck-minutes.ts';
 import { useWatcherLight, watcherWord } from './use-watcher.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { useNow, When } from './when.tsx';
 
 type Watched = components['schemas']['WatcherOverview'];
 
-// Merged in green and failed in orange, in the tiles and the chart; the other outcomes take the other colors in turn.
+// Merged in green and failed in orange in the chart; the other outcomes take the other colors in turn.
 const MERGED = chartColor(0);
 const FAILED = chartColor(2);
 const OUTCOME_COLORS = new Map([
@@ -47,92 +45,122 @@ const OUTCOME_COLORS = new Map([
 ]);
 const OTHER_COLORS = [1, 3, 4, 5].map(chartColor);
 
-// The rows of the merged and held lists before Show all.
+// The rows of the finished and held lists before Show all.
 const FIRST = 10;
 const REFRESH_MS = 60_000;
 
-// A tile: its count, a dash until it is known, what it compares the count with, and the section it leads to.
-const Tile = ({
-  tile,
-  section,
-  value,
-  children,
-}: {
-  tile: 'progress' | 'waits' | 'merged' | 'failed';
-  section: string;
-  value: number | null;
-  children?: ReactNode;
-}): ReactNode => (
-  <Paper
-    component="a"
-    href={`#overview-${section}`}
-    withBorder
-    radius="lg"
-    p="md"
-    c="inherit"
-    style={{ textDecoration: 'none' }}
-  >
-    <Text size="sm" c="dimmed" fw={500}>
-      {text('ui.home.tile', { tile })}
-    </Text>
-    <Text fz={32} fw={500} lh={1.2} style={{ fontVariantNumeric: 'tabular-nums' }}>
-      {value === null ? '–' : numberText(value)}
-    </Text>
-    <Group justify="space-between" gap="xs" mih={24}>
-      {children}
-    </Group>
-  </Paper>
+// A count on top of the page, a dash until it is read, at a width that keeps what follows in place.
+const Fact = ({ value, money = false, label }: { value: string | null; money?: boolean; label: string }): ReactNode => (
+  <Text size="sm" span>
+    <b className="home-count" data-money={money || undefined}>
+      {value ?? '–'}
+    </b>{' '}
+    {label}
+  </Text>
 );
 
-// The jobs in progress against the cap.
-const ProgressTile = ({ overview }: { overview: Watched | null }): ReactNode => {
-  if (overview === null) return <Tile tile="progress" section="progress" value={null} />;
-  // A set-aside job holds no worker slot, so it does not count against the cap.
-  const progress = overview.inProgress.filter(({ status }) => status !== 'waited out').length;
-  const cap = overview.health.maxWorkers;
+// What the tokens of `rows` cost, null before they are read or with no price among them.
+const costOf = (rows: Report['tokens'] | null): number | null => {
+  if (rows === null) return null;
+  const costs = rows.flatMap(({ costUsd }) => (costUsd === null ? [] : [costUsd]));
+  return rows.length > 0 && costs.length === 0 ? null : costs.reduce((sum, usd) => sum + usd, 0);
+};
+
+const money = (usd: number | null): string | null => (usd === null ? null : costText(usd));
+
+// What ended in the last 24 hours, and what the tokens cost today, a day of UTC, and in the 7 days of the report.
+const Facts = ({
+  trends,
+  spent,
+  now,
+}: {
+  trends: Trends | null;
+  spent: Report['tokens'] | null;
+  now: number;
+}): ReactNode => {
+  const last = (outcome: string): string | null =>
+    trends === null ? null : numberText(trends.outcomes.find((one) => one.outcome === outcome)?.days.at(-1) ?? 0);
+  const today = new Date(now).toISOString().slice(0, 10);
+  const [most] = [...Map.groupBy(spent ?? [], ({ repo }) => repo)]
+    .flatMap(([repo, rows]) => (repo === null ? [] : [{ repo, usd: costOf(rows) ?? 0 }]))
+    .toSorted((a, b) => b.usd - a.usd);
   return (
-    <Tile tile="progress" section="progress" value={progress}>
-      <Text size="sm" c="dimmed">
-        {text('ui.home.cap', { cap: String(cap) })}
-      </Text>
-      {typeof cap === 'number' && (
-        <CapBar
-          used={progress}
-          cap={cap}
-          label={text('ui.home.tile', { tile: 'progress' })}
-          value={text('ui.health.cap', { used: progress, cap })}
-        />
+    <Group id="overview-facts" gap="lg" mih={24}>
+      <Fact value={last('merged')} label={text('ui.home.fact', { fact: 'merged' })} />
+      <Fact value={last('failed')} label={text('ui.home.fact', { fact: 'failed' })} />
+      <Fact
+        value={money(costOf(spent?.filter(({ day }) => day === today) ?? null))}
+        money
+        label={text('ui.home.fact', { fact: 'today' })}
+      />
+      <Anchor c="inherit" underline="always" renderRoot={(props) => <Link to="/cost" {...props} />}>
+        <Fact value={money(costOf(spent))} money label={text('ui.home.fact', { fact: 'week' })} />
+      </Anchor>
+      {most !== undefined && most.usd > 0 && (
+        <Text size="sm">{text('ui.home.most', { repo: most.repo, cost: costText(most.usd) })}</Text>
       )}
-    </Tile>
+    </Group>
   );
 };
 
-// The overview and the trends stay null until their reads answer, so their tiles show no count rather than 0.
-const Tiles = ({ overview, trends }: { overview: Watched | null; trends: Trends | null }): ReactNode => {
-  const waits = overview?.pullRequests.filter(({ needsOwner }) => needsOwner !== null).length ?? null;
+const titleOf = ({ title, repo, issue, pr }: Task): string => title ?? itemOf({ repo, number: issue ?? pr });
+
+const Target = ({ task: { repo, issue, pr } }: { task: Task }): ReactNode => {
+  const number = pr ?? issue;
+  return <ProjectLinks repo={repo} numbers={number === null ? [] : [number]} />;
+};
+
+// The tasks that ended, newest first; a row opens its task in the side column.
+const Finished = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
+  const [picked, setPicked] = useState<string | null>(null);
+  const ended = tasks
+    .flatMap((task) =>
+      task.outcome === null || task.end === null || endedInQueue(task)
+        ? []
+        : [{ task, key: taskKey(task), outcome: task.outcome, end: task.end }],
+    )
+    .toSorted((a, b) => b.end.localeCompare(a.end));
+  const open = ended.find(({ key }) => key === picked);
   return (
-    <SimpleGrid cols={{ base: 2, sm: 4 }}>
-      <ProgressTile overview={overview} />
-      <Tile tile="waits" section="pulls" value={waits} />
-      <Tile tile="merged" section="merged" value={trends?.merged.count ?? null}>
-        {trends !== null && <Sparkline days={trends.merged.days} color={MERGED} />}
-      </Tile>
-      <Tile tile="failed" section="tasks" value={trends?.failed.count ?? null}>
-        {trends !== null && (
-          <>
-            <Text size="sm" c="dimmed">
-              {text('ui.home.before', { count: trends.failed.before })}
-            </Text>
-            <Sparkline days={trends.failed.days} color={FAILED} />
-          </>
+    <Section id="overview-finished" title={text('ui.overview.section', { section: 'finished' })}>
+      <ShowMore items={ended} count={FIRST}>
+        {(first) => (
+          <Listing
+            columns={['outcome', 'task', 'repo', 'time']}
+            empty={text('ui.empty')}
+            rows={first.map(({ task, key, outcome, end }) => [
+              key,
+              <Outcome outcome={outcome} />,
+              <OpenTitle title={titleOf(task)} open={() => setPicked(key)} />,
+              <Target task={task} />,
+              <When time={end} />,
+            ])}
+          />
         )}
-      </Tile>
-    </SimpleGrid>
+      </ShowMore>
+      <Anchor size="sm" renderRoot={(props) => <Link to="/tasks" {...props} />}>
+        {text('ui.home.all-tasks')}
+      </Anchor>
+      {open !== undefined && (
+        <TaskPane key={open.key} record={open.task} close={() => setPicked(null)}>
+          <Group justify="space-between" gap="xs">
+            <Outcome outcome={open.outcome} />
+            <When time={open.end} />
+          </Group>
+          <div>
+            <Text fw={600}>{titleOf(open.task)}</Text>
+            <Text size="sm">
+              <Target task={open.task} />
+            </Text>
+          </div>
+        </TaskPane>
+      )}
+    </Section>
   );
 };
 
 const Item = ({ item, children }: { item: string; children: ReactNode }): ReactNode => (
-  <Stack gap={2}>
+  <Stack gap={2} miw={0} maw="100%">
     <Text size="sm" c="dimmed">
       {text('ui.overview.health', { item })}
     </Text>
@@ -181,7 +209,7 @@ const Checks = ({ checks, client }: { checks: SetupChecks['checks']; client: Api
       <StatusBadge kind="doctor" status={first?.status ?? (passed > 0 ? 'pass' : 'skipped')}>
         {text('ui.home.checks', { passed, total: ran })}
       </StatusBadge>
-      <Group gap="xs" wrap="nowrap" fw={400} className="watcher-check">
+      <Group gap="xs" wrap="nowrap" maw="100%" fw={400} className="watcher-check">
         {first !== undefined && (
           <>
             <Text size="sm" truncate="end" maw="32rem" title={`${first.id}: ${first.text}`}>
@@ -259,62 +287,89 @@ const Health = ({
   );
 };
 
-const Merged = ({ since, pulls }: { since: string; pulls: Watched['merged'] }): ReactNode => (
-  <Section
-    id="overview-merged"
-    title={text('ui.overview.merged', { since: Number.isNaN(Date.parse(since)) ? since : timeText(since) })}
-  >
-    <ShowMore items={pulls} count={FIRST}>
-      {(first) => (
-        <Listing
-          columns={['what', 'title', 'merged']}
-          empty={text('ui.empty')}
-          rows={first.map((pull) => [...pullCells(pull), <When time={pull.mergedAt} />])}
-        />
-      )}
-    </ShowMore>
-  </Section>
-);
-
-/** The overview's items of the repositories in scope, but its start order; its health is the host's. */
+/** The overview's lists of the repositories in scope, but its start order; its health is the host's. */
 const scopedOverview = (overview: Watched, keep: (ref: string) => boolean): Watched => ({
   ...overview,
-  inProgress: overview.inProgress.filter(({ repo }) => keep(repo)),
   pullRequests: overview.pullRequests.filter(({ repo }) => keep(repo)),
-  merged: overview.merged.filter(({ repo }) => keep(repo)),
   held: overview.held.filter(({ at }) => keep(at)),
-  ready: overview.ready.filter(({ repo }) => keep(repo)),
 });
 
 /** The references of the items the overview lists. */
 const overviewRefs = (overview: Watched): string[] => [
   ...overview.inProgress.map(({ repo }) => repo),
   ...overview.pullRequests.map(({ repo }) => repo),
-  ...overview.merged.map(({ repo }) => repo),
   ...overview.held.map(({ at }) => at),
   ...overview.next.map(({ repo }) => repo),
 ];
 
+// The lists under the counts, each of the repositories in scope.
+const Lists = ({
+  client,
+  overview,
+  keep,
+  trends,
+  answers: { tasks, thresholds, setup, runs },
+  watched,
+  journal,
+}: {
+  client: Api;
+  overview: Watched;
+  keep: (ref: string) => boolean;
+  trends: Trends | null;
+  answers: ReturnType<typeof useAttentionAnswers>;
+  watched: WatchedRepos;
+  journal: components['schemas']['RunList'] | null;
+}): ReactNode => {
+  const records = dataOf(tasks.answered)?.tasks ?? null;
+  return (
+    <>
+      <Running
+        overview={overview}
+        keep={keep}
+        tasks={records}
+        journal={journal}
+        stuckMinutes={dataOf(thresholds.answered)?.stuckMinutes ?? null}
+        settled={thresholds.answered !== null}
+      />
+      {records !== null && <Finished tasks={records.filter(({ repo }) => keep(repo))} />}
+      <Watcher
+        client={client}
+        overview={scopedOverview(overview, keep)}
+        keep={keep}
+        trends={trends}
+        checks={dataOf(setup.answered)}
+        runs={dataOf(runs.answered)}
+        watched={watched}
+        journal={journal}
+      />
+    </>
+  );
+};
+
 /**
- * Why a read of its own failed, then tiles that count, each once its read answers, and lead to the overview's sections,
- * which show once the overview answers: the watcher's health with the setup checks, its work in progress, the owner's
- * open and merged pull requests, the tasks that ended per day by outcome, held and next starts.
+ * Why a read of its own failed, the counts of what ended and what it cost, then, once the overview answers, a line per
+ * agent at work, the tasks that ended, the owner's open pull requests, held and next starts, the tasks that ended per
+ * day by outcome, and the watcher's health with the setup checks.
  */
 export const Home = ({ client, watched: repos }: { client: Api; watched: WatchedRepos }): ReactNode => {
   // Also asks for the owner steps, which Home does not show, so the top bar counts them.
   const answers = useAttentionAnswers(client, true);
   const { overview, setup, runs } = answers;
   const journalRead = useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS);
+  // Slow: the server answers with its last report while it reads a new one.
+  const reportRead = useAnswer(['report', { since: '7d' }], () =>
+    client.GET('/api/report', { params: { query: { since: '7d' } } }),
+  );
   const now = useNow();
   const tasks = dataOf(answers.tasks.answered);
   const journal = dataOf(journalRead.answered);
-  // The filter offers and counts the repositories of the tasks the tiles and the chart count.
-  const ended = tasks === null ? null : endedWithin(tasks.tasks, now);
+  // The filter offers and counts the repositories of the tasks the counts and the chart count.
+  const ended = tasks?.tasks.filter((task) => task.end !== null && !endedInQueue(task)) ?? null;
   const watched = dataOf(overview.answered);
   const refs = watched === null ? null : [...overviewRefs(watched), ...(ended ?? []).map(({ repo }) => repo)];
   return (
     <Stack>
-      <AttentionFailures asked={[setup, answers.tasks, runs, journalRead]} />
+      <AttentionFailures asked={[setup, answers.tasks, runs, journalRead, reportRead]} />
       <Scoped refs={refs}>
         {(keep) => {
           const trends =
@@ -324,19 +379,18 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
                   ended.filter(({ repo }) => keep(repo)),
                   now,
                 );
+          const spent = dataOf(reportRead.answered)?.tokens.filter(({ repo }) => keep(repo)) ?? null;
           return (
             <>
-              <Tiles overview={watched === null ? null : scopedOverview(watched, keep)} trends={trends} />
+              <Facts trends={trends} spent={spent} now={now} />
               <Shown {...overview} reads="pulls">
                 {(answer) => (
-                  <Watcher
+                  <Lists
                     client={client}
-                    overview={scopedOverview(answer, keep)}
+                    overview={answer}
                     keep={keep}
                     trends={trends}
-                    allTasks={tasks?.tasks.filter(({ repo }) => keep(repo)) ?? null}
-                    checks={dataOf(setup.answered)}
-                    runs={dataOf(runs.answered)}
+                    answers={answers}
                     watched={repos}
                     journal={journal}
                   />
@@ -354,10 +408,6 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
 // The tasks that ended per day of the last 7, stacked by outcome; the chart's name holds each count.
 const TasksPerDay = ({ trends: { days, outcomes } }: { trends: Trends }): ReactNode => {
   const title = text('ui.overview.section', { section: 'tasks' });
-  // The chart shows once the tasks answer, which may be after the tiles scrolled to the address's section.
-  useEffect(() => {
-    if (location.hash === '#overview-tasks') document.getElementById('overview-tasks')?.scrollIntoView();
-  }, []);
   const others = outcomes.map(({ outcome }) => outcome).filter((outcome) => !OUTCOME_COLORS.has(outcome));
   const series = outcomes.map(({ outcome, days: counts }) => ({
     name: statusText(outcome),
@@ -424,7 +474,6 @@ const Watcher = ({
   overview,
   keep,
   trends,
-  allTasks,
   checks,
   runs,
   watched,
@@ -434,28 +483,23 @@ const Watcher = ({
   overview: Watched;
   keep: (ref: string) => boolean;
   trends: Trends | null;
-  allTasks: Task[] | null;
   checks: SetupChecks | null;
   runs: WatcherRuns | null;
   watched: WatchedRepos;
   journal: components['schemas']['RunList'] | null;
 }): ReactNode => {
-  const { since, health, inProgress, pullRequests, merged, held, next, findings } = overview;
-  const stuckMinutes = useStuckMinutes(client);
+  const { health, pullRequests, held, next, findings } = overview;
   // The sections show only after the data loads, so a link to one scrolls there once, when they first show.
   useEffect(() => {
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }, []);
   return (
     <WithFindings findings={[...findings, ...(journal?.findings ?? [])]}>
-      <FactoryMap overview={overview} tasks={allTasks} journal={journal} stuckMinutes={stuckMinutes} />
-      <Health client={client} watched={watched} health={health} checks={checks} runs={runs} />
-      <InProgress jobs={inProgress} />
       <PullRequests pulls={pullRequests} client={client} />
-      <Merged since={since} pulls={merged} />
-      {trends !== null && <TasksPerDay trends={trends} />}
       <Held starts={held} />
       <Next starts={next} keep={keep} />
+      {trends !== null && <TasksPerDay trends={trends} />}
+      <Health client={client} watched={watched} health={health} checks={checks} runs={runs} />
     </WithFindings>
   );
 };

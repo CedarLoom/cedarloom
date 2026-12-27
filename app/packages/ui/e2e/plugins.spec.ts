@@ -1,6 +1,16 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, viewWith, machine, accessibleInBoth, postsOf, fitsPhone } from './fixtures.ts';
+import {
+  target,
+  viewWith,
+  machine,
+  accessibleInBoth,
+  postsOf,
+  fitsEverywhere,
+  fitsPhone,
+  paneFits,
+  sidePane,
+} from './fixtures.ts';
 import { extensionFixture, extensions, featuresOf } from './view-fixtures.ts';
 
 const served = appServer();
@@ -45,16 +55,20 @@ test('plugins page installed: a built-in extension has a switch in place of appr
     },
     '/plugins',
   );
-  const cswap = page.getByRole('main').getByRole('group', { name: 'cswap' });
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'cswap' }).click();
+  const cswap = sidePane(page, 'cswap');
   await expect(cswap.getByText('https://github.com/acme/old-cswap.git')).toBeVisible();
-  await expect(cswap.getByRole('button')).toHaveCount(0);
+  await expect(cswap.getByRole('button')).toHaveCount(1);
   await accessibleInBoth(page);
+  await paneFits(page, cswap);
+  await cswap.getByRole('button', { name: 'Close' }).click();
   await fitsPhone(page);
-  const toggle = cswap.getByRole('switch', { name: 'cswap' });
+  const toggle = main.getByRole('switch', { name: 'cswap' });
   await expect(toggle).not.toBeChecked();
   await toggle.click({ force: true });
   await expect(toggle).toBeChecked();
-  await expect(cswap.getByRole('status')).toBeVisible();
+  await expect(main.getByRole('status')).toBeVisible();
   expect(sent).toEqual([['/api/features/switch', { feature: 'cswap', scope: 'user', on: true }]]);
 });
 
@@ -78,30 +92,27 @@ test('plugins page installed: marks unapproved extensions and supports update, t
     '/plugins',
   );
   const main = page.getByRole('main');
-  const standup = main.getByRole('group', { name: 'standup' });
+  await expect(main.getByRole('row', { name: /standup/ })).toContainText('Not approved');
+  await main.getByRole('button', { name: 'standup' }).click();
+  const standup = sidePane(page, 'standup');
   await expect(standup.getByRole('button', { name: 'Approve' })).toBeVisible();
   await accessibleInBoth(page);
 
   await standup.getByRole('button', { name: 'Update' }).click();
-  await standup
-    .getByRole('group', { name: 'Confirm updating standup' })
-    .getByRole('button', { name: 'Update' })
-    .click();
+  await standup.getByRole('form', { name: 'Confirm updating standup' }).getByRole('button', { name: 'Update' }).click();
   await expect(standup.getByRole('status')).toBeVisible();
 
   await standup.getByRole('button', { name: 'Approve' }).click();
-  const approveBox = standup.getByRole('group', { name: 'Confirm approving standup' });
+  const approveBox = standup.getByRole('form', { name: 'Confirm approving standup' });
   await expect(approveBox.getByRole('button', { name: 'Approve' })).toBeDisabled();
-  await expect(approveBox.getByText('node stop.mjs')).toBeVisible();
+  await expect(standup.getByText('node stop.mjs')).toBeVisible();
+  await paneFits(page, standup);
   await approveBox.getByRole('textbox', { name: 'Type standup to confirm' }).fill('standup');
   await approveBox.getByRole('button', { name: 'Approve' }).click();
   await expect(standup.getByRole('status')).toBeVisible();
 
   await standup.getByRole('button', { name: 'Remove' }).click();
-  await standup
-    .getByRole('group', { name: 'Confirm removing standup' })
-    .getByRole('button', { name: 'Remove' })
-    .click();
+  await standup.getByRole('form', { name: 'Confirm removing standup' }).getByRole('button', { name: 'Remove' }).click();
   await expect(main.getByRole('status').first()).toBeVisible();
   expect(sent).toEqual([
     ['/api/extensions/standup/update', { confirm: true }],
@@ -134,11 +145,12 @@ test('plugins page installed: an approved extension with a fetched update shows 
     },
     '/plugins',
   );
-  const row = page.getByRole('main').getByRole('group', { name: 'notes', exact: true });
-  await expect(row.getByText('Version 2.0.0 waits for approval')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Version 2.0.0 waits for approval')).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'notes' }).click();
+  const row = sidePane(page, 'notes');
   await row.getByRole('button', { name: 'Approve' }).click();
-  const box = row.getByRole('group', { name: 'Confirm approving notes' });
-  await expect(box.getByText('changed: bin/notes.mjs')).toBeVisible();
+  const box = row.getByRole('form', { name: 'Confirm approving notes' });
+  await expect(row.getByText('changed: bin/notes.mjs')).toBeVisible();
   await accessibleInBoth(page);
   await box.getByRole('textbox', { name: 'Type notes to confirm' }).fill('notes');
   await box.getByRole('button', { name: 'Approve' }).click();
@@ -159,7 +171,8 @@ test('plugins page installed: lists each action the app runs without asking, and
     },
     '/plugins',
   );
-  const cswap = page.getByRole('main').getByRole('group', { name: 'cswap' });
+  await page.getByRole('main').getByRole('button', { name: 'cswap' }).click();
+  const cswap = sidePane(page, 'cswap');
   await expect(cswap.getByRole('button', { name: 'Revoke switch-next' })).toBeVisible();
   await expect(cswap.getByRole('button', { name: 'Revoke login' })).toHaveCount(0);
   await accessibleInBoth(page);
@@ -169,18 +182,32 @@ test('plugins page installed: lists each action the app runs without asking, and
   expect(sent).toEqual([['/api/extensions/cswap/actions/switch-next/revoke', { confirm: true }]]);
 });
 
-test('plugins page add from url: requires a typed id', async ({ page }) => {
+test('plugins page add from url: requires a typed id, then asks whether it may run', async ({ page }) => {
   const sent = postsOf(page);
   const initialList = extensionFixture('ext-list.json');
+  let installed = false;
   const withNotes = [
     ...(Array.isArray(initialList) ? initialList : []),
-    { id: 'notes', version: '0.1.0', approved: false, views: [], actions: [], settings: [] },
+    {
+      id: 'notes',
+      version: '0.1.0',
+      commit: 'c'.repeat(40),
+      approved: false,
+      views: [],
+      actions: [],
+      settings: [],
+    },
   ];
   await viewWith(
     page,
     {
       ...extensions,
-      'POST /api/extensions/install-url': () => [200, withNotes],
+      'POST /api/extensions/install-url': () => {
+        installed = true;
+        return [200, withNotes];
+      },
+      'GET /api/extensions': () => [200, installed ? withNotes : initialList],
+      [`GET /api/extensions/notes/review/${'c'.repeat(40)}`]: () => [200, { output: 'runs: bin/notes.mjs' }],
     },
     '/plugins?tab=url',
   );
@@ -195,6 +222,11 @@ test('plugins page add from url: requires a typed id', async ({ page }) => {
   await expect(installBtn).toBeEnabled();
   await installBtn.click();
   await expect(main.getByRole('status')).toBeVisible();
+  const notes = sidePane(page, 'notes');
+  await expect(notes.getByText('runs: bin/notes.mjs')).toBeVisible();
+  await expect(
+    notes.getByRole('form', { name: 'Confirm approving notes' }).getByRole('button', { name: 'Approve' }),
+  ).toBeDisabled();
   expect(sent).toEqual([
     ['/api/extensions/install-url', { url: 'https://github.com/acme/cedarloom-notes.git', id: 'notes' }],
   ]);
@@ -217,29 +249,33 @@ test('inventory: Plugins lists the skills, hooks, rules and approved extensions 
   };
   await viewWith(page, { ...machine, 'GET /api/inventory': () => [200, inventory] }, '/plugins?tab=inventory');
   const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { name: 'Skills' })).toBeVisible();
-  await expect(main.getByText('kaizen', { exact: true })).toBeVisible();
+  await expect(main.getByRole('row', { name: /kaizen/ })).toContainText('Skills');
   const codex = main.getByRole('row', { name: /codex/ });
   await expect(codex.getByText('Off')).toBeVisible();
   await expect(codex.getByText('trust hooks in Codex')).toBeVisible();
   await expect(main.getByText('/plugin/instructions/global.md')).toBeVisible();
-  await expect(
-    main
-      .getByRole('listitem')
-      .filter({ hasText: '/org/rules.md' })
-      .getByText(/EACCES/),
-  ).toBeVisible();
+  await expect(main.getByRole('row', { name: /\/org\/rules\.md/ })).toContainText('EACCES');
   await expect(main.getByText('ponytail', { exact: true })).toBeVisible();
   await accessibleInBoth(page);
+  await fitsEverywhere(page);
 });
 
 test('inventory: each empty part of the inventory says so', async ({ page }) => {
   const empty = { skills: [], hooks: [], rules: [], extensions: [] };
   await viewWith(page, { ...machine, 'GET /api/inventory': () => [200, empty] }, '/plugins?tab=inventory');
   const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { level: 2 })).toHaveCount(4);
-  await expect(main.getByRole('table')).toHaveCount(0);
-  await expect(main.getByRole('list')).toHaveCount(0);
-  await expect(main.locator('code')).toHaveCount(0);
+  // The header is a row too.
+  await expect(main.getByRole('row')).toHaveCount(5);
+  await expect(main.getByText('No extension is approved.')).toBeVisible();
   await accessibleInBoth(page);
+});
+
+test('plugins page installed: the list fits every width in both languages, and an empty one says so', async ({
+  page,
+}) => {
+  await viewWith(page, extensions, '/plugins');
+  await expect(page.getByRole('main').getByRole('button', { name: 'standup' })).toBeVisible();
+  await fitsEverywhere(page);
+  await viewWith(page, { ...extensions, 'GET /api/extensions': () => [200, []] }, '/plugins');
+  await expect(page.getByRole('main').getByText('No extension is installed.')).toBeVisible();
 });
