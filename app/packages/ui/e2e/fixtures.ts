@@ -327,6 +327,20 @@ export const dashboards: Answers = {
   'GET /api/metrics': () => [200, flow],
   'GET /api/overview': () => [200, overview],
   'GET /api/queue': () => [200, queue],
+  'GET /api/report': () => [
+    200,
+    {
+      sessions: [],
+      tokens: [
+        { repo: 'acme/app', day: '2026-11-19', model: 'opus', tokens: 300_000, costUsd: 1.5 },
+        { repo: 'acme/site', day: '2026-11-17', model: 'opus', tokens: 900_000, costUsd: 3 },
+      ],
+      calls: [],
+      tasks: [],
+      held: [],
+      mishaps: [],
+    },
+  ],
   'GET /api/setup': () => [200, setup],
   'GET /api/tasks': () => [200, { tasks: [] }],
   'GET /api/thresholds': () => [

@@ -2010,70 +2010,22 @@
     "ui.extension.unapproved": [["builtIn", "select", { "true": ["Off"], "other": ["Not approved"] }]],
     "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],
     "ui.factory.filter": [
-      ["filter", "select", { "working": ["Working"], "needs": ["Needs you"], "stuck": ["Stuck"], "other": ["All"] }]
+      [
+        "filter",
+        "select",
+        {
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "stuck": ["Stuck"],
+          "other": ["All"]
+        }
+      ]
     ],
-    "ui.factory.for": ["for ", ["age"]],
-    "ui.factory.github": ["GitHub"],
-    "ui.factory.grid": ["Factory tasks"],
     "ui.factory.legend": ["Task states"],
-    "ui.factory.legend-item": [
-      [
-        "item",
-        "select",
-        {
-          "queued": ["Ready"],
-          "working": ["Working"],
-          "review": ["In review"],
-          "needs": ["Needs you"],
-          "shipped": ["Merged, 24 h"],
-          "stuck": ["Stuck"],
-          "other": [["item"]]
-        }
-      ]
-    ],
-    "ui.factory.live": ["Live"],
-    "ui.factory.open-details": ["Open details"],
     "ui.factory.output-unknown": ["last output unknown"],
-    "ui.factory.queued-for": ["queued ", ["age"]],
-    "ui.factory.repos": ["Projects"],
-    "ui.factory.scope-all": ["All projects. Pick one to focus it."],
-    "ui.factory.scope-repo": ["Showing ", ["repo"], ". Click it again to show all."],
     "ui.factory.show": ["Show"],
-    "ui.factory.stat": [
-      [
-        "stat",
-        "select",
-        {
-          "active": ["Active"],
-          "needs": ["Needs you"],
-          "stuck": ["Stuck"],
-          "shipped": ["Merged, 24 h"],
-          "other": [["stat"]]
-        }
-      ]
-    ],
-    "ui.factory.state": [
-      [
-        "state",
-        "select",
-        {
-          "queued": ["Ready"],
-          "working": ["Working"],
-          "review": ["In review"],
-          "needs": ["Needs you"],
-          "shipped": ["Merged"],
-          "other": [["state"]]
-        }
-      ]
-    ],
     "ui.factory.stuck": ["Stuck, silent ", ["minutes"], " min"],
-    "ui.factory.summary": [
-      ["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
-      " across ",
-      ["repos", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
-      ", one mark per task"
-    ],
-    "ui.factory.title": ["Factory"],
     "ui.feature.cancel": ["Cancel"],
     "ui.feature.change": [
       "This sets ",
@@ -2954,11 +2906,24 @@
     "ui.hold.action-task": [
       ["action", "select", { "hold": ["Hold the start of ", ["task"]], "other": ["Release the start of ", ["task"]] }]
     ],
-    "ui.home.before": [["count"], " the week before"],
-    "ui.home.cap": [["cap", "select", { "auto": ["cap auto"], "other": ["of ", ["cap"]] }]],
+    "ui.home.all-tasks": ["All tasks"],
+    "ui.home.changed": [["ended"], " finished and ", ["started"], " started since you opened this list."],
     "ui.home.checks": [["passed"], " of ", ["total"], " pass"],
     "ui.home.checks-more": ["+", ["count"], " more"],
+    "ui.home.fact": [
+      [
+        "fact",
+        "select",
+        {
+          "merged": ["merged in 24 hours"],
+          "failed": ["failed in 24 hours"],
+          "today": ["cost today"],
+          "other": ["cost in 7 days"]
+        }
+      ]
+    ],
     "ui.home.first": ["Running for ", ["duration"]],
+    "ui.home.last-output": ["Last output"],
     "ui.home.logs": ["Latest warnings and errors"],
     "ui.home.logs.all": ["All log lines"],
     "ui.home.logs.none": [
@@ -2974,19 +2939,27 @@
         }
       ]
     ],
-    "ui.home.tile": [
+    "ui.home.most": ["most by ", ["repo"], ": ", ["cost"]],
+    "ui.home.none": [["filter", "select", { "all": ["No agent runs"], "other": ["No agent in this state"] }]],
+    "ui.home.open-task": ["Open the task"],
+    "ui.home.running": ["Running now"],
+    "ui.home.show-changed": ["Show them"],
+    "ui.home.silent": [
       [
-        "tile",
-        "select",
-        {
-          "progress": ["In progress"],
-          "waits": ["Waits for you"],
-          "merged": ["Merged in 24 hours"],
-          "failed": ["Failed tasks in 7 days"],
-          "other": [["tile"]]
-        }
+        "minutes",
+        "plural",
+        { "one": ["No output for ", "#", " minute."], "other": ["No output for ", "#", " minutes."] }
       ]
     ],
+    "ui.home.state": [
+      [
+        "state",
+        "select",
+        { "working": ["Working"], "review": ["In review"], "finished": ["Finished"], "other": [["state"]] }
+      ]
+    ],
+    "ui.home.task": ["Task"],
+    "ui.home.tokens": [["used"], " of ", ["limit", "select", { "none": ["no limit"], "other": [["limit"]] }]],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
     "ui.inbox.all": ["Everything"],
     "ui.inbox.answer": [
@@ -3662,7 +3635,6 @@
         }
       ]
     ],
-    "ui.overview.merged": ["Merged since ", ["since"]],
     "ui.overview.never": ["Never"],
     "ui.overview.section": [
       [
@@ -3671,7 +3643,7 @@
         {
           "progress": ["In progress"],
           "pulls": ["Open pull requests"],
-          "merged": ["Merged"],
+          "finished": ["Finished"],
           "held": ["Held starts"],
           "next": ["Next starts"],
           "tasks": ["Tasks per day"],

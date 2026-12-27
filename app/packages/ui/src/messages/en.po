@@ -393,11 +393,7 @@ msgstr "{item, select, watcher {Watcher} polled {Last poll} first {First look fo
 
 #. js-lingui-explicit-id
 msgid "ui.overview.section"
-msgstr "{section, select, progress {In progress} pulls {Open pull requests} merged {Merged} held {Held starts} next {Next starts} tasks {Tasks per day} other {{section}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.overview.merged"
-msgstr "Merged since {since}"
+msgstr "{section, select, progress {In progress} pulls {Open pull requests} finished {Finished} held {Held starts} next {Next starts} tasks {Tasks per day} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work"
@@ -642,18 +638,6 @@ msgstr "{running, select, pid {Running, process {pid}} yes {Running} other {Stop
 #. js-lingui-explicit-id
 msgid "ui.overview.never"
 msgstr "Never"
-
-#. js-lingui-explicit-id
-msgid "ui.home.tile"
-msgstr "{tile, select, progress {In progress} waits {Waits for you} merged {Merged in 24 hours} failed {Failed tasks in 7 days} other {{tile}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.home.cap"
-msgstr "{cap, select, auto {cap auto} other {of {cap}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.home.before"
-msgstr "{count} the week before"
 
 #. js-lingui-explicit-id
 msgid "ui.home.trend"
@@ -2648,44 +2632,16 @@ msgid "ui.cli.report"
 msgstr "Report this issue"
 
 #. js-lingui-explicit-id
-msgid "ui.factory.title"
-msgstr "Factory"
-
-#. js-lingui-explicit-id
-msgid "ui.factory.live"
-msgstr "Live"
-
-#. js-lingui-explicit-id
-msgid "ui.factory.summary"
-msgstr "{count, plural, one {# task} other {# tasks}} across {repos, plural, one {# project} other {# projects}}, one mark per task"
-
-#. js-lingui-explicit-id
 msgid "ui.factory.show"
 msgstr "Show"
-
-#. js-lingui-explicit-id
-msgid "ui.factory.grid"
-msgstr "Factory tasks"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.legend"
 msgstr "Task states"
 
 #. js-lingui-explicit-id
-msgid "ui.factory.repos"
-msgstr "Projects"
-
-#. js-lingui-explicit-id
 msgid "ui.factory.filter"
-msgstr "{filter, select, working {Working} needs {Needs you} stuck {Stuck} other {All}}"
-
-#. js-lingui-explicit-id
-msgid "ui.factory.state"
-msgstr "{state, select, queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged} other {{state}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.factory.legend-item"
-msgstr "{item, select, queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} stuck {Stuck} other {{item}}}"
+msgstr "{filter, select, working {Working} review {In review} needs {Needs you} stuck {Stuck} other {All}}"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.stuck"
@@ -2694,34 +2650,6 @@ msgstr "Stuck, silent {minutes} min"
 #. js-lingui-explicit-id
 msgid "ui.factory.output-unknown"
 msgstr "last output unknown"
-
-#. js-lingui-explicit-id
-msgid "ui.factory.for"
-msgstr "for {age}"
-
-#. js-lingui-explicit-id
-msgid "ui.factory.queued-for"
-msgstr "queued {age}"
-
-#. js-lingui-explicit-id
-msgid "ui.factory.open-details"
-msgstr "Open details"
-
-#. js-lingui-explicit-id
-msgid "ui.factory.github"
-msgstr "GitHub"
-
-#. js-lingui-explicit-id
-msgid "ui.factory.stat"
-msgstr "{stat, select, active {Active} needs {Needs you} stuck {Stuck} shipped {Merged, 24 h} other {{stat}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.factory.scope-all"
-msgstr "All projects. Pick one to focus it."
-
-#. js-lingui-explicit-id
-msgid "ui.factory.scope-repo"
-msgstr "Showing {repo}. Click it again to show all."
 
 #. js-lingui-explicit-id
 msgid "ui.details.github"
@@ -5582,3 +5510,55 @@ msgstr "Clear ticks"
 #. js-lingui-explicit-id
 msgid "ui.show-more"
 msgstr "Show {step} more of {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.fact"
+msgstr "{fact, select, merged {merged in 24 hours} failed {failed in 24 hours} today {cost today} other {cost in 7 days}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.most"
+msgstr "most by {repo}: {cost}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.running"
+msgstr "Running now"
+
+#. js-lingui-explicit-id
+msgid "ui.home.state"
+msgstr "{state, select, working {Working} review {In review} finished {Finished} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.tokens"
+msgstr "{used} of {limit, select, none {no limit} other {{limit}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.changed"
+msgstr "{ended} finished and {started} started since you opened this list."
+
+#. js-lingui-explicit-id
+msgid "ui.home.show-changed"
+msgstr "Show them"
+
+#. js-lingui-explicit-id
+msgid "ui.home.none"
+msgstr "{filter, select, all {No agent runs} other {No agent in this state}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.task"
+msgstr "Task"
+
+#. js-lingui-explicit-id
+msgid "ui.home.open-task"
+msgstr "Open the task"
+
+#. js-lingui-explicit-id
+msgid "ui.home.silent"
+msgstr "{minutes, plural, one {No output for # minute.} other {No output for # minutes.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.last-output"
+msgstr "Last output"
+
+#. js-lingui-explicit-id
+msgid "ui.home.all-tasks"
+msgstr "All tasks"

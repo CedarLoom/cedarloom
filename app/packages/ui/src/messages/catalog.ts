@@ -398,24 +398,10 @@ export const MESSAGE_IDS = [
   'ui.extension.unapproved',
   'ui.extension.yes-no',
   'ui.factory.filter',
-  'ui.factory.for',
-  'ui.factory.github',
-  'ui.factory.grid',
   'ui.factory.legend',
-  'ui.factory.legend-item',
-  'ui.factory.live',
-  'ui.factory.open-details',
   'ui.factory.output-unknown',
-  'ui.factory.queued-for',
-  'ui.factory.repos',
-  'ui.factory.scope-all',
-  'ui.factory.scope-repo',
   'ui.factory.show',
-  'ui.factory.stat',
-  'ui.factory.state',
   'ui.factory.stuck',
-  'ui.factory.summary',
-  'ui.factory.title',
   'ui.feature.cancel',
   'ui.feature.change',
   'ui.feature.does',
@@ -760,15 +746,25 @@ export const MESSAGE_IDS = [
   'ui.history.reverted',
   'ui.hold.action',
   'ui.hold.action-task',
-  'ui.home.before',
-  'ui.home.cap',
+  'ui.home.all-tasks',
+  'ui.home.changed',
   'ui.home.checks',
   'ui.home.checks-more',
+  'ui.home.fact',
   'ui.home.first',
+  'ui.home.last-output',
   'ui.home.logs',
   'ui.home.logs.all',
   'ui.home.logs.none',
-  'ui.home.tile',
+  'ui.home.most',
+  'ui.home.none',
+  'ui.home.open-task',
+  'ui.home.running',
+  'ui.home.show-changed',
+  'ui.home.silent',
+  'ui.home.state',
+  'ui.home.task',
+  'ui.home.tokens',
   'ui.home.trend',
   'ui.inbox.all',
   'ui.inbox.answer',
@@ -889,7 +885,6 @@ export const MESSAGE_IDS = [
   'ui.offline.again',
   'ui.organization.link',
   'ui.overview.health',
-  'ui.overview.merged',
   'ui.overview.never',
   'ui.overview.section',
   'ui.overview.watcher',
@@ -1800,24 +1795,10 @@ export interface MessagePlaceholders {
   'ui.extension.unapproved': 'builtIn';
   'ui.extension.yes-no': 'value';
   'ui.factory.filter': 'filter';
-  'ui.factory.for': 'age';
-  'ui.factory.github': never;
-  'ui.factory.grid': never;
   'ui.factory.legend': never;
-  'ui.factory.legend-item': 'item';
-  'ui.factory.live': never;
-  'ui.factory.open-details': never;
   'ui.factory.output-unknown': never;
-  'ui.factory.queued-for': 'age';
-  'ui.factory.repos': never;
-  'ui.factory.scope-all': never;
-  'ui.factory.scope-repo': 'repo';
   'ui.factory.show': never;
-  'ui.factory.stat': 'stat';
-  'ui.factory.state': 'state';
   'ui.factory.stuck': 'minutes';
-  'ui.factory.summary': 'count' | 'repos';
-  'ui.factory.title': never;
   'ui.feature.cancel': never;
   'ui.feature.change': 'file' | 'key' | 'scope' | 'value';
   'ui.feature.does': 'feature';
@@ -2162,15 +2143,25 @@ export interface MessagePlaceholders {
   'ui.history.reverted': never;
   'ui.hold.action': 'action';
   'ui.hold.action-task': 'action' | 'task';
-  'ui.home.before': 'count';
-  'ui.home.cap': 'cap';
+  'ui.home.all-tasks': never;
+  'ui.home.changed': 'ended' | 'started';
   'ui.home.checks': 'passed' | 'total';
   'ui.home.checks-more': 'count';
+  'ui.home.fact': 'fact';
   'ui.home.first': 'duration';
+  'ui.home.last-output': never;
   'ui.home.logs': never;
   'ui.home.logs.all': never;
   'ui.home.logs.none': 'filtered';
-  'ui.home.tile': 'tile';
+  'ui.home.most': 'cost' | 'repo';
+  'ui.home.none': 'filter';
+  'ui.home.open-task': never;
+  'ui.home.running': never;
+  'ui.home.show-changed': never;
+  'ui.home.silent': 'minutes';
+  'ui.home.state': 'state';
+  'ui.home.task': never;
+  'ui.home.tokens': 'limit' | 'used';
   'ui.home.trend': 'counts' | 'days';
   'ui.inbox.all': never;
   'ui.inbox.answer': 'answer';
@@ -2291,7 +2282,6 @@ export interface MessagePlaceholders {
   'ui.offline.again': never;
   'ui.organization.link': 'owner';
   'ui.overview.health': 'item';
-  'ui.overview.merged': 'since';
   'ui.overview.never': never;
   'ui.overview.section': 'section';
   'ui.overview.watcher': 'pid' | 'running';
