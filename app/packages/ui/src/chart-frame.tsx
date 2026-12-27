@@ -232,39 +232,37 @@ const Figures = ({ label, tips }: { label: string; tips: readonly Tip[] }): Reac
   const names = [...new Set(tips.flatMap(({ values }) => values.map(({ name }) => name)))];
   const period = text('ui.column', { column: 'period' });
   return (
-    <div className="chart-figures-box">
-      <Table
-        role="table"
-        className="listing chart-figures"
-        aria-label={label}
-        data-many={names.length > MANY || undefined}
-      >
-        <Table.Thead role="rowgroup">
-          <Table.Tr role="row">
-            <Table.Th role="columnheader">{period}</Table.Th>
+    <Table
+      role="table"
+      className="listing chart-figures"
+      aria-label={label}
+      data-many={names.length > MANY || undefined}
+    >
+      <Table.Thead role="rowgroup">
+        <Table.Tr role="row">
+          <Table.Th role="columnheader">{period}</Table.Th>
+          {names.map((name) => (
+            <Table.Th role="columnheader" key={name} ta="right">
+              {name}
+            </Table.Th>
+          ))}
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody role="rowgroup">
+        {tips.map(({ title, values }) => (
+          <Table.Tr role="row" key={title}>
+            <Table.Td role="cell" data-label={period}>
+              {title}
+            </Table.Td>
             {names.map((name) => (
-              <Table.Th role="columnheader" key={name} ta="right">
-                {name}
-              </Table.Th>
+              <Table.Td role="cell" key={name} data-label={name} ta="right">
+                {values.find((value) => value.name === name)?.value ?? '–'}
+              </Table.Td>
             ))}
           </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody role="rowgroup">
-          {tips.map(({ title, values }) => (
-            <Table.Tr role="row" key={title}>
-              <Table.Td role="cell" data-label={period}>
-                {title}
-              </Table.Td>
-              {names.map((name) => (
-                <Table.Td role="cell" key={name} data-label={name} ta="right">
-                  {values.find((value) => value.name === name)?.value ?? '–'}
-                </Table.Td>
-              ))}
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </div>
+        ))}
+      </Table.Tbody>
+    </Table>
   );
 };
 

@@ -1,43 +1,16 @@
-/* A chart's table never scrolls: where its own place is narrow, each row becomes lines, as a list does on a phone. */
-.chart-figures-box {
-  container-type: inline-size;
-}
-
-@container (max-width: 40rem) {
-  .chart-figures thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .chart-figures tbody tr {
-    display: block;
-    padding: var(--mantine-spacing-xs) 0;
-    border-bottom: 1px solid var(--cl-line);
-  }
-
-  .chart-figures td {
-    display: grid;
-    grid-template-columns: min(11rem, 50%) minmax(0, 1fr);
-    gap: var(--mantine-spacing-xs);
-    border: 0;
-    overflow-wrap: anywhere;
-    /* Over a number column's alignment, which Mantine sets inline. */
-    text-align: left !important;
-  }
-
-  .chart-figures td::before {
-    content: attr(data-label);
-    color: var(--cl-ink-2);
-  }
-}
-
-/* One of many columns is a card per row at every width, the cards side by side. */
-.chart-figures[data-many],
-.chart-figures[data-many] tbody {
+/* A chart's table of many columns fits no page side by side: each row is a card of labeled lines, the cards in a grid.
+   On a phone a table of few columns turns into lines as every list does. */
+.chart-figures[data-many] {
   display: block;
+}
+
+/* Out of sight, not out of the table: a screen reader still hears each column head. */
+.chart-figures[data-many] thead {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
 
 .chart-figures[data-many] tbody {
@@ -46,31 +19,21 @@
   column-gap: var(--cl-space-md);
 }
 
-.chart-figures[data-many] thead {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-.chart-figures[data-many] tbody tr {
+.chart-figures[data-many] tr {
   display: block;
-  padding: var(--mantine-spacing-xs) 0;
   border-bottom: 1px solid var(--cl-line);
 }
 
 .chart-figures[data-many] td {
-  display: grid;
-  grid-template-columns: min(11rem, 50%) minmax(0, 1fr);
-  gap: var(--mantine-spacing-xs);
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cl-space-sm);
   border: 0;
   overflow-wrap: anywhere;
-  /* Over a number column's alignment, which Mantine sets inline. */
-  text-align: left !important;
 }
 
 .chart-figures[data-many] td::before {
   content: attr(data-label);
+  margin-right: auto;
   color: var(--cl-ink-2);
 }
