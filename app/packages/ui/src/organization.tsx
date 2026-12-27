@@ -1,7 +1,8 @@
-import { Stack, Title } from '@mantine/core';
+import { Stack, Text, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ownerOf } from './github-page.ts';
+import { InNote } from './frame.tsx';
 import { GuardRules } from './guards.tsx';
 import { Empty } from './listing.tsx';
 import { Shown } from './load.tsx';
@@ -11,6 +12,18 @@ import { OwnerSettings } from './project-settings.tsx';
 import type { GuardsSearch, ProjectTab } from './view-search.ts';
 import { ViewTabs } from './view-tabs.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
+
+// The owner's name and the line under it.
+const Heading = ({ name }: { name: string }): ReactNode => (
+  <>
+    <Title order={2}>{name}</Title>
+    <InNote>
+      <Text size="sm" c="dimmed">
+        {text('ui.organization.note')}
+      </Text>
+    </InNote>
+  </>
+);
 
 /** The page of an organization or user, `owner`: everything set for all its watched repositories, and the guard's rules for them. */
 export const OrganizationPage = ({
@@ -39,7 +52,7 @@ export const OrganizationPage = ({
         const name = ownerOf(first.repo);
         return (
           <Stack>
-            <Title order={2}>{name}</Title>
+            <Heading name={name} />
             <ViewTabs
               tabs={['settings', 'guards']}
               tab={tab}
