@@ -834,7 +834,7 @@ test('azure repository: the author filter finds a pull request beyond the first 
   const other = { pullRequestId: 1, createdBy: { uniqueName: 'other@example.com' } };
   const { run } = makeFakeRun((req) => {
     const url = new URL(req.url);
-    const value = url.searchParams.get('$skip') === '100' ? [{ pullRequestId: 2, createdBy: { uniqueName: 'jane@example.com' } }] : Array(100).fill(other);
+    const value = url.searchParams.get('$skip') === '100' ? [{ pullRequestId: 2, createdBy: { uniqueName: 'jane@example.com' } }] : Array.from({ length: 100 }, () => other);
     return respond({ status: 200, headers: {}, body: { value } });
   });
   const found = azureRepository(run).pullRequests('acme/web/app', { state: 'merged', author: 'jane@example.com' });
