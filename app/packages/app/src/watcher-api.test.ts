@@ -1378,6 +1378,30 @@ describe('the bench add routes', () => {
     expect([commands(ran), folders]).toEqual([['watch list', 'bench add'], [APP_CLONE]]);
   });
 
+  it('suggests tasks from the last read until one is added to a suite', async () => {
+    const task = { task: 'acme/app#7', title: 'Fix it', kind: 'fix', size: 'S', risk: 'low', reason: 'merged at once' };
+    const { send, ran } = await served({
+      ...IN_APP,
+      'cedarloom bench suggest --pick 12 --json': [JSON.stringify([task]), '[]'],
+      'cedarloom bench add acme/app#7 --suite smoke --scope project': 'added acme/app#7\n',
+    });
+    const suggested = () => send('GET', '/api/bench/suggested?repo=acme%2Fapp');
+    expect((await suggested())[1]).toHaveLength(1);
+    expect((await suggested())[1]).toHaveLength(1);
+    expect(commands(ran).filter((name) => name === 'bench suggest')).toHaveLength(1);
+    await send('POST', '/api/bench/add', { issue: 'acme/app#7', suite: 'smoke', scope: 'project' });
+    expect(await suggested()).toEqual([200, []]);
+  });
+
+  it('an add drops the suggestions stored before a start, also where no request asked for them since', async () => {
+    const kept = new Map<string, unknown>([[`bench-suggested ${APP_CLONE}`, []]]);
+    const add = { 'cedarloom bench add acme/app#7 --suite smoke --scope user': 'added acme/app#7\n' };
+    const { send } = await served({ ...IN_APP, ...add }, {}, undefined, storeOf(kept));
+    const body = { issue: 'acme/app#7', suite: 'smoke', scope: 'user' };
+    expect((await send('POST', '/api/bench/add', body))[0]).toBe(200);
+    expect(kept.size).toBe(0);
+  });
+
   it('refuses a project suite of an issue whose repository has no watched clone, and runs no bench add', async () => {
     const { send, ran } = await served(IN_APP);
     expect(await send('POST', '/api/bench/add', { issue: 'acme/site#7', suite: 'smoke', scope: 'project' })).toEqual([
@@ -1750,6 +1774,66 @@ describe('the fields of a feature change', () => {
       expect(ran).toEqual([]);
     },
   );
+});
+
+// An accounts report with one reading of the past, taken at `at`.
+const reading = (at: string) =>
+  JSON.stringify({ agents: [], past: [{ agent: 'claude', at, fiveHour: [{ account: 2, pct: 20 }] }] });
+
+// A fresh set per test, as a server takes each answer off its list.
+const twoReadings = () => ({
+  'cedarloom accounts --json --since 24h': [reading('2026-12-14T08:00:00.000Z'), reading('2026-12-14T10:00:00.000Z')],
+  'cedarloom poll': 'watcher: polled\n',
+});
+
+describe('the accounts stored before a start', () => {
+  it('keeps the stored reading through a session exchange and a refused write', async () => {
+    const kept = new Map<string, unknown>([['accounts', { agents: [], past: [] }]]);
+    // served exchanges the session's token.
+    const { post, cookie } = await served({}, {}, undefined, storeOf(kept));
+    expect(kept.has('accounts')).toBe(true);
+    expect((await post('/api/watcher/poll', {}, { host: HOST, cookie }))[0]).toBe(403);
+    expect(kept.has('accounts')).toBe(true);
+  });
+});
+
+describe('the accounts route', () => {
+  it('answers a second visit from the last reading at once and reads anew behind it', async () => {
+    const { raw, later } = await served(twoReadings());
+    await raw('/api/accounts');
+    later(60_000);
+    const second = await raw('/api/accounts');
+    expect([second.json().past[0].at, second.headers['age'], second.headers['cedarloom-reading']]).toEqual([
+      '2026-12-14T08:00:00.000Z',
+      '60',
+      '1',
+    ]);
+    await expect.poll(async () => (await raw('/api/accounts')).json().past[0].at).toBe('2026-12-14T10:00:00.000Z');
+  });
+
+  it('shows no reading from before a write', async () => {
+    const { send } = await served(twoReadings());
+    await send('GET', '/api/accounts');
+    expect((await send('POST', '/api/watcher/poll'))[0]).toBe(200);
+    const [, body] = await send('GET', '/api/accounts');
+    expect(body.past[0].at).toBe('2026-12-14T10:00:00.000Z');
+  });
+
+  it('shows no reading from before the end of a sign-in, one taken while it ran included', async () => {
+    const { promise: exited, resolve: end } = Promise.withResolvers<{ exitCode: number; stderr: string }>();
+    const spawn: Machine['spawn'] = () => ({
+      lines: (async function* () {})(),
+      write: () => undefined,
+      stop: () => undefined,
+      exited,
+    });
+    const { send } = await served(twoReadings(), {}, undefined, { spawn });
+    expect((await send('POST', '/api/accounts/claude/sign-in', { confirm: true }))[0]).toBe(200);
+    expect((await send('GET', '/api/accounts'))[1].past[0].at).toBe('2026-12-14T08:00:00.000Z');
+    end({ exitCode: 0, stderr: '' });
+    await exited;
+    expect((await send('GET', '/api/accounts'))[1].past[0].at).toBe('2026-12-14T10:00:00.000Z');
+  });
 });
 
 // cedarloom's config schema as config schema --json prints it, and what config show prints of the files and layers.

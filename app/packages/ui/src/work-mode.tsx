@@ -2,15 +2,17 @@ import { WorkMode } from '@cedarloom/core';
 import { Button, Loader, Menu, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Ban, ChevronDown, Eye, Hammer, type LucideIcon, Wrench } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { inTurn } from './in-turn.ts';
 import type { Received } from './load.tsx';
+import { shortRepoOf } from './github-page.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { reread } from './project-reads.ts';
 import { accepted, useRequest } from './request.ts';
+import { type Said, SaidLine } from './said.tsx';
 
 const ICONS: Record<WorkMode, LucideIcon> = { off: Ban, watch: Eye, fix: Wrench, build: Hammer };
 
@@ -69,7 +71,40 @@ export const useModeChange = (client: Api) => {
   return change;
 };
 
-/** The work mode of a watched repository as an icon and its name, a button that opens the menu of the four modes, each with what it does; calls `done` after a change. */
+export interface ModeChange {
+  repo: string;
+  from: WorkMode;
+  to: WorkMode;
+}
+
+/**
+ * The line that says the last change of a work mode, with its Undo: `name` is what Undo calls the control of a
+ * repository, `words` says the change, `undone` runs once Undo set the mode back.
+ */
+export const useModeSaid = (
+  client: Api,
+  { name, words }: { name: (repo: string) => string; words: (change: ModeChange) => string },
+  undone?: () => void,
+): { changed: (change: ModeChange | null) => void; said: ReactNode } => {
+  const [said, setSaid] = useState<Said | null>(null);
+  const back = useModeChange(client);
+  const say = (next: Omit<Said, 'id'>): void => setSaid((last) => ({ ...next, id: (last?.id ?? 0) + 1 }));
+  const undo = ({ repo, from }: ModeChange): void =>
+    void back.send({ repo, mode: from }).then((answered) => {
+      if (!answered) return;
+      const key = name(shortRepoOf(repo));
+      say({ name: key, words: text('ui.settings.undone', { key }), undo: null });
+      undone?.();
+    });
+  const changed = (change: ModeChange | null): void => {
+    back.reset();
+    if (change === null) setSaid(null);
+    else say({ name: name(change.repo), words: words(change), undo: () => undo(change) });
+  };
+  return { changed, said: <SaidLine said={said} failed={back.error} /> };
+};
+
+/** The work mode of a watched repository as an icon and its name, a button that opens the menu of the four modes, each with what it does; calls `done` with a change once made. */
 export const WorkModeControl = ({
   client,
   repo,
@@ -79,11 +114,12 @@ export const WorkModeControl = ({
   client: Api;
   repo: string;
   mode: WorkMode;
-  done: () => void;
+  done: (change: ModeChange) => void;
 }): ReactNode => {
   const change = useModeChange(client);
   const pick = (next: WorkMode): void => {
-    if (!change.sending) void change.send({ repo, mode: next }).then((answered) => answered && done());
+    if (!change.sending)
+      void change.send({ repo, mode: next }).then((answered) => answered && done({ repo, from: mode, to: next }));
   };
   const Current = ICONS[mode];
   return (

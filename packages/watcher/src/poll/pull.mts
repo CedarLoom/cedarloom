@@ -12,12 +12,12 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { applied, capOf } from '../caps.mts';
 import { CARE_TRIGGER, careHeldOf } from '../care.mts';
-import { branchKey, comment, dropLabel, headChecks, isTaken, type Job, key, labelsOf, log, message, namesOf, note, notes, noTried, ownerLift, ownerStep, type Poll, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
+import { branchKey, comment, dropLabel, headChecks, isTaken, type Job, key, labelsOf, log, message, namesOf, note, notes, ownerLift, ownerStep, type Poll, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
 import { defaulted, recordAsk } from '../ends.mts';
 import { prRisk } from '../merge/grade.mts';
 import { NextPoll } from '../merge/land.mts';
 import { mergePull } from '../merge/merge-pull.mts';
-import { leaveQueue, type QueueState, queueState } from '../merge/merge-queue.mts';
+import { leaveQueue } from '../merge/merge-queue.mts';
 import { labelsAddedBy, type Release, releaseCause, releaseOf, releasePasses } from '../merge/release.mts';
 import { keepDraft, makeDraft, makeReady, ownDraft, tellDraft } from '../merge/objection.mts';
 import { postFindings } from '../merge/review-gate.mts';
@@ -29,12 +29,13 @@ import { prKeys, prTaken } from '../records/takes.mts';
 import { gateDecision, type GateHolder, takeMoved, unsandboxed } from '../run-journal.mts';
 import { builtPull, isFlowRun, openFlowRuns, runsNoReviews } from '../runs/facts.mts';
 import { pickable, pickAt } from '../runs/plan.mts';
-import { markStopped, provider } from '../starts.mts';
 import { movedReviews, reviewAfterOf } from '../starts/brief.mts';
+import { stopFollowUp } from '../starts/follow-up.mts';
 import { asPending, type Lost, rerunLost } from '../starts/lost-runner.mts';
 import { followUpPull, mergedInCode, reviewPull } from '../starts/pull-follow-up.mts';
 import { greenWait, held, releaseComment, staleSession, withoutBots, WORKTREE_MINUTES } from '../watch.mts';
 import { decidePull, handedBack, reviewThreads } from './decide-pull.mts';
+import { queueOnce } from './queue-faults.mts';
 import { isJobOf, liftApproved, ownerTakes, type PullAct, type PullHold, type PullPoll } from './pull-poll.mts';
 import type { RepoPoll } from './repo.mts';
 
@@ -138,14 +139,9 @@ export function stopMoved({ r: { repo, poll, leadAt }, pr, at }: PullPoll) {
   const paused = poll.jobs.filter((j) => j.paused && isJobOf(repo, pr, j) && !j.handled && !j.stopped && !isTaken(j) && !reviews.includes(j));
   const ends = [...reviews.map((j) => ({ j, why: moved })), ...paused.flatMap((j) => (pushedByOther(poll, at, j, pr) ? [{ j, why: moved }] : leadAt(pr) ? [{ j, why: 'a session works on its branch' }] : []))];
   for (const { j, why } of ends) {
-    const what = `${j.review ? 'review ' : ''}follow-up ${j.job}`;
     // A take that landed since the poll's read stops the worker itself.
     if (takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) break;
-    try {
-      const out = provider(j.sessionProvider, 'stop', j.job) as { stopped?: boolean };
-      if (markStopped(j, out)) { j.moved = why; if (j.counted) noTried(repo, pr.number, j.job, j.counted); writeJobs(poll.jobs); note(poll, at, `${what} stopped: ${why}`); }
-      else note(poll, `${at} ${what}`, `not stopped: its session provider did not stop it, tried again next poll`, 'warn');
-    } catch (e) { note(poll, `${at} ${what}`, `not stopped: ${message(e)}`, 'warn'); }
+    stopFollowUp(poll, at, j, why);
   }
 }
 function pullHold(p: PullPoll): PullHold {
@@ -266,8 +262,7 @@ export function pollPull(r: RepoPoll, pr: Pr) {
       poll.handled.push({ repo, number: pr.number });
       return;
     }
-    let queue: QueueState | undefined;
-    const queueOf = () => (queue ??= queueState(r, pr));
+    const queueOf = () => queueOnce(r, pr);
     const { d, runHeld, all, waiting, objected } = decidePull(p, h, queueOf);
     if (releaseOf(pr)) noteRelease(r, pr, waiting);
     // A take that landed since the poll's read holds each push, comment, label, rerun or start that follows: checked before each one

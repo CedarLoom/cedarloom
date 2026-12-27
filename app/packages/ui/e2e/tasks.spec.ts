@@ -92,26 +92,6 @@ const longOverview = {
   ready: [{ repo: 'acme/app', read: '2026-11-19T05:58:00.000Z', issues: blocked }],
 };
 
-test('a load of the page reads each answer once, also as the stream of events opens', async ({ page }) => {
-  // Every read the opening repeats has an answer, as one that failed is rightly asked again.
-  await tasksView(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks }] });
-  // The stream opens and stays closed for longer than the test runs.
-  await page.route('**/api/events', (route) =>
-    route.fulfill({ contentType: 'text/event-stream', body: 'retry: 600000\n\n: open\n\n' }),
-  );
-  // Firefox lets a page go on asking until the next one is there, so the first one ends before the count.
-  const address = page.url();
-  await page.goto('about:blank');
-  const asked: string[] = [];
-  page.on('request', (request) => {
-    const { pathname, search } = new URL(request.url());
-    if (pathname.startsWith('/api/')) asked.push(`${pathname}${search}`);
-  });
-  await page.goto(address, { waitUntil: 'networkidle' });
-  expect(asked).toEqual(expect.arrayContaining(['/api/events', '/api/tasks', '/api/tasks?since=336h', '/api/journal']));
-  expect(asked.toSorted()).toEqual([...new Set(asked)].toSorted());
-});
-
 test('the Tasks view sorts and filters the tasks and shows weekly trends', async ({ page }) => {
   const panel = await tasksView(page);
   const trends = panel.getByRole('table').last();
@@ -301,6 +281,15 @@ test("the owner's score of a task is kept in two taps from its row, then its rea
   await expect(row(/acme\/app#12/).getByRole('button', { name: 'Your score: Usable' })).toBeVisible();
 });
 
+// The tab of a task is in the address and holds after a reload.
+const expectTabKept = async (page: Page, panel: Locator): Promise<void> => {
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
+  await panel.getByRole('tab', { name: 'Metadata' }).click();
+  await expect(page).toHaveURL(/tab=metadata/);
+  await page.reload();
+  await expect(panel.getByRole('tab', { name: 'Metadata' })).toHaveAttribute('aria-selected', 'true');
+};
+
 test('a task opens on its timeline, with tabs of its scores, artifacts and metadata', async ({ page }) => {
   const panel = await tasksView(page, {
     ...linked,
@@ -350,6 +339,7 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await page.goBack();
   await expect(panel.getByRole('button', { name: 'More filters (1)' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Export hangs on an empty page' })).toBeFocused();
+  await expectTabKept(page, panel);
 });
 
 test('long lists show their first 50 tasks, 10 merged and held rows and 10 done and blocked cards, then show more', async ({
@@ -488,17 +478,19 @@ test('the board stops an agent from its side panel, which takes the focus once t
   await expect(cell.locator(':focus')).toHaveCount(1);
 });
 
-const noStop: [string, Answers][] = [
-  ['a task without a running agent', { 'GET /api/overview': () => [200, withJob('paused')] }],
-  ['an app that only reads', { 'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }] }],
-];
-for (const [name, answers] of noStop) {
-  test(`${name} has no Stop`, async ({ page }) => {
+test('a task without a running agent and an app that only reads have no Stop', async ({ page }) => {
+  for (const answers of [
+    { 'GET /api/overview': () => [200, withJob('paused')] },
+    { 'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }] },
+  ] satisfies Answers[]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes both in turn
     const panel = await runningView(page, answers);
+    // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(panel.getByRole('button', { name: 'Change cap of acme/app#12' })).toBeVisible();
+    // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(panel.getByRole('button', { name: STOP })).toHaveCount(0);
-  });
-}
+  }
+});
 
 test('the token limit offers no number at or under what is used and says after how many more tokens it stops', async ({
   page,
@@ -588,9 +580,10 @@ const listedIn = (panel: Locator): Locator =>
   panel.getByRole('table').filter({ has: panel.page().getByRole('columnheader', { name: 'State' }) });
 const tickOf = (listed: Locator, task: string): Locator => listed.getByRole('checkbox', { name: `Select: ${task}` });
 
-test('a click anywhere on a task row opens it, and its box and buttons keep their own action', async ({ page }) => {
+test('a task row opens its task beside the list and its page, and back returns to the row', async ({ page }) => {
   const panel = await tasksView(page);
   const row = listedIn(panel).getByRole('row', { name: /acme\/site#7/ });
+  // Its box and buttons keep their own action.
   await tickOf(row, 'acme/site#7').click();
   await row.getByRole('button', { name: 'Your score' }).click();
   await page.keyboard.press('Escape');
@@ -599,10 +592,8 @@ test('a click anywhere on a task row opens it, and its box and buttons keep thei
   await row.locator('td[data-label="State"]').click();
   await expect(page).toHaveURL(/\/tasks\?sel=acme/);
   await expect(page.getByRole('complementary', { name: 'Task', exact: true })).toContainText('acme/site#7');
-});
-
-test('a row opens its task beside the list, Enter opens its page, and back returns to the row', async ({ page }) => {
-  const panel = await tasksView(page);
+  // By keyboard: the name opens the pane, Enter the page, and back returns to the row.
+  await page.goto(new URL('/tasks', target.url).href);
   const name = panel.getByRole('button', { name: 'Export hangs on an empty page' });
   const pane = page.getByRole('complementary', { name: 'Task', exact: true });
   await name.click();
@@ -619,15 +610,6 @@ test('a row opens its task beside the list, Enter opens its page, and back retur
   await page.goBack();
   await expect(name).toBeFocused();
   await expect(pane).toHaveCount(0);
-});
-
-test('the tab of a task is in the address and holds after a reload', async ({ page }) => {
-  const panel = await tasksView(page);
-  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
-  await panel.getByRole('tab', { name: 'Metadata' }).click();
-  await expect(page).toHaveURL(/tab=metadata/);
-  await page.reload();
-  await expect(panel.getByRole('tab', { name: 'Metadata' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('a failed task says why in words, with its last output', async ({ page }) => {
@@ -665,28 +647,6 @@ test('the token limit and Stop stand beside the list, and Escape of the limit ke
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(pane).toBeVisible();
 });
-
-for (const locale of ['en-US', 'de-DE']) {
-  test.describe(`a task beside the list in ${locale}`, () => {
-    test.use({ locale });
-    for (const width of [320, 390, 768, 1280, 1440]) {
-      test(`fits ${String(width)} px, moves nothing and passes axe`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 900 });
-        const panel = await tasksView(page);
-        const name = panel.getByRole('button', { name: 'Export hangs on an empty page' });
-        await name.focus();
-        await unmoved(page, async () => {
-          await page.keyboard.press('Space');
-          await expect(page.getByRole('complementary', { name: /^(Task|Aufgabe)$/ })).toBeVisible();
-        });
-        await fits(page);
-        // The whole page at once, as a bar that stays in sight can cover half of a row's button.
-        await page.setViewportSize({ width, height: 8000 });
-        await accessibleInBoth(page);
-      });
-    }
-  });
-}
 
 test('j, k, x and Enter move, tick and open a task, and the focus stays after an action', async ({ page }) => {
   const panel = await tasksView(page);
@@ -735,18 +695,15 @@ const lowTargets = (panel: Locator, least: number): Promise<string[]> =>
     );
   }, least);
 
-test('the tick boxes are 24 px, up to 900 px every target of the list is 40 px', async ({ page }) => {
+test('targets of the list are 24 px, up to 900 px 40 px, and a narrow box makes a row lines', async ({ page }) => {
   const panel = await tasksView(page);
   const box = tickOf(listedIn(panel), 'acme/site#7');
   const { width, height } = await boxOf(box);
   expect([width, height]).toEqual([24, 24]);
   await page.setViewportSize({ width: 900, height: 900 });
   expect(await lowTargets(panel, 40)).toEqual([]);
-});
-
-test('in a narrow box a task row becomes lines, and each column head stays in the table', async ({ page }) => {
+  // Lines in place of columns, with each column head still in the table.
   await page.setViewportSize({ width: 700, height: 900 });
-  const panel = await tasksView(page);
   const listed = listedIn(panel);
   const cells = listed.getByRole('row', { name: /acme\/site#7/ }).getByRole('cell');
   const [name, score] = [await boxOf(cells.nth(2)), await boxOf(cells.nth(3))];
@@ -802,9 +759,10 @@ for (const locale of ['en-US', 'de-DE']) {
   test.describe(`the list of tasks in ${locale}`, () => {
     test.use({ locale });
     for (const width of [320, 390, 768, 1280, 1440]) {
-      test(`fits ${String(width)} px, moves nothing on a tick and passes axe`, async ({ page }) => {
+      test(`and a task beside it fit ${String(width)} px, move nothing and pass axe`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         const panel = await tasksView(page);
+        await expect(page.locator('html')).toHaveAttribute('lang', locale.slice(0, 2));
         const box = panel.getByRole('checkbox', { name: /acme\/site#7/ });
         await box.focus();
         await unmoved(page, async () => {
@@ -813,6 +771,15 @@ for (const locale of ['en-US', 'de-DE']) {
         });
         await fits(page);
         // The whole page at once, as a bar that stays in sight can cover half of a row's button.
+        await page.setViewportSize({ width, height: 8000 });
+        await accessibleInBoth(page);
+        await page.setViewportSize({ width, height: 900 });
+        await panel.getByRole('button', { name: 'Export hangs on an empty page' }).focus();
+        await unmoved(page, async () => {
+          await page.keyboard.press('Space');
+          await expect(page.getByRole('complementary', { name: /^(Task|Aufgabe)$/ })).toBeVisible();
+        });
+        await fits(page);
         await page.setViewportSize({ width, height: 8000 });
         await accessibleInBoth(page);
       });

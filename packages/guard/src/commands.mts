@@ -1,6 +1,8 @@
 // Splits a shell line into its simple commands as each shell reads it: quotes, substitutions, redirections and here-documents.
 import { PROVIDERS } from '@cedarloom/contracts/session';
 import { CLI_FILES, CLI_PACKAGE, FILLED, OVER, program, shown, SPLIT } from '@cedarloom/config/guard-names';
+import { fold } from '@cedarloom/shared/fold';
+import { NAMED } from './read-shell.mts';
 import { reads } from './reads.mts';
 import { ASSIGNMENT, filled, KEYWORDS, option, RUN_FILL, unwrap, type Valued } from './unwrap.mts';
 
@@ -13,6 +15,9 @@ const SAFE = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python
   'perl', 'awk', 'sed', 'sort', 'uniq', 'cut', 'tr', 'rg', 'cmp', 'curl', 'ln', 'stat', 'file', 'basename', 'dirname', 'realpath', 'readlink', 'pwd', 'mktemp', 'date', 'sleep', 'seq', 'shasum', '[', '[[', ':', 'for', 'done', 'fi', 'export', 'set', 'unset', 'wait', 'exit', 'break', 'continue', 'return', 'shift', 'local',
   'sha256sum', 'base64', 'od', 'ps', 'which', 'type', 'tar', 'tsc', 'actionlint', 'npx', 'pnpm', 'npm', 'uv', 'uvx',
   'ruby', 'claude', 'find', 'uptime', 'pgrep', 'kill', 'ruff', 'typos', 'du', 'df', 'lsof', 'printenv', 'shellcheck', 'pdftotext', 'pdftoppm', 'rsvg-convert', 'sips', 'ffmpeg', 'open', ...PROVIDERS]);
+// A Markdown file cat writes: a program the guard does not know may stand beside its here-document where no call but one of KEEPS names the file.
+const MARKDOWN = /[^/\0\u0001$`*?[\]{}]\.(?:md|markdown)$/i;
+const KEEPS = (words: string[]) => { const name = program(words[0] ?? ''); return name === 'gh' || CLI_FILES.has(name) || (name === 'git' && /^(?:add|commit)$/.test(words[1] ?? '')); };
 // A program by a path that names an installed one: below a bin folder named from the root, or a project's own packages or Python. Not one the
 // command itself may have put there: with a redirection, or a call before it that may write and names it, a folder above it, a bin folder or
 // what the shell fills in.
@@ -98,7 +103,8 @@ export const charge = (n: number) => {
 export const GIT_START = 2000;
 
 export type Sub = { text: string; skip: boolean };
-type Doc = { delim: string; strip: boolean; quoted: boolean; body: string };
+// file: the name of the Markdown file cat writes the body to.
+type Doc = { delim: string; strip: boolean; quoted: boolean; body: string; file?: string };
 // Forgets the redirections of the text read before.
 export const forgetRedirects = () => {
   redirects = [];
@@ -113,7 +119,8 @@ export const forgetRedirects = () => {
 // ends in an unquoted operator takes the next word as its target. shell says which shell's redirections to read. The text of
 // each substitution inside double quotes, which the shell runs too, goes into subs. A here-document body reads as commands, row by
 // row as the line goes on, except where skip holds and every command of the line is a SAFE one: then only the substitutions of an
-// unquoted body read as commands. An unclosed quote takes the rest of its row as its word, so an apostrophe in a here-document
+// unquoted body read as commands. The quoted body of a Markdown file cat writes may also stand beside a program the guard does not know
+// (MARKDOWN). An unclosed quote takes the rest of its row as its word, so an apostrophe in a here-document
 // body hides no later row. scripts: every body reads as commands too, as the command runs a file it writes (calls.mts).
 // The text of a $'...' body as bash reads it: \xHH, octal, \u and \U code points, \cX and the letter escapes; another escaped
 // character keeps its backslash.
@@ -201,6 +208,12 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
   // this reading does. Either keeps every body read as commands.
   let code = !skip;
   let keep = false;
+  // unknown: a program outside SAFE that is given nothing but words written out may stand here, which runs a body only where it gets its file.
+  let unknown = false;
+  // fed: the command being read takes the output of the one before it. own, outputs: its here-documents and the files it writes.
+  let fed = false;
+  let own: Doc[] = [];
+  let outputs: string[] = [];
   const docs: Doc[] = [];
   let pending: Doc[] = [];
   const found: Sub[] = [];
@@ -238,11 +251,17 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
   // bash, zsh, dash and ksh read a delimiter written with $'...' or $"..." differently.
   const heredoc = (delim: string, dash: boolean) => {
     if (dollar || !/^[\w.-]+$/.test(delim)) keep = true;
-    else pending.push({ delim, strip: dash, quoted, body: '' });
+    else {
+      own.push({ delim, strip: dash, quoted, body: '' });
+      pending.push(own.at(-1)!);
+    }
   };
   const redirect = (to: string) => {
     redirects.push(to);
-    if (writing) written.push(to);
+    if (writing) {
+      written.push(to);
+      outputs.push(to);
+    }
   };
   // test: the word [[ stands open (1), or its ]] was the last word (2).
   let test = 0;
@@ -294,8 +313,10 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
       const run = unwrap(words);
       const lead = typeof run === 'string' ? words : words.slice(0, words.length - run.filter((w) => w !== RUN_FILL).length);
       const head = typeof run === 'string' ? '' : run[0] ?? '';
-      if (lead.some((w, k) => w.startsWith('-') && !(head && w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || steered(words, head, out) || (head.includes('/') && !installed(head, out)) || typeof run === 'string' || !(SAFE.has(program(head)) || (!head && lead.length))) {
-        code = true;
+      const steers = typeof run === 'string' || lead.some((w, k) => w.startsWith('-') && !(head && w === '-n' && lead[k - 1] === 'nice' && /^\d+$/.test(lead[k + 1] ?? ''))) || steered(words, head, out) || (head.includes('/') && !installed(head, out));
+      if (steers || !(SAFE.has(program(head)) || (!head && lead.length))) {
+        if (steers || fed || SHELLS.has(program(head)) || NAMED.has(head) || [...lead, ...run].some((w) => /[$`*?[{]/.test(w))) code = true;
+        else unknown = true;
         if (skip && typeof run !== 'string' && !SAFE.has(program(head))) beside ||= [head, ...(SHELLS.has(program(head)) ? run.slice(1, 2) : [])].map((w) => shown(w).split('/').pop()).join(' ');
       }
       if (typeof run !== 'string') {
@@ -307,7 +328,11 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
         if (program(head) === 'tar' && tarRuns(run)) code = true;
       }
       out.push(words);
+      const [to = ''] = outputs;
+      if (words.length === 1 && words[0] === 'cat' && outputs.length === 1 && MARKDOWN.test(to)) for (const doc of own) if (doc.quoted) doc.file = fold(shown(to).split('/').pop()!);
     }
+    own = [];
+    outputs = [];
     words = [];
     cli = false;
     seen = 0;
@@ -463,7 +488,9 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
     } else if (c !== undefined && ';&|()\n'.includes(c)) {
       // A ( after a word defines a function, which may redefine a program; one that starts a command opens a subshell.
       if (c === '(' && (words.length || word)) code = true;
+      const idle = !words.length && !word && !quoted;
       cut();
+      fed = c === '|' ? line[i - 1] !== '|' && line[i + 1] !== '|' : idle && fed;
       if (c === '\n' && skip) i = bodies(i + 1) - 1;
     } else if (c === ' ' || c === '\t') {
       // Space and tab are the shell blanks; a carriage return stays in its word.
@@ -482,9 +509,14 @@ export function commands(line: string, subs: Sub[], shell: Reading, skip: boolea
     }
   }
   cut();
-  for (const sub of found) subs.push({ text: sub.text, skip: sub.skip && !code });
+  for (const sub of found) subs.push({ text: sub.text, skip: sub.skip && !code && !unknown });
+  // Whether an unknown program may get the file: a call names it, or a redirection reads it.
+  const passedOn = (file: string) => {
+    const names = (w: string) => fold(shown(w)).includes(file);
+    return out.some((call) => !KEEPS(call) && call.some(names)) || redirects.filter(names).length > written.filter(names).length;
+  };
   for (const doc of docs) {
-    const read = code || keep;
+    const read = code || keep || (unknown && (!doc.file || passedOn(doc.file)));
     if (!read) data = true;
     if (read || scripts) for (const words of commands(doc.body, subs, shell, false)) out.push(words);
     // The shell runs each substitution in an unquoted body; reading from its start keeps a quote before it from hiding it. ${name}

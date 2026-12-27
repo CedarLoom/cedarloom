@@ -141,7 +141,8 @@ const READING = new Set([
   '/api/bench/compare',
   '/api/bench/plan',
 ]);
-const writes = (req: FastifyRequest): boolean =>
+/** Whether a request may change something. */
+export const writes = (req: FastifyRequest): boolean =>
   !SAFE_METHODS.has(req.method) && !(req.method === 'POST' && READING.has(req.routeOptions.url ?? ''));
 
 /** Checks every request, unknown paths too: the Host and Origin rules, then the session cookie and the CSRF header, then,

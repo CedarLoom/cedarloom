@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isMain } from './main.mjs';
 
-const PICTURE = /^app\/(?:docs\/screenshots|packages\/ui\/e2e\/[\w.-]+-snapshots)\/([\w.-]+)\.png$/;
+const PICTURE = /^app\/docs\/screenshots\/([\w.-]+)\.png$/;
 const VIEW = /^app\/packages\/ui\/src\/.+\.(?:tsx|css)$/;
 const PART = /<!-- pictures:start -->(?:(?!<!-- pictures:).)*<!-- pictures:end -->/s;
 // Six views in light and dark; more are folded.

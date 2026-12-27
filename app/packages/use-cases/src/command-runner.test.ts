@@ -274,4 +274,11 @@ describe('sharingReads', () => {
     void execute('/home')('cedarloom', ['poll']);
     expect(runs).toEqual(['/home poll', '/home poll']);
   });
+
+  it('never shares a read of the accounts, which a sign-in may have changed since it began', () => {
+    const { runs, execute } = started();
+    void execute('/home')('cedarloom', ['accounts', '--json']);
+    void execute('/home')('cedarloom', ['accounts', '--json']);
+    expect(runs).toEqual(['/home accounts --json', '/home accounts --json']);
+  });
 });

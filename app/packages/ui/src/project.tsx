@@ -54,7 +54,7 @@ const Project = ({
   <Stack>
     <Group gap="md">
       <Title order={2}>{repo}</Title>
-      <WorkModeControl client={client} repo={repo} mode={workMode} done={watched.refresh} />
+      <WorkModeControl client={client} repo={repo} mode={workMode} done={() => watched.refresh()} />
       <HostLink repo={repo} />
     </Group>
     <ViewTabs

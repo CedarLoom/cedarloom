@@ -36,7 +36,7 @@ import {
   accountsReport,
   watcherRuns,
 } from '@cedarloom/use-cases';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
@@ -44,6 +44,7 @@ import { replies } from './replies.ts';
 import { type Kept, lastAnswer, type Remembered } from './last-answer.ts';
 import { type Machine } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
+import { writes } from './session.ts';
 
 // GET /api/choices: the defaults CedarLoom took in place of asking the owner in a window of the fixed list, newest first.
 // GET /api/choices/as: the decisions of the last 30 days another level of autonomy would have answered otherwise, one replay at a time.
@@ -73,7 +74,31 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
 // The most milliseconds old a scan of the process table may be when it answers.
 const SCAN_MS = 30_000;
 
-// GET /api/accounts: each agent's accounts as their providers read them now, with the watcher's readings of the last 24 hours.
+// GET /api/accounts: each agent's accounts as their providers read them, with the watcher's readings of the last 24 hours, kept.
+// It answers with its last read while a fresh one runs. A write, or the end of a command the page follows, may have switched
+// or changed an account, so either drops that answer and the next request waits for a new read.
+export const accountsRoute = (app: FastifyInstance, machine: Machine, log: (error: unknown) => void) => {
+  const { exec, stored, version, spawn } = machine;
+  const { kept } = replies(version);
+  const accounts = lastAnswer(() => accountsReport(exec), machine, stored.of('accounts', BODIES.accounts));
+  app.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => kept(reply, await accounts()));
+  // A request the guard or its schema refuses never gets to preHandler, so it drops nothing.
+  const admitted = new WeakSet<FastifyRequest>();
+  app.addHook('preHandler', async (req) => {
+    if (writes(req)) admitted.add(req);
+  });
+  app.addHook('onSend', async (req) => {
+    if (admitted.has(req)) accounts.reset(log);
+  });
+  const followed: Machine['spawn'] = (command, args) => {
+    const child = spawn(command, args);
+    // Registered first, so the answer is gone before the page learns that the command ended.
+    void child?.exited.then(() => accounts.reset(log));
+    return child;
+  };
+  return { reset: accounts.reset, spawn: followed };
+};
+
 // GET /api/watcher/runs: whether the watcher runs, since when, and its runs of the last 7 days. GET /api/health: each
 // check of cedarloom health. GET /api/export: the anonymous report, which the page shows before it saves it. The others read
 // only local files.
@@ -96,7 +121,6 @@ export const usageRoutes = (app: FastifyInstance, { exec, now, version }: Machin
     if (!done.ok && scan?.read === running) scan = undefined;
     return done;
   };
-  routes.get('/api/accounts', read(BODIES.accounts), async (_req, reply) => answer(reply, await accountsReport(exec)));
   routes.get('/api/health', read(BODIES.health), async (_req, reply) => answer(reply, await healthReport(exec)));
   routes.get('/api/export', read(BODIES.export), async (_req, reply) => answer(reply, await anonymousReport(exec)));
   routes.get('/api/watcher/runs', read(BODIES.runs), async (_req, reply) => answer(reply, await watcherRuns(exec)));
@@ -126,7 +150,7 @@ export const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owner
 
 // The remembered reads of one route, one per key its request names, stored as `name` and that key.
 // shortcut: keeps one answer per key until the app ends, drop the oldest once keys grow past a user's picks.
-const readsOf = <T>(name: string, schema: z.ZodType<T>, { stored, ...machine }: Machine) => {
+export const readsOf = <T>(name: string, schema: z.ZodType<T>, { stored, ...machine }: Machine) => {
   // The read is a fixed method, so no call goes to a value a request's key looked up.
   const reads = new Map<string, { read: Remembered<T> }>();
   return {
@@ -138,6 +162,8 @@ const readsOf = <T>(name: string, schema: z.ZodType<T>, { stored, ...machine }: 
     reset: (log: (error: unknown) => void): void => {
       for (const remembered of reads.values()) remembered.read.reset(log);
     },
+    // Also for a key no request asked for since the start, which reset does not know.
+    dropStored: (key: string): void => stored.of(`${name} ${key}`, schema).drop(),
   };
 };
 

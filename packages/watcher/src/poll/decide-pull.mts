@@ -4,7 +4,7 @@ import { failsAt, holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { Check } from '@cedarloom/contracts/tracker';
 import { budget } from '@cedarloom/providers/registry';
 import { authorLogin } from '@cedarloom/shared/precheck';
-import { COMMIT, commitDate, headChecks, message, note, noTriesOf, own, repositoryOf, sameLabel } from '../common.mts';
+import { COMMIT, commitDate, headChecks, key, message, note, noTriesOf, own, repositoryOf, sameLabel } from '../common.mts';
 import { labelTimes, ownerAnswer, texts } from '../ends.mts';
 import { approvable, asApproved } from '../merge/approve.mts';
 import { conflicted } from '../merge/comments.mts';
@@ -23,7 +23,8 @@ import { unapproved } from '../runs/trust.mts';
 import { holdsRed } from '../select/red.mts';
 import { asPending, type Lost, lostRunner, refusal } from '../starts/lost-runner.mts';
 import { changesAsked, decide, held, objections, sessionEnd, withoutBots } from '../watch.mts';
-import type { On, PullHold, PullPoll } from './pull-poll.mts';
+import { isJobOf, type On, type PullHold, type PullPoll } from './pull-poll.mts';
+import { faultFor } from './queue-faults.mts';
 import { readPull } from './read-ahead.mts';
 import type { RepoPoll } from './repo.mts';
 
@@ -104,10 +105,12 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     d = decide(judged, context);
     if (d.action === 'merge' || d.action === 'follow-up') {
       const { queued, away } = queueOf();
+      const left = !queued && d.action === 'merge' ? away() : null, fault = left && faultFor(r, pr, left);
       // Its own failure in the queue is a red check of its head. A release pull request that only merges goes to the owner (mergePull).
-      const runs = !queued && d.action === 'merge' && !release?.passes ? away()?.runs ?? [] : [];
+      const runs = release?.passes ? [] : left?.runs ?? [];
       // A push takes a queued pull request out of the queue, or the host refuses it.
       if (queued) d = { action: 'wait', reason: `in the merge queue of ${pr.baseRefName}, which takes no push` };
+      else if (fault) d = { action: 'wait', reason: `${fault.name} fails in the merge queue of ${pr.baseRefName} for other pull requests too, queued again once that is fixed` };
       else if (runs.length) {
         d = decide(judged, { ...context, queueFailed: failedJobs(runs) });
         if (d.action === 'follow-up') d.runs = runs;
@@ -142,27 +145,29 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     const left = flowRuns.at(-1), inLoop = left?.status === 'ended' && endedInLoop(left);
     if (d.action !== 'skip' && inLoop && left.prHead === pr.headRefOid && !(Date.parse(ownerAnswered().unlabelled ?? '') > Date.parse(left.endedAt ?? ''))) d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} in its review loop at this head, left to its owner` };
     if (d.action !== 'skip' && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (failsAt(left.verdicts, left.prHead) || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && answerAt(cfg.answers, 'questions', 'critical') !== 'ask') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open without asking` };
-    // The watcher's own draft is ready again once its objections are settled, whatever comes next, a run that waits for its checks too: a
-    // workflow may run only then. Not in the work mode watch, which changes nothing.
-    if (drafted && !watchOnly && !running && !waits) {
-      const c = contextOf();
-      if (!objections(c).length) {
-        if (settled(drafted, pr.headRefOid, c.texts, c.needsOwner.unlabelled, cut)) {
-          runHeld = false;
-          d = { action: 'ready', reason: 'the text that asked for changes is settled' };
-        } else if (d.action === 'wait' || d.action === 'merge') d = { action: 'wait', reason: 'a draft: the text that asked for changes was answered without a push, or its worker did not finish; push, or mark it ready yourself' };
-      }
-    }
-    // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
-    if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };
   }
+  // Whether it is the watcher's to act on, whoever works on it: not one a person took, a person's draft or an outsider's.
+  const mine = COMMIT.test(pr.headRefOid) && !prTaken(poll, repo, pr.number, pr.headRefName) && held({ ...pr, isDraft: pr.isDraft && !drafted, labels: pr.labels.filter((l) => !sameLabel(l.name, names.session)) }, false, false, false, r.mergers, names, release) === null;
+  // The watcher's own draft is ready again once its objections are settled, whatever comes next, a run that waits for its checks too: a
+  // workflow may run only then. Also while a session works on its branch, which may wait for just that. Not in the work mode watch, which
+  // changes nothing.
+  if (mine && drafted && !watchOnly && !running && !waits) {
+    const c = contextOf();
+    if (!objections(c).length) {
+      if (settled(drafted, pr.headRefOid, c.texts, c.needsOwner.unlabelled, cut)) {
+        runHeld = false;
+        d = { action: 'ready', reason: 'the text that asked for changes is settled' };
+      } else if (d.action === 'wait' || d.action === 'merge') d = { action: 'wait', reason: 'a draft: the text that asked for changes was answered without a push, or its worker did not finish; push, or mark it ready yourself' };
+    }
+  }
+  // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
+  if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };
   // A finding at the head of a queued pull request takes it out of the queue, before its follow-up starts and also while a worker, a
   // session, a pause or the owner's label holds it, as the queue would merge it: an unanswered text that asks for changes, or a failed
-  // verdict that stands at the head. Not one a person took, nor one the watcher leaves alone whoever works on it (a person's draft, an outsider's).
-  // One queued again by hand after the watcher took it out at this head stays, until a newer finding. A read of these that fails keeps
-  // the decision made without them.
-  const mine = !prTaken(poll, repo, pr.number, pr.headRefName) && held({ ...pr, isDraft: pr.isDraft && !drafted, labels: pr.labels.filter((l) => !sameLabel(l.name, names.session)) }, false, false, false, r.mergers, names, release) === null;
-  if (mine && !drafted && COMMIT.test(pr.headRefOid) && mayQueue(r, pr)) try {
+  // verdict that stands at the head. One queued again by hand after the watcher took it out at this head stays, until a newer finding.
+  // A follow-up at work on its branch, whose push the host would refuse, takes it out each time; not a review, which pushes nothing, nor
+  // one that waits for an answer. A read of these that fails keeps the decision made without them.
+  if (mine && !drafted && mayQueue(r, pr)) try {
     const { queued } = queueOf();
     const left = poll.left?.get(at);
     const since = left?.head === pr.headRefOid ? left : { texts: -Infinity, verdicts: -Infinity };
@@ -172,15 +177,18 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
       const standing = gate()?.standing;
       return standing !== undefined && !standing.valid && standing.failed;
     };
-    if ((asks || failed()) && !takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'dequeue', by: asks ? 'text' : 'verdict', read: readAt, reason: asks ? 'a trusted text asks for changes' : `a review has Blocking or Important findings at ${pr.headRefOid}` };
+    const works = queued && !waits && poll.running.has(key(repo, pr.number)) && poll.jobs.some((j) => isJobOf(repo, pr, j) && !j.handled && !j.review);
+    const by = asks ? 'text' : failed() ? 'verdict' : works ? 'worker' : null;
+    const why = { text: 'a trusted text asks for changes', verdict: `a review has Blocking or Important findings at ${pr.headRefOid}`, worker: 'a follow-up works on its branch' };
+    if (by && !takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'dequeue', by, read: readAt, reason: why[by] };
   } catch (e) {
     if (budget.paused()) throw e;
-    note(poll, `${at} queue`, `not checked for a finding in the merge queue: ${message(e)}`, 'warn');
+    note(poll, `${at} queue`, `not checked for a finding or a follow-up in the merge queue: ${message(e)}`, 'warn');
   }
   // An objection makes it a draft, whatever holds it, as a merge queue, an auto-merge or a person could merge it meanwhile; not in the work
   // mode watch, which changes nothing. A pull request left alone is read again only once it changed.
   let objected: Text[] = [];
-  if (mine && (drafted || !watchOnly) && COMMIT.test(pr.headRefOid) && (read || poll.unobjected?.get(at) !== pr.updatedAt)) try {
+  if (mine && (drafted || !watchOnly) && (read || poll.unobjected?.get(at) !== pr.updatedAt)) try {
     const standing = objections(contextOf());
     if (newObjection(repo, pr.number, standing, drafted ? [] : poll.undrafted?.get(at))) objected = standing;
     else (poll.unobjected ??= new Map()).set(at, pr.updatedAt);

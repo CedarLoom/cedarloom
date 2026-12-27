@@ -1,7 +1,7 @@
 import './outbox.css';
 import { Button, Text, VisuallyHidden } from '@mantine/core';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { InUndo, SidePane } from './frame.tsx';
 import { type HeldAnswer, refusedText, unusedText, useHeldAnswers } from './held-answers.ts';
@@ -212,7 +212,11 @@ interface PaneProps {
 // "Not sent yet": what is held, counted down, what is kept here without a connection, and what did not count.
 const Pane = ({ held, lost, change, failed, close }: PaneProps): ReactNode => {
   const about = useRef<HTMLParagraphElement>(null);
-  useEffect(() => focusedInPlace(about.current), []);
+  // A ref callback, not an effect: the pane's portal mounts after this component's effects ran.
+  const takeFocus = useCallback((node: HTMLParagraphElement | null): void => {
+    about.current = node;
+    focusedInPlace(node);
+  }, []);
   const { list } = held;
   const able = {
     back: idsOf(list.filter(goesBack(lost))),
@@ -239,7 +243,7 @@ const Pane = ({ held, lost, change, failed, close }: PaneProps): ReactNode => {
         </>
       }
     >
-      <Text size="sm" tabIndex={-1} ref={about} className="outbox-about">
+      <Text size="sm" tabIndex={-1} ref={takeFocus} className="outbox-about">
         {text('ui.outbox.about', { lost: String(lost) })}
       </Text>
       {failed !== null && <Failed message={failed} focus={false} />}

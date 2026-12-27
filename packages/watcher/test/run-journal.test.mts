@@ -292,3 +292,14 @@ test('run journal: gate log artifact: the gate log the workflow kept in the work
   assert.ok(quiet(() => runEnded(h, ended('h'), false)));
   assert.deepEqual(readJournal('h').events.filter(is('artifact.recorded')).map((e) => e.kind), []);
 });
+
+test('run journal: run list says why an open gate takes no answer once a worker ran without a sandbox', () => {
+  appendEvent('refused', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'high', taskKeys: ['o/r#9'] });
+  appendEvent('refused', { event: 'gate.opened', gateId: 'owner-a', kind: 'owner', headSha: 'a'.repeat(40), summary: 's' });
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('loose')]));
+  const home = mkdtempSync(join(root, 'home-'));
+  const listed = spawnSync(process.execPath, [fileURLToPath(new URL('../src/run-show.mts', import.meta.url)), 'list', '--json'], { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
+  rmSync(join(dir, 'jobs.json'));
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.equal(JSON.parse(listed.stdout).runs.find((l: { runId: string }) => l.runId === 'refused').gateRefusal, 'worker loose ran without a sandbox');
+});

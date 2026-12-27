@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decideHook } from './guard-helper.mts';
@@ -175,4 +175,32 @@ test('guard push: a line that is not plain counts every folder it names', async 
   assert.equal(await decide(start, `(${cd}); ${push}`), null);
   assert.match(await decide(start, `(${cd}); ${push}`, undefined, 'PowerShell') ?? '', RELEASE);
   assert.match(await decide(start, `(${cd}); ${push}`, { XDG_CONFIG_HOME: config, XDG_STATE_HOME: config, SHELL: '/usr/local/bin/pwsh' }) ?? '', RELEASE);
+});
+
+test('guard push: a push the guard cannot tell passes to a literal local path outside every watched checkout', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'guard-push-config-')), start = repository(), top = mkdtempSync(join(tmpdir(), 'guard-local-'));
+  mkdirSync(join(home, 'cedarloom'));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': {} } } }));
+  const env = { XDG_CONFIG_HOME: home, XDG_STATE_HOME: home }, bare = join(top, 'bare.git'), fresh = join(top, 'fresh.git');
+  execFileSync('git', ['init', '--quiet', '--bare', bare]);
+  const checkout = (repo: string) => { const folder = repository(); execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', `https://github.com/${repo}.git`]); return folder; };
+  const [watched, other] = [checkout('o/r'), checkout('p/q')];
+  execFileSync('git', ['init', '--quiet', '--bare', join(watched, 'inner.git')]);
+  symlinkSync(watched, join(top, 'link'));
+  for (const command of [
+    `git fetch --tags && git push ${bare} main`, `cd "$NOWHERE" && git push -q ${bare} HEAD:main`, `git fetch --tags && git push ${other} main`,
+    `git init -q --bare ${fresh} && git init -q ${top}/w && cd ${top}/w && git push ${fresh} main`, `cd ${top} && git init -q --bare fresh.git && git -C ${top}/w push ${fresh} main`,
+  ]) assert.equal(await decide(start, command, env), null, command);
+  for (const command of [
+    'git push origin main', 'git push "$REMOTE" main', 'git push "$T/bare.git" main', 'git push ../bare.git main', `git push ${watched} main`, `git push ${watched}/inner.git main`, `git push ${top}/link main`, `git push ${fresh} main`,
+    `git worktree add ${fresh}; git push ${fresh} main`, `git config url.https://github.com/.insteadOf ${top}/; git push ${bare} main`,
+  ]) assert.match(await decide(start, `git fetch --tags; ${command}`, env) ?? '', UNSURE, command);
+  // A tag it can name stays a release, a config it cannot read watches every repository, and a setting may lead the path elsewhere.
+  assert.match(await decide(start, `git push ${bare} refs/tags/v1.0.0`, env) ?? '', RELEASE);
+  const broken = mkdtempSync(join(tmpdir(), 'guard-push-config-'));
+  mkdirSync(join(broken, 'cedarloom'));
+  writeFileSync(join(broken, 'cedarloom', 'cedarloom.json'), '{');
+  assert.match(await decide(start, `git fetch --tags && git push ${other} main`, { XDG_CONFIG_HOME: broken, XDG_STATE_HOME: broken }) ?? '', UNSURE);
+  execFileSync('git', ['-C', start, 'config', 'url.https://github.com/.pushInsteadOf', `${top}/`]);
+  assert.match(await decide(start, `git fetch --tags && git push ${bare} main`, env) ?? '', UNSURE);
 });

@@ -20,9 +20,10 @@ const DAY = 86_400_000;
 
 const HELP = `node mishap.mts detect
   Records causes from the watcher's tasks.jsonl and watcher.log, each under the date it happened, with no model call:
-  three failed ends in a row of one agent and model, one CI job red on three pull requests of a repository within 7 days,
-  the held starts no reason class covers, per day once it is over, and one per day for each warned or failed check of
-  cedarloom health that names no repository. Each run reads what happened since the last one.
+  three failed ends in a row of one agent and model, one CI job red on three pull requests of a repository within 7 days
+  (picture changes apart, the summary job check not beside others), the held starts no reason class covers, per day once
+  it is over, and one per day for each warned or failed check of cedarloom health that names no repository. Each run reads
+  what happened since the last one.
   The watcher runs it daily. It records through the kaizen skill's mishap.mts add, with --date and --once.`;
 
 // A cause a detector found: when it happened, and what the log records of it.
@@ -40,6 +41,9 @@ const found = (at: string, cause: Omit<Found, 'at' | 'who' | 'cost'>, who: strin
 type Ended = Extract<Event, { event: 'ended' }>;
 export const FAILED_ENDS = { slug: 'worker-ends-failed', kind: 'failure', text: 'Three ends in a row of the watcher\'s workers on one agent and model failed, with no done end between them, so that agent and model produced nothing.' };
 const RED_JOB = { slug: 'ci-job-red-on-three-pull-requests', kind: 'failure', text: 'One CI job was red on three pull requests of a repository within 7 days, so the job itself may be broken rather than the changes.' };
+const RED_PICTURES = { slug: 'ci-pictures-changed-on-three-pull-requests', kind: 'failure', text: 'One CI job was red on picture comparisons alone on three pull requests of a repository within 7 days: expected changes of a view, counted apart from a broken job.' };
+// The job that only sums up the others: red beside them, it is no cause of its own.
+const SUMMARY_JOB = 'check';
 const HELD_OTHER = { slug: 'start-held-for-reason-other', kind: 'rule blocked work', text: 'The watcher held a start for a reason that none of the report\'s reason classes covers, so the report counts it as other.' };
 
 const agentModel = (e: Ended) => `${e.agent} ${e.model ?? 'default model'}`;
@@ -63,33 +67,50 @@ export function failedRows(events: Event[]): Ended[][] {
 const failedEnds = (events: Event[]) => failedRows(events).map((row) => {
   const e = row.at(-1)!;
   const number = e.pr ?? e.issue;
-  return found(e.at, FAILED_ENDS, agentModel(e), `3 failed ends in a row, the last ${e.repo}${number === null ? '' : `#${number}`} at ${e.at.slice(11, 16)}Z`);
+  // The class first, and for other its raw reason, so the next unknown one is easy to sort.
+  const why = !e.reason ? '' : `, ${e.reason.class === 'other' ? `other: ${e.reason.text}` : e.reason.class}`;
+  return found(e.at, FAILED_ENDS, agentModel(e), `3 failed ends, last ${e.repo}${number === null ? '' : `#${number}`} ${e.at.slice(11, 16)}Z${why}`);
 });
 
 // One CI job red on three pull requests of a repository within 7 days, by the watcher log's lines that name a pull request's failed
-// checks (`CI red: <job>, <job>`; a matrix job's name holds `, ` within parentheses): each pull request counts once per job, at its first such line. Each third one records, and the count starts over.
+// checks (`CI red: <job>, <job>`; a matrix job's name holds `, ` within parentheses): each pull request counts once per job, at its
+// first such line. Each third one records, and the count starts over. A job a follow-up's line names under `pictures only:`, and no
+// other follow-up of that pull request found red otherwise, counts apart.
+const JOBS = /, (?![^(]*\))/;
 function redJobs(log: string): Found[] {
-  const first = new Map<string, { repo: string; job: string; prs: Map<number, string> }>();
+  // pictures: when a follow-up's line first named the job so, which may be days after a hold's line named it red.
+  type Red = { at: string; pictures?: string; broken: boolean };
+  const first = new Map<string, { repo: string; job: string; prs: Map<number, Red> }>();
   for (const line of log.split('\n')) {
     const { at = '', key = '', said = '' } = parsed(line) ?? {};
     const pr = /^(\S+\/\S+)#(\d+)$/.exec(key);
     const red = /CI red: ([^;]+)/.exec(said);
     if (!pr || !red) continue;
     const [, repo = '', n = ''] = pr;
-    for (const job of red[1]!.split(/, (?![^(]*\))/)) {
+    const jobs = red[1]!.split(JOBS);
+    const pictures = /; pictures only: ([^;]+)/.exec(said)?.[1]!.split(JOBS) ?? [];
+    for (const job of jobs.length > 1 ? jobs.filter((j) => j !== SUMMARY_JOB) : jobs) {
       const k = `${repo.toLowerCase()}\0${job}`;
-      const prs = (first.get(k) ?? first.set(k, { repo, job, prs: new Map() }).get(k)!).prs;
-      if (!prs.has(Number(n))) prs.set(Number(n), at);
+      const { prs } = first.get(k) ?? first.set(k, { repo, job, prs: new Map() }).get(k)!;
+      const seen = prs.get(Number(n)) ?? prs.set(Number(n), { at, broken: false }).get(Number(n))!;
+      if (pictures.includes(job)) seen.pictures ??= at;
+      else if (said.includes(' started: ')) seen.broken = true;
     }
   }
   const out: Found[] = [];
   for (const { repo, job, prs } of first.values()) {
-    let row: [number, string][] = [];
-    for (const [n, at] of [...prs].sort(([, a], [, b]) => a.localeCompare(b))) {
-      row = [...row.filter(([, t]) => Date.parse(at) - Date.parse(t) <= 7 * DAY), [n, at]];
-      if (row.length < 3) continue;
-      out.push(found(at, RED_JOB, repo, `${job} red on ${row.map(([p]) => `#${p}`).join(', ')}`));
-      row = [];
+    for (const [cause, apart] of [[RED_JOB, false], [RED_PICTURES, true]] as const) {
+      let row: [number, string][] = [];
+      const own = [...prs].flatMap(([n, r]): [number, string][] => {
+        const pictures = r.broken ? undefined : r.pictures;
+        return (pictures !== undefined) === apart ? [[n, pictures ?? r.at]] : [];
+      }).sort(([, a], [, b]) => a.localeCompare(b));
+      for (const [n, at] of own) {
+        row = [...row.filter(([, t]) => Date.parse(at) - Date.parse(t) <= 7 * DAY), [n, at]];
+        if (row.length < 3) continue;
+        out.push(found(at, cause, repo, `${job} red on ${row.map(([p]) => `#${p}`).join(', ')}`));
+        row = [];
+      }
     }
   }
   return out;

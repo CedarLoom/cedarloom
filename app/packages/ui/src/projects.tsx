@@ -16,7 +16,7 @@ import { type ProjectState, stateOf, type WorkReads, workOf } from './project-wo
 import { Scoped } from './repo-scope.tsx';
 import { jobStatusText } from './starts.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
-import { WorkModeControl } from './work-mode.tsx';
+import { type ModeChange, useModeSaid, WorkModeControl } from './work-mode.tsx';
 
 type Schemas = components['schemas'];
 type Watched = Schemas['WatchedRepos']['repos'][number];
@@ -37,7 +37,7 @@ const wordsOf = (state: ProjectState): string => {
 const rowOf = (
   { repo, workMode }: Watched,
   { states, ...reads }: WorkReads & { states: Schemas['ProjectStates'] | null },
-  modes: { client: Api; done: () => void },
+  modes: { client: Api; done: (change: ModeChange) => void },
 ): readonly [string, ...ReactNode[]] => {
   const work = workOf(repo, reads);
   const state = stateOf(work, states?.projects.find((one) => one.repo === repo)?.checks);
@@ -102,6 +102,19 @@ const Tables = ({
 export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const { overview, states, steps, queue } = useProjectReads(client);
   const read: Renewed<unknown>[] = [overview, states, steps, queue];
+  // Outside the tables: a project set to Off leaves them, and its Undo stays.
+  const modeSaid = useModeSaid(
+    client,
+    {
+      name: (repo) => text('ui.work-mode.name', { repo }),
+      words: ({ repo, to }) => text('ui.work-mode.said', { repo: shortRepoOf(repo), mode: to }),
+    },
+    watched.refresh,
+  );
+  const done = (change: ModeChange): void => {
+    watched.refresh();
+    if (change.from !== change.to) modeSaid.changed(change);
+  };
   const reads = {
     overview: dataOf(overview.answered),
     states: dataOf(states.answered),
@@ -118,11 +131,12 @@ export const Projects = ({ client, watched }: { client: Api; watched: WatchedRep
             <NoProject />
           ) : (
             <WithFindings findings={[...(reads.overview?.findings ?? []), ...(reads.states?.findings ?? [])]}>
-              <Tables repos={repos} reads={reads} modes={{ client, done: watched.refresh }} />
+              <Tables repos={repos} reads={reads} modes={{ client, done }} />
             </WithFindings>
           )
         }
       </Shown>
+      {modeSaid.said}
       {read.map(({ answered, again }, index) => (
         <FailedAnswer key={String(index)} answered={answered} again={again} />
       ))}

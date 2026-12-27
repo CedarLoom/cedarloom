@@ -35,6 +35,7 @@ function state() {
     { event: 'queued', at: ago(200), repo: REPO, issue: 7, pr: null },
     { event: 'claimed', at: ago(31), repo: REPO, issue: 6, pr: null }, ...['a', 'b', 'c'].map((n) => ended(6, `j6${n}`, 'stopped', { class: 'stopped', text: 'its pull request merged while it ran' })),
   ];
+  write('queue-faults.json', JSON.stringify({ [REPO.toLowerCase()]: [{ since: ago(3), pulls: { 4: {} } }, { since: ago(9), pulls: { 5: {} }, settled: ago(1) }] }));
   write('tasks.jsonl', lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
   write('watcher.log', Array.from({ length: 6 }, (_, i) => `${ago(2)} error poll failed: boom ${i}`).join('\n') + '\n');
   return folder;
@@ -50,6 +51,7 @@ test('health checks: each area reads fixture state', () => {
   assert.equal(by['ready-to-merge-hours']!.value, 7);
   assert.deepEqual([by['oldest-ready-wait']!.value, by['oldest-ready-wait']!.status], [`${REPO}#4: 30`, 'fail']);
   assert.deepEqual([by[`branch-red:${REPO}`]!.status, by[`branch-red:${REPO}`]!.value], ['fail', 5]);
+  assert.deepEqual([by[`queue-broken:${REPO}`]!.status, by[`queue-broken:${REPO}`]!.value], ['fail', 3]);
   assert.deepEqual([by[`release-pr:${REPO}`]!.status, by[`release-pr:${REPO}`]!.value], ['fail', 60]);
   // Between the hold and hard lines the processor is in use, no finding; above the hard one it takes a lasting reading.
   assert.deepEqual([by['cpu-busy']!.value, by['cpu-busy']!.status], [90, 'ok']);
@@ -73,6 +75,18 @@ test('health jobs: a run that a merge, a close, a new head or a person ended did
   const by = Object.fromEntries(health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.map((c) => [c.id, c.value]));
   assert.match(String(by['failed-runs']), /: 3$/);
   assert.match(String(by['repeated-job-failures']), /: 1$/);
+});
+
+test('health repeated failures: ends of class other add up only where their raw reason is the same', () => {
+  const folder = state();
+  const ended = (job: string, text: string) => ({ event: 'ended', at: ago(1), repo: REPO, issue: 9, pr: 19, job, kind: 'build', start: ago(2), end: ago(1), outcome: 'failed', reason: { class: 'other', text } });
+  const check = (texts: string[]) => {
+    writeFileSync(join(folder, 'tasks.jsonl'), [{ event: 'claimed', at: ago(3), repo: REPO, issue: 9, pr: null }, ...texts.map((text, i) => ended(`o${i}`, text))].map((l) => JSON.stringify(l)).join('\n') + '\n');
+    const c = health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.find((x) => x.id === 'repeated-job-failures')!;
+    return [c.status, c.value];
+  };
+  assert.deepEqual(check(['a', 'b', 'c', 'd', 'e', 'f', 'g']), ['ok', 'other: a: 1']);
+  assert.deepEqual(check(['a', 'b', 'b', 'b', 'b']), ['warn', 'other: b: 4']);
 });
 
 test('state folder: an absolute CEDARLOOM_STATE_DIR first, else XDG_STATE_HOME, else ~/.local/state; a relative one is ignored', () => {

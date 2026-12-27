@@ -82,6 +82,8 @@ export const RunList = z.object({
         .optional(),
       steps: z.array(RunStep).optional(),
       gates: z.record(z.string(), RunGate),
+      /** Why cedarloom takes no answer at the run's open gates, as after a worker without a sandbox; null where it does. */
+      gateRefusal: z.string().nullable().optional(),
     }),
   ),
   unreadable: z.array(z.object({ runId: z.string() })),

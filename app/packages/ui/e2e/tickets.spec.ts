@@ -89,12 +89,12 @@ test('lists the tickets by state with counts and reasons, and the address keeps 
   await expect(pane).toBeHidden();
 });
 
-for (const [name, refine, labels] of [
-  ['Refine and build', true, ['cl:refine', 'cl:ready-for-agent']],
-  ['Mark ready', false, ['cl:ready-for-agent']],
-] as const) {
-  test(`${name} works for one and several tickets, and Undo takes it back`, async ({ page }) => {
-    const { sent } = await open(page);
+test('Refine and build and Mark ready work for one and several tickets, and Undo takes them back', async ({ page }) => {
+  const { sent } = await open(page);
+  for (const [name, refine, labels] of [
+    ['Refine and build', true, ['cl:refine', 'cl:ready-for-agent']],
+    ['Mark ready', false, ['cl:ready-for-agent']],
+  ] as const) {
     for (const refs of [['acme/site#41'], ['acme/site#41', 'acme/app#12']]) {
       // oxlint-disable-next-line no-await-in-loop -- one round after the other
       expect(await actAndUndo(page, sent, name, refs)).toEqual([
@@ -102,8 +102,8 @@ for (const [name, refine, labels] of [
         ...refs.toReversed().map((issue) => ['/api/tickets/unready', { issue, labels }]),
       ]);
     }
-  });
-}
+  }
+});
 
 test('Put off and Release work for one and several tickets, and Undo takes them back', async ({ page }) => {
   const { sent } = await open(page);

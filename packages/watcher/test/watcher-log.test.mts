@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { logger } from '@cedarloom/shared/log';
 import { conflictedFiles, startedLine } from '../src/watch.mts';
+import { picturesOnly } from '../src/starts/failed-runs.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { stopAfter } from '../../shared/test/leftovers.mts';
 
@@ -127,4 +128,15 @@ test('watcher log: conflict log names the files: a conflict follow-up\'s started
   assert.deepEqual(files, ['a.txt', 'c.txt']);
   assert.equal(startedLine({ conflict: 'main abc', reasons: ['a merge conflict with main'], failed: [], texts: [] }, files), 'conflict follow-up started: a merge conflict with main; conflicted files: a.txt, c.txt');
   assert.equal(startedLine({ n: 1, of: 3, head: 'abc', reasons: ['CI red: lint'], failed: ['lint'], texts: [] }, []), 'follow-up 1 started: CI red: lint');
+});
+
+test('pictures only: a job whose failed tests all failed on a picture comparison is named as such on the follow-up line', () => {
+  const head = (n: number, test: string) => `2026-12-27T10:00:00.0000000Z   ${n}) [chromium] › e2e/${test}.spec.ts:1:1 › a view ───`;
+  const error = (text: string) => `2026-12-27T10:00:00.0000000Z     \x1b[31mError: \x1b[39m${text}`;
+  const picture = [head(1, 'a'), error('expect(page).toHaveScreenshot(expected) failed'), '1 failed', '2026-12-27T10:00:00.0000000Z Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL'].join('\n');
+  const job = (name: string, log: string) => ({ id: 1, name, conclusion: 'failure', startedAt: null, completedAt: null, steps: [], log });
+  const jobs = [job('e2e (1)', picture), job('e2e (2)', `${picture}\n${head(2, 'b')}\n${error('expect(locator).toHaveAttribute(expected) failed')}`), job('lint', 'Error: 2 problems')];
+  const only = picturesOnly([{ id: 1, name: 'ci', conclusion: 'failure', attempt: 1, jobs }]);
+  assert.deepEqual(only, ['e2e (1)']);
+  assert.equal(startedLine({ n: 1, of: 3, head: 'abc', reasons: ['CI red: e2e (1), e2e (2)'], failed: ['e2e (1)', 'e2e (2)'], texts: [] }, [], only), 'follow-up 1 started: CI red: e2e (1), e2e (2); pictures only: e2e (1)');
 });

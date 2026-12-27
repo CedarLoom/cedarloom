@@ -27,7 +27,7 @@ Every view reads the output of the [`cedarloom` command](/cli) 0.39.0 or later, 
 npm install --global @cedarloom/cli
 ```
 
-The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr`, `tickets` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute. The ticket list is read anew sooner after an action on a ticket or once the watcher has written new state. `doctor`, the slowest, runs again only once your user config or the version of the installed `cedarloom` changed, after 6 hours, a minute or more after a run that failed, or at once, without that minute's wait, when you press Check again on Health or pick Run the doctor in the command palette. An app that an agent's session started refuses those two, as it changes nothing.
+The reads that take seconds, most of them crawling GitHub (`accounts`, `config compare`, `todo`, `status`, `watch list`, `overview`, `pr`, `tickets`, `bench suggest` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute. The ticket list is read anew sooner after an action on a ticket or once the watcher has written new state. An action that may change something, such as switching an account, drops the app's answer for the accounts, so the next request for them waits for a new read; an open Accounts page shows its previous answer until that read ends. Opening an account's side column reads nothing. Adding a task to a suite drops the suggested tasks in the same way. `doctor`, the slowest, runs again only once your user config or the version of the installed `cedarloom` changed, after 6 hours, a minute or more after a run that failed, or at once, without that minute's wait, when you press Check again on Health or pick Run the doctor in the command palette. An app that an agent's session started refuses those two, as it changes nothing.
 
 The app imports no plugin code, and these views change files only through nine kinds of buttons, which run commands: Put first, To bottom, Hold and Release in the start order, Refine and build, Mark ready, Put off and Release on the tickets, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Use for builds on a bench run, which sets the models, reviewers and flow `cedarloom bench use` names in your user config, Start, Stop, Run again and Score again of a bench run, the watcher actions of the command palette, the work mode menu in Projects and New work on the Board, which change your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced. Open in the editor under Rule texts changes nothing itself.
 
@@ -59,10 +59,10 @@ The sidebar lists 12 pages in four groups, and some hold their views as tabs, ea
 
 | Group    | Pages                                                                                                                                    |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Work     | Home, Inbox, Board (Board, Queue, Tickets), Pull requests, Tasks (Tasks, History), Projects                                          |
+| Work     | Home, Inbox, Board (Board, Start order, Tickets), Pull requests, Tasks (Tasks, History), Projects                                    |
 | Automate | Flows (Flows, Triggers, Runs)                                                                                                            |
 | Improve  | Kaizen (Scores, Mishaps, Proposals, Choices made for you, Triage), Bench, Metrics and usage (Metrics, Cost, Usage report, Cost by group) |
-| System   | Health (Overview, Resources, Logs), Settings (All settings, Features, Agents, Guards, Config, Extensions, Accounts, Plugins, Display)    |
+| System   | Health (Overview, Resources, Logs), Settings (All settings, Features, Agents, Guards, Suggestions, Extensions, Accounts, Plugins, Display) |
 
 The command palette opens each page, and each tab of Tasks, Flows, Metrics and usage and Settings, by its name.
 
@@ -109,7 +109,7 @@ The filters stand above the list, each with its count but the log's, which has n
 
 The open entry shows as a card beside the list, in a narrow window as a sheet:
 
-- An approval shows its risk, commit, checks, review and cost; a line without data is left out. Approve and Reject run `cedarloom gate approve|reject`. The entry then says Approved, and Merged once the pull request is.
+- An approval shows its risk, commit, checks, review and cost; a line without data is left out. Approve and Reject run `cedarloom gate approve|reject`. Where that would refuse the answer because a worker ran without a sandbox, the card says so above the buttons. The entry then says Approved, and Merged once the pull request is.
 - A question shows its options; each button sends that option with `cedarloom answer`.
 - A step, from `cedarloom todo`, shows its command to copy or a link to its page. The filter Your steps also has `cedarloom todo --script <file>` ready to copy.
 
@@ -249,7 +249,7 @@ See what each project needs, and set how CedarLoom works on it.
 
 ![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-light.png#gh-light-mode-only)![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-dark.png#gh-dark-mode-only)
 
-At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Watch, Fix or Build, which opens the menu that changes it; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do.
+At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Watch, Fix or Build, which opens the menu that changes it, with Undo in the status line; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do.
 
 While the watcher watches no project, Projects shows the `cedarloom watch add` command with a copy button, and so do Home, and the Inbox where nothing waits, with a link to Projects.
 

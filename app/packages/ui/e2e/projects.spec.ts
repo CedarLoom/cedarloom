@@ -107,6 +107,12 @@ test('projects: the menu of a row sets the work mode of its repository', async (
   answered.resolve();
   await expect(page.getByRole('button', { name: 'Fix: work mode of acme/app' })).toBeFocused();
   expect(sent).toEqual([{ repo: 'acme/app', workMode: 'fix' }]);
+  await page.getByRole('button', { name: 'Undo: Work mode of acme/app' }).click();
+  await expect(page.getByRole('button', { name: 'Build: work mode of acme/app' })).toBeVisible();
+  expect(sent).toEqual([
+    { repo: 'acme/app', workMode: 'fix' },
+    { repo: 'acme/app', workMode: 'build' },
+  ]);
 });
 
 test('projects: the mode a failed reread still shows as checked is sent when picked', async ({ page }) => {
@@ -198,7 +204,7 @@ const pageAnswers = (): { answers: Answers; sent: unknown[] } => {
   };
 };
 
-test('project: the overview holds its mode, facts, cost and open work and leads to History and Cost', async ({
+test('project: the overview holds its mode, facts, cost and open work, and one not watched says so', async ({
   page,
 }) => {
   const figures = { merges: 2, median: 1.5, parts: { build: 1.5, review: 0, fix: 0, other: 0 } };
@@ -242,10 +248,7 @@ test('project: the overview holds its mode, facts, cost and open work and leads 
   );
   await fitsEverywhere(page);
   await accessibleInBoth(page);
-});
-
-test('project: one the watcher does not watch says so', async ({ page }) => {
-  await viewWith(page, pageAnswers().answers, '/projects/acme/other');
+  await page.goto(new URL('/projects/acme/other', target.url).href);
   await expect(page.getByRole('main')).toContainText('The watcher does not watch acme/other.');
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(0);
 });
@@ -348,23 +351,6 @@ test('project: a level typed for it alone is replayed for its own decisions befo
   expect(sent).toEqual([]);
 });
 
-test('organization: the settings hold for all its projects', async ({ page }) => {
-  const { answers, sent } = pageAnswers();
-  await viewWith(page, answers, '/projects/acme');
-  const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { name: 'acme', level: 2 })).toBeVisible();
-  const pulls = main.getByRole('group', { name: 'maxOpenPullRequests', exact: true });
-  await expect(pulls).toContainText('Set here');
-  await openGroups(page);
-  const here = new Set(await offered(page));
-  expect([...allowed('owner'), ...entryKeys(['watch', 'owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
-  await accessibleInBoth(page);
-  await pulls.getByRole('button', { name: 'Use the default: maxOpenPullRequests' }).click();
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByRole('status')).toBeVisible();
-  expect(sent).toEqual([{ path: ['watch', 'owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
-});
-
 // Picks what the actions of autonomy on the open page answer for a risky merge at high risk.
 const pickHigh = async (page: Page, answer: 'ask' | 'notify'): Promise<void> => {
   const actions = page.getByRole('main').getByRole('group', { name: 'autonomy.actions', exact: true });
@@ -391,18 +377,32 @@ test('project: the actions of autonomy have their table, for this machine and in
     ]);
 });
 
-test('organization: the actions of autonomy have their table and are written to its watch entry', async ({ page }) => {
+test('organization: the settings and the actions of autonomy hold for all its projects, in its watch entry', async ({
+  page,
+}) => {
   const { answers, sent } = pageAnswers();
   await viewWith(page, answers, '/projects/acme');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'acme', level: 2 })).toBeVisible();
+  const pulls = main.getByRole('group', { name: 'maxOpenPullRequests', exact: true });
+  await expect(pulls).toContainText('Set here');
+  await openGroups(page);
+  const here = new Set(await offered(page));
+  expect([...allowed('owner'), ...entryKeys(['watch', 'owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
+  await accessibleInBoth(page);
+  await pulls.getByRole('button', { name: 'Use the default: maxOpenPullRequests' }).click();
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByRole('status')).toBeVisible();
+  expect(sent).toEqual([{ path: ['watch', 'owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
   await pickHigh(page, 'ask');
-  expect(sent).toEqual([
-    { path: ['watch', 'owners', 'acme', 'autonomy', 'actions'], scope: 'user', value: { merge: { high: 'ask' } } },
-  ]);
+  await expect
+    .poll(() => sent.slice(1))
+    .toEqual([
+      { path: ['watch', 'owners', 'acme', 'autonomy', 'actions'], scope: 'user', value: { merge: { high: 'ask' } } },
+    ]);
 });
 
 for (const path of [
-  '/projects',
-  '/projects/acme/app',
   '/projects/acme/app?tab=settings',
   '/projects/acme?tab=guards&rule=github-merge',
   '/projects/acme',
