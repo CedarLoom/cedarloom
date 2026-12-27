@@ -1821,6 +1821,142 @@ test('watcher merge: a running follow-up takes its pull request out of the merge
   }
 });
 
+// A pull request of o/a behind a merge queue: queue holds it, or left it with the error its own merge group's job unit failed with at at, or never had it.
+type InQueue = { n: number; branch: string; title?: string; created?: string; queue?: 'last' | { error: string; at?: string } };
+const TEN: InQueue = { n: 10, branch: 'feat/7-x', queue: { error: 'badge server: timed out after 10 s' } };
+const ELEVEN: InQueue = { n: 11, branch: 'feat/8-x', queue: { error: 'badge server: timed out after 12 s', at: '2026-12-09T01:03:00Z' } };
+const FIX: InQueue = { n: 12, branch: 'feat/9-x', title: 'ci(unit): a slow badge server fails no merge queue run', created: '2026-12-09T02:00:00Z' };
+// Polls of o/a with those pull requests open, each green: merged, the time each one that merged did; jump, whether the host lets the login put one at the front.
+// Gives the log lines, the enqueued pull requests as `<number> <head> <jump>`, the numbers taken out of the queue, those labelled and the workers started.
+const queuePolls = (act: (poll: (pulls: InQueue[], more?: { m?: Memory; merged?: Record<number, string>; jump?: boolean }) => { m: Memory; lines: string[]; enqueued: string[]; dequeued: string[]; labelled: string[]; workers: string[] }) => void) => {
+  const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8'), jobsFile = join(dir, 'jobs.json'), jobs = readFileSync(jobsFile, 'utf8');
+  const gh = join(bin, 'gh'), base = readFileSync(gh, 'utf8'), started = join(root, 'queue-starts.log');
+  const session = installSessionProvider(`import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+const args = process.argv.slice(2), brief = args[args.indexOf('--brief-file') + 1];
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
+if (args[0] === 'start') appendFileSync(${JSON.stringify(started)}, JSON.stringify(readFileSync(brief, 'utf8')) + '\\n');
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'queue-' + readFileSync(${JSON.stringify(started)}, 'utf8').split('\\n').length } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
+`);
+  const { reviewBots, watch } = JSON.parse(before);
+  // A home that does not exist: the host check cannot read the machine, whose load would hold the starts, and allows 2.
+  Object.assign(process.env, { HOME: join(root, 'no-home'), GIT_CONFIG_GLOBAL: join(root, '.gitconfig') });
+  writeFileSync(user, JSON.stringify({ maxWorkers: 4, merge: true, session, reviewBots, watch, flow: { triggers: { 'pull-requests': { flow: 'builtin/implement' }, 'red-main': { flow: 'builtin/implement' } } } }));
+  writeFileSync(join(bin, 'gh-base'), base, { mode: 0o755 });
+  writeFileSync(compared, A_TXT);
+  holdsMain();
+  const all = [TEN, ELEVEN, FIX];
+  writeFileSync(jobsFile, JSON.stringify(all.map(({ n, branch }) => ({ job: `built-${n}`, sessionProvider: session, repo: 'o/a', branch, flow: { run: 'flow-b', step: 'build', occurrence: 1, kind: 'build' }, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'medium' } }))));
+  const sha = (letter: string, n: number) => letter.repeat(38) + String(n);
+  const say = (value: unknown) => `printf '%s\\n' '${JSON.stringify(value).replaceAll("'", `'\\''`)}'`;
+  try {
+    act((pulls, { m, merged = {}, jump = true } = {}) => {
+      const view = (n: number, branch: string, created: string) => ({ number: n, title: 'x', state: merged[n] ? 'MERGED' : 'OPEN', author: { login: 'me' }, body: risk(...LOW), headRefName: branch, headRefOid: n === 30 ? sha('3', 30) : tip(branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'CLEAN', reviewDecision: '', autoMergeRequest: null, createdAt: created, closedAt: merged[n] ?? null, mergedAt: merged[n] ?? null, mergeCommit: null });
+      const left = (p: InQueue) => (typeof p.queue === 'object' ? { at: '2026-12-09T00:03:00Z', ...p.queue } : null);
+      writeFileSync(gh, `#!/bin/sh
+case "$*" in
+${pulls.map((p) => { const l = left(p), at = Date.parse(l?.at ?? '2026-12-09T00:03:00Z'), ago = (s: number) => new Date(at - s * 1000).toISOString(); return `  *isMergeQueueEnabled*"-F n=${p.n} "*) printf '%s\\n' true ${p.queue === 'last'} '${JSON.stringify(l && { reason: 'failed_checks', at: l.at, commit: sha('d', p.n) })}' ${p.queue === 'last' ? 'false' : 'null'} ;;
+  "api --paginate repos/o/a/actions/runs?head_sha=${sha('d', p.n)}&"*) ${say({ id: 500 + p.n, name: 'ci', path: 'ci.yml', workflowId: 1, event: 'merge_group', status: 'completed', conclusion: 'failure', attempt: 1, headSha: sha('d', p.n), headRepository: 'o/a', createdAt: ago(180), updatedAt: ago(30), url: 'u' })} ;;
+  "api --paginate repos/o/a/actions/runs/${500 + p.n}/jobs?"*) ${say({ id: 600 + p.n, name: 'unit', conclusion: 'failure', startedAt: ago(180), completedAt: ago(30), steps: [{ name: 'test', conclusion: 'failure', startedAt: ago(120), completedAt: ago(30) }] })} ;;
+  "api --allow-escape-sequences repos/o/a/actions/jobs/${600 + p.n}/logs") printf '%s\\n' '${ago(60)} ${l?.error}' '${ago(40)} ##[error]Process completed with exit code 1.' ;;
+  "api repos/o/a/commits/${sha('d', p.n)} --jq .parents"*) echo ${MAIN} ;;
+  "api repos/o/a/commits/${sha('e', p.n)} --jq .parents"*) printf '%s\\n' ${MAIN} ${tip(p.branch)} ;;
+  "api repos/o/a/pulls/${p.n} --jq .head.sha") echo ${tip(p.branch)} ;;
+  "api repos/o/a/pulls/${p.n} --jq"*) printf '%s\\n' ${tip(p.branch)} ${sha('e', p.n)} ;;
+  "api repos/o/a/compare/${MAIN}...${sha('e', p.n)} --jq .files"*) ${say(JSON.parse(A_TXT))} ;;
+  "pr view ${p.n} -R o/a --json id --jq .id") echo PR_${p.n} ;;
+  "pr view ${p.n} -R o/a --json closingIssuesReferences "*) echo '[]' ;;`; }).join('\n')}
+${[...all, { n: 30, branch: 'cedarloom/queue-x' }].map((p: InQueue) => `  "pr view ${p.n} -R o/a --json number,"*) ${say(view(p.n, p.branch, p.created ?? '2026-12-08T00:00:00Z'))} ;;`).join('\n')}
+  *"/actions/runs?head_sha="*) ${say({ id: 41, name: 'ci', path: 'ci.yml', workflowId: 1, event: 'pull_request', status: 'completed', conclusion: 'success', attempt: 1, headSha: 'x', headRepository: 'o/a', createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-08T00:00:00Z', url: 'u' })} ;;
+  *enqueuePullRequest*) ${jump ? '' : `case "$*" in *jump=true*) echo "$*" >> '${calls}'; echo 'refused' >&2; exit 1 ;; esac; `}echo "$*" >> '${calls}'; for a; do case "$a" in head=*) echo "\${a#head=}" ;; esac; done; exit 0 ;;
+  *) exec '${join(bin, 'gh-base')}' "$@" ;;
+esac
+`, { mode: 0o755 });
+      writeFileSync(prs, JSON.stringify(pulls.map((p) => ({ number: p.n, url: `https://github.com/o/a/pull/${p.n}`, title: p.title ?? 'x', author: { login: 'me' }, headRefName: p.branch, headRefOid: tip(p.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: p.created ?? '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
+      writeFileSync(calls, '');
+      writeFileSync(started, '');
+      if (!m) { m = memory(); for (const p of all) m.green.set(`o/a#${p.n}`, { head: tip(p.branch), since: 0 }); }
+      const lines: string[] = [], log = console.log;
+      console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+      try { cycle(m); } finally { console.log = log; }
+      const made = readFileSync(calls, 'utf8').split('\n');
+      const of = (call: string) => made.filter((c) => c.includes(call));
+      return {
+        m, lines, dequeued: of('dequeuePullRequest').map((c) => /id=PR_(\d+)/.exec(c)?.[1] ?? c), labelled: of('labels[]=cl:needs-human'),
+        enqueued: of('enqueuePullRequest').map((c) => ['id=PR_', 'head=', 'jump='].map((k) => new RegExp(`${k}(\\w+)`).exec(c)?.[1]).join(' ')),
+        workers: readFileSync(started, 'utf8').split('\n').filter(Boolean).map((l): string => JSON.parse(l)),
+      };
+    });
+  } finally {
+    process.env['HOME'] = root;
+    delete process.env['GIT_CONFIG_GLOBAL'];
+    writeFileSync(gh, base);
+    writeFileSync(user, before);
+    writeFileSync(jobsFile, jobs);
+    writeFileSync(prs, '[]');
+    writeFileSync(compared, WORKFLOW);
+    rmSync(join(dir, 'queue-faults.json'), { force: true });
+  }
+};
+
+const HELD = (n: number) => `o/a#${n}: wait: unit / test fails in the merge queue of main for other pull requests too, queued again once that is fixed`;
+const queueRuns = () => (existsSync(dirname(runDir('x'))) ? readdirSync(dirname(runDir('x'))) : []).filter((id) => readJournal(id).events.some((e) => e.event === 'run.started' && e['branch']?.toString().startsWith('cedarloom/queue-')));
+
+test('watcher merge: merge queue fault: two pull requests that fail alike start one fix and no follow-ups, and are queued again at their heads once it merged', () => {
+  queuePolls((poll) => {
+    const { m, ...first } = poll([TEN, ELEVEN]);
+    const runs = queueRuns();
+    try {
+      assert.equal(runs.length, 1, first.lines.join('\n'));
+      const again = poll([TEN, ELEVEN], { m });
+      for (const n of [10, 11]) assert.ok(first.lines.includes(HELD(n)), first.lines.join('\n'));
+      for (const { lines, enqueued, labelled } of [first, again]) assert.deepEqual([lines.filter((l) => l.includes('follow-up')), enqueued, labelled], [[], [], []]);
+      assert.deepEqual(queueRuns(), runs);
+      appendEvent(runs[0]!, { event: 'pr.pushed', pr: 30, headSha: '3'.repeat(40) });
+      appendEvent(runs[0]!, { event: 'run.ended', outcome: 'succeeded' });
+      const { enqueued, lines, labelled } = poll([TEN, ELEVEN], { m, merged: { 30: '2026-12-10T00:00:00Z' } });
+      assert.deepEqual([enqueued, labelled], [[`10 ${tip('feat/7-x')} false`, `11 ${tip('feat/8-x')} false`], []], lines.join('\n'));
+    } finally { for (const id of runs) rmSync(runDir(id), { recursive: true, force: true }); }
+  });
+});
+
+test('watcher merge: merge queue fault: a different error, or one pull request alone, gets its own follow-up, which stops and counts no try once another fails alike', () => {
+  queuePolls((poll) => {
+    const other = poll([TEN, { ...ELEVEN, queue: { error: 'test failed: 1 is not 2' } }]);
+    for (const n of [10, 11]) assert.ok(other.lines.includes(`o/a#${n}: follow-up 1 started: merge queue CI red: unit`), other.lines.join('\n'));
+    assert.deepEqual([queueRuns(), other.enqueued], [[], []]);
+  });
+  queuePolls((poll) => {
+    const { m, ...alone } = poll([TEN, { n: 11, branch: 'feat/8-x', queue: 'last' }]);
+    assert.ok(alone.lines.includes('o/a#10: follow-up 1 started: merge queue CI red: unit'), alone.lines.join('\n'));
+    assert.deepEqual(queueRuns(), []);
+    const both = poll([TEN, ELEVEN, FIX], { m });
+    assert.ok(both.lines.some((l) => /^o\/a#10: follow-up \S+ stopped: /.test(l)), both.lines.join('\n'));
+    assert.deepEqual([both.labelled, both.workers], [[], []]);
+  });
+});
+
+test('watcher merge: merge queue fault: an open pull request that names the queue and the job is its fix and goes to the front, at the end where the host refuses that', () => {
+  const head = tip('feat/9-x');
+  queuePolls((poll) => {
+    const { lines, enqueued } = poll([TEN, ELEVEN, FIX]);
+    assert.deepEqual([enqueued, queueRuns()], [[`12 ${head} true`], []], lines.join('\n'));
+  });
+  queuePolls((poll) => {
+    const { lines, enqueued } = poll([TEN, ELEVEN, FIX], { jump: false });
+    assert.deepEqual(enqueued, [`12 ${head} true`, `12 ${head} false`], lines.join('\n'));
+  });
+  // One queued behind others moves to the front, once.
+  queuePolls((poll) => {
+    const { m, lines, dequeued, enqueued } = poll([TEN, ELEVEN, { ...FIX, queue: 'last' }]);
+    assert.deepEqual([dequeued, enqueued], [['12'], [`12 ${head} true`]], lines.join('\n'));
+    const again = poll([TEN, ELEVEN, { ...FIX, queue: 'last' }], { m });
+    assert.deepEqual([again.dequeued, again.enqueued], [[], []], again.lines.join('\n'));
+    // The fix merged: what it held is queued again, at the same heads.
+    const after = poll([TEN, ELEVEN], { m, merged: { 12: '2026-12-10T00:00:00Z' } });
+    assert.deepEqual(after.enqueued, [`10 ${tip('feat/7-x')} false`, `11 ${tip('feat/8-x')} false`], after.lines.join('\n'));
+  });
+});
+
 // Last in this file: a 429 pauses every GitHub call of this process for a minute.
 test('watcher merge: a 429 at the merge is left to the next poll with no label', () => {
   writeFileSync(calls, '');

@@ -178,7 +178,7 @@ Each layer's rules come before the rules of the layers before it, so the first m
 | `implement` (on) | the template `flow.select` picks else `flow.default` (`builtin/implement`) | an issue with the ready label, `labels.ready` of [`labels`](#labels) ([Ready issues](start-order.md#ready-issues)) |
 | `refine` (on) | `builtin/refine` | an issue with the refine label, `labels.refine` of [`labels`](#labels), and without the ready label ([Triage and refine](start-order.md#triage-and-refine)) |
 | `shape` | `builtin/shape` | an issue with the shape label, `labels.shape` of [`labels`](#labels) |
-| `red-main` (on) | as `implement` | `branch.red`: a default branch whose newest commit is red, once no rerun and no open pull request repairs it ([Red default branch](follow-ups.md#red-default-branch)) |
+| `red-main` (on) | as `implement` | `branch.red`: a default branch whose newest commit is red, once no rerun and no open pull request repairs it ([Red default branch](follow-ups.md#red-default-branch)), and a [broken check in its merge queue](follow-ups.md#broken-check-in-the-merge-queue) |
 | `pull-requests` (on) | `builtin/fix-pull-request`, which fixes and reviews nothing | `pr.needs-care`: an open pull request the watcher cares for that needs a fix or a review; it starts follow-up workers, no flow run ([The trigger](follow-ups.md#the-trigger-pull-requests)) |
 | `alerts` | as `implement` | `alert.opened`: an open security alert with a patched version ([Security alerts](scheduled.md#security-alerts)) |
 | `maintain` | `builtin/maintain` | `schedule` Mon 04:00 ([Maintain and backlog runs](scheduled.md#maintain-and-backlog-runs)) |

@@ -6,10 +6,12 @@ import { modeOf } from '@cedarloom/shared/order';
 import { authorLogin, writers } from '@cedarloom/shared/precheck';
 import { cloneOf, labelsOf, log, message, note, type Poll, repoConfig, repositoryOf } from './common.mts';
 import { ownerListsOf } from './merge/land.mts';
+import { faultsOf } from './merge/queue-fault.mts';
 import { ownersOf } from './merge/reviewers.mts';
 import { pollRed } from './poll/default-branch.mts';
 import { pollDue } from './poll/due-reads.mts';
 import { endPullNotes, pollPull } from './poll/pull.mts';
+import { pollFaults } from './poll/queue-faults.mts';
 import { branchReads, countOpen, dueOf, LABELS, listCut, MOST, openPulls, type RepoPoll } from './poll/repo.mts';
 import { sessionReads } from './poll/sessions.mts';
 import { retireClosed } from './records/closed.mts';
@@ -73,8 +75,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // From the config the triggers read too, so one poll never mixes two modes; a poll that reads none of the repository has its mode too.
   const mode = modeOf(cfg.watch, repo), watchOnly = mode === 'watch';
   const red = pollRed({ repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, watchOnly }, pushOnly);
-  const r: RepoPoll = { repo, poll, names, prs, scoped, queued, alertsDue, issuesDue, configRead, base, defaultHead, codeowners, providers, cfg, clone, writes, owners, repoBot, appUnread, mergers, mode, watchOnly, ...red, ...branchReads(repo, poll, read), ...sessionReads(repo, path, names, poll), merged: false, updated: false, mergedNumbers: new Set() };
+  const r: RepoPoll = { repo, poll, names, prs, scoped, queued, alertsDue, issuesDue, configRead, base, defaultHead, codeowners, providers, cfg, clone, writes, owners, repoBot, appUnread, mergers, mode, watchOnly, ...red, ...branchReads(repo, poll, read), ...sessionReads(repo, path, names, poll), merged: false, updated: false, mergedNumbers: new Set(), faults: prs.length ? faultsOf(repo) : [], queueFixes: new Set(), queueStates: new Map() };
   endPullNotes(r);
+  pollFaults(r);
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (budget.paused()) throw new Error(`GitHub calls paused ${budget.why()}, the rest of this repository waits for the next poll`);

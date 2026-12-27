@@ -1,6 +1,7 @@
 // Whether a call only reads, by its program and git's subcommand.
 import { program } from '@cedarloom/config/guard-names';
-import { IN_FOLDER } from './unwrap.mts';
+import { NAMED } from './read-shell.mts';
+import { ASSIGNMENT, IN_FOLDER } from './unwrap.mts';
 
 // A shell command that names an owner's file passes only when every call reads and no output goes to a file: a redirect other than to
 // another descriptor or /dev/null counts as a write.
@@ -38,3 +39,21 @@ export const onlyReads = (command: string, raw: string[][]) => {
   const globs = command.replace(/'[^']*'|"[^"]*"/g, '').includes('*');
   return PLAIN.test(command) && raw.every(([name = '', ...args]) => ONLY_READ.has(name) || (name === 'git' && gitReads([name, ...args])) || (Object.hasOwn(READS_WITH, name) && !(globs && args.some((w) => w.includes('*'))) && READS_WITH[name]!(args)));
 };
+
+// Text as PLAIN, outputs to files included, and its parts between ; & && || and line ends, a pipeline whole.
+const PARTED = /^(?:[\w \t\n.,:/@%+=~&;|*>-]|'[^']*'|"[^"$`\\]*")*$/;
+const PART = /(?:'[^']*'|"[^"]*"|>&|(?<!\|)\|(?!\|)|[^;&|\n'"])+/g;
+/** A command with true in place of each part that only reads, so that a file those parts name does not count as one the others write; the command as it is
+ * where a part may lead another one to that file: by a value or an expansion, a * or a builtin that sets something. read: the calls of a text as written. */
+export function withoutReads(command: string, read: (text: string) => string[][]): string {
+  if (!PARTED.test(command)) return command;
+  let apart = true;
+  const rest = command.replace(PART, (part) => {
+    if (!part.trim()) return part;
+    const raw = read(part);
+    if (onlyReads(part, raw) && !raw.some(([name]) => name === 'cd')) return ' true ';
+    apart &&= !part.replace(/'[^']*'|"[^"]*"/g, '').includes('*') && raw.every(([name = '']) => !ASSIGNMENT.test(name) && (!NAMED.has(name) || ONLY_READ.has(name)));
+    return part;
+  });
+  return apart ? rest : command;
+}
