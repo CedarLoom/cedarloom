@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { printableStack } from './message-text.ts';
+import { printable, printableStack } from './message-text.ts';
 
 it('reports a line feed in an error message on the message line, so it adds no frame line', () => {
   const lines = printableStack(new Error('disk gone\n    at forged (/x.js:1:1)')).split('\n');
@@ -64,4 +64,16 @@ it.each([
 it('reports a line feed in the error name on the header line, so it adds no frame line', () => {
   const thrown = Object.assign(new Error('m'), { name: 'N\n    at fake (n.js:1:1)' });
   expect(headers(thrown)).toEqual(['N\\u000a    at fake (n.js:1:1): m', '{"name":"N\\n    at fake (n.js:1:1)"}']);
+});
+
+it('escapes a backslash that starts an escape-like text, so it reads apart from the escaped character', () => {
+  expect([printable('\u202e'), printable('\\u202e'), printable('C:\\users')]).toEqual([
+    '\\u202e',
+    '\\u005cu202e',
+    'C:\\users',
+  ]);
+});
+
+it('escapes a lone surrogate', () => {
+  expect(printable('a\ud800b')).toBe('a\\ud800b');
 });

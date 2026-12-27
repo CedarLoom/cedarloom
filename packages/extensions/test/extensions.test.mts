@@ -1468,6 +1468,26 @@ test('a view with refresh is refreshed by the watcher, and ext view prints what 
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'extension-views', 'gauge-ext')), false, 'removing the extension removes its kept outputs');
 });
 
+test('action input and row in the manifest', () => {
+  const manifest = (action: object) => ({
+    id: 'act-ext',
+    version: '1.0.0',
+    description: 'Action test.',
+    commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+    views: [{ name: 'accounts', kind: 'table', command: 'status' }, { name: 'summary', kind: 'stat', command: 'status' }],
+    actions: [{ name: 'act', description: 'A.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' }, ...action }],
+  });
+  assert.deepEqual(manifestErrors(manifest({ row: 'Account', input: { type: 'number', minimum: 0 } })), []);
+  for (const [label, action, expectErr] of [
+    ['non-object input', { input: 'string' }, /actions\[0\]\.input: must be a JSON Schema object/],
+    ['unsupported $ref', { input: { $ref: '#/$defs/x' } }, /unsupported JSON Schema keyword \$ref/],
+    ['collides with command', { name: 'status' }, /collides with a command/],
+    ['row on a stat view', { view: 'summary', row: 'Account' }, /actions\[0\]\.row: must name a column of a table view/],
+    ['empty row', { row: '' }, /actions\[0\]\.row: must name a column of a table view/],
+    ['non-string row', { row: 1 }, /actions\[0\]\.row: must name a column of a table view/],
+  ] as [string, object, RegExp][]) assert.match(manifestErrors(manifest(action)).join('\n'), expectErr, label);
+});
+
 test('ext run passes action input', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-action-run-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -1870,6 +1890,20 @@ if (process.argv[2] === 'login') {
   const open = spawn(process.execPath, [EXT, 'run', 'long-ext', 'login', '--confirm'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   open.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) open.stdin.write('"4321"\n'); });
   assert.equal(await new Promise((resolve) => open.on('exit', resolve)), 0);
+});
+
+test('a long-running action\'s manifest: timeout is 1 to 3600 seconds, and reply is a JSON Schema that needs timeout', () => {
+  const action = (fields: object) => manifestErrors(validManifest({
+    commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+    views: [{ name: 'accounts', kind: 'table', command: 'status' }],
+    actions: [{ name: 'login', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' }, ...fields }],
+  })).filter((e) => e.startsWith('actions[0]')).map((e) => e.split(':')[0]);
+  assert.deepEqual(action({ timeout: 3600, reply: { type: 'string' } }), []);
+  assert.deepEqual(action({ timeout: 0 }), ['actions[0].timeout']);
+  assert.deepEqual(action({ timeout: 3601 }), ['actions[0].timeout']);
+  assert.deepEqual(action({ timeout: 1.5 }), ['actions[0].timeout']);
+  assert.deepEqual(action({ reply: { type: 'string' } }), ['actions[0].reply']);
+  assert.deepEqual(action({ timeout: 60, reply: 'code' }), ['actions[0].reply']);
 });
 
 test('a secret mark (writeOnly) is allowed only in a long-running action\'s reply: an input reaches the command line and an output is shown', () => {

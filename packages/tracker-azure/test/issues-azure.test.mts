@@ -333,6 +333,13 @@ test('azure inventory and solved', () => withEnv(
   },
 ));
 
+test('azure: after a 429 no request goes out before its time', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+  let asked = 0;
+  const run = () => { asked += 1; return JSON.stringify({ status: 429, headers: { 'retry-after': '30' }, body: '' }); };
+  for (let i = 0; i < 2; i++) assert.throws(() => azureIssues(run).id('acme/web/app', 1), /HTTP 429.*Retry-After: 30s/);
+  assert.equal(asked, 1);
+}));
+
 test('azure outside edit: a revision that changed the title or description lists its account, an unnamed or unread one lists an unknown one, and a comment its one modifier', () => withEnv(
   { AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' },
   () => {

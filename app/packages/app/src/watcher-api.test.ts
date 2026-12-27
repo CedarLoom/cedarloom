@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Exec, ExecBytes, Executed } from '@cedarloom/use-cases';
@@ -217,6 +217,63 @@ describe('the reads that crawl GitHub', () => {
   });
 });
 
+describe('the setup checks', () => {
+  it('runs doctor once for the pages of six hours, and at once on Check again and after a change of the user config', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cedarloom-config-'));
+    onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+    const userConfig = join(folder, 'cedarloom.json');
+    writeFileSync(userConfig, '{}');
+    const answers: Record<string, string> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, send, later, ran } = await served(answers, {}, undefined, { userConfig });
+    await get('/api/setup');
+    later(3_600_000);
+    await get('/api/setup');
+    later(SIX_HOURS - 3_601_000);
+    await get('/api/setup');
+    expect(ran).toEqual([DOCTOR]);
+    answers[DOCTOR] = JSON.stringify(checks('warn'));
+    expect(await send('POST', '/api/setup/again')).toEqual([200, checks('warn')]);
+    expect(ran).toEqual([DOCTOR, DOCTOR]);
+    answers[DOCTOR] = JSON.stringify(checks('fail'));
+    utimesSync(userConfig, 1, 1);
+    await get('/api/setup');
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
+    expect(ran).toEqual([DOCTOR, DOCTOR, DOCTOR]);
+  });
+
+  it('keeps the checks over a restart, until the installed command has another version', async () => {
+    const kept = new Map<string, unknown>([
+      ['setup', checks('pass')],
+      ['cli', '0.9.0'],
+    ]);
+    const capabilities = 'cedarloom capabilities --json';
+    const answers = {
+      [capabilities]: ['{"version": "0.9.0"}', '{"version": "0.10.0"}', '{"version": "0.10.0"}'],
+      [DOCTOR]: JSON.stringify(checks('fail')),
+    };
+    const { get, ran } = await served(answers, {}, undefined, storeOf(kept));
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '3600', undefined]);
+    await get('/api/cli/compat');
+    expect(ran).toEqual([capabilities]);
+    await get('/api/cli/compat');
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
+    await get('/api/cli/compat');
+    expect(ran.filter((line) => line === DOCTOR)).toEqual([DOCTOR]);
+  });
+
+  it('refuses with the failure of the read, while the page keeps the checks before it', async () => {
+    const answers: Record<string, string> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, send } = await served(answers);
+    await get('/api/setup');
+    answers[DOCTOR] = '';
+    expect(await send('POST', '/api/setup/again')).toEqual([
+      502,
+      { code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } },
+    ]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', DOCTOR_FAILED]);
+  });
+});
+
 describe('a read of what the polls of the watcher store', () => {
   it('starts a fresh read once a poll ended and not before, and answers the age of the oldest data', async () => {
     const watcher = mkdtempSync(join(tmpdir(), 'cedarloom-store-'));
@@ -253,7 +310,29 @@ const storeOf = (kept: Map<string, unknown>): Pick<Machine, 'stored'> => ({
   },
 });
 
+const steps = (reason: string) => ({
+  steps: [{ kind: 'merge', target: 'acme/app#12', reason, command: ['cedarloom', 'merge'] }],
+  reads: [],
+  findings: [],
+});
+
 describe('the answer stored before a start', () => {
+  it('answers the first request at once with its age and says that a newer one is being read, then stores that one', async () => {
+    const kept = new Map<string, unknown>([['todo', steps('green')]]);
+    const reading = Promise.withResolvers<string>();
+    const { raw, get } = await served({ 'cedarloom todo --json': reading.promise }, {}, undefined, storeOf(kept));
+    const first = await raw('/api/todo');
+    expect([first.json(), first.headers['age'], first.headers['cedarloom-reading']]).toEqual([
+      steps('green'),
+      '3600',
+      '1',
+    ]);
+    reading.resolve(JSON.stringify({ steps: steps('clean').steps, reads: [] }));
+    await expect.poll(() => get('/api/todo')).toEqual([200, steps('clean'), '0', undefined]);
+    expect((await raw('/api/todo')).headers['cedarloom-reading']).toBeUndefined();
+    expect(kept.get('todo')).toEqual(steps('clean'));
+  });
+
   it('starts no work in a clone only the stored watch list names', async () => {
     const kept = new Map<string, unknown>([['repos', { ...JSON.parse(IN_APP[LIST]), findings: [] }]]);
     const { send, ran } = await served({ [LIST]: watching('build') }, {}, undefined, storeOf(kept));
@@ -261,6 +340,34 @@ describe('the answer stored before a start', () => {
     const [status, refusal] = await send('POST', '/api/features/switch?clone=acme/app', body);
     expect([status, refusal.code]).toEqual([404, 'project.clone-unknown']);
     expect(commands(ran)).toEqual(['watch list']);
+  });
+
+  it('a CLI update drops the stored answers that name what is installed, a watcher start every one', async () => {
+    const kept = new Map<string, unknown>(['setup', 'todo', 'overview', 'report 7d'].map((name) => [name, {}]));
+    const done = { 'cedarloom update': 'updated\n', 'cedarloom start': 'watcher: started\n' };
+    const { send } = await served(done, {}, undefined, storeOf(kept));
+    expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
+    expect([...kept.keys()]).toEqual(['overview', 'report 7d']);
+    expect((await send('POST', '/api/fix', { kind: 'watcher-start' }))[0]).toBe(200);
+    expect(kept.size).toBe(0);
+  });
+
+  it('a pause retires the watch list read before it, also where the read after it fails', async () => {
+    const kept = new Map<string, unknown>([['repos', { ...JSON.parse(watching('build')), findings: [] }]]);
+    const before = Promise.withResolvers<string>();
+    const lists: (string | Promise<string>)[] = [before.promise, ''];
+    const { send, get } = await served(
+      { [LIST]: lists, 'cedarloom mode acme/site watch': 'mode watch acme/site\n' },
+      {},
+      undefined,
+      storeOf(kept),
+    );
+    expect((await get('/api/watcher/repos'))[2]).toBe('3600');
+    expect((await send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'watch' }))[0]).toBe(200);
+    before.resolve(watching('build'));
+    await before.promise;
+    expect((await get('/api/watcher/repos'))[2]).toBe('3600');
+    expect(kept.has('repos')).toBe(false);
   });
 });
 
@@ -375,6 +482,55 @@ describe('a change of mode', () => {
     ]);
     expect(await get('/api/watcher/repos')).toEqual([200, watched('watch'), '0', undefined]);
     expect(commands(ran)).toEqual(['watch list', 'mode', 'watch list']);
+  });
+
+  it('reads the watched repositories after a change once the read that ran before it ends', async () => {
+    const before = Promise.withResolvers<string>();
+    const answers: Record<string, string | Promise<string>> = {
+      'cedarloom mode acme/site build': 'mode build acme/site\n',
+      [LIST]: watching('watch'),
+    };
+    const { send, get, later } = await served(answers);
+    await get('/api/watcher/repos');
+    answers[LIST] = before.promise;
+    later(60_000);
+    await get('/api/watcher/repos');
+    answers[LIST] = watching('build');
+    const changed = send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'build' });
+    before.resolve(watching('watch'));
+    expect(await changed).toEqual([200, { output: 'mode build acme/site\n' }]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched('build'), '0', undefined]);
+  });
+});
+
+// What cedarloom project prints of acme/app on a default branch.
+const onBranch = (defaultBranch: string): string =>
+  JSON.stringify({
+    projects: [{ repo: 'acme/app', release: null, checks: null, defaultBranch, unreleased: null }],
+    reads: [],
+  });
+
+describe('a write that changes what kept answers say', () => {
+  const at = '2026-12-14T15:10:00.000Z';
+  const history = readFileSync(new URL('../../use-cases/src/fixtures/history.json', import.meta.url), 'utf8');
+  it.each([
+    ['a change of mode', '/api/watcher/mode', { repo: 'acme/app', workMode: 'watch' }, 'pass'],
+    ['a config fix', '/api/fix', { kind: 'config-set', key: 'daysKept', value: '14' }, 'fail'],
+    ['a revert', '/api/history/revert', { at, target: 'user daysKept' }, 'fail'],
+  ])('%s has the projects read anew, and one of the config the setup checks', async (_, url, body, setup) => {
+    const { send, get } = await served({
+      [DOCTOR]: ['pass', 'fail'].map((status) => JSON.stringify(checks(status))),
+      'cedarloom project --json': ['main', 'next'].map(onBranch),
+      'cedarloom mode acme/app watch': 'mode watch acme/app\n',
+      'cedarloom config set daysKept 14': 'written\n',
+      [`cedarloom history --json --since ${at}`]: history,
+      ...IN_APP,
+    });
+    expect((await get('/api/projects'))[1].projects[0].defaultBranch).toBe('main');
+    await get('/api/setup');
+    expect((await send('POST', url, body))[0]).toBe(200);
+    expect((await get('/api/projects'))[1].projects[0].defaultBranch).toBe('next');
+    expect(await get('/api/setup')).toEqual([200, checks(setup), '0', undefined]);
   });
 });
 

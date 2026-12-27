@@ -359,6 +359,13 @@ test('jira backlog: only a ticket whose changelog names a remote link, or is cut
 
 const edit = (who: string | null, field = 'description') => ({ created: '2026-03-21T10:00:00.000+0000', author: who && user(who), items: [{ field }] });
 
+test('jira: after a 429 no request goes out before its time', () => withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
+  let asked = 0;
+  const run = () => { asked += 1; return JSON.stringify({ status: 429, headers: { 'retry-after': '30' }, body: '' }); };
+  for (let i = 0; i < 2; i++) assert.throws(() => jiraIssues(run).view('PROJ', 1), /HTTP 429.*Retry-After: 30s/);
+  assert.equal(asked, 1);
+}));
+
 test('jira outside edit: a title or description edit by another account or an unnamed one, or a cut-short changelog, is listed; the creator, not the reporter, is the author', () => {
   const read = (changelog: unknown) => jiraIssues(replay([issueOf(changelog)]).run).read('PROJ', 2);
   assert.equal(read({ total: 0, histories: [] }).author, 'jane@example.com');

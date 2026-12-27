@@ -11,6 +11,15 @@ import { ofSplit, suiteOf, type Suite } from '@cedarloom/watcher/bench-suite';
 import { changes, currentModel, labelOf, report, withinMargin, type Configuration, type Reviewer, type Run, type Variant } from '@cedarloom/watcher/bench-lines';
 import { CLAUDE, NO_TOKENS, BENCH, machine, judging, withMerge } from './bench-env.mts';
 
+test('bench: a task names its repository, and bench run refuses one of another repository', async () => {
+  const task = { prompt: 'Add the file done.', successCriteria: ['test -f done'], startingRepoRefs: ['main'] };
+  const read = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: [{ ...task, title: 'build', repo: 'acme/site' }, { ...task, title: 'acme/site#7' }, { ...task, title: 'pr593' }] }, 'suite.json');
+  assert.deepEqual(read.tasks.map((t) => t.repo), ['acme/site', 'acme/site', undefined]);
+  const { repo, suite } = machine('pass');
+  execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/site.git']);
+  await assert.rejects(runSuite({ ...suite, tasks: [{ ...suite.tasks[0]!, repo: 'acme/other' }] }, { repo, k: 1, log: () => {} }), /add done: a task of acme\/other, not acme\/site/);
+});
+
 test('bench models: a line records the models its session ran, not its subagents\', and two models of one alias stay apart', async () => {
   const { repo, suite, lines } = machine('pass,fail');
   try {

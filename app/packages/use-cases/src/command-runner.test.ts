@@ -2,7 +2,17 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { envFor, execBytesIn, execIn, invocation, onPath, sharingReads, spawnIn, startIn } from './command-runner.ts';
+import {
+  envFor,
+  execBytesIn,
+  execIn,
+  invocation,
+  onPath,
+  sharingReads,
+  spawnIn,
+  startIn,
+  timeoutFor,
+} from './command-runner.ts';
 
 describe('onPath', () => {
   it('skips relative PATH folders, where a project could plant the command', () => {
@@ -16,6 +26,17 @@ describe('onPath', () => {
     expect(onPath('gh', '.;C:\\npm;C:\\tools', 'win32', runnable)).toBe('C:\\tools\\gh.exe');
     expect(onPath('cedarloom', '.;C:\\npm;C:\\tools', 'win32', runnable)).toBe('C:\\npm\\cedarloom.cmd');
     expect(onPath('git', 'C:\\npm', 'win32', (file) => file.endsWith('.cmd'))).toBeNull();
+  });
+});
+
+describe('timeoutFor', () => {
+  it('gives score runs and report longer timeouts than dry runs and other commands', () => {
+    expect(timeoutFor('cedarloom', ['score', 'acme/site#7'])).toBe(600_000);
+    expect(timeoutFor('cedarloom', ['score', 'acme/site#7', '--dry-run', '--json'])).toBe(120_000);
+    expect(timeoutFor('cedarloom', ['score', 'acme/site#7', '--mine', 'good'])).toBe(120_000);
+    expect(timeoutFor('cedarloom', ['report', '--json', '--since', '7d'])).toBe(300_000);
+    expect(timeoutFor('cedarloom', ['update'])).toBe(300_000);
+    expect(timeoutFor('cedarloom', ['scores', '--json', '--since', '7d'])).toBe(120_000);
   });
 });
 

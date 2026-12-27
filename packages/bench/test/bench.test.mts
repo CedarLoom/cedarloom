@@ -174,6 +174,12 @@ test('bench: a variant has one layer off, extension plugins, the rules, review o
   assert.ok(noRecheck.prompt.startsWith(full.prompt) && noRecheck.prompt.length > full.prompt.length && noRecheck.prompt !== noReview.prompt);
 });
 
+test('bench: no-plugins fails before any run without an approved extension plugin', async () => {
+  const { repo, suite, lines } = machine('pass,pass', { configurations: [CLAUDE, { ...CLAUDE, variant: 'no-plugins' }] });
+  await assert.rejects(() => runSuite(suite, { repo, k: 1, log: () => {} }), /no approved extension declares an agent plugin to switch off/);
+  assert.throws(lines, /ENOENT/);
+});
+
 test('bench: version columns, one per configuration pinned to a CedarLoom ref, each worker on its plugin folder', async () => {
   const { repo, suite, plugins } = machine('pass,pass');
   const pinned = { ...suite, configurations: [{ ...CLAUDE, version: 'v1' }, { ...CLAUDE, version: 'main' }, { ...CLAUDE, version: 'v3.0.0' }] };

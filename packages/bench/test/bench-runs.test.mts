@@ -92,6 +92,16 @@ test('bench usage room: an account at its usage line has no room, as for the wat
   assert.match(room(50)!, /^no usage room for claude: claude 5-hour room/);
 });
 
+test('bench stop: a run that is signed out stops the suite, which its state file says', async () => {
+  const { repo, suite, lines } = machine('signedout,pass');
+  const { runs, stopped } = await runSuite(suite, { repo, k: 2, log: () => {} });
+  assert.equal(stopped, 'add done claude/opus/high/full run 1: claude ended with an error: Not logged in · Please run /login');
+  assert.equal(runs.length, 1);
+  assert.equal(lines().length, 1);
+  const state = JSON.parse(readFileSync(join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'bench-run.json'), 'utf8'));
+  assert.deepEqual([state.suite, state.pid, state.stopped], [suite.name, process.pid, stopped]);
+});
+
 test('bench isolation: a run sees no forge token and no gh entry of the user config folder, and has its own state, data and cache folders', async () => {
   const { repo, suite, lines } = machine('pass,pass');
   const config = mkdtempSync(join(tmpdir(), 'bench-user-config-'));

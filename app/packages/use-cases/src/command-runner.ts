@@ -81,7 +81,7 @@ export const stoppedEarly = (error: unknown): boolean =>
     ('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'));
 
 /** How long `execIn` waits before stopping a command: score runs, report and update need longer than other reads. */
-const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
+export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
   if (
     command === 'cedarloom' &&
     args[0] === 'score' &&

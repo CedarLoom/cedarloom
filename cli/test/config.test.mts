@@ -161,6 +161,26 @@ test('cli: config set owner scope writes the user config\'s section of the origi
   assert.match(refused.stderr, /owners\["ACME"\]\.maxWorkers: unknown key/);
 });
 
+test('cli: config set --scope refuses a key the scope may not hold with the scope\'s rule, and writes nothing', () => {
+  const { env } = setup('{}\n');
+  const { project, set } = inRepository(env);
+  for (const [key, value, rule] of [
+    ['workerPermissionMode', 'auto', /workerPermissionMode: user-only, set it in the user config/],
+    ['features.guard', 'false', /features\.guard: a project config may only turn a feature on; turn it off in the user or local config/],
+  ] as [string, string, RegExp][]) {
+    const refused = set('--scope', 'project', key, value);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, rule);
+    assert.ok(refused.stderr.includes(project), refused.stderr);
+    assert.equal(existsSync(project), false);
+  }
+  // A local value is checked under the project config: a project trigger time earlier than the local one is refused there.
+  writeFileSync(project, JSON.stringify({ flow: { triggers: { maintain: { at: 'Tue 04:00' } } } }));
+  const local = set('--scope', 'local', 'flow.triggers.maintain.at', 'Wed 04:00');
+  assert.equal(local.status, 1);
+  assert.match(local.stderr, /a project config may only name a later or rarer time/);
+});
+
 test('cli: config set --scope project follows no link the repository holds, and writes nothing outside it', () => {
   const { home, env } = setup('{}\n');
   const { folder, project, set } = inRepository(env);
