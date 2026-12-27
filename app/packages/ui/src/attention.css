@@ -42,9 +42,13 @@
   flex-shrink: 0;
 }
 
-/* German labels are too long to stand side by side in a table of many columns. */
+/* German labels are too long to stand side by side, each on one line, in a table of many columns. */
 .listing[data-dense] .attention-marks:lang(de) {
   flex-wrap: wrap;
+}
+
+.listing[data-dense] .attention-marks:lang(de) > * {
+  flex-shrink: 1;
 }
 
 .attention-mark-slot {
