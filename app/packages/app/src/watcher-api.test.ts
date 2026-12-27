@@ -260,7 +260,9 @@ describe('the setup checks', () => {
     await get('/api/cli/compat');
     expect(ran.filter((line) => line === DOCTOR)).toEqual([DOCTOR]);
   });
+});
 
+describe('the setup checks read on request', () => {
   it('refuses with the failure of the read, while the page keeps the checks before it', async () => {
     const answers: Record<string, string> = { [DOCTOR]: JSON.stringify(checks('pass')) };
     const { get, send } = await served(answers);
@@ -351,7 +353,9 @@ describe('the answer stored before a start', () => {
     expect((await send('POST', '/api/fix', { kind: 'watcher-start' }))[0]).toBe(200);
     expect(kept.size).toBe(0);
   });
+});
 
+describe('a read that a change ends', () => {
   it('a pause retires the watch list read before it, also where the read after it fails', async () => {
     const kept = new Map<string, unknown>([['repos', { ...JSON.parse(watching('build')), findings: [] }]]);
     const before = Promise.withResolvers<string>();
