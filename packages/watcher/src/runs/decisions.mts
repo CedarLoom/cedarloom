@@ -20,7 +20,7 @@ import { questionComment } from '../merge/comments.mts';
 import { refOf } from '../queue.mts';
 import type { Text } from '../records/pull-request.mts';
 import { replies } from '../watch.mts';
-import { changesOf } from './changes.mts';
+import { ownChanges } from './changes.mts';
 import { bodyOf, decisionRecordField, type FlowHooks, type FlowStart, isFlowRun, issueHome, lastPush, recordJson, rethrowGit, runStart } from './facts.mts';
 import { runPlan } from './plan.mts';
 
@@ -300,7 +300,7 @@ export function checkDecisionChange(runId: string, state: RunState, tree: string
     const { base, baseTree } = runStart(state);
     if (base !== null && baseTree !== null) {
       const head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
-      const { files } = changesOf(tree, state, head);
+      const { files } = ownChanges(tree, state, head);
       changed = changedDecisionRecord(files, dec.existing.path);
     }
   }

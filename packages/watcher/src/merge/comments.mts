@@ -82,7 +82,8 @@ export const UNLISTED = 'the commits the host does not list';
 export const RULES_BROKEN = 'broken branch rules:';
 // The comment with which the watcher hands a pull request to the owner when its safety stop ends the follow-ups.
 export const stop = (followUps: number) => `Its safety stop against endless fix loops: at most ${followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, for a red check or a conflict alone counted from the last time the base moved under a green head, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
-export const stopComment = (why: string, followUps: number, needsHuman: string) => `CedarLoom stops its follow-ups here: ${why}. ${stop(followUps)} It starts no more follow-ups for those reasons: push a fix and remove \`${needsHuman}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
+export const STOPPED = 'CedarLoom stops its follow-ups here:';
+export const stopComment = (why: string, followUps: number, needsHuman: string) => `${STOPPED} ${why}. ${stop(followUps)} It starts no more follow-ups for those reasons: push a fix and remove \`${needsHuman}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
 // The heading of the comment that posts the default a worker took in place of a question (its result's default).
 export const DEFAULT = 'CedarLoom default taken:';
 // At the levels low and medium, how long a pull request waits after a default taken on it before it merges, so the owner can overrule it.
