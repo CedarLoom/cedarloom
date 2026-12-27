@@ -280,6 +280,9 @@ const REPORT_CALL = {
   errors: z.int(),
 };
 
+// In US dollars at public list prices, null without a price for the model.
+const Cost = z.number().nonnegative().nullable();
+
 /**
  * `cedarloom report --json`: the usage report's data, the fields the Usage view reads. The scan's
  * tool, skill and subagent calls and its tokens per session, model and day, the mishap causes, the finished tasks of the
@@ -323,6 +326,7 @@ export const ReportData = z.object({
         input_tokens: z.int(),
         output_tokens: z.int(),
         cache_creation_input_tokens: z.int(),
+        cost_usd: Cost,
       }),
     ),
   }),
@@ -342,7 +346,10 @@ export type ReportData = z.infer<typeof ReportData>;
  */
 export const Report = z.strictObject({
   sessions: z.array(z.strictObject({ repo: ReportRepo, sessions: z.int() })),
-  tokens: z.array(z.strictObject({ repo: ReportRepo, day: z.iso.date(), model: z.string(), tokens: z.int() })),
+  // costUsd: null where no token of the row has a price.
+  tokens: z.array(
+    z.strictObject({ repo: ReportRepo, day: z.iso.date(), model: z.string(), tokens: z.int(), costUsd: Cost }),
+  ),
   calls: z.array(
     z.strictObject({
       ...REPORT_CALL,
@@ -409,7 +416,6 @@ export const InventoryDiff = z.object({
   changed: z.array(InventoryItem.extend({ field: z.string(), before: InventoryValue, after: InventoryValue })),
 });
 
-const Cost = z.number().nonnegative().nullable();
 // A usage row's time in ms, the plugin and MCP server it belongs to, and its cost.
 const ROW_COST = {
   wall_ms: z.int().nonnegative(),
@@ -465,7 +471,7 @@ export const ReportWithInventories = ReportData.extend({
     // Costs in US dollars at public list prices, null without a price for the model; estimated: a share by tokens.
     usage: z.array(ReportData.shape.scan.shape.usage.element.extend(ROW_COST)),
     calls: z.array(ReportData.shape.scan.shape.calls.element.extend(ROW_COST)),
-    tokens: z.array(ReportData.shape.scan.shape.tokens.element.extend({ cost_usd: Cost, estimated: z.boolean() })),
+    tokens: z.array(ReportData.shape.scan.shape.tokens.element.extend({ estimated: z.boolean() })),
     inventories: z.array(z.object({ session: z.string(), inventory: InventoryHash })),
     groups: z.array(ReportGroup).optional(),
     // Per session whose workers sent telemetry (monitor.otel): its model requests and hook runs with their time in ms, and its cost.

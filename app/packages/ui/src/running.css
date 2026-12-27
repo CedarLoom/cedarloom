@@ -1,0 +1,64 @@
+.home-count {
+  display: inline-block;
+  min-width: 3ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-count[data-money] {
+  min-width: 7ch;
+}
+
+.home-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+/* Fixed columns, so a new value in a row moves no other. */
+@media (min-width: 56.26em) {
+  .home-running .listing {
+    table-layout: fixed;
+  }
+
+  .home-running th:nth-child(1) {
+    width: 17%;
+  }
+
+  .home-running th:nth-child(2) {
+    width: 10%;
+  }
+
+  .home-running th:nth-child(4) {
+    width: 14%;
+  }
+
+  .home-running th:nth-child(5) {
+    width: 9%;
+  }
+
+  .home-running th:nth-child(6) {
+    width: 12%;
+  }
+
+  .home-running th:nth-child(n + 7) {
+    width: 9%;
+  }
+}
+
+.home-running td,
+.home-running th {
+  overflow-wrap: anywhere;
+}
+
+.home-open {
+  min-height: 24px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 56.25em), (pointer: coarse) {
+  .home-open,
+  .home-filters .filter-seg {
+    min-height: 40px;
+  }
+}

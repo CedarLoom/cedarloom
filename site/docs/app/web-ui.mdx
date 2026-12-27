@@ -78,9 +78,13 @@ A chart has its legend above it and a tooltip with each series' value under the 
 
 See whether the watcher is healthy and what it is working on.
 
-![Home: tiles for the tasks in progress, waiting, merged and failed, then the factory map of the tasks by project.](../../../app/docs/screenshots/home-light.png#gh-light-mode-only)![Home: tiles for the tasks in progress, waiting, merged and failed, then the factory map of the tasks by project.](../../../app/docs/screenshots/home-dark.png#gh-dark-mode-only)
+![Home: what ended and what it cost, then one line per agent at work and the tasks that ended.](../../../app/docs/screenshots/home-light.png#gh-light-mode-only)![Home: what ended and what it cost, then one line per agent at work and the tasks that ended.](../../../app/docs/screenshots/home-dark.png#gh-dark-mode-only)
 
-The first view when the app opens, at `/`. It starts with tiles for the tasks in progress, waiting for you, merged and failed, then the factory map. A running task whose agent put nothing out for `app.stuckMinutes` (default 30) shows as stuck, with how long it is silent, here, on the Board and on its page. Without a time, as from a [session provider](../../../docs/providers/session.md#command) that gives none or while the watcher is stopped, its last output shows as unknown. A read that one of its parts needs and that fails says why at the top. What needs you opens from the top bar and stands in the [Inbox](#inbox).
+The first view when the app opens, at `/`. On top stand the tasks merged and failed in the last 24 hours, what the tokens cost today (the day in UTC) and in the last 7 days, and the project that cost the most of those. The cost comes from `cedarloom report`, which is slow: the app shows its last answer while it reads anew, and a dash before the first.
+
+"Running now" has one line per agent: its state, step, task, project, how long it runs and its tokens against the cap, and from 1366 px its agent and model. All, Working, In review and Stuck filter the lines. A running task whose agent put nothing out for `app.stuckMinutes` (default 30) shows as stuck, with how long it is silent, here, on the Board and on its page. Without a time, as from a [session provider](../../../docs/providers/session.md#command) that gives none or while the watcher is stopped, its last output shows as unknown. Stuck ones stand first when the page opens. Later no line moves by itself: an agent that ended keeps its line, and the line under the title says how many ended and started, with "Show them" to renew the list. A click on a task, or Enter, opens it beside the page, with the way to its page. "Finished" lists the tasks that ended, newest first, and opens them the same way.
+
+A read that one of its parts needs and that fails says why at the top. What needs you opens from the top bar and stands in the [Inbox](#inbox).
 
 The watcher's chip in the top bar says Working, Waiting, Paused, Stopped or Needs a look. Needs a look shows only for what stops or endangers work now, never for advice. Its tooltip says what runs and waits, why it waits, when CedarLoom last looked for work and the first thing to fix, and a click opens Health. From 1440 px, and from 481 to 1279 px, how many agents run of how many may at once stands beside it.
 
@@ -93,7 +97,7 @@ Four buttons in the top bar of every page count what waits for you. Each, or its
 
 Beside the page, on every page but the Inbox and Flows, "Free now" shows how many agents run of how many may at once, how much of this computer's CPU, memory and disk is free, what could start next, and each account's usage by its window with the least left. "Starts now" stands only at a ticket the running watcher starts. On the Inbox and Flows, and in a window narrower than 1366 px, the button Free now in the top bar opens it.
 
-Below, from `cedarloom overview`: the watcher in the word of its chip, with since when it runs and its last look for work, or its first one while that runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again as each poll of the watcher ends.
+Below the finished tasks, from `cedarloom overview`: your open pull requests, held starts and the next start, then the tasks that ended per day by outcome, and the watcher in the word of its chip, with since when it runs and its last look for work, or its first one while that runs, from `cedarloom status`. It reads them again as each poll of the watcher ends.
 
 ### Inbox
 
