@@ -6,7 +6,7 @@ import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import type { RunState } from '@cedarloom/flow/journal';
 import { gitProgram } from '@cedarloom/shared/git';
-import { root, gh, status, advanceFlowRun, flowWorktree, startFlowRun, appendEvent, readJournal, readArtifact, recordArtifact, ruleHashOf, watcher, n, clone, https, start, stateOf, drop, poll, jobs } from './flow-runner-env.mts';
+import { root, gh, status, template, skillStep, end, advanceFlowRun, flowWorktree, startFlowRun, appendEvent, readJournal, readArtifact, recordArtifact, ruleHashOf, watcher, n, clone, https, start, stateOf, drop, poll, jobs } from './flow-runner-env.mts';
 
 const { filesOffHead } = await import('../src/write-access.mts');
 const { pushPullRequest } = await import('../src/runs/push.mts');
@@ -118,6 +118,96 @@ test('flow runner checks gate: a required check still missing 11 minutes after t
   assert.deepEqual((await run([11, [testCheck(at(0))], ciRun('completed', at(10), 'o/r', 'skipped')])).seen, ['failed']);
   // A fork's run at the same commit holds no run, and a head without any check or run keeps the 10 minutes after its push.
   assert.deepEqual((await run([9, []], [11, [], ciRun('queued', at(0), 'fork/r')])).seen, [null, 'failed']);
+});
+
+test('flow runner checks gate conflict: a pull request that conflicts before its first check keeps the run open past 10 minutes, the run goes on at the head its conflict follow-up left, and it fails with the reason once the follow-ups gave up', async (t) => {
+  const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const before = readFileSync(join(watcher, 'jobs.json'), 'utf8');
+  const real = Date.now;
+  let shift = 0;
+  t.mock.method(Date, 'now', () => real() + shift * 60_000);
+  const page = (items: object[]) => `HTTP/2.0 200 OK\n\n${items.length}\n${items.map((i) => JSON.stringify(i)).join('\n')}`;
+  const rules = [['repos/o/r/rules/branches/main', page([{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'check' }] } }])], ['repos/o/r/branches/main', page([{ protected: false, checks: {} }])]];
+  // A run whose pull request conflicts 11 minutes after its push, no check reported; read: its state after ctl.
+  const conflicting = async () => {
+    shift = 0;
+    const s = start('checks'), origin = join(root, `origin-${n}`);
+    const runId = startFlowRun(s), tree = flowWorktree(runId);
+    const read = (ctl: object) => { gh({ origin, branch: s.branch, checks: [], answers: rules, mergeState: 'DIRTY', ...ctl }); return advanceFlowRun(runId); };
+    git(tree, 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    assert.equal((await read({})).pr, 7);
+    shift = 11;
+    assert.equal((await read({})).status, 'open');
+    return { runId, tree, branch: s.branch, read, head: git(tree, 'rev-parse', 'HEAD') };
+  };
+  const comments = (body: string) => [...rules, ['repos/o/r/issues/7/comments', page([{ author: 'me', association: 'OWNER', body: `${body}\n\n<!-- cedarloom: agent -->`, at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/pull/7#issuecomment-1', node: 'x', edited: false }])]];
+  try {
+    const run = await conflicting();
+    // While the host works out whether it still conflicts, as after its base moved, the run waits too.
+    assert.equal((await run.read({ mergeState: 'UNKNOWN' })).status, 'open');
+    git(run.tree, 'commit', '-q', '--allow-empty', '-m', 'Merge main');
+    const next = git(run.tree, 'rev-parse', 'HEAD');
+    git(run.tree, 'push', '-q', 'origin', `${next}:refs/heads/${run.branch}`);
+    git(run.tree, 'checkout', '-q', '--detach', run.head);
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { job: 'conflict-7', sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, conflict: true, head: run.head, branch: run.branch, started: new Date().toISOString(), handled: true, left: [next] }]));
+    assert.equal((await run.read({ mergeState: 'BLOCKED' })).status, 'open');
+    assert.equal(git(run.tree, 'rev-parse', 'HEAD'), next);
+    assert.equal((await run.read({ mergeState: 'BLOCKED', checks: [{ name: 'check', status: 'COMPLETED', conclusion: 'SUCCESS' }] })).outcome, 'done');
+    // Handed to the owner, or left open at this head where nobody is asked.
+    const handed = await conflicting();
+    const stopped = await handed.read({ labels: [{ name: 'cl:needs-human' }], answers: comments('CedarLoom stops its follow-ups here: 3 conflict follow-up workers ran and still a merge conflict with main. Its safety stop against endless fix loops: x') });
+    assert.equal(stopped.outcome, 'failed');
+    assert.match(stopped.reason!, /#7 conflicts with main, and its follow-ups gave up: 3 conflict follow-up workers ran and still a merge conflict with main$/);
+    const unasked = await conflicting();
+    const left = (head: string) => comments(`CedarLoom decided without asking: leaving it open at ${head}: a conflict follow-up ran and still a merge conflict with main. It gets no \`cl:needs-human\` and no follow-up for that`);
+    assert.equal((await unasked.read({ answers: left('a'.repeat(40)) })).status, 'open');
+    const open = await unasked.read({ answers: left(unasked.head) });
+    assert.equal(open.outcome, 'failed');
+    assert.match(open.reason!, /gave up: a conflict follow-up ran and still a merge conflict with main$/);
+  } finally { writeFileSync(join(watcher, 'jobs.json'), before); }
+});
+
+test('flow runner merged base: a build that merged a base with a changed workflow is pushed at the run\'s own class, and one that changes that workflow itself, or drops the base\'s change of it, is refused', async () => {
+  const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  template('built-checks', 'build', [
+    skillStep('build', 'workspace', 'checks'),
+    { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
+    end('done', 'escalated'), end('failed', 'failed'),
+  ]);
+  // A run whose build commits a change and merges main, which gained a workflow in a commit that skips CI, with own done to the merge.
+  const merged = async (own?: (workflow: string) => void) => {
+    const s = start('built-checks'), origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s), tree = flowWorktree(runId), ci = '.github/workflows/ci.yml';
+    await advanceFlowRun(runId);
+    poll();
+    mkdirSync(join(origin, '.github', 'workflows'), { recursive: true });
+    writeFileSync(join(origin, ci), 'on: push\n');
+    git(origin, 'add', '.');
+    git(origin, 'commit', '-q', '-m', 'Add CI [skip ci]');
+    writeFileSync(join(tree, 'own.txt'), 'own\n');
+    git(tree, 'add', '.');
+    git(tree, 'commit', '-q', '-m', 'Change own');
+    git(tree, 'fetch', '-q', 'origin', 'main');
+    git(tree, 'merge', '-q', '--no-edit', 'FETCH_HEAD');
+    if (own) {
+      own(join(tree, ci));
+      git(tree, 'commit', '-q', '-a', '-m', 'Change CI');
+    }
+    status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    const state = await advanceFlowRun(runId);
+    drop(runId);
+    return { state, pushed: git(origin, 'for-each-ref', '--format=%(objectname)', `refs/heads/${s.branch}`), head: state.prHead };
+  };
+  const clean = await merged();
+  assert.deepEqual([clean.state.status, clean.state.pr, clean.state.risk], ['open', 7, 'medium']);
+  assert.equal(clean.pushed, clean.head);
+  for (const own of [(f: string) => writeFileSync(f, 'on: pull_request\n'), (f: string) => unlinkSync(f)]) {
+    const { state, pushed } = await merged(own);
+    assert.deepEqual([state.outcome, pushed], ['failed', '']);
+    assert.match(state.reason!, /the run changed \.github\/workflows\/ci\.yml, which define the checks/);
+  }
 });
 
 test('flow runner checks gate app: a check its base branch binds to an app passes from that app\'s check run, not from a commit status of its name', async () => {

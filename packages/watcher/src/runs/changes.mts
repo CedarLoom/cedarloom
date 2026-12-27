@@ -6,9 +6,10 @@ import type { RunState } from '@cedarloom/flow/journal';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import { rankOf, RISKS } from '@cedarloom/shared/ranks';
+import { message, repositoryOf } from '../common.mts';
 import { sensitiveFiles } from '../merge/hold.mts';
 import { flowOf, unbound } from '../run-journal.mts';
-import { runStart, treeOf } from './facts.mts';
+import { read, runStart, treeOf, Unread } from './facts.mts';
 import type { Place } from './places.mts';
 import { runPlan } from './plan.mts';
 
@@ -96,16 +97,40 @@ function checkBlobs(batch: (args: string[], input: string) => Buffer, blobs: Map
   read();
 }
 
-// The files head changes from the run's base in the worktree, a rename as both paths, and the base's links as ownerOnly takes them, each
-// target checked against its object ID. The worktree's objects must give the base the tree the clone gave (treeOf), and head's commits,
-// new trees and new blobs, and trees, as their IDs name them (verifyHead).
-export function changesOf(tree: string, state: RunState, head: string, trees: string[] = []): { files: string[]; links: [string, () => string][] } {
-  const { base, baseTree } = runStart(state);
-  if (base === null || baseTree === null || treeOf(tree, base) !== baseTree) throw new Error("the worktree's objects give the base commit another tree than the watcher's clone");
+// The files head changes from commit from, the run's base where not given, in the worktree, a rename as both paths, and from's links as
+// ownerOnly takes them, each target checked against its object ID. The worktree's objects must give from the tree the clone gave (treeOf),
+// and head's commits, new trees and new blobs, and trees, as their IDs name them (verifyHead).
+export function changesOf(tree: string, state: RunState, head: string, trees: string[] = [], from = runStart(state).base): { files: string[]; links: [string, () => string][] } {
+  const { base, baseTree, clone } = runStart(state);
+  if (from === null || baseTree === null || treeOf(tree, from) !== (from === base ? baseTree : treeOf(clone!, from))) throw new Error("the worktree's objects give the base commit another tree than the watcher's clone");
   const git = hookFreeGit(tree);
-  verifyHead(git, hookFreeGitBatch(tree), base, head, { trees });
-  const files = git('diff', '--name-only', '-z', '--no-renames', base, head).split('\0').filter(Boolean);
-  return { files, links: linksOf(git, base) };
+  verifyHead(git, hookFreeGitBatch(tree), from, head, { trees });
+  const files = git('diff', '--name-only', '-z', '--no-renames', from, head).split('\0').filter(Boolean);
+  return { files, links: linksOf(git, from) };
+}
+
+// changesOf from the commit of the run's base branch that head holds (heldBase), so what a merge of that branch brought in is no change of
+// the run's; from: that commit.
+export function ownChanges(tree: string, state: RunState, head: string): ReturnType<typeof changesOf> & { from: string | null } {
+  const from = heldBase(tree, state, head);
+  return { ...changesOf(tree, state, head, [], from), from };
+}
+// The newest commit of the run's base branch that head holds, as after its worker merged that branch, else the run's base. The branch's tip
+// is the repository provider's and its commits are the clone's, as a worker writes the worktree's refs: the worktree's own ref only saves
+// that read where head holds nothing newer, and one that hides a merge leaves what it brought in the run's. A failed read throws Unread.
+// shortcut: a stacked run counts from the branch of the part below it alone, so what a merge of the default branch brings in is the
+// run's; count from both once such runs are refused.
+function heldBase(tree: string, state: RunState, head: string): string | null {
+  const { base, baseBranch, clone } = runStart(state), repo = state.repo ?? '', git = hookFreeGit(tree);
+  if (base === null || baseBranch === null || clone === null) return base;
+  try { if (git('merge-base', `refs/remotes/origin/${baseBranch}`, head).trim() === base) return base; } catch { return base; }
+  const tip = read(`branch ${baseBranch}`, () => repositoryOf(repo).branchHead(repo, baseBranch));
+  if (tip === null) return base;
+  const own = hookFreeGit(clone);
+  try { own('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', tip); } catch (e) { throw new Unread(`${baseBranch} at ${tip} not fetched: ${message(e)}`); }
+  const theirs = new Set(own('rev-list', `${base}..${tip}`).split('\n').filter(Boolean));
+  // Children come first, so no other commit of the base branch in head descends from the first one.
+  return git('rev-list', '--topo-order', `${base}..${head}`).split('\n').find((id) => theirs.has(id)) ?? base;
 }
 
 // The links of commit base in the worktree as [path, read] pairs, read checking each target against its object ID.

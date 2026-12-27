@@ -14,10 +14,11 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { keptBranchRules } from '../branch-rules.mts';
 import { headChecks, labelsOf, message, readJobs, repoConfig, repositoryOf, sameLabel } from '../common.mts';
+import { currentWords, OPEN, STOPPED } from '../merge/comments.mts';
 import { readyAt } from '../merge/objection.mts';
 import { restackDue, restackTo } from '../stack.mts';
 import { refusal } from '../starts/lost-runner.mts';
-import { withoutBots } from '../watch.mts';
+import { lastPost, withoutBots } from '../watch.mts';
 import { reviewStanding, verifyHead } from './changes.mts';
 import { flowWorktree, HEAD_JUDGED, isFlowRun, lastPush, mergeHead, type Pushed, read, rethrowGit, runSandbox, runStart, Unread } from './facts.mts';
 import { runPlan } from './plan.mts';
@@ -52,9 +53,10 @@ export function lastEnd(repo: string, head: string, checks: Check[], bots: strin
   return Math.max(0, ...[...judged.filter((c) => c.conclusion !== 'SKIPPED').map((c) => c.completedAt || c.startedAt), ...runs.filter((r) => r.conclusion !== 'skipped').map((r) => r.updatedAt)].map((at) => Date.parse(at) || 0));
 }
 
-// What the forge says of the checks of push's head. After FIRST_CHECK_MS a required check still missing throws, or waits on where the push's
+// What the forge says of the checks of push's head: conflict where the pull request conflicts with its base before each required check, or
+// any at all, reported, as GitHub starts no CI on one. After FIRST_CHECK_MS a required check still missing throws, or waits on where the push's
 // time is not known (at null), and a head that reports none is green where its base branch requires none.
-function checksAt(state: RunState, push: { headSha: string; at: string | null }, { number: pr, isDraft: draft }: { number: number; isDraft: boolean }, login: string, landing: string | null): 'green' | 'pending' | 'red' {
+function checksAt(state: RunState, push: { headSha: string; at: string | null }, { number: pr, isDraft: draft, mergeStateStatus: merge }: { number: number; isDraft: boolean; mergeStateStatus: string }, login: string, landing: string | null): 'green' | 'pending' | 'red' | 'conflict' {
   const repo = state.repo ?? '', { baseBranch } = runStart(state), provider = repositoryOf(repo);
   const head = `${repo.toLowerCase()} ${push.headSha}`, since = firstRead.get(head) ?? Date.now();
   firstRead.set(head, since);
@@ -74,15 +76,29 @@ function checksAt(state: RunState, push: { headSha: string; at: string | null },
   const missing = [...rules.requiredChecks.filter((name) => !reported.includes(name) && !bound.some((b) => b.check === name)), ...bound.filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
   const judged = [...checks, ...bound.flatMap((b) => checkStates(all.filter((c) => c.name === b.check && c.appId === b.app && !bots().includes(authorLogin(c.by)))))];
   if (!reported.length || missing.length) {
+    if (merge === 'DIRTY' && push.at !== null) return 'conflict';
     const fresh = (from: number) => Date.now() - from < FIRST_CHECK_MS;
     // A draft's workflows may run only once it is ready again.
     if (draft || fresh(readyAt(repo, pr)) || fresh(push.at === null ? since : Date.parse(push.at)) || fresh(read(`the workflow runs of ${push.headSha}`, () => lastEnd(repo, push.headSha, all, bots())))) return 'pending';
+    if (push.at === null) return missing.length ? 'pending' : 'green';
+    // The host works out anew whether it conflicts each time its base moves.
+    // shortcut: a host that never works it out keeps the run waiting; bound the wait once one does.
+    if (merge === 'UNKNOWN') return 'pending';
     if (!missing.length) return 'green';
-    if (push.at === null) return 'pending';
     throw new Error(`the required checks ${missing.join(', ')} were not reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push and the end of its last check and workflow run`);
   }
   if (judged.some((c) => c.state === 'pending')) return 'pending';
   return judged.every((c) => c.state === 'green') ? 'green' : 'red';
+}
+
+// Why the follow-ups of the run's pull request pr gave up at its head: the poll handed it to the owner, or, where nobody is asked, left it
+// open at that head; null while they go on.
+function gaveUp(repo: string, pr: { number: number; headRefOid: string; labels: { name: string }[] }, login: string): string | null {
+  const { needsHuman } = labelsOf(repo), owner = pr.labels.some((l) => sameLabel(l.name, needsHuman));
+  const heading = owner ? STOPPED : `${OPEN} ${pr.headRefOid}:`;
+  const said = read(`the comments of #${pr.number}`, () => lastPost(repositoryOf(repo).pullRequestComments(repo, pr.number, true).map((c) => ({ ...c, kind: 'comment' as const })), login, heading));
+  if (said) return currentWords(said.body).slice(heading.length).split(/\. It(?:s safety stop| gets no) /)[0]!.trim();
+  return owner ? `it has the label ${needsHuman}` : null;
 }
 
 // The newest approval or change request of head on pull request n, submitted after since, by a login with write access to repo; null for none.
@@ -128,7 +144,8 @@ export function forgePasses(state: RunState, gate: Pick<GateFlowStep, 'gateKind'
 // passed and the head stands by the run's verdicts (restand); where one did not, the pull request follow-ups fix it as a build's (poll.mts), whose head the gate takes, and the gate waits,
 // rejected once the poll handed the pull request to the owner (cl:needs-human), which where nobody is asked leaves it open past its
 // follow-ups, the gate waiting with it; a head that lacks a required check (one its base branch binds to an app, from that app's check run) 10
-// minutes after its push and the end of its last check and workflow run fails the step, and one that reports none then passes where none is required. A
+// minutes after its push and the end of its last check and workflow run fails the step, and one that reports none then passes where none is required;
+// while the pull request conflicts before that, the gate waits for its conflict follow-up, and the step fails once the follow-ups gave up (gaveUp). A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
 // decides. A merged gate waits on the pull request, which the poll merges by its own gates (poll.mts): approved once it merged at the
 // run's last push or a head a follow-up of it left, rejected once it closed unmerged; merged at a merge of the base branch into that push,
@@ -155,7 +172,11 @@ export function pullRequestGate(runId: string, state: RunState, step: Extract<Le
   if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
     const checks = checksAt(state, push, pr, login, landing);
-    if (checks === 'pending') return STEP_PENDING;
+    if (checks === 'conflict' && followUpOf(state, push) !== 'running') {
+      const why = gaveUp(repo, pr, login);
+      if (why !== null) throw new Error(`pull request #${push.pr} conflicts with ${pr.baseRefName}, and its follow-ups gave up: ${why}`);
+    }
+    if (checks === 'pending' || checks === 'conflict') return STEP_PENDING;
     if (checks === 'green') return restand(state, step, push.headSha) ?? { outcome: 'approved' };
     // A failed check is the pull request follow-ups' (poll.mts) until the poll hands the pull request to the owner.
     return pr.labels.some((l) => sameLabel(l.name, labelsOf(repo).needsHuman)) ? { outcome: 'rejected' } : STEP_PENDING;

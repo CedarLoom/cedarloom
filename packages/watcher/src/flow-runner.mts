@@ -505,6 +505,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         // A hand-off branch no worker took goes again.
         if (pushed && !poll.jobs.some((j) => j.flow?.run === runId && j.flow.handOff)) dropHandOff(state, handOffBranch(runId));
         if (e instanceof GitFailed || e instanceof HostFault) return failed(e);
+        if (e instanceof Unread) return hold(`${what} waits for its worker: ${message(e)}`);
         if (message(e) === 'skip: taken') return hold('skip: taken');
         if ((e as { status?: unknown }).status === 3) return hold(`not started, tried again on the next candidate: ${message(e)}`, null);
         // Exit 4: a process the asked worker left may still run: it keeps its slot, and the next poll tries again.
