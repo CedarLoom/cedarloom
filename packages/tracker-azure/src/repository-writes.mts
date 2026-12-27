@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { asOneComment, type RepositoryProvider } from '@cedarloom/contracts/tracker';
-import { httpError, uploadBelow, uploadImages } from '@cedarloom/providers/tracker/http';
+import { firstErrorLine, httpError, uploadBelow, uploadImages } from '@cedarloom/providers/tracker/http';
 import { cutDescription, isCut, restOf } from './description.mts';
 import { azureLinks, originFromCwd } from './links.mts';
 import { API_VERSION, type AzureApi, type AzurePr, type AzureThread, enc, isSystemComment, NIL_GUID, targetOf, validateId, validateSha } from './repository-api.mts';
@@ -42,8 +42,12 @@ export const azureWrites = (api: AzureApi) => {
       const created = reqJson<AzurePr>('POST', `${t.gitApi}/pullrequests?api-version=${API_VERSION}`, {
         body: { sourceRefName: `refs/heads/${head}`, targetRefName: `refs/heads/${base}`, title, description },
       });
-      if (rest !== null) postRest(repo, created.pullRequestId, rest);
-      return azureLinks.webUrl(repo, { kind: 'pullRequest', number: created.pullRequestId });
+      const n = created.pullRequestId, url = azureLinks.webUrl(repo, { kind: 'pullRequest', number: n });
+      if (rest !== null) try { postRest(repo, n, rest); } catch {
+        // The host may have taken the comment before the failure: describe looks for it, so the second try makes no other.
+        try { describe(repo, n, body); } catch (e) { throw new Error(`pull request ${url} was created, but the rest of its description was not posted, so set its description again: ${firstErrorLine(e)}`, { cause: e }); }
+      }
+      return url;
     },
 
     // https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-attachments/create: the host reads an attachment by its
