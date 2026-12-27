@@ -177,11 +177,15 @@ export function health(src: Sources = defaults()): Health {
     // A poll.json the watcher stopped writing says nothing of the branches now.
     const fresh = state?.at !== undefined && now - Date.parse(state.at) <= LIMITS.pollAgeMin[1] * 60_000;
     const red = state?.red ?? {};
+    // The faults of merge queues the watcher keeps (merge/queue-fault.mts): one holds pull requests until its fix took effect.
+    const faults = json<Record<string, { since: string; pulls: object; settled?: string }[]>>(join(folder, 'queue-faults.json')) ?? {};
     const pulls = json<{ repos?: Record<string, unknown>; pulls?: Record<string, { headRefName: string; isCrossRepository: boolean; checks: Pr['checks']; mergeStateStatus: string; createdAt: string }> }>(join(folder, 'pulls.json'));
     const out: Found[] = [];
     for (const repo of Object.keys(pulls?.repos ?? {})) {
       const r = red[repo.toLowerCase()];
       out.push(one(`branch-red:${repo}`, 'branches', !fresh ? 'unknown' : r ? 'fail' : 'ok', !fresh ? null : r ? round((now - Date.parse(r.since)) / HOUR) : 0, 'green', `cedarloom overview`));
+      const broken = (faults[repo.toLowerCase()] ?? []).filter((f) => f.settled === undefined && Object.keys(f.pulls).length > 0).map((f) => Date.parse(f.since));
+      out.push(one(`queue-broken:${repo}`, 'branches', !fresh ? 'unknown' : broken.length ? 'fail' : 'ok', !fresh ? null : broken.length ? round((now - Math.min(...broken)) / HOUR) : 0, 'no check that fails alike for several pull requests', 'cedarloom overview'));
       const release = Object.entries(pulls?.pulls ?? {}).find(([k, p]) => k.toLowerCase().startsWith(`${repo.toLowerCase()}#`) && releaseOf(p) !== null)?.[1];
       if (!release) { out.push(one(`release-pr:${repo}`, 'branches', 'ok', 0, `${LIMITS.releaseHours[0]} hours`, 'cedarloom todo')); continue; }
       const age = (now - Date.parse(release.createdAt)) / HOUR;

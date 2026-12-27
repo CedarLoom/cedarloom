@@ -181,6 +181,11 @@
           "oldest_ready_wait": ["It could start, but no worker took it yet."],
           "stale_claims": ["Work was claimed long ago and never released, so no one else takes it."],
           "branch_red": ["Its checks have failed for ", ["value"], " hours."],
+          "queue_broken": [
+            "The same check has failed for several pull requests for ",
+            ["value"],
+            " hours. They are queued again once it is fixed."
+          ],
           "release_pr": ["Its release pull request stays open, as it is red or behind its base branch."],
           "cpu_busy": ["Two readings in a row were above the limit, so work on this computer is slow."],
           "free_memory": ["Little memory is free, so programs may slow down or stop."],
@@ -224,6 +229,7 @@
           "oldest_ready_wait": ["A ready ticket waits too long"],
           "stale_claims": ["Old claims are still open"],
           "branch_red": ["The default branch of ", ["repo"], " is red"],
+          "queue_broken": ["One broken check holds up the merge queue of ", ["repo"]],
           "release_pr": ["The release of ", ["repo"], " is stuck"],
           "cpu_busy": ["The processor is busy"],
           "free_memory": ["The memory is almost full"],
@@ -1458,6 +1464,7 @@
           "oldest_ready_wait": ["Wait of the oldest ready ticket"],
           "stale_claims": ["Old claims"],
           "branch_red": ["Checks on the default branch"],
+          "queue_broken": ["Checks in the merge queue"],
           "release_pr": ["Release"],
           "cpu_busy": ["Processor use"],
           "free_memory": ["Free memory"],
