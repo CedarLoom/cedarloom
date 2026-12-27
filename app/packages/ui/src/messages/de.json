@@ -165,6 +165,7 @@
           "watcher_restarted": ["Watcher-Neustarts"],
           "choices_made": ["Für dich getroffene Entscheidungen"],
           "kaizen_waits": ["Wartet auf Kaizen"],
+          "bench_regression": ["Bench-Regressionen"],
           "other": ["Wartet"]
         }
       ]
@@ -278,6 +279,7 @@
           "watcher_restarted": ["Neugestartet"],
           "choices_made": ["Entscheidungen"],
           "kaizen_waits": ["Kaizen"],
+          "bench_regression": ["Regression"],
           "other": ["Wartet"]
         }
       ]
@@ -821,6 +823,38 @@
         }
       ]
     ],
+    "ui.bench.diff": [
+      [
+        "what",
+        "select",
+        {
+          "about": ["Lauf ", ["before"], " zu Lauf ", ["after"], "."],
+          "added": ["Nur im neueren Lauf: ", ["list"]],
+          "removed": ["Nur im älteren Lauf: ", ["list"]],
+          "same": ["Am Setup hat sich nichts geändert."],
+          "unread": ["Die Einstellungen wurden nicht verglichen, da ein Lauf sie nicht aufgezeichnet hat."],
+          "few": ["Weniger als 2 Aufgaben liefen in beiden, daher wird kein Messwert verglichen."],
+          "change": ["Änderung"],
+          "name": ["Name"],
+          "old": ["Vorher"],
+          "new": ["Nachher"],
+          "measure": ["Messwert"],
+          "difference": ["Änderung (95 %)"],
+          "unclear": ["nicht trennbar"],
+          "solved": ["Gelöst"],
+          "tokensPerSolved": ["Tokens je gelöster Aufgabe"],
+          "timePerSolved": ["Zeit je gelöster Aufgabe"],
+          "usdPerSolved": ["Kosten je gelöster Aufgabe"],
+          "inventory": ["Inventar"],
+          "settings": ["Einstellung"],
+          "model": ["Modell"],
+          "rules": ["Flow oder Regeln"],
+          "plugin": ["Plugin"],
+          "cli": ["CLI"],
+          "other": []
+        }
+      ]
+    ],
     "ui.bench.empty": [
       "Noch keine Bench-Läufe. Ein Lauf zeigt, welches Setup Ihre Aufgaben am besten, günstigsten und schnellsten löst."
     ],
@@ -1069,6 +1103,7 @@
           "worse": ["Was schlechter wurde"],
           "runs": ["Läufe"],
           "compare": ["Läufe und Dateien vergleichen"],
+          "diff": ["Was sich geändert hat"],
           "setups": ["Die Setups im Vergleich"],
           "chart": ["Punktzahl gegen Kosten, Tokens oder Zeit"],
           "other": ["Kosten je Modell"]

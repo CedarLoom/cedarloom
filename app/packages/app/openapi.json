@@ -33,6 +33,7 @@
               "api.not-found",
               "artifact.unknown",
               "attention.agent-stuck",
+              "attention.bench-regression",
               "attention.check-failed",
               "attention.check-warned",
               "attention.choices-critical",
@@ -433,6 +434,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -574,6 +576,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -790,6 +793,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -1608,6 +1612,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -1909,6 +1914,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -2445,6 +2451,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -2623,6 +2630,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -4798,6 +4806,7 @@
                   "api.not-found",
                   "artifact.unknown",
                   "attention.agent-stuck",
+                  "attention.bench-regression",
                   "attention.check-failed",
                   "attention.check-warned",
                   "attention.choices-critical",
@@ -5223,6 +5232,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -5447,6 +5457,7 @@
                             "api.not-found",
                             "artifact.unknown",
                             "attention.agent-stuck",
+                            "attention.bench-regression",
                             "attention.check-failed",
                             "attention.check-warned",
                             "attention.choices-critical",
@@ -5837,6 +5848,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -6156,9 +6168,122 @@
               },
               { "type": "null" }
             ]
+          },
+          "regressions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "before": { "type": "string", "pattern": "^\\d{17}$" },
+                "after": { "type": "string", "pattern": "^\\d{17}$" },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "repo": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "suite": { "type": "string" },
+                "setup": { "type": "string" },
+                "risk": { "type": "string", "enum": ["low", "medium", "high", "critical", "unknown"] },
+                "measure": { "type": "string", "enum": ["solved", "tokensPerSolved", "usdPerSolved"] },
+                "was": { "type": "number" },
+                "now": { "type": "number" }
+              },
+              "required": ["before", "after", "at", "repo", "suite", "setup", "risk", "measure", "was", "now"]
+            }
           }
         },
-        "required": ["runs", "changed"]
+        "required": ["runs", "changed", "regressions"]
+      },
+      "BenchDiffInput": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": "object",
+            "properties": {
+              "run": { "type": "string", "pattern": "^\\d{17}$" },
+              "suite": { "type": "string" },
+              "started": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": ["run", "suite", "started"]
+          },
+          "after": {
+            "type": "object",
+            "properties": {
+              "run": { "type": "string", "pattern": "^\\d{17}$" },
+              "suite": { "type": "string" },
+              "started": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": ["run", "suite", "started"]
+          },
+          "added": { "type": "array", "items": { "type": "string" } },
+          "removed": { "type": "array", "items": { "type": "string" } },
+          "setups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "setup": { "type": "string" },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["inventory", "settings", "model", "rules", "plugin", "cli"]
+                      },
+                      "name": { "type": "string" },
+                      "before": { "type": ["string", "null"] },
+                      "after": { "type": ["string", "null"] }
+                    },
+                    "required": ["kind", "name", "before", "after"]
+                  }
+                },
+                "settingsRead": { "type": "boolean" },
+                "measures": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "enum": ["solved", "tokensPerSolved", "timePerSolved", "usdPerSolved"]
+                      },
+                      "unit": { "type": "string", "enum": ["share", "tokens", "ms", "usd"] },
+                      "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "before": { "type": "number" },
+                      "after": { "type": "number" },
+                      "difference": { "type": "number" },
+                      "low": { "type": "number" },
+                      "high": { "type": "number" },
+                      "separable": { "type": "boolean" }
+                    },
+                    "required": ["key", "unit", "tasks", "before", "after", "difference", "low", "high", "separable"]
+                  }
+                }
+              },
+              "required": ["setup", "changes", "settingsRead", "measures"]
+            }
+          }
+        },
+        "required": ["before", "after", "added", "removed", "setups"]
       },
       "BenchShowInput": {
         "type": "object",
@@ -7678,6 +7803,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -7993,6 +8119,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -8217,6 +8344,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -8912,6 +9040,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -9894,6 +10023,7 @@
                   "api.not-found",
                   "artifact.unknown",
                   "attention.agent-stuck",
+                  "attention.bench-regression",
                   "attention.check-failed",
                   "attention.check-warned",
                   "attention.choices-critical",
@@ -11214,6 +11344,7 @@
                       "api.not-found",
                       "artifact.unknown",
                       "attention.agent-stuck",
+                      "attention.bench-regression",
                       "attention.check-failed",
                       "attention.check-warned",
                       "attention.choices-critical",
@@ -11706,6 +11837,7 @@
               "api.not-found",
               "artifact.unknown",
               "attention.agent-stuck",
+              "attention.bench-regression",
               "attention.check-failed",
               "attention.check-warned",
               "attention.choices-critical",
@@ -12116,6 +12248,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -12258,6 +12391,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -12477,6 +12611,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -13324,6 +13459,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -13632,6 +13768,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -14187,6 +14324,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -14367,6 +14505,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -16632,6 +16771,7 @@
                   "api.not-found",
                   "artifact.unknown",
                   "attention.agent-stuck",
+                  "attention.bench-regression",
                   "attention.check-failed",
                   "attention.check-warned",
                   "attention.choices-critical",
@@ -17071,6 +17211,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -17296,6 +17437,7 @@
                             "api.not-found",
                             "artifact.unknown",
                             "attention.agent-stuck",
+                            "attention.bench-regression",
                             "attention.check-failed",
                             "attention.check-warned",
                             "attention.choices-critical",
@@ -17704,6 +17846,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -18034,9 +18177,129 @@
               },
               { "type": "null" }
             ]
+          },
+          "regressions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "before": { "type": "string", "pattern": "^\\d{17}$" },
+                "after": { "type": "string", "pattern": "^\\d{17}$" },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "repo": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "suite": { "type": "string" },
+                "setup": { "type": "string" },
+                "risk": { "type": "string", "enum": ["low", "medium", "high", "critical", "unknown"] },
+                "measure": { "type": "string", "enum": ["solved", "tokensPerSolved", "usdPerSolved"] },
+                "was": { "type": "number" },
+                "now": { "type": "number" }
+              },
+              "required": ["before", "after", "at", "repo", "suite", "setup", "risk", "measure", "was", "now"],
+              "additionalProperties": false
+            }
           }
         },
-        "required": ["runs", "changed"],
+        "required": ["runs", "changed", "regressions"],
+        "additionalProperties": false
+      },
+      "BenchDiff": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": "object",
+            "properties": {
+              "run": { "type": "string", "pattern": "^\\d{17}$" },
+              "suite": { "type": "string" },
+              "started": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": ["run", "suite", "started"],
+            "additionalProperties": false
+          },
+          "after": {
+            "type": "object",
+            "properties": {
+              "run": { "type": "string", "pattern": "^\\d{17}$" },
+              "suite": { "type": "string" },
+              "started": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": ["run", "suite", "started"],
+            "additionalProperties": false
+          },
+          "added": { "type": "array", "items": { "type": "string" } },
+          "removed": { "type": "array", "items": { "type": "string" } },
+          "setups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "setup": { "type": "string" },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["inventory", "settings", "model", "rules", "plugin", "cli"]
+                      },
+                      "name": { "type": "string" },
+                      "before": { "type": ["string", "null"] },
+                      "after": { "type": ["string", "null"] }
+                    },
+                    "required": ["kind", "name", "before", "after"],
+                    "additionalProperties": false
+                  }
+                },
+                "settingsRead": { "type": "boolean" },
+                "measures": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "enum": ["solved", "tokensPerSolved", "timePerSolved", "usdPerSolved"]
+                      },
+                      "unit": { "type": "string", "enum": ["share", "tokens", "ms", "usd"] },
+                      "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "before": { "type": "number" },
+                      "after": { "type": "number" },
+                      "difference": { "type": "number" },
+                      "low": { "type": "number" },
+                      "high": { "type": "number" },
+                      "separable": { "type": "boolean" }
+                    },
+                    "required": ["key", "unit", "tasks", "before", "after", "difference", "low", "high", "separable"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["setup", "changes", "settingsRead", "measures"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["before", "after", "added", "removed", "setups"],
         "additionalProperties": false
       },
       "BenchShow": {
@@ -19634,6 +19897,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -19969,6 +20233,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -20193,6 +20458,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -20910,6 +21176,7 @@
                     "api.not-found",
                     "artifact.unknown",
                     "attention.agent-stuck",
+                    "attention.bench-regression",
                     "attention.check-failed",
                     "attention.check-warned",
                     "attention.choices-critical",
@@ -21928,6 +22195,7 @@
                   "api.not-found",
                   "artifact.unknown",
                   "attention.agent-stuck",
+                  "attention.bench-regression",
                   "attention.check-failed",
                   "attention.check-warned",
                   "attention.choices-critical",
@@ -23304,6 +23572,7 @@
                       "api.not-found",
                       "artifact.unknown",
                       "attention.agent-stuck",
+                      "attention.bench-regression",
                       "attention.check-failed",
                       "attention.check-warned",
                       "attention.choices-critical",
@@ -26650,6 +26919,28 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchRunList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/diff": {
+      "get": {
+        "parameters": [
+          { "schema": { "type": "string", "pattern": "^\\d{17}$" }, "in": "query", "name": "before", "required": true },
+          { "schema": { "type": "string", "pattern": "^\\d{17}$" }, "in": "query", "name": "after", "required": true }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchDiff" } } }
           },
           "4XX": {
             "description": "Default Response",

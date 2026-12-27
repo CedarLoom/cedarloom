@@ -5,7 +5,7 @@ import { ABSOLUTE, bool, type Effect, fields, inCode, isObject, isStrings, lastO
 // The percent of finished jobs the judge grades, by default.
 const SAMPLE = 20;
 // What a bench run takes by default: its suites (the first one bench run runs without a suite) and its runs per task and configuration. A suite name: a file name of the suite folders without .json (bench.mts).
-const BENCH_DEFAULTS = { suites: ['default'], k: 3, retainTrials: 100 };
+const BENCH_DEFAULTS = { suites: ['default'], k: 3, retainTrials: 100, regression: 20 };
 export const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 // The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens, the session's
 // repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session; context adds to the usage scan what fills each
@@ -21,7 +21,7 @@ const AUTO_ACTIONS = ['score', 'causes'] as const;
 type KaizenAuto = { tokensPerWeek: number; actions: (typeof AUTO_ACTIONS)[number][]; repos: string[] | null; hours: string | null };
 // The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal (kaizen.unusedFenceDays).
 const UNUSED_FENCE_DAYS = 30;
-const RANGE = { unusedFenceDays: [1, 365], sample: [0, 100], benchK: [1, 99], retainTrials: [0, 1000], tokens: [1, Number.MAX_SAFE_INTEGER] } as const;
+const RANGE = { unusedFenceDays: [1, 365], sample: [0, 100], benchK: [1, 99], retainTrials: [0, 1000], tokens: [1, Number.MAX_SAFE_INTEGER], regression: [1, 1000] } as const;
 export type Monitor = Record<keyof typeof MONITOR, boolean>;
 export type MonitorSettings = {
   monitor: Monitor;
@@ -31,9 +31,9 @@ export type MonitorSettings = {
   // The judge's sample of finished jobs in percent and the scorers it runs by name, null for all of them.
   scoring: { sample: number; scorers: string[] | null };
   // What a bench run takes: its suites, its runs per task and configuration and the tokens one bench run may spend (null: no budget).
-  bench: { suites: string[]; k: number; maxTokens: number | null; retainTrials: number };
+  bench: { suites: string[]; k: number; maxTokens: number | null; retainTrials: number; regression: number };
 };
-export const BENCH_SOURCES = ['bench.suites', 'bench.k', 'bench.maxTokens', 'bench.retainTrials'];
+export const BENCH_SOURCES = ['bench.suites', 'bench.k', 'bench.maxTokens', 'bench.retainTrials', 'bench.regression'];
 export const MONITOR_SOURCES = Object.keys(MONITOR).map((k) => `monitor.${k}`);
 export const MONITOR_EFFECTS: Record<string, Effect[]> = { monitor: ['security'] };
 export const monitorDefaults = (): Monitor => ({ ...MONITOR });
@@ -59,7 +59,7 @@ export function benchErrors(section: Record<string, unknown>, prefix: string, la
 
 export function resolveMonitor({ found, user }: Layers): MonitorSettings {
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null) };
-  const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null), retainTrials: lastOf(found, ['bench', 'retainTrials'], BENCH_DEFAULTS.retainTrials) };
+  const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null), retainTrials: lastOf(found, ['bench', 'retainTrials'], BENCH_DEFAULTS.retainTrials), regression: lastOf(found, ['bench', 'regression'], BENCH_DEFAULTS.regression) };
   const monitorSet = user['monitor'] as Partial<Monitor> | undefined;
   const monitor = Object.fromEntries(Object.entries(MONITOR).map(([key, on]) => [key, monitorSet?.[key as keyof Monitor] ?? on])) as Monitor;
   const own = user['kaizen'] as { unusedFenceDays?: number; auto?: Partial<KaizenAuto> & { tokensPerWeek: number } } | undefined;
@@ -95,5 +95,6 @@ export const monitorForms = (d: MonitorSettings): Record<string, Schema> => ({
     k: named('Runs per task', whole(RANGE.benchK, 'The runs per task and configuration.', d.bench.k)),
     maxTokens: named('Token budget per run', ruled(TOKENS_RULE, whole(RANGE.tokens, 'The tokens one bench run may spend; no budget when unset.'))),
     retainTrials: named('Run transcripts to keep', whole(RANGE.retainTrials, 'The newest runs per suite whose diff, check output and secret-redacted transcript the bench keeps for diagnosis and cedarloom bench rescore; 0 keeps none. Only the user config sets it.', d.bench.retainTrials)),
+    regression: named('Regression threshold', whole(RANGE.regression, 'The percent a bench run may raise the tokens or cost per solved task over the previous run before it is a regression.', d.bench.regression)),
   }, 'What a bench run takes.')),
 });

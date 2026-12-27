@@ -6,6 +6,26 @@
     "api.not-found": ["Not found."],
     "artifact.unknown": ["Run ", ["run"], " recorded no artifact ", ["id"], "."],
     "attention.agent-stuck": [["task"], " is stuck, silent ", ["minutes"], " min."],
+    "attention.bench-regression": [
+      "Bench regression in ",
+      ["setup"],
+      ", ",
+      ["risk"],
+      " risk, on its unchanged tasks: ",
+      [
+        "measure",
+        "select",
+        {
+          "solved": ["lower solve rate"],
+          "tokensPerSolved": ["more tokens per solved task"],
+          "other": ["higher cost per solved task"]
+        }
+      ],
+      ". All tasks both runs ran: cedarloom bench diff ",
+      ["before"],
+      " ",
+      ["after"]
+    ],
     "attention.check-failed": ["The check ", ["check"], " failed: ", ["detail"]],
     "attention.check-warned": ["The check ", ["check"], " warns: ", ["detail"]],
     "attention.choices-critical": [

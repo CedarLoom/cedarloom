@@ -54,10 +54,17 @@ export type Tokens = { input_tokens: number; output_tokens: number; cache_creati
 // of a solved run from 0 to 1, why, and who judged. spend: its tokens and list-price dollars per agent and model, reviewers on another CLI included, usd null without
 // a price. waitMs: the time its tools ran. questions: those it asked; repeats: its tool calls equal to an earlier one; refused: its
 // refused tool calls. scope: the files and lines of its final diff. Each is absent where it was not read.
+// shares: its tokens, time and dollars per plugin, skill, subagent type and MCP server it used, a kind that was not read absent and usd null
+// where part of its tokens has no price.
 // content: the hash of what its task was: its start commit, prompt, install commands and checks (contentOf); none where a rescore graded it
 // as another task, or in a clone that lacks a branch or tag the task names.
-// settings: the settings by which the run's user config differed from the owner's, by their paths (changedSettings).
-export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; inventory?: string; texts?: string; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number; steps?: StepSpend[]; escalated?: string; settings?: Doc; size?: string; language?: string; failure?: Failure; before?: boolean[]; defects?: Defect[]; judge?: { score: number; reason: string; by: string }; spend?: Spend[]; waitMs?: number; questions?: number; repeats?: number; refused?: number; content?: string; scope?: { files: number; added: number; removed: number } };
+// settings: the settings by which the run's user config differed from the owner's, by their paths (changedSettings). userConfig: all
+// settings of that user config, by their paths (appliedSettings); none on a line from before it was recorded.
+// One plugin's, skill's, subagent type's or MCP server's share of a run: its tokens, the time its calls ran and their list-price dollars.
+export const FACTORS = ['plugin', 'skill', 'subagent', 'mcp'] as const;
+type Share = { name: string; tokens: Tokens; ms: number; usd: number | null };
+export type Shares = Partial<Record<(typeof FACTORS)[number], Share[]>>;
+export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; k: number; cells: { task: string; configuration: Configuration }[]; task: string; heading?: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; agentVersion: string | null; inventory?: string; texts?: string; models?: string[]; reviewModels?: string[]; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>>; rounds?: number; steps?: StepSpend[]; escalated?: string; settings?: Doc; userConfig?: Doc; size?: string; language?: string; failure?: Failure; before?: boolean[]; defects?: Defect[]; judge?: { score: number; reason: string; by: string }; spend?: Spend[]; waitMs?: number; questions?: number; repeats?: number; refused?: number; content?: string; scope?: { files: number; added: number; removed: number }; shares?: Shares };
 type Failure = 'crash' | 'halt' | 'bench';
 // A finding's severity, as the reviews of the workflow rank them.
 export const SEVERITIES = ['blocking', 'important', 'minor'] as const;
@@ -271,6 +278,8 @@ function measured(r: Doc): boolean {
     && (r['failure'] === undefined || ['crash', 'halt', 'bench'].includes(r['failure'] as Failure)) && (before === undefined || (Array.isArray(before) && before.every((b) => typeof b === 'boolean')))
     && (judge === undefined || (isObject(judge) && typeof judge['score'] === 'number' && judge['score'] >= 0 && judge['score'] <= 1 && typeof judge['reason'] === 'string' && typeof judge['by'] === 'string'))
     && (scope === undefined || (isObject(scope) && ['files', 'added', 'removed'].every((k) => scope[k] !== undefined && count(scope[k]))))
+    && (r['userConfig'] === undefined || isObject(r['userConfig']))
+    && (r['shares'] === undefined || (isObject(r['shares']) && FACTORS.every((f) => list((r['shares'] as Doc)[f], (s) => typeof s['name'] === 'string' && isObject(s['tokens']) && Object.values(s['tokens']).every((n) => typeof n === 'number') && count(s['ms']) && (s['usd'] === null || typeof s['usd'] === 'number')))))
     && list(r['defects'], (d) => SEVERITIES.includes(d['severity'] as Defect['severity']) && typeof d['text'] === 'string')
     && list(r['spend'], (s) => typeof s['agent'] === 'string' && typeof s['model'] === 'string' && isObject(s['tokens']) && Object.values(s['tokens']).every((n) => typeof n === 'number') && (s['usd'] === null || typeof s['usd'] === 'number'));
 }

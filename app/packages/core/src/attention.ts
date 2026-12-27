@@ -5,6 +5,8 @@ import type { TaskRows } from './measures.ts';
 import type { AccountsReport } from './capacity.ts';
 import type { KaizenAutoState } from './kaizen-runs.ts';
 import { choiceEntry, entryState, GAVE_UP, lastSign, type Marks, stepRef, taskRef } from './attention-entries.ts';
+import type { BenchRunList } from './bench-records.ts';
+import { benchRegressionItems } from './bench-regression.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';
 import { failureReason } from './task-reason.ts';
@@ -25,6 +27,7 @@ export interface AttentionReads {
   runs: RunHistory | null;
   choices: readonly ChoiceMade[] | null;
   kaizen: Pick<KaizenAutoState, 'waits'> | null;
+  bench: Pick<BenchRunList, 'regressions'> | null;
   /** The owner's seen and resolved marks. */
   marks: Marks;
 }
@@ -213,7 +216,7 @@ const kaizenItems = (kaizen: AttentionReads['kaizen'], now: number): Finding[] =
  * The attention list from the reads that answered, red before amber: the watcher stopped or without a sign of life
  * within the threshold, tasks that gave up within the threshold, stuck agents, failed checks and health checks, critical defaults taken for the owner in the last
  * day; then pull requests that need the owner, owner steps, checks with a warning, health checks with a warning, capped jobs, set-aside jobs, accounts
- * near their usage lines, the watcher's restarts of the last 24 hours, the other defaults of the last day and what waits for Kaizen while it does nothing by itself. `now` in
+ * near their usage lines, the watcher's restarts of the last 24 hours, the other defaults of the last day, what waits for Kaizen while it does nothing by itself and the bench's regressions. `now` in
  * milliseconds.
  */
 export const attentionItems = (reads: AttentionReads, now: number): Finding[] => {
@@ -237,5 +240,6 @@ export const attentionItems = (reads: AttentionReads, now: number): Finding[] =>
     ...restartItems(runs, now),
     ...choiceItems(reads, now, false),
     ...kaizenItems(reads.kaizen, now),
+    ...benchRegressionItems(reads.bench),
   ];
 };

@@ -53,6 +53,9 @@ export function changedSettings(yours: Doc, run: Doc): Doc {
   return Object.fromEntries([...new Set([...was.keys(), ...is.keys()])].toSorted().filter((path) => JSON.stringify(was.get(path)) !== JSON.stringify(is.get(path))).map((path) => [path, is.get(path) ?? null]));
 }
 
+// The settings of a run's user config by their paths, but its owners and repos sections, which do not apply in a run.
+export const appliedSettings = (run: Doc): Doc => Object.fromEntries(leavesOf(run).filter(([path]) => !/^(?:owners|repos)(?:\.|$)/.test(path)));
+
 // The run's config folder: a link to each entry of the user's config folder but cedarloom and the forge CLIs' logins, and in cedarloom the
 // harness's user config with copies of the user's flows and skills (a link to nothing left out), so a run that writes one changes its own,
 // and of each rules file the config names, in the folder a config reads one from (packages/config/src/settings-rules.mts rulesFolder).

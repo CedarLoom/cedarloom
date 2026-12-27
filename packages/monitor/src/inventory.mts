@@ -148,7 +148,7 @@ function byName(found: Inventory): Map<string, { item: Item; fields: Record<stri
   return new Map(rows.map(([item, fields]) => [[item.kind, item.name, item.from].join('\0'), { item, fields }]));
 }
 // What b holds that a does not, the other way round, and the fields that differ.
-function diff(a: Inventory, b: Inventory): { added: Item[]; removed: Item[]; changed: Change[] } {
+export function diff(a: Inventory, b: Inventory): { added: Item[]; removed: Item[]; changed: Change[] } {
   const [before, after] = [byName({ ...a, host: { ...a.host, agent: b.host.agent } }), byName(b)];
   const only = (one: typeof before, other: typeof before) => [...one].filter(([key]) => !other.has(key)).map(([, { item }]) => item);
   const agent: Change[] = a.host.agent === b.host.agent ? [] : [{ kind: 'host', name: 'agent', from: b.host.agent, field: 'value', before: a.host.agent, after: b.host.agent }];

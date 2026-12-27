@@ -68,7 +68,8 @@ Runs the plugin's `bench.mts`, which lists the bench runs in `bench.jsonl`, the 
 
 - The state is `running`, `done`, or `stopped` before its planned tries.
 - It says when your models, flow or rules changed since the last run, or a new model appeared.
-- `--json` prints `{ "runs", "changed" }` ([Runs and tries](../plugins/bench.md#runs-and-tries)).
+- It lists each [regression](../plugins/bench.md#diff-and-regressions) with its `bench diff` command.
+- `--json` prints `{ "runs", "changed", "regressions" }` ([Runs and tries](../plugins/bench.md#runs-and-tries)).
 
 ## `cedarloom bench show <run> [<try>] [--json]`
 
@@ -104,6 +105,12 @@ Prints exported files and your own runs, by their ids, side by side: each setup'
 - `-` in place of a file reads up to 20 files from stdin as one JSON list, up to 8 MiB together.
 - `--json` prints `{ "tasks", "judges", "files", "setups", "parts" }`: `tasks` is `same`, `different` or `unknown`, and `parts` holds the measures over all files where it is `same`, else those of each file.
 
+## `cedarloom bench diff <started A> <started B> [--json]`
+
+Runs the plugin's `bench.mts`, which prints what changed between two bench runs, each by its id or the time it started, per configuration both ran, and how each measure moved on the tasks both ran with its paired 95% interval ([Diff and regressions](../plugins/bench.md#diff-and-regressions)). It needs no `features.bench`, and exits 1 for a run that is not recorded.
+
+- `--json` prints `{ "before", "after", "added", "removed", "setups" }`.
+
 ## `cedarloom bench stop [<run>]`
 
 Stops the running bench run: the try under way ends unrecorded, its finished tries stay. It exits 1 when none runs, or when the run given by its id is not the running one.
@@ -112,9 +119,9 @@ Stops the running bench run: the try under way ends unrecorded, its finished tri
 
 Runs the plugin's `bench.mts`, which removes the kept trials of every suite (`bench.retainTrials`, [Retained trials](../plugins/bench.md#retained-trials)) last written more than 14 days ago, and prints how many.
 
-## `cedarloom bench report [<suite>] [--since <t>] [--latest]`
+## `cedarloom bench report [<suite>] [--since <t>] [--latest] [--by plugin|skill|mcp|model|account|inventory]`
 
-Runs the plugin's `bench.mts`, which reads `bench.jsonl` (with `--latest`, each suite's newest suite run per repository alone) and prints, per risk class, size and language, each configuration's [measures](../plugins/bench.md#measures) with a 95% interval clustered by task and the best configuration of each, and per risk class for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](../plugins/bench.md#bench-report)).
+Runs the plugin's `bench.mts`, which reads `bench.jsonl` (with `--latest`, each suite's newest suite run per repository alone) and prints, per risk class, size and language, each configuration's [measures](../plugins/bench.md#measures) with a 95% interval clustered by task and the best configuration of each, and per risk class for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](../plugins/bench.md#bench-report)). With `--by`, it prints instead one row per plugin, skill, MCP server, model, account or inventory.
 
 ## `cedarloom bench promote [<suite>] [--json]`
 

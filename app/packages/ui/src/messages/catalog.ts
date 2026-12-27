@@ -132,6 +132,7 @@ export const MESSAGE_IDS = [
   'ui.bench.confirm',
   'ui.bench.cut',
   'ui.bench.delta',
+  'ui.bench.diff',
   'ui.bench.empty',
   'ui.bench.extra',
   'ui.bench.fact',
@@ -1629,6 +1630,7 @@ export interface MessagePlaceholders {
   'ui.bench.confirm': never;
   'ui.bench.cut': 'folder';
   'ui.bench.delta': 'by' | 'sign' | 'way';
+  'ui.bench.diff': 'after' | 'before' | 'list' | 'what';
   'ui.bench.empty': never;
   'ui.bench.extra': 'part' | 'value';
   'ui.bench.fact': 'fact';
