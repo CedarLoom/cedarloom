@@ -184,6 +184,21 @@ An issue with a risk label starts on the flow its class picks at once. The label
 
 The [triage run](scheduled.md#triage-run) sets the same labels on every open issue that lacks them, before any is ready.
 
+## Where each ticket stands
+
+`cedarloom tickets` lists every open ticket of a repository, or of each watched one, by priority with its state and why ([the command](../cli/tickets.md)). It calls no model and changes nothing. A ticket is in the first state that fits, in this order:
+
+| State | The ticket |
+|---|---|
+| `working` | has `cl:session`, is held by an open flow run, or an open pull request closes it |
+| `owner` | is a plan (`cl:plan`) or a question (`cl:needs-decision`), or has `cl:needs-human` |
+| `deferred` | has `cl:deferred` |
+| `ready` | has the ready label; the reasons name the open issues that block it |
+| `refine` | was too thin at its last [triage run](scheduled.md#triage-run) and has not changed since, fails the [ready check](#ready-issues), or has `cl:refine` or `cl:shape`; the reasons name what is missing |
+| `unmarked` | lacks only the ready label |
+
+A ready ticket is never `refine`, whatever its text: its own run triages or refines it. The labels are the names your [`labels`](config.md#labels) set.
+
 ## Areas
 
 A monorepo's `watch` entry may name `areas`, one per project with its path globs ([Config](config.md#keys)), so each project can have its own limits:
