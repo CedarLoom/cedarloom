@@ -2964,6 +2964,10 @@ msgid "ui.gates.ask"
 msgstr "The watcher then merges {task} at this commit. It cannot be undone."
 
 #. js-lingui-explicit-id
+msgid "ui.gates.refused"
+msgstr "CedarLoom takes no answer here: {why}. Merge the pull request yourself. For later approvals, set sandbox to srt, podman or docker."
+
+#. js-lingui-explicit-id
 msgid "ui.gates.decided"
 msgstr "{decision, select, approve {Approved} other {Rejected}}"
 
@@ -3268,6 +3272,14 @@ msgid "ui.work-mode.button"
 msgstr "{mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}: work mode of {repo}"
 
 #. js-lingui-explicit-id
+msgid "ui.work-mode.name"
+msgstr "Work mode of {repo}"
+
+#. js-lingui-explicit-id
+msgid "ui.work-mode.said"
+msgstr "{repo}: work mode is {mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
+
+#. js-lingui-explicit-id
 msgid "ui.work-mode.set"
 msgstr "Set the work mode of {repo} to {mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
 
@@ -3385,7 +3397,7 @@ msgstr "Settings for all {owner} projects"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
-msgstr "The watcher watches no project yet. Name a repository and the folder of its clone in this command and run it in a terminal:"
+msgstr "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"

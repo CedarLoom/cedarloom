@@ -45,13 +45,15 @@ git(clone, 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const pr = { number: 10, url: 'https://github.com/o/a/pull/10', title: 'x', author: { login: 'me' }, headRefName: 'feat/10-x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', reviewDecision: '', statusCheckRollup: [{ name: 'unit', status: 'COMPLETED', conclusion: 'FAILURE' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' };
+const prs = join(root, 'prs.json');
+writeFileSync(prs, JSON.stringify([pr]));
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  "pr list -R o/a --state open"*) printf '%s\\n' '${JSON.stringify([pr])}' ;;
+  "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
   "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   "api -i repos/o/a/"*"/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n0\\n' ;;
@@ -162,4 +164,17 @@ printf '{"pass":%s,"text":"diagnostic"}\\n' "$1"
       rmSync(ghDir, { recursive: true, force: true });
     }
   }
+});
+
+test('follow-up: red CI with a conflict starts while the conflict of another pull request that changes the same file is solved', () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, watch: { repos: { 'o/a': { path: clone } } } }));
+  const conflict = { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', files: [{ path: 'a.txt' }], changedFiles: 1 };
+  writeFileSync(prs, JSON.stringify([{ ...pr, ...conflict }, { ...pr, ...conflict, number: 11, url: 'https://github.com/o/a/pull/11', headRefName: 'feat/11-x', statusCheckRollup: [] }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'job-11', sessionProvider: provider, repo: 'o/a', pr: 11, followUp: true, conflict: true, branch: 'feat/11-x', head: HEAD, started: new Date().toISOString() }]));
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  logAt('info');
+  try { cycle(memory()); } finally { console.log = log; writeFileSync(prs, JSON.stringify([pr])); }
+  assert.ok(lines.includes('o/a#10: follow-up 1 started: CI red: unit; a merge conflict with main'), lines.join('\n'));
 });

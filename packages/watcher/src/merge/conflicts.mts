@@ -1,6 +1,7 @@
 // The conflicts of a merge of the base, as git's test merge names them.
 import { LOCKFILES } from '@cedarloom/providers/sandbox/registry';
 import { globMatcher } from '@cedarloom/shared/glob';
+import type { Pr } from '../records/pull-request.mts';
 
 // A file a merge left conflicted: its path, the kinds of its conflicts as git names them (contents, modify/delete, rename/rename, ...)
 // and its conflict hunks, each by its first line in the file, with the markers' labels left out; hunks is null for a file too large
@@ -81,4 +82,27 @@ export function generatedOnly(conflicts: Conflict[], globs: string[]): boolean {
   const generated = generatedFile(globs);
   const contents = (kinds: string[]) => kinds.includes('contents') && kinds.every((k) => k === 'contents' || k === 'binary');
   return conflicts.length > 0 && conflicts.every((c) => contents(c.kinds) && generated(c.file));
+}
+
+// Why the conflict follow-up of pull request n of repo waits: one runs (merging) on a pull request that changes a file n changes too, so two
+// do not solve the same conflict; null for none. Generated files do not count. prs: the open pull requests with their files; where a list
+// is missing or cut (a host lists 100 files), the two may share any file.
+export function conflictHeld(repo: string, n: number, prs: Pick<Pr, 'number' | 'files' | 'changedFiles'>[], merging: Set<string>, globs: string[]): string | null {
+  const generated = generatedFile(globs);
+  // As common.mts key writes it, whose import would close a cycle.
+  const at = `${repo}#${n}`.toLowerCase();
+  const changed = (k: string) => {
+    const { files, changedFiles = Infinity } = prs.find((pr) => `${repo}#${pr.number}`.toLowerCase() === k) ?? {};
+    return { paths: (files ?? []).map((f) => f.path).filter((path) => !generated(path)), cut: (files?.length ?? 0) < changedFiles };
+  };
+  const own = changed(at);
+  let unknown: string | null = null;
+  for (const k of merging) {
+    if (k === at || !k.startsWith(`${repo.toLowerCase()}#`)) continue;
+    const other = changed(k), number = k.slice(k.lastIndexOf('#'));
+    const shared = own.paths.find((path) => other.paths.includes(path));
+    if (shared !== undefined) return `a conflict follow-up runs on ${repo}${number}, which also changes ${shared}`;
+    if (own.cut || other.cut) unknown ??= `a conflict follow-up runs on ${repo}${number}, and not every file ${own.cut ? `#${n}` : number} changes is known`;
+  }
+  return unknown;
 }

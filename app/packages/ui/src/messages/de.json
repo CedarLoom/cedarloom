@@ -2805,6 +2805,11 @@
     "ui.gates.confirm": ["Ja, mergen"],
     "ui.gates.confirm-title": ["Diese kritische Änderung freigeben?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Freigegeben"], "other": ["Abgelehnt"] }]],
+    "ui.gates.refused": [
+      "CedarLoom nimmt hier keine Antwort an: ",
+      ["why"],
+      ". Mergen Sie den Pull Request selbst. Für spätere Freigaben setzen Sie sandbox auf srt, podman oder docker."
+    ],
     "ui.gates.title": ["Freigaben des Owners"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
@@ -4551,7 +4556,7 @@
     ],
     "ui.projects.clone-branch": ["Branch des Clones"],
     "ui.projects.empty": [
-      "Der Watcher beobachtet noch kein Projekt. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
+      "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Reparieren, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
     ],
     "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
     "ui.projects.sync": [
@@ -6530,6 +6535,12 @@
           "other": ["Baut auch neue Tickets"]
         }
       ]
+    ],
+    "ui.work-mode.name": ["Arbeitsmodus von ", ["repo"]],
+    "ui.work-mode.said": [
+      ["repo"],
+      ": Arbeitsmodus ist ",
+      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }]
     ],
     "ui.work-mode.set": [
       "Arbeitsmodus von ",
