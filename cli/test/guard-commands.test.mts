@@ -36,6 +36,7 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   'triggers enable': ['triggers enable x', /refused a change of a user or local config setting/],
   'triggers disable': ['triggers disable x', /refused a change of a user or local config setting/],
   'triggers remove': ['triggers remove x', /refused a change of a user or local config setting/],
+  'sign-in': ['sign-in claude --confirm', /\[agent-sign-in\]$/],
   'backlog apply': ['backlog apply --plan missing.json --apply', /refused cedarloom backlog apply of a plan the guard cannot read/],
 };
 // A session's: they read, narrow what CedarLoom does, run or order work the owner already let start, or write what a session may

@@ -290,6 +290,7 @@ export const usageAgent = (agent: string, accounts: ReturnType<typeof usageAccou
   provider: 'signed-in',
   reader: agent,
   vendor: null,
+  signIn: null,
   listed: true,
   state: 'read',
   accounts,

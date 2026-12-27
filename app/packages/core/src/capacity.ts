@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { KnownAgent } from './agents.ts';
 
 // An account's use of a usage window in percent, and when the window resets: null while it holds no use.
 const UsageWindow = z.object({ pct: z.number().min(0), resetsAt: z.iso.datetime().nullable() });
@@ -16,6 +17,8 @@ const Windows = {
  * `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now, with the command it reads from and
  * the company they sign in with (none for OpenCode), whether the user config's `agents` lists the agent, by their opaque ids and provider names, with their state, windows, model
  * windows with the quota group each shares, and the usage lines in force; an unknown reading says why and lists no accounts.
+ * `signIn` is the state of the agent's own system account, the command that signs in to it and whether the app can run it; null on an
+ * extension's provider.
  */
 export const AccountsReport = z.object({
   agents: z.array(
@@ -27,6 +30,14 @@ export const AccountsReport = z.object({
       listed: z.boolean(),
       state: z.enum(['read', 'unknown']),
       why: z.string().optional(),
+      signIn: z
+        .object({
+          state: z.enum(['signed-in', 'signed-out', 'not-installed', 'unread']),
+          why: z.string().optional(),
+          command: z.string(),
+          app: z.boolean(),
+        })
+        .nullable(),
       accounts: z.array(
         z.object({
           id: z.string(),
@@ -45,6 +56,9 @@ export const AccountsReport = z.object({
   ),
 });
 export type AccountsReport = z.infer<typeof AccountsReport>;
+
+/** The path of a sign-in to an agent's own system account. */
+export const SignInPath = z.strictObject({ agent: KnownAgent });
 
 /**
  * `cedarloom accounts --json --since 24h`: the accounts report, and the watcher's readings of the last 24 hours, oldest first,

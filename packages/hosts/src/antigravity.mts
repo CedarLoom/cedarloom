@@ -51,6 +51,8 @@ export const antigravity = {
   },
   install: (ref) => [`agy plugin install https://github.com/${REPOSITORY}/tree/${ref}/plugins/antigravity`],
   repair: null,
+  // agy lists no sign-in command: it asks as it starts.
+  signIn: { args: [], also: [], state: null, app: null },
   projectFolders: false,
   marksSubagents: false,
   envVersion: () => null,

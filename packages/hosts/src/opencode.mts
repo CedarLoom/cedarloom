@@ -54,6 +54,8 @@ export const opencode = {
   // The user then adds the clone's plugins/opencode folder to plugins in opencode.json.
   install: (ref) => [`git clone --branch ${ref} https://github.com/${REPOSITORY}.git <folder>/cedarloom`, 'node <folder>/cedarloom/plugins/opencode/opencode/install.mjs'],
   repair: 'run git restore . and git pull in the clone of its plugin',
+  // auth is another name of providers.
+  signIn: { args: ['auth', 'login'], also: [['providers', 'login']], state: null, app: null },
   projectFolders: false,
   marksSubagents: true,
   envVersion: () => null,

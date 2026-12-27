@@ -836,6 +836,34 @@ msgid "ui.accounts.limit-line"
 msgstr "{window, select, fiveHour {5-hour} other {7-day}}: new work stops at {line}"
 
 #. js-lingui-explicit-id
+msgid "ui.sign-in.state"
+msgstr "{state, select, signed_in {Signed in.} signed_out {Signed out.} other {Not installed on this machine.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.by-hand"
+msgstr "To sign in, run this in a terminal:"
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.button"
+msgstr "Sign in"
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.of"
+msgstr "Sign in to {agent}"
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.ask"
+msgstr "Sign in to {agent}? This runs its own command on this machine. The account that signs in replaces the one {agent} uses now, for every session and worker."
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.code"
+msgstr "Sign-in code"
+
+#. js-lingui-explicit-id
+msgid "ui.sign-in.done"
+msgstr "{agent} is signed in."
+
+#. js-lingui-explicit-id
 msgid "ui.extension.actions-of"
 msgstr "{id} actions"
 

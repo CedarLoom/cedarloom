@@ -70,7 +70,7 @@ A command given `--json` that fails without printing its document prints one lin
 | `extension.installed` | `id` | The extension is in the store already. |
 | `extension.id-mismatch` | `expected`, `actual` | The manifest at the source declares another id than the one asked for. |
 
-`ext run` of a long-running action that fails after it printed a line of its run prints no error document; its exit status says that it failed.
+`sign-in`, and `ext run` of a long-running action, that fails after it printed a line of its run prints no error document; its exit status says that it failed.
 
 A later version can add a code, which raises no contract version, so a reader treats one it does not know as `failed`.
 

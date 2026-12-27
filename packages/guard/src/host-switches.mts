@@ -273,7 +273,19 @@ function startedWith(path: string, calls: string[][], command: string, start: st
   return lost ? [] : folders.map((folder) => read(from(folder, file))).filter(Boolean);
 }
 
-/** The rule of a shell command that turns the hooks or the plugin off, by a host's command or a write of its settings or of the installed plugin, or that changes zsh's start file; null for any other. written: the targets its redirects write. */
+// Whether the words after a host's program start its sign-in: one of its commands behind nothing but options and their values, where neither
+// help nor its state is asked for. A later word the shell fills in may be the command's.
+function signsIn(agent: Agent, args: string[]): boolean {
+  if (args.some((w) => w === '--help' || w === '-h')) return false;
+  const { args: own, also, state } = HOSTS[agent].signIn;
+  const words = args.flatMap((word, i) => (word.startsWith('-') ? [] : [{ word, value: i > 0 && args[i - 1]!.startsWith('-') }]));
+  const reads = ['help', ...(state ? state.args.slice(own.length) : [])];
+  return [own, ...also].some((command) => command.length > 0 && words.some((_, at) => words.slice(0, at).every(({ value }) => value)
+    && command.every((part, k) => { const word = words[at + k]?.word; return word === part || (k > 0 && word !== undefined && fill(word)); })
+    && !words.slice(at + command.length).some(({ word }) => reads.includes(word))));
+}
+
+/** The rule of a shell command that starts a host's sign-in, that turns the hooks or the plugin off, by a host's command or a write of its settings or of the installed plugin, or that changes zsh's start file; null for any other. written: the targets its redirects write. */
 export function switchedByShell(command: string, calls: string[][], written: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): RuleId | null {
   const elsewhere = OTHER_CONFIG.test(command), bare = STARTS_BARE.test(command), start = resolve(home(env), expand(cwd, env));
   let other: boolean | undefined;
@@ -287,6 +299,7 @@ export function switchedByShell(command: string, calls: string[][], written: str
     const host = hostOf(run);
     if ((host || fill(name)) && pluginOff(args) && held('guard-switch')) return 'guard-switch';
     if (host && (elsewhere || bare || (other ??= otherNode(command, calls, start, env)) || HOST_OFF[host](args, (path) => startedWith(path, calls, command, start, env))) && held('guard-switch')) return 'guard-switch';
+    if ((host ? signsIn(host, args) : fill(name) && AGENTS.some((agent) => signsIn(agent, args))) && held('agent-sign-in')) return 'agent-sign-in';
     // A watcher started with another config merges by that one.
     if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '') && held('guard-switch')) return 'guard-switch';
   }

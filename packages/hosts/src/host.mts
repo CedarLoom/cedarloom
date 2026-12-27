@@ -66,6 +66,15 @@ export type Host = {
   install: (ref: string) => string[];
   // How a person renews the installed plugin, as an order; null: cedarloom update renews it.
   repair: string | null;
+  // The CLI's own sign-in, to its one account. args: the command a person runs in a terminal, none where the CLI asks as it starts; also: its
+  // other commands that store or print a sign-in, which the guard refuses with it. state: the command that says whether it is signed in, by a
+  // line of its output; null: it has none. app: CedarLoom runs args for the owner without a terminal: pages, the hosts its sign-in link leads
+  // to, and code, whether it then reads the code that page shows on its standard input; null: a person runs it by hand.
+  signIn: {
+    args: string[]; also: string[][];
+    state: { args: string[]; signedIn: RegExp; signedOut: RegExp } | null;
+    app: { pages: string[]; code: boolean } | null;
+  };
   // Whether the CLI keeps a folder per project with its sessions' transcripts and its auto memory, as CedarLoom reads them.
   projectFolders: boolean;
   // Whether the token rows of a subagent are marked as one; false: it runs as a session of its own, unmarked. true where CedarLoom reads no rows.

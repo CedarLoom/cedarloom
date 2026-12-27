@@ -155,6 +155,7 @@ export const ACCOUNTS = {
         provider: 'signed-in',
         reader: 'codex-auth',
         vendor: 'openai',
+        signIn: { state: 'signed-in', command: 'codex login', app: true },
         state: 'read',
         accounts: [account('work', true, 38, 61), account('private', false, 12, 24)],
       },
