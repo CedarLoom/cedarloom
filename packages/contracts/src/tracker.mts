@@ -520,11 +520,12 @@ export type RepositoryProvider = RepositoryLinks & {
   setPullRequestDraft(repo: string, n: number, draft: boolean): void;
   pullRequestDraftedAt(repo: string, n: number): string | null;
   // Whether pull request n's base requires a merge queue, whether n is in it, and the last time the queue or a person took n out, null
-  // where n is in it or never was (QueueRemoval); enqueues it, pinned to head, and returns the pull
-  // request's head after the enqueue, or null for no queue entry (the queue then merges it by its own merge method); takes it out of
-  // the queue.
-  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; removed: QueueRemoval | null };
-  enqueuePullRequest(repo: string, n: number, head: string): string | null;
+  // where n is in it or never was (QueueRemoval); first: for one in it, whether it stands at the front or was put there, absent where the host can put
+  // none there. Enqueues it, pinned to head, and returns the pull
+  // request's head after the enqueue, or null for no queue entry (the queue then merges it by its own merge method); first puts it at the
+  // front where the host can and lets the login, else at the end. Takes it out of the queue.
+  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; removed: QueueRemoval | null; first?: boolean };
+  enqueuePullRequest(repo: string, n: number, head: string, first?: boolean): string | null;
   dequeuePullRequest(repo: string, n: number): void;
   // The checks of pull request n's head in repo, else in the current folder's repository; [] while none is reported. Its workflow
   // is '' for a commit status too, which this read does not tell apart.
