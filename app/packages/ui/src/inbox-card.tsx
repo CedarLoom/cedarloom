@@ -6,9 +6,11 @@ import { ApprovalProof, isMerged, useGatePull } from './approval-proof.tsx';
 import type { Attention } from './attention.tsx';
 import { MarkButtons } from './attention-marks.tsx';
 import { CopyLine } from './copy-line.tsx';
-import { type Answers, type Sent, type Shown, takes } from './inbox-answers.ts';
+import { useLost } from './frame.tsx';
+import { type Answers, type Given, type Sent, type Shown, takes } from './inbox-answers.ts';
 import type { Ask } from './inbox-asks.ts';
-import { type Decision, GateButtons, type OpenGate, useSettled } from './inbox-gates.tsx';
+import { type Decision, GateButtons, useSettled } from './inbox-gates.tsx';
+import { isCritical, type OpenGate } from './open-gates.ts';
 import { None } from './listing.tsx';
 import { Failed, focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
@@ -105,8 +107,8 @@ export interface CardProps {
   attention: Attention;
   /** How the card came: only one opened by a press on its row takes a press at once, any other after half a second. */
   by: 'list' | 'press' | 'answer';
-  /** Called once an answer to the ask was given, with whether it went out at once. */
-  answered: (ask: Ask, now: boolean) => void;
+  /** Called once an answer to the ask was given, with how. */
+  answered: (ask: Ask, given: Given) => void;
 }
 
 // The options of a step's question, each of which posts its letter as the owner's answer.
@@ -115,7 +117,8 @@ const Options = ({ shown, answers, answered }: CardProps): ReactNode => {
   const question = step?.question;
   if (step === null || question === undefined || optionsOf(question).length === 0) return null;
   const press = async (letter: QuestionLetter): Promise<void> => {
-    if (await answers.give([shown.ask], letter)) answered(shown.ask, false);
+    const given = await answers.give([shown.ask], letter);
+    if (given !== null) answered(shown.ask, given);
   };
   return (
     <QuestionOptions
@@ -130,10 +133,12 @@ const Options = ({ shown, answers, answered }: CardProps): ReactNode => {
 const Body = (props: CardProps): ReactNode => {
   const { client, shown, answers, attention, by } = props;
   const { ask } = shown;
+  // In the line it has anyway, so nothing moves as the connection breaks.
+  const waits = useLost() && ask.gate !== null && isCritical(ask.gate.risk);
   return (
     <div className="inbox-card-body">
       <Text size="sm" c="dimmed" className="inbox-card-kind">
-        {askLabel(ask)}
+        {waits ? text('ui.inbox.needs-connection', { ask: askLabel(ask) }) : askLabel(ask)}
       </Text>
       <Title
         order={2}
@@ -163,7 +168,8 @@ const Decide = ({ shown, answers, answered, gate }: CardProps & { gate: OpenGate
   const { ask, gone } = shown;
   const sent = answers.sentOf(ask);
   const decide = async (decision: Decision, now: boolean): Promise<void> => {
-    if (await answers.give([ask], decision, now)) answered(ask, now);
+    const given = await answers.give([ask], decision, now);
+    if (given !== null) answered(ask, given);
   };
   return (
     <GateButtons
@@ -197,7 +203,7 @@ const TakeBack = ({ sent, answers }: { sent: Sent; answers: Answers }): ReactNod
       <Button
         size="xs"
         variant="default"
-        disabled={state !== 'held' || id === null}
+        disabled={(state !== 'held' && state !== 'kept') || id === null}
         onClick={({ currentTarget }) => {
           // The button goes with the answer, so the card's title takes its focus.
           currentTarget

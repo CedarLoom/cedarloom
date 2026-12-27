@@ -91,11 +91,12 @@ const answersHeld = (machine: Machine, sending: Sending) => {
   let closed = false;
   const changed = (): void => void machine.answered.emit('held');
   const send = sender(machine, sending, { changed, closed: () => closed });
-  // The answer as held from now on, in the place of one given before; none where that one is on its way.
+  // The answer as held from now on, in the place of one given before; none where that one is on its way or was taken, so a
+  // browser that never heard so can give it again and it still goes out once.
   const hold = (answer: OwnerAnswer): Held[] => {
     const id = answerId(answer);
     const before = all.get(id);
-    if (before?.state === 'sending') return [];
+    if (before?.state === 'sending' || before?.state === 'done') return [];
     clearTimeout(before?.timer);
     const leavesAt = machine.now() + HOLD_MS;
     const held: Held = { press: presses, answer, state: 'held', leavesAt, timer: undefined, said: '', refusal: null };

@@ -1096,6 +1096,8 @@ test('autonomy: the actions of a watched organization have the same table, and a
   const ask = question(page);
   await expect(ask.locator(':focus')).toContainText('Merge risky changes at High: Tell.');
   await ask.getByRole('button', { name: 'Make the change' }).click();
+  // The cell reads so before the save ends, whose line then takes the focus and with it a key pressed meanwhile.
+  await expect(page.getByText('Saved. Merge risky changes at High: Tell.')).toBeFocused();
   await expect(cell).toHaveAccessibleName('Merge risky changes, High, set here');
 
   const lists = actions.getByRole('button', { name: 'Lists: Start other workflows' });

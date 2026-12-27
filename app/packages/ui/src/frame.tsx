@@ -169,13 +169,11 @@ const useStatusKeys = (undoId: string, list: () => void): void => {
  * that list by `?` and undoes by `z`.
  */
 export const StatusLine = ({
-  lost,
   undoRef,
   outbox,
 }: {
-  lost: boolean;
   undoRef: (node: HTMLElement | null) => void;
-  /** Says what is not sent yet and opens it, null before a session opens. */
+  /** Says what is not sent yet and opens it. */
   outbox: ReactNode;
 }) => {
   const on = useSingleKeys();
@@ -203,11 +201,7 @@ export const StatusLine = ({
       >
         {text('ui.keys')}
       </Button>
-      {outbox ?? (
-        <Text size="sm" c="dimmed" className="sent">
-          {lost ? text('ui.status.lost') : text('ui.status.sent', { count: 0 })}
-        </Text>
-      )}
+      {outbox}
       <Modal
         opened={keys}
         onClose={() => setKeys(false)}

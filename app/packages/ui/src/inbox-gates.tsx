@@ -5,77 +5,22 @@ import type { Api } from './api.ts';
 import { QuestionBox } from './question.tsx';
 import { WithFindings } from './findings.tsx';
 import { pageOf } from './github-page.ts';
-import { type HeldAnswer, useHeldAnswers } from './held-answers.ts';
+import { useLost } from './frame.tsx';
+import { type HeldAnswer, refusedText, useHeldAnswers } from './held-answers.ts';
 import { Listing } from './listing.tsx';
-import { type Answered, dataOf, Failed, failureOf, focusedInPlace, refusalText, useAnswer } from './load.tsx';
+import { type Answered, dataOf, Failed, failureOf, focusedInPlace, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { gateTask, isCritical, type OpenGate, openGates } from './open-gates.ts';
 import { useRequest } from './request.ts';
 import { Section } from './section.tsx';
 import { When } from './when.tsx';
 
-type Run = components['schemas']['RunList']['runs'][number];
 export type Decision = Extract<OwnerAnswer, { kind: 'gate' }>['decision'];
-
-/** The open owner gate of a pull request at the head it holds. */
-export interface OpenGate {
-  repo: string;
-  pr: number;
-  risk: Run['risk'];
-  template?: Run['template'];
-  head: string;
-  openedAt: string;
-}
 
 const DECISIONS: readonly Decision[] = ['approve', 'reject'];
 
 const keyOf = (gate: OpenGate): string => `${gateTask(gate)} ${gate.head}`;
-
-const at = (time: string): number => Date.parse(time);
-
-// The newest open owner gate of each pull request on the head of its newest owner gate, the oldest first: a gate on an
-// older head, or of an older build of the pull request, stays open in the journal, but cedarloom resolves only gates of
-// its head, and a run that ended takes no decision.
-const openGates = (runs: readonly Run[]): OpenGate[] => {
-  const all = runs.flatMap(({ repo, pr, risk, template, status, gates }) =>
-    repo === null || pr === null || (status !== undefined && status !== 'open')
-      ? []
-      : Object.values(gates)
-          .filter(({ kind }) => kind === 'owner')
-          .map(({ status: state, headSha, openedAt }) => ({
-            repo,
-            pr,
-            risk,
-            template,
-            head: headSha,
-            openedAt,
-            open: state === 'open',
-          })),
-  );
-  const taskOf = ({ repo, pr }: OpenGate): string => `${repo.toLowerCase()}#${String(pr)}`;
-  const newest = new Map<string, OpenGate & { open: boolean }>();
-  for (const gate of all) {
-    const seen = newest.get(taskOf(gate));
-    if (seen === undefined || at(gate.openedAt) > at(seen.openedAt)) newest.set(taskOf(gate), gate);
-  }
-  const shown = new Map<string, OpenGate>();
-  for (const { open, ...gate } of all) {
-    const seen = shown.get(taskOf(gate));
-    if (
-      open &&
-      gate.head === newest.get(taskOf(gate))?.head &&
-      (seen === undefined || at(gate.openedAt) > at(seen.openedAt))
-    )
-      shown.set(taskOf(gate), gate);
-  }
-  return [...shown.values()].toSorted((a, b) => at(a.openedAt) - at(b.openedAt));
-};
-
-/** Whether a gate of `risk` stands first and asks a second time: a critical one, and one of no known risk, which may be critical. */
-export const isCritical = (risk: Run['risk']): boolean => risk === null || risk === 'critical';
-
-/** The key of the pull request a gate holds, as owner/repo#n. */
-export const gateTask = ({ repo, pr }: Pick<OpenGate, 'repo' | 'pr'>): string => `${repo}#${String(pr)}`;
 
 /** The decision on `gate` at the head it holds, under the title the owner saw. */
 export const gateAnswer = ({ repo, pr, head }: OpenGate, decision: Decision, title: string): OwnerAnswer => ({
@@ -115,7 +60,7 @@ const MergeQuestion = ({
     label={text('ui.gates.confirm-title')}
     prompt={text('ui.gates.ask', { task: gateTask(gate) })}
     sending={sending}
-    disabled={!useSettled()}
+    disabled={[useLost(), !useSettled()].includes(true)}
     inPlace
     confirmLabel={text('ui.gates.confirm')}
     onConfirm={send}
@@ -127,7 +72,8 @@ const MergeQuestion = ({
 
 /**
  * Approve and Reject of a gate; approving a critical one asks first, in their place, and then goes out at once (`now`).
- * `sending` is the decision on its way, `decided` keeps both off once one was taken.
+ * `sending` is the decision on its way, `decided` keeps both off once one was taken. Without a connection a critical one
+ * cannot be approved.
  */
 export const GateButtons = ({
   gate,
@@ -142,6 +88,7 @@ export const GateButtons = ({
 }): ReactNode => {
   // `back` once the question closed, so Approve takes the focus the question had.
   const [asking, setAsking] = useState<'no' | 'yes' | 'back'>('no');
+  const lost = useLost();
   if (asking === 'yes' && !decided) {
     return (
       <MergeQuestion
@@ -164,7 +111,7 @@ export const GateButtons = ({
           size="xs"
           variant={decision === 'approve' ? 'filled' : 'default'}
           loading={sending === decision}
-          disabled={sending !== null || decided}
+          disabled={sending !== null || decided || (lost && decision === 'approve' && isCritical(gate.risk))}
           onClick={() => press(decision)}
           ref={asking === 'back' && decision === 'approve' ? focusedInPlace : undefined}
         >
@@ -175,16 +122,17 @@ export const GateButtons = ({
   );
 };
 
-// The decision on `gate` the server holds, by the id it is taken back with, or sent, or why cedarloom refused it.
+// The decision on `gate` the server or this browser holds, by the id it is taken back with, or sent, or why it did not count.
 const decidedOf = (
   list: readonly HeldAnswer[],
   gate: OpenGate,
 ): { decided: Decision | null; refused: string | null; held?: string } => {
   const held = list.find(({ id }) => id === answerId({ kind: 'gate', ...gate }));
   if (held?.answer.kind !== 'gate') return { decided: null, refused: null };
-  return held.refusal === null
-    ? { decided: held.answer.decision, refused: null, ...(held.state === 'held' && { held: held.id }) }
-    : { decided: null, refused: refusalText(held.refusal) };
+  const refused = refusedText(held);
+  return refused === null
+    ? { decided: held.answer.decision, refused, ...(['held', 'kept'].includes(held.state) && { held: held.id }) }
+    : { decided: null, refused };
 };
 
 // The buttons of one gate and what became of the last press: made, with its Undo while it can be taken back, or why cedarloom refused it.

@@ -43,3 +43,14 @@ button.sent:focus-visible {
 .outbox-rows button {
   flex: none;
 }
+
+/* Holds the longer of its texts, so the rows stay as the connection breaks or comes back. */
+.outbox-about {
+  min-height: 5.125rem;
+}
+
+@media (max-width: 24em) {
+  .outbox-about {
+    min-height: 6.375rem;
+  }
+}

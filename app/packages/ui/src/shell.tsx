@@ -599,34 +599,30 @@ const Content = ({
   toolbar,
   offer,
   opened,
+  lost,
 }: {
   main: RefObject<HTMLElement | null>;
   title: string;
   toolbar: ReactNode;
   offer: (next: Offer | null) => void;
   opened: ReturnType<typeof useSession>;
+  /** Since when the app does not answer. */
+  lost: number | null;
 }): ReactNode => {
   const [note, setNote] = useState<HTMLElement | null>(null);
   const [undo, setUndo] = useState<HTMLElement | null>(null);
   const slots = useMemo(() => ({ note, undo }), [note, undo]);
-  const lost = useLostSince();
   return (
-    <LostContext value={lost !== null}>
-      <FrameSlots value={slots}>
-        <main id="main" tabIndex={-1} ref={main}>
-          <PageHeader title={title} toolbar={toolbar} />
-          <PageNote since={lost} ref={setNote} />
-          <OfferContext value={offer}>
-            <Views {...opened} />
-          </OfferContext>
-        </main>
-        <StatusLine
-          lost={lost !== null}
-          undoRef={setUndo}
-          outbox={opened.client && <Outbox client={opened.client} lost={lost !== null} />}
-        />
-      </FrameSlots>
-    </LostContext>
+    <FrameSlots value={slots}>
+      <main id="main" tabIndex={-1} ref={main}>
+        <PageHeader title={title} toolbar={toolbar} />
+        <PageNote since={lost} ref={setNote} />
+        <OfferContext value={offer}>
+          <Views {...opened} />
+        </OfferContext>
+      </main>
+      <StatusLine undoRef={setUndo} outbox={<Outbox client={opened.client} lost={lost !== null} />} />
+    </FrameSlots>
   );
 };
 
@@ -637,6 +633,7 @@ const Shell = (): ReactNode => {
   const { filtered, main, title, Toolbar } = useShellRoute();
   const [offer, setOffer] = useState<Offer | null>(null);
   const narrow = useMediaQuery(NARROW);
+  const lost = useLostSince();
   const extensions = useExtensionLinks(opened.client);
   const footer = useFooterLinks(opened.watched);
   const palette = usePaletteControl(extensions, footer);
@@ -657,19 +654,21 @@ const Shell = (): ReactNode => {
       <div className="shell">
         <Skip main={main} />
         <Sidebar narrow={narrow} nav={sideNav} filter={filter} footer={footer} main={main} />
-        <div className="column">
-          {opened.client !== null && <WatcherEvents />}
-          {opened.client !== null && (
-            <TopBar
-              client={opened.client}
-              watched={opened.watched}
-              paletteOpen={palette.opened}
-              onOpenPalette={palette.open}
-            />
-          )}
-          {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
-          <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} />
-        </div>
+        <LostContext value={lost !== null}>
+          <div className="column">
+            {opened.client !== null && <WatcherEvents />}
+            {opened.client !== null && (
+              <TopBar
+                client={opened.client}
+                watched={opened.watched}
+                paletteOpen={palette.opened}
+                onOpenPalette={palette.open}
+              />
+            )}
+            {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
+            <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} lost={lost} />
+          </div>
+        </LostContext>
         <ShellPalette client={opened.client} watched={opened.watched} palette={palette} />
       </div>
     </Clock>

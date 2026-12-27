@@ -330,6 +330,19 @@ export const keepCpu = (): null => {
   return null;
 };
 
+// An agent whose usage reading failed after ANSWER_MS or more, as one that never answers, is asked again SILENT_MS later; until then its
+// failed reading stands, so it does not hold up each start check. One that fails at once is asked each time.
+const ANSWER_MS = 5_000;
+const SILENT_MS = 5 * 60_000;
+const silent = new Map<Agent, { until: number; usage: AgentUsage }>();
+export function askUsage(agents: Agent[], read: (agents: Agent[]) => AgentUsage[], now: () => number = Date.now): AgentUsage[] {
+  const began = now();
+  for (const [agent, { until }] of silent) if (until <= began) silent.delete(agent);
+  const got = read(agents.filter((a) => !silent.has(a))), ended = now();
+  if (ended - began >= ANSWER_MS) for (const usage of got) if (usage.state === 'unknown') silent.set(usage.agent, { until: ended + SILENT_MS, usage });
+  return agents.flatMap((a) => got.find((u) => u.agent === a) ?? silent.get(a)?.usage ?? []);
+}
+
 // The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and the usage readers of the given agents.
 export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (agents: Agent[]) => AgentUsage[]; total: number; free: number; cpu: number | null; load: number; parallelism: number; diskFree: number; diskTotal: number };
 export const readings = (accounts?: AccountsConfig, cpu: () => number | null = readCpu): Readings => {
@@ -340,7 +353,7 @@ export const readings = (accounts?: AccountsConfig, cpu: () => number | null = r
     vmStat: () => system('vm_stat', []),
     sysctl: () => system('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level']),
     procVmstat: () => readFileSync('/proc/vmstat', 'utf8'),
-    usage: (agents) => readAccounts(agents, accounts),
+    usage: (agents) => askUsage(agents, (due) => readAccounts(due, accounts)),
     total: totalmem(),
     free: freemem(),
     cpu: cpu(),
