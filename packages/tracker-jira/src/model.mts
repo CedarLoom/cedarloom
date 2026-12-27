@@ -55,7 +55,8 @@ export const reasonOf = ({ status, resolution, issuelinks = [] }: JiraIssue['fie
   if (/won'?t|cannot|declined/i.test(name)) return 'NOT_PLANNED';
   return 'COMPLETED';
 };
-export const userLogin = (user?: JiraUser): string | null => user?.name || user?.emailAddress || user?.accountId || null;
+// Cloud names an account by its id alone, as it shows an email only where the person's privacy settings let it; Data Center gives no id but a username.
+export const userLogin = (user?: JiraUser): string | null => user?.accountId || user?.name || null;
 export const escapeJql = (value: string) => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 export const jqlDate = (iso: string) => {
   const d = new Date(iso);

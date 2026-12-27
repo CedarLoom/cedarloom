@@ -28,7 +28,7 @@ Read only also runs `node <skill folder>/scripts/advice.mts` in the repository r
 
 ## tracker
 
-`providers.issues` set to the answer. `tracker.trusted`: `trustedAuthors` with the logins named (`only you`: the user's login). The tracker's environment variables and CLI install are the user's steps.
+`providers.issues` set to the answer. `tracker.trusted`: `trustedAuthors` with the logins named (`only you`: the user's login), on Linear their emails, on Jira Cloud their account IDs: `cedarloom doctor` names the ID of an email listed there. The tracker's environment variables and CLI install are the user's steps.
 
 `jira.address`: in Read only, fetch `https://<host>/_edge/tenant_info`, `<host>` the answer's host name alone. Its `cloudId` completes the user's step `JIRA_URL=https://api.atlassian.com/ex/jira/<cloudId>`, the address an API token with scopes needs. No `cloudId`: ask for the address again. A user who keeps a token without scopes sets `JIRA_URL=https://<host>`.
 
