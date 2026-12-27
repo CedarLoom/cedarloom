@@ -5,6 +5,7 @@ import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import type { ListedPullRequest, OpenPullRequest, OpenPullRequests, Post, PullRequest, PullRequestRef, RepositoryProvider, ReviewComment, Thread } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
+import { isCut, restOf, wholeDescription } from './description.mts';
 import { azureLinks, originFromCwd } from './links.mts';
 import { API_VERSION, type AzureApi, type AzureBuild, type AzurePr, type AzureThread, enc, identityLogin, isSystemComment, NIL_GUID, POSITIVE_INT, stripRef, targetOf, validateId, validateSha } from './repository-api.mts';
 import { mapBuildResult } from './repository-reads.mts';
@@ -84,6 +85,12 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
       `${t.gitApi}/pullrequests/${pr.pullRequestId}/labels?api-version=${API_VERSION}`,
     );
     return (res.value ?? []).filter((l) => l.active !== false).map((l) => ({ name: l.name }));
+  };
+
+  const descriptionOf = (repo: string, pr: AzurePr): string => {
+    const description = pr.description ?? '';
+    const rest = isCut(description) ? restOf(pr, reqJson<{ value?: AzureThread[] }>('GET', `${targetOf(repo).gitApi}/pullrequests/${pr.pullRequestId}/threads?api-version=${API_VERSION}`).value ?? []) : undefined;
+    return rest ? wholeDescription(description, rest.content) : description;
   };
 
   const toOpenPr = (repo: string, pr: AzurePr): OpenPullRequest => {
@@ -248,7 +255,7 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
         url: azureLinks.webUrl(repo, { kind: 'pullRequest', number: pr.pullRequestId }),
         state,
         author: authorLogin ? { login: authorLogin } : null,
-        body: pr.description ?? '',
+        body: descriptionOf(repo, pr),
         headRefName: stripRef(pr.sourceRefName),
         headRefOid: pr.lastMergeSourceCommit?.commitId ?? '',
         baseRefName: stripRef(pr.targetRefName),

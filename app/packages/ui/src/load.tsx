@@ -261,10 +261,12 @@ export const Shown = <T,>({
   );
 };
 
-// The error of the newest read of an answer, null where it gave none.
-const errorOf = (answered: Answered<unknown>): unknown => {
-  const latest = answered === null || answered === 'unreachable' ? null : (answered.refused ?? answered.answer);
-  return latest === null || latest === 'unreachable' ? null : latest.error;
+/** The refusal of an answer that failed, or of the failed read after one from the server's memory; null for another. */
+export const refusalOf = (answered: Answered<unknown>): Refusal | null => {
+  if (answered === null || answered === 'unreachable') return null;
+  const latest = answered.refused ?? answered.answer;
+  if (latest === 'unreachable') return null;
+  return Refusal.safeParse(latest.error).data ?? answered.kept?.refusal ?? null;
 };
 
 /**
@@ -275,9 +277,7 @@ export const FailedAnswer = ({ answered, again, focus = false }: Asked<unknown> 
   const stays = useLost() && dataOf(answered) !== null;
   const message = failureOf(answered);
   if (message === null || stays) return null;
-  const parsed = Refusal.safeParse(errorOf(answered));
-  const action = parsed.success ? <RefusalAction refusal={parsed.data} /> : undefined;
-  return <Failed message={message} focus={focus} again={again} action={action} />;
+  return <Failed message={message} focus={focus} again={again} refusal={refusalOf(answered)} />;
 };
 
 /** `children` once every read answered, one loader until then, and an alert for each failure, whose Try again asks each read it stopped. */
@@ -401,43 +401,52 @@ export const focused = (node: HTMLElement | null): void => node?.focus();
 /** `focused` where the caller places the element, so the page does not scroll to it. */
 export const focusedInPlace = (node: HTMLElement | null): void => node?.focus({ preventScroll: true });
 
+const Again = ({ again, color }: { again: () => void; color: string }): ReactNode => (
+  <Button
+    size="xs"
+    variant="light"
+    color={color}
+    onClick={(event) => {
+      // The button goes with the alert, so the focus waits in the main content, where the next Tab starts.
+      event.currentTarget.closest('main')?.focus();
+      again();
+    }}
+  >
+    {text('ui.again')}
+  </Button>
+);
+
+const FAILURE = { color: 'red', role: 'alert', button: 'red' };
+// A step the owner takes, such as a login.
+const STEP = { color: 'yellow', role: 'status', button: 'gray' };
+
 /**
  * An alert; with `focus`, it takes the focus when it shows, as where the element that had it is gone; with `again`, a
- * button that asks again.
+ * button that asks again; with the `refusal` it shows, what that offers. A missing login is a step to take, not an error.
  */
 export const Failed = ({
   message,
   focus,
   again,
-  action,
+  refusal = null,
 }: {
   message: string;
   focus: boolean;
   again?: () => void;
-  action?: ReactNode;
-}): ReactNode => (
-  <Alert className="failed" color="red" role="alert" tabIndex={-1} ref={focus ? focused : undefined}>
-    {again === undefined && action === undefined ? (
-      message
-    ) : (
-      <Stack gap="xs" align="flex-start">
-        {message}
-        {action}
-        {again !== undefined && (
-          <Button
-            size="xs"
-            variant="light"
-            color="red"
-            onClick={(event) => {
-              // The button goes with the alert, so the focus waits in the main content, where the next Tab starts.
-              event.currentTarget.closest('main')?.focus();
-              again();
-            }}
-          >
-            {text('ui.again')}
-          </Button>
-        )}
-      </Stack>
-    )}
-  </Alert>
-);
+  refusal?: Refusal | null;
+}): ReactNode => {
+  const { button, ...alert } = refusal?.code === 'login.missing' ? STEP : FAILURE;
+  return (
+    <Alert className="failed" {...alert} tabIndex={-1} ref={focus ? focused : undefined}>
+      {again === undefined && refusal === null ? (
+        message
+      ) : (
+        <Stack gap="xs" align="flex-start">
+          {message}
+          {refusal !== null && <RefusalAction refusal={refusal} />}
+          {again !== undefined && <Again again={again} color={button} />}
+        </Stack>
+      )}
+    </Alert>
+  );
+};

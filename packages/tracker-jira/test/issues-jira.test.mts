@@ -256,6 +256,32 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
   },
 ));
 
+test('jira gateway (api.atlassian.com): Cloud calls by Basic or Bearer, links to the site serverInfo names, read before a write', () => {
+  const gateway = 'https://api.atlassian.com/ex/jira/11223344-a1b2-4c3d-8e9f-a1b2c3d4e5f6';
+  const info = jiraReply({ baseUrl: 'https://your-domain.atlassian.net', displayUrl: 'https://jira.example.com' });
+  withEnv({ JIRA_URL: gateway, JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
+    // A failed serverInfo stops a write before it is sent.
+    const failed = replay([JSON.stringify({ status: 503, headers: {}, body: '' })]);
+    assert.throws(() => jiraIssues(failed.run).comment('PROJ', 123, 'Hello'), /HTTP 503/);
+    assert.deepEqual(failed.calls.map((c) => c.method), ['GET']);
+    const { run, calls } = replay([info, 'search', 'project', 'create', 'comment-create']);
+    const p = jiraIssues(run);
+    assert.equal(p.list('PROJ', { state: 'all', limit: 25 })[0]!.url, 'https://your-domain.atlassian.net/browse/PROJ-1');
+    assert.equal(p.create('PROJ', 'New task', [], 'Body text'), 'https://your-domain.atlassian.net/browse/PROJ-124');
+    assert.equal(p.comment('PROJ', 123, 'Hello'), 'https://your-domain.atlassian.net/browse/PROJ-123?focusedCommentId=10001');
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.url.replace(gateway, '')}`), ['GET /rest/api/3/serverInfo', 'POST /rest/api/3/search/jql', 'GET /rest/api/3/project/PROJ', 'POST /rest/api/3/issue', 'POST /rest/api/3/issue/PROJ-123/comment']);
+    assert.equal(calls[3]!.body.fields.description.type, 'doc');
+    assert.deepEqual([...new Set(calls.map((c) => c.headers.Authorization))], ['Basic Ym90QGV4YW1wbGUuY29tOnRvaw==']);
+  });
+  withEnv({ JIRA_URL: gateway, JIRA_EMAIL: undefined, JIRA_API_TOKEN: 'tok' }, () => {
+    const { run, calls } = replay(['issue', 'no-content']);
+    const p = jiraIssues(run);
+    assert.equal(p.view('PROJ', 123).title, 'Login fails on expired session');
+    p.addLabel('PROJ', 123, 'triage');
+    assert.deepEqual(calls.map((c) => [c.url, c.headers.Authorization]), [[`${gateway}/rest/api/3/issue/PROJ-123`, 'Bearer tok'], [`${gateway}/rest/api/3/issue/PROJ-123`, 'Bearer tok']]);
+  });
+});
+
 test('jira Data Center (/rest/api/2, Bearer token, plain text body)', () => withEnv(
   { JIRA_URL: 'https://jira.internal.example', JIRA_EMAIL: undefined, JIRA_API_TOKEN: 'dc-pat' },
   () => {

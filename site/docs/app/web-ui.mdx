@@ -48,7 +48,7 @@ The Filter button under the brand narrows Home (all but its attention list), Boa
 
 ## Reads
 
-- A read that fails says why, with Try again, which reads again in place.
+- A read that fails says why, with Try again, which reads again in place. Where it stops for a missing login to GitHub, it shows `gh auth login` with a copy button in place of the failed command, as an Inbox entry or a check of Health that waits for the login does.
 - An answer from the app's memory stays when the read after it fails, with a note that says why and no Try again, since the app starts that read again at most once a minute. Until a first answer arrives, a failed read stands for that minute, so Try again within it shows the same failure.
 - When a read of Home, Board, Pull requests or Health runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
 - What the watcher stores is read again as each of its polls ends, or every minute once the last one is six minutes old, the rest every minute where its section says so. Both wait while their browser tab is hidden, and read once it shows again.
@@ -237,6 +237,8 @@ See what each project needs, and set how CedarLoom works on it.
 
 At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Watch, Fix or Build, which opens the menu that changes it; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do.
 
+While the watcher watches no project, Projects shows the `cedarloom watch add` command with a copy button, and so do Home, and the Inbox where nothing waits, with a link to Projects.
+
 A project's name opens its page, `/projects/<owner>/<repo>`, with three tabs:
 
 - **Overview**: the checks of the main branch, the last release with the commits not released yet, the median cost per merged pull request in the latest week that has one, and how your local copy stands. Below them what needs you, what is in progress, what waits in the queue and the open pull requests. History and Cost open filtered to the project.
@@ -301,7 +303,7 @@ Scores, the first tab, for the last 7, 30 or 90 days:
 - What you can do, a card each with how many wait. The two that call a model show their estimated input tokens and ask once, at the foot of the side column; a run goes on when you leave the page, one of each kind at a time, and Stop takes the place of its button.
   - Score finished tasks: the finished tasks of the last 7 days without a score, or the ones you pick, up to 50 in one run of `cedarloom score`. Each task shows its result as it ends.
   - Give your own scores: the tasks finished in the window without a score of yours, each with its Score button. Free.
-  - Find causes: `cedarloom kaizen improve find` for the project you pick, which needs a clone the watcher knows and an instruction file such as `AGENTS.md`. It fills the causes below and adds local proposals; it files nothing.
+  - Find causes: `cedarloom kaizen improve find` for the project you pick, which needs a clone the watcher knows and an instruction file such as `AGENTS.md`. It fills the causes below and adds local proposals; it files nothing. While `features.kaizen` is off, a notice with the way to its switch in Settings stands in its place.
   - Decide proposals: how many wait on the Proposals tab. Free.
 - Kaizen may work by itself, a switch that is off at first: nothing paid runs without a click then. Switching it on asks for the tokens it may spend in 7 days. Its rules show only while it is on: that limit, which of the two paid actions it takes, in which projects and at which hours, with the tokens it spent so far and whether it stopped at the limit. The watcher does the work ([Kaizen by itself](../../../docs/watcher/scheduled.md#kaizen-by-itself)); it never files a ticket.
 - From `cedarloom scores`: each rubric scorer's passed and failed runs per UTC day as stacked bars, with a sentence above and the numbers in a table below, and its graded and passed runs and pass rate of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.

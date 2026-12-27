@@ -767,6 +767,7 @@ export const flow = {
 export const recordedRead = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8'));
 export const kaizenAnswers: Answers = {
+  'GET /api/features': () => [200, { user: null, repo: null, features: {} }],
   'GET /api/scores': () => [200, recordedRead('scores.json')],
   'GET /api/score/unscored': () => [200, { tasks: [], tokens: 0 }],
   'GET /api/tasks': () => [200, { tasks: [] }],

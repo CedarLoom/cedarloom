@@ -24,6 +24,7 @@ import {
   placesOf,
   polled,
 } from './fixtures.ts';
+import { nothingSetUp } from './nothing-set-up.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -68,6 +69,18 @@ const expectProblemCards = async (attention: Locator): Promise<void> => {
   await attention.nth(1).getByRole('button', { name: 'Details' }).click();
   await expect(attention.nth(1).locator('pre')).toHaveText('free disk 12 GiB, at or below the floor of 20 GiB');
 };
+
+test('with nothing set up, the inbox names the command that logs in to GitHub in place of a page there', async ({
+  page,
+}) => {
+  const main = page.getByRole('main');
+  await viewWith(page, nothingSetUp, '/inbox');
+  await expect(main.getByText('gh auth login', { exact: true }).first()).toBeVisible();
+  await expect(main.getByRole('link', { name: 'Open on GitHub' })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await accessibleInBoth(page);
+  await fitsEverywhere(page);
+});
 
 test('the inbox keeps the proposals link hidden while none wait, and shows it when they cannot be read', async ({
   page,

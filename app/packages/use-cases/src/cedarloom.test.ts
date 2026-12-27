@@ -30,6 +30,7 @@ import {
 import {
   capTask,
   ownerSteps,
+  pullList,
   projectStates,
   holdIssue,
   queueMove,
@@ -516,6 +517,18 @@ describe('the refusals', () => {
       ok: false,
       refusal: { code: 'command.failed', params: { command: 'cedarloom todo --json', exitCode: 1, message: null } },
     });
+  });
+
+  it('names the login a command stopped for, and warns of it alone where a read went on without it', async () => {
+    const said = 'To get started with GitHub CLI, please run:  gh auth login\n';
+    const { exec } = fake({
+      'cedarloom pr --json': { ...printed('{"error":{"code":"failed","params":{}}}', 1), stderr: said },
+      'cedarloom todo --json': { ...printed(recorded('todo.json'), 1), stderr: `warning: login: ${said}` },
+    });
+    const missing = { code: 'login.missing', params: { command: 'gh auth login' } };
+    expect(await pullList(exec)).toEqual({ ok: false, refusal: missing });
+    const steps = await ownerSteps(exec);
+    expect(steps.ok && steps.value.findings).toEqual([{ ...missing, severity: 'warning' }]);
   });
 
   it('refuses output that is no JSON', async () => {

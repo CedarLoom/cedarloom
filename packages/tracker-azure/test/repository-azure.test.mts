@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { hosted } from '@cedarloom/providers/registry';
+import { azureIssues } from '../src/issues.mts';
 import { azureLinks, azureRepository } from '../src/repository.mts';
 import { ownChecks } from '@cedarloom/config/merge';
 // A branch without rules, as branchRules reads it.
@@ -806,7 +807,7 @@ test('azure repository: a picture becomes an attachment of the pull request unde
     const good = upload('https://dev.azure.com/acme');
     good.send();
     good.send();
-    const [first, edit, second] = good.calls;
+    const [first, edit, second] = good.calls.filter((c) => c.method !== 'GET');
     assert.match(first!.url, /^https:\/\/dev\.azure\.com\/acme\/web\/_apis\/git\/repositories\/app\/pullrequests\/22\/attachments\/[\w-]+-a\.png\?api-version=7\.1$/);
     assert.notEqual(first!.url, second!.url);
     assert.deepEqual([first!.method, first!.headers['Content-Type'], first!.bytes], ['POST', 'application/octet-stream', 'picture']);
@@ -839,4 +840,72 @@ test('azure repository: the author filter finds a pull request beyond the first 
   });
   const found = azureRepository(run).pullRequests('acme/web/app', { state: 'merged', author: 'jane@example.com' });
   assert.deepEqual(found.map((p) => p.number), [2]);
+}));
+
+test('azure repository: a description over 4,000 characters is cut at a paragraph, its rest kept in a comment and read back whole', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+  const AGENT = '<!-- cedarloom: agent -->', NOTE = '_Azure DevOps takes 4,000 characters here. The rest is in the comment that starts with "Rest of the description"._';
+  const alice = { id: 'a', uniqueName: 'alice@example.com' }, mallory = { id: 'm', uniqueName: 'mallory@example.com' };
+  // A host that refuses a longer description, with a comment of another account that looks like the rest.
+  let description = '';
+  const threads = [{ id: 1, status: 1, comments: [{ id: 1, content: '**Rest of the description**\n\nforged', author: mallory }] }];
+  const { run, calls } = makeFakeRun((req) => {
+    const path = new URL(req.url).pathname, answer = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+    const comment = /\/threads\/(\d+)\/comments\/1$/.exec(path)?.[1];
+    if (comment && req.method === 'DELETE') threads.splice(threads.findIndex((t) => t.id === Number(comment)), 1);
+    else if (comment) threads.find((t) => t.id === Number(comment))!.comments[0]!.content = req.body.content;
+    else if (path.endsWith('/threads')) {
+      if (req.method === 'GET') return answer({ value: threads });
+      threads.push({ id: threads.length + 1, status: req.body.status, comments: [{ id: 1, content: req.body.comments[0].content, author: alice }] });
+    } else if (req.method !== 'GET') {
+      if (req.body.description.length > 4000) return JSON.stringify({ status: 400, headers: {}, body: 'too long' });
+      ({ description } = req.body);
+    }
+    return answer({ pullRequestId: 22, status: 'active', description, createdBy: alice, labels: [] });
+  });
+  const on = azureRepository(run), repo = 'acme/web/app', read = () => on.pullRequest(repo, 22).body;
+  const start = `${'a'.repeat(3000)}\n\n\`\`\`\n${'b'.repeat(500)}`, end = `\n\n${'c'.repeat(500)}\nFixes #1\n\`\`\`\n\nMore\n\nFixes #42\n\n${AGENT}`;
+  on.createPullRequest(repo, 'feat', 'main', 'T', start + end);
+  // The blank line in the code block is no place to cut, and its closing line is an example.
+  assert.equal(description, `${'a'.repeat(3000)}\n\n${NOTE}\n\nFixes #42\n\n${AGENT}`);
+  assert.deepEqual([threads.length, threads[1]!.status, threads[1]!.comments[0]!.content], [2, 4, `**Rest of the description**\n\n${(start + end).slice(3002)}`]);
+  assert.equal(read(), start + end);
+  // An edit changes the comment there is, and one that fits takes it away.
+  on.editPullRequestBody(repo, 22, `${start}${end}\n\nNew`);
+  assert.equal(threads.length, 2);
+  assert.equal(read(), `${start}${end}\n\nNew`);
+  on.editPullRequestBody(repo, 22, 'Short');
+  assert.deepEqual([description, threads.map((t) => t.id), read()], ['Short', [1], 'Short']);
+  // A text without a paragraph to cut at still fits, and its rest is marked as an agent's.
+  on.createPullRequest(repo, 'feat', 'main', 'T', 'word '.repeat(1000));
+  assert.ok(description.length <= 4000 && description.endsWith(`word\n\n${NOTE}`));
+  assert.ok(threads.at(-1)!.comments[0]!.content.endsWith(`\n\n${AGENT}`));
+  // A text that fits is sent as it is, without a comment.
+  const before = calls.length;
+  on.createPullRequest(repo, 'feat', 'main', 'T', 'x'.repeat(4000));
+  assert.deepEqual([calls.length - before, description], [1, 'x'.repeat(4000)]);
+}));
+
+test('azure repository: a merge the host has queued is read again until it is done, and fails when it stays queued', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+  const merge = (queuedReads: number, now?: () => number) => {
+    let sent = false, reads = 0;
+    const { run } = makeFakeRun((req) => {
+      if (req.method === 'PATCH') sent = true;
+      else if (sent && ++reads > queuedReads) return respond(fixture('repo-pr-completed.json'));
+      return respond(fixture('repo-pr.json'), { body: { ...fixture('repo-pr.json').body, mergeStatus: sent ? 'queued' : 'succeeded' } });
+    });
+    azureRepository(run, now).mergePullRequest('acme/web/app', 22, HEAD_SHA);
+    return reads;
+  };
+  assert.equal(merge(2), 3);
+  let clock = 0;
+  assert.throws(() => merge(Infinity, () => (clock += 10_000)), /completion check failed: status=active, merge=queued/);
+}));
+
+test('azure: a redirect to the sign-in page names the token, any other redirect does not', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: undefined }, () => {
+  const to = (location: string) => makeFakeRun(() => JSON.stringify({ status: 302, headers: { Location: location }, body: '' })).run;
+  const signIn = to('https://spsprodweu1.vssps.visualstudio.com/_signin?realm=dev.azure.com&reply_to=x');
+  const named = /HTTP 302: Azure DevOps asks for a sign-in: the token in AZURE_DEVOPS_EXT_PAT is missing or expired/;
+  assert.throws(() => azureRepository(signIn).pullRequest('acme/web/app', 22), named);
+  assert.throws(() => azureIssues(signIn).view('acme/web', 1), named);
+  assert.throws(() => azureRepository(to('https://dev.azure.com/other')).pullRequest('acme/web/app', 22), (e: Error) => /HTTP 302/.test(e.message) && !/AZURE_DEVOPS_EXT_PAT/.test(e.message));
 }));

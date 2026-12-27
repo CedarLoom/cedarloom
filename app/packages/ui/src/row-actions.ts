@@ -1,4 +1,4 @@
-import { type AttentionReads, CliFix, type Finding, type OwnerSteps, RepoName } from '@cedarloom/core';
+import { type AttentionReads, CliFix, type Finding, loginCommand, type OwnerSteps, RepoName } from '@cedarloom/core';
 import type { CompareRow } from './config-rows.ts';
 import { GITHUB, referencePage } from './github-page.ts';
 import type { components } from './openapi.d.ts';
@@ -11,13 +11,20 @@ type FixLabel = 'start' | 'poll' | 'apply' | 'cap';
 type OwnerLabel = 'merge' | 'rulesets' | 'open';
 
 /** The action control a warning or table row offers: a CLI fix, the CLI update, which restarts the app at the new version,
- *  an owner-only GitHub link, manual guidance, or none. */
+ *  an owner-only GitHub link, a command to run in a terminal, manual guidance, or none. */
 export type RowFix =
   | { kind: 'cli'; fix: CliFix; label: FixLabel }
   | { kind: 'update' }
   | { kind: 'owner'; url: string; label: OwnerLabel }
+  | { kind: 'command'; line: string }
   | { kind: 'guide'; text: string; label: 'hooks' }
   | null;
+
+// The login a check or a step waits for, by what it says.
+const loginFix = (said: string): RowFix => {
+  const line = loginCommand(said);
+  return line === null ? null : { kind: 'command', line };
+};
 
 const pullUrl = (ref: string): string | null => {
   const match = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(ref);
@@ -50,6 +57,8 @@ const parseCliCommand = (argv: readonly string[]): RowFix => {
 /** The fix or owner action for a health/doctor check; passed, skipped and advice checks show no button. */
 export const checkFix = (check: { id: string; status: string; detail: string }): RowFix => {
   if (check.status !== 'fail' && check.status !== 'warn') return null;
+  const login = loginFix(check.detail);
+  if (login !== null) return login;
   if (check.id === 'plugin') return { kind: 'update' };
   if (check.id === 'watcher') return { kind: 'cli', fix: { kind: 'watcher-start' }, label: 'start' };
   if (check.id.startsWith('hooks:')) return { kind: 'guide', text: check.detail, label: 'hooks' };
@@ -76,8 +85,10 @@ const stepTargetUrl = (step: OwnerSteps['steps'][number]): string | null => {
   return step.kind === 'merge' ? pullUrl(step.target) : referencePage(step.target);
 };
 
-/** The action for an owner step from `cedarloom todo --json`: CLI fix when allowlisted, else GitHub page. */
+/** The action for an owner step from `cedarloom todo --json`: the login it waits for, CLI fix when allowlisted, else GitHub page. */
 export const ownerStepFix = (step: OwnerSteps['steps'][number]): RowFix => {
+  const login = loginFix(step.reason);
+  if (login !== null) return login;
   if ('command' in step) {
     const cli = parseCliCommand(step.command);
     if (cli !== null) return cli;
