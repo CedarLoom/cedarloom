@@ -3,7 +3,7 @@ import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { RefusalAction } from './cli-update.tsx';
-import { InNote } from './frame.tsx';
+import { InNote, useLost } from './frame.tsx';
 import { text } from './message.ts';
 import { clockText } from './task-format.ts';
 import { relativeText, useNow } from './when.tsx';
@@ -261,13 +261,21 @@ export const Shown = <T,>({
   );
 };
 
-/** The alert of an answer that failed, with what its refusal offers and Try again; nothing for another. */
-export const FailedAnswer = ({ answered, again, focus = false }: Asked<unknown> & { focus?: boolean }): ReactNode => {
-  const message = failureOf(answered);
-  if (message === null) return null;
+// The error of the newest read of an answer, null where it gave none.
+const errorOf = (answered: Answered<unknown>): unknown => {
   const latest = answered === null || answered === 'unreachable' ? null : (answered.refused ?? answered.answer);
-  const error = latest === null || latest === 'unreachable' ? null : latest.error;
-  const parsed = Refusal.safeParse(error);
+  return latest === null || latest === 'unreachable' ? null : latest.error;
+};
+
+/**
+ * The alert of an answer that failed, with what its refusal offers and Try again; nothing for another, nor over data that
+ * stays while the connection is lost, which the line under the title says once.
+ */
+export const FailedAnswer = ({ answered, again, focus = false }: Asked<unknown> & { focus?: boolean }): ReactNode => {
+  const stays = useLost() && dataOf(answered) !== null;
+  const message = failureOf(answered);
+  if (message === null || stays) return null;
+  const parsed = Refusal.safeParse(errorOf(answered));
   const action = parsed.success ? <RefusalAction refusal={parsed.data} /> : undefined;
   return <Failed message={message} focus={focus} again={again} action={action} />;
 };

@@ -21,7 +21,7 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 4. A task is stuck after 30 minutes without output. A setting changes the number.
 5. Only a critical approval asks a second time, one of high risk does not. Neither is approved in a group.
 6. "Revert it" and an answer in your own words stay out until the app can do them.
-7. Without a connection the app shows what it read last and changes nothing. Keeping answers until the connection is back is the last step.
+7. Without a connection the app shows what it read last and changes nothing. Answers alone are kept in the browser until it is back; a critical approval needs the connection.
 8. A flow stays the drawing.
 
 ## What is in the file and not in the app
