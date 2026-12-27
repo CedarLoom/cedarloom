@@ -6,7 +6,6 @@ import {
   accessibleInBoth,
   type Answers,
   dashboards,
-  inBothSchemes,
   machine,
   placesOf,
   recordedRead,
@@ -43,9 +42,13 @@ test('the pull requests view lists those that need the owner first and leads to 
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(1)).toContainText('Needs you');
   await expect(rows.nth(1)).toContainText('acme/site#31');
+  await expect(rows.nth(1)).toContainText('2 days ago');
   await expect(rows.nth(2)).toContainText('Blocked');
+  await expect(rows.nth(2)).toContainText('follow-up: its checks are red');
+  await expect(rows.nth(2)).toContainText('Failed');
+  await expect(rows.nth(3)).toContainText('acme/docs#7');
   await fitsEverywhere(page);
-  await inBothSchemes(page, 'pulls');
+  await accessibleInBoth(page);
   // A click on the row opens the side column, Escape gives the focus back.
   const title = rows.nth(2).getByRole('button', { name: 'Show the size of each file' });
   await title.press('Enter');
@@ -170,13 +173,21 @@ test('an open pull request page shows what it waits for, its worker and what is 
   await show(page, '/pulls/acme/app/22');
   const main = page.getByRole('main');
   await expect(main).toContainText('unit-tests is not green');
+  await expect(main).toContainText('1 of 3 passed');
+  await expect(main).toContainText('4 changed paths');
+  await expect(tilesOf(main)).toContainText([/2/, /\$1\.00/, /Not known/]);
+  await expect(main.getByRole('row', { name: /^review-bot/ })).toContainText('Pending');
+  await expect(main.getByRole('row', { name: /^(Build|Follow-up) Done/ })).toContainText([
+    /Build.*\$0\.50/,
+    /Follow-up.*\$0\.50/,
+  ]);
   await expect(main.getByRole('row', { name: /5b7e9a02/ })).toContainText('Not known while it runs');
   // Failed checks come first; a skipped one is not a failure.
   await expect(main.getByRole('row', { name: /^CI \// })).toContainText(['Failed', 'Pending', 'Passed', 'Skipped']);
   await expect(main).toContainText('Not known yet: reviews and review bot threads are recorded once');
   await expect(main.getByRole('link', { name: 'Code changes on GitHub' })).toHaveAttribute('href', open.url);
   await fitsEverywhere(page);
-  await inBothSchemes(page, 'pull-open');
+  await accessibleInBoth(page);
 });
 
 test('a merged pull request page shows its reviews, bot threads and whole timeline', async ({ page }) => {
@@ -207,6 +218,14 @@ test('a merged pull request page shows its reviews, bot threads and whole timeli
   await expect(main.getByText('0 blocking, 2 important, 1 minor')).toHaveCount(2);
   await expect(tilesOf(main).nth(2)).toContainText('86');
   await expect(main).not.toContainText('What it waits for');
+  // The timeline, oldest first.
+  const events = page.getByRole('cell', { name: /^(Opened|CI round|Review|Merged)$/ });
+  await expect(main.getByRole('row').filter({ has: events })).toContainText([
+    /Opened/,
+    /CI round.*Failed/,
+    /Review/,
+    /Merged/,
+  ]);
   await fitsEverywhere(page);
-  await inBothSchemes(page, 'pull-merged');
+  await accessibleInBoth(page);
 });

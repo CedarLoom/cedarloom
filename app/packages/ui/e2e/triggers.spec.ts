@@ -2,9 +2,8 @@ import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   dashboards,
-  fits,
-  fitsPhone,
-  inBothSchemes,
+  accessibleInBoth,
+  fitsEverywhere,
   machine,
   recordedRead,
   target,
@@ -120,8 +119,13 @@ test('the Triggers page shows and edits the state and flow of each shipped trigg
   await expect(redMain).toContainText('Set by the user config');
   await expect(redMain).toContainText('Quick fix');
   await expect(redMain).toContainText('Set by the local config');
-  await inBothSchemes(page, 'triggers');
-  await fitsPhone(page);
+  await expect(redMain).toContainText('08:00-20:00');
+  await expect(page.getByRole('group', { name: 'alerts' })).toContainText('Off');
+  await expect(page.getByRole('group', { name: 'implement' })).toContainText('cl:ready-for-agent');
+  const maintain = page.getByRole('group', { name: 'maintain' });
+  await expect(maintain).toContainText('Set by the organization config');
+  await expect(maintain).toContainText('Every Monday at 04:00');
+  await accessibleInBoth(page);
   // The CLI starts red-main and alerts by hand for no one.
   const runNow = { name: 'Try it now' };
   await expect(redMain.getByRole('button', runNow)).toHaveCount(0);
@@ -132,9 +136,10 @@ test('the Triggers page shows and edits the state and flow of each shipped trigg
   await redMain.getByRole('button', { name: 'Edit' }).click();
   const form = page.getByRole('dialog', { name: 'Edit trigger' });
   await expect(form.getByLabel('State')).toHaveValue('');
+  await expect(form.getByRole('textbox', { name: 'Name' })).toBeDisabled();
   // axe measures the targets behind the form too, so none may lie under the top bar.
   await page.evaluate(() => window.scrollTo(0, 0));
-  await inBothSchemes(page, 'trigger-form');
+  await accessibleInBoth(page);
   await form.getByLabel('State').selectOption('off');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form).toHaveCount(0);
@@ -194,7 +199,8 @@ test('the trigger form asks when first, then saves one instruction as a flow of 
   await form.getByRole('combobox', { name: 'Event' }).click();
   await page.getByRole('option', { name: /^pr\.opened/ }).click();
   await form.getByText('One skill').click();
-  await inBothSchemes(page, 'trigger-skill');
+  await expect(form.getByRole('combobox', { name: 'Skill' })).toBeVisible();
+  await accessibleInBoth(page);
   await form.getByText('One instruction').click();
   await form.getByLabel('Instruction', { exact: false }).last().fill('Say what the change does.');
   await form.getByLabel('Name').fill('greet');
@@ -241,18 +247,11 @@ test('the focus goes back to the button after a confirm or cancel on a trigger c
   await expect(page.locator(':focus')).toHaveText('Deleted greet from the user config.');
 });
 
-for (const locale of ['en', 'de'])
-  test.describe(`in ${locale}`, () => {
-    test.use({ locale });
-    for (const width of [320, 390, 768, 1280, 1440])
-      test(`the Triggers page fits ${width}px`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 900 });
-        await viewWith(page, answers, '/triggers?clone=acme/app');
-        await expect(page.locator('html')).toHaveAttribute('lang', locale);
-        await expect(page.getByRole('group', { name: 'red-main' })).toBeVisible();
-        await fits(page);
-      });
-  });
+test('the Triggers page fits from a phone to a wide screen, in English and German', async ({ page }) => {
+  await viewWith(page, answers, '/triggers?clone=acme/app');
+  await expect(page.getByRole('group', { name: 'red-main' })).toBeVisible();
+  await fitsEverywhere(page);
+});
 
 test('a trigger says in words when it starts, and saving it moves nothing', async ({ page }) => {
   await viewWith(

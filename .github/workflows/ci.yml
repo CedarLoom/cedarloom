@@ -586,7 +586,6 @@ jobs:
           name: e2e-screenshots-${{ matrix.shard }}
           path: |
             app/packages/ui/test-results
-            app/packages/ui/e2e/*-snapshots
             app/docs/screenshots
           retention-days: 7
 

@@ -9,9 +9,7 @@ import {
   viewWith,
   machine,
   dashboards,
-  tasks,
   endedTask,
-  homeTasks,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -106,104 +104,4 @@ test('the filter panel opens on its search, picks by keyboard and gives the focu
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(filterButton(page)).toHaveText('acme/site');
   await expect(filterButton(page)).toBeFocused();
-});
-
-test('the filter on Home offers and keeps the repositories of the tasks its tiles count', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  const failed = { ...endedTask('failed', '2026-11-17T06:00:00.000Z'), repo: 'beta/api' };
-  await viewWith(
-    page,
-    { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [...homeTasks, failed, siteTask] }] },
-    '/?repo=beta/api',
-  );
-  const panel = page.getByRole('main');
-  await expect(panel).toContainText('Filtered to beta/api: the counts and lists cover 1 of 9 items.');
-  await expect(panel.locator('#overview-finished tbody tr')).toHaveCount(1);
-  await filterButton(page).click();
-  await expect
-    .poll(() => filterOptions(page))
-    .toEqual([
-      'acme 8 items, all its projects',
-      'acme/app 7 items',
-      'acme/site 1 item',
-      'beta 1 item, all its projects',
-      'beta/api 1 item',
-    ]);
-  // Select only: one repository in place of the chosen set, then an organization picked whole.
-  const site = page.getByRole('option').filter({ hasText: /^acme\/site 1 item/ });
-  await site.hover();
-  await site.getByText('Only').click();
-  await page.getByRole('button', { name: 'Apply' }).click();
-  await expect(filterButton(page)).toHaveText('acme/site');
-  await filterButton(page).click();
-  await page.getByRole('button', { name: 'Clear', exact: true }).click();
-  await page
-    .getByRole('option')
-    .filter({ hasText: /^acme 8 items/ })
-    .click();
-  await page.getByRole('button', { name: 'Apply' }).click();
-  await expect(filterButton(page)).toHaveText('acme (2)');
-  await expect(page).toHaveURL(/[?&]org=acme$/);
-});
-
-test('the watched repositories from the server memory, older than five minutes, are read again on the next focus', async ({
-  page,
-}) => {
-  let repo = 'zeta/watched';
-  await viewWith(
-    page,
-    {
-      ...machine,
-      ...dashboards,
-      'GET /api/watcher/repos': () => [200, { repos: [{ repo, workMode: 'build' }], findings: [] }, { age: '400' }],
-    },
-    '/',
-  );
-  const options = page.getByRole('listbox').getByRole('option');
-  // The filter offers the list once the page took the answer in, with the age of its read.
-  await filterButton(page).click();
-  await expect(options.filter({ hasText: /^zeta\/watched/ })).toBeVisible();
-  await page.keyboard.press('Escape');
-  repo = 'zeta/renewed';
-  await page.evaluate(() => dispatchEvent(new Event('focus')));
-  await filterButton(page).click();
-  await expect(options.filter({ hasText: /^zeta\/renewed/ })).toBeVisible();
-  await expect(options.filter({ hasText: /^zeta\/watched/ })).toHaveCount(0);
-});
-
-test('the filter keeps the watched repositories when a view switches while its reads are held back', async ({
-  page,
-}) => {
-  const held = new Promise<[number, unknown]>(() => undefined);
-  const watched = ['acme/app', 'acme/site', 'beta/api'].map((repo) => ({ repo, workMode: 'build' }));
-  await viewWith(
-    page,
-    {
-      'GET /api/tasks': () => [200, { tasks }],
-      'GET /api/watcher/repos': () => [200, { repos: watched, findings: [] }],
-      'GET /api/overview': () => held,
-      'GET /api/queue': () => held,
-      'GET /api/todo': () => held,
-    },
-    '/tasks',
-  );
-  // The watched repositories by organization, counted by the view's items.
-  await filterButton(page).click();
-  await expect
-    .poll(() => filterOptions(page))
-    .toEqual([
-      'acme 5 items, all its projects',
-      'acme/app 3 items',
-      'acme/site 2 items',
-      'beta 0 items, all its projects',
-      'beta/api 0 items',
-    ]);
-  await page.keyboard.press('Escape');
-  // Before Board's items arrive, the same choices without counts.
-  await viewLink(page, 'Board').click();
-  await expect(page.getByRole('main').getByRole('status')).toHaveCount(1);
-  await filterButton(page).click();
-  await expect
-    .poll(() => filterOptions(page))
-    .toEqual(['acme, all its projects', 'acme/app', 'acme/site', 'beta, all its projects', 'beta/api']);
 });

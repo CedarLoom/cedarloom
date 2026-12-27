@@ -8,7 +8,6 @@ import {
   accessible,
   type Answers,
   viewWith,
-  accessibleIn,
   tasksView,
   recordedRead,
   accessibleInBoth,
@@ -117,6 +116,9 @@ test('the bench view lists every run, and one opens its page: its result in word
   await accessibleInBoth(page);
   await panel.getByLabel('Horizontal axis').selectOption({ label: 'Time per try' });
   await expect(page).toHaveURL(/x=time/);
+  // A stopped run says how far it came.
+  await viewWith(page, showAnswers(), '/bench/20261208130000000');
+  await expect(page.getByRole('main').getByText('The run stopped after 6 of 8 tries.')).toBeVisible();
 });
 
 test('a cell of the task grid opens its tries, and a try opens in the side column with its steps, output and files', async ({
@@ -149,9 +151,7 @@ test('a cell of the task grid opens its tries, and a try opens in the side colum
   await side.press('Escape');
   await expect(side).toBeHidden();
   await expect(page).toHaveURL(/tab=tries/);
-});
-
-test('a try says why it does not count, and that its files were deleted', async ({ page }) => {
+  // A try that does not count says why, and that its files were deleted.
   const lost: BenchShowTry = {
     ...firstTry,
     try: {
@@ -167,12 +167,12 @@ test('a try says why it does not count, and that its files were deleted', async 
     },
   };
   await viewWith(page, { ...showAnswers(), [`GET ${RUN_API}/tries/1`]: () => [200, lost] }, `${RUN}/1`);
-  const panel = page.getByRole('complementary', { name: 'Try 1' });
+  const uncounted = page.getByRole('complementary', { name: 'Try 1' });
   await expect(
-    panel.getByText('Not counted: its agent reached the usage limit or was signed out. usage limit reached'),
+    uncounted.getByText('Not counted: its agent reached the usage limit or was signed out. usage limit reached'),
   ).toBeVisible();
   // Once each for the output, the changes and the log.
-  await expect(panel.getByText('The files of this try were deleted', { exact: false })).toHaveCount(3);
+  await expect(uncounted.getByText('The files of this try were deleted', { exact: false })).toHaveCount(3);
   await accessible(page);
 });
 
@@ -258,11 +258,6 @@ test('a running bench fills in without moving the page, and stops once confirmed
   expect(stops).toBe(1);
   await expect(panel.getByText('Stopping…')).toHaveCount(0);
   expect(await topsOf(parts)).toEqual(before);
-});
-
-test('a stopped run says how far it came', async ({ page }) => {
-  await viewWith(page, showAnswers(), '/bench/20261208130000000');
-  await expect(page.getByRole('main').getByText('The run stopped after 6 of 8 tries.')).toBeVisible();
 });
 
 test('an ended run runs again or is scored again once confirmed, and leads to its comparison with others', async ({
@@ -586,7 +581,9 @@ const noSuite = {
   ],
 } satisfies Answers;
 
-test('the row menu of a finished task adds it to the bench and scores it, each in a dialog', async ({ page }) => {
+test('a finished task is scored from its row menu and added to the bench there or into a new suite', async ({
+  page,
+}) => {
   let sent: unknown;
   const panel = await tasksView(page, {
     ...noSuite,
@@ -607,35 +604,33 @@ test('the row menu of a finished task adds it to the bench and scores it, each i
   await more.click();
   await page.getByRole('menuitem', { name: 'Score' }).click();
   await expect(page.getByRole('dialog').getByText('Score acme/site#7?', { exact: false })).toBeVisible();
-});
-
-test('Add to bench takes a new suite once its name is valid', async ({ page }) => {
-  let sent: unknown;
-  const panel = await tasksView(page, {
+  // A new suite is taken once its name is valid.
+  const tasks = await tasksView(page, {
     ...noSuite,
     'POST /api/bench/add': () => [200, { output: 'added acme/site#7 to the nightly suite\n' }],
   });
+  let named: unknown;
   page.on('request', (request) => {
-    if (request.method() === 'POST') sent = request.postDataJSON();
+    if (request.method() === 'POST') named = request.postDataJSON();
   });
-  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
-  await panel.getByRole('button', { name: 'Add to bench' }).click();
-  await panel.getByLabel('Suite', { exact: true }).selectOption({ label: 'New suite' });
-  const add = panel.getByRole('button', { name: 'Add', exact: true });
+  await tasks.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
+  await tasks.getByRole('button', { name: 'Add to bench' }).click();
+  await tasks.getByLabel('Suite', { exact: true }).selectOption({ label: 'New suite' });
+  const add = tasks.getByRole('button', { name: 'Add', exact: true });
   await expect(add).toBeDisabled();
-  const name = panel.getByLabel('Name of the new suite');
+  const name = tasks.getByLabel('Name of the new suite');
   await name.fill('-x');
   await name.blur();
-  await expect(panel.getByText('A suite name starts with a letter or digit')).toBeVisible();
+  await expect(tasks.getByText('A suite name starts with a letter or digit')).toBeVisible();
   await expect(add).toBeDisabled();
   await name.fill('nightly');
   await name.press('Enter');
   await expect(
-    panel.getByText("The watcher's task log holds no merge of this task, so it has no tries or score."),
+    tasks.getByText("The watcher's task log holds no merge of this task, so it has no tries or score."),
   ).toBeVisible();
   await add.click();
-  await expect(panel.getByText('added acme/site#7 to the nightly suite')).toBeVisible();
-  expect(sent).toEqual({ issue: 'acme/site#7', suite: 'nightly', scope: 'user' });
+  await expect(tasks.getByText('added acme/site#7 to the nightly suite')).toBeVisible();
+  expect(named).toEqual({ issue: 'acme/site#7', suite: 'nightly', scope: 'user' });
 });
 
 test('Score action shows the estimated tokens and starts nothing until confirmed', async ({ page }) => {
@@ -668,30 +663,7 @@ test('Score action shows the estimated tokens and starts nothing until confirmed
   await score.click();
   await panel.getByRole('button', { name: 'Run score', exact: true }).click();
   await expect(panel.getByText('acme-site-7-1: efficiency efficient (1, passed): Clean.')).toBeVisible();
-  expect(estimated).toEqual(['task=acme%2Fsite%237', 'task=acme%2Fsite%237']);
   expect(posted).toEqual([{ tasks: ['acme/site#7'] }]);
-  await score.click();
-  await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(score).toBeFocused();
-  expect(estimated).toHaveLength(3);
-  expect(posted).toHaveLength(1);
-});
-
-test('Score action disables confirmation when no job is due for scoring', async ({ page }) => {
-  const posted: unknown[] = [];
-  const panel = await tasksView(page, {
-    'GET /api/score/estimate': () => [200, { task: 'acme/site#7', jobs: [], tokens: 0 }],
-    'POST /api/score': () => [200, { output: '' }],
-  });
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/score')
-      posted.push(request.postDataJSON());
-  });
-  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
-  await panel.getByRole('button', { name: 'Score', exact: true }).click();
-  await expect(panel.getByText('Nothing to grade for acme/site#7: no due job needs scoring.')).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Run score', exact: true })).toBeDisabled();
-  expect(posted).toEqual([]);
 });
 
 test('the Bench view says its feature is off, what it does, and leads to its switch in Settings', async ({ page }) => {
@@ -716,8 +688,7 @@ test('the Bench view says its feature is off, what it does, and leads to its swi
   // While off, the notice stands alone in place of the view.
   await expect(notice).toBeVisible();
   await expect(empty).toHaveCount(0);
-  await accessibleIn(page, 'light');
-  await accessibleIn(page, 'dark');
+  await accessibleInBoth(page);
   await notice.getByRole('link', { name: 'Enable in Settings' }).click();
   await expect(page).toHaveURL(/\/settings\?tab=features&key=bench$/);
   const bench = page

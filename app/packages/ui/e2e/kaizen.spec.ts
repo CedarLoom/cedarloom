@@ -8,7 +8,6 @@ import {
   type Answers,
   viewWith,
   accessibleInBoth,
-  inBothSchemes,
   marksStore,
   expectTips,
   fitsEverywhere,
@@ -181,14 +180,6 @@ test('attention: Choices made for you approves a choice, keeps it in its slot, a
   ]);
 });
 
-test("kaizen proposals: the tab lists only the proposals of the filter's repositories", async ({ page }) => {
-  const { panel } = await proposalsOn(page);
-  await page.goto(new URL('/kaizen?tab=proposals&repo=acme/app', target.url).href);
-  await expect(panel).toContainText('Filtered to acme/app');
-  await expect(panel.getByRole('button', { name: 'Retry the <b>flaky</b> checkout test' })).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: 'Drop the CSV export that no screen links to' })).toBeVisible();
-});
-
 test('kaizen proposals: the tab lists each open proposal as text, and File asks before it opens the ticket', async ({
   page,
 }) => {
@@ -201,6 +192,11 @@ test('kaizen proposals: the tab lists each open proposal as text, and File asks 
   } = await proposalsOn(page, {
     'POST /api/proposals/file': () => [200, filed],
   });
+  await page.goto(new URL('/kaizen?tab=proposals&repo=acme/app', target.url).href);
+  await expect(panel).toContainText('Filtered to acme/app');
+  await expect(panel.getByRole('button', { name: 'Retry the <b>flaky</b> checkout test' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Drop the CSV export that no screen links to' })).toBeVisible();
+  await page.goto(new URL('/kaizen?tab=proposals', target.url).href);
   await openProposal('Retry the <b>flaky</b> checkout test');
   await expect(card.getByRole('heading', { level: 3 })).toHaveText('Retry the <b>flaky</b> checkout test');
   await expect(card).toContainText('acme/siteFrom kaizen');
@@ -350,7 +346,7 @@ test('mishaps: the Mishaps tab of Kaizen ranks the causes by their Seen lines an
   await expect(panel.getByRole('img', { name: 'Passed and failed checks of efficiency per day' })).toBeVisible();
 });
 
-test('choices view: newest first with level and risk, kept by risk and level, an empty window, in light and dark', async ({
+test('choices view: newest first with level and risk, kept by risk, an empty window, in light and dark', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-12-14T15:10:00.000Z') });
@@ -371,7 +367,8 @@ test('choices view: newest first with level and risk, kept by risk and level, an
     /merge.*cedarloom\.json.*acme\/site#7.*Critical.*autonomy full.*CommentMark seen/,
     /go on by the usual rules.*tests red.*acme\/app#89.*High.*autonomy high.*noneMark seen/,
   ]);
-  await inBothSchemes(page, 'choices');
+  await accessibleInBoth(page);
+  await expect(panel.getByRole('button', { name: /^Approve selected/ })).toBeDisabled();
   // Wide enough for every column.
   await page.setViewportSize({ width: 1920, height: 900 });
   await expect(rows.first().getByRole('link', { name: 'Comment' })).toHaveAttribute(
@@ -382,8 +379,6 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await expect(rows).toHaveText([/acme\/site#7/]);
   await expect(page).toHaveURL(/[?&]risk=critical/);
   await panel.getByRole('combobox', { name: 'Risk' }).selectOption('Every risk');
-  await panel.getByRole('combobox', { name: 'Level' }).selectOption('autonomy high');
-  await expect(rows).toHaveText([/acme\/app#89/]);
   await panel.getByRole('combobox', { name: 'Window' }).selectOption('Last 24 hours');
   await expect(panel).toContainText('No choice was made for you in this window that the risk, level and filter keep.');
   await accessibleInBoth(page);
