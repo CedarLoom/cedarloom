@@ -18,7 +18,7 @@ import {
   scopeLimits,
 } from './health-measures.ts';
 import { Empty, Listing } from './listing.tsx';
-import { type Answered, dataOf, type Renewed, Shown, useAnswer, useKeptNote, useOnceTrue } from './load.tsx';
+import { type Answered, dataOf, Pending, type Renewed, Shown, useAnswer, useKeptNote, useOnceTrue } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { RoomLine } from './room-line.tsx';
@@ -324,7 +324,7 @@ const Details = ({
  * The watcher's health: one sentence on whether CedarLoom works; the failed checks, then the advice; tiles of the
  * watcher, its last poll and the checks that pass; each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
  * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check, the passed ones and the advice folded, the anonymous report to save, and where the cedarloom plugin lives.
- * The checks are those of `cedarloom doctor` and `cedarloom health`, shown as each answers. Each read loads on its own.
+ * The checks are those of `cedarloom doctor` and `cedarloom health`, the failed ones shown as each answers. What stands below them waits for both and the overview.
  */
 export const Health = ({ client }: { client: Api }): ReactNode => {
   const overview = useAnswer(['overview'], () => client.GET('/api/overview'));
@@ -351,7 +351,11 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
           cli !== null && health !== null && <Empty>{text('ui.health.none')}</Empty>
         )}
       </Section>
-      {read && <Details client={client} overview={overview} checks={checks} pending={pending} flow={flow} />}
+      {read ? (
+        <Details client={client} overview={overview} checks={checks} pending={pending} flow={flow} />
+      ) : (
+        !pending && <Pending reads="pulls" />
+      )}
     </Stack>
   );
 };

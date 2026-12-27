@@ -267,7 +267,7 @@
 
 /* So all fits on its line, wider than a phone too: full autonomy keeps its mark and tooltip, and the palette its mark
    where "Free now" takes the room. */
-@media (min-width: 40.0625em) and (max-width: 70em), (min-width: 80em) and (max-width: 97em) {
+@media (min-width: 40.0625em) and (max-width: 70em), (min-width: 80em) and (max-width: 101em) {
   .top-bar > .top-chip .top-label,
   .top-bar:has(.top-free) .top-palette .top-label {
     position: absolute;

@@ -589,7 +589,7 @@ test('unmoved names a control that was drawn anew in another place', async ({ pa
 });
 
 /** What is drawn past the edges of the top bar's box, by its text. */
-export const outsideTopBar = (page: Page): Promise<string[]> =>
+const outsideTopBar = (page: Page): Promise<string[]> =>
   page.locator('.top-bar').evaluate((bar) => {
     const box = bar.getBoundingClientRect();
     return [...bar.querySelectorAll('*')].flatMap((one) => {
@@ -601,7 +601,7 @@ export const outsideTopBar = (page: Page): Promise<string[]> =>
   });
 
 /** The layout shift of the page since its load, which Chromium alone records. */
-export const layoutShift = (page: Page): Promise<number> =>
+const layoutShift = (page: Page): Promise<number> =>
   page.evaluate(
     () =>
       new Promise<number>((done) => {

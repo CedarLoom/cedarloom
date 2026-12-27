@@ -14,7 +14,7 @@ import { type Trends, trendsOf } from './home-trends.ts';
 import { shortRepoOf } from './github-page.ts';
 import { Empty, Listing } from './listing.tsx';
 import { AttentionFailures, useAttentionAnswers } from './attention.tsx';
-import { dataOf, Shown, useAnswer, useOnceTrue } from './load.tsx';
+import { dataOf, Pending, Shown, useAnswer, useOnceTrue } from './load.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { PullRequests } from './open-work.tsx';
 import { Section } from './section.tsx';
@@ -336,7 +336,7 @@ const Lists = ({
         stuckMinutes={dataOf(thresholds.answered)?.stuckMinutes ?? null}
         settled={thresholds.answered !== null}
       />
-      {read && (
+      {read ? (
         <>
           {records !== null && <Finished tasks={records.filter(({ repo }) => keep(repo))} />}
           <Watcher
@@ -350,6 +350,8 @@ const Lists = ({
             journal={journal}
           />
         </>
+      ) : (
+        <Pending reads={undefined} />
       )}
     </>
   );
