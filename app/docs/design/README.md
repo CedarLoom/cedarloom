@@ -64,7 +64,7 @@ The changed screenshots are committed in both themes, and the way of each task i
 | `projects`, `project`, `org`                                                           | `projects.tsx`, `project.tsx`, `project-overview.tsx`, `organization.tsx`                                                                             |
 | `flows`, `triggers`, `runs`                                                            | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                      |
 | `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)                                   | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                             |
-| `bench`, `bench-run`, `bench-start`                                                    | `bench.tsx`, `bench-show.tsx`, `bench-start.tsx`                                                                                                      |
+| `bench`, `bench-run`, `bench-start`                                                    | `bench.tsx`, `bench-show.tsx`, `bench-try.tsx`, `bench-start.tsx`                                                                                     |
 | `metrics`, `cost`, `usage`, `groups`                                                   | `flow.tsx`, `cost.tsx`, `usage.tsx`, `cost-groups.tsx`                                                                                                |
 | `health`, `resources`, `logs`                                                          | `health.tsx`, `resources.tsx`, `logs.tsx`                                                                                                             |
 | `settings` (`tab=features`, `agents`, `guards`, `config`, `ext`, `plugins`, `display`) | `settings.tsx`, `settings-form.tsx`, `features.tsx`, `agents.tsx`, `guards.tsx`, `config.tsx`, `extension-settings.tsx`, `plugins.tsx`, `display.tsx` |
@@ -75,7 +75,6 @@ Pages the file does not show are made of its parts:
 
 | Page                                            | Parts                                                                            |
 | ----------------------------------------------- | -------------------------------------------------------------------------------- |
-| A bench try, `bench-try.tsx`                    | The task page: steps, output, files                                              |
 | A scored task, `scored-task-detail.tsx`         | The task page and a table of criteria with score and reason                      |
 | Held starts, `held-detail.tsx`                  | A table of ticket, reason and since; the side column with "Release"              |
 | One tool call, `tool-detail.tsx`                | The side column of a step: input, output, time                                   |

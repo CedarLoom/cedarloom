@@ -267,3 +267,168 @@ a.bench-cell:hover {
   opacity: 1;
   color: var(--cl-ink-2);
 }
+
+/* A value and, below it, how it differs from the run read against; the line stays while that run loads. */
+.bench-against > span,
+.bench-delta {
+  display: block;
+}
+
+.bench-delta {
+  min-height: 1.4em;
+  font-size: var(--cl-type-small-font-size);
+  line-height: 1.4;
+  color: var(--cl-ink-2);
+}
+
+.bench-delta[data-way="better"] {
+  color: var(--cl-ink);
+  font-weight: 600;
+}
+
+.bench-delta[data-way="worse"] {
+  color: var(--cl-danger-text);
+  font-weight: 600;
+}
+
+/* The side column is narrow, so facts stand in two. */
+.side-pane .bench-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.side-pane .bench-facts dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The column takes the focus as it opens; its parts show their own. */
+.bench-try:focus {
+  outline: none;
+}
+
+.side-pane .bench-beside {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 2.5rem;
+  white-space: normal;
+}
+
+.bench-steps,
+.bench-findings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.bench-steps li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cl-space-sm);
+  padding: var(--cl-space-2xs) 0;
+}
+
+/* The plan of a run to start is the page's side column when wide. Narrower it stands below the form, its foot staying at the
+   window's end, so the cost and Start keep their place. */
+@media (max-width: 85.3125em) {
+  .bench-plan.free-column {
+    display: contents;
+  }
+}
+
+.bench-plan-foot {
+  position: sticky;
+  bottom: var(--status-line);
+  z-index: 2;
+  background: var(--cl-page);
+}
+
+.bench-plan-sum {
+  flex: 1;
+  min-width: 8rem;
+}
+
+/* A focused field never stays under the sticky foot. */
+@media (max-width: 85.3125em) {
+  html:has(.bench-starting) {
+    scroll-padding-bottom: calc(var(--status-line) + 8rem);
+  }
+}
+
+@media (max-width: 56.25em), (pointer: coarse) {
+  .bench-plan button {
+    min-height: 2.75rem;
+  }
+}
+
+/* Wide, it is the page's side column. */
+@media (min-width: 85.375em) {
+  .shell .column > main:has(.bench-starting) {
+    width: auto;
+    margin-right: 21.75rem;
+  }
+
+  .bench-plan .bench-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bench-plan-foot {
+    position: static;
+    background: none;
+  }
+
+  /* Its own line, high enough for the question, so asking moves no button. */
+  .bench-plan-sum {
+    flex-basis: 100%;
+    min-height: 3em;
+  }
+}
+
+.bench-table small {
+  font-size: var(--cl-type-small-font-size);
+}
+
+.bench-fit {
+  container-type: inline-size;
+}
+
+/* Where the columns would be too narrow, a row is lines under its name, each value under its setup.
+   shortcut: many setups stand narrow above this width, count them in once runs compare more than a few. */
+@container (max-width: 44rem) {
+  .bench-table,
+  .bench-table :is(thead, tbody, tr, th, td) {
+    display: block;
+  }
+
+  /* Over the width Mantine sets on a head. */
+  .bench-table th {
+    width: auto !important;
+  }
+
+  .bench-table thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--cl-space-xs);
+  }
+
+  /* Still read aloud. */
+  .bench-table .bench-head-only {
+    position: absolute;
+    overflow: hidden;
+    width: 1px !important;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+
+  .bench-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--cl-type-small-font-size);
+    color: var(--cl-ink-2);
+  }
+
+  .bench-task > * {
+    white-space: normal;
+  }
+}

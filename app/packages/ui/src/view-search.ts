@@ -141,26 +141,23 @@ export type BenchRunSearch = {
   x?: BenchAxis | undefined;
   task?: string | undefined;
   setup?: string | undefined;
+  /** The run this one is read against, else the run before it. */
+  vs?: string | undefined;
 };
+// The router writes a run's id in quotes, as its digits are more than a number holds; a typed one without them does not read.
+const runId = (value: unknown): string | undefined =>
+  typeof value === 'string' && /^\d{17}$/.test(value) ? value : undefined;
 export const benchRunSearch = (search: Record<string, unknown>): BenchRunSearch => ({
   tab: oneOf(['tries', 'setup'] as const, search['tab']),
   x: oneOf(BENCH_AXES, search['x']),
   task: named(search['task']),
   setup: named(search['setup']),
+  vs: runId(search['vs']),
 });
 
 /** The run that the comparison on the Bench page starts with. */
 export type BenchSearch = { with?: string | undefined };
-export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
-  // The router writes a run's id in quotes, as its digits are more than a number holds; a typed one without them does not read.
-  with: typeof search['with'] === 'string' && /^\d{17}$/.test(search['with']) ? search['with'] : undefined,
-});
-
-/** A bench try's tab but the first. */
-export type BenchTrySearch = { tab?: 'findings' | 'changes' | 'measures' | 'log' | undefined };
-export const benchTrySearch = (search: Record<string, unknown>): BenchTrySearch => ({
-  tab: oneOf(['findings', 'changes', 'measures', 'log'] as const, search['tab']),
-});
+export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({ with: runId(search['with']) });
 
 /** The window of History and the actor and kind it keeps, every one where none is named. */
 export type HistorySearch = {

@@ -19,7 +19,7 @@ import { SuggestedTasks } from './bench-suggested.tsx';
 import { Choice } from './choice.tsx';
 import { FeatureGate } from './feature-notice.tsx';
 import { WithFindings } from './findings.tsx';
-import { dataOf, failureOf, Shown, useAnswer } from './load.tsx';
+import { dataOf, failureOf, focusedInPlace, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { accepted, useRequest } from './request.ts';
@@ -89,7 +89,7 @@ const RiskClass = ({
         {tasks.map(({ title, heading, size }) => (
           <Checkbox
             key={title}
-            size="xs"
+            size="sm"
             label={heading ?? title}
             description={[...(heading === null ? [] : [title]), ...(size === null ? [] : [size])].join(', ')}
             checked={!left.has(title)}
@@ -136,7 +136,7 @@ const factsOf = (plan: Plan | null): { name: string; value: string }[] => {
     return known ? value(plan.estimate) : text('ui.bench.start.unknown');
   };
   return [
-    { name: text('ui.bench.fact', { fact: 'runs' }), value: plan === null ? '…' : String(plan.runs) },
+    { name: text('ui.bench.fact', { fact: 'tries' }), value: plan === null ? '…' : String(plan.runs) },
     { name: text('ui.bench.fact', { fact: 'tokens' }), value: about(({ tokens }) => tokensText(tokens)) },
     { name: text('ui.bench.fact', { fact: 'cost' }), value: about(({ usd }) => costText(usd)) },
     { name: text('ui.bench.fact', { fact: 'time' }), value: about(({ ms }) => durationText(ms)) },
@@ -171,10 +171,127 @@ const useStart = (client: Api, body: Picks, latest: BenchRunSummary | null) => {
   return { starting, waits: launching || latest?.state === 'running', start };
 };
 
-type Starting = { client: Api; picks: BenchRunPicks; missing: string | null; latest: BenchRunSummary | null };
+type Starting = {
+  client: Api;
+  picks: BenchRunPicks;
+  missing: string | null;
+  latest: BenchRunSummary | null;
+};
 
-// The runs the picks plan with their tokens, cost and time, each in its fixed place, then Start.
-const PlanAndStart = ({ client, picks, missing, latest }: Starting): ReactNode => {
+// The runs a plan would start and what they cost, in words.
+const sumOf = (plan: Plan | null): { runs: number; known: string; cost: string } => ({
+  runs: plan?.runs ?? 0,
+  known: plan !== null && plan.estimate.unestimated.length < plan.configurations.length ? 'yes' : 'no',
+  cost: costText(plan?.estimate.usd ?? null),
+});
+
+// The answers to the question before a start.
+const Question = ({ confirm, cancel }: { confirm: () => void; cancel: () => void }): ReactNode => (
+  <>
+    <Button onClick={confirm}>{text('ui.bench.start.confirm')}</Button>
+    {/* The focus starts on Cancel, so a held Enter key starts nothing. */}
+    <Button variant="default" ref={focusedInPlace} onClick={cancel}>
+      {text('ui.feature.cancel')}
+    </Button>
+  </>
+);
+
+// The tries and their cost, or the question about them; with `focus`, it takes the focus, as the button that had it is gone.
+const Sum = ({ plan, asking, focus }: { plan: Plan | null; asking: boolean; focus: boolean }): ReactNode => (
+  <Text
+    size="sm"
+    fw={600}
+    className="bench-plan-sum"
+    aria-live="polite"
+    tabIndex={-1}
+    ref={focus ? focusedInPlace : undefined}
+  >
+    {plan !== null && text(asking ? 'ui.bench.start.ask' : 'ui.bench.start.sum', sumOf(plan))}
+  </Text>
+);
+
+// Start, which asks first with the runs and their cost, then sends; the question is gone once a pick changes.
+const Foot = ({
+  plan,
+  now,
+  starting,
+  waits,
+  start,
+}: ReturnType<typeof useStart> & { plan: Plan | null; now: string }): ReactNode => {
+  // The picks the question is about.
+  const [asked, setAsked] = useState<string | null>(null);
+  // Where the focus goes once the question's buttons are gone: back to Start, or to what says that the run starts.
+  const [back, setBack] = useState<'start' | 'sum' | null>(null);
+  const ready = plan !== null && plan.runs > 0 && !waits;
+  const asking = ready && asked === now;
+  const close = (to: 'start' | 'sum'): void => {
+    setAsked(null);
+    setBack(to);
+  };
+  return (
+    <div className="side-pane-foot bench-plan-foot">
+      <Sum plan={plan} asking={asking} focus={back === 'sum'} />
+      {asking ? (
+        <Question
+          confirm={() => {
+            close('sum');
+            void start();
+          }}
+          cancel={() => close('start')}
+        />
+      ) : (
+        <Button
+          ref={back === 'start' ? focusedInPlace : undefined}
+          loading={starting.sending}
+          disabled={!ready}
+          onClick={() => {
+            setBack(null);
+            setAsked(now);
+          }}
+        >
+          {text('ui.bench.start.start')}
+        </Button>
+      )}
+    </div>
+  );
+};
+
+type Started = ReturnType<typeof useStart>;
+
+// What the run would take, each in its fixed place, and what the sums leave out.
+const PlanBody = ({
+  setups,
+  tasks,
+  plan,
+  note,
+  failed,
+}: {
+  setups: number;
+  tasks: number;
+  plan: Plan | null;
+  note: string;
+  failed: Started['starting']['error'];
+}): ReactNode => (
+  <div className="side-pane-body">
+    <Stack>
+      <Facts
+        facts={[
+          { name: text('ui.bench.fact', { fact: 'setups' }), value: String(setups) },
+          { name: text('ui.bench.fact', { fact: 'tasks' }), value: String(tasks) },
+          ...factsOf(plan),
+        ]}
+      />
+      {/* As high as its longest usual note, so what follows the form stays. */}
+      <Text size="sm" c="dimmed" mih="3rem" aria-live="polite">
+        {note}
+      </Text>
+      <SentAnswer failed={failed} />
+    </Stack>
+  </div>
+);
+
+// The side column of the run to start: what the picks plan, each in its fixed place, and Start in its foot.
+const PlanAndStart = ({ client, picks, missing, latest, setups }: Starting & { setups: number }): ReactNode => {
   // As the request holds them, without what is undefined.
   const now = JSON.stringify(picks);
   const body: Picks = JSON.parse(now);
@@ -184,26 +301,26 @@ const PlanAndStart = ({ client, picks, missing, latest }: Starting): ReactNode =
     missing === null && rested === now ? () => client.POST('/api/bench/plan', { body }) : null,
   );
   const planned = missing === null && rested === now ? dataOf(plan.answered) : null;
-  const { starting, waits, start } = useStart(client, body, latest);
+  const started = useStart(client, body, latest);
   return (
-    <Section title={text('ui.bench.start.part', { part: 'plan' })}>
-      <Facts facts={factsOf(planned)} />
-      <Group justify="space-between" align="flex-start" wrap="nowrap" mih="3rem">
-        <Text size="sm" c="dimmed" aria-live="polite">
-          {(waits ? starting.data : undefined) ??
-            noteOf(planned, missing, rested === now ? failureOf(plan.answered) : null)}
-        </Text>
-        <Button
-          flex="none"
-          loading={starting.sending}
-          disabled={planned === null || planned.runs === 0 || waits}
-          onClick={() => void start()}
-        >
-          {text('ui.bench.start.start')}
-        </Button>
-      </Group>
-      <SentAnswer failed={starting.error} />
-    </Section>
+    <aside className="free-column bench-plan" aria-label={text('ui.bench.start.part', { part: 'plan' })}>
+      <div className="side-pane-head">
+        <Title order={2} size="h4">
+          {text('ui.bench.start.part', { part: 'plan' })}
+        </Title>
+      </div>
+      <PlanBody
+        setups={setups}
+        tasks={picks.tasks.length}
+        plan={planned}
+        note={
+          (started.waits ? started.starting.data : undefined) ??
+          noteOf(planned, missing, rested === now ? failureOf(plan.answered) : null)
+        }
+        failed={started.starting.error}
+      />
+      <Foot {...started} plan={planned} now={now} />
+    </aside>
   );
 };
 
@@ -273,7 +390,13 @@ const RunForm = ({ client, repo, suite, today, latest }: Fields): ReactNode => {
           onChange={(value) => setK(typeof value === 'number' && value >= 1 && value <= 99 ? value : null)}
         />
       </Section>
-      <PlanAndStart client={client} picks={picks} missing={missingOf(rows, picked, k)} latest={latest} />
+      <PlanAndStart
+        client={client}
+        picks={picks}
+        missing={missingOf(rows, picked, k)}
+        latest={latest}
+        setups={rows.length}
+      />
     </Stack>
   );
 };
@@ -389,7 +512,7 @@ export const BenchStart = ({ client, watched }: { client: Api; watched: WatchedR
   const latest = dataOf(runs.answered)?.runs[0] ?? null;
   return (
     <FeatureGate client={client} feature="bench">
-      <Stack gap="lg">
+      <Stack gap="lg" className="bench-starting">
         <Path here={text('ui.bench.start')} />
         <Stack gap={4}>
           <Title order={2}>{text('ui.bench.start')}</Title>

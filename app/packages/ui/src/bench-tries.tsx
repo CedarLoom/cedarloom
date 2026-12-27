@@ -4,6 +4,7 @@ import { Anchor, Group, Stack, Table, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
+import { Delta, scoreBefore } from './bench-against.tsx';
 import { ofText, scoreText, setupText } from './bench-format.ts';
 import { Listing } from './listing.tsx';
 import { text } from './message.ts';
@@ -48,16 +49,20 @@ const GridCell = ({
   title,
   cell,
   name,
+  was,
 }: {
   run: string;
   task: string;
   title: string;
   cell: Cell;
   name: string;
+  was: number | null | undefined;
 }): ReactNode => {
   const inside = (
     <>
       <strong>{scoreText(cell.score)}</strong> <small>{cellText(cell)}</small>
+      {/* The line stays while the run to read against loads. */}
+      <Delta value={cell.score} was={was} better="high" unit="score" />
     </>
   );
   const [only, more] = cell.tries;
@@ -69,69 +74,82 @@ const GridCell = ({
     score: scoreText(cell.score),
     solved: cellText(cell),
   });
+  const link = { 'aria-label': label, ...props };
   return more === undefined ? (
-    <Link to="/bench/$run/$try" params={{ run, try: String(only) }} aria-label={label} {...props}>
+    <Link
+      from="/bench/$run"
+      to="/bench/$run/$try"
+      params={{ run, try: String(only) }}
+      search={(prev) => prev}
+      resetScroll={false}
+      {...link}
+    >
       {inside}
     </Link>
   ) : (
-    <Link
-      to="/bench/$run"
-      params={{ run }}
-      search={{ tab: 'tries', task, setup: cell.setup }}
-      aria-label={label}
-      {...props}
-    >
+    <Link to="/bench/$run" params={{ run }} search={{ tab: 'tries', task, setup: cell.setup }} {...link}>
       {inside}
     </Link>
   );
 };
 
+// The name of a task, and below it its title, risk and size.
+const TaskHead = ({ task, heading, risk, size }: BenchShow['tasks'][number]): ReactNode => (
+  <Table.Th role="rowheader" scope="row" className="bench-value bench-task">
+    <span title={heading ?? task}>{heading ?? task}</span>
+    {/* The line stays before the first try names the task's title, risk and size. */}
+    <small>
+      {[
+        ...(heading === null ? [] : [task]),
+        ...(risk === null ? [] : [text('ui.agents.risk', { risk })]),
+        ...(size === null ? [] : [text('ui.board.size', { size })]),
+      ].join(' · ')}
+    </small>
+  </Table.Th>
+);
+
 /** The tasks by the setups: each cell its score, its solved tries and the way to them. */
-export const TaskGrid = ({ show, nameOf }: Shared): ReactNode => (
+export const TaskGrid = ({ show, nameOf, before }: Shared & { before: BenchShow | null }): ReactNode => (
   <Stack gap="xs">
-    <Table.ScrollContainer minWidth={384 + show.setups.length * 210}>
-      <Table className="bench-table">
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th w="24rem">{text('ui.column', { column: 'task' })}</Table.Th>
+    <div className="bench-fit">
+      <Table role="table" className="bench-table">
+        <Table.Thead role="rowgroup">
+          <Table.Tr role="row">
+            <Table.Th role="columnheader" w="14rem" className="bench-head-only">
+              {text('ui.column', { column: 'task' })}
+            </Table.Th>
             {show.setups.map((setup) => (
-              <Table.Th key={setup.setup}>
+              <Table.Th role="columnheader" key={setup.setup}>
                 {nameOf(setup.setup)}
                 <SetupMarks setup={setup} advice={show.advice} />
               </Table.Th>
             ))}
           </Table.Tr>
         </Table.Thead>
-        <Table.Tbody>
-          {show.tasks.map(({ task, heading, risk, size, cells }) => (
-            <Table.Tr key={task}>
-              <Table.Th scope="row" className="bench-value bench-task">
-                <span title={heading ?? task}>{heading ?? task}</span>
-                {/* The line stays before the first try names the task's title, risk and size. */}
-                <small>
-                  {[
-                    ...(heading === null ? [] : [task]),
-                    ...(risk === null ? [] : [text('ui.agents.risk', { risk })]),
-                    ...(size === null ? [] : [text('ui.board.size', { size })]),
-                  ].join(' · ')}
-                </small>
-              </Table.Th>
-              {cells.map((cell) => (
-                <Table.Td key={cell.setup}>
-                  <GridCell
-                    run={show.run.run}
-                    task={task}
-                    title={heading ?? task}
-                    cell={cell}
-                    name={nameOf(cell.setup)}
-                  />
-                </Table.Td>
-              ))}
-            </Table.Tr>
-          ))}
+        <Table.Tbody role="rowgroup">
+          {show.tasks.map((row) => {
+            const { task, heading, cells } = row;
+            return (
+              <Table.Tr role="row" key={task}>
+                <TaskHead {...row} />
+                {cells.map((cell) => (
+                  <Table.Td role="cell" key={cell.setup} data-label={nameOf(cell.setup)}>
+                    <GridCell
+                      run={show.run.run}
+                      task={task}
+                      title={heading ?? task}
+                      cell={cell}
+                      name={nameOf(cell.setup)}
+                      was={scoreBefore(before, show, task, cell.setup)}
+                    />
+                  </Table.Td>
+                ))}
+              </Table.Tr>
+            );
+          })}
         </Table.Tbody>
       </Table>
-    </Table.ScrollContainer>
+    </div>
     <Text size="sm" c="dimmed">
       {text('ui.bench.grid-note')}
     </Text>
@@ -145,7 +163,16 @@ const rowOf = (run: string, one: Try, setup: string): [string, ...ReactNode[]] =
   String(one.try),
   <Anchor
     inherit
-    renderRoot={(props) => <Link to="/bench/$run/$try" params={{ run, try: String(one.try) }} {...props} />}
+    renderRoot={(props) => (
+      <Link
+        from="/bench/$run"
+        to="/bench/$run/$try"
+        params={{ run, try: String(one.try) }}
+        search={(prev) => prev}
+        resetScroll={false}
+        {...props}
+      />
+    )}
   >
     {text('ui.bench.try', { number: one.try })}
   </Anchor>,
@@ -187,6 +214,7 @@ export const TriesList = ({
         )}
       </Group>
       <Listing
+        dense
         columns={['try', 'task', 'setup', 'outcome', 'score', 'checks', 'findings', 'time', 'tokens', 'cost']}
         numbers={['score', 'checks', 'findings', 'time', 'tokens', 'cost']}
         empty={text('ui.bench.no-try')}

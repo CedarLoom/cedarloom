@@ -12,7 +12,9 @@ import {
   tasksView,
   recordedRead,
   accessibleInBoth,
+  fitsEverywhere,
   fitsPhone,
+  unmoved,
 } from './fixtures.ts';
 import { featuresOf, settingsRead } from './view-fixtures.ts';
 
@@ -25,6 +27,7 @@ test.beforeAll(() => {
 const benchRuns = BenchRunList.parse(recordedRead('bench-runs.json'));
 const ended = BenchShow.parse(recordedRead('bench-show.json'));
 const firstTry = BenchShowTry.parse(recordedRead('bench-show-try.json'));
+const earlier = BenchShow.parse(recordedRead('bench-show-earlier.json'));
 const RUN = '/bench/20261209070000000';
 const RUN_API = '/api/bench/runs/20261209070000000';
 
@@ -34,6 +37,7 @@ const showAnswers = (show: () => BenchShow = () => ended): Answers => ({
   'GET /api/bench/runs': () => [200, benchRuns],
   [`GET ${RUN_API}`]: () => [200, show()],
   [`GET ${RUN_API}/tries/1`]: () => [200, firstTry],
+  'GET /api/bench/runs/20261208130000000': () => [200, earlier],
 });
 
 // The answers of the page that starts a run, with one watched clone and its default suite, whose start adds a running run.
@@ -63,7 +67,7 @@ const startAnswers = () => {
 const RUN_FACTS = ['Start', 'End', 'Duration', 'Cost (estimate)', 'Tasks', 'Tries'];
 const NAMED = ['Best', 'Cheapest that is as good', 'Fastest that is as good'];
 
-test('the bench view lists every run, and one opens its page: what to use, how clear each measure is, and its place in the chart', async ({
+test('the bench view lists every run, and one opens its page: its result in words, the setups against the run before, how clear each measure is, and its place in the chart', async ({
   page,
 }) => {
   await viewWith(page, showAnswers(), '/bench');
@@ -82,8 +86,13 @@ test('the bench view lists every run, and one opens its page: what to use, how c
   await rows.first().getByRole('link').click();
   await expect(page).toHaveURL(new RegExp(`${RUN}$`));
   await expect(panel.getByRole('region', { name: 'Recommendation' })).toContainText('Use claude sonnet (medium)');
-  await expect(panel.getByRole('term')).toHaveText([...RUN_FACTS, ...NAMED]);
-  const table = panel.getByRole('table').first();
+  await expect(panel.getByRole('term')).toHaveText([...NAMED, ...RUN_FACTS]);
+  await expect(panel.getByLabel('Against')).toHaveValue('20261208130000000');
+  const against = panel.getByRole('table').first();
+  await expect(against.getByRole('row', { name: /^claude opus/ })).toContainText('worse, −8');
+  await expect(against.getByRole('row', { name: /^claude sonnet/ })).toContainText('not in that run');
+  await fitsEverywhere(page);
+  const table = panel.getByRole('table').nth(1);
   const headings = table.getByRole('columnheader');
   await expect(headings.nth(1)).toContainText('Today');
   await expect(headings.nth(2)).toContainText('Recommended');
@@ -109,7 +118,7 @@ test('the bench view lists every run, and one opens its page: what to use, how c
   await expect(page).toHaveURL(/x=time/);
 });
 
-test('a cell of the task grid opens its tries, and a try its checks, changes, findings, measures and log', async ({
+test('a cell of the task grid opens its tries, and a try opens in the side column with its steps, output and files', async ({
   page,
 }) => {
   await viewWith(page, showAnswers(), RUN);
@@ -123,17 +132,20 @@ test('a cell of the task grid opens its tries, and a try its checks, changes, fi
   const tries = panel.getByRole('tabpanel').locator('tbody tr');
   await expect(tries).toHaveCount(2);
   await tries.first().getByRole('link').click();
-  await expect(page).toHaveURL(new RegExp(`${RUN}/1$`));
-  await expect(panel.getByRole('heading', { level: 2, name: 'Export a survey as CSV' })).toBeVisible();
-  await expect(panel.getByText('The judge says: Does what the task asks', { exact: false })).toBeVisible();
-  await expect(panel.getByRole('region', { name: 'Output of the checks' })).toContainText('9 passed');
+  await expect(page).toHaveURL(new RegExp(`${RUN}/1\\?tab=tries`));
+  const side = page.getByRole('complementary', { name: 'Try 1' });
+  await expect(side.getByRole('heading', { name: 'Export a survey as CSV' })).toBeVisible();
+  await expect(side.getByText('The judge says: Does what the task asks', { exact: false })).toBeVisible();
+  // Its steps, output and files, one below the other.
+  await expect(side.getByRole('listitem').first()).toContainText('Check 1');
+  await expect(side.getByRole('region', { name: 'Output of the checks' })).toContainText('9 passed');
+  await expect(side.getByRole('region', { name: 'Changes' })).toContainText('+export const toCsv');
+  await expect(side.getByRole('region', { name: 'Log' })).toContainText('All 9 tests pass.');
   await accessibleInBoth(page);
-  await panel.getByRole('tab', { name: 'Changes' }).click();
-  await expect(panel.getByRole('region', { name: 'Changes' })).toContainText('+export const toCsv');
-  await panel.getByRole('tab', { name: 'Measures' }).click();
-  await expect(panel.getByRole('row', { name: /^Working time/ })).toBeVisible();
-  await panel.getByRole('tab', { name: 'Log' }).click();
-  await expect(panel.getByRole('region', { name: 'Log' })).toContainText('All 9 tests pass.');
+  await fitsEverywhere(page);
+  await side.press('Escape');
+  await expect(side).toBeHidden();
+  await expect(page).toHaveURL(/tab=tries/);
 });
 
 test('a try says why it does not count, and that its files were deleted', async ({ page }) => {
@@ -152,7 +164,7 @@ test('a try says why it does not count, and that its files were deleted', async 
     },
   };
   await viewWith(page, { ...showAnswers(), [`GET ${RUN_API}/tries/1`]: () => [200, lost] }, `${RUN}/1`);
-  const panel = page.getByRole('main');
+  const panel = page.getByRole('complementary', { name: 'Try 1' });
   await expect(
     panel.getByText('Not counted: its agent reached the usage limit or was signed out. usage limit reached'),
   ).toBeVisible();
@@ -220,6 +232,7 @@ test('a running bench fills in without moving the page, and stops once confirmed
   );
   const panel = page.getByRole('main');
   await expect(panel.getByText('Nothing to compare yet')).toBeVisible();
+  await expect(panel.getByText('The bench still runs: 0 of 36 tries ended', { exact: false })).toBeVisible();
   const parts = [
     panel.getByRole('heading', { name: 'How the setups compare' }),
     panel.getByRole('heading', { name: 'Score against cost, tokens or time' }),
@@ -241,6 +254,11 @@ test('a running bench fills in without moving the page, and stops once confirmed
   expect(stops).toBe(1);
   await expect(panel.getByText('Stopping…')).toHaveCount(0);
   expect(await topsOf(parts)).toEqual(before);
+});
+
+test('a stopped run says how far it came', async ({ page }) => {
+  await viewWith(page, showAnswers(), '/bench/20261208130000000');
+  await expect(page.getByRole('main').getByText('The run stopped after 6 of 8 tries.')).toBeVisible();
 });
 
 test('an ended run runs again or is scored again once confirmed, and leads to its comparison with others', async ({
@@ -457,17 +475,29 @@ test("a run starts with today's setup beside others, once its tries, tokens, cos
   const today = panel.getByRole('group', { name: "Today's setup" });
   await expect(today.getByLabel('Model')).toHaveValue('opus');
   await expect(today.getByLabel('Model')).toBeDisabled();
-  await expect(panel.getByText('$61.40')).toBeVisible();
+  const plan = page.getByRole('complementary', { name: 'This run' });
+  await expect(plan.getByText('$61.40', { exact: true })).toBeVisible();
   await accessibleInBoth(page);
+  await fitsEverywhere(page);
   await panel.getByRole('button', { name: 'Remove: Setup 3' }).click();
   const second = panel.getByRole('group', { name: 'Setup 2' });
   await second.getByLabel('Flow').selectOption('builtin/implement-review');
   await setOthers(page, second);
   await panel.getByRole('checkbox', { name: 'High (2 of 2)' }).uncheck();
   await panel.getByRole('checkbox', { name: 'Sign in with a passkey' }).uncheck();
-  await panel.getByLabel('Tries per task').fill('3');
+  await unmoved(page, async () => {
+    await panel.getByLabel('Tries per task').fill('3');
+    await expect(plan.getByText(/tries, about \$61\.40/)).toBeVisible();
+  });
   const start = panel.getByRole('button', { name: 'Start', exact: true });
-  await start.click();
+  await start.press('Enter');
+  await expect(plan.getByText(/^Start \d+ tries for about \$61\.40\?$/)).toBeVisible();
+  // The focus is on Cancel, so a second Enter starts nothing.
+  await page.keyboard.press('Enter');
+  await expect(start).toBeFocused();
+  expect(bodies.filter(({ path }) => path === '/api/bench/run')).toEqual([]);
+  await start.press('Enter');
+  await plan.getByRole('button', { name: 'Start the run' }).press('Enter');
   await expect(panel.getByText('The suite default has been running since', { exact: false })).toBeVisible();
   await expect(start).toBeDisabled();
   expect(bodies.at(-1)).toEqual({ path: '/api/bench/run', body: PICKED });
@@ -501,10 +531,11 @@ test('the suggested tasks go into the suite one by one, and one that is refused 
   ]);
 });
 
-test('Use for builds shows each setting now and then, warns where the data is thin, and sets them once confirmed', async ({
+test('Use for builds shows each setting now and then, warns where the data is thin, sets them once confirmed, says from when and undoes it', async ({
   page,
 }) => {
   let sent: unknown;
+  const written: unknown[] = [];
   const use = BenchUse.parse(ANSWERS[`GET ${RUN_API}/use`]);
   await viewWith(
     page,
@@ -514,6 +545,11 @@ test('Use for builds shows each setting now and then, warns where the data is th
       [`POST ${RUN_API}/use`]: (request) => {
         sent = request.postDataJSON();
         return [200, { ...use, set: [] }];
+      },
+      'GET /api/settings': () => [200, settingsRead],
+      'POST /api/settings': (request) => {
+        written.push(request.postDataJSON());
+        return [200, settingsRead];
       },
     },
     RUN,
@@ -527,8 +563,14 @@ test('Use for builds shows each setting now and then, warns where the data is th
   await accessibleInBoth(page);
   expect(sent).toBeUndefined();
   await dialog.getByRole('button', { name: 'Set these' }).click();
-  await expect(dialog.getByText('Set in your user config.', { exact: false })).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText(/^Set in your user config\. Builds started from .+ on use it\.$/),
+  ).toBeVisible();
   expect(sent).toEqual({ repo: 'larkspur-studio/field-notes', set: use.set });
+  await page.getByRole('button', { name: 'Undo: Use for builds' }).click();
+  await expect(page.getByRole('main').getByText('Taken back.', { exact: false })).toBeVisible();
+  expect(written).toHaveLength(use.set.length);
+  expect(written[0]).toMatchObject({ path: use.set[0]?.key.split('.'), scope: 'user' });
 });
 
 // No suite yet, and a task the watcher's log holds no merge of.

@@ -1,13 +1,16 @@
-import type { BenchRunSummary, BenchUse } from '@cedarloom/core';
+import type { BenchRunSummary, BenchUse, JsonValue, SettingsRead } from '@cedarloom/core';
 import { Alert, Button, Group, Modal, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { modelText, setupText } from './bench-format.ts';
-import { focused, Shown, useAnswer } from './load.tsx';
+import { InNote } from './frame.tsx';
+import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
+import { timeText } from './task-format.ts';
+import { SavedLine } from './undo.tsx';
 
 type Class = BenchUse['classes'][number];
 type Used = Class['changes'][number]['value'][number];
@@ -67,28 +70,42 @@ const RiskClass = ({ entry }: { entry: Class }): ReactNode => {
 
 type Run = { client: Api; run: string; repo: string };
 
+// What a setting was in the user config before, to write back; null removes it.
+type Before = { path: string[]; value: JsonValue }[];
+
+const userValue = (values: SettingsRead['values']['user'], path: readonly string[]): JsonValue =>
+  path.reduce<JsonValue>(
+    (at, key) => (typeof at === 'object' && at !== null && !Array.isArray(at) ? (at[key] ?? null) : null),
+    values,
+  );
+
 // What of your settings the run's winners change, and the button that sets it, which sends just what is shown.
-const Settings = ({ client, run, repo, close }: Run & { close: () => void }): ReactNode => {
+const Settings = ({
+  client,
+  run,
+  repo,
+  close,
+  used,
+}: Run & { close: () => void; used: (before: Before) => void }): ReactNode => {
   const queries = useQueryClient();
   const params = { path: { run } };
   const read = useAnswer(['bench', 'use', run], () =>
     client.GET('/api/bench/runs/{run}/use', { params: { ...params, query: { repo } } }),
   );
   const using = useRequest(async (set: BenchUse['set']) => {
+    const { values } = accepted(await client.GET('/api/settings'));
+    const before = set.map(({ key }) => {
+      const path = key.split('.');
+      return { path, value: userValue(values.user, path) };
+    });
     accepted(await client.POST('/api/bench/runs/{run}/use', { params, body: { repo, set } }));
+    used(before);
   });
-  const [done, setDone] = useState(false);
   const use = async (set: BenchUse['set']): Promise<void> => {
-    if (await using.send(set)) setDone(true);
+    await using.send(set);
     // The settings changed under every view that shows one.
     await queries.invalidateQueries();
   };
-  if (done)
-    return (
-      <Text tabIndex={-1} ref={focused}>
-        {text('ui.bench.use.done')}
-      </Text>
-    );
   return (
     <Shown {...read}>
       {({ classes, set }) => (
@@ -115,14 +132,49 @@ const Settings = ({ client, run, repo, close }: Run & { close: () => void }): Re
   );
 };
 
-/** Use for builds: shows what of your settings a run's winner per risk class changes, now and then, and sets it once confirmed. */
+// From when the setup holds, with Undo, which writes back what the user config held before.
+const Used = ({ client, before, at }: { client: Api; before: Before; at: string }): ReactNode => {
+  const queries = useQueryClient();
+  const undo = useRequest(async () => {
+    for (const { path, value } of before) {
+      // oxlint-disable-next-line no-await-in-loop -- each write changes the same file, so they run one after another
+      accepted(await client.POST('/api/settings', { body: { path, scope: 'user', value } }));
+    }
+    return true;
+  });
+  const takeBack = async (): Promise<void> => {
+    await undo.send();
+    await queries.invalidateQueries();
+  };
+  const undone = undo.data === true;
+  return (
+    <InNote>
+      <SavedLine name={text('ui.bench.use')} undo={undone || undo.sending ? null : () => void takeBack()} focus>
+        {undone ? text('ui.bench.use.undone') : text('ui.bench.use.done', { time: at })}
+      </SavedLine>
+      <SentAnswer failed={undo.error} />
+    </InNote>
+  );
+};
+
+/**
+ * Use for builds: shows what of your settings a run's winner per risk class changes, now and then, and sets it once confirmed; then
+ * says from when it holds, with Undo.
+ */
 export const UseForBuilds = ({ client, run }: { client: Api; run: BenchRunSummary }): ReactNode => {
   const [open, setOpen] = useState(false);
+  const [done, setDone] = useState<{ before: Before; at: string; key: number } | null>(null);
+  const used = (before: Before): void => {
+    const now = new Date();
+    setDone({ before, at: timeText(now.toISOString()), key: now.getTime() });
+    setOpen(false);
+  };
   return (
     <>
       <Button size="xs" disabled={run.state === 'running' || run.repo === null} onClick={() => setOpen(true)}>
         {text('ui.bench.use')}
       </Button>
+      {done !== null && <Used key={done.key} client={client} before={done.before} at={done.at} />}
       <Modal
         opened={open}
         onClose={() => setOpen(false)}
@@ -130,7 +182,7 @@ export const UseForBuilds = ({ client, run }: { client: Api; run: BenchRunSummar
         title={text('ui.bench.use')}
         closeButtonProps={{ 'aria-label': text('ui.feature.cancel') }}
       >
-        <Settings client={client} run={run.run} repo={run.repo ?? ''} close={() => setOpen(false)} />
+        <Settings client={client} run={run.run} repo={run.repo ?? ''} close={() => setOpen(false)} used={used} />
       </Modal>
     </>
   );
