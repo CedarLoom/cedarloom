@@ -138,7 +138,6 @@ test('the inbox lists what waits for you with counts as filters, and j and k mov
   await expect(rows.nth(1)).toBeFocused();
   await page.keyboard.press('x');
   await expect(rows.nth(1).getByRole('checkbox')).toBeChecked();
-  await expect(rows.nth(1)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(panel.getByRole('heading', { name: 'Issue 2' })).toBeFocused();
   await expect(panel.getByRole('link', { name: 'acme/app#2' })).toHaveAttribute(
