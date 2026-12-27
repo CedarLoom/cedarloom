@@ -1,11 +1,11 @@
 import { endedInQueue } from '@cedarloom/shared/task-record';
-import type { Flow, Measures, TaskRecords } from './measures.ts';
+import type { Flow, Measures, TaskHours } from './measures.ts';
 
 const HOUR_MS = 3_600_000;
 const LONGEST_WAITS = 5;
 const roundHours = (hours: number): number => Math.round(hours * 100) / 100;
 
-type EndedTask = TaskRecords[number] & { end: string };
+type EndedTask = TaskHours[number] & { end: string };
 type CauseHours = NonNullable<Flow['waits']>['totals'];
 
 // One task's wall hours split into active work and each wait cause; active stays at least 0 when waits overlap.
@@ -28,7 +28,7 @@ const sumHours = (items: readonly CauseHours[]): CauseHours => ({
  * tasks with the longest waits; undefined when no task ended in the windows. A task that ended in the queue counts in none.
  */
 export const flowWaits = (
-  tasks: readonly TaskRecords[number][],
+  tasks: readonly TaskHours[number][],
   windows: readonly Measures['window'][],
 ): Flow['waits'] => {
   const ended = tasks.filter((task): task is EndedTask => task.end !== null && !endedInQueue(task));

@@ -1,0 +1,34 @@
+import { endedInQueue, findTaskForRef, TaskRecords, typicalTimes } from '@cedarloom/core';
+
+const numberIn = (address: URL, name: string): number | null => {
+  const value = address.searchParams.get(name);
+  return value === null ? null : Number(value);
+};
+
+type Job = TaskRecords[number]['jobs'][number];
+const spent = ({ start, tokens }: Job): { start: string; tokens: number | null } => ({
+  start,
+  tokens: tokens?.reduce((sum, t) => sum + t.input_tokens + t.output_tokens + t.cache_creation_input_tokens, 0) ?? null,
+});
+
+/** What the server answers at `address`, a read below /api/tasks, from the whole records of a test's tasks. */
+export const taskAnswer = (address: URL, records: unknown): unknown => {
+  const tasks = TaskRecords.parse(records);
+  if (address.pathname === '/api/tasks/tokens') {
+    return {
+      tasks: tasks.map(({ repo, issue, pr, jobs }) => ({ repo, issue, pr, jobs: jobs.map(spent) })),
+    };
+  }
+  if (address.pathname === '/api/tasks/names') {
+    return {
+      tasks: tasks
+        .toSorted((a, b) => (b.end ?? '9').localeCompare(a.end ?? '9'))
+        .map((task) => Object.assign({}, task, { inQueue: endedInQueue(task) })),
+    };
+  }
+  const repo = address.searchParams.get('repo') ?? '';
+  const start = address.searchParams.get('start');
+  const started = start === null ? tasks : tasks.filter((task) => task.start === start);
+  const task = findTaskForRef(started, { repo, issue: numberIn(address, 'issue'), pr: numberIn(address, 'pr') });
+  return { task, typical: task === null ? {} : typicalTimes(tasks, task.repo) };
+};

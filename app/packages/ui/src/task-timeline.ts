@@ -1,9 +1,9 @@
-import type { Task } from './task-measures.ts';
+import type { FullTask } from './task-measures.ts';
 
 type Span = { start: string; end: string | null };
 
 /** A phase's spans: none for the time in no phase. */
-export const spansOf = (task: Task, phase: keyof Task['phases'] | 'wait'): Span[] =>
+export const spansOf = (task: FullTask, phase: keyof FullTask['phases'] | 'wait'): Span[] =>
   phase === 'wait' ? [] : ([] as (Span | null)[]).concat(task.phases[phase]).filter((span) => span !== null);
 
 /** The roles of a task's timeline, one lane each. */
@@ -20,7 +20,7 @@ const IDLE_MS = 3_600_000;
  * Each lane's bars on a task's time from its start to its end, or to `now` while it runs, and each gap of more than an hour
  * in which it was in no phase. A span without an end lasts to the task's end; one past its start or end shows up to it.
  */
-export const timelineOf = (task: Task, now: number): Timeline => {
+export const timelineOf = (task: FullTask, now: number): Timeline => {
   const start = Date.parse(task.start);
   const end = task.end === null ? now : Date.parse(task.end);
   const whole = Math.max(end - start, 1);

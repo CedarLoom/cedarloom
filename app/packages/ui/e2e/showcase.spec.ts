@@ -2,7 +2,8 @@ import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import { ANSWERS, PROJECT, REPLAY, SHOWN } from './showcase-data.ts';
 import * as extensions from './showcase-extensions.ts';
-import { NOW } from './showcase-tasks.ts';
+import { NOW, tasks } from './showcase-tasks.ts';
+import { taskAnswer } from './task-answers.ts';
 
 // The screenshots of README.md and the app's docs, one per view and color scheme, rendered from the showcase data.
 const served = appServer();
@@ -131,8 +132,11 @@ for (const { name, path, answers, open } of SHOTS) {
       await page.emulateMedia({ colorScheme });
       await page.route('**/api/**', (route) => {
         const request = route.request();
-        const asked = `${request.method()} ${new URL(request.url()).pathname}`;
-        const json = answers?.[asked] ?? ANSWERS[asked];
+        const address = new URL(request.url());
+        const asked = `${request.method()} ${address.pathname}`;
+        const json = address.pathname.startsWith('/api/tasks/')
+          ? taskAnswer(address, tasks)
+          : (answers?.[asked] ?? ANSWERS[asked]);
         if (typeof json === 'string') return route.fulfill({ body: json, contentType: 'text/plain; charset=utf-8' });
         return json === undefined ? route.abort() : route.fulfill({ json });
       });

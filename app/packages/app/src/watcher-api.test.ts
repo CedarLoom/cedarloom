@@ -76,7 +76,8 @@ const served = async (
 ) => {
   const { ran, stdin, note } = recorder();
   const exec: Exec = async (command, args, input) => {
-    const line = [command, ...args].join(' ');
+    // The fields a read of the tasks names follow from its schema.
+    const line = [command, ...args].join(' ').replace(/ --fields \S+$/, '');
     note(line, input);
     const answer = (await nextOf(answers[line])) ?? null;
     if (answer === null || typeof answer === 'object') return answer;
@@ -1444,7 +1445,7 @@ describe('the payload of the api metrics route', () => {
       'cedarloom measures --json --since 7d': JSON.stringify(
         measuresOf('2026-12-07T00:00:00.000Z', '2026-12-09T00:00:00.000Z'),
       ),
-      'cedarloom tasks --json --local': '[]',
+      'cedarloom tasks --json --local --since 7d': '[]',
     });
     const [metricsStatus, flow] = await send('GET', '/api/metrics?since=7d');
     expect([metricsStatus, flow.repos]).toEqual([200, ['acme/site', 'acme/app']]);
@@ -1475,7 +1476,7 @@ describe('the api metrics route', () => {
       ),
       'cedarloom measures --json --since 30d --by day': '[]',
       'cedarloom measures --json --since 30d --rows': '[]',
-      'cedarloom tasks --json --local': '[]',
+      'cedarloom tasks --json --local --since 30d': '[]',
     });
     expect(await send('GET', '/api/metrics?since=1y')).toEqual([
       400,

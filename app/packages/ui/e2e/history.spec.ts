@@ -61,6 +61,15 @@ test('history: lists what was done and filters by actor and kind', async ({ page
   await accessibleInBoth(page);
 });
 
+test('history: a long list starts with 100 rows and shows more', async ({ page }) => {
+  const many = Array.from({ length: 130 }, (_, index) => action(index, { target: `user key${String(index)}` }));
+  await viewWith(page, { 'GET /api/history': () => [200, { entries: many }] }, '/history');
+  const rows = page.getByRole('main').getByRole('row');
+  await expect(rows).toHaveCount(101);
+  await page.getByRole('button', { name: 'Show 30 more of 130' }).click();
+  await expect(rows).toHaveCount(131);
+});
+
 test('history: the repository filter keeps the entries of the repository', async ({ page }) => {
   await viewWith(page, answers, '/history?repo=acme/site');
   const rows = page.getByRole('main').getByRole('row');

@@ -1,4 +1,4 @@
-import type { TaskRecords } from '@cedarloom/core';
+import type { TaskTokenList } from '@cedarloom/core';
 import { Stack } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -28,7 +28,7 @@ const cells = (row: ReturnType<typeof templateRows>[number]): [string, ...ReactN
 ];
 
 const runCells =
-  (tasks: TaskRecords) =>
+  (tasks: TaskTokenList['tasks']) =>
   (run: Run): [string, ...ReactNode[]] => [
     run.runId,
     `${run.repo ?? text('ui.flows.local')}${run.issue === null ? '' : `#${String(run.issue)}`}`,
@@ -47,7 +47,7 @@ const RunListings = ({
   onSort,
 }: {
   runs: readonly Run[];
-  tasks: TaskRecords;
+  tasks: TaskTokenList['tasks'];
   sort: TemplateSort;
   onSort: (column: TemplateColumn) => void;
 }): ReactNode => (
@@ -78,7 +78,10 @@ export const TemplateRuns = ({ client }: { client: Api }): ReactNode => {
   const [period, setPeriod] = useState<Window>('week');
   const [sort, setSort] = useState<TemplateSort>({ column: 'template', direction: 'asc' });
   const { every, control } = useRefresh();
-  const { answered } = useAnswer(['tasks'], () => client.GET('/api/tasks'));
+  const since = WINDOWS[period];
+  const { answered } = useAnswer(['tasks', 'tokens', { since }], () =>
+    client.GET('/api/tasks/tokens', { params: { query: { since } } }),
+  );
   const tasks = dataOf(answered)?.tasks ?? [];
   const failed = failureOf(answered);
   const sortBy = (column: TemplateColumn): void =>
@@ -98,8 +101,8 @@ export const TemplateRuns = ({ client }: { client: Api }): ReactNode => {
         </Stack>
         {failed !== null && <Failed message={failed} focus={false} />}
         <Load
-          queryKey={['runs', WINDOWS[period]]}
-          request={() => client.GET('/api/runs', { params: { query: { since: WINDOWS[period] } } })}
+          queryKey={['runs', since]}
+          request={() => client.GET('/api/runs', { params: { query: { since } } })}
           {...(every !== null && { every })}
         >
           {({ runs }) => (

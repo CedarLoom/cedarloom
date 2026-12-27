@@ -2,7 +2,7 @@ import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { expect, it } from 'vitest';
 import { ageText, factoryTasks, repoCodes } from './factory-map.ts';
 import type { components } from './openapi.d.ts';
-import type { Task } from './task-measures.ts';
+import type { FullTask } from './task-measures.ts';
 
 type Schemas = components['schemas'];
 
@@ -123,7 +123,7 @@ const overview: Schemas['WatcherOverview'] = {
   findings: [],
 };
 
-const emptyPhases: Task['phases'] = {
+const emptyPhases: FullTask['phases'] = {
   queued: null,
   claimed: null,
   build: null,
@@ -135,7 +135,7 @@ const emptyPhases: Task['phases'] = {
   merge: null,
 };
 
-const taskRecords: Task[] = [
+const taskRecords: FullTask[] = [
   {
     repo: 'acme/cedarloom',
     issue: 10,

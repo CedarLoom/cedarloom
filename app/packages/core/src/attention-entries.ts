@@ -1,7 +1,7 @@
 import type { MishapLog } from './machine.ts';
 import type { AttentionMarks, OwnerSteps, RunHistory } from './watcher-control.ts';
 import type { ProposalList } from './kaizen.ts';
-import type { TaskRecords } from './measures.ts';
+import type { TaskRows } from './measures.ts';
 import type { ChoiceMade } from './choices.ts';
 import type { Finding } from './finding.ts';
 import { restartedAt } from './watcher-runs.ts';
@@ -37,7 +37,7 @@ export const markArgument = ({ id, event }: Entry): string =>
   event === null || Number.isNaN(Date.parse(event)) ? id : `${id}=${new Date(event).toISOString()}`;
 
 /** A task as Home names it: `owner/repo#n` by its issue, else its pull request, else its repository. */
-export const taskRef = ({ repo, issue, pr }: TaskRecords[number]): string => {
+export const taskRef = ({ repo, issue, pr }: Pick<TaskRows[number], 'repo' | 'issue' | 'pr'>): string => {
   const number = issue ?? pr;
   return number === null ? repo : `${repo}#${String(number)}`;
 };
@@ -60,7 +60,7 @@ export const proposalEntry = ({ id, updatedAt }: ProposalList['proposals'][numbe
 /** What the entries of attention items rest on beyond the items themselves. */
 export interface EntryReads {
   overview: { health: { ended: string | null; polled: string | null; beat: string | null } } | null;
-  tasks: TaskRecords | null;
+  tasks: TaskRows | null;
   runs: RunHistory | null;
   steps: OwnerSteps | null;
 }
@@ -76,7 +76,7 @@ export const stepRef = ({ kind, target }: OwnerSteps['steps'][number]): string =
 const text = (value: Finding['params'][string] | undefined): string => (typeof value === 'string' ? value : '');
 
 // When a task Home names `ref` last gave up; a run that succeeded since leaves it as it was.
-const taskEnd = (ref: string, tasks: TaskRecords | null): string | null =>
+const taskEnd = (ref: string, tasks: TaskRows | null): string | null =>
   (tasks ?? []).reduce<string | null>(
     (latest, task) =>
       taskRef(task) === ref && GAVE_UP.has(task.outcome) && task.end !== null && (latest === null || task.end > latest)

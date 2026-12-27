@@ -10,7 +10,7 @@ import { judgeWrong, useRecentScores } from './owner-score.tsx';
 import { type ScorePart, type ScoreReason, scorePartsOf } from './score-parts.ts';
 import { Section } from './section.tsx';
 import { durationText, numberText, timeText, tokensText } from './task-format.ts';
-import type { Task } from './task-measures.ts';
+import type { FullTask } from './task-measures.ts';
 
 type RubricFailure = components['schemas']['RubricScores']['failed'][number];
 
@@ -131,7 +131,7 @@ export const ScoreBreakdown = ({
   rubricFailed = [],
 }: {
   client: Api;
-  task: Task;
+  task: FullTask;
   rubricFailed?: readonly RubricFailure[];
 }): ReactNode => (
   <Stack gap="lg">
