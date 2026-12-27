@@ -56,6 +56,7 @@ type Column =
   | 'week'
   | 'green'
   | 'per_merged'
+  | 'per_solved'
   | 'role'
   | 'effort'
   | 'layer'
