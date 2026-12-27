@@ -265,7 +265,7 @@ const useWayKeys = (take: (way: Way) => boolean): void => {
  * column, and the key again the next one.
  */
 export const Ways = ({ client }: { client: Api }): ReactNode => {
-  const answers = useSentAnswers();
+  const answers = useSentAnswers(client);
   const { decks } = useDecks(client, answers);
   const [opened, setOpened] = useState<Way | null>(null);
   const keys = useSingleKeys();

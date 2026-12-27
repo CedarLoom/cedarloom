@@ -1819,7 +1819,101 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/answer': {
+  '/api/held': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['HeldAnswers'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['AnswersGivenInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['HeldAnswers'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/held/take-back': {
     parameters: {
       query?: never;
       header?: never;
@@ -1837,7 +1931,7 @@ export interface paths {
       };
       requestBody: {
         content: {
-          'application/json': components['schemas']['QuestionAnswerInput'];
+          'application/json': components['schemas']['AnswerIdsInput'];
         };
       };
       responses: {
@@ -1847,7 +1941,64 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['CommandOutput'];
+            'application/json': components['schemas']['HeldAnswers'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/held/send': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['AnswerIdsInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['HeldAnswers'];
           };
         };
         /** @description Default Response */
@@ -4698,63 +4849,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/gate': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          'application/json': components['schemas']['GateDecisionInput'];
-        };
-      };
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['GateDecided'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/task-runs': {
     parameters: {
       query?: never;
@@ -7564,7 +7658,8 @@ export interface paths {
                 | 'choices.changed'
                 | 'store.changed'
                 | 'settings.changed'
-                | 'answers.changed';
+                | 'answers.changed'
+                | 'held.changed';
               data: string;
             };
           };
@@ -10256,25 +10351,158 @@ export interface components {
         };
       }[];
     };
-    GateDecisionInput: {
-      repo: string;
-      pr: number;
-      head: string;
-      /** @enum {string} */
-      decision: 'approve' | 'reject';
+    AnswersGivenInput: {
+      answers: (
+        | {
+            repo: string;
+            pr: number;
+            head: string;
+            /** @enum {string} */
+            decision: 'approve' | 'reject';
+            /** @constant */
+            kind: 'gate';
+            title: string;
+          }
+        | {
+            target: string;
+            /** @enum {string} */
+            letter: 'A' | 'B' | 'C' | 'D';
+            question: string;
+            /** @constant */
+            kind: 'question';
+            title: string;
+          }
+      )[];
+      now: boolean;
     };
-    QuestionAnswerInput: {
-      target: string;
-      /** @enum {string} */
-      letter: 'A' | 'B' | 'C' | 'D';
-      question: string;
+    AnswerIdsInput: {
+      ids: string[];
     };
-    GateDecidedInput: {
-      task: string;
-      pr: number;
-      head: string;
-      /** @enum {string} */
-      decision: 'approved' | 'rejected';
+    HeldAnswersInput: {
+      answers: {
+        id: string;
+        press: number;
+        answer:
+          | {
+              repo: string;
+              pr: number;
+              head: string;
+              /** @enum {string} */
+              decision: 'approve' | 'reject';
+              /** @constant */
+              kind: 'gate';
+              title: string;
+            }
+          | {
+              target: string;
+              /** @enum {string} */
+              letter: 'A' | 'B' | 'C' | 'D';
+              question: string;
+              /** @constant */
+              kind: 'question';
+              title: string;
+            };
+        /** @enum {string} */
+        state: 'held' | 'sending' | 'done' | 'failed';
+        leavesInMs: number;
+        said: string;
+        refusal: {
+          /** @enum {string} */
+          code:
+            | 'api.bad-fields'
+            | 'api.bad-request'
+            | 'api.internal'
+            | 'api.not-found'
+            | 'artifact.unknown'
+            | 'attention.check-failed'
+            | 'attention.check-warned'
+            | 'attention.choices-critical'
+            | 'attention.choices-made'
+            | 'attention.health'
+            | 'attention.job-capped'
+            | 'attention.job-set-aside'
+            | 'attention.kaizen-waits'
+            | 'attention.owner-step'
+            | 'attention.poll-stale'
+            | 'attention.pull-needs-owner'
+            | 'attention.round-long'
+            | 'attention.task-gave-up'
+            | 'attention.usage-near'
+            | 'attention.watcher-restarted'
+            | 'attention.watcher-stopped'
+            | 'bench.not-running'
+            | 'bench.running'
+            | 'bench.use-changed'
+            | 'cli.bad-value'
+            | 'cli.flag-conflict'
+            | 'cli.internal'
+            | 'cli.mismatch'
+            | 'cli.missing-argument'
+            | 'cli.surplus-argument'
+            | 'cli.unknown-flag'
+            | 'command.failed'
+            | 'command.missing'
+            | 'command.partial'
+            | 'command.shape'
+            | 'command.stopped'
+            | 'command.unreadable'
+            | 'config.feature'
+            | 'config.refused'
+            | 'config.scope'
+            | 'extension.action-long'
+            | 'extension.action-short'
+            | 'extension.action-size'
+            | 'extension.action-unconfirmed'
+            | 'extension.action-unknown'
+            | 'extension.ambiguous'
+            | 'extension.commit-changed'
+            | 'extension.confirm-id'
+            | 'extension.data'
+            | 'extension.grant-unknown'
+            | 'extension.id-mismatch'
+            | 'extension.installed'
+            | 'extension.kind'
+            | 'extension.not-installed'
+            | 'extension.off'
+            | 'extension.run-not-asking'
+            | 'extension.run-unknown'
+            | 'extension.runs-busy'
+            | 'extension.setting-unknown'
+            | 'extension.unapproved'
+            | 'extension.unknown'
+            | 'flow.conflict'
+            | 'flow.invalid'
+            | 'flow.size'
+            | 'flow.unknown'
+            | 'history.not-found'
+            | 'history.not-revertable'
+            | 'journal.unreadable'
+            | 'kaizen.running'
+            | 'login.missing'
+            | 'node.version-unsupported'
+            | 'project.clone-unknown'
+            | 'rule-text.unknown'
+            | 'rule-text.unopened'
+            | 'run.streams-busy'
+            | 'run.unknown'
+            | 'server.listen-failed'
+            | 'server.port-in-use'
+            | 'session.agent'
+            | 'session.cookie'
+            | 'session.csrf'
+            | 'session.host'
+            | 'session.origin'
+            | 'session.token'
+            | 'setting.file'
+            | 'setting.size'
+            | 'setting.unknown'
+            | 'trigger.refused'
+            | 'trigger.unknown';
+          params: {
+            [key: string]: string | number | boolean | null | string[];
+          };
+        } | null;
+      }[];
     };
     TaskRunsInput: {
       runs: {
@@ -15727,25 +15955,158 @@ export interface components {
         };
       }[];
     };
-    GateDecision: {
-      repo: string;
-      pr: number;
-      head: string;
-      /** @enum {string} */
-      decision: 'approve' | 'reject';
+    AnswersGiven: {
+      answers: (
+        | {
+            repo: string;
+            pr: number;
+            head: string;
+            /** @enum {string} */
+            decision: 'approve' | 'reject';
+            /** @constant */
+            kind: 'gate';
+            title: string;
+          }
+        | {
+            target: string;
+            /** @enum {string} */
+            letter: 'A' | 'B' | 'C' | 'D';
+            question: string;
+            /** @constant */
+            kind: 'question';
+            title: string;
+          }
+      )[];
+      now: boolean;
     };
-    QuestionAnswer: {
-      target: string;
-      /** @enum {string} */
-      letter: 'A' | 'B' | 'C' | 'D';
-      question: string;
+    AnswerIds: {
+      ids: string[];
     };
-    GateDecided: {
-      task: string;
-      pr: number;
-      head: string;
-      /** @enum {string} */
-      decision: 'approved' | 'rejected';
+    HeldAnswers: {
+      answers: {
+        id: string;
+        press: number;
+        answer:
+          | {
+              repo: string;
+              pr: number;
+              head: string;
+              /** @enum {string} */
+              decision: 'approve' | 'reject';
+              /** @constant */
+              kind: 'gate';
+              title: string;
+            }
+          | {
+              target: string;
+              /** @enum {string} */
+              letter: 'A' | 'B' | 'C' | 'D';
+              question: string;
+              /** @constant */
+              kind: 'question';
+              title: string;
+            };
+        /** @enum {string} */
+        state: 'held' | 'sending' | 'done' | 'failed';
+        leavesInMs: number;
+        said: string;
+        refusal: {
+          /** @enum {string} */
+          code:
+            | 'api.bad-fields'
+            | 'api.bad-request'
+            | 'api.internal'
+            | 'api.not-found'
+            | 'artifact.unknown'
+            | 'attention.check-failed'
+            | 'attention.check-warned'
+            | 'attention.choices-critical'
+            | 'attention.choices-made'
+            | 'attention.health'
+            | 'attention.job-capped'
+            | 'attention.job-set-aside'
+            | 'attention.kaizen-waits'
+            | 'attention.owner-step'
+            | 'attention.poll-stale'
+            | 'attention.pull-needs-owner'
+            | 'attention.round-long'
+            | 'attention.task-gave-up'
+            | 'attention.usage-near'
+            | 'attention.watcher-restarted'
+            | 'attention.watcher-stopped'
+            | 'bench.not-running'
+            | 'bench.running'
+            | 'bench.use-changed'
+            | 'cli.bad-value'
+            | 'cli.flag-conflict'
+            | 'cli.internal'
+            | 'cli.mismatch'
+            | 'cli.missing-argument'
+            | 'cli.surplus-argument'
+            | 'cli.unknown-flag'
+            | 'command.failed'
+            | 'command.missing'
+            | 'command.partial'
+            | 'command.shape'
+            | 'command.stopped'
+            | 'command.unreadable'
+            | 'config.feature'
+            | 'config.refused'
+            | 'config.scope'
+            | 'extension.action-long'
+            | 'extension.action-short'
+            | 'extension.action-size'
+            | 'extension.action-unconfirmed'
+            | 'extension.action-unknown'
+            | 'extension.ambiguous'
+            | 'extension.commit-changed'
+            | 'extension.confirm-id'
+            | 'extension.data'
+            | 'extension.grant-unknown'
+            | 'extension.id-mismatch'
+            | 'extension.installed'
+            | 'extension.kind'
+            | 'extension.not-installed'
+            | 'extension.off'
+            | 'extension.run-not-asking'
+            | 'extension.run-unknown'
+            | 'extension.runs-busy'
+            | 'extension.setting-unknown'
+            | 'extension.unapproved'
+            | 'extension.unknown'
+            | 'flow.conflict'
+            | 'flow.invalid'
+            | 'flow.size'
+            | 'flow.unknown'
+            | 'history.not-found'
+            | 'history.not-revertable'
+            | 'journal.unreadable'
+            | 'kaizen.running'
+            | 'login.missing'
+            | 'node.version-unsupported'
+            | 'project.clone-unknown'
+            | 'rule-text.unknown'
+            | 'rule-text.unopened'
+            | 'run.streams-busy'
+            | 'run.unknown'
+            | 'server.listen-failed'
+            | 'server.port-in-use'
+            | 'session.agent'
+            | 'session.cookie'
+            | 'session.csrf'
+            | 'session.host'
+            | 'session.origin'
+            | 'session.token'
+            | 'setting.file'
+            | 'setting.size'
+            | 'setting.unknown'
+            | 'trigger.refused'
+            | 'trigger.unknown';
+          params: {
+            [key: string]: string | number | boolean | null | string[];
+          };
+        } | null;
+      }[];
     };
     TaskRuns: {
       runs: {

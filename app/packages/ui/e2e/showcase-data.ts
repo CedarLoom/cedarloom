@@ -166,6 +166,7 @@ export const ANSWERS: Record<string, unknown> = {
     findings: [],
   }),
   // The runs of the overview's two running jobs, each at its job's step, and the owner gate of the green pull request 89.
+  'GET /api/held': { answers: [] },
   'GET /api/journal': RunListResult.parse({
     runs: [
       { runId: 'run-52', repo: FIELD, tracker: null, issue: 52, pr: null, risk: 'high', step: 'build', gates: {} },

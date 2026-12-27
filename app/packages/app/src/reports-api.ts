@@ -20,7 +20,6 @@ import {
   costGroups,
   mergeCosts,
   flow,
-  gateDecide,
   attentionMark,
   attentionMarks,
   runList,
@@ -219,8 +218,7 @@ const numberOf = (text: string | undefined): number | null => (text === undefine
 
 // GET /api/journal: the open runs of the watcher's run journal, each with its task, risk, running step and gates, and
 // GET /api/runs?since=7d: those and the runs that ended in the window;
-// GET /api/task-runs: the runs of one task, each with its steps and verdicts. POST /api/gate approves or rejects the open
-// owner gate of a pull request at the full head hash the request names.
+// GET /api/task-runs: the runs of one task, each with its steps and verdicts.
 export const journalRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -228,8 +226,6 @@ export const journalRoutes = (app: FastifyInstance, { exec, version }: Machine):
   routes.get('/api/runs', windowRead(BODIES.journal), async ({ query: { since } }, reply) =>
     answer(reply, await runList(exec, since)),
   );
-  const gate = { schema: { body: BODIES.gate, response: { 200: BODIES.gateDecided, ...ERRORS } } };
-  routes.post('/api/gate', gate, async ({ body }, reply) => answer(reply, await gateDecide(exec, body)));
   const runs = { schema: { querystring: TaskRunsQuery, response: { 200: BODIES.taskRuns, ...ERRORS } } };
   routes.get('/api/task-runs', runs, async ({ query }, reply) => {
     const { repo, issue, pr, start, end } = query;

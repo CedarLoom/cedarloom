@@ -22,6 +22,7 @@ const CONFIG_READS: ReadonlySet<unknown> = new Set([
 const CONFIG = [...CONFIG_READS].map((key) => ({ queryKey: [key] }));
 // One on its way as the page opens the stream reads what is there now: asked twice, a page would load twice.
 const AT_OPEN = [...STORE_KEYS, ...CONFIG_READS].map((key) => ({ queryKey: [key], fetchStatus: 'idle' as const }));
+const HELD = [{ queryKey: ['held'] }];
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 // An answer the server was reading anew as it gave it, or one of its kept answers on its way again (Received in load.tsx).
 const RENEWED = {
@@ -31,13 +32,14 @@ const RENEWED = {
   },
 };
 const READS: Record<string, QueryFilters[]> = {
-  open: [...PROPOSALS, ...RUNS, ...AT_OPEN, RENEWED],
+  open: [...PROPOSALS, ...RUNS, ...HELD, ...AT_OPEN, RENEWED],
   'proposals.changed': PROPOSALS,
   'choices.changed': [{ queryKey: ['replay'] }],
   'run.changed': RUNS,
   'store.changed': STORE,
   'settings.changed': CONFIG,
   'answers.changed': [RENEWED],
+  'held.changed': HELD,
 };
 const TYPES = Object.keys(READS);
 
