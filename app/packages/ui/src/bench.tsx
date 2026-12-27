@@ -57,8 +57,9 @@ const BenchPage = ({ client, picked }: { client: Api; picked: string | undefined
           )
         }
       </Shown>
-      <BenchDiff client={client} runs={dataOf(read.answered)?.runs ?? []} />
       <BenchComparePanel client={client} runs={dataOf(read.answered)?.runs ?? []} first={picked} />
+      {/* Last, as its answer comes later: above, it would push the panel out of view. */}
+      <BenchDiff client={client} runs={dataOf(read.answered)?.runs ?? []} />
     </Stack>
   );
 };

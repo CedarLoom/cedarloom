@@ -1,3 +1,4 @@
+import './bench.css';
 import type { BenchDiff as Diff, BenchRunSummary } from '@cedarloom/core';
 import { Stack, Table, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
@@ -21,27 +22,31 @@ const shown = (value: number, unit: Measure['unit']): string => {
 };
 
 const Rows = ({ head, rows }: { head: readonly string[]; rows: readonly (readonly string[])[] }): ReactNode => (
-  <Table.ScrollContainer minWidth="30rem">
-    <Table>
-      <Table.Thead>
-        <Table.Tr>
+  <div className="bench-fit">
+    <Table role="table" className="bench-table">
+      <Table.Thead role="rowgroup">
+        <Table.Tr role="row">
           {head.map((name) => (
-            <Table.Th key={name}>{say(name)}</Table.Th>
+            <Table.Th role="columnheader" className="bench-head-only" key={name}>
+              {say(name)}
+            </Table.Th>
           ))}
         </Table.Tr>
       </Table.Thead>
-      <Table.Tbody>
+      <Table.Tbody role="rowgroup">
         {rows.map((row, index) => (
           // Rows keep their order, and two may read the same.
-          <Table.Tr key={index}>
-            {row.map((cell, at) => (
-              <Table.Td key={head[at]}>{cell}</Table.Td>
+          <Table.Tr role="row" key={index}>
+            {head.map((name, at) => (
+              <Table.Td role="cell" key={name} data-label={say(name)}>
+                {row[at]}
+              </Table.Td>
             ))}
           </Table.Tr>
         ))}
       </Table.Tbody>
     </Table>
-  </Table.ScrollContainer>
+  </div>
 );
 
 const Setup = ({ setup, changes, measures }: Diff['setups'][number]): ReactNode => (
