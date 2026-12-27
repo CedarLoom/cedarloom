@@ -133,20 +133,30 @@ export const simpleValue = (node: SchemaNode, draft: SimpleDraft): JsonValue | u
 const entryKeys = ({ value }: SettingField): string[] =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.keys(value) : [];
 
-/** Filters settings by search query (key, title, entry keys and description, case-insensitive) and set-only toggle. */
+const NO_MATCH = 4;
+
+/** How far a match is from what a setting is called: 0 in its title and key, 1 its title, 2 its key or entry keys, 3 its description, else 4. */
+export const searchRank = (field: SettingField, query: string): number => {
+  const needle = query.trim().toLowerCase();
+  const holds = (one: string): boolean => one.toLowerCase().includes(needle);
+  const key = field.path.join('.');
+  const { title = '', description = '' } = field.node;
+  const inKey = [key, ...entryKeys(field).map((entry) => `${key}.${entry}`)].some(holds);
+  if (holds(title)) return inKey ? 0 : 1;
+  if (inKey) return 2;
+  return holds(description) ? 3 : NO_MATCH;
+};
+
+/** Filters settings by search query (title, key, entry keys and description, case-insensitive), the closest match first, and set-only toggle. */
 export const filterSettingFields = (
   fields: readonly SettingField[],
   { query, setOnly }: { query: string; setOnly: boolean },
 ): SettingField[] => {
-  const needle = query.trim().toLowerCase();
-  return fields.filter((field) => {
-    if (setOnly && field.value === undefined && !field.hidden) return false;
-    if (needle === '') return true;
-    const key = field.path.join('.');
-    const { title = '', description = '' } = field.node;
-    const texts = [key, title, ...entryKeys(field).map((entry) => `${key}.${entry}`), description];
-    return texts.some((one) => one.toLowerCase().includes(needle));
-  });
+  const kept = fields.filter((field) => !setOnly || field.value !== undefined || field.hidden);
+  if (query.trim() === '') return kept;
+  return kept
+    .filter((field) => searchRank(field, query) < NO_MATCH)
+    .toSorted((a, b) => searchRank(a, query) - searchRank(b, query));
 };
 
 /** Groups settings under their top-level key in schema order, counting how many are set in the scope. */

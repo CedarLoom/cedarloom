@@ -10,6 +10,7 @@ import { useEffect } from 'react';
 import { useClient } from './client-context.ts';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
+import { NotFound } from './not-found.tsx';
 import { isPluginsTab, type PluginsTab } from './plugins-tab.ts';
 import {
   benchRunSearch,
@@ -329,12 +330,13 @@ const ViewFailed = ({ error }: ErrorComponentProps) => {
   return <Failed message={text('ui.view.failed')} focus />;
 };
 
-/** The views by URL, in the browser's history, once `session` opens; `cedarloom-app` answers each path with the UI. */
+/** The views by URL, in the browser's history, once `session` opens; `cedarloom-app` answers each path outside its API with the UI. */
 export const routerFor = (session: Session) =>
   createRouter({
     routeTree,
     context: { session },
     defaultErrorComponent: ViewFailed,
+    defaultNotFoundComponent: NotFound,
   });
 
 declare module '@tanstack/react-router' {

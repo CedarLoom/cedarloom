@@ -317,19 +317,19 @@ msgstr "The job {job} on {task} was set aside after its long wait; its work stay
 
 #. js-lingui-explicit-id
 msgid "flow.unknown"
-msgstr "Flow template {id} was not found."
+msgstr "Flow {id} was not found."
 
 #. js-lingui-explicit-id
 msgid "flow.conflict"
-msgstr "Flow template {id} changed since it was read (expected {expected}, found {actual}). Reload and try again."
+msgstr "Flow {id} changed since it was read (expected {expected}, found {actual}). Reload and try again."
 
 #. js-lingui-explicit-id
 msgid "flow.invalid"
-msgstr "Flow template is invalid: {reason}"
+msgstr "Flow is invalid: {reason}"
 
 #. js-lingui-explicit-id
 msgid "flow.size"
-msgstr "Flow template exceeds the {max}-byte limit."
+msgstr "Flow exceeds the {max}-byte limit."
 
 #. js-lingui-explicit-id
 msgid "trigger.unknown"

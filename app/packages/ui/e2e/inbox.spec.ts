@@ -110,7 +110,7 @@ test('the inbox lists what waits for you in one table below its filters, and j a
     'Approvals 0',
     'Your steps 6',
     'Problems 2',
-    'Issues needing you 6',
+    'Tickets needing you 6',
     'Log warnings and errors',
     'Dismissed 0',
   ]);

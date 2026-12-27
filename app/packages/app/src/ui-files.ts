@@ -37,43 +37,9 @@ const readInside = async (root: string, scope: string, path: string): Promise<Bu
   }
 };
 
-// The paths of the UI's router (packages/ui/src/views.tsx): a reload or a link opens the view it names.
-const UI_PATHS = [
-  '/',
-  '/inbox',
-  '/history',
-  '/plugins',
-  '/settings',
-  '/board',
-  '/pulls',
-  '/pulls/:owner/:repo/:number',
-  '/projects',
-  '/projects/:owner',
-  '/projects/:owner/:repo',
-  '/tasks',
-  // A wildcard, as a task's key may run past the router's 100-character limit of a parameter.
-  '/tasks/*',
-  '/cost',
-  '/cost/usage/call',
-  '/bench',
-  '/bench/:run',
-  '/bench/:run/:try',
-  '/flows',
-  '/flows/runs',
-  '/triggers',
-  '/metrics',
-  '/health',
-  '/health/held',
-  '/kaizen',
-  // A wildcard, as a mishap's slug has no length limit.
-  '/kaizen/mishaps/*',
-  '/accounts',
-  '/x/:id/:view',
-] as const;
-
 /**
- * GET / and the UI's view paths answer with `root`'s index.html and GET /assets/* with the files in its assets folder,
- * cached as immutable; any other path gets 404.
+ * GET /assets/* answers with the files in the assets folder of `root`, cached as immutable, and every other path outside
+ * the API with its index.html, whose router opens the view or says that no page is there; an unknown API path gets 404.
  */
 export const uiRoutes = (app: FastifyInstance, root: string): void => {
   const send = async (reply: FastifyReply, scope: string, path: string): Promise<FastifyReply> => {
@@ -88,8 +54,13 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
   };
   // Files, not API routes: the OpenAPI document leaves them out.
   const schema = { hide: true };
-  for (const path of UI_PATHS) {
-    app.get(path, { schema }, (_req, reply) => send(reply, '.', 'index.html'));
-  }
+  app.get<{ Params: { '*': string } }>('/*', { schema }, (req, reply) => {
+    // Decoded, so an encoded API path is no page either.
+    if (/^api(\/|$)/.test(req.params['*'])) {
+      reply.callNotFound();
+      return reply;
+    }
+    return send(reply, '.', 'index.html');
+  });
   app.get<{ Params: { '*': string } }>('/assets/*', { schema }, (req, reply) => send(reply, 'assets', req.params['*']));
 };

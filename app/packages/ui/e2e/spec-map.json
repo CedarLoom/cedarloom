@@ -26,7 +26,15 @@
     "health.spec.ts": ["health-tabs.tsx", "held-detail.tsx", "tasks.tsx"],
     "guards.spec.ts": ["settings.tsx", "projects.tsx", "project.tsx", "organization.tsx"],
     "history.spec.ts": ["history.tsx"],
-    "home.spec.ts": ["board-tabs.tsx", "health-tabs.tsx", "home.tsx", "inbox.tsx", "projects.tsx", "tasks.tsx"],
+    "home.spec.ts": [
+      "board-tabs.tsx",
+      "cost-tabs.tsx",
+      "health-tabs.tsx",
+      "home.tsx",
+      "inbox.tsx",
+      "projects.tsx",
+      "tasks.tsx"
+    ],
     "inbox.spec.ts": ["health-tabs.tsx", "home.tsx", "inbox.tsx", "kaizen.tsx"],
     "kaizen.spec.ts": ["board-tabs.tsx", "kaizen.tsx", "mishap-detail.tsx"],
     "metrics.spec.ts": ["flow.tsx", "kaizen.tsx"],

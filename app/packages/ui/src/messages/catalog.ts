@@ -1467,6 +1467,7 @@ export const MESSAGE_IDS = [
   'ui.usage.window',
   'ui.view',
   'ui.view.failed',
+  'ui.view.missing',
   'ui.ways',
   'ui.ways.critical',
   'ui.ways.name',
@@ -2947,6 +2948,7 @@ export interface MessagePlaceholders {
   'ui.usage.window': 'window';
   'ui.view': 'view';
   'ui.view.failed': never;
+  'ui.view.missing': 'part';
   'ui.ways': never;
   'ui.ways.critical': 'count';
   'ui.ways.name': 'way';
