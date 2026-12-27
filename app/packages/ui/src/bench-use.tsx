@@ -10,7 +10,7 @@ import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
 import { timeText } from './task-format.ts';
-import { SavedLine } from './undo.tsx';
+import { SavedLine } from './said.tsx';
 
 type Class = BenchUse['classes'][number];
 type Used = Class['changes'][number]['value'][number];

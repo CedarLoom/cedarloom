@@ -645,7 +645,7 @@ test('extension long-running action: a run that starts after its page was left i
   expect(sent).toEqual(startedAndStopped(runs, 1));
 });
 
-test('extension settings form: each setting by its schema, Save sends the value through ext set', async ({ page }) => {
+test('extension settings form: each setting by its schema, a change goes through ext set', async ({ page }) => {
   const sent = postsOf(page);
   await viewWith(
     page,
@@ -668,8 +668,8 @@ test('extension settings form: each setting by its schema, Save sends the value 
   await expect(page.getByRole('group', { name: 'standup' })).toHaveCount(0);
   await inBothSchemes(page, 'extension-settings');
   await threshold.fill('85');
-  await cswap.getByRole('group', { name: 'threshold', exact: true }).getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('status')).toBeVisible();
+  await threshold.press('Enter');
+  await expect(page.getByRole('status')).toHaveText('Saved threshold. It holds from now on.');
   const newKey = limits.getByRole('textbox', { name: 'New key for account-thresholds' });
   await newKey.fill('0');
   await limits.getByRole('button', { name: 'Add' }).click();
@@ -678,7 +678,7 @@ test('extension settings form: each setting by its schema, Save sends the value 
   await limits.getByRole('button', { name: 'Add' }).click();
   await limits.getByRole('spinbutton', { name: 'Value of 4 in account-thresholds' }).fill('75');
   await limits.getByRole('button', { name: 'Save' }).click();
-  await expect(limits.getByRole('status')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Saved account-thresholds. It holds from now on.');
   expect(sent).toEqual([
     ['/api/extensions/cswap/settings/threshold', { value: 85 }],
     ['/api/extensions/cswap/settings/account-thresholds', { value: { '2': 85, '4': 75 } }],

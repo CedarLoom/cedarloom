@@ -27,7 +27,7 @@ import { Overridden } from './overridden.tsx';
 import { OwnLevels, useLevelsChange } from './own-levels.tsx';
 import { SettingName } from './setting-name.tsx';
 import { valueAt } from './setting-rows.ts';
-import { saveSetting } from './settings-form.tsx';
+import { saveSetting } from './setting-change.tsx';
 
 // The steps no level takes from the owner.
 const YOURS_URL = `${APP_REPO_URL}/blob/main/docs/watcher/config.md#what-always-stays-yours`;

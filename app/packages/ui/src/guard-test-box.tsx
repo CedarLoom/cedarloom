@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import type { Api } from './api.ts';
 import { useConfigClone } from './config-clone.ts';
-import { type Feedback, FeedbackLine } from './feedback-line.tsx';
+import { type CallResult, ResultLine } from './said.tsx';
 import { keyOf, RuleWords } from './guard-pane.tsx';
 import { RuleLink } from './guard-rule.tsx';
 import { answeredOf, dataOf, failureOf, received } from './load.tsx';
@@ -37,7 +37,7 @@ const useGuardAnswer = (client: Api, typed: GuardTest) => {
   return { answered: answeredOf(answer), old: asked !== typed || answer.isPlaceholderData };
 };
 
-const feedbackOf = (typed: GuardTest, failed: string | null, answer: GuardAnswer | null): Feedback => {
+const feedbackOf = (typed: GuardTest, failed: string | null, answer: GuardAnswer | null): CallResult => {
   if (isBlank(typed)) return { tone: 'info', message: text('ui.guards.test.empty') };
   if (failed !== null) return { tone: 'bad', message: failed };
   if (answer === null) return { tone: 'info', message: text('ui.loading') };
@@ -110,7 +110,7 @@ export const GuardTestBox = ({ client, search }: { client: Api; search: GuardsSe
         onChange={({ currentTarget: { value } }) => setTyped({ ...typed, text: value })}
       />
       <div className="guards-answer" data-old={(old && !isBlank(typed)) || undefined}>
-        <FeedbackLine feedback={feedbackOf(typed, failureOf(answered), answer)} />
+        <ResultLine result={feedbackOf(typed, failureOf(answered), answer)} />
         <section className="guards-result" tabIndex={0} aria-label={text('ui.guards.test.result')} aria-busy={old}>
           {answer !== null && <Result answer={answer} search={search} />}
         </section>

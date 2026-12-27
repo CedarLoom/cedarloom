@@ -16,19 +16,22 @@ import {
   shellLine,
   valueOf,
 } from '@cedarloom/core';
-import { Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
+import { Button, Code, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, use, useState } from 'react';
 import type { Api } from './api.ts';
 import { BackLink } from './back-link.tsx';
 import { CloneContext } from './config-clone.ts';
+import { SidePane } from './frame.tsx';
 import { Failed, focused } from './load.tsx';
 import { text } from './message.ts';
 import { type ChoiceContext, ChoiceEditor } from './model-choice.tsx';
 import { Overridden } from './overridden.tsx';
 import { InEffect, valueText } from './role-effect.tsx';
 import { type Back, backFrom } from './setting-rows.ts';
-import { Ask, ChangedUnder, saveSetting, useSettingChange } from './settings-form.tsx';
+import { SettingLine, SettingParts } from './setting-line.tsx';
+import { SettingName } from './setting-name.tsx';
+import { Ask, ChangedUnder, Outcome, saveSetting, useFocusBack, useSettingChange } from './setting-change.tsx';
 
 // The `models.<role>` value a config layer holds.
 const heldIn = (settings: SettingsRead, scope: ConfigScope, role: ModelRole): JsonValue | undefined => {
@@ -89,24 +92,6 @@ const ReadOnly = ({ value, role, scope }: { value: JsonValue; role: ModelRole; s
   </Stack>
 );
 
-const Outcome = ({
-  saving,
-  role,
-  scope,
-}: {
-  saving: { error: string | null; data: { value: JsonValue } | undefined; submittedAt: number };
-  role: string;
-  scope: ConfigScope;
-}): ReactNode => {
-  if (saving.error !== null) return <Failed message={saving.error} focus />;
-  if (saving.data === undefined) return null;
-  return (
-    <Text key={saving.submittedAt} size="sm" role="status" tabIndex={-1} ref={focused}>
-      {text('ui.agents.role-saved', { role, scope, removed: String(saving.data.value === null) })}
-    </Text>
-  );
-};
-
 interface EditorProps {
   client: Api;
   setup: AgentSetup;
@@ -115,61 +100,42 @@ interface EditorProps {
   scope: ConfigScope;
 }
 
-// Save and Reset while the draft differs (value), the link back while the layer holds a value.
+// Save and Reset while the draft differs (value).
 const Actions = ({
   sending,
-  refused,
+  off,
   value,
-  valid,
-  name,
-  back,
   cancelled,
   send,
   reset,
 }: {
   sending: boolean;
-  refused: boolean;
+  off: boolean;
   value: JsonValue | undefined;
-  valid: boolean;
-  name: string;
-  /** What applies without the layer's value; null where it holds none. */
-  back: Back | null;
   /** Whether the question before a change was cancelled, which gives the focus back. */
   cancelled: boolean;
   send: (value: JsonValue) => void;
   reset: () => void;
-}): ReactNode => (
-  <Group gap="xs">
-    {value !== undefined && (
-      <>
-        <Button
-          ref={cancelled ? focused : undefined}
-          size="xs"
-          loading={sending}
-          disabled={refused || !valid}
-          onClick={() => send(value)}
-        >
-          {text('ui.settings.save')}
-        </Button>
-        <Button size="xs" variant="default" disabled={sending} onClick={reset}>
-          {text('ui.agents.reset')}
-        </Button>
-      </>
-    )}
-    {back !== null && (
-      <BackLink
-        ref={cancelled && value === undefined ? focused : undefined}
-        name={name}
-        back={back}
-        disabled={sending || refused}
-        onClick={() => send(null)}
-      />
-    )}
-  </Group>
-);
+}): ReactNode =>
+  value !== undefined && (
+    <Group gap="xs">
+      <Button
+        ref={cancelled ? focused : undefined}
+        size="xs"
+        loading={sending}
+        disabled={off}
+        onClick={() => send(value)}
+      >
+        {text('ui.settings.save')}
+      </Button>
+      <Button size="xs" variant="default" disabled={sending} onClick={reset}>
+        {text('ui.agents.reset')}
+      </Button>
+    </Group>
+  );
 
 // The unsaved choice and the change that writes it, asked first; a write made drops the draft, so the layer's value shows again.
-const useLayerDraft = ({ client, settings, role, scope }: EditorProps) => {
+const useLayerDraft = ({ client, settings, role, scope }: EditorProps, made: () => void) => {
   // The unsaved choice, over the value the layer held as it was first picked.
   const [picked, setPicked] = useState<{ draft: ModelChoice; over: JsonValue | undefined } | null>(null);
   const draft = picked?.draft ?? null;
@@ -184,7 +150,10 @@ const useLayerDraft = ({ client, settings, role, scope }: EditorProps) => {
   const change = useSettingChange(
     field,
     (value) => saveSetting(client, queries, { path: field.path, scope, value }, clone),
-    () => setPicked(null),
+    () => {
+      setPicked(null);
+      made();
+    },
   );
   const setDraft = (next: ModelChoice | null): void =>
     setPicked(next && { draft: next, over: picked === null ? field.value : picked.over });
@@ -215,7 +184,7 @@ const Choice = ({
   const offered = offeredIn(setup, scope);
   return (
     <ChoiceEditor
-      id={`agent-role-${role}`}
+      id={`agent-role-${role}-choice`}
       label={text('ui.agents.here', { scope })}
       context={{
         role,
@@ -230,27 +199,32 @@ const Choice = ({
   );
 };
 
-// The layer's own value in its form, written to `models.<role>` of that layer only; the link back lets the layers below hold.
-const LayerEditor = (props: EditorProps): ReactNode => {
-  const { setup, settings, role, scope } = props;
+// The layer's own value in its form, in the side column, written to `models.<role>` of that layer only.
+const LayerEditor = ({
+  change,
+  refused,
+  close,
+  ...props
+}: EditorProps & {
+  change: ReturnType<typeof useLayerDraft>;
+  refused: boolean;
+  close: () => void;
+}): ReactNode => {
+  const { settings, role, scope } = props;
   const held = heldIn(settings, scope, role);
-  const { draft, under, setDraft, field, saving, asked, cancelled, start, confirm, cancel } = useLayerDraft(props);
-  const issue = agentScopeRefusal(setup.repo, scope, `models.${role}`, roleAllowedInProject(role));
-  const refused = issue !== null;
+  const { draft, under, setDraft, saving, asked, cancelled, start } = change;
   // A draft over nothing held counts even while it sets nothing yet, so Reset leads back.
   const dirty = draft !== null && (held === undefined || JSON.stringify(valueOf(role, draft)) !== JSON.stringify(held));
-  const disabled = saving.sending || asked !== null || refused;
+  const busy = saving.sending || asked !== null || refused;
   return (
-    <Stack gap="xs">
-      <Choice {...props} held={held} choice={draft ?? choiceOf(role, held)} disabled={disabled} pick={setDraft} />
-      {asked === null ? (
+    <SidePane
+      title={text('ui.agents.role-name', { role })}
+      onClose={close}
+      foot={
         <Actions
           sending={saving.sending}
-          refused={refused}
+          off={busy || draft === null || !choiceValid(draft)}
           value={dirty ? valueOf(role, draft) : undefined}
-          valid={draft !== null && choiceValid(draft)}
-          name={text('ui.agents.role-name', { role })}
-          back={backOf(settings, scope, role)}
           cancelled={cancelled}
           send={start}
           reset={() => {
@@ -258,41 +232,99 @@ const LayerEditor = (props: EditorProps): ReactNode => {
             saving.reset();
           }}
         />
-      ) : (
-        <Ask field={field} scope={scope} value={asked.value} send={confirm} cancel={cancel} />
-      )}
-      {under}
-      {issue !== null && (
-        <Text size="sm" c="dimmed">
-          {text(issue.code, issue.params)}
+      }
+    >
+      <Stack gap="xs">
+        <Text size="sm" c="dimmed" tabIndex={-1} ref={focused}>
+          {text('ui.agents.role-about', { role })}
         </Text>
-      )}
-      <Outcome saving={saving} role={text('ui.agents.role-name', { role })} scope={scope} />
-    </Stack>
+        <Choice {...props} held={held} choice={draft ?? choiceOf(role, held)} disabled={busy} pick={setDraft} />
+        {under}
+        {saving.error !== null && <Failed message={saving.error} focus />}
+      </Stack>
+    </SidePane>
   );
 };
 
-/** One model role: what runs now and from which layer, its default, and what the picked layer holds. */
-export const RoleCard = (props: EditorProps): ReactNode => {
-  const { setup, settings, role } = props;
-  const id = `agent-role-${role}-title`;
+// What runs now and from which layer, with Change, and the role's default with the link back.
+const RoleParts = ({
+  open,
+  busy,
+  issue,
+  edit,
+  reset,
+  ...props
+}: EditorProps & {
+  open: boolean;
+  busy: boolean;
+  /** Why the layer cannot set the role. */
+  issue: ReturnType<typeof agentScopeRefusal>;
+  edit: () => void;
+  reset: () => void;
+}): ReactNode => {
+  const { setup, settings, role, scope } = props;
+  const key = `models.${role}`;
+  const name = text('ui.agents.role-name', { role });
+  const back = backOf(settings, scope, role);
   return (
-    <Paper withBorder radius="md" p="md" role="group" aria-labelledby={id}>
-      <Stack gap="xs">
-        <Group gap="sm">
-          <Title order={3} size="h5" id={id}>
-            {text('ui.agents.role-name', { role })}
-          </Title>
-          <Code>{`models.${role}`}</Code>
-        </Group>
-        <Text size="sm" c="dimmed">
-          {text('ui.agents.role-about', { role })}
-        </Text>
+    <SettingParts
+      wide
+      name={<SettingName id={`agent-role-${role}`} title={name} settingKey={key} />}
+      about={[text('ui.agents.role-about', { role }), ...(issue === null ? [] : [text(issue.code, issue.params)])].join(
+        ' ',
+      )}
+      state={
+        <>
+          <Default settings={settings} role={role} />
+          <Overridden settingKey={key} />
+        </>
+      }
+      back={back !== null && <BackLink name={name} back={back} disabled={busy} onClick={reset} />}
+    >
+      <Group justify="space-between" gap="xs">
         <InEffect role={role} setup={setup} fallbackLayer={fallbackLayer(settings)} />
-        <Default settings={settings} role={role} />
-        <Overridden settingKey={`models.${role}`} />
-        <LayerEditor {...props} />
-      </Stack>
-    </Paper>
+        <Button
+          size="compact-sm"
+          variant="default"
+          aria-label={text('ui.project.change', { name })}
+          aria-expanded={open}
+          onClick={edit}
+        >
+          {text('ui.project.change', { name: 'none' })}
+        </Button>
+      </Group>
+    </SettingParts>
+  );
+};
+
+/** One model role in a row: what runs now and from which layer, its default, and Change, which opens what the picked layer holds in the side column. */
+export const RoleCard = (props: EditorProps): ReactNode => {
+  const { setup, role, scope } = props;
+  const [open, setOpen] = useState(false);
+  const change = useLayerDraft(props, () => setOpen(false));
+  const { field, saving, asked, start, confirm, cancel } = change;
+  const issue = agentScopeRefusal(setup.repo, scope, `models.${role}`, roleAllowedInProject(role));
+  const busy = saving.sending || asked !== null || issue !== null;
+  const keepFocus = useFocusBack(busy);
+  const reset = (): void => {
+    keepFocus(document.activeElement);
+    start(null);
+  };
+  const close = (): void => {
+    change.setDraft(null);
+    change.reset();
+    setOpen(false);
+  };
+  // The open side column says why a change of its own was refused.
+  const isSaidThere = open && saving.error !== null;
+  return (
+    <SettingLine headedBy={`agent-role-${role}-title`}>
+      <RoleParts {...props} open={open} busy={busy} issue={issue} edit={() => setOpen(true)} reset={reset} />
+      {open && <LayerEditor {...props} change={change} refused={issue !== null} close={close} />}
+      {asked !== null && <Ask field={field} scope={scope} value={asked.value} send={confirm} cancel={cancel} />}
+      {asked === null && !isSaidThere && (
+        <Outcome change={change} field={field} name={text('ui.agents.role-name', { role })} scope={scope} />
+      )}
+    </SettingLine>
   );
 };

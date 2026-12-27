@@ -3,7 +3,7 @@ import { Alert, Button, Group, Stack, Switch, Text } from '@mantine/core';
 import { Lock } from 'lucide-react';
 import { type FormEvent, type ReactNode, type Ref, useId, useRef, useState } from 'react';
 import type { Api } from './api.ts';
-import type { Feedback } from './feedback-line.tsx';
+import type { CallResult } from './said.tsx';
 import { useLost } from './frame.tsx';
 import { OWN_PREFIX } from './guard-draft.ts';
 import { GuardAction, GuardReason, SaveButton } from './guard-fields.tsx';
@@ -323,7 +323,7 @@ type ControlsProps = {
   children: ReactNode;
   close: () => void;
   write: RuleWrite;
-  feedback: Feedback;
+  feedback: CallResult;
   /** Whether `feedback` is about a change made in another pane, as the form of a new rule. */
   moved: boolean;
   deleted: () => void;
@@ -416,7 +416,7 @@ export const GuardSwitch = ({
   children,
   ...shown
 }: PaneProps &
-  Pick<ControlsProps, 'rule' | 'children' | 'deleted' | 'asks' | 'ended'> & { done: Feedback }): ReactNode => {
+  Pick<ControlsProps, 'rule' | 'children' | 'deleted' | 'asks' | 'ended'> & { done: CallResult }): ReactNode => {
   const setting = useRuleSettings(client);
   const write = useRuleWrite(client);
   const { rule, close } = shown;

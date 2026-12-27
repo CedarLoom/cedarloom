@@ -1,0 +1,20 @@
+/* Reserved line height, so a result never moves what follows. */
+.result-line {
+  min-height: 1.5rem;
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What the last change did stays in sight however far down the page its control stands. */
+.page-note:has(> .page-said) {
+  position: sticky;
+  top: var(--top-bar);
+  z-index: 2;
+  background: var(--mantine-color-body);
+}
+
+/* Each control keeps what its own change came to; the line shows the newest. */
+.page-said:has(~ .page-said) {
+  display: none;
+}
