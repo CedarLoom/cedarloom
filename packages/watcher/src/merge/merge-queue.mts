@@ -69,11 +69,12 @@ const QUEUELESS = 10 * 60_000;
 export const mayQueue = ({ repo, poll }: RepoPoll, pr: Pr) => Date.now() - (poll.queueless?.get(`${repo} ${pr.baseRefName}`) ?? 0) >= QUEUELESS;
 // The jobs of runs that failed, by name.
 export const failedJobs = (runs: WorkflowRun[]) => [...new Set(runs.flatMap((r) => r.jobs.filter(failedStep).map((j) => j.name)))].sort();
-// Takes a queued pull request out of its base's queue or train for a finding at its head, and says so on it. One the host keeps in is
-// said once per head and goes to the owner with that reason, and each later poll tries again, as the queue would merge it.
+// Takes a queued pull request out of its base's queue or train for a finding at its head or a follow-up at work, and says so on it. One
+// the host keeps in is said once per head and goes to the owner with that reason, and each later poll tries again, as the queue would
+// merge it.
 export function leaveQueue(a: PullAct, d: On<'dequeue'>): string {
   const { r: { repo, poll, names }, pr, at, careHeld, fence } = a;
-  const head = pr.headRefOid, queue = `the merge queue of ${pr.baseRefName}`;
+  const head = pr.headRefOid, queue = `the merge queue of ${pr.baseRefName}`, works = d.by === 'worker';
   fence();
   try { repositoryOf(repo).dequeuePullRequest(repo, pr.number); } catch (e) {
     // The queue may have merged it or taken it out since this poll read it.
@@ -82,12 +83,14 @@ export function leaveQueue(a: PullAct, d: On<'dequeue'>): string {
     const said = lastPost(texts(repo, pr.number), poll.self ?? '', `${QUEUE_KEPT} ${head}:`);
     // Labelled first, so a comment that fails is posted by the next poll. The label may be on for another reason.
     if (!said || !hasLabel(pr, names.needsHuman)) ownerTakes(a, line);
-    if (!said) comment(repo, pr.number, `${QUEUE_KEPT} ${head}: ${d.reason}. Take it out by hand, or it merges with that finding, then remove \`${names.needsHuman}\`${careHeld ? '' : ' and its follow-up starts'}.`);
+    if (!said) comment(repo, pr.number, `${QUEUE_KEPT} ${head}: ${d.reason}. Take it out by hand, or it merges ${works ? 'without the follow-up\'s push' : 'with that finding'}, then remove \`${names.needsHuman}\`${careHeld || works ? '' : ' and its follow-up starts'}.`);
     return line;
   }
   poll.enqueued?.delete(at);
-  (poll.left ??= new Map()).set(at, { head, at: Date.now(), verdicts: poll.begun, texts: d.read });
+  // A removal for a follow-up answers no finding: one that took it out before at this head stays the newest.
+  const before = poll.left?.get(at), found = !works ? { verdicts: poll.begun, texts: d.read } : before?.head === head ? before : { verdicts: -Infinity, texts: -Infinity };
+  (poll.left ??= new Map()).set(at, { head, at: Date.now(), verdicts: found.verdicts, texts: found.texts });
   const label = d.by === 'verdict' && !careHeld && hasLabel(pr, names.needsHuman) ? ` Remove \`${names.needsHuman}\` to let its follow-up start.` : '';
-  comment(repo, pr.number, `${QUEUE_LEFT} ${head}: ${d.reason}. It is queued again once that is fixed or answered. To merge it as it is, queue it by hand: only a newer finding takes it out again.${label}`);
+  comment(repo, pr.number, `${QUEUE_LEFT} ${head}: ${d.reason}. ${works ? 'It is queued again once the follow-up ended and its checks are green.' : `It is queued again once that is fixed or answered. To merge it as it is, queue it by hand: only a newer finding or a running follow-up takes it out again.${label}`}`);
   return `taken out of ${queue}: ${d.reason}`;
 }

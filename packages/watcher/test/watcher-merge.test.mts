@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -103,6 +103,9 @@ writeFileSync(threadsFile, '');
 const approvalsFile = join(root, 'approvals'), refuseFile = join(root, 'refuse'), standingFile = join(root, 'standing');
 writeFileSync(approvalsFile, '0\n');
 writeFileSync(standingFile, 'CLEAN\n');
+// Once it exists, #10's standing to main's merge queue as the watcher's --jq filter prints it: whether main requires one, whether #10 is in
+// it, and its last removal.
+const queueFile = join(root, 'queue-10');
 // The labels of #10 as a read of it gives them, its list's until the label is taken off.
 const labelsFile = join(root, 'labels.json');
 writeFileSync(labelsFile, '[]');
@@ -141,7 +144,7 @@ read -r title < '${titleFile}'
 case "$*" in
   "pr view 10 -R o/a --json closingIssuesReferences "*) read -r closing < '${closingFile}'; echo "$closing" ;;
   *closedByPullRequestsReferences*"n=5") read -r labels < '${issueFile}'; printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"x","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-08T00:00:00Z","body":"","labels":{"nodes":'"$labels"'},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
-  *isMergeQueueEnabled*) case "$head" in queue*) echo true ;; *) echo false ;; esac; echo false; echo null ;;
+  *isMergeQueueEnabled*) if [ -e '${queueFile}' ]; then while IFS= read -r line; do printf '%s\\n' "$line"; done < '${queueFile}'; exit; fi; case "$head" in queue*) echo true ;; *) echo false ;; esac; echo false; echo null ;;
   *"pulls/7/merge-async "*) echo '{"status":"enqueued","details":{"message":"queued"}}' ;;
   *enqueuePullRequest*) [ "$head" = queue-other ] && echo other || echo "$head" ;;
   "pr view 7 -R o/r --json id --jq .id") echo PR_7 ;;
@@ -471,13 +474,13 @@ test('watcher reviews: a single owner cl:needs-human pull request gets no commen
 type Gate = {
   files?: string; tree?: string; base?: string; conclusion?: string; m?: Memory | undefined; config?: object; grade?: Grade | undefined; author?: string;
   labels?: { name: string }[] | undefined; threads?: object[]; built?: boolean | Risk | undefined;
-  conflict?: boolean; blocked?: boolean;
+  conflict?: boolean; blocked?: boolean; draft?: boolean;
 };
 // One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
 // m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0. config: keys added to the user config.
 // Each pull request without a build job gets an ended medium one, which no review gate holds (merge/review-gate.mts reviewGate).
-const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [], threads = [], built = true, conflict = false, blocked = false }: Gate = {}) => {
+const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [], threads = [], built = true, conflict = false, blocked = false, draft = false }: Gate = {}) => {
   const head = tip('feat/7-x'), user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads: Record<number, [string, string]> = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'], 9: [tip('feat/9-x'), 'feat/9-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true, ...config }));
@@ -487,7 +490,7 @@ const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAI
   writeFileSync(baseFile, base);
   writeFileSync(threadsFile, threads.map((t) => JSON.stringify(t)).join('\n') + (threads.length ? '\n' : ''));
   merging(grade);
-  writeFileSync(prs, JSON.stringify(numbers.map((number: number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: author }, headRefName: heads[number]![1], headRefOid: heads[number]![0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels, mergeable: conflict ? 'CONFLICTING' : 'MERGEABLE', mergeStateStatus: conflict ? 'DIRTY' : blocked ? 'BLOCKED' : 'CLEAN', reviewDecision: blocked ? 'REVIEW_REQUIRED' : '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
+  writeFileSync(prs, JSON.stringify(numbers.map((number: number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: author }, headRefName: heads[number]![1], headRefOid: heads[number]![0], baseRefName: 'main', isDraft: draft, isCrossRepository: false, labels, mergeable: conflict ? 'CONFLICTING' : 'MERGEABLE', mergeStateStatus: conflict ? 'DIRTY' : blocked ? 'BLOCKED' : 'CLEAN', reviewDecision: blocked ? 'REVIEW_REQUIRED' : '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
   writeFileSync(labelsFile, `${JSON.stringify(labels)}\n`);
   writeFileSync(standingFile, blocked ? 'BLOCKED\n' : 'CLEAN\n');
   writeFileSync(calls, '');
@@ -1722,4 +1725,68 @@ test('watcher merge: the safety stop, one worker per pull request, whose text is
   // Its review done, the owner's paths still hold it.
   const [held] = reviewed(tip('feat/7-x'), 1, false, [], WORKFLOW);
   assert.ok(held!.lines.includes('o/a#10: not merged, labelled cl:needs-human: sensitive paths .github/workflows/ci.yml'), held!.lines.join('\n'));
+});
+
+test('watcher merge: the watcher\'s own draft becomes ready once a fix is pushed while a session works on its branch, and a person\'s draft stays', () => {
+  holdsMain();
+  const drafts = join(dir, 'drafts.json'), clone = join(root, 'a'), lead = join(root, 'lead-7'), ready = (gh: string[]) => gh.filter((c) => c.startsWith('pr ready '));
+  git(clone, 'fetch', '--quiet', 'origin', 'feat/7-x:feat/7-x');
+  git(clone, 'worktree', 'add', '--quiet', lead, 'feat/7-x');
+  const busy = spawn('sleep', ['60'], { cwd: lead, stdio: 'ignore' });
+  // The watcher's draft for a request made at the head from, whose thread is resolved since.
+  const asked = 'https://github.com/o/a/pull/10#discussion_r41 w 2026-12-07T10:00:00Z';
+  const made = (from: string) => writeFileSync(drafts, JSON.stringify({ 'o/a#10': { at: new Date(Date.now() - 600_000).toISOString(), head: from, asked: { [asked]: from }, told: true } }));
+  try {
+    made(MAIN);
+    const own = gate([10], { files: A_TXT, draft: true });
+    assert.deepEqual(ready(own.gh), ['pr ready 10 -R o/a'], own.lines.join('\n'));
+    // The session still holds the merge.
+    const next = gate([10], { files: A_TXT });
+    assert.ok(next.lines.some((l) => l.startsWith('o/a#10: skip: a session works on its branch in ')), next.lines.join('\n'));
+    made(MAIN);
+    const labelled = gate([10], { files: A_TXT, draft: true, labels: [{ name: 'cl:session' }] });
+    assert.deepEqual(ready(labelled.gh), ['pr ready 10 -R o/a'], labelled.lines.join('\n'));
+    rmSync(drafts);
+    const person = gate([10], { files: A_TXT, draft: true });
+    assert.deepEqual(ready(person.gh), [], person.lines.join('\n'));
+  } finally {
+    busy.kill();
+    rmSync(drafts, { force: true });
+    git(clone, 'worktree', 'remove', '--force', lead);
+    git(clone, 'branch', '--quiet', '-D', 'feat/7-x');
+  }
+});
+
+test('watcher merge: a running follow-up takes its pull request out of the merge queue, which gets it again at the pushed head once its checks are green', () => {
+  holdsMain();
+  const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8'), m = memory();
+  const at = (queued: boolean, removed: object | null = null) => writeFileSync(queueFile, `true\n${queued}\n${JSON.stringify(removed)}\n`);
+  const job = (more: object) => writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'fix-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', followUp: true, head, started: new Date().toISOString(), ...more }]));
+  const moves = (gh: string[]) => gh.flatMap((c) => /\b(?:en|de)queuePullRequest/.exec(c)?.[0] ?? []);
+  const poll = (more: Gate = {}) => { m.green.set('o/a#10', { head: tip('feat/7-x'), since: 0 }); return gate([10], { files: A_TXT, m, ...more }); };
+  try {
+    at(true);
+    // A review pushes nothing.
+    job({ review: true });
+    const review = poll();
+    assert.deepEqual(moves(review.gh), [], review.lines.join('\n'));
+    job({});
+    const out = poll();
+    assert.ok(out.lines.includes('o/a#10: taken out of the merge queue of main: a follow-up works on its branch'), out.lines.join('\n'));
+    assert.deepEqual(moves(out.gh), ['dequeuePullRequest']);
+    at(false, { reason: 'manual', at: new Date().toISOString(), commit: null });
+    const works = poll();
+    assert.deepEqual(moves(works.gh), [], works.lines.join('\n'));
+    const pushed = git(origin, 'commit-tree', '-p', head, '-m', 'fix', `${head}^{tree}`);
+    git(origin, 'update-ref', 'refs/heads/feat/7-x', pushed);
+    job({ handled: true, outcome: true, left: [pushed] });
+    const pending = poll({ conclusion: '' });
+    assert.deepEqual(moves(pending.gh), [], pending.lines.join('\n'));
+    const green = poll();
+    assert.ok(green.lines.includes(`o/a#10: queued ${pushed}`), green.lines.join('\n'));
+  } finally {
+    rmSync(queueFile, { force: true });
+    git(origin, 'update-ref', 'refs/heads/feat/7-x', head);
+    writeFileSync(jobsFile, before);
+  }
 });
