@@ -2377,6 +2377,16 @@ describe('the fields of a feature change', () => {
   );
 });
 
+// An accounts report with one reading of the past, taken at `at`.
+const reading = (at: string) =>
+  JSON.stringify({ agents: [], past: [{ agent: 'claude', at, fiveHour: [{ account: 2, pct: 20 }] }] });
+
+// A fresh set per test, as a server takes each answer off its list.
+const twoReadings = () => ({
+  'cedarloom accounts --json --since 24h': [reading('2026-12-14T08:00:00.000Z'), reading('2026-12-14T10:00:00.000Z')],
+  'cedarloom watcher poll': 'polled\n',
+});
+
 describe('the accounts route', () => {
   it("answers GET /api/accounts with the watcher's readings from before the app started", async () => {
     const past = [
@@ -2387,6 +2397,27 @@ describe('the accounts route', () => {
     const [status, body] = await send('GET', '/api/accounts');
     expect(status).toBe(200);
     expect(body.past).toEqual(past);
+  });
+
+  it('answers a second visit from the last reading at once and reads anew behind it', async () => {
+    const { raw, later } = await served(twoReadings());
+    await raw('/api/accounts');
+    later(60_000);
+    const second = await raw('/api/accounts');
+    expect([second.json().past[0].at, second.headers['age'], second.headers['cedarloom-reading']]).toEqual([
+      '2026-12-14T08:00:00.000Z',
+      '60',
+      '1',
+    ]);
+    await expect.poll(async () => (await raw('/api/accounts')).json().past[0].at).toBe('2026-12-14T10:00:00.000Z');
+  });
+
+  it('shows no reading from before a write', async () => {
+    const { send } = await served(twoReadings());
+    await send('GET', '/api/accounts');
+    await send('POST', '/api/watcher/poll');
+    const [, body] = await send('GET', '/api/accounts');
+    expect(body.past[0].at).toBe('2026-12-14T10:00:00.000Z');
   });
 });
 

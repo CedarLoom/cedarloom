@@ -68,6 +68,7 @@ import { extensionRoutes } from './extensions-api.ts';
 import {
   choiceRoutes,
   usageRoutes,
+  accountsRoute,
   measureRoutes,
   modelRoutes,
   attentionRoutes,
@@ -441,8 +442,9 @@ const taskRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/accounts, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/choices/as, /api/autonomy-full, /api/bench/runs and a run or
  * a try below it, /api/bench/suites and /api/bench/candidate: the reads of the cedarloom command.
- * The config, todo, repos, overview, pulls, projects, tickets, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
+ * The accounts, config, todo, repos, overview, pulls, projects, tickets, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer, after a start with the one stored before it, and start a fresh read at most once a minute.
+ * A write or the end of a command the page follows drops the kept accounts.
  * The overview, pulls, todo and projects reads take what the watcher's polls store, and start one as that changes, not before.
  * The setup read starts one as the user config or the installed command's version changes, after 6 hours and at POST /api/setup/again.
  * /api/overview/rows, /api/pulls/rows and /api/todo/rows give their rows before that, from the files of this machine.
@@ -474,7 +476,8 @@ export const watcherRoutes = (
   const resetCompare = configRoute(app, machine, log);
   agentRoutes(app, machine, clones);
   triggerRoutes(app, machine, lists);
-  extensionRoutes(app, machine);
+  const accounts = accountsRoute(app, machine, log);
+  extensionRoutes(app, { ...machine, spawn: accounts.spawn });
   routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
   const resetSteps = stepsRoutes(app, machine);
   heldAnswerRoutes(app, machine, { stale: () => resetSteps(log), log });
@@ -490,7 +493,7 @@ export const watcherRoutes = (
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
   const staleConfig = dropping(log, [repos, projects, setup]);
   const installed = [resetCompare, resetSteps, setup.reset];
-  const others = [...resetPulls, projects.reset, repos.reset, ticketRoutes(app, machine, log)];
+  const others = [...resetPulls, projects.reset, repos.reset, accounts.reset, ticketRoutes(app, machine, log)];
   const ended = (): void => resetPulls.forEach((reset) => reset(log));
   controlRoutes(app, machine, { repos, projects, ended }, log);
   // Pages that show the old checks read them again only once told.
