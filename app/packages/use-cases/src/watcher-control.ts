@@ -2,6 +2,7 @@ import {
   type CapChange,
   type EntryChange,
   type HoldChange,
+  HoldDone,
   type JobStop,
   type ModelChange,
   ModelChoices,
@@ -25,6 +26,11 @@ import {
   WatcherRuns,
   WorkMode,
   valueRefusal,
+  Tickets,
+  IssueView,
+  TicketReady,
+  TicketAdded,
+  TicketUnready,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
@@ -158,8 +164,24 @@ export const queueRemove = (exec: Exec, { issue }: QueueRemove): Promise<Opened<
   printed(exec, 'cedarloom', ['queue', 'remove', issue]);
 
 /** Holds an issue's start with `cedarloom hold`, or lifts the hold with `cedarloom release`, which wake the watcher. */
-export const holdIssue = (exec: Exec, { issue, hold }: HoldChange): Promise<Opened<string>> =>
-  printed(exec, 'cedarloom', [hold ? 'hold' : 'release', issue]);
+export const holdIssue = (exec: Exec, { issue, hold }: HoldChange): Promise<Opened<HoldDone>> =>
+  whole(exec, 'cedarloom', [hold ? 'hold' : 'release', issue, '--json'], HoldDone);
+
+/** Every open ticket of the watched repositories, from `cedarloom tickets --json`; a warning when it could not read a part. */
+export const ticketList = (exec: Exec): Promise<Opened<Tickets & { findings: Finding[] }>> =>
+  partial(exec, ['tickets', '--json'], Tickets);
+
+/** An issue's text and blockers, from `cedarloom issue view <ref> --json`. */
+export const ticketView = (exec: Exec, issue: string): Promise<Opened<IssueView>> =>
+  whole(exec, 'cedarloom', ['issue', 'view', issue, '--json'], IssueView);
+
+/** Marks an issue ready with `cedarloom ready`, which wakes the watcher, and answers the labels it added. */
+export const ticketReady = (exec: Exec, { issue, refine }: TicketReady): Promise<Opened<TicketAdded>> =>
+  whole(exec, 'cedarloom', ['ready', issue, ...(refine ? ['--refine'] : []), '--json'], TicketAdded);
+
+/** Takes the labels `ticketReady` added off again, with `cedarloom ready --undo`, which refuses once work on the issue runs. */
+export const ticketUnready = (exec: Exec, { issue, labels }: TicketUnready): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['ready', issue, ...labels.flatMap((name) => ['--undo', name])]);
 
 /** The owner's model overrides by task, from `cedarloom model --json`. */
 export const modelOverrides = (exec: Exec): Promise<Opened<ModelOverrides>> =>

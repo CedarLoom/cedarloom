@@ -50,6 +50,10 @@ export {
 export {
   capTask,
   holdIssue,
+  ticketList,
+  ticketView,
+  ticketReady,
+  ticketUnready,
   stopJob,
   modelChoices,
   modelOverrides,

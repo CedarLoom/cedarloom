@@ -1,0 +1,10 @@
+{
+  "body": "**Goal:** The menu stays open while the next page loads.\n\n**Done when:**\n- It stays open.\n",
+  "blockers": [
+    {
+      "repo": "acme/site",
+      "number": 38,
+      "state": "OPEN"
+    }
+  ]
+}

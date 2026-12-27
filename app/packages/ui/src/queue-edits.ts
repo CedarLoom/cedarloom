@@ -1,7 +1,7 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Api } from './api.ts';
-import { inTurn } from './in-turn.ts';
+import { drain, inOrder, inTurn } from './in-turn.ts';
 import { type Received, received } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -14,7 +14,7 @@ type Queued = components['schemas']['StartQueue'];
 /** What a person does to tickets of the start order. */
 export type QueueEdit = 'top' | 'bottom' | 'hold' | 'release';
 
-// One request, and the one that takes it back.
+// One request, which answers false where it changed nothing, and the one that takes it back.
 interface Step {
   run: () => Promise<unknown>;
   back: () => Promise<unknown>;
@@ -47,9 +47,10 @@ const useQueueCommands = (client: Api) => {
 const useHolds = (client: Api) => {
   const [held, setHeld] = useState<ReadonlyMap<string, boolean>>(new Map());
   return {
-    set: async (issue: string, hold: boolean): Promise<void> => {
-      accepted(await client.POST('/api/watcher/hold', { body: { issue, hold } }));
+    set: async (issue: string, hold: boolean): Promise<boolean> => {
+      const { changed } = accepted(await client.POST('/api/watcher/hold', { body: { issue, hold } }));
       setHeld((before) => new Map(before).set(issue.toLowerCase(), hold));
+      return changed;
     },
     /** The rows with these holds; one the start order agrees with is settled. */
     over: (rows: readonly QueueRow[]): QueueRow[] => {
@@ -94,12 +95,6 @@ const wordsOf = (issues: readonly string[], edit: QueueEdit, now: Queued | undef
     : text('ui.queue.said-place', { issue, place: row.place });
 };
 
-// Runs each step after the one before, as each edit starts from the queue the last one left.
-const inOrder = async <T>(items: readonly T[], run: (item: T) => Promise<unknown>): Promise<void> => {
-  // oxlint-disable-next-line no-await-in-loop -- one after the other
-  for (const item of items) await run(item);
-};
-
 /**
  * Edits of the start order, one after the other. A ticket that is not in the local queue yet is added to it to stand
  * first. `said` is the last edit, with its Undo, and `rows` lays the holds set here over the start order's.
@@ -109,10 +104,8 @@ export const useQueueEdits = (client: Api) => {
   const holds = useHolds(client);
   const [said, setSaid] = useState<Said | null>(null);
   const say = (next: Omit<Said, 'id'>): void => setSaid((last) => ({ ...next, id: (last?.id ?? 0) + 1 }));
-  const undoing = useRequest((backs: readonly Step['back'][]) =>
-    inTurn('queue', () => inOrder(backs, (back) => back())),
-  );
-  const undo = async (backs: readonly Step['back'][]): Promise<void> => {
+  const undoing = useRequest((backs: Step['back'][]) => inTurn('queue', () => drain(backs)));
+  const undo = async (backs: Step['back'][]): Promise<void> => {
     const name = text('ui.queue.order');
     if (await undoing.send(backs)) say({ name, words: text('ui.settings.undone', { key: name }), undo: null });
   };
@@ -125,22 +118,23 @@ export const useQueueEdits = (client: Api) => {
         inOrder(edit === 'top' ? issues.toReversed() : issues, async (issue) => {
           const step = stepOf(issue, edit, commands, holds.set);
           if (step === null) return;
-          await step.run();
+          const changed = await step.run();
           done.push(issue);
-          backs.unshift(step.back);
+          if (changed !== false) backs.unshift(step.back);
         }),
       );
     } finally {
       // Also after a refusal midway: what was done can be taken back.
       if (done.length > 0) {
         const words = wordsOf(done, edit, commands.now());
-        say({ name: words, words, undo: () => void undo(backs) });
+        say({ name: words, words, undo: backs.length === 0 ? null : () => void undo(backs) });
       }
     }
   });
   return {
     said,
-    failed: editing.error ?? undoing.error,
+    // An Undo leaves the refusal of the edit it takes back behind.
+    failed: undoing.submittedAt > 0 ? undoing.error : editing.error,
     rows: holds.over,
     edit: (issues: readonly string[], edit: QueueEdit): void => {
       undoing.reset();

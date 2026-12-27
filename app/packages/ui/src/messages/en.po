@@ -5970,3 +5970,35 @@ msgstr "no way from it leads to an end"
 #. js-lingui-explicit-id
 msgid "ui.flows.reason.unchecked"
 msgstr "it writes code, so a {check, select, gate {gate} review {review} other {security review}} must pass before the end"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.tab"
+msgstr "Tickets"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.filter"
+msgstr "State"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.state"
+msgstr "{state, select, all {All} working {In work} ready {Ready} refine {To refine} unmarked {Not marked} owner {Yours} deferred {Put off} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.action"
+msgstr "{action, select, refine {Refine and build} ready {Mark ready} hold {Put off} other {Release}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.said"
+msgstr "{count, plural, one {{issue}} other {# tickets}}: {action, select, refine {to be refined, then built} ready {marked ready} hold {put off} other {released}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.nothing"
+msgstr "Nothing to change: the labels are set already."
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.none"
+msgstr "No open ticket."
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.empty"
+msgstr "No ticket matches."

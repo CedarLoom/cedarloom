@@ -11,7 +11,10 @@ import {
   MeasureWindow,
   type Picks,
   TASK_FILTERS,
+  TICKET_STATES,
+  type TicketState,
 } from '@cedarloom/core';
+import type { BoardTab } from './board-tabs.tsx';
 import { INBOX_PICKS, type InboxPick } from './inbox-rows.ts';
 import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period } from './task-measures.ts';
 
@@ -98,6 +101,15 @@ export const settingsSearch = (search: Record<string, unknown>): SettingsSearch 
 export type InboxSearch = { group?: InboxPick | undefined };
 export const inboxSearch = (search: Record<string, unknown>): InboxSearch => ({
   group: oneOf(INBOX_PICKS, search['group']),
+});
+
+/** The tab of Board other than the board, and the search and state chip of its tickets. */
+export type BoardSearch = { tab?: BoardTab; q?: string | undefined; state?: TicketState | undefined };
+export const boardSearch = (search: Record<string, unknown>): BoardSearch => ({
+  tab: oneOf(['queue', 'tickets'] as const, search['tab']),
+  // The router reads a bare number as one.
+  q: named(typeof search['q'] === 'number' ? String(search['q']) : search['q']),
+  state: oneOf(TICKET_STATES, search['state']),
 });
 
 /** The window of Flow. */

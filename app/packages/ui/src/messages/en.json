@@ -5451,6 +5451,48 @@
       ]
     ],
     "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],
+    "ui.tickets.action": [
+      [
+        "action",
+        "select",
+        { "refine": ["Refine and build"], "ready": ["Mark ready"], "hold": ["Put off"], "other": ["Release"] }
+      ]
+    ],
+    "ui.tickets.empty": ["No ticket matches."],
+    "ui.tickets.filter": ["State"],
+    "ui.tickets.none": ["No open ticket."],
+    "ui.tickets.nothing": ["Nothing to change: the labels are set already."],
+    "ui.tickets.said": [
+      ["count", "plural", { "one": [["issue"]], "other": ["#", " tickets"] }],
+      ": ",
+      [
+        "action",
+        "select",
+        {
+          "refine": ["to be refined, then built"],
+          "ready": ["marked ready"],
+          "hold": ["put off"],
+          "other": ["released"]
+        }
+      ]
+    ],
+    "ui.tickets.state": [
+      [
+        "state",
+        "select",
+        {
+          "all": ["All"],
+          "working": ["In work"],
+          "ready": ["Ready"],
+          "refine": ["To refine"],
+          "unmarked": ["Not marked"],
+          "owner": ["Yours"],
+          "deferred": ["Put off"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.tickets.tab": ["Tickets"],
     "ui.tiles": ["Key numbers"],
     "ui.title": ["CedarLoom"],
     "ui.top": ["Status"],

@@ -914,12 +914,12 @@ describe('the watcher dashboards', () => {
 describe('the hold of a start', () => {
   it('holds an issue with cedarloom hold and lifts the hold with cedarloom release', async () => {
     const { exec, ran } = fake({
-      'cedarloom hold acme/docs#3': printed('acme/docs#3: held\n'),
-      'cedarloom release acme/docs#3': printed('acme/docs#3: released\n'),
+      'cedarloom hold acme/docs#3 --json': printed('{"changed":true,"output":"held"}'),
+      'cedarloom release acme/docs#3 --json': printed('{"changed":true,"output":"released"}'),
     });
     await holdIssue(exec, { issue: 'acme/docs#3', hold: true });
     await holdIssue(exec, { issue: 'acme/docs#3', hold: false });
-    expect(ran).toEqual(['cedarloom hold acme/docs#3', 'cedarloom release acme/docs#3']);
+    expect(ran).toEqual(['cedarloom hold acme/docs#3 --json', 'cedarloom release acme/docs#3 --json']);
   });
 });
 

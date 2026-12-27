@@ -130,6 +130,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `queue.json` (your [queue](start-order.md#queue));
   - `outside-closed.json` (the flow runs of an [outside tracker](start-order.md#outside-trackers-experimental)'s issue whose pull request merged or closed, which closes that issue once, for the runs the watcher still keeps);
   - `changes.json` (when the `cedarloom` command last wrote to each repository on the host: [Stored answers](#stored-answers));
+  - `ready-<issue>.lock` (while a [`cedarloom ready`](../cli/ready.md) works on that issue);
   - `caps.json` (your [usage cap](start-order.md#stall-and-usage-cap) per task);
   - `overrides.json` (your [model override](start-order.md#model-override) per task, until you clear it);
   - `attention.json` (your seen and resolved marks on the entries that ask for you, [0021](../decisions/0021-attention-states.md));

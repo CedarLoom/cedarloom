@@ -128,6 +128,13 @@ import {
   WatcherOverviewResult,
   WatcherRunsResult,
   RepoName,
+  IssueView,
+  Finding,
+  Tickets,
+  HoldDone,
+  TicketAdded,
+  TicketReady,
+  TicketUnready,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
@@ -211,6 +218,12 @@ export const BODIES = {
   switched: FeatureSwitched.meta({ id: 'FeatureSwitched' }),
   cap: CapChange.meta({ id: 'CapChange' }),
   hold: HoldChange.meta({ id: 'HoldChange' }),
+  held: HoldDone.meta({ id: 'HoldDone' }),
+  tickets: Tickets.extend({ findings: z.array(Finding) }).meta({ id: 'TicketList' }),
+  ticket: IssueView.meta({ id: 'IssueView' }),
+  ticketReady: TicketReady.meta({ id: 'TicketReady' }),
+  ticketAdded: TicketAdded.meta({ id: 'TicketAdded' }),
+  ticketUnready: TicketUnready.meta({ id: 'TicketUnready' }),
   stop: JobStop.meta({ id: 'JobStop' }),
   models: ModelOverrides.meta({ id: 'ModelOverrides' }),
   modelChoices: ModelChoices.meta({ id: 'ModelChoices' }),

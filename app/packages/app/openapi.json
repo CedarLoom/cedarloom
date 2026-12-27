@@ -8483,6 +8483,212 @@
         "required": ["issue", "hold"],
         "additionalProperties": false
       },
+      "HoldDoneInput": {
+        "type": "object",
+        "properties": { "changed": { "type": "boolean" }, "output": { "type": "string" } },
+        "required": ["changed", "output"]
+      },
+      "TicketListInput": {
+        "type": "object",
+        "properties": {
+          "tickets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "title": { "type": "string" },
+                "url": { "type": "string", "format": "uri" },
+                "priority": { "type": ["string", "null"] },
+                "risk": {
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
+                },
+                "held": { "type": "boolean" },
+                "state": { "type": "string", "enum": ["working", "ready", "refine", "unmarked", "owner", "deferred"] },
+                "reasons": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["repo", "number", "title", "url", "priority", "risk", "held", "state", "reasons"]
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "artifact.unknown",
+                    "attention.agent-stuck",
+                    "attention.bench-regression",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
+                    "attention.health",
+                    "attention.job-capped",
+                    "attention.job-set-aside",
+                    "attention.kaizen-waits",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.round-long",
+                    "attention.task-gave-up",
+                    "attention.usage-near",
+                    "attention.watcher-restarted",
+                    "attention.watcher-stopped",
+                    "bench.not-running",
+                    "bench.running",
+                    "bench.use-changed",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.mismatch",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.stopped",
+                    "command.unreadable",
+                    "config.feature",
+                    "config.refused",
+                    "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
+                    "extension.action-size",
+                    "extension.action-unconfirmed",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
+                    "extension.commit-changed",
+                    "extension.confirm-id",
+                    "extension.data",
+                    "extension.grant-unknown",
+                    "extension.id-mismatch",
+                    "extension.installed",
+                    "extension.kind",
+                    "extension.not-installed",
+                    "extension.off",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
+                    "extension.runs-busy",
+                    "extension.setting-unknown",
+                    "extension.unapproved",
+                    "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
+                    "history.not-found",
+                    "history.not-revertable",
+                    "journal.unreadable",
+                    "kaizen.running",
+                    "login.missing",
+                    "node.version-unsupported",
+                    "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
+                    "run.streams-busy",
+                    "run.unknown",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.agent",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
+                    "trigger.refused",
+                    "trigger.unknown"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["tickets", "findings"]
+      },
+      "IssueViewInput": {
+        "type": "object",
+        "properties": {
+          "body": { "type": "string" },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "state": { "type": "string" }
+              },
+              "required": ["repo", "number", "state"]
+            }
+          }
+        },
+        "required": ["body", "blockers"]
+      },
+      "TicketReadyInput": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "refine": { "type": "boolean" }
+        },
+        "required": ["issue", "refine"],
+        "additionalProperties": false
+      },
+      "TicketAddedInput": {
+        "type": "object",
+        "properties": {
+          "added": { "type": "array", "items": { "type": "string", "pattern": "^[^-\\p{Cc}][^\\p{Cc}]{0,99}$" } }
+        },
+        "required": ["added"]
+      },
+      "TicketUnreadyInput": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "labels": {
+            "minItems": 1,
+            "maxItems": 2,
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[^-\\p{Cc}][^\\p{Cc}]{0,99}$" }
+          }
+        },
+        "required": ["issue", "labels"],
+        "additionalProperties": false
+      },
       "JobStopInput": {
         "type": "object",
         "properties": {
@@ -20597,6 +20803,218 @@
         "required": ["issue", "hold"],
         "additionalProperties": false
       },
+      "HoldDone": {
+        "type": "object",
+        "properties": { "changed": { "type": "boolean" }, "output": { "type": "string" } },
+        "required": ["changed", "output"],
+        "additionalProperties": false
+      },
+      "TicketList": {
+        "type": "object",
+        "properties": {
+          "tickets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "title": { "type": "string" },
+                "url": { "type": "string", "format": "uri" },
+                "priority": { "type": ["string", "null"] },
+                "risk": {
+                  "anyOf": [{ "type": "string", "enum": ["low", "medium", "high", "critical"] }, { "type": "null" }]
+                },
+                "held": { "type": "boolean" },
+                "state": { "type": "string", "enum": ["working", "ready", "refine", "unmarked", "owner", "deferred"] },
+                "reasons": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["repo", "number", "title", "url", "priority", "risk", "held", "state", "reasons"],
+              "additionalProperties": false
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "artifact.unknown",
+                    "attention.agent-stuck",
+                    "attention.bench-regression",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
+                    "attention.health",
+                    "attention.job-capped",
+                    "attention.job-set-aside",
+                    "attention.kaizen-waits",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.round-long",
+                    "attention.task-gave-up",
+                    "attention.usage-near",
+                    "attention.watcher-restarted",
+                    "attention.watcher-stopped",
+                    "bench.not-running",
+                    "bench.running",
+                    "bench.use-changed",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.mismatch",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.stopped",
+                    "command.unreadable",
+                    "config.feature",
+                    "config.refused",
+                    "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
+                    "extension.action-size",
+                    "extension.action-unconfirmed",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
+                    "extension.commit-changed",
+                    "extension.confirm-id",
+                    "extension.data",
+                    "extension.grant-unknown",
+                    "extension.id-mismatch",
+                    "extension.installed",
+                    "extension.kind",
+                    "extension.not-installed",
+                    "extension.off",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
+                    "extension.runs-busy",
+                    "extension.setting-unknown",
+                    "extension.unapproved",
+                    "extension.unknown",
+                    "flow.conflict",
+                    "flow.invalid",
+                    "flow.size",
+                    "flow.unknown",
+                    "history.not-found",
+                    "history.not-revertable",
+                    "journal.unreadable",
+                    "kaizen.running",
+                    "login.missing",
+                    "node.version-unsupported",
+                    "project.clone-unknown",
+                    "rule-text.unknown",
+                    "rule-text.unopened",
+                    "run.streams-busy",
+                    "run.unknown",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.agent",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
+                    "trigger.refused",
+                    "trigger.unknown"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["tickets", "findings"],
+        "additionalProperties": false
+      },
+      "IssueView": {
+        "type": "object",
+        "properties": {
+          "body": { "type": "string" },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "state": { "type": "string" }
+              },
+              "required": ["repo", "number", "state"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["body", "blockers"],
+        "additionalProperties": false
+      },
+      "TicketReady": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "refine": { "type": "boolean" }
+        },
+        "required": ["issue", "refine"],
+        "additionalProperties": false
+      },
+      "TicketAdded": {
+        "type": "object",
+        "properties": {
+          "added": { "type": "array", "items": { "type": "string", "pattern": "^[^-\\p{Cc}][^\\p{Cc}]{0,99}$" } }
+        },
+        "required": ["added"],
+        "additionalProperties": false
+      },
+      "TicketUnready": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "labels": {
+            "minItems": 1,
+            "maxItems": 2,
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[^-\\p{Cc}][^\\p{Cc}]{0,99}$" }
+          }
+        },
+        "required": ["issue", "labels"],
+        "additionalProperties": false
+      },
       "JobStop": {
         "type": "object",
         "properties": {
@@ -25362,6 +25780,119 @@
         }
       }
     },
+    "/api/tickets": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/tickets/view": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+            },
+            "in": "query",
+            "name": "issue",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/IssueView" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/tickets/ready": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketReadyInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketAdded" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/tickets/unready": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketUnreadyInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/watcher/hold": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HoldChangeInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HoldDone" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
     "/api/watcher/repos": {
       "get": {
         "responses": {
@@ -25425,28 +25956,6 @@
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CapChangeInput" } } }
-        },
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/watcher/hold": {
-      "post": {
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HoldChangeInput" } } }
         },
         "responses": {
           "200": {

@@ -49,7 +49,7 @@ type Call = [capability: string, operation: string, repo: string, args: unknown[
 // Points setup's install at a plugin folder whose packages/providers/src/call.mts answers each repository and issue provider call by
 // answer(capability, operation, repo, args, data), data from host.json: a value, an Error as the call's error, undefined as one not
 // faked. It logs each call to calls.log; the rest of the checkout links to this one. host(data) writes host.json,
-// calls() reads the log.
+// calls() reads the log. What an addLabel answer changes in data stays.
 export function fakeHost<D extends object>(home: string, answer: Answer<D>, data: D = {} as D) {
   const plugin = join(home, 'host', 'plugins', 'cedarloom');
   const own = fileURLToPath(new URL('../../packages/', import.meta.url)), packages = join(home, 'host', 'packages');
@@ -59,7 +59,7 @@ export function fakeHost<D extends object>(home: string, answer: Answer<D>, data
   for (const entry of readdirSync(own)) if (entry !== 'providers') symlinkSync(join(own, entry), join(packages, entry));
   for (const entry of readdirSync(join(own, 'providers', 'src'))) if (entry !== 'call.mts') symlinkSync(join(own, 'providers', 'src', entry), join(packages, 'providers', 'src', entry));
   const file = join(home, 'host.json'), log = join(home, 'calls.log');
-  writeFileSync(join(packages, 'providers', 'src', 'call.mts'), `import { appendFileSync, readFileSync } from 'node:fs';
+  writeFileSync(join(packages, 'providers', 'src', 'call.mts'), `import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 const [capability, operation] = process.argv.slice(2);
 const data = JSON.parse(readFileSync(${JSON.stringify(file)}, 'utf8'));
 const answer = ${answer.toString()};
@@ -68,6 +68,7 @@ const answers = JSON.parse(readFileSync(0, 'utf8')).map(({ repo, args }) => {
   const value = answer(capability, operation, repo, args, data);
   return value instanceof Error ? { error: value.message } : value === undefined ? { error: capability + ' ' + operation + ' not faked' } : { value };
 });
+if (operation === 'addLabel') writeFileSync(${JSON.stringify(file)}, JSON.stringify(data));
 console.log(JSON.stringify(answers));
 `);
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
@@ -168,7 +169,13 @@ export function hostAnswer(_capability: string, operation: string, repo: string,
     case 'read': case 'view': return at(args[1]) ?? new Error('gh: not found');
     case 'ownerRepositories': return data.owned?.[String(args[0])] ?? [];
     case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
-    case 'addLabel': case 'removeLabel': case 'mergePullRequest': return null;
+    // Issue 13 of filing() keeps a label it is given, and the host refuses it the ready label.
+    case 'addLabel':
+      if (args[1] !== 13) return null;
+      if (args[2] === 'cl:ready-for-agent') return new Error('gh: HTTP 502');
+      (at(13) as { labels: { name: string }[] }).labels.push({ name: String(args[2]) });
+      return null;
+    case 'removeLabel': case 'mergePullRequest': return null;
     case 'disableAutoMerge': return data.autoMergeStays ? new Error('gh: HTTP 502') : null;
     case 'create': return data.created;
     case 'questionRead': return data.questions?.[`${repo}#${String(args[1])}`] ?? new Error('gh: not found');
@@ -202,7 +209,7 @@ export function filing() {
   const { home, cli } = setup(JSON.stringify({ flow: { triggers: { implement: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
   const issue = (labels: string[]) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
-    items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
+    items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/site#11': issue(['cl:refine', 'cl:ready-for-agent']), 'acme/site#12': issue(['cl:ready-for-agent', 'cl:session']), 'acme/site#13': issue([]), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
     permission: { 'acme/other': 'ADMIN', 'me/dots': 'READ' },
     owned: { me: [{ nameWithOwner: 'me/dots', isArchived: false, isFork: false, viewerPermission: 'READ' }] },
     created: 'https://github.com/acme/site/issues/41',

@@ -4,7 +4,7 @@ import { filing, parses } from './fixtures.mts';
 
 test('hold: its arguments, and the wrong ones refused', async () => {
   await parses([
-    [['hold', 'o/r#5'], { name: 'hold', issue: 'o/r#5' }],
+    [['hold', 'o/r#5'], { name: 'hold', issue: 'o/r#5', json: false }],
   ], [
    
   ]);
@@ -16,7 +16,7 @@ test('cli: hold labels an open issue cl:deferred and release removes it; an issu
   assert.equal(cli('release', 'acme/site#9').status, 0);
   const done = [['addLabel', ['acme/site', 5, 'cl:deferred']], ['removeLabel', ['acme/site', 9, 'cl:deferred']]];
   assert.deepEqual(writes(), done);
-  assert.match(cli('hold', 'acme/site#9').stdout, /already holds cl:deferred/);
+  assert.deepEqual(JSON.parse(cli('hold', 'acme/site#9', '--json').stdout), { changed: false, output: 'acme/site#9: already holds cl:deferred' });
   assert.match(cli('release', 'acme/site#5').stdout, /holds no cl:deferred/);
   const closed = cli('hold', 'acme/site#10');
   assert.equal(closed.status, 1);

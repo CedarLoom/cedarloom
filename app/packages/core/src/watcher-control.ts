@@ -360,6 +360,21 @@ export type JobStop = z.infer<typeof JobStop>;
 /** Holds an issue's start (`cedarloom hold`) or lifts the hold (`cedarloom release`). */
 export const HoldChange = z.strictObject({ issue: IssueRef, hold: z.boolean() });
 export type HoldChange = z.infer<typeof HoldChange>;
+/** Whether the call changed the hold, false where the issue stood so already, and the line that says it. */
+export const HoldDone = z.object({ changed: z.boolean(), output: z.string() });
+export type HoldDone = z.infer<typeof HoldDone>;
+
+/** Adds the ready label to an issue (`cedarloom ready`), with `refine` the refine label too, so it is refined first. */
+export const TicketReady = z.strictObject({ issue: IssueRef, refine: z.boolean() });
+export type TicketReady = z.infer<typeof TicketReady>;
+// A label's name, never a flag.
+const LabelName = z.string().regex(/^[^-\p{Cc}][^\p{Cc}]{0,99}$/u);
+/** The labels `cedarloom ready` added, which taking it back removes. */
+export const TicketAdded = z.object({ added: z.array(LabelName) });
+export type TicketAdded = z.infer<typeof TicketAdded>;
+export const TicketUnready = z.strictObject({ issue: IssueRef, labels: z.array(LabelName).min(1).max(2) });
+export type TicketUnready = z.infer<typeof TicketUnready>;
+export const TicketQuery = z.strictObject({ issue: IssueRef });
 
 /** An outside tracker's issue as providers.issueMap keys it: `PROJ-12`; it starts with a letter or digit, so no command takes it for a flag. */
 const KeyRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$/);

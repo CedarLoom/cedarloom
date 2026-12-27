@@ -390,3 +390,7 @@ export {
   statusOf,
 } from '@cedarloom/shared/task-filters';
 export { LastTriage, TriageQuery, TriageRead } from './triage.ts';
+export { IssueView } from './contract/issue-view.ts';
+export { Tickets } from './contract/tickets.ts';
+export { TICKET_STATES, type TicketState } from '@cedarloom/shared/ticket-states';
+export { HoldDone, IssueRef, TicketAdded, TicketQuery, TicketReady, TicketUnready } from './watcher-control.ts';
