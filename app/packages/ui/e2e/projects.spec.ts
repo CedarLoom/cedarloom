@@ -382,10 +382,13 @@ test('project: the actions of autonomy have their table, for this machine and in
   await page.getByRole('radio', { name: /^In the repository/ }).check();
   await pickHigh(page, 'ask');
   const value = { merge: { high: 'ask' } };
-  expect(sent).toEqual([
-    { repo: 'acme/app', setting: 'autonomy.actions', value },
-    { path: ['autonomy', 'actions'], scope: 'project', value },
-  ]);
+  // The first save's Undo still stands while the second one is on its way.
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      { repo: 'acme/app', setting: 'autonomy.actions', value },
+      { path: ['autonomy', 'actions'], scope: 'project', value },
+    ]);
 });
 
 test('organization: the actions of autonomy have their table and are written to its watch entry', async ({ page }) => {
