@@ -1,0 +1,85 @@
+---
+slug: /guides/answer-what-waits-for-you
+title: Answer what waits for you
+description: Go through the Inbox of the CedarLoom app, answer questions, approve or reject changes, and take an answer back.
+---
+
+# Answer what waits for you
+
+At the end, your Inbox is empty, and the work that waited for you goes on.
+
+## Before you start
+
+You need the app, open as in [Open the app and see what is going on](/guides/see-what-is-going-on), and a watcher that has worked for a while. If nothing waits, the Inbox is empty and you can come back later.
+
+## Step 1: Open the Inbox
+
+Open **Inbox** in the sidebar. The red number beside it counts the new entries.
+
+The first list holds what waits for your answer, in this order: critical approvals, questions, other approvals, and your steps. Click an entry to open it at the right. The buttons above the list show one kind only, such as **Questions**.
+
+You can also work with the keyboard: `j` and `k` move through the list, and Enter opens an entry.
+
+## Step 2: Answer a question
+
+Open an entry under **Questions**. You see the question and one button for each answer. The agent marks the answer it suggests with `(recommended)`.
+
+If you need more context, click **Open on GitHub** first.
+
+Click your answer. The entry then says **Answered**, and the next one opens. In a narrow window, the card closes instead, and you pick the next entry from the list.
+
+## Step 3: Take an answer back
+
+The app holds each answer for 10 seconds before it sends it. The line at the bottom right counts down, for example `1 goes out in 9 s`.
+
+In that time, click **Undo** at the bottom left or press `z` to take the last answer back. A click on the countdown opens **Not sent yet**, where you can take back each answer by itself, or send all of them with **Send now**.
+
+After that, the answer is on GitHub under your name.
+
+## Step 4: Approve or reject a change
+
+Open an entry under **Approvals**. It shows what you need for the decision:
+
+- **Risk**: how bad a mistake in this change could be
+- **Checks**: whether the project's own checks passed
+- **Review**: what the reviews of the change found
+- **Cost so far**
+
+The link to the pull request shows the change itself. **Its checks and history** shows how it came about.
+
+- **Approve** lets the watcher merge exactly the commit you see. If a newer commit arrives first, your approval does not count, and the app asks you again.
+- **Reject** keeps the pull request open and unmerged, and it stays with you.
+
+A critical change asks a second time and shows the full commit. **Yes, merge it** goes out at once and cannot be taken back.
+
+For changes of low and medium risk, you can tick several and click **Approve selected**.
+
+:::note
+
+CedarLoom takes an approval only if its workers run in a [sandbox](../../../docs/providers/sandbox.md), and by default they do not. A worker without one could write the approval itself. The app then shows the refusal, and you merge the pull request on GitHub yourself.
+
+:::
+
+## Step 5: Do your own steps
+
+An entry under **Your steps** is something that only you can do, such as merging a pull request that is ready. It has a link such as **Open to merge**, a command to copy, or both. Do the step on GitHub or in a terminal. The entry goes away once the app has read that it is done.
+
+## Step 6: Look at the problems
+
+**Problems** lists what went wrong: the watcher stopped, a task failed, an agent is stuck, or a check of your setup failed. Open an entry to see what you can do about it.
+
+## Step 7: Clear the rest
+
+A second list below holds notes that need no answer, such as an account that is close to its limit. **Mark seen** takes an entry off the red number. **Dismiss** takes it off the list. If the same thing happens again, the entry comes back.
+
+Dismissing hides an entry and changes nothing else: a question you dismiss stays unanswered. The button **Dismissed** lists these entries, and **Restore** brings one back.
+
+## If it does not work
+
+- **The entry says Not taken.** Open it to read the reason. Often somebody has answered on GitHub already, or a newer question has replaced this one.
+- **An approval is refused because a worker ran without a sandbox.** See the note in step 4.
+- **`No connection since`**: the app no longer runs. Your answers stay in this browser and go out once it runs again. Start the app and open the link it prints.
+
+## Next
+
+[See what the work costs](/guides/see-what-it-costs): what you spend, and which accounts have room.

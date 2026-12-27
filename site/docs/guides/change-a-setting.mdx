@@ -1,0 +1,85 @@
+---
+slug: /guides/change-a-setting
+title: Change a setting
+description: Find a setting in the CedarLoom app, change it, see what it does, and take it back.
+---
+
+# Change a setting
+
+At the end, you have changed two settings, seen what they do, and know how to take a change back.
+
+## Before you start
+
+You need the app, open as in [Open the app and see what is going on](/guides/see-what-is-going-on). Start it in a terminal of your own: an app that an agent started changes nothing.
+
+## Step 1: Find the setting
+
+As a first example, limit how many agents work at the same time.
+
+Open **Settings** in the sidebar. The tab **All settings** holds everything that counts for all your projects on this computer. Type `workers at once` into **Search settings**.
+
+You should see **Most workers at once**, and below it **Most workers on this computer**, which counts only while the first one is not set. This guide uses the first. A worker is an agent that the watcher started. Under each setting stands what it does, the value it has now and its default.
+
+## Step 2: Change it
+
+The default is `auto`: the limit of this computer decides.
+
+1. Turn on the switch at **Most workers at once**, if it is off. Nothing is saved yet.
+2. Enter `2` and press Enter.
+
+The line under the title of the page should say `Saved maxWorkers in the user config. It holds from now on.` `maxWorkers` is the name of the setting in the config file and in the documentation.
+
+## Step 3: See what it does
+
+Look at **Free now** at the right. After the next look of the watcher at your projects, **Agents at once** should count up to 2, for example `1 of 2 agents`. If more agents run already, they finish their work, and no new one starts until there is room.
+
+## Step 4: Take it back
+
+Click **Undo** at the bottom left. The setting has its former value again.
+
+**Undo** takes back only the last change. For an older one, click **Use the default** at the setting. Or open **Tasks**, choose the tab **History**, click the change and choose **Revert this change**. The history shows the value before and after.
+
+## Step 5: Try a setting before you save it
+
+The most important setting says how much CedarLoom decides without you. Here you can see the effect first.
+
+Type `autonomy` into **Search settings**. **How much runs without you** has five levels:
+
+| Level | What CedarLoom does |
+|---|---|
+| **None** | asks you about everything. This is the default. |
+| **Low** | decides about low risk, and asks from medium up |
+| **Medium** | decides up to medium, and asks about high and critical |
+| **High** | decides up to high, and asks only about critical |
+| **Full** | decides everything and tells you afterwards. A few steps always stay yours. |
+
+Pick **Low**. It is not saved yet. Two parts of the page now show what it would change:
+
+- **What would have happened?** lists the decisions of the last 30 days that would have gone differently.
+- **What runs without asking** shows the answer for each action and risk. **Ask** waits for you, **Tell** does it and lists it for you, and **Do** does it and only writes it to the log.
+
+Click **Cancel** to leave everything as it was, or **Make the change** to save the level. For the first weeks, **None** or **Low** is a good choice.
+
+Merges need one more switch. CedarLoom merges only where **Merge pull requests** is on, whatever the level.
+
+## Step 6: Know what asks first
+
+Most settings are saved at once. A setting marked **Affects security** or **Affects merging** asks first and says what will change. Nothing is saved until you choose **Make the change**.
+
+## Step 7: Change it for one project only
+
+The settings on this page count for all projects. For a single one, open **Projects**, click its name and choose its tab **Settings**. [Add a project to the app](/guides/add-a-project#step-5-give-it-a-setting-of-its-own) shows how.
+
+If a project has its own value, the setting on this page says **Overridden in** and names the project.
+
+Every setting with its key and default: [Settings](/settings).
+
+## If it does not work
+
+- **The change is refused.** The reason stands at the setting, and what you typed stays in the field. Correct it and press Enter again.
+- **`The app has no control for a value of this form`**: copy the command below that line and run it in a terminal.
+- **A change has no effect in one project.** That project, or its organization, sets its own value. Look at its page under **Projects**.
+
+## Next
+
+[Web UI](/app/web-ui): every page of the app in full.

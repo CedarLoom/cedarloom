@@ -20,6 +20,9 @@ const TESTED_MS = 5 * 60_000;
 // mergeable false says nothing.
 const GITEA_DELAYS_MS = 7 * 86_400_000;
 
+// The commit date of a base tip.
+type BaseAt = (sha: string) => string | undefined;
+
 const isCrossRepo = (pr: GtPr): boolean => {
   const head = pr.head?.repo?.full_name?.toLowerCase();
   const base = pr.base?.repo?.full_name?.toLowerCase();
@@ -32,18 +35,16 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
   const rawRuns = rawRunsOf(api);
   const { commitChecks, combinedStatus } = checksOf(api);
 
-  const openPrShape = (repo: string, pr: GtPr): OpenPullRequest => {
+  const openPrShape = (repo: string, pr: GtPr, baseAt: BaseAt): OpenPullRequest => {
     const reviews = getReviews(repo, pr.number);
     const decision = reviewDecisionOf(reviews);
     const headSha = pr.head?.sha ?? '';
     const checks = headSha ? commitChecks(repo, headSha) : [];
-    const mergeable = pr.mergeable === true ? 'MERGEABLE' : pr.mergeable === false ? 'CONFLICTING' : 'UNKNOWN';
-    const mergeStateStatus = pr.draft ? 'DRAFT' : pr.mergeable === false ? 'DIRTY' : pr.mergeable !== true ? 'UNKNOWN' : decision === 'CHANGES_REQUESTED' ? 'BLOCKED' : 'CLEAN';
     return {
       number: pr.number, url: pr.html_url || links.webUrl(repo, { kind: 'pullRequest', number: pr.number }), title: pr.title,
       headRefName: pr.head?.ref ?? '', headRefOid: headSha, baseRefName: pr.base?.ref ?? '',
       isDraft: Boolean(pr.draft), isCrossRepository: isCrossRepo(pr), labels: (pr.labels ?? []).map((l) => ({ name: l.name })),
-      mergeable, mergeStateStatus, checks, createdAt: pr.created_at, updatedAt: pr.updated_at,
+      ...mergeStateOf(repo, pr, decision, baseAt), checks, createdAt: pr.created_at, updatedAt: pr.updated_at,
       reviewDecision: decision, author: pr.user?.login ? { login: pr.user.login } : null,
     };
   };
@@ -54,22 +55,23 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
     createdAt: pr.created_at, closedAt: pr.closed_at ?? pr.merged_at ?? null,
   });
 
+  // Neither host says how an author is tied to the repository: anyone but the owner is a COLLABORATOR, who counts only once the host
+  // confirms their write access (precheck.mts trusts).
   const associationOf = (repo: string, login: string | undefined): string => {
     if (!login) return 'NONE';
-    const [owner = ''] = repo.split('/');
-    return owner && login.toLowerCase() === owner.toLowerCase() ? 'OWNER' : 'NONE';
+    return login.toLowerCase() === repo.split('/')[0]?.toLowerCase() ? 'OWNER' : 'COLLABORATOR';
   };
 
   // The pull requests updated since the cursor, newest first, at most PER_POLL.
   const updatedPulls = (repo: string, since: string) => all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=all&sort=recentupdate`, 50).filter((pr) => after(pr.updated_at, since)).slice(0, PER_POLL);
   const drafted = (title: string | undefined) => DRAFT_TITLE.test(title ?? '');
 
-  // Whether a pull request, no draft, that the list gives as not mergeable conflicts: the list's mergeable is false while the host tests
-  // the merge too. Gitea's single pull request names the conflict (mergeable_state dirty); where the host does not, one whose head and
+  // Whether a pull request, no draft, that the host gives as not mergeable conflicts: its mergeable is false while it tests the
+  // merge too. Gitea's single pull request names the conflict (mergeable_state dirty); where the host does not, one whose head and
   // base rested TESTED_MS counts, as does one whose merge test failed, which the host tells apart from a conflict nowhere.
   // shortcut: the base rested by its tip's committer date, so a push of older commits counts as rested; read the push time once the
   // host gives one.
-  const conflicts = (repo: string, pr: GtPr, baseAt: (sha: string) => string | undefined): boolean => {
+  const conflicts = (repo: string, pr: GtPr, baseAt: BaseAt): boolean => {
     if (flavor === 'gitea') {
       const state = unlessNotFound(undefined, () => getPr(repo, pr.number).mergeable_state);
       if (state !== undefined) return state === 'dirty';
@@ -80,14 +82,23 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
     const at = baseAt(pr.base.sha);
     return at !== undefined && Date.now() - Date.parse(at) >= TESTED_MS;
   };
-  // The open pull requests, newest first: with checks, those of the PER_POLL newest updated; without, whether each that is no draft and
-  // not mergeable conflicts: on Gitea, which costs a request each, the PER_POLL newest updated of them; a base tip is read once.
-  const openItems = (repo: string, checks: boolean) => {
+  // The commit dates of a repository's base tips, each read once.
+  const baseDates = (repo: string): BaseAt => {
     const dates = new Map<string, string | undefined>();
-    const baseAt = (sha: string) => {
+    return (sha) => {
       if (!dates.has(sha)) dates.set(sha, unlessNotFound(undefined, () => self().commitDate(repo, sha)));
       return dates.get(sha);
     };
+  };
+  const mergeStateOf = (repo: string, pr: GtPr, decision: string, baseAt: BaseAt) => {
+    const mergeable = pr.mergeable === true ? 'MERGEABLE' : pr.mergeable === false && pr.state === 'open' && !pr.draft && conflicts(repo, pr, baseAt) ? 'CONFLICTING' : 'UNKNOWN';
+    const mergeStateStatus = pr.draft ? 'DRAFT' : mergeable === 'CONFLICTING' ? 'DIRTY' : mergeable === 'UNKNOWN' ? 'UNKNOWN' : decision === 'CHANGES_REQUESTED' ? 'BLOCKED' : 'CLEAN';
+    return { mergeable, mergeStateStatus };
+  };
+  // The open pull requests, newest first: with checks, those of the PER_POLL newest updated; without, whether each that is no draft and
+  // not mergeable conflicts: on Gitea, which costs a request each, the PER_POLL newest updated of them; a base tip is read once.
+  const openItems = (repo: string, checks: boolean) => {
+    const baseAt = baseDates(repo);
     let asked = 0;
     return all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`, 100).map((pr, i) => ({
       number: pr.number, title: pr.title, url: pr.html_url, base: pr.base?.ref ?? '', labels: (pr.labels ?? []).map((l) => l.name), head: pr.head?.sha ?? '', updated: pr.updated_at,
@@ -151,14 +162,17 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
         && (targetAuthor === undefined || pr.user?.login?.toLowerCase() === targetAuthor.toLowerCase()),
       ).slice(0, limit).map(refOf(repo));
     },
-    openPullRequestList: (repo, limit) => all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`, limit).map((pr): ListedPullRequest => {
-      const files = all<GtPrFile>(`/repos/${repoPath(repo)}/pulls/${pr.number}/files`, 100).map((f) => ({ path: f.filename }));
-      return { ...openPrShape(repo, pr), files, changedFiles: pr.changed_files ?? files.length };
-    }),
+    openPullRequestList: (repo, limit) => {
+      const baseAt = baseDates(repo);
+      return all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`, limit).map((pr): ListedPullRequest => {
+        const files = all<GtPrFile>(`/repos/${repoPath(repo)}/pulls/${pr.number}/files`, 100).map((f) => ({ path: f.filename }));
+        return { ...openPrShape(repo, pr, baseAt), files, changedFiles: pr.changed_files ?? files.length };
+      });
+    },
     pullRequest: (repo, n): PullRequest => {
       const pr = getPr(repo, n);
       const decision = pr.state === 'open' ? reviewDecisionOf(getReviews(repo, n)) : '';
-      const mergeStateStatus = pr.draft ? 'DRAFT' : pr.mergeable === false ? 'DIRTY' : pr.mergeable !== true ? 'UNKNOWN' : decision === 'CHANGES_REQUESTED' ? 'BLOCKED' : 'CLEAN';
+      const { mergeStateStatus } = mergeStateOf(repo, pr, decision, baseDates(repo));
       return {
         number: pr.number, title: pr.title, url: pr.html_url || links.webUrl(repo, { kind: 'pullRequest', number: pr.number }), state: pr.merged ? 'MERGED' : pr.state === 'closed' ? 'CLOSED' : 'OPEN',
         author: pr.user?.login ? { login: pr.user.login } : null, body: pr.body ?? '',
@@ -300,10 +314,10 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
     openPullRequests: (asks) => asks.map(({ repo, list }) => unlessNotFound(null, () => {
       const r = getRepo(repo);
       const tip = !r.empty && r.default_branch ? unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(r.default_branch!, 'branch')}`).data.commit.id) : null;
-      const prs = all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`);
+      const prs = all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`), baseAt = baseDates(repo);
       return {
         count: prs.length,
-        prs: list > 0 ? prs.slice(0, list).map((pr) => openPrShape(repo, pr)) : null,
+        prs: list > 0 ? prs.slice(0, list).map((pr) => openPrShape(repo, pr, baseAt)) : null,
         head: tip ? { oid: tip, state: combinedStatus(repo, tip) } : null,
       };
     })),

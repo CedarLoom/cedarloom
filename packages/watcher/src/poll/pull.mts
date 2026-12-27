@@ -241,6 +241,8 @@ function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>
   }
   return `${d.action}: ${d.reason}`;
 }
+// Whether the note of pull request at is a step that failed, which no poll got through since (pollPull).
+const stepFailed = (at: string) => /^(?:step failed|not through yet) at /.test(notes.get(at.toLowerCase())?.text ?? '');
 // Judges one open pull request and acts on it: its follow-up, its review, its merge or the owner's step.
 export function pollPull(r: RepoPoll, pr: Pr) {
   const { repo, poll, cfg, names, codeowners, watchOnly } = r;
@@ -282,13 +284,18 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     if (d.action === 'skip' && d.reason !== 'taken' && !runHeld && hasLabel(pr, names.needsHuman)) poll.unanswered.set(at, { state: h.state, reason: d.reason });
     else poll.unanswered.delete(at);
     if (line !== null) note(poll, at, line);
+    // What the start order logs, which clears a step that failed before.
+    else if (stepFailed(at)) note(poll, at, d.action);
     did = line;
   } catch (e) {
     // The change probe keeps reading the pull request.
     poll.handled.push({ repo, number: pr.number });
-    note(poll, at, message(e), 'error');
     // A rate limit pauses the budget, which the next poll waits out.
-    if (!(e instanceof NextPoll) && !budget.paused()) ownerStep('step failed', repo, pr.number, 'pull request');
+    const failed = !(e instanceof NextPoll) && !budget.paused();
+    // cedarloom todo lists a failed step until a poll gets through it: one the next poll handles is not through yet.
+    if (failed || stepFailed(at)) note(poll, at, `${failed ? 'step failed' : 'not through yet'} at ${pr.url} (${message(e)})`, 'error', 'owner');
+    else note(poll, at, message(e), 'error');
+    if (failed) ownerStep('step failed', repo, pr.number, 'pull request');
   } finally {
     if (!watchOnly) takeBack({ r, pr }, did);
     // Nobody is asked for the approval the watcher gives by itself.

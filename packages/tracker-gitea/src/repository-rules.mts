@@ -120,8 +120,13 @@ export const giteaRules = (api: GiteaApi) => {
 
   const getProtections = (repo: string) => all<GtBranchProtection>(`/repos/${repoPath(repo)}/branch_protections`);
 
+  // Both hosts show another account's access to a repository administrator alone (HTTP 403): to any other login nobody else counts as a writer.
   const permissionOf = (repo: string, login: string): string => {
-    const p = unlessNotFound<string, string>('none', () => get<{ permission?: string }>(`/repos/${repoPath(repo)}/collaborators/${safeSegment(login, 'login')}/permission`).data.permission ?? 'none');
+    let p: string;
+    try { p = get<{ permission?: string }>(`/repos/${repoPath(repo)}/collaborators/${safeSegment(login, 'login')}/permission`).data.permission ?? 'none'; } catch (e) {
+      if (isRefused(e)) return 'none';
+      throw e;
+    }
     return p === 'owner' ? 'admin' : ['admin', 'write', 'read'].includes(p) ? p : 'none';
   };
 
@@ -182,8 +187,11 @@ export const giteaRules = (api: GiteaApi) => {
     ownerAccount: (repo) => {
       const owner = getRepo(repo).owner;
       const login = owner?.login ?? repo.split('/')[0] ?? '';
-      const isOrg = owner?.type === 'Organization' || unlessNotFound(false, () => Boolean(get<{ id?: number }>(`/orgs/${safeSegment(login, 'owner')}`).data.id));
-      return { type: isOrg ? 'Organization' : 'User', id: owner?.id ?? 0 };
+      // A token without read:organization is refused the read for a user too (HTTP 403), so that counts as a user.
+      const isOrg = () => {
+        try { return Boolean(get<{ id?: number }>(`/orgs/${safeSegment(login, 'owner')}`).data.id); } catch (e) { if (isRefused(e)) return false; throw e; }
+      };
+      return { type: owner?.type === 'Organization' || isOrg() ? 'Organization' : 'User', id: owner?.id ?? 0 };
     },
     // Gitea and Forgejo expose no rate-limit endpoint; HTTP 429 is propagated directly.
     rateLimits: () => ({ core: { limit: 0, remaining: 0, reset: 0 }, graphql: { limit: 0, remaining: 0, reset: 0 } }),

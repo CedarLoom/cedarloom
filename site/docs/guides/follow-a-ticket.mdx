@@ -1,0 +1,109 @@
+---
+slug: /guides/follow-a-ticket
+title: Follow a ticket on the Board
+description: Send a rough idea to be refined and built, and follow it on the Board until it is merged.
+---
+
+# Follow a ticket on the Board
+
+At the end, a rough idea has become a merged change, and you followed it in the app the whole way.
+
+## Before you start
+
+You need:
+
+- the app, open as in [Open the app and see what is going on](/guides/see-what-is-going-on)
+- a project in the work mode **Build**, as in [Add a project to the app](/guides/add-a-project). This guide uses `trail-notes`
+- a watcher that runs (`cedarloom start`)
+
+## Step 1: Write down the idea
+
+A ticket is an issue on GitHub. The app does not create one, so file it there or in a terminal, with your GitHub name in place of `you`:
+
+```sh
+gh issue create --repo you/trail-notes --title "Sort the list" --body "Sort the list"
+```
+
+This is too little to build from, and that is fine: an agent works it out in step 3.
+
+## Step 2: Find the ticket
+
+In the app, open **Board** and choose the tab **Tickets**. It lists every open ticket of your projects. A new one can take a minute to appear.
+
+The buttons above the list show only the tickets in one state:
+
+| State | Means |
+|---|---|
+| **In work** | An agent works on it, or its pull request is open. |
+| **Ready** | It is marked for the watcher and waits for its turn. |
+| **To refine** | Its text leaves too much open. |
+| **Not marked** | The text is good enough. Only your go is missing. |
+| **Yours** | It waits for you. |
+| **Put off** | It is on hold. |
+
+Your ticket should be under **To refine**, and the column **Reason** says what is missing.
+
+## Step 3: Have it refined and built
+
+Click the title of the ticket. It opens at the right, with its text and all reasons. You have two ways to start:
+
+- **Refine and build**: an agent first rewrites the text of the ticket so that it says what is wanted and how to check it. Then the build starts, without asking you in between.
+- **Mark ready**: the ticket is built from the text it has. Choose this for a ticket under **Not marked**.
+
+Click **Refine and build**. The line under the title of the page should say `to be refined, then built`.
+
+If that was a mistake, click **Undo** at the bottom left. It works until an agent has started.
+
+To read the new text before anything is built, do the refining yourself: [Write a ticket an agent can build](/guides/write-a-ticket#step-7-or-let-an-agent-refine-it).
+
+## Step 4: See when it starts
+
+Choose the tab **Start order**. It lists what the watcher starts next, and the column **Starts** says when, or why a ticket waits.
+
+Click your ticket to read the full reason. **Put first** moves it to the top. **Hold** keeps it from starting until you choose **Release**.
+
+## Step 5: Watch it move
+
+Choose the tab **Board**. It has one row for each project, and a number for each stage:
+
+**Ready**, **Working**, **In review**, **Needs you** and **Merged, 24 h**
+
+Click a number to see its tickets at the right. Your ticket moves from left to right. The Board reads the state again each time the watcher has looked at your projects, so you do not have to reload it.
+
+While it is under **Working**, you can:
+
+- click **Details** to open the page of the task, with the live output of the agent
+- click **Stop** to end the work on it. The app asks first, because the current step is lost. Other agents go on
+
+## Step 6: Read what the agent wants to build
+
+Once the refining is done, open the ticket again in the tab **Tickets**. It now has the new text. On GitHub, a comment says what changed.
+
+If the new text is not what you meant, stop the task as in step 5. The ticket then comes back to you. Correct its text on GitHub and remove the label `cl:needs-human` there, then choose **Mark ready** in the app.
+
+## Step 7: Merge the change
+
+When the pull request is open, the ticket is under **In review**. The watcher waits for the checks and has a failed one repaired, at most twice.
+
+Who merges depends on your settings. By default you do:
+
+1. Click **Your steps** at the top of the page. The entry **Merge ready** names the pull request.
+2. Click **Open to merge**, read the change on GitHub and merge it there.
+
+If the ticket is under **Needs you** instead, the app shows why. [Answer what waits for you](/guides/answer-what-waits-for-you) explains each kind.
+
+After the merge, the ticket counts under **Merged, 24 h**. Its page under **Tasks** keeps how long each phase took and how many tokens it used.
+
+## Stop new work
+
+To let a project come to rest, turn off its switch under **New work** on the Board. No new ticket starts there, and the running ones end normally. **Undo** or the switch turns it on again.
+
+## If it does not work
+
+- **The buttons for a ticket are grey.** The action does not fit its state. For example, **Release** needs a ticket that was put off.
+- **The ticket stays under Ready.** Look at the tab **Start order**. `no room under the worker cap` means that as many agents run as may run at once. `New work off` means that the project is not in the mode **Build**.
+- **The ticket is under Yours right after the start.** The agent has a question. Answer it in the **Inbox**.
+
+## Next
+
+[Answer what waits for you](/guides/answer-what-waits-for-you): questions, approvals and your own steps in one list.

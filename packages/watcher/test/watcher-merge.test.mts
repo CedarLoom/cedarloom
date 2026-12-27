@@ -145,8 +145,9 @@ case "$*" in
   *"pulls/7/merge-async "*) echo '{"status":"enqueued","details":{"message":"queued"}}' ;;
   *enqueuePullRequest*) [ "$head" = queue-other ] && echo other || echo "$head" ;;
   "pr view 7 -R o/r --json id --jq .id") echo PR_7 ;;
-  "pr view 7 -R o/r --json number,"*) [ "$head" = queue-moved ] && grep -q merge-async '${calls}' && head=other; state=OPEN; auto=null; [ "$head" = queue-preset ] && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; [ "$head" = queue-armed ] && grep -q enqueuePullRequest '${calls}' && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; if grep -q '^pr merge 7 -R o/r --squash' '${calls}'; then [ "$head" = unread ] && exit 1; state=MERGED; [ "$head" = refused ] && state=OPEN; [ "$head" = armed ] && { state=OPEN; auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; }; fi; case "$*" in *,title,*) t='"title":"'"$title"'",' ;; *) t= ;; esac; echo '{"number":7,'"$t"'"state":"'"$state"'","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":'"$auto"',"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  "pr view 7 -R o/r --json number,"*) [ "$head" = queue-moved ] && grep -q merge-async '${calls}' && head=other; state=OPEN; auto=null; [ "$head" = queue-preset ] && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; [ "$head" = queue-armed ] && grep -q enqueuePullRequest '${calls}' && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; if grep -q '^pr merge 7 -R o/r --squash' '${calls}'; then [ "$head" = unread ] && exit 1; state=MERGED; case "$head" in refused|outage-*) state=OPEN ;; esac; [ "$head" = armed ] && { state=OPEN; auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; }; fi; case "$*" in *,title,*) t='"title":"'"$title"'",' ;; *) t= ;; esac; echo '{"number":7,'"$t"'"state":"'"$state"'","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":'"$auto"',"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   *"-f name=r -f oid="*) case "$head" in bare) ;; status) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}'; echo '{"context":"deploy","state":"PENDING","createdAt":"2026-12-08T00:00:00Z","targetUrl":null}' ;; fork) echo '{"name":"checks","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1","checkSuite":{"workflowRun":{"databaseId":21,"workflow":{"name":"ci"}}}}'; echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2","checkSuite":{"workflowRun":{"databaseId":22,"workflow":{"name":"ci"}}}}' ;; nullid) echo '{"name":"checks","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1","checkSuite":{"workflowRun":{"databaseId":21,"workflow":{"name":"ci"}}}}'; echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2","checkSuite":{"workflowRun":{"databaseId":null,"workflow":{"name":"ci"}}}}' ;; *) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;; esac ;;
+  "pr merge 7 -R o/r --squash --match-head-commit outage-"*) case "$head" in *429) echo 'gh: HTTP 429: too many requests' ;; *502) echo 'HTTP 502: Bad Gateway (https://api.github.com/graphql)' ;; *lost) echo 'error connecting to api.github.com' ;; *check) echo 'GraphQL: Required status check "network" is expected. (mergePullRequest)' ;; *403) echo 'HTTP 403: no access to o/network' ;; esac >&2; exit 1 ;;
   "pr merge 7 -R o/r --squash --match-head-commit refused") printf 'GraphQL: Repository rule violations found\\n\\nCommits must have verified signatures.\\n' >&2; exit 1 ;;
   "pr merge 7 -R o/r --disable-auto") [ "$head" = armed ] && exit 1; exit 0 ;;
   "api repos/o/r/actions/runs/21 "*) echo o/r ;;
@@ -199,6 +200,7 @@ const { cycle } = await import('../src/poll/cycle.mts');
 const { gateCommand } = await import('../src/commands/gate.mts');
 const { notes, ownerLabel, ownerLift, writeJobs } = await import('../src/common.mts');
 const { merge } = await import('../src/poll.mts');
+const { NextPoll } = await import('../src/merge/land.mts');
 const { flowEnded } = await import('../src/issues.mts');
 const { RELEASE_PROVIDERS } = await import('../src/merge/release.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
@@ -294,6 +296,23 @@ test('watcher merge: auto-merge may be on after a read again or a turn-off that 
     assert.match(result, /^not confirmed merged \(.*\); auto-merge may be on: check it; labelled cl:needs-human$/, head);
     assert.equal(gh.filter((c) => c === 'pr merge 7 -R o/r --disable-auto').length, head === 'armed' ? 2 : 1, gh.join('\n'));
     assert.ok(gh.includes('api -X POST repos/o/r/issues/7/labels -f labels[]=cl:needs-human'), gh.join('\n'));
+  }
+});
+
+test('watcher merge: a 5xx and a network error at the merge are left to the next poll with no label, and a refusal that only reads like one goes to the owner', () => {
+  const label = 'api -X POST repos/o/r/issues/7/labels -f labels[]=cl:needs-human';
+  const labelled = () => readFileSync(calls, 'utf8').split('\n').includes(label);
+  for (const head of ['outage-502', 'outage-lost']) {
+    writeFileSync(calls, '');
+    writeFileSync(headFile, `${head}\n`);
+    assert.throws(() => merge('o/r', 7, head, JUDGED, 'main', false, () => false), NextPoll, head);
+    assert.equal(labelled(), false, head);
+  }
+  for (const head of ['outage-check', 'outage-403']) {
+    writeFileSync(calls, '');
+    writeFileSync(headFile, `${head}\n`);
+    assert.match(merge('o/r', 7, head, JUDGED, 'main', false, () => false), /^not merged \(OPEN\): .*; labelled cl:needs-human$/, head);
+    assert.equal(labelled(), true, head);
   }
 });
 
@@ -1207,6 +1226,17 @@ test('watcher merge: a base that moved after the poll read it holds the pull req
   assert.ok(!existsSync(notices) || !readFileSync(notices, 'utf8').includes('step failed o/a#10'));
 });
 
+test('watcher merge: a step that fails on a pull request is the owner\'s until a poll gets through it, not while the next poll only waits', () => {
+  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const noted = () => { const { text, hold } = notes.get('o/a#10')!; return [text, hold]; };
+  gate([10], { files, base: 'none' });
+  assert.deepEqual(noted(), ['step failed at https://github.com/o/a/pull/10 (not merged: the tip of main has no commit id)', 'owner']);
+  gate([10], { files, base: 'f'.repeat(40) });
+  assert.deepEqual(noted(), ['not through yet at https://github.com/o/a/pull/10 (not merged: main moved to fffffff since this poll read it, judged on the next poll)', 'owner']);
+  gate([10], { files });
+  assert.equal(noted()[1], null);
+});
+
 // The dev container CLI: read-configuration reads the workspace's config, up and build start nothing, and exec runs its command with
 // sh -c in the workspace folder. The engine has every image and runs nothing.
 writeFileSync(join(bin, 'devcontainer'), `#!${process.execPath}
@@ -1858,4 +1888,12 @@ test('watcher merge: merge queue fault: an open pull request that names the queu
     const after = poll([TEN, ELEVEN], { m, merged: { 12: '2026-12-10T00:00:00Z' } });
     assert.deepEqual(after.enqueued, [`10 ${tip('feat/7-x')} false`, `11 ${tip('feat/8-x')} false`], after.lines.join('\n'));
   });
+});
+
+// Last in this file: a 429 pauses every GitHub call of this process for a minute.
+test('watcher merge: a 429 at the merge is left to the next poll with no label', () => {
+  writeFileSync(calls, '');
+  writeFileSync(headFile, 'outage-429\n');
+  assert.throws(() => merge('o/r', 7, 'outage-429', JUDGED, 'main', false, () => false), NextPoll);
+  assert.ok(!readFileSync(calls, 'utf8').includes('labels[]=cl:needs-human'));
 });
