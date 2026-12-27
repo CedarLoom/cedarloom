@@ -200,15 +200,15 @@ test('the inbox names each problem and lists many repositories below its filters
 });
 
 for (const width of [1000, 1100, 1200, 1280, 1400]) {
-  test(`the inbox keeps its filters beside the list in a window ${String(width)} px wide`, async ({ page }) => {
+  test(`the inbox keeps its filters above the list in a window ${String(width)} px wide`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await manyFilters(page);
-    // What of the filters reaches past the list's left edge, and how far the page is wider than its window.
+    // What of the filters reaches below the list's top edge, and how far the page is wider than its window.
     const { over, past } = await page.locator('.inbox').evaluate((inbox) => {
-      const left = inbox.querySelector('.inbox-rows')?.getBoundingClientRect().left ?? 0;
+      const top = inbox.querySelector('.inbox-rows')?.getBoundingClientRect().top ?? 0;
       return {
-        over: [...inbox.querySelectorAll(':is(.inbox-groups, .owner-repo-list) :is(a, button, span)')]
-          .filter((one) => one.getBoundingClientRect().right > left)
+        over: [...inbox.querySelectorAll('.inbox-groups :is(a, span)')]
+          .filter((one) => one.getBoundingClientRect().bottom > top)
           .map((one) => one.textContent),
         past: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };

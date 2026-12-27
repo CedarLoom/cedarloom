@@ -5,7 +5,7 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { type Attention, AttentionFailures, isWayProblem, ItemText, Problems, useAttention } from './attention.tsx';
-import type { AttentionLayout } from './attention-groups.ts';
+import { type AttentionLayout, GROUP_ORDER } from './attention-groups.ts';
 import { BulkMarks, MarkButtons, PickBox, type Picked, usePicked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
@@ -314,10 +314,15 @@ export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick |
   const answers = useSentAnswers();
   const asked = useAsks(client, { attention, listed: listedAll, dismissed: dismissedAll }, journal);
   const asks = (resolves ? asked.dismissed : asked.listed).filter((ask) => picksAsk(picked, ask));
+  // The steps as the list has them: their filters stand from its first row on, so none wraps the line over it later.
+  const waits = [
+    ...listedAll.filter((row) => !isStepRow(row)),
+    ...asked.listed.flatMap(({ row }) => (row === null ? [] : [row])),
+  ];
   return (
     <Scoped refs={[...listedAll, ...dismissedAll, ...asked.listed].map(({ repo }) => repo)}>
       {(keep) => {
-        const listed = listedAll.filter(({ repo }) => keep(repo));
+        const listed = waits.filter(({ repo }) => keep(repo));
         const dismissed = dismissedAll.filter(({ repo }) => keep(repo));
         const rows = resolves ? dismissed : listed;
         return (
@@ -327,7 +332,7 @@ export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick |
               counts={countsOf({
                 listed,
                 waiting: asked.read ? asked.listed.filter((ask) => keep(ask.repo) && !answers.isDone(ask)) : null,
-                kinds: attention.listed.groups.map(({ kind }) => kind),
+                kinds: GROUP_ORDER.filter((kind) => waits.some(({ group }) => group === kind)),
                 dismissed: dismissed.filter(({ item }) => attention.stateOf(item) === 'resolved').length,
               })}
             />

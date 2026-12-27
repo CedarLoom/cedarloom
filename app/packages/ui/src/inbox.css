@@ -121,6 +121,11 @@
   .inbox-notices thead th:nth-child(5) {
     width: 14.5rem;
   }
+
+  /* The last row has the height of the others, so it keeps it when another follows. */
+  .inbox-ask-list tbody tr:last-of-type {
+    border-bottom: 1px solid transparent;
+  }
 }
 
 @media (min-width: 56.26em) and (pointer: coarse) {
