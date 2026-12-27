@@ -1,6 +1,6 @@
 import './guards.css';
 import { GuardRule, type GuardList } from '@cedarloom/core';
-import { Alert, Button, Group, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Group, SegmentedControl, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -11,10 +11,12 @@ import { CloneContext } from './config-clone.ts';
 import { CopyLine } from './copy-line.tsx';
 import { ownerOf } from './github-page.ts';
 import { OWN_PREFIX } from './guard-draft.ts';
-import { keyOf, OpenRule, RuleLink, RuleWords } from './guard-rule.tsx';
+import { useListSwitches } from './guard-list-switch.tsx';
+import { keyOf, RuleWords } from './guard-pane.tsx';
+import { type OffAsked, OpenRule, RuleLink } from './guard-rule.tsx';
 import { GuardTestBox } from './guard-test-box.tsx';
 import type { Rule } from './guard-write.ts';
-import { Listing } from './listing.tsx';
+import { Listing, ListingSkeleton } from './listing.tsx';
 import { Load, Shown } from './load.tsx';
 import { text } from './message.ts';
 import { RuleTexts } from './rule-texts.tsx';
@@ -135,21 +137,21 @@ const RuleCell = ({ rule, search }: { rule: Rule; search: GuardsSearch }): React
   <Stack gap={2}>
     <RuleLink rule={rule} search={search} />
     <RuleWords rule={rule}>{rule.description}</RuleWords>
-    <Text size="xs" c="dimmed">
+    <Text size="sm" c="dimmed">
       {rule.match.flatMap(({ check }) => check ?? []).join(' ')}
     </Text>
   </Stack>
 );
 
-const Rules = ({
+type RulesProps = { rules: readonly Rule[]; search: GuardsSearch };
+
+// `stateOf` is what stands in the last column; without `counted`, what a rule refused is left out.
+const RuleTable = ({
   rules,
   search,
   counted,
-}: {
-  rules: readonly Rule[];
-  search: GuardsSearch;
-  counted: boolean;
-}): ReactNode => (
+  stateOf,
+}: RulesProps & { counted: boolean; stateOf: (rule: Rule) => ReactNode }): ReactNode => (
   <div className="guards-rows">
     <Listing
       columns={COLUMNS.filter((column) => counted || column !== 'refused_7')}
@@ -161,13 +163,33 @@ const Rules = ({
         text('ui.guards.action', { action: rule.action }),
         text('ui.guards.layer', { layer: rule.layer }),
         ...(counted ? [rule.refusals && String(rule.refusals.count)] : []),
-        <StatusBadge key="state" kind="guard" status={rule.state}>
-          {text('ui.guards.state', { state: rule.state })}
-        </StatusBadge>,
+        stateOf(rule),
       ])}
     />
   </div>
 );
+
+const badgeOf = ({ state }: Rule): ReactNode => (
+  <StatusBadge kind="guard" status={state}>
+    {text('ui.guards.state', { state })}
+  </StatusBadge>
+);
+
+// The rules of the user's own config, each with its switch.
+const OwnRules = ({
+  client,
+  guard,
+  asked,
+  ...shown
+}: RulesProps & { client: Api; guard: GuardList; asked: (rule: Rule) => void }): ReactNode => {
+  const { switchOf, said } = useListSwitches(client, guard, shown.search, asked);
+  return (
+    <>
+      {said}
+      <RuleTable {...shown} counted stateOf={switchOf} />
+    </>
+  );
+};
 
 const AddRule = ({ search }: { search: GuardsSearch }): ReactNode => (
   <Button
@@ -195,7 +217,10 @@ const holds = (place: GuardPlace | undefined, repo: string): boolean => {
 
 type PlaceProps = { client: Api; search: GuardsSearch; place?: GuardPlace | undefined };
 
-const Guards = ({ client, search, place, guard }: PlaceProps & { guard: GuardList }): ReactNode => {
+type RuleListProps = PlaceProps & { guard: GuardList; asked: (rule: Rule) => void };
+
+// The filtered list under what holds for all of it; `asked` is called with the rule a switch of the list would turn off.
+const RuleList = ({ client, search, place, guard, asked }: RuleListProps): ReactNode => {
   const navigate = useNavigate();
   const visit = useVisit();
   const show = (change: GuardsSearch): void =>
@@ -206,55 +231,112 @@ const Guards = ({ client, search, place, guard }: PlaceProps & { guard: GuardLis
       resetScroll: false,
     });
   const shown = picked(guard.rules, search);
-  const tested = place === undefined || 'clone' in place;
   return (
-    <div className="guards" data-untested={!tested || undefined}>
-      {tested && (
+    <section className="guards-list" aria-label={text('ui.guards.rules')}>
+      <LeftOut warnings={guard.warnings} />
+      <LockLine guard={guard} />
+      {place === undefined && guard.refusals.problem !== null && (
+        <Text size="sm">{text('ui.guards.uncounted', { problem: guard.refusals.problem })}</Text>
+      )}
+      {/* Another history entry starts from its address, not from what was typed. */}
+      <Filters key={visit} rules={guard.rules} search={search} show={show} />
+      <Group justify="space-between">
+        {/* No status role, which marks a view that still loads. */}
+        <Text aria-live="polite" size="sm" c="dimmed">
+          {text('ui.guards.shown', { shown: shown.length, all: guard.rules.length })}
+        </Text>
+        {place === undefined && <AddRule search={search} />}
+      </Group>
+      {place === undefined ? (
+        <OwnRules client={client} guard={guard} rules={shown} search={search} asked={asked} />
+      ) : (
+        <RuleTable rules={shown} search={search} counted={false} stateOf={badgeOf} />
+      )}
+    </section>
+  );
+};
+
+const Guards = ({ client, search, place, guard }: PlaceProps & { guard: GuardList }): ReactNode => {
+  const [off, setOff] = useState<OffAsked>({ rule: null, count: 0, open: false });
+  return (
+    <div className="guards">
+      {(place === undefined || 'clone' in place) && (
         <CloneContext value={place?.clone}>
           <GuardTestBox client={client} search={search} />
         </CloneContext>
       )}
-      <section className="guards-list" aria-label={text('ui.guards.rules')}>
-        <LeftOut warnings={guard.warnings} />
-        <LockLine guard={guard} />
-        {place === undefined && guard.refusals.problem !== null && (
-          <Text size="sm">{text('ui.guards.uncounted', { problem: guard.refusals.problem })}</Text>
-        )}
-        {/* Another history entry starts from its address, not from what was typed. */}
-        <Filters key={visit} rules={guard.rules} search={search} show={show} />
-        <Group justify="space-between">
-          {/* No status role, which marks a view that still loads. */}
-          <Text aria-live="polite" size="sm" c="dimmed">
-            {text('ui.guards.shown', { shown: shown.length, all: guard.rules.length })}
-          </Text>
-          {place === undefined && <AddRule search={search} />}
-        </Group>
-        <Rules rules={shown} search={search} counted={place === undefined} />
-      </section>
-      <OpenRule client={client} guard={guard} search={search} elsewhere={place !== undefined} />
+      <RuleList
+        client={client}
+        guard={guard}
+        search={search}
+        place={place}
+        asked={(rule) => setOff(({ count }) => ({ rule: keyOf(rule), count: count + 1, open: true }))}
+      />
+      <OpenRule
+        client={client}
+        guard={guard}
+        search={search}
+        elsewhere={place !== undefined}
+        off={off}
+        ended={() => setOff((last) => ({ ...last, open: false }))}
+      />
     </div>
   );
 };
 
+const PARTS = ['rules', 'texts', 'branch'] as const;
+
+// Which part of the tab shows: the rules, the rule texts or the branch rules.
+const PartSwitch = ({ part }: { part: (typeof PARTS)[number] }): ReactNode => {
+  const navigate = useNavigate();
+  return (
+    <SegmentedControl
+      aria-label={text('ui.guards.parts')}
+      className="switch guards-parts"
+      size="xs"
+      // A label fading between the two themes' colors is below text contrast on the way.
+      transitionDuration={0}
+      value={part}
+      data={PARTS.map((one) => ({ value: one, label: text('ui.guards.parts.name', { part: one }) }))}
+      onChange={(one) =>
+        void navigate({
+          to: '.',
+          search: { tab: 'guards', part: one === 'rules' ? undefined : one },
+          resetScroll: false,
+        })
+      }
+    />
+  );
+};
+
 /**
- * The guard's rules as `cedarloom guard list --json` prints them: the filtered list beside a box that tests a command or a path,
- * and the open rule with its controls or its form below it. The filters, the search and the open rule are in the address. With
- * `place`, the rules as they hold there, without controls, as only the user config loosens one, without the refusals, which count for the
- * whole machine, and without the test where no clone answers it. Below them the rule texts and the branch rules.
+ * The guard's rules as `cedarloom guard list --json` prints them: a box that tests a command or a path above the filtered list,
+ * and the open rule with its controls or its form in the side column. The filters, the search and the open rule are in the
+ * address. With `place`, the rules as they hold there, without controls, as only the user config loosens one, without the
+ * refusals, which count for the whole machine, and without the test where no clone answers it. The rule texts and the branch
+ * rules are parts of their own.
  */
-export const GuardRules = ({ watched, ...props }: PlaceProps & { watched: WatchedRepos }): ReactNode => (
-  <Stack gap="xl">
-    <Load
-      queryKey={['guard', props.place ?? null]}
-      request={() => props.client.GET('/api/guard', { params: { query: props.place ?? {} } })}
-    >
-      {(guard) => <Guards {...props} guard={guard} />}
-    </Load>
-    <RuleTexts client={props.client} clone={props.place && 'clone' in props.place ? props.place.clone : undefined} />
-    <Shown {...watched} reads="repos">
-      {({ repos }) => (
-        <BranchRules client={props.client} repos={repos.filter(({ repo }) => holds(props.place, repo))} />
+export const GuardRules = ({ watched, ...props }: PlaceProps & { watched: WatchedRepos }): ReactNode => {
+  const { client, place, search } = props;
+  const part = search.part ?? 'rules';
+  return (
+    <Stack gap="md">
+      <PartSwitch part={part} />
+      {part === 'rules' && (
+        <Load
+          queryKey={['guard', place ?? null]}
+          request={() => client.GET('/api/guard', { params: { query: place ?? {} } })}
+          pending={<ListingSkeleton columns={COLUMNS} lines={3} />}
+        >
+          {(guard) => <Guards {...props} guard={guard} />}
+        </Load>
       )}
-    </Shown>
-  </Stack>
-);
+      {part === 'texts' && <RuleTexts client={client} clone={place && 'clone' in place ? place.clone : undefined} />}
+      {part === 'branch' && (
+        <Shown {...watched} reads="repos">
+          {({ repos }) => <BranchRules client={client} repos={repos.filter(({ repo }) => holds(place, repo))} />}
+        </Shown>
+      )}
+    </Stack>
+  );
+};
