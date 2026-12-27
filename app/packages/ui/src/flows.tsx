@@ -1,5 +1,5 @@
 import './flows.css';
-import { Box, Button, Group, Loader, Stack } from '@mantine/core';
+import { Box, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -25,6 +25,7 @@ import {
   previewFlow,
   saveFlow,
 } from './flow-draft.ts';
+import { draftKey, dropSaved, NEW_CHAIN, NEW_FLOW, putDraftAt, useDrafts } from './flow-drafts.ts';
 import { type History, historyOf, record, redo, undo } from './flow-history.ts';
 import { openGateCount, withStuck } from './flow-runs.ts';
 import { chainable, NeedsYouDrawer, TemplateList } from './flow-panels.tsx';
@@ -300,21 +301,6 @@ const useDeleteModal = (client: Api, clone: string | undefined, onDeleted: () =>
   };
 };
 
-interface KeyedDraft {
-  clone: string | undefined;
-  templateId: string | undefined;
-  history: History<FlowDraft>;
-}
-
-const matchesKey = (
-  entry: KeyedDraft | null,
-  clone: string | undefined,
-  activeId: string | undefined,
-): KeyedDraft | null => {
-  if (entry === null || entry.clone !== clone) return null;
-  return entry.history.present.expect === 'none' || entry.templateId === activeId ? entry : null;
-};
-
 const isDraftStale = (draft: FlowDraft | null, matched: FlowShowResult | null): boolean =>
   draft !== null && draft.dirty && matched !== null && draft.expect !== 'none' && draft.expect !== matched.planHash;
 
@@ -340,19 +326,19 @@ const matchShown = (
   entry !== null && entry.clone === clone && entry.shown.id === activeId ? entry.shown : null;
 
 const historyControls = (
-  entry: KeyedDraft | null,
-  put: (next: KeyedDraft) => void,
+  entry: History<FlowDraft> | null,
+  put: (next: History<FlowDraft>) => void,
   onMoved: (present: FlowDraft) => void,
 ): HistoryControls => {
   const move = (step: (history: History<FlowDraft>) => History<FlowDraft>) => (): void => {
     if (entry === null) return;
-    const history = step(entry.history);
-    put({ ...entry, history });
+    const history = step(entry);
+    put(history);
     onMoved(history.present);
   };
   return {
-    canUndo: (entry?.history.past.length ?? 0) > 0,
-    canRedo: (entry?.history.future.length ?? 0) > 0,
+    canUndo: (entry?.past.length ?? 0) > 0,
+    canRedo: (entry?.future.length ?? 0) > 0,
     onUndo: move(undo),
     onRedo: move(redo),
   };
@@ -391,63 +377,26 @@ const dropMissingStep =
     if (step !== undefined && stepAt(present.template, step) === undefined) onUpdate({ step: undefined });
   };
 
-// The draft entry after one edit: the edit joins the entry's history, or starts one from the shown template.
-const edited = (
-  entry: KeyedDraft | null,
-  at: { clone: string | undefined; activeId: string | undefined; current: FlowDraft | null },
-  next: FlowDraft,
-): KeyedDraft => ({
-  ...entry,
-  clone: at.clone,
-  templateId: entry?.templateId ?? at.activeId,
-  history: record(entry?.history ?? historyOf(at.current ?? next), next),
-});
-
-// A new or duplicated draft starts its own history, in the view that edits it.
-const startDraftWith =
-  (
-    clone: string | undefined,
-    putDraft: (next: KeyedDraft) => void,
-    onUpdate: BodyProps['onUpdate'],
-    onStart: () => void,
-  ): ((next: FlowDraft, step?: string) => void) =>
-  (next, step) => {
-    onStart();
-    putDraft({ clone, templateId: undefined, history: historyOf(next) });
-    onUpdate({ step, tab: 'steps' });
-  };
-
-// What the page shows now, for a save that answers later, and how a draft takes its place.
-const useDraftView = (search: FlowsSearch, draft: FlowDraft | null, setKeyed: (next: KeyedDraft | null) => void) => {
-  const viewRef = useRef({ clone: search.clone, searchId: search.id, draft });
-  viewRef.current = { clone: search.clone, searchId: search.id, draft };
-  const putDraft = (next: KeyedDraft | null, nextSearchId = viewRef.current.searchId): void => {
-    viewRef.current = { ...viewRef.current, searchId: nextSearchId, draft: next?.history.present ?? null };
-    setKeyed(next);
-  };
-  return { viewRef, putDraft };
-};
-
 // The chain the address names; a valid template of the owner's comes first, as every command takes it, and a project's never does.
 const chainIdOf = ({ templates, chains, search }: BodyProps): string | undefined =>
   chainable(templates).some((entry) => entry.id === search.id)
     ? undefined
     : chains.find((entry) => entry.id === search.id)?.id;
 
-// The chain page; a new template's draft shows in the place of the chain it was started from.
-const useChain = (props: BodyProps, draft: FlowDraft | null, onStart: () => void): ChainPage =>
+// The chain page.
+const useChain = (props: BodyProps): ChainPage =>
   useChainPage({
     client: props.client,
     clone: props.search.clone,
     searchId: props.search.id,
-    id: draft?.expect === 'none' ? undefined : chainIdOf(props),
-    onStart,
+    id: chainIdOf(props),
     onSaved: (id) => props.onUpdate({ id, step: undefined }),
+    onNewAt: (id) => props.onUpdate({ id, step: undefined }),
   });
 
 // The template or saved chain the page shows, none for a new draft.
 const shownIdOf = ({ chain, draft, activeId }: Shown): string | undefined => {
-  if (chain.open) return chain.id;
+  if (chain.open) return chain.id === NEW_CHAIN ? undefined : chain.id;
   return draft?.expect === 'none' ? undefined : activeId;
 };
 
@@ -457,93 +406,163 @@ interface Shown {
   activeId: string | undefined;
 }
 
-// What the page does that drops a draft, each after the question where that draft is not saved.
-const useSwitch = (
-  { search, templates, onUpdate }: BodyProps,
-  shown: Shown,
-  keyed: KeyedDraft | null,
-  putDraft: ReturnType<typeof useDraftView>['putDraft'],
-) => {
+// What the page does on a change of flow. A draft stays where it is; only what would write over a new one asks first.
+const useSwitch = ({ search, onUpdate }: BodyProps, shown: Shown) => {
   const { chain, draft, activeId } = shown;
-  const start = startDraftWith(search.clone, putDraft, onUpdate, chain.clear);
+  const drafts = useDrafts(search.clone);
+  const unsavedAt = (id: string) => drafts.changed.filter((one) => one.id === id);
+  const [replaced, setReplaced] = useState(NEW_FLOW);
   const unsaved = useUnsaved({
-    names: [keyed?.history.present, chain.held].flatMap((one) => (one?.dirty === true ? [one.template.name] : [])),
-    // A new draft shows at any id, and a chain's is found again at its own.
-    hides: (to) =>
-      to.clone !== search.clone ||
-      (draft?.dirty === true && draft.expect !== 'none' && activeIdOf(templates, to.id) !== activeId),
-    discard: () => {
-      putDraft(null);
-      chain.clear();
-    },
+    names: unsavedAt(replaced).map((one) => one.name),
+    lossy: !drafts.kept && drafts.changed.length > 0,
+    discard: () => putDraftAt(draftKey(search.clone, replaced), null),
   });
+  const [waiting, setWaiting] = useState<(() => void) | null>(null);
   const { guard } = unsaved;
+  // The question names the drafts of `replaced`, so it is asked once that is rendered.
+  useEffect(() => {
+    if (waiting === null) return;
+    setWaiting(null);
+    guard(waiting);
+  }, [waiting, guard]);
+  const replacing = (id: string, run: () => void): void => {
+    setReplaced(id);
+    setWaiting(() => run);
+  };
+  const startDraft = (next: FlowDraft, step?: string): void =>
+    replacing(NEW_FLOW, () => {
+      putDraftAt(draftKey(search.clone, NEW_FLOW), historyOf(next));
+      onUpdate({ id: NEW_FLOW, step, tab: 'steps' });
+    });
   return {
     unsaved,
+    drafts,
     chain: {
       ...chain,
-      onNew: () => guard(chain.onNew),
-      onDuplicate: () => guard(chain.onDuplicate),
-      clear: () => guard(chain.clear),
+      onNew: () => replacing(NEW_CHAIN, chain.onNew),
+      onDuplicate: () => replacing(NEW_CHAIN, chain.onDuplicate),
+      clear: () => replacing(search.id ?? NEW_CHAIN, chain.clear),
     },
-    startDraft: (...args: Parameters<typeof start>) => guard(() => start(...args)),
+    startDraft,
     onSelect: (next: string): void => {
-      if (next === shownIdOf(shown)) return;
-      guard(() => {
-        chain.clear();
-        putDraft(null, next);
-        onUpdate({ id: next, step: undefined });
-      });
+      if (next !== shownIdOf({ chain, draft, activeId })) onUpdate({ id: next, step: undefined });
     },
-    onReload: () => guard(() => putDraft(null)),
+    /** Drops the draft of `id`, after the question, then runs `done`. */
+    onDiscard: (id: string, done?: () => void): void =>
+      replacing(id, () => {
+        putDraftAt(draftKey(search.clone, id), null);
+        if (id === NEW_FLOW || id === NEW_CHAIN) onUpdate({ id: undefined, step: undefined });
+        done?.();
+      }),
   };
 };
 
-const useFlowsBody = (props: BodyProps) => {
-  const { client, search, templates, journal, onUpdate } = props;
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [keyed, setKeyed] = useState<KeyedDraft | null>(null);
+// The template the page shows and its draft: the new one at its address, else the listed one's.
+const useShownDraft = ({ search, templates, onUpdate }: BodyProps) => {
+  const drafts = useDrafts(search.clone);
   const { lastShown, onSyncDraft } = useShownSync(search.clone);
+  const listed = activeIdOf(templates, search.id);
+  // A draft shows at its address also where no template is listed there: a new one's, or one of a flow deleted since.
+  const held = search.id === undefined ? null : drafts.at<FlowDraft>(search.id);
+  const activeId = held !== null && 'steps' in held.present.template ? search.id : listed;
+  const matched = matchShown(lastShown, search.clone, activeId);
+  const entry = activeId === undefined ? null : drafts.at<FlowDraft>(activeId);
+  const draft = entry?.present ?? null;
+  const current = draft ?? (matched === null ? null : draftFromShown(matched));
+  const putEntry = (next: History<FlowDraft>): void => {
+    if (activeId !== undefined) putDraftAt(draftKey(search.clone, activeId), next);
+  };
+  return {
+    activeId,
+    unlisted: activeId !== listed,
+    matched,
+    draft,
+    current,
+    onSyncDraft,
+    stale: isDraftStale(draft, matched),
+    setDraft: (next: FlowDraft): void => putEntry(record(entry ?? historyOf(current ?? next), next)),
+    history: historyControls(entry, putEntry, dropMissingStep(search.step, onUpdate)),
+  };
+};
+
+// Shows the saved flow while the page still shows what was saved.
+const useTemplateSaver = ({ client, search, onUpdate }: BodyProps, activeId: string | undefined) => {
+  const viewRef = useRef({ clone: search.clone, searchId: search.id });
+  viewRef.current = { clone: search.clone, searchId: search.id };
+  return useSaveModal(client, search.clone, activeId, (savedId, savedDraft, owner, savedAt) => {
+    if (savedAt !== undefined) dropSaved(draftKey(owner, savedAt), savedDraft);
+    const cur = viewRef.current;
+    if (cur.clone === owner && (cur.searchId ?? savedAt) === savedAt) onUpdate({ id: savedId });
+  });
+};
+
+const useFlowsBody = (props: BodyProps) => {
+  const { client, search, journal, onUpdate } = props;
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const overview = dataOf(useAnswer(['overview'], () => client.GET('/api/overview')).answered);
   const stuckMinutes = useStuckMinutes(client);
   const now = useNow();
   const runs = withStuck(dataOf(journal)?.runs ?? [], { overview, stuckMinutes, now });
-  const activeId = activeIdOf(templates, search.id);
-  const matched = matchShown(lastShown, search.clone, activeId);
-  const entry = matchesKey(keyed, search.clone, activeId);
-  const draft = entry?.history.present ?? null;
-  const current = draft ?? (matched === null ? null : draftFromShown(matched));
-  const { viewRef, putDraft } = useDraftView(search, draft, setKeyed);
-  const saver = useSaveModal(client, search.clone, search.id, (savedId, savedDraft, owner, savedSearchId) => {
-    setKeyed((prev) => (prev !== null && prev.history.present === savedDraft && prev.clone === owner ? null : prev));
-    const cur = viewRef.current;
-    if (cur.clone === owner && cur.searchId === savedSearchId && cur.draft === savedDraft) onUpdate({ id: savedId });
-  });
-  const dropDraft = (): void => putDraft(null);
-  const chain = useChain(props, draft, dropDraft);
+  const shown = useShownDraft(props);
+  const { activeId, matched, draft } = shown;
+  const saver = useTemplateSaver(props, activeId);
+  const chain = useChain(props);
+  const shownAt = chain.open ? search.id : activeId;
   const deleter = useDeleteModal(client, search.clone, () => {
-    dropDraft();
-    chain.clear();
+    if (shownAt !== undefined) putDraftAt(draftKey(search.clone, shownAt), null);
     onUpdate({ id: undefined, step: undefined });
   });
-  const { startDraft, ...actions } = useSwitch(props, { chain, draft, activeId }, keyed, putDraft);
+  const { startDraft, ...actions } = useSwitch(props, { chain, draft, activeId });
   return {
+    ...shown,
+    shownAt,
     drawerOpen,
     setDrawerOpen,
-    draft,
-    setDraft: (next: FlowDraft): void => putDraft(edited(entry, { clone: search.clone, activeId, current }, next)),
-    history: historyControls(entry, putDraft, dropMissingStep(search.step, onUpdate)),
     runs,
-    activeId,
-    matched,
-    current,
-    stale: isDraftStale(draft, matched),
     saver,
     deleter,
-    onSyncDraft,
+    onReload: (): void => actions.onDiscard(activeId ?? NEW_FLOW),
     ...startersOf(matched, search.clone === undefined ? 'user' : 'project', search.step, startDraft),
     ...actions,
   };
+};
+
+// The line that says what is not saved, always there, so nothing moves when it changes.
+const SavedLine = ({ s }: { s: ReturnType<typeof useFlowsBody> }): ReactNode => {
+  const shown = s.shownAt;
+  const own = s.drafts.changed.find((one) => one.id === shown);
+  const others = s.drafts.changed.filter((one) => one.id !== shown);
+  const navigate = useFlowsUpdate();
+  // A button here goes away once it is used, so the line takes the focus.
+  const line = useRef<HTMLDivElement>(null);
+  const takeFocus = (): void => line.current?.focus({ preventScroll: true });
+  return (
+    <div ref={line} className="flows-saved" role="status" tabIndex={-1}>
+      <Text size="sm" fw={own === undefined ? undefined : 600}>
+        {own === undefined
+          ? text('ui.flows.saved.all')
+          : text(s.drafts.kept ? 'ui.flows.saved.not' : 'ui.flows.saved.window')}
+      </Text>
+      {own !== undefined && (
+        <Button size="compact-sm" variant="default" onClick={() => s.onDiscard(own.id, takeFocus)}>
+          {text('ui.flows.unsaved.discard')}
+        </Button>
+      )}
+      {others.map((one) => (
+        <Button
+          key={one.id}
+          size="compact-sm"
+          variant="subtle"
+          onClick={() => {
+            navigate({ id: one.id, step: undefined });
+            takeFocus();
+          }}
+        >
+          {text('ui.flows.saved.other', { name: one.name })}
+        </Button>
+      ))}
+    </div>
+  );
 };
 
 const FlowsOverlays = ({
@@ -612,9 +631,20 @@ const templateToolbar = (s: ReturnType<typeof useFlowsBody>) => ({
 // The flows a chain may link, without those a trigger's form wrote.
 const linkable = (templates: BodyProps['templates']) => chainable(templates).filter((t) => !isStepFlow(t.id));
 
+// A new draft shows once the address names it, in a panel of its own: it takes the focus that went with the panel before.
+const useCopyFocus = (unlisted: boolean): void => {
+  const before = useRef(unlisted);
+  useEffect(() => {
+    if (unlisted && !before.current && document.activeElement === document.body)
+      document.querySelector<HTMLElement>('.flows-inspector')?.focus({ preventScroll: true });
+    before.current = unlisted;
+  }, [unlisted]);
+};
+
 const FlowsBody = (props: BodyProps): ReactNode => {
   const { client, watched, search, templates, journal, catalog, knownModels, onUpdate } = props;
   const s = useFlowsBody(props);
+  useCopyFocus(s.unlisted);
   return (
     <>
       <FlowsToolbar
@@ -642,6 +672,7 @@ const FlowsBody = (props: BodyProps): ReactNode => {
             catalog={catalog}
             knownModels={knownModels}
             draft={s.draft}
+            unlisted={s.unlisted}
             stale={s.stale}
             history={s.history}
             onDuplicate={s.onDuplicate}
@@ -653,6 +684,7 @@ const FlowsBody = (props: BodyProps): ReactNode => {
           />
         )}
       </div>
+      <SavedLine s={s} />
       <FlowsOverlays client={client} journal={journal} s={s} />
     </>
   );

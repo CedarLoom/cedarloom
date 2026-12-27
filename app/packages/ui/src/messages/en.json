@@ -2422,7 +2422,22 @@
     "ui.flows.panel.settings": ["Flow settings"],
     "ui.flows.resolved-instruction": ["Instruction file"],
     "ui.flows.resolved-skill": ["Resolved skill"],
+    "ui.flows.risk": ["Risk level"],
+    "ui.flows.risk.level": [
+      [
+        "level",
+        "select",
+        { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": ["All steps"] }
+      ]
+    ],
     "ui.flows.running": [["count"], " running"],
+    "ui.flows.saved.all": ["Saved. Running tasks keep the flow they started with."],
+    "ui.flows.saved.not": ["Not saved. The changes stay in this browser when you leave the page."],
+    "ui.flows.saved.other": ["Not saved: ", ["name"]],
+    "ui.flows.saved.window": [
+      "Not saved. This browser cannot keep the changes: they are lost when you close the window."
+    ],
+    "ui.flows.skipped": ["Skipped"],
     "ui.flows.stage": [
       [
         "stage",
@@ -2445,7 +2460,7 @@
           "gate_merged": ["waits for the merge"],
           "gate_review": ["waits for the review"],
           "gate_spec": ["waits for the spec"],
-          "parallel": [["count", "plural", { "one": ["#", " branch"], "other": ["#", " branches at the same time"] }]],
+          "parallel": [["count", "plural", { "one": ["#", " branch"], "other": ["#", " in parallel"] }]],
           "fanOut": [["count", "plural", { "one": ["#", " model"], "other": ["#", " models on one task"] }]],
           "merge": ["one result from several"],
           "end": ["ends the run"],
@@ -5295,6 +5310,7 @@
     "ui.triggers.field.runs": ["Max runs"],
     "ui.triggers.field.scope": ["Scope"],
     "ui.triggers.field.skill": ["Skill"],
+    "ui.triggers.field.starts": ["Starts"],
     "ui.triggers.field.state": ["State"],
     "ui.triggers.field.states": ["Review states"],
     "ui.triggers.field.statuses": ["Statuses"],
@@ -5423,6 +5439,55 @@
     ],
     "ui.triggers.unsupported": ["Unsupported"],
     "ui.triggers.when": [["when", "select", { "schedule": ["On a schedule"], "other": ["When something happens"] }]],
+    "ui.triggers.when.event": [
+      [
+        "event",
+        "select",
+        {
+          "issue_opened": ["When an issue is opened"],
+          "issue_labeled": ["When an issue gets a label"],
+          "issue_unlabeled": ["When an issue loses a label"],
+          "issue_assigned": ["When an issue is assigned"],
+          "issue_commented": ["When an issue gets a comment"],
+          "issue_closed": ["When an issue is closed"],
+          "issue_reopened": ["When an issue is reopened"],
+          "issue_status_changed": ["When an issue changes its status"],
+          "issue_matched": ["When an issue matches the query"],
+          "pr_opened": ["When a pull request is opened"],
+          "pr_ready": ["When a draft pull request is ready for review"],
+          "pr_review_requested": ["When a review is requested"],
+          "pr_reviewed": ["When a pull request gets a review"],
+          "pr_checks_failed": ["When a pull request’s checks fail"],
+          "pr_checks_passed": ["When a pull request’s checks pass"],
+          "pr_conflicted": ["When a pull request has a conflict"],
+          "pr_needs_care": ["When a pull request needs care"],
+          "pr_merged": ["When a pull request is merged"],
+          "pr_closed": ["When a pull request is closed"],
+          "release_published": ["When a release is published"],
+          "workflow_completed": ["When a CI workflow ends"],
+          "branch_pushed": ["When a branch is pushed"],
+          "branch_red": ["When the checks of a branch fail"],
+          "alert_opened": ["When an alert is opened"],
+          "run_ended": ["When a run ends"],
+          "other": ["When ", ["event"], " happens"]
+        }
+      ]
+    ],
+    "ui.triggers.when.hours": [["hours", "plural", { "one": ["Every hour"], "other": ["Every ", "#", " hours"] }]],
+    "ui.triggers.when.merges": [
+      ["count", "plural", { "one": ["After every merge"], "other": ["After every ", "#", " merges"] }]
+    ],
+    "ui.triggers.when.month": ["On day ", ["date"], " of each month at ", ["time"]],
+    "ui.triggers.when.time": [
+      ["every", "select", { "weekdays": ["Monday to Friday at ", ["time"]], "other": ["Every day at ", ["time"]] }]
+    ],
+    "ui.triggers.when.week": [
+      [
+        "weeks",
+        "plural",
+        { "one": ["Every ", ["day"], " at ", ["time"]], "other": ["Every second ", ["day"], " at ", ["time"]] }
+      ]
+    ],
     "ui.triggers.writes": [["writes", "select", { "yes": ["Yes, in a pull request"], "other": ["No, only report"] }]],
     "ui.triggers.writes-hint": [
       [
