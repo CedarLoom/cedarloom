@@ -17,7 +17,7 @@ import { known } from './known-values.mts';
 import { logged } from './logged.mts';
 import { disk, namesOwnerFile } from './owner-files.mts';
 import { type Added, relabels, riskRefs } from './ready-call.mts';
-import { onlyReads, reads } from './reads.mts';
+import { onlyReads, reads, withoutReads } from './reads.mts';
 import { refuse, type Refused, textOf } from './texts.mts';
 import { shellCategory } from './unread.mts';
 
@@ -87,8 +87,16 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   // Before the owner's files, which hold the extension store too.
   const ran = held('cedarloom-ext-run') ? ranExtension(command, raw, calls, cwd, env, keys) : null;
   if (ran) return stop('cedarloom-ext-run', ran.words, ran.said);
-  const owned = namesOwnerFile(command, calls, redirects, cwd, env, keys);
-  if (owned && (writes || (calls.some((words) => !reads(words)) && !onlyReads(command, raw)))) return stop(owned, command);
+  let owned = namesOwnerFile(command, calls, redirects, cwd, env, keys);
+  if (owned && (writes || (calls.some((words) => !reads(words)) && !onlyReads(command, raw)))) {
+    // A file that only a read of the command names is not one it writes.
+    const rest = withoutReads(command, (text) => readCalls(text).raw);
+    if (rest !== command) {
+      const beside = readCalls(rest);
+      owned = namesOwnerFile(rest, beside.calls.map(plain), beside.redirects, cwd, env, keys);
+    }
+    if (owned) return stop(owned.rule, command, { ...textOf(owned.rule), reason: `The path that matched is \`${shown(owned.path).slice(0, 200)}\`. ${textOf(owned.rule).reason}` });
+  }
   const switched = switchedByShell(command, calls, written, cwd, env, keys);
   if (switched) return stop(switched, command);
   if (aroundApp(command, raw, calls)) return stop('cedarloom-app', command);

@@ -151,22 +151,27 @@ const LOCK = {
 type Owned = { files: string[]; folders: string[]; names: RegExp[] };
 const all = (env: NodeJS.ProcessEnv): Owned => ({ files: [...ownerFiles(env), ...LOCK.files], folders: [...ownerFolders(env), ...LOCK.folders], names: XDG_NAMES });
 const guards = (env: NodeJS.ProcessEnv): Owned => ({ files: [join(userFolder(env), 'cedarloom.json'), ...LOCK.files], folders: [join(stateFolder(env), 'compile-cache'), ...LOCK.folders], names: [CONFIG_NAME, ...COMPILED_NAMES] });
-// The rule of a write that touches one of the owner's files (touches): guard-files where it may be one the guard runs by, else the others'.
-const ruleOf = (env: NodeJS.ProcessEnv, touches: (owned: Owned) => boolean) => (!touches(all(env)) ? null : held('guard-files') && touches(guards(env)) ? 'guard-files' : held('owner-files') ? 'owner-files' : null);
+// The rule of a write that touches one of the owner's files, with the path that does (touched): guard-files where it may be one the guard runs by, else the others'.
+function ruleOf(env: NodeJS.ProcessEnv, touched: (owned: Owned) => string | undefined): { rule: 'guard-files' | 'owner-files'; path: string } | null {
+  const path = touched(all(env));
+  if (path === undefined) return null;
+  const guard = held('guard-files') ? touched(guards(env)) : undefined;
+  return guard !== undefined ? { rule: 'guard-files', path: guard } : held('owner-files') ? { rule: 'owner-files', path } : null;
+}
 const below = (path: string, folder: string) => { const rel = relative(folder, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
 // The real path of a file, a link resolved too, else of its folder; and the path a link names, as a command would spell it.
 export const whole = (path: string) => { try { return realpathSync.native(path); } catch { try { return resolve(realpathSync.native(dirname(path)), basename(path)); } catch { return path; } } };
 const target = (path: string) => { try { return resolve(dirname(path), readlinkSync(path)); } catch { return null; } };
-// Whether a command's text names an owner's file: the absolute path and the real one (a linked user config), the path below the home
+// The owner's file a command's text names, if any: the absolute path and the real one (a linked user config), the path below the home
 // folder (which ~/, $HOME/ and a cd to the home folder share), the path below the config or state home as the XDG variables or their
 // defaults reach it, the path from the session's folder, or the path below the home folder split at any folder (cd to the first part,
 // then the rest). rules is a common word, so where each path is a word names reads (literal), the split at that folder counts only
 // where the first part does not go on into another folder.
-function spells(text: string, calls: string[][], at: string, env: NodeJS.ProcessEnv, { files, folders, names: spelled }: Owned) {
+function spells(text: string, calls: string[][], at: string, env: NodeJS.ProcessEnv, { files, folders, names: spelled }: Owned): string | undefined {
   const seen = diskFold(text);
   const literal = LITERAL.test(seen) && calls.every((call) => reads(call) || program(call[0] ?? '') === 'cp');
   const goesOn = (first: string) => seen.split(first).slice(1).every((after) => /^\/\w/.test(after));
-  return spelled.some((name) => name.test(seen)) || [...files, ...folders].some((file) => {
+  return spelled.flatMap((name) => name.exec(seen)?.[0] ?? [])[0] ?? [...files, ...folders].find((file) => {
     const rel = below(file, home(env));
     const names = [file, whole(file), target(file), rel, below(file, at)].map((name) => (name === null ? null : diskFold(name)));
     const parts = rel === null ? [] : diskFold(rel).split('/');
@@ -178,25 +183,35 @@ function spells(text: string, calls: string[][], at: string, env: NodeJS.Process
 const LITERAL = /^(?!.*\.\.)[\w\s.,/~"'&;<>@-]*$/s;
 // What may stand attached after the letters of a short option or of several in one word (-ofile, -uofile); no name holds more than 255.
 export const attached = (word: string) => Array.from(/^-(\w{1,255})./.exec(word)?.[1] ?? '', (_, i) => word.slice(i + 2)).filter(Boolean);
-// The rule of a shell command that names an owner's file, or null: run inside an owner's folder, where any relative name is one of its files, in its text
+// The rule of a shell command that names an owner's file and the path it names, or null: run inside an owner's folder, where any relative name is one of its files, in its text
 // (spells), or by a word of its calls or a redirect's target, whole, after its = or after a short option's letters, from the session's
 // folder or one the command's cd calls lead to; or moves, removes or replaces an owner's file or a folder above one (places).
 export const namesOwnerFile = (text: string, calls: string[][], redirects: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys) =>
   ruleOf(env, (owned) => names(text, calls, redirects, cwd, env, keys, owned));
-function names(text: string, calls: string[][], redirects: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys, owned: Owned): boolean {
+function names(text: string, calls: string[][], redirects: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys, owned: Owned): string | undefined {
   const { files, folders } = owned;
   const owner = identity(files, folders, keys);
   const touches = (path: string) => owner.is(path) || owner.holds(path);
   const start = resolve(home(env), expand(cwd, env));
-  if (owner.is(start) || spells(text, calls, start, env, owned)) return true;
-  return readings(text, calls, redirects, start, env, () => above([...files, ...folders])).some((reading) => {
+  if (owner.is(start)) return start;
+  const spelled = spells(text, calls, start, env, owned);
+  if (spelled !== undefined) return spelled;
+  for (const reading of readings(text, calls, redirects, start, env, () => above([...files, ...folders]))) {
     // In a folder the guard cannot tell, a bare word such as flows names no file by itself, but as an operand of a program that changes it.
     const named = (word: string, call: string[]) => !reading.lost || /[./]/.test(word) || CHANGES.has(program(call[0] ?? '')) || (program(call[0] ?? '') === 'find' && call.some((w) => /^-(?:delete|exec|ok)/.test(w)));
     const words = new Set([...reading.calls, reading.targets].flatMap((call) => call.flatMap((w) => { const word = shown(w); return [word, word.slice(word.indexOf('=') + 1), ...attached(word)].filter((one) => named(one, call)); })));
-    return [...words].some((word) => { const path = expand(word, env); return path !== '' && reading.folders.some((folder) => owner.is(from(folder, path))); })
-      || reading.calls.some((call) => { const { gone, made } = places(call, reading.folders, env); return [...gone, ...made].some(touches); })
-      || swept(text, reading, env, [...files, ...folders]).some(touches);
-  });
+    for (const word of words) {
+      const path = expand(word, env), folder = path === '' ? undefined : reading.folders.find((one) => owner.is(from(one, path)));
+      if (folder !== undefined) return from(folder, path);
+    }
+    for (const call of reading.calls) {
+      const { gone, made } = places(call, reading.folders, env), path = [...gone, ...made].find(touches);
+      if (path !== undefined) return path;
+    }
+    const path = swept(text, reading, env, [...files, ...folders]).find(touches);
+    if (path !== undefined) return path;
+  }
+  return undefined;
 }
 const CHANGES = new Set(['chmod', 'chown', 'chgrp']);
 // The folders a cd to a path leads to from each of at.
@@ -375,6 +390,6 @@ export function writeTargets(toolName: unknown, input: Record<string, unknown>):
 // move or remove a folder whole, so one above an owner's file counts too.
 export const writesOwnerFile = (targets: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys, tree = false) => ruleOf(env, ({ files, folders }) => {
   const owner = identity(files, folders, keys);
-  return targets.map((t) => toolPath(t, cwd, env)).some((path) => owner.is(path) || (tree && owner.holds(path)));
-});
+  return targets.map((t) => toolPath(t, cwd, env)).find((path) => owner.is(path) || (tree && owner.holds(path)));
+})?.rule ?? null;
 export const toolPath = (target: string, cwd: string, env: NodeJS.ProcessEnv) => from(resolve(cwd), target.replace(/^local:(?=[/~])/, '').replace(/^~(?=\/|$)/, home(env)));
