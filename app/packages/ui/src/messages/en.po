@@ -2345,7 +2345,7 @@ msgstr "Close"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.intro"
-msgstr "A switch holds at once, for every project on this computer. It is kept in {file}."
+msgstr "A switch holds at once, for every project on this computer. It is kept in {file, select, null {your user config} other {{file}}}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.area"
@@ -2389,7 +2389,7 @@ msgstr "The {feature} feature is off"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.does"
-msgstr "{feature, select, bench {With it on, the bench runs workers on the tasks of a suite, so you can compare models and settings by pass rate, tokens and time. Its runs spend this machine's usage.} other {{feature}}}"
+msgstr "{feature, select, bench {With it on, the bench runs workers on the tasks of a suite, so you can compare models and settings by pass rate, tokens and time. Its runs spend this machine's usage.} kaizen {With it on, a model finds the causes of your projects' failures and proposes changes. Its runs spend this machine's usage.} other {{feature}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.source"
@@ -2405,7 +2405,7 @@ msgstr "Enable in Settings"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.change"
-msgstr "This sets {key} to {value} in {scope, select, user {your user config, {file},} owner {the entry of the repository's owner in your user config, {file},} local {the entry of the repository here in your user config, {file},} other {the repository's cedarloom.json}} and wakes the watcher so it reads the change."
+msgstr "This sets {key} to {value} in {scope, select, user {your user config{file, select, null {} other {, {file},}}} owner {the entry of the repository's owner in your user config{file, select, null {} other {, {file},}}} local {the entry of the repository here in your user config{file, select, null {} other {, {file},}}} other {the repository's cedarloom.json}} and wakes the watcher so it reads the change."
 
 #. js-lingui-explicit-id
 msgid "ui.feature.cancel"
@@ -3325,7 +3325,7 @@ msgstr "Settings for all {owner} projects"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
-msgstr "The watcher watches no project yet."
+msgstr "The watcher watches no project yet. Name a repository and the folder of its clone in this command and run it in a terminal:"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"

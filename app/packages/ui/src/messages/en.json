@@ -2094,9 +2094,15 @@
         "scope",
         "select",
         {
-          "user": ["your user config, ", ["file"], ","],
-          "owner": ["the entry of the repository's owner in your user config, ", ["file"], ","],
-          "local": ["the entry of the repository here in your user config, ", ["file"], ","],
+          "user": ["your user config", ["file", "select", { "null": [], "other": [", ", ["file"], ","] }]],
+          "owner": [
+            "the entry of the repository's owner in your user config",
+            ["file", "select", { "null": [], "other": [", ", ["file"], ","] }]
+          ],
+          "local": [
+            "the entry of the repository here in your user config",
+            ["file", "select", { "null": [], "other": [", ", ["file"], ","] }]
+          ],
           "other": ["the repository's cedarloom.json"]
         }
       ],
@@ -2109,6 +2115,9 @@
         {
           "bench": [
             "With it on, the bench runs workers on the tasks of a suite, so you can compare models and settings by pass rate, tokens and time. Its runs spend this machine's usage."
+          ],
+          "kaizen": [
+            "With it on, a model finds the causes of your projects' failures and proposes changes. Its runs spend this machine's usage."
           ],
           "other": [["feature"]]
         }
@@ -4135,7 +4144,9 @@
       ["count", "plural", { "one": ["Working on 1 ticket"], "other": ["Working on ", "#", " tickets"] }]
     ],
     "ui.projects.clone-branch": ["the clone's branch"],
-    "ui.projects.empty": ["The watcher watches no project yet."],
+    "ui.projects.empty": [
+      "The watcher watches no project yet. Name a repository and the folder of its clone in this command and run it in a terminal:"
+    ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.sync": [
       [
@@ -4771,7 +4782,11 @@
       ["file"],
       " by hand, and its settings show here again."
     ],
-    "ui.settings.intro": ["A switch holds at once, for every project on this computer. It is kept in ", ["file"], "."],
+    "ui.settings.intro": [
+      "A switch holds at once, for every project on this computer. It is kept in ",
+      ["file", "select", { "null": ["your user config"], "other": [["file"]] }],
+      "."
+    ],
     "ui.settings.list-add": ["Add"],
     "ui.settings.list-item": ["New item for ", ["key"]],
     "ui.settings.map-key": ["New key for ", ["key"]],

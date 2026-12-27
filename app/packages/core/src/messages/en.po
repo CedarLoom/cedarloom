@@ -100,6 +100,10 @@ msgid "command.failed"
 msgstr "{command} stopped with exit code {exitCode}{message, select, null {. Run it in a terminal to see why.} other {: {message}}}"
 
 #. js-lingui-explicit-id
+msgid "login.missing"
+msgstr "You are not logged in to GitHub. Run {command} in a terminal, then load this page again."
+
+#. js-lingui-explicit-id
 msgid "command.unreadable"
 msgstr "{command} printed output this app cannot read. Update that command, then load this page again."
 

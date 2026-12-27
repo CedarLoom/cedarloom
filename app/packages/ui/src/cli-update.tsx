@@ -5,12 +5,14 @@ import { useMatches } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { useOptionalClient } from './client-context.ts';
+import { CopyLine } from './copy-line.tsx';
 import { detectOs } from './github-page.ts';
 import { text } from './message.ts';
 
-const refusalActionKind = (refusal: Refusal): 'update' | 'report' | null => {
+const refusalActionKind = (refusal: Refusal): 'update' | 'report' | 'login' | null => {
   if (refusal.code === 'cli.mismatch') return 'update';
   if (refusal.code === 'command.shape') return 'report';
+  if (refusal.code === 'login.missing') return 'login';
   return null;
 };
 
@@ -155,10 +157,12 @@ export const ReportLink = ({ params }: { params: Refusal['params'] }): ReactNode
   );
 };
 
-/** The action for a version mismatch or parse-shape refusal: an update button or an issue report link. */
+/** The action for a refusal: an update button for a version mismatch, an issue report link for a shape the app cannot read, the
+ *  command that logs in for a missing login. */
 export const RefusalAction = ({ refusal }: { refusal: Refusal }): ReactNode => {
   const client = useOptionalClient();
   const kind = refusalActionKind(refusal);
   if (kind === 'update') return client === null ? null : <CliUpdateButton client={client} />;
+  if (kind === 'login') return <CopyLine line={String(refusal.params['command'])} />;
   return kind === 'report' ? <ReportLink params={refusal.params} /> : null;
 };

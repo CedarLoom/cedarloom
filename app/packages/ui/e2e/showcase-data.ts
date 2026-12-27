@@ -648,6 +648,15 @@ export const ANSWERS: Record<string, unknown> = {
   }),
 };
 
+const features = FeatureStates.parse(ANSWERS['GET /api/features']);
+/** Kaizen switched on, for its page. */
+export const KAIZEN: Record<string, unknown> = {
+  'GET /api/features': {
+    ...features,
+    features: { ...features.features, kaizen: { ...features.features['kaizen'], on: true, layer: 'user' } },
+  },
+};
+
 // The organization is watched as a whole, with a limit for all its projects and their session provider, and the web app sets its own number of workers.
 const OWNER = ['watch', 'owners', 'larkspur-studio'];
 const settings = SettingsRead.parse(ANSWERS['GET /api/settings']);

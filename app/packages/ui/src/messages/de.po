@@ -2345,7 +2345,7 @@ msgstr "Schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.intro"
-msgstr "Ein Schalter gilt sofort, für jedes Projekt auf diesem Rechner. Er steht in {file}."
+msgstr "Ein Schalter gilt sofort, für jedes Projekt auf diesem Rechner. Er steht in {file, select, null {Ihrer Benutzerkonfiguration} other {{file}}}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.area"
@@ -2389,7 +2389,7 @@ msgstr "Die Funktion {feature} ist aus"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.does"
-msgstr "{feature, select, bench {Eingeschaltet lässt die Bench Worker an den Aufgaben einer Suite arbeiten, damit Sie Modelle und Einstellungen nach Erfolgsquote, Tokens und Zeit vergleichen können. Ihre Läufe verbrauchen die Nutzung dieses Rechners.} other {{feature}}}"
+msgstr "{feature, select, bench {Eingeschaltet lässt die Bench Worker an den Aufgaben einer Suite arbeiten, damit Sie Modelle und Einstellungen nach Erfolgsquote, Tokens und Zeit vergleichen können. Ihre Läufe verbrauchen die Nutzung dieses Rechners.} kaizen {Eingeschaltet findet ein Modell die Ursachen der Fehlschläge in Ihren Projekten und schlägt Änderungen vor. Seine Läufe verbrauchen die Nutzung dieses Rechners.} other {{feature}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.source"
@@ -2405,7 +2405,7 @@ msgstr "In den Einstellungen aktivieren"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.change"
-msgstr "Dies setzt {key} {scope, select, user {in Ihrer Benutzerkonfiguration {file}} owner {im Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration {file}} local {im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration {file}} other {in der cedarloom.json des Repositorys}} auf {value} und weckt den Watcher, damit er die Änderung liest."
+msgstr "Dies setzt {key} {scope, select, user {in Ihrer Benutzerkonfiguration{file, select, null {} other { {file}}}} owner {im Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration{file, select, null {} other { {file}}}} local {im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration{file, select, null {} other { {file}}}} other {in der cedarloom.json des Repositorys}} auf {value} und weckt den Watcher, damit er die Änderung liest."
 
 #. js-lingui-explicit-id
 msgid "ui.feature.cancel"
@@ -3325,7 +3325,7 @@ msgstr "Einstellungen für alle Projekte von {owner}"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
-msgstr "Der Watcher beobachtet noch kein Projekt."
+msgstr "Der Watcher beobachtet noch kein Projekt. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"

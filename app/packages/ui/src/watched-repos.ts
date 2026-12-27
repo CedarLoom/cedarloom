@@ -17,6 +17,9 @@ export const listedOf = ({ answered }: WatchedRepos): Listed => {
   return dataOf(answered) === null ? 'failed' : 'read';
 };
 
+/** Whether the list is read and holds no project. */
+export const watchesNone = ({ answered }: WatchedRepos): boolean => dataOf(answered)?.repos.length === 0;
+
 /** The mode of `repo`: undefined where the list lacks it, null until the list is read. */
 export const modeIn = ({ answered }: WatchedRepos, repo: string): WorkMode | null | undefined => {
   const list = dataOf(answered);

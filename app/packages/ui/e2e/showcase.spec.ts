@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { ANSWERS, PROJECT, REPLAY, SHOWN } from './showcase-data.ts';
+import { ANSWERS, KAIZEN, PROJECT, REPLAY, SHOWN } from './showcase-data.ts';
 import * as extensions from './showcase-extensions.ts';
 import { NOW } from './showcase-tasks.ts';
 
@@ -69,7 +69,7 @@ const SHOTS: {
   { name: 'bench-try', path: `/bench/${SHOWN.benchRun}/1` },
   { name: 'health', path: '/health' },
   { name: 'logs', path: '/health?tab=logs' },
-  { name: 'kaizen', path: '/kaizen' },
+  { name: 'kaizen', path: '/kaizen', answers: KAIZEN },
   { name: 'mishaps', path: '/kaizen?tab=mishaps' },
   { name: 'proposals', path: '/kaizen?tab=proposals' },
   { name: 'settings', path: '/settings' },

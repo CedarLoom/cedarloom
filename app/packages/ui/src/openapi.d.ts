@@ -7906,6 +7906,7 @@ export interface components {
         | 'history.not-revertable'
         | 'journal.unreadable'
         | 'kaizen.running'
+        | 'login.missing'
         | 'node.version-unsupported'
         | 'project.clone-unknown'
         | 'rule-text.unknown'
@@ -8125,6 +8126,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -8230,6 +8232,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -8352,6 +8355,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -8712,6 +8716,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -8867,6 +8872,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -9125,6 +9131,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -9236,6 +9243,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -10009,6 +10017,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -10220,6 +10229,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -10440,6 +10450,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -11253,6 +11264,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -11294,7 +11306,7 @@ export interface components {
       issue: string;
     };
     FeatureStatesInput: {
-      user: string;
+      user: string | null;
       repo: string | null;
       features: {
         [key: string]: {
@@ -11429,6 +11441,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -11469,7 +11482,7 @@ export interface components {
       on: boolean;
     };
     FeatureSwitchedInput: {
-      user: string;
+      user: string | null;
       repo: string | null;
       features: {
         [key: string]: {
@@ -11568,6 +11581,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -11880,6 +11894,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -12394,6 +12409,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -13065,6 +13081,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -13360,6 +13377,7 @@ export interface components {
         | 'history.not-revertable'
         | 'journal.unreadable'
         | 'kaizen.running'
+        | 'login.missing'
         | 'node.version-unsupported'
         | 'project.clone-unknown'
         | 'rule-text.unknown'
@@ -13579,6 +13597,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -13684,6 +13703,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -13806,6 +13826,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -14166,6 +14187,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -14321,6 +14343,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -14579,6 +14602,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -14690,6 +14714,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -15463,6 +15488,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -15674,6 +15700,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -15894,6 +15921,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -16707,6 +16735,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -16748,7 +16777,7 @@ export interface components {
       issue: string;
     };
     FeatureStates: {
-      user: string;
+      user: string | null;
       repo: string | null;
       features: {
         [key: string]: {
@@ -16893,6 +16922,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -16933,7 +16963,7 @@ export interface components {
       on: boolean;
     };
     FeatureSwitched: {
-      user: string;
+      user: string | null;
       repo: string | null;
       features: {
         [key: string]: {
@@ -17032,6 +17062,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -17344,6 +17375,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -17858,6 +17890,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
@@ -18529,6 +18562,7 @@ export interface components {
           | 'history.not-revertable'
           | 'journal.unreadable'
           | 'kaizen.running'
+          | 'login.missing'
           | 'node.version-unsupported'
           | 'project.clone-unknown'
           | 'rule-text.unknown'
