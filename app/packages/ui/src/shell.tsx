@@ -35,6 +35,7 @@ import { CountBadge } from './count-badge.tsx';
 import { reportMetrics } from './client-metrics.ts';
 import { ClientContext, ReadOnlyContext } from './client-context.ts';
 import { APP_REPO_URL, bugReportInfo, detectOs, issueUrl, releaseNotesUrl } from './github-page.ts';
+import { Outbox } from './outbox.tsx';
 import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Shown, useAnswer } from './load.tsx';
 import { useMediaQuery } from './media-query.ts';
@@ -619,8 +620,12 @@ const Content = ({
             <Views {...opened} />
           </OfferContext>
         </main>
+        <StatusLine
+          lost={lost !== null}
+          undoRef={setUndo}
+          outbox={opened.client && <Outbox client={opened.client} lost={lost !== null} />}
+        />
       </FrameSlots>
-      <StatusLine lost={lost !== null} undoRef={setUndo} />
     </LostContext>
   );
 };

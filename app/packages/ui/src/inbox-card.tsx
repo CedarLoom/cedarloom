@@ -1,21 +1,22 @@
 import { type QuestionLetter, shellLine } from '@cedarloom/core';
-import { Code, Text, Title } from '@mantine/core';
+import { Button, Code, Text, Title } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { ApprovalProof, isMerged, useGatePull } from './approval-proof.tsx';
 import type { Attention } from './attention.tsx';
 import { MarkButtons } from './attention-marks.tsx';
 import { CopyLine } from './copy-line.tsx';
-import { type Answers, type Sent, sentOf, type Shown, takes } from './inbox-answers.ts';
+import { type Answers, type Sent, type Shown, takes } from './inbox-answers.ts';
 import type { Ask } from './inbox-asks.ts';
-import { type Decision, GateButtons, type OpenGate, sendDecision, useSettled } from './inbox-gates.tsx';
+import { type Decision, GateButtons, type OpenGate, useSettled } from './inbox-gates.tsx';
 import { None } from './listing.tsx';
 import { Failed, focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
-import { optionsOf, QuestionOptions, sendAnswer } from './owner-steps.tsx';
+import { optionsOf, QuestionOptions } from './owner-steps.tsx';
 import { PullLink } from './pull-link.tsx';
 import { RowAction } from './row-action.tsx';
 import { attentionFix, ownerStepFix } from './row-actions.ts';
+import { useRequest } from './request.ts';
 import { ItemLink } from './starts.tsx';
 import { When } from './when.tsx';
 
@@ -56,15 +57,17 @@ export const AskState = ({
   answers: Answers;
   attention: Attention;
 }): ReactNode => {
-  const answer = sentOf(answers.sent, ask);
-  if (answer?.state === 'done') {
+  const answer = answers.sentOf(ask);
+  if (answer !== undefined && answers.isDone(ask)) {
+    if (answer.state !== 'done') return text('ui.inbox.answer', { answer: answer.answer });
     return answer.answer === 'approve' && ask.gate !== null ? (
       <ApprovedState client={client} gate={ask.gate} />
     ) : (
       text('ui.inbox.answer', { answer: answer.answer })
     );
   }
-  if (answer !== undefined) return text('ui.inbox.answer', { answer: answer.state });
+  if (answer !== undefined)
+    return text('ui.inbox.answer', { answer: answer.state === 'failed' ? 'failed' : 'sending' });
   if (gone) return text('ui.inbox.answer', { answer: 'gone' });
   return <Waited ask={ask} attention={attention} />;
 };
@@ -102,18 +105,17 @@ export interface CardProps {
   attention: Attention;
   /** How the card came: only one opened by a press on its row takes a press at once, any other after half a second. */
   by: 'list' | 'press' | 'answer';
-  /** Called once an answer to the ask was taken. */
-  answered: (ask: Ask) => void;
+  /** Called once an answer to the ask was given, with whether it went out at once. */
+  answered: (ask: Ask, now: boolean) => void;
 }
 
 // The options of a step's question, each of which posts its letter as the owner's answer.
-const Options = ({ client, shown, answers, answered }: CardProps): ReactNode => {
+const Options = ({ shown, answers, answered }: CardProps): ReactNode => {
   const { step } = shown.ask;
   const question = step?.question;
   if (step === null || question === undefined || optionsOf(question).length === 0) return null;
   const press = async (letter: QuestionLetter): Promise<void> => {
-    const request = (): Promise<string> => sendAnswer(client, { target: step.target, id: question.id, letter });
-    if (await answers.send(shown.ask, 'answer', { request, reads: ['todo'] })) answered(shown.ask);
+    if (await answers.give([shown.ask], letter)) answered(shown.ask, false);
   };
   return (
     <QuestionOptions
@@ -126,7 +128,7 @@ const Options = ({ client, shown, answers, answered }: CardProps): ReactNode => 
 };
 
 const Body = (props: CardProps): ReactNode => {
-  const { client, shown, attention, by } = props;
+  const { client, shown, answers, attention, by } = props;
   const { ask } = shown;
   return (
     <div className="inbox-card-body">
@@ -144,6 +146,11 @@ const Body = (props: CardProps): ReactNode => {
       </Title>
       <Links ask={ask} />
       {ask.reason !== null && <Text size="sm">{ask.reason}</Text>}
+      {answers.isPassedOver(ask) && (
+        <Text size="sm" fw={600}>
+          {text('ui.inbox.look-again')}
+        </Text>
+      )}
       {ask.gate !== null && <ApprovalProof client={client} gate={ask.gate} />}
       <Options {...props} />
       {ask.row !== null && <StepBody client={client} ask={ask} attention={attention} />}
@@ -152,21 +159,17 @@ const Body = (props: CardProps): ReactNode => {
 };
 
 // Approve and Reject of the ask's gate.
-const Decide = ({ client, shown, answers, answered, gate }: CardProps & { gate: OpenGate }): ReactNode => {
+const Decide = ({ shown, answers, answered, gate }: CardProps & { gate: OpenGate }): ReactNode => {
   const { ask, gone } = shown;
-  const sent = sentOf(answers.sent, ask);
-  const decide = async (decision: Decision): Promise<void> => {
-    const request = async (): Promise<string> => {
-      await sendDecision(client, gate, decision);
-      return '';
-    };
-    if (await answers.send(ask, decision, { request, reads: ['journal'] })) answered(ask);
+  const sent = answers.sentOf(ask);
+  const decide = async (decision: Decision, now: boolean): Promise<void> => {
+    if (await answers.give([ask], decision, now)) answered(ask, now);
   };
   return (
     <GateButtons
       gate={gate}
-      sending={sent?.state === 'sending' && sent.answer !== 'answer' ? sent.answer : null}
-      decided={sent?.state === 'done' || gone}
+      sending={sent?.state === 'giving' && sent.answer !== 'answer' ? sent.answer : null}
+      decided={gone}
       decide={decide}
     />
   );
@@ -185,16 +188,46 @@ const Outcome = ({ sent, state }: { sent: Sent | undefined; state: ReactNode }):
   );
 };
 
+// Undo of a given answer, in the place of what gave it; off once the answer left, so nothing moves then.
+const TakeBack = ({ sent, answers }: { sent: Sent; answers: Answers }): ReactNode => {
+  const taking = useRequest((id: string) => answers.takeBack([id]));
+  const { id, state } = sent;
+  return (
+    <div className="inbox-actions">
+      <Button
+        size="xs"
+        variant="default"
+        disabled={state !== 'held' || id === null}
+        onClick={({ currentTarget }) => {
+          // The button goes with the answer, so the card's title takes its focus.
+          currentTarget
+            .closest('.inbox-card-parts')
+            ?.querySelector<HTMLElement>('.inbox-card-title')
+            ?.focus({ preventScroll: true });
+          if (id !== null) void taking.send(id);
+        }}
+      >
+        {text('ui.settings.undo', { key: 'none' })}
+      </Button>
+      <Text size="sm" c="dimmed">
+        {text('ui.inbox.leaves', { state })}
+      </Text>
+      {taking.error !== null && <Failed message={taking.error} focus={false} />}
+    </div>
+  );
+};
+
 // The controls and what they answered, each a box of its own at the card's end, so none moves as another comes.
 const Foot = (props: CardProps): ReactNode => {
   const { shown, answers, attention } = props;
   const { gate, row } = shown.ask;
-  const sent = sentOf(answers.sent, shown.ask);
-  const ended = sent?.state === 'done' || sent?.state === 'failed' || shown.gone;
+  const sent = answers.sentOf(shown.ask);
+  const given = answers.isDone(shown.ask);
   return (
     <>
-      {ended && <Outcome sent={sent} state={<AskState {...props} />} />}
-      {gate !== null && <Decide {...props} gate={gate} />}
+      {(given || sent?.state === 'failed' || shown.gone) && <Outcome sent={sent} state={<AskState {...props} />} />}
+      {given && sent !== undefined && <TakeBack sent={sent} answers={answers} />}
+      {!given && gate !== null && <Decide {...props} gate={gate} />}
       {row !== null && (
         <div className="inbox-actions">
           <MarkButtons marks={attention} item={row.item} />

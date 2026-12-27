@@ -3303,6 +3303,16 @@
     ],
     "ui.inbox.groups": ["Gruppen"],
     "ui.inbox.keys": ["Mit j und k wechseln Sie die Zeile, mit Enter öffnen Sie sie, mit x kreuzen Sie sie an."],
+    "ui.inbox.leaves": [
+      [
+        "state",
+        "select",
+        { "held": ["Geht in wenigen Sekunden raus."], "sending": ["Ist unterwegs."], "other": ["Gesendet."] }
+      ]
+    ],
+    "ui.inbox.look-again": [
+      "Ein neuer Commit kam, bevor Ihre Freigabe verwendet wurde. Sie zählt daher nicht. Bitte sehen Sie erneut hin."
+    ],
     "ui.inbox.newer-commit": [
       "Der Pull Request steht jetzt auf ",
       ["head"],
@@ -3330,7 +3340,16 @@
       ", die letzte mit ",
       ["findings"]
     ],
-    "ui.inbox.said": ["Gesendet: ", ["title"]],
+    "ui.inbox.said": [
+      [
+        "held",
+        "select",
+        {
+          "true": [["title"], ": geht in 10 Sekunden raus. „Rückgängig“ nimmt es zurück."],
+          "other": ["Gesendet: ", ["title"]]
+        }
+      ]
+    ],
     "ui.inventory.empty": [
       [
         "part",
@@ -3972,6 +3991,48 @@
     "ui.offline.again": ["Neu verbinden"],
     "ui.organization.link": ["Einstellungen für alle Projekte von ", ["owner"]],
     "ui.organization.note": ["Diese Einstellungen gelten für alle Projekte. Was ein Projekt selbst setzt, geht vor."],
+    "ui.outbox": ["Noch nicht gesendet"],
+    "ui.outbox.about": [
+      "Die App hält jede Antwort 10 Sekunden zurück, auch wenn Sie diese Seite schließen. Endet die App in dieser Zeit, wird nichts gesendet und die Antwort wartet wieder auf Sie."
+    ],
+    "ui.outbox.all": [["act", "select", { "back": ["Alle zurücknehmen"], "other": ["Jetzt senden"] }]],
+    "ui.outbox.answered": ["Beantwortet mit ", ["letter"]],
+    "ui.outbox.count": [["count", "plural", { "one": ["#", " Antwort"], "other": ["#", " Antworten"] }]],
+    "ui.outbox.row": [
+      [
+        "state",
+        "select",
+        {
+          "held": ["Geht in ", ["seconds"], " s raus"],
+          "sending": ["Ist unterwegs"],
+          "done": ["Gesendet"],
+          "failed": ["Nicht angenommen"],
+          "other": ["Zurückgenommen"]
+        }
+      ]
+    ],
+    "ui.outbox.said": [
+      ["state", "select", { "back": ["Zurückgenommen"], "late": ["Schon gesendet"], "other": ["Gesendet"] }]
+    ],
+    "ui.outbox.words": [
+      [
+        "state",
+        "select",
+        {
+          "held": [
+            [
+              "count",
+              "plural",
+              {
+                "one": ["#", " geht in ", ["seconds"], " s raus"],
+                "other": ["#", " gehen in ", ["seconds"], " s raus"]
+              }
+            ]
+          ],
+          "other": [["count", "plural", { "one": ["#", " nicht angenommen"], "other": ["#", " nicht angenommen"] }]]
+        }
+      ]
+    ],
     "ui.overview.health": [
       [
         "item",

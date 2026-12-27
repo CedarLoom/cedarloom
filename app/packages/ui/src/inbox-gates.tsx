@@ -1,20 +1,21 @@
+import { answerId, type OwnerAnswer, TITLE_LENGTH } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Stack, Text } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { QuestionBox } from './question.tsx';
 import { WithFindings } from './findings.tsx';
 import { pageOf } from './github-page.ts';
+import { type HeldAnswer, useHeldAnswers } from './held-answers.ts';
 import { Listing } from './listing.tsx';
-import { type Answered, dataOf, Failed, failureOf, focusedInPlace, useAnswer } from './load.tsx';
+import { type Answered, dataOf, Failed, failureOf, focusedInPlace, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { accepted, useRequest } from './request.ts';
+import { useRequest } from './request.ts';
 import { Section } from './section.tsx';
 import { When } from './when.tsx';
 
 type Run = components['schemas']['RunList']['runs'][number];
-export type Decision = components['schemas']['GateDecisionInput']['decision'];
+export type Decision = Extract<OwnerAnswer, { kind: 'gate' }>['decision'];
 
 /** The open owner gate of a pull request at the head it holds. */
 export interface OpenGate {
@@ -74,14 +75,17 @@ const openGates = (runs: readonly Run[]): OpenGate[] => {
 export const isCritical = (risk: Run['risk']): boolean => risk === null || risk === 'critical';
 
 /** The key of the pull request a gate holds, as owner/repo#n. */
-export const gateTask = ({ repo, pr }: OpenGate): string => `${repo}#${String(pr)}`;
+export const gateTask = ({ repo, pr }: Pick<OpenGate, 'repo' | 'pr'>): string => `${repo}#${String(pr)}`;
 
-/** Sends the decision on `gate` at the head it holds. */
-export const sendDecision = async (client: Api, gate: OpenGate, decision: Decision): Promise<Decision> => {
-  const { repo, pr, head } = gate;
-  accepted(await client.POST('/api/gate', { body: { repo, pr, head, decision } }));
-  return decision;
-};
+/** The decision on `gate` at the head it holds, under the title the owner saw. */
+export const gateAnswer = ({ repo, pr, head }: OpenGate, decision: Decision, title: string): OwnerAnswer => ({
+  kind: 'gate',
+  repo,
+  pr,
+  head,
+  decision,
+  title: title.slice(0, TITLE_LENGTH),
+});
 
 const SETTLE_MS = 500;
 
@@ -122,8 +126,8 @@ const MergeQuestion = ({
 );
 
 /**
- * Approve and Reject of a gate; approving a critical one asks first, in their place. `sending` is the decision on its way,
- * `decided` keeps both off once one was taken.
+ * Approve and Reject of a gate; approving a critical one asks first, in their place, and then goes out at once (`now`).
+ * `sending` is the decision on its way, `decided` keeps both off once one was taken.
  */
 export const GateButtons = ({
   gate,
@@ -134,7 +138,7 @@ export const GateButtons = ({
   gate: OpenGate;
   sending: Decision | null;
   decided: boolean;
-  decide: (decision: Decision) => Promise<unknown>;
+  decide: (decision: Decision, now: boolean) => Promise<unknown>;
 }): ReactNode => {
   // `back` once the question closed, so Approve takes the focus the question had.
   const [asking, setAsking] = useState<'no' | 'yes' | 'back'>('no');
@@ -143,14 +147,14 @@ export const GateButtons = ({
       <MergeQuestion
         gate={gate}
         sending={sending !== null}
-        send={() => void decide('approve').finally(() => setAsking('no'))}
+        send={() => void decide('approve', true).finally(() => setAsking('no'))}
         cancel={() => setAsking('back')}
       />
     );
   }
   const press = (decision: Decision): void => {
     if (decision === 'approve' && isCritical(gate.risk)) setAsking('yes');
-    else void decide(decision);
+    else void decide(decision, false);
   };
   return (
     <Group gap="xs">
@@ -171,27 +175,53 @@ export const GateButtons = ({
   );
 };
 
-// The buttons of one gate and what became of the last press: made, or why cedarloom refused it. An answer reads the
-// journal again.
+// The decision on `gate` the server holds, by the id it is taken back with, or sent, or why cedarloom refused it.
+const decidedOf = (
+  list: readonly HeldAnswer[],
+  gate: OpenGate,
+): { decided: Decision | null; refused: string | null; held?: string } => {
+  const held = list.find(({ id }) => id === answerId({ kind: 'gate', ...gate }));
+  if (held?.answer.kind !== 'gate') return { decided: null, refused: null };
+  return held.refusal === null
+    ? { decided: held.answer.decision, refused: null, ...(held.state === 'held' && { held: held.id }) }
+    : { decided: null, refused: refusalText(held.refusal) };
+};
+
+// The buttons of one gate and what became of the last press: made, with its Undo while it can be taken back, or why cedarloom refused it.
 const Actions = ({ client, gate }: { client: Api; gate: OpenGate }): ReactNode => {
-  const queries = useQueryClient();
-  const deciding = useRequest((decision: Decision) => sendDecision(client, gate, decision));
+  const { list, give, takeBack } = useHeldAnswers(client);
+  const deciding = useRequest(({ decision, now }: { decision: Decision; now: boolean }) =>
+    give([gateAnswer(gate, decision, gateTask(gate))], now),
+  );
+  const taking = useRequest((id: string) => takeBack([id]));
+  const { decided, refused, held } = decidedOf(list, gate);
+  const failed = deciding.error ?? taking.error ?? refused;
   return (
     <Stack gap={4}>
       <GateButtons
         gate={gate}
-        sending={deciding.sending ? (deciding.variables ?? null) : null}
-        decided={deciding.data !== undefined}
-        decide={async (decision) => {
-          if (await deciding.send(decision)) await queries.invalidateQueries({ queryKey: ['journal'] });
-        }}
+        sending={deciding.sending ? (deciding.variables?.decision ?? null) : null}
+        decided={decided !== null}
+        decide={(decision, now) => deciding.send({ decision, now })}
       />
-      {deciding.error !== null && (
+      {failed !== null && (
         <Text size="xs" c="var(--cl-danger-text)" role="alert">
-          {deciding.error}
+          {failed}
         </Text>
       )}
-      {deciding.data !== undefined && <Text size="xs">{text('ui.gates.decided', { decision: deciding.data })}</Text>}
+      {decided !== null && (
+        <Group gap="xs">
+          <Text size="xs">{text('ui.gates.decided', { decision: decided })}</Text>
+          <Button
+            size="compact-xs"
+            variant="default"
+            disabled={held === undefined}
+            onClick={() => held !== undefined && void taking.send(held)}
+          >
+            {text('ui.settings.undo', { key: 'none' })}
+          </Button>
+        </Group>
+      )}
     </Stack>
   );
 };

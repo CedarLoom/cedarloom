@@ -66,7 +66,7 @@ The sidebar lists 12 pages in four groups, and some hold their views as tabs, ea
 
 The command palette opens each page, and each tab of Tasks, Flows, Metrics and usage and Settings, by its name.
 
-Every page stands in one frame. The browser tab names the page, and an address without a page says so and leads to Home. Messages of a page show on the line under its title, and the status line at the bottom holds Undo of the last change and says whether everything is sent. A question before Stop opens in the column at the right, with its buttons at its foot. When the app does not answer, the page keeps what it showed and says since when. `?` lists the keys; Settings, Display switches the keys of a single character off.
+Every page stands in one frame. The browser tab names the page, and an address without a page says so and leads to Home. Messages of a page show on the line under its title, and the status line at the bottom holds Undo of the last change and says whether everything is sent, or in how many seconds your next answer goes out; a click there opens [Not sent yet](#inbox). A question before Stop opens in the column at the right, with its buttons at its foot. When the app does not answer, the page keeps what it showed and says since when. `?` lists the keys; Settings, Display switches the keys of a single character off.
 
 Approved extensions add to built-in views through [UI slots](../extensions/where-to-hook-in.mdx#slots): widgets below Home's own parts, figures and buttons beside the Board's and Accounts' titles, buttons in the heading row of an agent on Accounts, buttons on each account, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in the side column with the command it runs, unless you [granted it](../extensions/publish-and-update.mdx#stop-the-app-from-asking-each-time). An extension's views without a slot have their own entries under Extensions. A Board action whose `when` names a `repo` shows only while the filter keeps that one project.
 
@@ -115,6 +115,14 @@ The open entry shows as a card beside the list, in a narrow window as a sheet:
 
 After an answer the next card opens. It takes no press for half a second, so a second click answers nothing.
 
+The app holds each answer for 10 seconds and then sends it, also when you close the page:
+
+- `z` or Undo in the status line takes the last one back, Undo on its card any. "Not sent yet", which opens from the end of the status line, lists all of them, with Undo all and Send now.
+- If the app ends in that time, the answer is not sent and waits for you again.
+- An approval counts only for the commit you saw. If a newer one came, it is not used, "Not sent yet" says why, and the new commit's card asks you to look again.
+- A critical approval goes out at once after its question and cannot be taken back.
+- Approvals of low and medium risk have a box: Approve selected gives them together, and one Undo takes them back. High and critical ones need an answer each.
+
 ![Approving a critical change: the card asks again and names the pull request and the full commit the watcher then merges.](../../../app/docs/screenshots/inbox-gate-light.png#gh-light-mode-only)![Approving a critical change: the card asks again and names the pull request and the full commit the watcher then merges.](../../../app/docs/screenshots/inbox-gate-dark.png#gh-dark-mode-only)
 
 Only the approval of a critical change, or of one of no known risk, asks a second time, with the full commit. A refused answer shows its reason on the card.
@@ -131,7 +139,7 @@ A stopped watcher and a task that gave up (failed, refused, timed out or stalled
 
 Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, the watcher's restarts in the last 24 hours, from `cedarloom status`, and the low, medium or high choices CedarLoom took for you in the last 24 hours, counted in one row that leads to the choices of that day. The thresholds are the ones `cedarloom config show` prints under `app`: your settings, else their defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage, the status and the choices are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
 
-The Inbox lists new and seen entries; the number at its link counts the new ones. A new one has Mark seen and Dismiss, a seen one Dismiss and Restore; a row you mark keeps its place until the Inbox opens again. A box on each row picks it: Mark all seen and Dismiss selected sit on a line above the list, which stays while nothing is picked. Dismissed, the last of the filters, lists the dismissed entries, each with Restore, and Restore selected. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
+The Inbox lists new and seen entries; the number at its link counts the new ones. A new one has Mark seen and Dismiss, a seen one Dismiss and Restore; a row you mark keeps its place until the Inbox opens again. A box on each of these rows picks it: Mark all seen and Dismiss selected sit on a line above the list, which stays while nothing is picked. Dismissed, the last of the filters, lists the dismissed entries, each with Restore, and Restore selected. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
 
 Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
 

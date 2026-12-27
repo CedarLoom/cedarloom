@@ -3,6 +3,7 @@ import { GuardList, PullView, StartQueueResult } from '@cedarloom/core';
 import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import { type Answers, recordedRead, target, viewLink, viewWith } from './fixtures.ts';
+import { heldStore } from './held-store.ts';
 import { ANSWERS } from './showcase-data.ts';
 import { manyAgents, STUCK } from './showcase-many.ts';
 import { CLI, NOW, TIDE } from './showcase-tasks.ts';
@@ -103,8 +104,7 @@ const answersOf = (agents: number): Answers => {
       },
     ],
     'POST /api/bench/compare': () => [200, recordedRead('bench-compare.json')],
-    'POST /api/gate': () => [200, { output: 'approved' }],
-    'POST /api/answer': () => [200, { output: 'answered A' }],
+    ...heldStore().answers,
     'POST /api/watcher/stop': () => [200, { output: 'job cancelled' }],
     'POST /api/watcher/mode': () => [200, { output: 'mode set' }],
     'POST /api/queue/move': () => [200, read['GET /api/queue']],
@@ -131,16 +131,16 @@ const tab = (page: Page, name: string): Locator => main(page).getByRole('tab', {
 const TASKS: Task[] = [
   {
     name: 'approve the change that waits for you',
-    sends: '/api/gate',
+    sends: '/api/held',
     run: async (user, page) => {
       await user.click(page.getByRole('link', { name: /^Inbox \d+$/ }));
-      await user.click(main(page).getByRole('button', { name: 'Approve' }));
+      await user.click(main(page).getByRole('button', { name: 'Approve', exact: true }));
       await user.click(main(page).getByRole('button', { name: 'Yes, merge it' }));
     },
   },
   {
     name: 'answer the question of an agent',
-    sends: '/api/answer',
+    sends: '/api/held',
     run: async (user, page) => {
       await user.click(page.getByRole('link', { name: /^Inbox \d+$/ }));
       await user.click(

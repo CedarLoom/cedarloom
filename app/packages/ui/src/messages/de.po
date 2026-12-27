@@ -2981,7 +2981,47 @@ msgstr "{answer, select, approve {Freigegeben} merged {Gemergt} reject {Abgelehn
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.said"
-msgstr "Gesendet: {title}"
+msgstr "{held, select, true {{title}: geht in 10 Sekunden raus. „Rückgängig“ nimmt es zurück.} other {Gesendet: {title}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.leaves"
+msgstr "{state, select, held {Geht in wenigen Sekunden raus.} sending {Ist unterwegs.} other {Gesendet.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.look-again"
+msgstr "Ein neuer Commit kam, bevor Ihre Freigabe verwendet wurde. Sie zählt daher nicht. Bitte sehen Sie erneut hin."
+
+#. js-lingui-explicit-id
+msgid "ui.outbox"
+msgstr "Noch nicht gesendet"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.about"
+msgstr "Die App hält jede Antwort 10 Sekunden zurück, auch wenn Sie diese Seite schließen. Endet die App in dieser Zeit, wird nichts gesendet und die Antwort wartet wieder auf Sie."
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.words"
+msgstr "{state, select, held {{count, plural, one {# geht in {seconds} s raus} other {# gehen in {seconds} s raus}}} other {{count, plural, one {# nicht angenommen} other {# nicht angenommen}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.count"
+msgstr "{count, plural, one {# Antwort} other {# Antworten}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.row"
+msgstr "{state, select, held {Geht in {seconds} s raus} sending {Ist unterwegs} done {Gesendet} failed {Nicht angenommen} other {Zurückgenommen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.answered"
+msgstr "Beantwortet mit {letter}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.said"
+msgstr "{state, select, back {Zurückgenommen} late {Schon gesendet} other {Gesendet}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.all"
+msgstr "{act, select, back {Alle zurücknehmen} other {Jetzt senden}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.close"

@@ -2,9 +2,9 @@ import { Drawer, VisuallyHidden } from '@mantine/core';
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { PickBox, type Picked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
-import { type Answers, sentOf, type Shown, takes } from './inbox-answers.ts';
-import { type Ask, type AskKind, arranged } from './inbox-asks.ts';
-import { Listing } from './listing.tsx';
+import { type Answers, type Shown, takes } from './inbox-answers.ts';
+import { type Ask, type AskKind, arranged, inGroup } from './inbox-asks.ts';
+import { Listing, TickBox } from './listing.tsx';
 import { Reference } from './inbox-reference.tsx';
 import { AskCard, askLabel, AskState, type CardProps } from './inbox-card.tsx';
 import { useMediaQuery } from './media-query.ts';
@@ -111,7 +111,18 @@ const AskTable = ({
       )}
       tick={(key) => {
         const row = byKey.get(key)?.ask.row;
-        return row != null && <PickBox marks={of.attention} item={row.item} picked={picked} />;
+        if (row != null) return <PickBox marks={of.attention} item={row.item} picked={picked} />;
+        const ask = byKey.get(key)?.ask;
+        return (
+          ask !== undefined &&
+          inGroup(ask) && (
+            <TickBox
+              name={text('ui.attention.pick', { item: ask.title })}
+              ticked={picked.keys.has(key)}
+              toggle={() => picked.toggle(key)}
+            />
+          )
+        );
       }}
       group={(key) => headingOf(byKey.get(key)?.group ?? 'step')}
     />
@@ -138,7 +149,7 @@ const nextOf = (shown: readonly Shown[], key: string | null, answers: Answers): 
 
 // The asks in the order this view showed them first: a later one follows at the end and one a read drops stays, so no row
 // moves under a press; an answered one keeps the form it was answered in.
-const usePlaces = (asks: readonly Ask[], { sent }: Answers, keep: (repo: string | null) => boolean): Placed[] => {
+const usePlaces = (asks: readonly Ask[], { sentOf }: Answers, keep: (repo: string | null) => boolean): Placed[] => {
   const [places, setPlaces] = useState(() => arranged(asks));
   const placed = new Set(places.map(({ key }) => key));
   const added = asks.filter(({ key }) => !placed.has(key));
@@ -147,7 +158,7 @@ const usePlaces = (asks: readonly Ask[], { sent }: Answers, keep: (repo: string 
   return places
     .map((place) => {
       const ask = now.get(place.key) ?? place;
-      const answer = sentOf(sent, ask);
+      const answer = sentOf(ask);
       return { ask: answer?.state === 'done' ? answer.ask : ask, gone: !now.has(place.key), group: place.kind };
     })
     .filter(({ ask }) => keep(ask.repo));
@@ -217,8 +228,8 @@ export const InboxDecisions = ({
   const { beside, opened, card, close, show, next } = useOpenedCard(shown, of.answers, list);
   const [said, setSaid] = useState('');
   if (shown.length === 0) return null;
-  const answered = (ask: Ask): void => {
-    setSaid(text('ui.inbox.said', { title: ask.title }));
+  const answered = (ask: Ask, now: boolean): void => {
+    setSaid(text('ui.inbox.said', { title: ask.title, held: String(!now) }));
     next(ask);
   };
   const parts = card !== undefined && (
