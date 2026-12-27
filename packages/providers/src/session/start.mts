@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { configHome, containerLine } from '@cedarloom/config/config';
 import { MAX_STEPS } from '@cedarloom/config/flow';
-import { PROVIDER_ENV } from '@cedarloom/config/policy';
 import type { SandboxJob, SandboxProvider, Tokens } from '@cedarloom/contracts/sandbox';
 import type { RegenerateSpec } from '@cedarloom/contracts/session';
 import { agent } from '@cedarloom/hosts/agent/contract';
@@ -21,6 +20,7 @@ import { claudeDependencyPluginDirs } from '@cedarloom/shared/skills';
 import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
 import { proxyThread } from '../sandbox/proxy.mts';
 import { sandbox } from '../sandbox/registry.mts';
+import { PROVIDER_HOSTS } from '../sandbox/srt.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
 import { credentialsInput, credentialsOf, scrubbed, stageKey, type Credentials } from './credentials.mts';
 import { credentialed } from './origin.mts';
@@ -147,7 +147,6 @@ function probeWith(box: SandboxProvider, job: SandboxJob, tokens: Tokens, env: N
 // (container.mts ENGINE_VARS), each repository and issue provider's host and extra variables, and none that changes how Node.js
 // starts, as NODE_OPTIONS does.
 const RUN_VARS = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PROJECT_NAME|XDG_STATE_HOME|CEDARLOOM_STATE_DIR|XDG_CONFIG_HOME)$/;
-const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...(env.extra ?? [])]));
 export const runEnv = (k: string) => RUN_VARS.test(k) || ENGINE_VARS.has(k) || PROVIDER_HOSTS.has(k);
 
 // The sandbox job of a job in folder dir, its worktree and clone (repo), with what sandboxOf gave for it. It holds no token.

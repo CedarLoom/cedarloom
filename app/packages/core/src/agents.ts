@@ -8,6 +8,7 @@ import type { Refusal } from './finding.ts';
 /** The agents cedarloom's config schema names. */
 export const KnownAgent = z.enum(AGENTS);
 
+export { AGENT_NAMES } from '@cedarloom/config/agent-names';
 export { inSession, SESSION_MARKS } from '@cedarloom/hosts/agents';
 
 /** The effort levels to pick beside empty (not set), the least first. */

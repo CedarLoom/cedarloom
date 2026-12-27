@@ -1,4 +1,5 @@
 export {
+  AGENT_NAMES,
   addCandidate,
   agentScopeRefusal,
   AgentSetup,
