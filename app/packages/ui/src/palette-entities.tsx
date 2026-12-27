@@ -14,10 +14,11 @@ import { useAttention } from './attention.tsx';
 import { restartText, type Updated, updateCli } from './cli-update.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { configKey } from './config-clone.ts';
-import { GITHUB, ownerOf, shortRepoOf } from './github-page.ts';
+import { type Links, ownerOf, shortRepoOf, useLinks } from './github-page.ts';
 import { type InboxPick, inboxRows } from './inbox-rows.ts';
 import { keyOf, layerOf } from './guard-pane.tsx';
 import { dataOf, useAnswer } from './load.tsx';
+import { jobKind } from './starts.tsx';
 import { REREAD_MS } from './palette-actions.tsx';
 import { text } from './message.ts';
 import { attentionFix } from './row-actions.ts';
@@ -31,11 +32,11 @@ type Jobs = WatcherOverview['inProgress'];
 const groupOf = (group: 'projects' | 'pulls' | 'issues' | 'jobs' | 'keys' | 'rules' | 'inbox'): string =>
   text('ui.palette.group', { group });
 
-const itemUrl = (repo: string, number: number, pull: boolean): string =>
-  `${GITHUB}/${repo}/${pull ? 'pull' : 'issues'}/${String(number)}`;
+const taskHref = (links: Links, repo: string, number: number, pr: number | null): string | undefined =>
+  links.page(repo, number, pr === null ? 'issue' : 'pullRequest') ?? undefined;
 
-// The pull request of each task, else its issue, once each, with the title a running job gives it; each opens on GitHub.
-const taskEntries = (tasks: TaskNames['tasks'], jobs: Jobs): PaletteCommand[] => {
+// The pull request of each task, else its issue, once each, with the title a running job gives it; each opens on its host, where known.
+const taskEntries = (tasks: TaskNames['tasks'], jobs: Jobs, links: Links): PaletteCommand[] => {
   const titles = new Map<string, string>(
     jobs.flatMap(({ repo, numbers, titles: named }) =>
       numbers.map((number, at): [string, string] => [`${repo}#${String(number)}`, named[at] ?? '']),
@@ -54,15 +55,16 @@ const taskEntries = (tasks: TaskNames['tasks'], jobs: Jobs): PaletteCommand[] =>
       kind: 'issue',
       keywords: outcome ?? undefined,
       icon: pr === null ? <CircleDot size={16} aria-hidden /> : <GitPullRequest size={16} aria-hidden />,
-      href: itemUrl(repo, number, pr !== null),
+      href: taskHref(links, repo, number, pr),
     });
   }
   return [...seen.values()];
 };
 
 // Each running job by its title, found by its id, repository and status too; it opens its pull request or issue.
-const jobEntries = (jobs: Jobs): PaletteCommand[] =>
-  jobs.flatMap(({ job, repo, numbers, titles, status }) => {
+const jobEntries = (jobs: Jobs, links: Links): PaletteCommand[] =>
+  jobs.flatMap((running) => {
+    const { job, repo, numbers, titles, status } = running;
     const [number] = numbers;
     if (number === undefined) return [];
     return [
@@ -73,8 +75,7 @@ const jobEntries = (jobs: Jobs): PaletteCommand[] =>
         kind: 'item' as const,
         keywords: `${job} ${status}`,
         icon: <Workflow size={16} aria-hidden />,
-        // GitHub sends an issue's address on to the pull request of that number.
-        href: itemUrl(repo, number, false),
+        href: links.page(repo, number, jobKind(running, 0)) ?? undefined,
       },
     ];
   });
@@ -125,7 +126,7 @@ const outcomeOfUpdate = (updated: Updated): Outcome => {
 const inboxEntry = (
   { group, item }: ReturnType<typeof inboxRows>[number],
   reads: Parameters<typeof attentionFix>[1],
-  { client, queries }: { client: Api; queries: QueryClient },
+  { client, queries, links }: { client: Api; queries: QueryClient; links: Links },
   show: (group: InboxPick) => void,
 ): PaletteCommand => {
   const command: PaletteCommand = {
@@ -136,7 +137,7 @@ const inboxEntry = (
     ephemeral: true,
     icon: <Inbox size={16} aria-hidden />,
   };
-  const fix = attentionFix(item, reads);
+  const fix = attentionFix(item, reads, links);
   if (fix?.kind === 'owner') command.href = fix.url;
   else if (fix?.kind === 'cli') {
     const body = fix.fix;
@@ -189,6 +190,7 @@ export const usePaletteEntities = (
 ): { projects: PaletteCommand[]; entities: PaletteCommand[]; needed: PaletteCommand[] } => {
   const navigate = useNavigate();
   const queries = useQueryClient();
+  const links = useLinks();
   // While open, the Inbox's own reads, so its rows and checks are those the Inbox shows.
   const attention = useAttention(client, opened);
   const { reads } = attention;
@@ -206,7 +208,7 @@ export const usePaletteEntities = (
   );
   const jobs = reads.overview?.inProgress ?? [];
   const inbox = inboxRows(attention.layout, reads).map((row) =>
-    inboxEntry(row, reads, { client, queries }, (group) => void navigate({ to: '/inbox', search: { group } })),
+    inboxEntry(row, reads, { client, queries, links }, (group) => void navigate({ to: '/inbox', search: { group } })),
   );
   const projects = projectEntries(
     watched,
@@ -215,8 +217,8 @@ export const usePaletteEntities = (
   );
   const entities = [
     ...inbox,
-    ...taskEntries(names?.tasks ?? [], jobs),
-    ...jobEntries(jobs),
+    ...taskEntries(names?.tasks ?? [], jobs, links),
+    ...jobEntries(jobs, links),
     // The row it opens scrolls to itself.
     ...keyEntries(settings, (key) => void navigate({ to: '/settings', search: { key }, resetScroll: false })),
     ...ruleEntries(

@@ -28,7 +28,7 @@ const noop = () => undefined;
 const WATCHED: WatchedRepos = {
   again: noop,
   refresh: noop,
-  answered: okAnswer({ findings: [], repos: [{ clone: '/src/app', workMode: 'build', repo: 'acme/app' }] }),
+  answered: okAnswer({ findings: [], pages: {}, repos: [{ clone: '/src/app', workMode: 'build', repo: 'acme/app' }] }),
 };
 
 const LIST: TriggerList = {

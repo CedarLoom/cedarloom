@@ -70,13 +70,14 @@ const buildsIn = (watched: WatchedRepos, repo: string): boolean => {
 
 /** One row per watched project: its tasks by state, listed in the side column, and whether it takes new work. */
 export const Board = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
-  const { overviewRead, queueRead, journal, stuckMinutes } = useBoardReads(client);
+  const { overviewRead, queueRead, journal, stuckMinutes, links } = useBoardReads(client);
   const tasksRead = useRecentTasks(client);
   const tasks = dataOf(tasksRead.answered)?.tasks ?? null;
   const now = useNow();
   const newWork = useNewWork(client, watched);
   const projects = (dataOf(watched.answered)?.repos ?? []).map(({ repo }) => repo);
-  const options = { tasks, journal, stuckMinutes, now, projects, builds: (repo: string) => buildsIn(watched, repo) };
+  const builds = (repo: string): boolean => buildsIn(watched, repo);
+  const options = { tasks, journal, stuckMinutes, now, links, projects, builds };
   const again = (): void => {
     overviewRead.again();
     queueRead.again();

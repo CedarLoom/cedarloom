@@ -77,7 +77,7 @@ const TaskOf = ({ pull, client }: { pull: Pull; client: Api }): ReactNode => {
   return (
     <Group gap="md">
       {task.title !== null && <Text>{task.title}</Text>}
-      {task.issue !== null && <ItemLink item={itemOf({ repo, number: task.issue })} />}
+      {task.issue !== null && <ItemLink item={itemOf({ repo, number: task.issue })} kind="issue" />}
       {task.tracker !== null && <Text>{task.tracker}</Text>}
       {found !== null && (
         <Anchor renderRoot={(props) => <Link to="/tasks/$taskId" params={{ taskId: taskKey(found) }} {...props} />}>

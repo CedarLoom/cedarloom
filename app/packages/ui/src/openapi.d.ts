@@ -8760,6 +8760,16 @@ export interface components {
         workMode: 'off' | 'watch' | 'fix' | 'build';
         clone: string | null;
       }[];
+      pages: {
+        [key: string]: {
+          repository: string | null;
+          issue: string | null;
+          pullRequest: string | null;
+          item: string | null;
+          commit: string | null;
+          rules: string | null;
+        };
+      };
       findings: {
         /** @enum {string} */
         code:
@@ -14697,6 +14707,16 @@ export interface components {
         workMode: 'off' | 'watch' | 'fix' | 'build';
         clone: string | null;
       }[];
+      pages: {
+        [key: string]: {
+          repository: string | null;
+          issue: string | null;
+          pullRequest: string | null;
+          item: string | null;
+          commit: string | null;
+          rules: string | null;
+        };
+      };
       findings: {
         /** @enum {string} */
         code:

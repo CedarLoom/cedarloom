@@ -13,7 +13,7 @@ import { useOverview } from './overview-read.ts';
 import { type QueueRow, queueRows } from './queue-table.ts';
 import { useStartText } from './start-text.ts';
 import { useInScope } from './repo-scope.tsx';
-import { ItemLink, itemOf } from './starts.tsx';
+import { ItemLink, itemOf, startKind } from './starts.tsx';
 import { percentText } from './task-format.ts';
 import { useAccounts } from './use-accounts.ts';
 import { Resets, UsageBar } from './usage-lines.tsx';
@@ -220,6 +220,16 @@ const Usage = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
+// A start's title, linked to its page unless it is a ticket's.
+const NextTitle = ({ row }: { row: QueueRow }): ReactNode =>
+  row.issue === null ? (
+    <ItemLink item={itemOf(row)} kind={startKind(row)}>
+      {row.title}
+    </ItemLink>
+  ) : (
+    <span>{row.title}</span>
+  );
+
 // The order is that of the last poll, so a ticket it started is left out once its task runs.
 const Next = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const now = useNow();
@@ -259,7 +269,7 @@ const Next = ({ client, watched }: { client: Api; watched: WatchedRepos }): Reac
           {/* By its position: a new order changes what a line says, and no line moves. */}
           {rows.map((row) => (
             <li key={row.position}>
-              {row.issue === null ? <ItemLink item={itemOf(row)}>{row.title}</ItemLink> : <span>{row.title}</span>}
+              <NextTitle row={row} />
               <Text size="xs" c="dimmed" title={row.held ?? undefined}>
                 {`${startText(row).words}, ${row.repo}`}
               </Text>

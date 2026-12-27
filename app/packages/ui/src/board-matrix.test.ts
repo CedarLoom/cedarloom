@@ -1,3 +1,5 @@
+import { githubPages } from './fixtures/pages.ts';
+import { linksOf } from './github-page.ts';
 import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
@@ -8,6 +10,10 @@ import { TASK_STATES } from './factory-map.ts';
 import type { components } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
 import type { FullTask } from './task-measures.ts';
+
+const links = linksOf(
+  githubPages('acme/app', 'acme/cedarloom', 'acme/docs', 'acme/field-notes', 'acme/site', 'acme/zebra'),
+);
 
 type Schemas = components['schemas'];
 
@@ -206,7 +212,7 @@ const renderBoard = (
     answer: { response: ok, data: value },
     kept: at === undefined ? null : { at, arrived: NOW, failure: null },
   });
-  const repos: Schemas['WatchedRepos'] = { repos: [], findings: [] };
+  const repos: Schemas['WatchedRepos'] = { repos: [], pages: {}, findings: [] };
   const watched = { answer: { response: ok, data: repos }, kept: null };
   return renderView(
     '/board',
@@ -227,11 +233,11 @@ const renderBoard = (
 
 it('board matrix: the next start of an outside tracker names its own reference and has no GitHub page', () => {
   const outside = { ...queue, starts: queue.starts.map((start) => ({ ...start, issue: 'PROJ-5' })) };
-  const { next } = boardMatrix(overview, { queue: outside, tasks: taskRecords, stuckMinutes: 30, now: NOW });
+  const { next } = boardMatrix(overview, { queue: outside, tasks: taskRecords, stuckMinutes: 30, now: NOW, links });
   expect([next?.issue, next?.url]).toEqual(['PROJ-5', null]);
   const tracked = { ...queue, starts: queue.starts.map((start) => ({ ...start, issue: 'grp/proj#5' })) };
   expect(
-    boardMatrix(overview, { queue: tracked, tasks: taskRecords, stuckMinutes: 30, now: NOW }).next?.url,
+    boardMatrix(overview, { queue: tracked, tasks: taskRecords, stuckMinutes: 30, now: NOW, links }).next?.url,
   ).toBeNull();
 });
 
@@ -282,6 +288,7 @@ it("board matrix task: a ready task carries its rank, size and place among the h
     journal,
     stuckMinutes: 30,
     now: NOW,
+    links,
   });
   const ready = matrixTaskOf(data, 'ACME/cedarloom', 30);
   expect([ready?.priority, ready?.size, ready?.position, ready?.blockers.map(({ ref }) => ref)]).toEqual([
@@ -306,6 +313,7 @@ it('board matrix: a row per project by name, also for a watched one without a ta
     tasks: taskRecords,
     stuckMinutes: 30,
     now: NOW,
+    links,
     projects: ['acme/zebra', 'ACME/app'],
   });
   expect(data.rows.map(({ repo, cells }) => [repo, TASK_STATES.map((state) => cells[state].length)])).toEqual([
@@ -322,7 +330,7 @@ it('board matrix: a row per project by name, also for a watched one without a ta
 });
 
 it('board matrix: no ticket of a project without new work is the next start', () => {
-  const options = { queue, stuckMinutes: 30, now: NOW, builds: (repo: string) => repo !== 'acme/app' };
+  const options = { queue, stuckMinutes: 30, now: NOW, links, builds: (repo: string) => repo !== 'acme/app' };
   expect(boardMatrix(overview, options).next).toBeNull();
 });
 
@@ -396,6 +404,7 @@ it('board matrix one cell: places every task in exactly one cell even across mix
     tasks: taskRecords,
     stuckMinutes: 30,
     now: NOW,
+    links,
   });
   const seen = new Map<string, string[]>();
   for (const row of data.rows) {
@@ -420,7 +429,10 @@ it('board rows first: the task records give the merged pull requests, without a 
     outcome: 'merged',
     end: hoursAgo(3),
   };
-  const first = partialMatrix({ ...overview, merged: [] }, { queue, tasks: [merged], stuckMinutes: 30, now: NOW });
+  const first = partialMatrix(
+    { ...overview, merged: [] },
+    { queue, tasks: [merged], stuckMinutes: 30, now: NOW, links },
+  );
   expect(matrixTaskOf(first, 'acme/cedarloom', 41)?.state).toBe('shipped');
   expect(first.totals.shipped).toBeNull();
   const more = [50, 51, 52, 53, 54, 55].map((number) => ({
@@ -430,13 +442,13 @@ it('board rows first: the task records give the merged pull requests, without a 
     url: 'https://github.com/acme/cedarloom/pulls',
     mergedAt: hoursAgo(1),
   }));
-  const all = boardMatrix({ ...overview, merged: more }, { queue, tasks: [merged], stuckMinutes: 30, now: NOW });
+  const all = boardMatrix({ ...overview, merged: more }, { queue, tasks: [merged], stuckMinutes: 30, now: NOW, links });
   expect(first.rows.map(({ repo }) => repo)).toEqual(['acme/app', 'acme/cedarloom']);
   expect(all.rows.map(({ repo }) => repo)).toEqual(['acme/app', 'acme/cedarloom']);
 });
 
 it('board matrix hold: a queued task carries the logins it is assigned to and whether its start is held', () => {
-  const data = boardMatrix(overview, { queue, tasks: taskRecords, stuckMinutes: 30, now: NOW });
+  const data = boardMatrix(overview, { queue, tasks: taskRecords, stuckMinutes: 30, now: NOW, links });
   const held = matrixTaskOf(data, 'acme/cedarloom', 30);
   expect([held?.assignees, held?.hold]).toEqual([['ada', 'bo'], true]);
   const other = matrixTaskOf(data, 'acme/app', 25);

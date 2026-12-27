@@ -1,4 +1,4 @@
-import { Anchor, Group, Stack, Text } from '@mantine/core';
+import { Group, Stack, Text } from '@mantine/core';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -8,8 +8,10 @@ import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { type Links, useLinks } from './github-page.ts';
+import { PageLink } from './page-link.tsx';
 import { RubricFailureTable, useRecentRubricFailures } from './score-breakdown.tsx';
-import { matchingRubricFailures, taskGithubLinks } from './score-parts.ts';
+import { matchingRubricFailures, taskPageLinks } from './score-parts.ts';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
 import { statusText, TaskDetail } from './task.tsx';
@@ -21,25 +23,26 @@ type RubricFailure = components['schemas']['RubricScores']['failed'][number];
 
 const ReportLinks = ({ search }: { search: ScoredTaskSearch }): ReactNode => {
   const { repo, issue, pr } = search;
+  const all = useLinks();
   if (repo === undefined) return null;
-  const links = taskGithubLinks({ repo, issue: issue ?? null, pr: pr ?? null });
+  const links = taskPageLinks(all, { repo, issue: issue ?? null, pr: pr ?? null });
   return (
     <Group>
-      {links.issue !== null && issue !== undefined && (
-        <Anchor href={links.issue}>
+      {issue !== undefined && (
+        <PageLink href={links.issue}>
           {text('ui.tasks.link', { kind: 'issue', item: itemOf({ repo, number: issue }) })}
-        </Anchor>
+        </PageLink>
       )}
-      {links.pr !== null && pr !== undefined && (
-        <Anchor href={links.pr}>{text('ui.tasks.link', { kind: 'pr', item: itemOf({ repo, number: pr }) })}</Anchor>
+      {pr !== undefined && (
+        <PageLink href={links.pr}>{text('ui.tasks.link', { kind: 'pr', item: itemOf({ repo, number: pr }) })}</PageLink>
       )}
     </Group>
   );
 };
 
-const fallbackHeader = (search: ScoredTaskSearch): { title: string; primaryGithub: string | null } => {
+const fallbackHeader = (search: ScoredTaskSearch, all: Links): { title: string; primaryGithub: string | null } => {
   const { repo, issue, pr } = search;
-  const links = taskGithubLinks({ repo: repo ?? null, issue: issue ?? null, pr: pr ?? null });
+  const links = taskPageLinks(all, { repo: repo ?? null, issue: issue ?? null, pr: pr ?? null });
   return {
     title: repo === undefined ? text('ui.usage.no-repo') : itemOf({ repo, number: issue ?? pr ?? null }),
     primaryGithub: links.pr ?? links.issue ?? links.repo,
@@ -74,7 +77,7 @@ const ReportFallback = ({
   rubricFailed: readonly RubricFailure[];
   back: () => void;
 }): ReactNode => {
-  const { title, primaryGithub } = fallbackHeader(search);
+  const { title, primaryGithub } = fallbackHeader(search, useLinks());
   return (
     <Stack align="flex-start">
       <DetailHead back={back} label={text('ui.details.back')} title={title} github={primaryGithub} />

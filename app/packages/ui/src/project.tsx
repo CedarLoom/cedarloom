@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
-import { pageOf } from './github-page.ts';
+import { useLinks } from './github-page.ts';
 import { GuardRules } from './guards.tsx';
 import { Empty } from './listing.tsx';
 import { focused, Shown } from './load.tsx';
@@ -32,7 +32,17 @@ interface PageProps {
   guards: GuardsSearch;
 }
 
-// The project's name, work mode and link to GitHub over its tabs.
+// The project's page on its host, where known.
+const HostLink = ({ repo }: { repo: string }): ReactNode => {
+  const page = useLinks().page(repo, null);
+  return page === null ? null : (
+    <Anchor href={page} target="_blank" rel="noreferrer" size="sm">
+      GitHub
+    </Anchor>
+  );
+};
+
+// The project's name, work mode and link to its host over its tabs.
 const Project = ({
   client,
   watched,
@@ -45,9 +55,7 @@ const Project = ({
     <Group gap="md">
       <Title order={2}>{repo}</Title>
       <WorkModeControl client={client} repo={repo} mode={workMode} done={watched.refresh} />
-      <Anchor href={pageOf(repo, null)} target="_blank" rel="noreferrer" size="sm">
-        GitHub
-      </Anchor>
+      <HostLink repo={repo} />
     </Group>
     <ViewTabs
       tabs={['overview', 'settings', 'guards']}

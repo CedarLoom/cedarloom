@@ -7,6 +7,7 @@ import { type BoardMatrixData, type MatrixTask, matrixTaskOf } from './board-mat
 import { Tokens } from './board-matrix.tsx';
 import { ageText } from './factory-map.ts';
 import { text } from './message.ts';
+import { PageLink } from './page-link.tsx';
 import { RiskMeaning } from './risk-meaning.tsx';
 import { silenceText, unknownOutput } from './silence-text.ts';
 
@@ -39,9 +40,9 @@ const Blocker = ({
   return (
     <Group gap={4} wrap="nowrap">
       {taskId === null ? (
-        <Anchor href={blocker.url} size="sm">
+        <PageLink href={blocker.url} size="sm">
           {blocker.ref}
-        </Anchor>
+        </PageLink>
       ) : (
         <Anchor size="sm" renderRoot={(props) => <Link to="/tasks/$taskId" params={{ taskId }} {...props} />}>
           {blocker.ref}

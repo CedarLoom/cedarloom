@@ -6,7 +6,7 @@
 // again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status [--full] | resources [--since <t>] | memory | list | poll | cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>
-//   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | actions --since <t>
+//   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | pages <json> | actions --since <t>
 import type { LogLevel } from '@cedarloom/shared/log';
 
 // Each subcommand loads its own module alone, compiled code from the cache: one that only reads loads nothing of the poll (poll/).
@@ -39,6 +39,7 @@ const COMMANDS: Record<string, Command> = {
   logs: { takes: any, run: async (rest) => (await read()).logs(rest) },
   sensitive: { takes: one, run: async ([input = '']) => (await read()).sensitive(input) },
   clones: { takes: one, run: async ([input = '']) => (await read()).clones(input) },
+  pages: { takes: one, run: async ([input = '']) => (await read()).pages(input) },
   actions: { takes: since, run: async ([, from = '']) => (await read()).actions(from) },
   poll: { takes: none, run: async () => (await import('./commands/wake.mts')).wakeNow() },
   cap: { takes: (rest) => rest.length === 2, run: async ([entry = '', value = '']) => (await import('./commands/cap.mts')).capCommand(entry, value) },

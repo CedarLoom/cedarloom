@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import { target, viewWith, accessibleInBoth, expectTips, flow, fitsEverywhere } from './fixtures.ts';
+import { linked } from './page-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -87,7 +88,7 @@ test('the Metrics view shows where task time went when waits are present', async
       ],
     },
   };
-  await viewWith(page, { 'GET /api/metrics': () => [200, waitedFlow] }, '/metrics');
+  await viewWith(page, { ...linked, 'GET /api/metrics': () => [200, waitedFlow] }, '/metrics');
   const panel = page.getByRole('main');
   const summary = '34 h total: 26.3 h active, 1.5 h queued, 5 h on owner, 0.8 h in CI, 0.5 h on usage limit.';
   await expect(panel.getByRole('heading', { name: 'Where the time went' })).toBeVisible();

@@ -9,7 +9,7 @@ import { RowAction } from './row-action.tsx';
 import { pullFix } from './row-actions.ts';
 import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
-import { ItemLink, itemOf, jobStatusText, workText } from './starts.tsx';
+import { ItemLink, itemOf, jobKind, jobStatusText, workText } from './starts.tsx';
 import { When } from './when.tsx';
 
 type Watched = components['schemas']['WatcherOverview'];
@@ -17,14 +17,14 @@ type Watched = components['schemas']['WatcherOverview'];
 // How many rows of a list show before Show all.
 const FIRST = 10;
 
-// A running job's repository and each issue or pull request number linked to GitHub.
-const JobTarget = ({ repo, numbers }: { repo: string; numbers: readonly number[] }): ReactNode => (
+// A running job's repository and each issue or pull request number linked to its page.
+const JobTarget = ({ job }: { job: Watched['inProgress'][number] }): ReactNode => (
   <>
-    <ItemLink item={repo} />
-    {numbers.map((number) => (
+    <ItemLink item={job.repo} />
+    {job.numbers.map((number, index) => (
       <span key={number}>
         {' '}
-        <ItemLink item={`${repo}#${String(number)}`}>{`#${String(number)}`}</ItemLink>
+        <ItemLink item={itemOf({ repo: job.repo, number })} kind={jobKind(job, index)}>{`#${String(number)}`}</ItemLink>
       </span>
     ))}
   </>
@@ -41,7 +41,7 @@ export const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode
           rows={first.map((job) => [
             job.job,
             workText(job.kind),
-            <JobTarget repo={job.repo} numbers={job.numbers} />,
+            <JobTarget job={job} />,
             job.titles.join('; '),
             <StatusBadge kind="job" status={job.status}>
               {jobStatusText(job.status)}

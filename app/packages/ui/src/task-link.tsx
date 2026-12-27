@@ -1,8 +1,8 @@
-import { Anchor } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { GITHUB } from './github-page.ts';
+import { useLinks } from './github-page.ts';
+import { PageLink } from './page-link.tsx';
 
-/** A task's pull request or issue on GitHub, or `fallback` (its repository by default) when either is absent. */
+/** A task's pull request or issue on its host, or `fallback` (its repository by default) when either is absent. */
 export const TaskLink = ({
   repo,
   issue,
@@ -14,7 +14,8 @@ export const TaskLink = ({
   pr: number | null;
   fallback?: ReactNode;
 }): ReactNode => {
-  const [path, number] = pr === null ? ['issues', issue] : ['pull', pr];
+  const links = useLinks();
+  const [kind, number] = pr === null ? (['issue', issue] as const) : (['pullRequest', pr] as const);
   if (repo === null || number === null) return fallback;
-  return <Anchor href={`${GITHUB}/${repo}/${path}/${String(number)}`}>{`${repo}#${String(number)}`}</Anchor>;
+  return <PageLink href={links.page(repo, number, kind)}>{`${repo}#${String(number)}`}</PageLink>;
 };

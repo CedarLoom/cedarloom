@@ -10,7 +10,8 @@ import { blockerOf } from './board-matrix.ts';
 import { FilterChips } from './filter-chips.tsx';
 import { WithFindings } from './findings.tsx';
 import { SidePane } from './frame.tsx';
-import { shortRepoOf } from './github-page.ts';
+import { shortRepoOf, useLinks } from './github-page.ts';
+import { PageLink } from './page-link.tsx';
 import { Listing, ListingSkeleton } from './listing.tsx';
 import { focusedInPlace, Load } from './load.tsx';
 import { LockedButton } from './locked-button.tsx';
@@ -68,25 +69,31 @@ const Risk = ({ risk }: { risk: Ticket['risk'] }): ReactNode =>
   );
 
 // The issue's own text and blockers, read as it opens.
-const Body = ({ client, issue }: { client: Api; issue: string }): ReactNode => (
-  <Load queryKey={['ticket', issue]} request={() => client.GET('/api/tickets/view', { params: { query: { issue } } })}>
-    {({ body, blockers }) => (
-      <Stack gap="sm">
-        {blockers
-          .filter(({ state }) => state.toUpperCase() === 'OPEN')
-          .map(({ repo, number }) => blockerOf(repo, `${repo}#${String(number)}`))
-          .map(({ ref, url }) => (
-            <Anchor key={ref} href={url}>
-              {text('ui.board.blocked-by', { blocker: ref })}
-            </Anchor>
-          ))}
-        <Text size="sm" className="ticket-text">
-          {body}
-        </Text>
-      </Stack>
-    )}
-  </Load>
-);
+const Body = ({ client, issue }: { client: Api; issue: string }): ReactNode => {
+  const links = useLinks();
+  return (
+    <Load
+      queryKey={['ticket', issue]}
+      request={() => client.GET('/api/tickets/view', { params: { query: { issue } } })}
+    >
+      {({ body, blockers }) => (
+        <Stack gap="sm">
+          {blockers
+            .filter(({ state }) => state.toUpperCase() === 'OPEN')
+            .map(({ repo, number }) => blockerOf(links, repo, `${repo}#${String(number)}`))
+            .map(({ ref, url }) => (
+              <PageLink key={ref} href={url}>
+                {text('ui.board.blocked-by', { blocker: ref })}
+              </PageLink>
+            ))}
+          <Text size="sm" className="ticket-text">
+            {body}
+          </Text>
+        </Stack>
+      )}
+    </Load>
+  );
+};
 
 // Where the ticket stands, then each reason.
 const Standing = ({ ticket }: { ticket: Ticket }): ReactNode => {

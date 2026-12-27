@@ -12,8 +12,9 @@ import type { components } from './openapi.d.ts';
 import { type Line, linesOf, openingOrder } from './running.ts';
 import { silenceText } from './silence-text.ts';
 import { isStuck, longestSilence, type Silence } from './silence.ts';
-import { pageOf, shortRepoOf } from './github-page.ts';
-import { itemOf, jobStatusText, workText } from './starts.tsx';
+import { type ItemKind, shortRepoOf, useLinks } from './github-page.ts';
+import { PageLink } from './page-link.tsx';
+import { itemOf, jobKind, jobStatusText, workText } from './starts.tsx';
 import { statusText } from './task.tsx';
 import { OpenTaskButton } from './task-actions.tsx';
 import { durationText, tokensText } from './task-format.ts';
@@ -40,6 +41,7 @@ interface Shown {
   title: string;
   repo: string;
   numbers: readonly number[];
+  kindAt: (index: number) => ItemKind;
   time: string;
   tokens: string | null;
   agent: string | null;
@@ -133,6 +135,7 @@ const shownOf = (line: Line, { overview, tasks, journal, stuckMinutes, now }: So
       (record?.title ?? itemOf({ repo: job.repo, number: number ?? null })),
     repo: job.repo,
     numbers: job.numbers,
+    kindAt: (index) => jobKind(job, index),
     time: durationText(Math.max(0, now - Date.parse(job.started))),
     tokens: tokensLine(job),
     ...workerOf(job, record, run),
@@ -143,20 +146,31 @@ const shownOf = (line: Line, { overview, tasks, journal, stuckMinutes, now }: So
   };
 };
 
-// A project by its short name and each issue or pull request number, linked to GitHub, on one line where it fits.
-export const ProjectLinks = ({ repo, numbers }: { repo: string; numbers: readonly number[] }): ReactNode => (
-  <Text span size="sm" title={repo} className="home-target">
-    <Anchor inherit href={pageOf(repo, null)}>
-      {shortRepoOf(repo)}
-    </Anchor>
-    {numbers.map((number) => (
-      <span key={number}>
-        {' '}
-        <Anchor inherit href={pageOf(repo, number)}>{`#${String(number)}`}</Anchor>
-      </span>
-    ))}
-  </Text>
-);
+// A project by its short name and each issue or pull request number, linked to its host, on one line where it fits.
+export const ProjectLinks = ({
+  repo,
+  numbers,
+  kindAt,
+}: {
+  repo: string;
+  numbers: readonly number[];
+  kindAt: (index: number) => ItemKind;
+}): ReactNode => {
+  const links = useLinks();
+  return (
+    <Text span size="sm" title={repo} className="home-target">
+      <PageLink inherit href={links.page(repo, null)}>
+        {shortRepoOf(repo)}
+      </PageLink>
+      {numbers.map((number, index) => (
+        <span key={number}>
+          {' '}
+          <PageLink inherit href={links.page(repo, number, kindAt(index))}>{`#${String(number)}`}</PageLink>
+        </span>
+      ))}
+    </Text>
+  );
+};
 
 /** The title of a row, which opens its task in the side column. */
 export const OpenTitle = ({ title, open }: { title: string; open: () => void }): ReactNode => (
@@ -218,7 +232,7 @@ const RunPane = ({ shown, close }: { shown: Shown; close: () => void }): ReactNo
     <div>
       <Text fw={600}>{shown.title}</Text>
       <Text size="sm">
-        <ProjectLinks repo={shown.repo} numbers={shown.numbers} />
+        <ProjectLinks repo={shown.repo} numbers={shown.numbers} kindAt={shown.kindAt} />
       </Text>
     </div>
     {silenceLine(shown)}
@@ -276,7 +290,7 @@ const Lines = ({
         line.badge,
         line.step,
         <OpenTitle title={line.title} open={() => pick(line.key)} />,
-        <ProjectLinks repo={line.repo} numbers={line.numbers} />,
+        <ProjectLinks repo={line.repo} numbers={line.numbers} kindAt={line.kindAt} />,
         line.time,
         line.tokens,
         line.agent,

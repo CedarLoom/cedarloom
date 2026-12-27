@@ -1,7 +1,7 @@
-import { pageOf, shortRepoOf } from './github-page.ts';
+import { type Links, shortRepoOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 import { isStuck, longestSilence, type Silence } from './silence.ts';
-import { itemOf } from './starts.tsx';
+import { itemOf, jobKind, startKind } from './starts.tsx';
 import { type Task, taskKey } from './task-measures.ts';
 import { recentDone } from './work-board.ts';
 
@@ -28,7 +28,7 @@ export interface FactoryTask {
   agent: string | null;
   ageMs: number | null;
   detail: string | null;
-  url: string;
+  url: string | null;
   taskId: string | null;
 }
 
@@ -130,6 +130,7 @@ const latestAgent = (task: Task | undefined): string | null => {
 };
 
 interface Collector {
+  links: Links;
   items: FactoryTask[];
   seen: Set<string>;
   codes: Map<string, string>;
@@ -224,7 +225,7 @@ const collectWorking = (overview: Watched, collector: Collector): void => {
         agent: null,
         ageMs,
         detail: null,
-        url: pageOf(job.repo, null),
+        url: collector.links.page(job.repo, null),
       });
       continue;
     }
@@ -241,7 +242,7 @@ const collectWorking = (overview: Watched, collector: Collector): void => {
         agent: null,
         ageMs,
         detail: null,
-        url: pageOf(job.repo, number),
+        url: collector.links.page(job.repo, number, jobKind(job, index)),
       });
     }
   }
@@ -285,7 +286,7 @@ const collectQueued = (overview: Watched, queue: Queued | null, collector: Colle
         agent: null,
         ageMs: null,
         detail: start.held,
-        url: pageOf(start.repo, start.number),
+        url: collector.links.page(start.repo, start.number, startKind(start)),
       });
     }
   }
@@ -304,7 +305,7 @@ const collectQueued = (overview: Watched, queue: Queued | null, collector: Colle
         agent: null,
         ageMs: null,
         detail: null,
-        url: pageOf(group.repo, issue.number),
+        url: collector.links.page(group.repo, issue.number, 'issue'),
       });
     }
   }
@@ -319,7 +320,7 @@ const collectShipped = (overview: Watched, collector: Collector): void => {
   for (const pull of shown) {
     const ref = itemOf(pull);
     pushTask(collector, {
-      key: `shipped:${pull.url}`,
+      key: `shipped:${pull.url === '' ? ref : pull.url}`,
       repo: pull.repo,
       number: pull.number,
       ref,
@@ -330,7 +331,7 @@ const collectShipped = (overview: Watched, collector: Collector): void => {
       agent: null,
       ageMs: elapsed(pull.mergedAt, collector.now),
       detail: null,
-      url: pull.url,
+      url: pull.url === '' ? null : pull.url,
     });
   }
 };
@@ -348,6 +349,7 @@ export const factoryTasks = (
     journal?: Journal | null;
     stuckMinutes: number | null;
     now: number;
+    links: Links;
   },
 ): FactoryTask[] => {
   const repos = [
@@ -358,6 +360,7 @@ export const factoryTasks = (
     ...(options.queue?.starts.map(({ repo }) => repo) ?? []),
   ];
   const collector: Collector = {
+    links: options.links,
     items: [],
     seen: new Set(),
     codes: repoCodes(repos),
