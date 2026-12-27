@@ -6,7 +6,7 @@
 // again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status [--full] | resources [--since <t>] | memory | list | poll | cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>
-//   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | actions --since <t>
+//   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | pages <json> | actions --since <t>
 import type { LogLevel } from '@cedarloom/shared/log';
 
 // Each subcommand loads its own module alone, compiled code from the cache: one that only reads loads nothing of the poll (poll/).

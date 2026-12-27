@@ -1,4 +1,4 @@
-// The subcommands that only read: status, resources, list, logs, sensitive, clones and actions. They load nothing of the poll.
+// The subcommands that only read: status, resources, list, logs, sensitive, clones, pages and actions. They load nothing of the poll.
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
