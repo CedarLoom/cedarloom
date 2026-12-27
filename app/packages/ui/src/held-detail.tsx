@@ -112,7 +112,7 @@ export const HeldDetailView = ({ client }: { client: Api }): ReactNode => {
   const { history } = useRouter();
   const navigate = useNavigate();
   const links = useLinks();
-  const queue =useAnswer(['queue'], () => client.GET('/api/queue'));
+  const queue = useAnswer(['queue'], () => client.GET('/api/queue'));
   const logs = useAnswer(['logs', { since: '7d', level: 'info' }], () =>
     client.GET('/api/logs', { params: { query: { since: '7d', level: 'info' } } }),
   );

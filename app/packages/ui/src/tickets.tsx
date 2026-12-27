@@ -72,7 +72,10 @@ const Risk = ({ risk }: { risk: Ticket['risk'] }): ReactNode =>
 const Body = ({ client, issue }: { client: Api; issue: string }): ReactNode => {
   const links = useLinks();
   return (
-    <Load queryKey={['ticket', issue]} request={() => client.GET('/api/tickets/view', { params: { query: { issue } } })}>
+    <Load
+      queryKey={['ticket', issue]}
+      request={() => client.GET('/api/tickets/view', { params: { query: { issue } } })}
+    >
       {({ body, blockers }) => (
         <Stack gap="sm">
           {blockers

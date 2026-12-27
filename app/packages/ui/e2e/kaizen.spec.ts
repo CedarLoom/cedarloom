@@ -15,6 +15,7 @@ import {
   recordedRead,
   kaizenAnswers,
   postsOf,
+  linked,
 } from './fixtures.ts';
 import { featuresOf, settingsRead } from './view-fixtures.ts';
 
@@ -288,7 +289,7 @@ test("kaizen: the view plots each scorer's passed and failed runs per day and li
     if (sent.pathname === '/api/scores' && sent.searchParams.get('since') !== '90d')
       asked.push([sent.searchParams.get('since'), sent.searchParams.getAll('repo')]);
   });
-  await viewWith(page, kaizenAnswers, '/kaizen?repo=acme/app');
+  await viewWith(page, { ...kaizenAnswers, ...linked }, '/kaizen?repo=acme/app');
   await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
   await expect(viewLink(page, 'Kaizen')).toHaveAttribute('aria-current', 'page');
   const panel = page.getByRole('main');

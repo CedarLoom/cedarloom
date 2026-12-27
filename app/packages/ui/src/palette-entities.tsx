@@ -31,6 +31,9 @@ type Jobs = WatcherOverview['inProgress'];
 const groupOf = (group: 'projects' | 'pulls' | 'issues' | 'jobs' | 'keys' | 'rules' | 'inbox'): string =>
   text('ui.palette.group', { group });
 
+const taskHref = (links: Links, repo: string, number: number, pr: number | null): string | undefined =>
+  links.page(repo, number, pr === null ? 'issue' : 'pullRequest') ?? undefined;
+
 // The pull request of each task, else its issue, once each, with the title a running job gives it; each opens on its host, where known.
 const taskEntries = (tasks: TaskNames['tasks'], jobs: Jobs, links: Links): PaletteCommand[] => {
   const titles = new Map<string, string>(
@@ -51,7 +54,7 @@ const taskEntries = (tasks: TaskNames['tasks'], jobs: Jobs, links: Links): Palet
       kind: 'issue',
       keywords: outcome ?? undefined,
       icon: pr === null ? <CircleDot size={16} aria-hidden /> : <GitPullRequest size={16} aria-hidden />,
-      href: links.page(repo, number, pr === null ? 'issue' : 'pullRequest') ?? undefined,
+      href: taskHref(links, repo, number, pr),
     });
   }
   return [...seen.values()];
@@ -121,9 +124,8 @@ const outcomeOfUpdate = (updated: Updated): Outcome => {
 const inboxEntry = (
   { group, item }: ReturnType<typeof inboxRows>[number],
   reads: Parameters<typeof attentionFix>[1],
-  { client, queries }: { client: Api; queries: QueryClient },
+  { client, queries, links }: { client: Api; queries: QueryClient; links: Links },
   show: (group: InboxPick) => void,
-  links: Links,
 ): PaletteCommand => {
   const command: PaletteCommand = {
     id: `inbox:${item.code}:${JSON.stringify(item.params)}`,
@@ -204,7 +206,7 @@ export const usePaletteEntities = (
   );
   const jobs = reads.overview?.inProgress ?? [];
   const inbox = inboxRows(attention.layout, reads).map((row) =>
-    inboxEntry(row, reads, { client, queries }, (group) => void navigate({ to: '/inbox', search: { group } }), links),
+    inboxEntry(row, reads, { client, queries, links }, (group) => void navigate({ to: '/inbox', search: { group } })),
   );
   const projects = projectEntries(
     watched,

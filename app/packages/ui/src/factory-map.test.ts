@@ -6,7 +6,9 @@ import { ageText, factoryTasks, repoCodes } from './factory-map.ts';
 import type { components } from './openapi.d.ts';
 import type { FullTask } from './task-measures.ts';
 
-const links = linksOf(githubPages('acme/app', 'acme/cedarloom', 'acme/docs', 'acme/field-notes', 'acme/site', 'acme/zebra'));
+const links = linksOf(
+  githubPages('acme/app', 'acme/cedarloom', 'acme/docs', 'acme/field-notes', 'acme/site', 'acme/zebra'),
+);
 
 type Schemas = components['schemas'];
 

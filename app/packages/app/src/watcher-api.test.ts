@@ -152,7 +152,11 @@ const watching = (workMode: string) =>
     repos: [{ repo: 'acme/site', workMode, merge: true, clone: '/nowhere/site', cloned: false }],
     pages: {},
   });
-const watched = (workMode: string) => ({ repos: [{ repo: 'acme/site', workMode, clone: null }], pages: {}, findings: [] });
+const watched = (workMode: string) => ({
+  repos: [{ repo: 'acme/site', workMode, clone: null }],
+  pages: {},
+  findings: [],
+});
 const SIX_HOURS = 21_600_000;
 // The failure header of an answer whose newer read, a doctor that printed nothing, failed.
 const DOCTOR_FAILED = encodeURIComponent(

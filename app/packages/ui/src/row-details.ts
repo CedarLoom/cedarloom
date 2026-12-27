@@ -1,5 +1,5 @@
 import type { Links } from './github-page.ts';
-import { isTicket } from './queue-table.ts';
+import { isTicket } from './starts.tsx';
 import { type MishapRow, mishapRanking } from './kaizen-measures.ts';
 import type { components } from './openapi.d.ts';
 import { itemOf, type Start } from './starts.tsx';
@@ -47,8 +47,7 @@ export const mishapDetail = (
   causes: MishapCauses,
   slug: string,
   improvements: readonly ImprovementCause[],
-  today: string,
-  links: Links,
+  { today, links }: { today: string; links: Links },
 ): MishapDetail | null => {
   const cause = causes.find((one) => one.slug === slug);
   const ranked = cause === undefined ? undefined : mishapRanking([cause], () => true, today).rows[0];
@@ -169,7 +168,11 @@ const matchedHeldStarts = (
       if (at !== null) return itemOf(start).toLowerCase() === at.toLowerCase();
       return reason !== null && reasonMatches(start.held, reason);
     })
-    .map((start) => ({ start, item: itemOf(start), url: links.page(start.repo, start.number, isTicket(start) ? 'issue' : 'item') }));
+    .map((start) => ({
+      start,
+      item: itemOf(start),
+      url: links.page(start.repo, start.number, isTicket(start) ? 'issue' : 'item'),
+    }));
 
 const heldGithubUrl = (
   at: string | null,

@@ -1,5 +1,5 @@
 import { type Links, shortRepoOf } from './github-page.ts';
-import { isTicket } from './queue-table.ts';
+import { isTicket } from './starts.tsx';
 import type { components } from './openapi.d.ts';
 import { isStuck, longestSilence, type Silence } from './silence.ts';
 import { itemOf } from './starts.tsx';

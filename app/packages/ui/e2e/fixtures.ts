@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { AttentionMark, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
+import { githubPages } from '../src/fixtures/pages.ts';
 import { taskAnswer } from './task-answers.ts';
 
 /** The URL of the app server the running spec file started. */
@@ -70,6 +71,21 @@ const answerOf = (all: Answers, method: string, address: URL): Answers[string] =
   };
 };
 
+// Every watch list carries the pages of the specs' projects, as GitHub names them.
+const PAGES = githubPages(
+  ...['app', 'site', 'docs', 'cedarloom', 'clean', 'zebra', 'other', 'kaizen'].map((name) => `acme/${name}`),
+);
+const withPages = (path: string, status: number, json: unknown): unknown =>
+  path === '/api/watcher/repos' && status === 200 ? { pages: PAGES, ...Object(json) } : json;
+
+// A watch list for a spec whose links lead to GitHub and that names no project of its own.
+export const linked: Answers = {
+  'GET /api/watcher/repos': () => [
+    200,
+    { repos: ['acme/app', 'acme/site'].map((repo) => ({ repo, workMode: 'build', clone: null })), findings: [] },
+  ],
+};
+
 // The view at `path`, by default History, with the API answered by `answers`, by method and path, or method, path and
 // query. An unlisted request fails as one the server never answered.
 export const viewWith = async (page: Page, answers: Answers, path = '/history'): Promise<void> => {
@@ -100,10 +116,12 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
   });
   await page.route('**/api/**', async (route) => {
     const request = route.request();
-    const answer = answerOf(all, request.method(), new URL(request.url()));
+    const address = new URL(request.url());
+    const answer = answerOf(all, request.method(), address);
     if (answer === undefined) return route.abort();
     const [status, json, headers] = await answer(request);
-    return route.fulfill({ status, json, ...(headers !== undefined && { headers }) });
+    const body = withPages(address.pathname, status, json);
+    return route.fulfill({ status, json: body, ...(headers !== undefined && { headers }) });
   });
   await page.goto(new URL(path, target.url).href);
 };

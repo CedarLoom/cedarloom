@@ -77,19 +77,19 @@ const AnswerLink = ({ repo }: { repo: string }): ReactNode => (
 export const StepList = ({ client, repo, steps }: { client: Api; repo: string; steps: readonly Step[] }): ReactNode => {
   const links = useLinks();
   return (
-  <Listing
-    columns={['target', 'reason', 'action']}
-    rows={steps.map((step) => [
-      `${step.kind} ${step.target}`,
-      <ItemLink key="target" item={step.target} kind={step.kind === 'merge' ? 'pullRequest' : 'item'} />,
-      step.reason,
-      <Group key="action" gap="xs" wrap="wrap" align="flex-start">
-        {optionsOf(step.question).length > 0 && <AnswerLink repo={repo} />}
-        <RowAction client={client} fix={ownerStepFix(step, links)} />
-        {'page' in step ? <Anchor href={step.page}>{step.page}</Anchor> : <CopyLine line={shellLine(step.command)} />}
-      </Group>,
-    ])}
-    empty={text('ui.steps.empty')}
-  />
+    <Listing
+      columns={['target', 'reason', 'action']}
+      rows={steps.map((step) => [
+        `${step.kind} ${step.target}`,
+        <ItemLink key="target" item={step.target} kind={step.kind === 'merge' ? 'pullRequest' : 'item'} />,
+        step.reason,
+        <Group key="action" gap="xs" wrap="wrap" align="flex-start">
+          {optionsOf(step.question).length > 0 && <AnswerLink repo={repo} />}
+          <RowAction client={client} fix={ownerStepFix(step, links)} />
+          {'page' in step ? <Anchor href={step.page}>{step.page}</Anchor> : <CopyLine line={shellLine(step.command)} />}
+        </Group>,
+      ])}
+      empty={text('ui.steps.empty')}
+    />
   );
 };

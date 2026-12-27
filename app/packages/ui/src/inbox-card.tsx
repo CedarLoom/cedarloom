@@ -91,15 +91,15 @@ const Links = ({ ask: { ref, gate } }: { ask: Ask }): ReactNode => (
 const StepBody = ({ client, ask: { row, step }, attention }: { client: Api; ask: Ask; attention: Attention }) => {
   const links = useLinks();
   return (
-  <>
-    {step !== null && 'command' in step && <CopyLine line={shellLine(step.command)} />}
-    <div>
-      <RowAction
-        client={client}
-        fix={step === null ? row && attentionFix(row.item, attention.reads, links) : ownerStepFix(step, links)}
-      />
-    </div>
-  </>
+    <>
+      {step !== null && 'command' in step && <CopyLine line={shellLine(step.command)} />}
+      <div>
+        <RowAction
+          client={client}
+          fix={step === null ? row && attentionFix(row.item, attention.reads, links) : ownerStepFix(step, links)}
+        />
+      </div>
+    </>
   );
 };
 

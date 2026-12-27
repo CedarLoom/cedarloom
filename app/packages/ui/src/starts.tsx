@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
 import { type ItemKind, useLinks } from './github-page.ts';
 import { PageLink } from './page-link.tsx';
-import { isTicket } from './queue-table.ts';
+
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 
@@ -19,6 +19,9 @@ export const jobStatusText = (status: string): string =>
 /** A repository with the issue or pull request number, when it has one. */
 export const itemOf = ({ repo, number }: { repo: string; number: number | null }): string =>
   number === null ? repo : `${repo}#${String(number)}`;
+
+/** Whether a start is a ticket, which a person orders and only a project with new work starts. */
+export const isTicket = ({ source }: Pick<Start, 'source'>): boolean => source === 'queue' || source === 'label';
 
 /** Whether a start is an outside tracker's: its issue reference is not the repository and number it works in. */
 export const isOutside = (start: { repo: string; number: number | null; issue: string | null }): boolean =>

@@ -1,7 +1,7 @@
-import type { Pages } from '../github-page.ts';
+import type { RepoPages } from '@cedarloom/core';
 
 /** The pages the GitHub provider names for `repos`. */
-export const githubPages = (...repos: readonly string[]): Pages =>
+export const githubPages = (...repos: readonly string[]): RepoPages =>
   Object.fromEntries(
     repos.map((repo) => {
       const repository = `https://github.com/${repo}`;

@@ -1,6 +1,6 @@
 import { ChoiceRisk, ISSUE_REF_IN_TEXT } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
-import { itemOf, type Start } from './starts.tsx';
+import { itemOf, type Start, isTicket } from './starts.tsx';
 import type { Task } from './task-measures.ts';
 
 type Watched = components['schemas']['WatcherOverview'];
@@ -120,8 +120,6 @@ const timestampsOf = (context: QueueContext): Map<string, string> => {
   return times;
 };
 
-/** Whether a start is a ticket, which a person orders and only a project with new work starts. */
-export const isTicket = ({ source }: Pick<Start, 'source'>): boolean => source === 'queue' || source === 'label';
 const refOf = (start: Start): string => (start.issue ?? itemOf(start)).toLowerCase();
 
 // The tickets as the queue orders them now: its first entry first, the others in the places its entries have.

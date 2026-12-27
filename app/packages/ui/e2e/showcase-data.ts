@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { githubPages } from '../src/fixtures/pages.ts';
 import { healthReport, recordedRead, resources } from './fixtures.ts';
 import { agentsRead } from './view-fixtures.ts';
 import {
@@ -557,6 +558,7 @@ export const ANSWERS: Record<string, unknown> = {
     host: { file: '/state/host.json', values: {}, error: null },
   }),
   'GET /api/watcher/repos': WatchedRepos.parse({
+    pages: githubPages(FIELD, TIDE, APP, CLI),
     repos: [FIELD, TIDE, APP, CLI].map((repo) => ({
       repo,
       workMode: 'build',

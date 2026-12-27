@@ -32,7 +32,17 @@ interface PageProps {
   guards: GuardsSearch;
 }
 
-// The project's name, work mode and link to GitHub over its tabs.
+// The project's page on its host, where known.
+const HostLink = ({ repo }: { repo: string }): ReactNode => {
+  const page = useLinks().page(repo, null);
+  return page === null ? null : (
+    <Anchor href={page} target="_blank" rel="noreferrer" size="sm">
+      GitHub
+    </Anchor>
+  );
+};
+
+// The project's name, work mode and link to its host over its tabs.
 const Project = ({
   client,
   watched,
@@ -40,18 +50,12 @@ const Project = ({
   field,
   guards,
   project: { repo, clone, workMode },
-}: PageProps & { project: components['schemas']['WatchedRepos']['repos'][number] }): ReactNode => {
-  const page = useLinks().page(repo, null);
-  return (
+}: PageProps & { project: components['schemas']['WatchedRepos']['repos'][number] }): ReactNode => (
   <Stack>
     <Group gap="md">
       <Title order={2}>{repo}</Title>
       <WorkModeControl client={client} repo={repo} mode={workMode} done={watched.refresh} />
-      {page !== null && (
-        <Anchor href={page} target="_blank" rel="noreferrer" size="sm">
-          GitHub
-        </Anchor>
-      )}
+      <HostLink repo={repo} />
     </Group>
     <ViewTabs
       tabs={['overview', 'settings', 'guards']}
@@ -83,8 +87,7 @@ const Project = ({
       }}
     />
   </Stack>
-  );
-};
+);
 
 /** The page of the watched repository `repo`, as owner/repo: its work mode, then what happens in it and everything set for it. */
 export const ProjectPage = ({ repo, ...page }: PageProps & { repo: string }): ReactNode => (

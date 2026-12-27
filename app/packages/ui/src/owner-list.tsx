@@ -42,16 +42,16 @@ const OwnerHeader = ({
       </button>
       {aside !== undefined && <span className="owner-aside">{aside}</span>}
       {page !== null && (
-      <a
-        href={page}
-        target="_blank"
-        rel="noreferrer"
-        className={compact ? 'owner-link owner-link-icon' : 'owner-link'}
-        aria-label={compact ? label : undefined}
-        title={compact ? label : undefined}
-      >
-        {compact ? <ExternalLink size={14} aria-hidden /> : label}
-      </a>
+        <a
+          href={page}
+          target="_blank"
+          rel="noreferrer"
+          className={compact ? 'owner-link owner-link-icon' : 'owner-link'}
+          aria-label={compact ? label : undefined}
+          title={compact ? label : undefined}
+        >
+          {compact ? <ExternalLink size={14} aria-hidden /> : label}
+        </a>
       )}
     </div>
   );

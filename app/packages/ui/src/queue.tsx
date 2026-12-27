@@ -28,11 +28,10 @@ import {
   queueRows,
   sortQueueRows,
   START_ORDER,
-  isTicket,
 } from './queue-table.ts';
 import { Scoped } from './repo-scope.tsx';
 import { type StartText, useStartText } from './start-text.ts';
-import { isOutside, ItemLink, itemOf, workText } from './starts.tsx';
+import { isOutside, isTicket, ItemLink, itemOf, workText } from './starts.tsx';
 import { durationText, timeText } from './task-format.ts';
 import { SaidLine } from './said.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
@@ -50,7 +49,9 @@ const refOf = (row: QueueRow): string => row.issue ?? itemOf(row);
 // An issue as `#n`; an outside tracker's by its own reference, which has no page here.
 const IssueLink = ({ row }: { row: QueueRow }): ReactNode => {
   if (isOutside(row)) return row.issue;
-  return row.number === null ? null : <ItemLink item={itemOf(row)} kind={isTicket(row) ? 'issue' : 'item'}>{`#${String(row.number)}`}</ItemLink>;
+  return row.number === null ? null : (
+    <ItemLink item={itemOf(row)} kind={isTicket(row) ? 'issue' : 'item'}>{`#${String(row.number)}`}</ItemLink>
+  );
 };
 
 // Why a start stands where it does.

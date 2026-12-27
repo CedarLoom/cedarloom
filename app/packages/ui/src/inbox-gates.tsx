@@ -179,22 +179,28 @@ const Actions = ({ client, gate }: { client: Api; gate: OpenGate }): ReactNode =
 const GateTable = ({ client, gates }: { client: Api; gates: readonly OpenGate[] }): ReactNode => {
   const links = useLinks();
   return (
-  <Listing
-    columns={['task', 'head', 'risk', 'opened', 'action']}
-    empty={text('ui.empty')}
-    rows={gates.map((gate): [string, ...ReactNode[]] => [
-      keyOf(gate),
-      <PageLink key="task" href={links.page(gate.repo, gate.pr, 'pullRequest')} target="_blank" rel="noreferrer" size="sm">
-        {gateTask(gate)}
-      </PageLink>,
-      <Code key="head" title={gate.head}>
-        {gate.head.slice(0, 7)}
-      </Code>,
-      gate.risk === null ? text('ui.tasks.none') : text('ui.choices.risk', { risk: gate.risk }),
-      <When key="opened" time={gate.openedAt} />,
-      <Actions key="action" client={client} gate={gate} />,
-    ])}
-  />
+    <Listing
+      columns={['task', 'head', 'risk', 'opened', 'action']}
+      empty={text('ui.empty')}
+      rows={gates.map((gate): [string, ...ReactNode[]] => [
+        keyOf(gate),
+        <PageLink
+          key="task"
+          href={links.page(gate.repo, gate.pr, 'pullRequest')}
+          target="_blank"
+          rel="noreferrer"
+          size="sm"
+        >
+          {gateTask(gate)}
+        </PageLink>,
+        <Code key="head" title={gate.head}>
+          {gate.head.slice(0, 7)}
+        </Code>,
+        gate.risk === null ? text('ui.tasks.none') : text('ui.choices.risk', { risk: gate.risk }),
+        <When key="opened" time={gate.openedAt} />,
+        <Actions key="action" client={client} gate={gate} />,
+      ])}
+    />
   );
 };
 

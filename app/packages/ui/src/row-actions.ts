@@ -145,11 +145,15 @@ export const attentionFix = (
   if (item.code === 'attention.watcher-stopped') return { kind: 'cli', fix: { kind: 'watcher-start' }, label: 'start' };
   if (item.code === 'attention.poll-stale') return { kind: 'cli', fix: { kind: 'watcher-poll' }, label: 'poll' };
   if (item.code === 'attention.check-failed' || item.code === 'attention.check-warned') {
-    return checkFix({ id: stringOf(item.params, 'check'), status: 'fail', detail: stringOf(item.params, 'detail') }, links);
+    return checkFix(
+      { id: stringOf(item.params, 'check'), status: 'fail', detail: stringOf(item.params, 'detail') },
+      links,
+    );
   }
   if (item.code === 'attention.pull-needs-owner')
     return pullAttentionFix(stringOf(item.params, 'pull'), reads.overview, links);
-  if (item.code === 'attention.owner-step') return ownerStepAttentionFix(stringOf(item.params, 'step'), reads.steps, links);
+  if (item.code === 'attention.owner-step')
+    return ownerStepAttentionFix(stringOf(item.params, 'step'), reads.steps, links);
   if (item.code === 'attention.job-capped') return cappedAttentionFix(stringOf(item.params, 'at'));
   return null;
 };

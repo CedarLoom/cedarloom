@@ -1,7 +1,8 @@
 import { type FactoryTask, factoryTasks, TASK_STATES, type TaskState } from './factory-map.ts';
 import { type Links, shortRepoOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
-import { isTicket, orderedStarts } from './queue-table.ts';
+import { orderedStarts } from './queue-table.ts';
+import { isTicket } from './starts.tsx';
 import { isOutside, itemOf } from './starts.tsx';
 import type { Task } from './task-measures.ts';
 import { recentDone, type Usage } from './work-board.ts';
@@ -182,7 +183,13 @@ const nextStartOf = (
   if (start === undefined) return null;
   const { repo, number, issue, title } = start;
   // An outside tracker's issue is not the repository's number.
-  return { repo, number, issue, title, url: isOutside(start) ? null : links.page(repo, number, isTicket(start) ? 'issue' : 'item') };
+  return {
+    repo,
+    number,
+    issue,
+    title,
+    url: isOutside(start) ? null : links.page(repo, number, isTicket(start) ? 'issue' : 'item'),
+  };
 };
 
 const EMPTY_CAP = { tokens: null, capTask: null, jobLabel: null, capped: false, running: null };
@@ -412,6 +419,9 @@ const mergedOf = (tasks: readonly Task[], since: string, links: Links): Watched[
  * records give theirs, and their total is not known yet.
  */
 export const partialMatrix = (overview: Watched, options: MatrixOptions): BoardMatrixData => {
-  const data = boardMatrix({ ...overview, merged: mergedOf(options.tasks ?? [], overview.since, options.links) }, options);
+  const data = boardMatrix(
+    { ...overview, merged: mergedOf(options.tasks ?? [], overview.since, options.links) },
+    options,
+  );
   return { ...data, totals: { ...data.totals, shipped: null } };
 };

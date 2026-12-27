@@ -8,7 +8,9 @@ import { heldDetail, mishapDetail, toolCallDetail } from './row-details.ts';
 import { matchingRubricFailures, scorePartsOf, taskPageLinks } from './score-parts.ts';
 import type { FullTask } from './task-measures.ts';
 
-const links = linksOf(githubPages('acme/app', 'acme/cedarloom', 'acme/docs', 'acme/field-notes', 'acme/site', 'acme/zebra'));
+const links = linksOf(
+  githubPages('acme/app', 'acme/cedarloom', 'acme/docs', 'acme/field-notes', 'acme/site', 'acme/zebra'),
+);
 
 const iso = (hourOffset: number): string => new Date(Date.UTC(2026, 11, 3, hourOffset)).toISOString();
 const range = (startHour: number, endHour: number) => ({ start: iso(startHour), end: iso(endHour) });
@@ -288,8 +290,8 @@ describe('details other rows', () => {
           issue: { number: 44, url: 'https://github.com/acme/site/issues/44', state: 'open' },
         },
       ],
-      '2026-12-10',
-links);
+      { today: '2026-12-10', links },
+    );
     expect(mishap?.row.total).toBe(3);
     expect(mishap?.repos).toEqual([
       { repo: 'acme/site', url: 'https://github.com/acme/site', count: 2 },
@@ -305,7 +307,8 @@ links);
         logs: [{ time: iso(2), level: 'info', ref: 'acme/site#14', text: 'held: blocked by acme/site#12' }],
       },
       { at: 'acme/site#14', time: iso(2), reason: 'not picked: blocked by acme/site#12' },
-links);
+      links,
+    );
     expect(held.ready?.title).toBe('Sort the list');
     expect(held.ready?.blockers).toEqual([{ ref: 'acme/site#12', url: 'https://github.com/acme/site/issues/12' }]);
     expect(held.starts).toHaveLength(1);
@@ -344,8 +347,8 @@ describe('details github link', () => {
           issue: { number: 44, url: 'https://github.com/acme/site/issues/44', state: 'open' },
         },
       ],
-      '2026-12-10',
-links);
+      { today: '2026-12-10', links },
+    );
     expect(mishap?.githubUrl).toBe('https://github.com/acme/site/issues/44');
 
     const held = heldDetail({ overview: overviewFixture, queue: null, logs: [] }, { at: 'acme/site#14' }, links);

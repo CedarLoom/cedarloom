@@ -162,7 +162,7 @@ export const MishapPane = ({
     client.GET('/api/improvements', { params: { query: { since: '90d' } } }),
   );
   const links = useLinks();
-  const detail = mishapDetail(causes, slug, dataOf(improvements.answered)?.causes ?? [], today, links);
+  const detail = mishapDetail(causes, slug, dataOf(improvements.answered)?.causes ?? [], { today, links });
   if (detail === null) return null;
   return (
     <SidePane title={text('ui.kaizen.pane', { kind: 'mishap' })} onClose={close} foot={foot}>
@@ -189,13 +189,10 @@ export const MishapDetailView = ({ client, watched }: { client: Api; watched: Wa
   return (
     <Load queryKey={['mishaps']} request={() => client.GET('/api/mishaps')}>
       {(log) => {
-        const detail = mishapDetail(
-          withNamesOf(log.causes, names),
-          slug,
-          dataOf(improvements.answered)?.causes ?? [],
+        const detail = mishapDetail(withNamesOf(log.causes, names), slug, dataOf(improvements.answered)?.causes ?? [], {
           today,
           links,
-        );
+        });
         return (
           <Stack align="flex-start">
             <Button variant="subtle" onClick={back} ref={focused}>

@@ -13,6 +13,7 @@ import {
   homeTasks,
   polled,
   postedPaths,
+  linked,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -183,6 +184,7 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
     page,
     {
       ...dashboards,
+      ...linked,
       'GET /api/setup': () => [200, checksWithFixes],
       'POST /api/cli/update': () => [200, { output: 'updated cedarloom\n', restart: null }],
     },

@@ -18,6 +18,7 @@ import {
   sidePane,
   unmoved,
   viewLink,
+  linked,
 } from './fixtures.ts';
 import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
 
@@ -1033,6 +1034,7 @@ const autonomyWith = async (page: Page, autonomy: object, watch: object = {}) =>
   await viewWith(
     page,
     {
+      ...linked,
       'GET /api/settings': read,
       'POST /api/settings': (request) => {
         const { path, value }: { path: string[]; value: unknown } = request.postDataJSON();

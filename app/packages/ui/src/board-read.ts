@@ -16,6 +16,7 @@ export const useBoardReads = (client: Api) => ({
   queueRead: useAnswer(['queue'], () => client.GET('/api/queue')),
   journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered),
   stuckMinutes: useStuckMinutes(client),
+  links: useLinks(),
 });
 
 /**
@@ -23,11 +24,17 @@ export const useBoardReads = (client: Api) => ({
  * watcher's poll; null until the overview and the start order are read.
  */
 export const useBoardMatrix = (client: Api, tasks: readonly Task[]): BoardMatrixData | null => {
-  const { overviewRead, queueRead, journal, stuckMinutes } = useBoardReads(client);
+  const { overviewRead, queueRead, journal, stuckMinutes, links } = useBoardReads(client);
   const now = useNow();
-  const links = useLinks();
   const overview = dataOf(overviewRead.answered);
   const queue = dataOf(queueRead.answered);
   if (overview === null || queue === null) return null;
-  return (overviewRead.partial ? partialMatrix : boardMatrix)(overview, { queue, tasks, journal, stuckMinutes, now, links });
+  return (overviewRead.partial ? partialMatrix : boardMatrix)(overview, {
+    queue,
+    tasks,
+    journal,
+    stuckMinutes,
+    now,
+    links,
+  });
 };

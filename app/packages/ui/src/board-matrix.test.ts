@@ -11,7 +11,9 @@ import type { components } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
 import type { FullTask } from './task-measures.ts';
 
-const links = linksOf(githubPages('acme/app', 'acme/cedarloom', 'acme/docs', 'acme/field-notes', 'acme/site', 'acme/zebra'));
+const links = linksOf(
+  githubPages('acme/app', 'acme/cedarloom', 'acme/docs', 'acme/field-notes', 'acme/site', 'acme/zebra'),
+);
 
 type Schemas = components['schemas'];
 
@@ -427,7 +429,10 @@ it('board rows first: the task records give the merged pull requests, without a 
     outcome: 'merged',
     end: hoursAgo(3),
   };
-  const first = partialMatrix({ ...overview, merged: [] }, { queue, tasks: [merged], stuckMinutes: 30, now: NOW, links });
+  const first = partialMatrix(
+    { ...overview, merged: [] },
+    { queue, tasks: [merged], stuckMinutes: 30, now: NOW, links },
+  );
   expect(matrixTaskOf(first, 'acme/cedarloom', 41)?.state).toBe('shipped');
   expect(first.totals.shipped).toBeNull();
   const more = [50, 51, 52, 53, 54, 55].map((number) => ({
