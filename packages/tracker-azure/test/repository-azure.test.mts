@@ -829,3 +829,14 @@ test('azure reviews: a change request is dated by its reviewer\'s newest vote ag
     assert.equal(on.pullRequestDraftedAt('acme/web/app', 22), '2026-12-10T12:00:00Z');
   });
 });
+
+test('azure repository: the author filter finds a pull request beyond the first page', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+  const other = { pullRequestId: 1, createdBy: { uniqueName: 'other@example.com' } };
+  const { run } = makeFakeRun((req) => {
+    const url = new URL(req.url);
+    const value = url.searchParams.get('$skip') === '100' ? [{ pullRequestId: 2, createdBy: { uniqueName: 'jane@example.com' } }] : Array(100).fill(other);
+    return respond({ status: 200, headers: {}, body: { value } });
+  });
+  const found = azureRepository(run).pullRequests('acme/web/app', { state: 'merged', author: 'jane@example.com' });
+  assert.deepEqual(found.map((p) => p.number), [2]);
+}));

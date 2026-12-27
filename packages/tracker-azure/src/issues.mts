@@ -607,9 +607,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           if (isNotFound(e)) return null;
           throw e;
         }
-        const closed = closedSetFor(base, project, wi.fields['System.WorkItemType'] ?? 'Issue').lower;
-        const updates = getJson<{ value: AzureUpdate[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${number}/updates?api-version=${API_VERSION}`);
-        const added = updatesToEvents(updates.value ?? [], closed)
+        const added = readUpdates(repo, number, false)
           .filter((e) => e.event === 'labeled' && e.label !== null)
           .slice(-50)
           .map((e) => ({ label: e.label!, labelUpdatedAt: e.at, at: e.at, actor: e.actor }));
