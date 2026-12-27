@@ -374,8 +374,8 @@ jobs:
   # The shared dev container images, the package cache volume and their cleanup (packages/providers/src/sandbox/devcontainer.mts and
   # the session providers in packages/providers/src/session/) on Docker Engine with the dev
   # container CLI: packages/providers/test/devcontainer-engine.test.mts, alone, which the plugin tests skip; and the docker container
-  # sandbox (packages/providers/src/sandbox/container.mts): packages/providers/test/container-engine.test.mts. On a change that reaches them
-  # (changes.mjs), in the pull request and the merge queue.
+  # sandbox (packages/providers/src/sandbox/container.mts): packages/providers/test/container-engine.test.mts. Also the build of this
+  # repository's own dev container image (.devcontainer/). On a change that reaches them (changes.mjs), in the pull request and the merge queue.
   devcontainer:
     needs: changes
     if: needs.changes.outputs.devcontainer == 'true'
@@ -392,6 +392,8 @@ jobs:
       # reads front matter with yaml.
       - name: Write the plugin's host files
         run: node .github/scripts/agent-files.mjs
+      - name: Build this repository's dev container image
+        run: devcontainer build --workspace-folder .
       # A selected builder that cannot read the engine's image store: the script builds on the engine's own builder all the same.
       - name: Select a docker-container builder
         run: docker buildx create --name container --driver docker-container --use

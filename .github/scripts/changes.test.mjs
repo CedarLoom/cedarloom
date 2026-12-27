@@ -23,6 +23,8 @@ test('changes: a pull request runs the jobs its files reach', () => {
   // The Claude Code that the live srt tests start loads the plugin by its manifest and hooks.
   for (const file of ['.claude-plugin/plugin.json', 'hooks/claude-code.json']) assert.equal(decide('merge_group', [`plugins/cedarloom/${file}`]).srt, true, file);
   assert.deepEqual(decide('pull_request', ['ci/srt/pnpm-lock.yaml']), { ...none, srt: true });
+  // The inputs of this repository's own dev container image, which the job devcontainer builds.
+  for (const file of ['.devcontainer/Dockerfile', '.dockerignore', 'app/tools/uv-requirements.txt']) assert.equal(decide('pull_request', [file]).devcontainer, true, file);
   assert.deepEqual(decide('pull_request', ['.github/workflows/ci.yml']), all);
   assert.deepEqual(decide('pull_request', ['.github/actions/setup/action.yml']), all);
 });
