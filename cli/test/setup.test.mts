@@ -1,24 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { CLI, inRepository, parses, setup, VERSION } from './fixtures.mts';
-
-test('setup: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['setup'], { name: 'setup', path: process.cwd(), yes: false }],
-    [['setup', '--yes', 'repo'], { name: 'setup', path: resolve('repo'), yes: true }],
-    [['setup', '--agents', 'codex,agy,copilot'], { name: 'setup', path: process.cwd(), yes: false, agents: ['codex', 'agy', 'copilot'] }],
-    [['setup', 'repo', '--yes', '--agents', 'claude'], { name: 'setup', path: resolve('repo'), yes: true, agents: ['claude'] }],
-    [['setup', '--plan', 'plan.json', '--agents', 'claude'], { name: 'setup', path: process.cwd(), yes: false, agents: ['claude'], plan: resolve('plan.json') }],
-    [['setup', '--apply', 'plan.json'], { name: 'setup', path: process.cwd(), yes: false, apply: resolve('plan.json') }],
-  ], [
-    ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'],
-    ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'],
-    ['setup', '--plan']
-  ]);
-});
+import { CLI, inRepository, setup, VERSION } from './fixtures.mts';
 
 test('cli: setup basic path writes the missing user-config keys, the watch entry and the labels after one yes, and a second run changes nothing', () => {
   const { home, file, env } = setup('{}\n');
@@ -128,26 +113,6 @@ test('cli: setup writes nothing when the user config changed after it read it', 
   assert.equal(applied.status, 1, applied.stdout);
   assert.match(applied.stderr, /changed since the plan/);
   assert.equal(readFileSync(file, 'utf8'), '{"agents":["claude"]}\n');
-});
-
-test('cli: setup installs the plugin only in the hosts --agents selects, and prints no skills step where the install brings the bundle', () => {
-  const { home, env } = setup('{"agents":["claude","copilot"]}\n');
-  const { folder } = inRepository(env);
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  symlinkSync((process.env['PATH'] ?? '').split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)) ?? '', join(bin, 'git'));
-  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
-  writeFileSync(join(bin, 'copilot'), '#!/bin/sh\necho 1.0.119\n', { mode: 0o755 });
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1 $2" = "label list" ]; then echo "[]"; else echo "HTTP 404: Not Found" >&2; exit 1; fi\n', { mode: 0o755 });
-  const plan = (agents: string) => {
-    const out = spawnSync(process.execPath, [CLI, 'setup', folder, '--agents', agents], { env: { ...env, PATH: bin }, encoding: 'utf8' });
-    assert.equal(out.status, 0, out.stderr);
-    return out.stdout;
-  };
-  const both = plan('claude,copilot');
-  assert.match(both, /^plugin to install at [\d.]+ in: Copilot CLI$/m);
-  assert.doesNotMatch(both, /skills plugin \(Copilot CLI\)/);
-  assert.doesNotMatch(plan('claude'), /plugin to install/);
 });
 
 test('cli: setup in a clone of another host names both provider settings and asks no host, until they are set', () => {

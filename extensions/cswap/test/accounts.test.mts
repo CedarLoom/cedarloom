@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { type Account, check, pick, profileFolders, read, wrap } from '../lib/accounts.mts';
+import { type Account, pick, profileFolders, read, wrap } from '../lib/accounts.mts';
 import type { Run } from '../lib/extension.mts';
 
 const HOUR = 3_600_000;
@@ -102,17 +102,6 @@ await test('read: names the profile folders only to a CedarLoom that asks for th
   const asked = await read(fake(LINES, list()), { agent: 'claude', profiles: true }, folders);
   assert.deepEqual(asked, { agent: 'claude', state: 'read', accounts: [], profiles: ['/p/sessions'] });
   assert.deepEqual(await read(fake(LINES, list()), { agent: 'claude' }, folders), { agent: 'claude', state: 'read', accounts: [] });
-});
-
-await test('check: each account number with its state, or why cswap gave none', async () => {
-  const accounts = [
-    { id: '1', status: 'ok' },
-    { id: '2', status: 'relogin_required' },
-    { id: '3', status: 'api_key' },
-  ];
-  assert.deepEqual(await check(fake(LINES, LISTED), { agent: 'claude' }), { state: 'read', accounts });
-  assert.deepEqual(await check(fake(LINES, new Error('Error: locked by work@example.com')), { agent: 'claude' }), { state: 'failed', text: 'Error: locked by <address>' });
-  assert.deepEqual(await check(fake(LINES, LISTED), { agent: 'codex' }), { state: 'skipped', text: 'cswap supports claude only' });
 });
 
 // p5 and p7: the percent used of the 5-hour and 7-day windows; r5 and r7: the hours to their resets.

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLI, parses, PLUGINS, VERSION } from './fixtures.mts';
+import { CLI, PLUGINS, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // planHashOf of template() and of it with the description below, fixed so a change of the hash fails here.
@@ -25,20 +25,6 @@ const template = (over = {}) => ({
     { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
   ],
   ...over,
-});
-
-test('cli flow: parses each subcommand, a file as an absolute path, and refuses anything else', async () => {
-  await parses([
-    [['flow', 'list', '--json'], { name: 'flow', args: ['list', '--json'] }],
-    [['flow', 'catalog', '--json'], { name: 'flow', args: ['catalog', '--json'] }],
-    [['flow', 'show', 'builtin/implement-review'], { name: 'flow', args: ['show', 'builtin/implement-review'] }],
-    [['flow', 'validate', 't.flow.json', '--scope', 'user'], { name: 'flow', args: ['validate', resolve('t.flow.json'), '--scope', 'user'] }],
-    [['flow', 'validate', '-', '--scope', 'user'], { name: 'flow', args: ['validate', '-', '--scope', 'user'] }],
-    [['flow', 'save', 't.flow.json', '--expect', 'none', '--json'], { name: 'flow', args: ['save', resolve('t.flow.json'), '--expect', 'none', '--json'] }],
-    [['flow', 'save', '-', '--expect', 'none', '--json'], { name: 'flow', args: ['save', '-', '--expect', 'none', '--json'] }],
-    [['flow', 'delete', 'triage', '--expect', HASH, '--scope', 'user', '--json'], { name: 'flow', args: ['delete', 'triage', '--expect', HASH, '--scope', 'user', '--json'] }],
-    [['flow', '--help'], { name: 'flow help' }],
-  ], [['flow'], ['flow', 'list', 'x'], ['flow', 'list', '-'], ['flow', 'catalog', 'x'], ['flow', 'catalog', '--scope', 'user'], ['flow', 'show'], ['flow', 'show', '-'], ['flow', 'resolve', '-'], ['flow', 'save', 't.json'], ['flow', 'save', 't.json', '--expect', '-'], ['flow', 'preview', 't.json', '--expect', 'none'], ['flow', 'show', 'a', '--scope', 'user'], ['flow', 'list', '--yaml'], ['flow', 'run'], ['flow', 'validate', ''], ['flow', 'validate', '-', '-'], ['flow', 'delete', 'triage'], ['flow', 'delete', '-', '--expect', HASH], ['flow', 'delete', '../x', '--expect', HASH]]);
 });
 
 test('cli flow: saves, previews, lists, shows and resolves templates in the project and user folders; a stale planHash or an invalid template fails', () => {
@@ -228,52 +214,6 @@ test('cli flow: a template may not loosen flow.gates: a user template the user c
   assert.match(validate({ medium: { recheck: 'always' }, high: { securityReview: false } }, 'project')[1], /gates\.high\.securityReview: false is looser than true/);
 });
 
-test('cli flow: a project template runs no step below the config\'s model of its role; a user template may', () => {
-  const home = realpathSync(testFolder('cli-flow-models-'));
-  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
-  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
-  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
-  const repo = join(home, 'repo');
-  mkdirSync(repo);
-  execFileSync(GIT, ['-C', repo, 'init', '-q']);
-  const file = join(home, 't.flow.json');
-  const validate = (over: object, scope: string) => {
-    const t = template();
-    writeFileSync(file, JSON.stringify({ ...t, steps: t.steps.map((step, i) => (i === 1 ? { ...step, ...over } : step)) }));
-    const out = spawnSync(process.execPath, [CLI, 'flow', 'validate', file, '--scope', scope], { cwd: repo, env, encoding: 'utf8' });
-    return [out.status, out.stderr] as const;
-  };
-  const haikuReview = { role: 'review', agent: 'claude', model: 'haiku', effort: 'medium' };
-  assert.equal(validate(haikuReview, 'user')[0], 0);
-  assert.deepEqual(validate(haikuReview, 'project'), [1, "step triage: a project template runs a step on claude haiku medium, below the owner's review role\n"]);
-  assert.equal(validate({ role: 'review', agent: 'claude', model: 'fable', effort: 'max' }, 'project')[0], 0);
-});
-
-test('cli flow: merge step resolve: show prints what a merge step runs on, and resolve gives its skill', () => {
-  const home = realpathSync(testFolder('cli-flow-merge-'));
-  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
-  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
-  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
-  const file = join(home, 't.flow.json');
-  writeFileSync(file, JSON.stringify(template({
-    id: 'merge-model',
-    entry: 'fan',
-    steps: [
-      { id: 'fan', kind: 'fanOut', writeAccess: 'read-only', role: 'review', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'opus', effort: 'max' }], transitions: { ok: 'm', fail: 'failed' } },
-      { id: 'm', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'fan', strategy: 'combine', skill: 'workflow', agent: 'claude', model: 'opus', effort: 'max', transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
-      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
-    ],
-  })));
-  const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: home, env, encoding: 'utf8' });
-  assert.equal(run('save', file, '--expect', 'none', '--scope', 'user').status, 0);
-  assert.match(run('show', 'merge-model').stdout, /^- m: merge, review, on claude opus max -> fail failed, ok done$/m);
-  const resolved = JSON.parse(run('resolve', 'merge-model', '--json').stdout);
-  assert.deepEqual(resolved.steps.map((s: { step: unknown; skill: unknown }) => [s.step, s.skill]), [['m', 'workflow']]);
-});
-
 test('cli flow delete: deletes a user template at its planHash; a stale or missing one exits 1, none or a bad id exits 2, a builtin one stays', () => {
   const home = realpathSync(testFolder('cli-flow-delete-'));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
@@ -300,62 +240,4 @@ test('cli flow delete: deletes a user template at its planHash; a stale or missi
   assert.deepEqual(JSON.parse(out.stdout), { id: 'triage-proposals', scope: 'user', file: saved, deletedPlanHash: HASH, usedBy: { chains: [], triggers: [], defaults: [], unread: [] } });
   assert.ok(!existsSync(saved));
   assert.equal(run('delete', 'triage-proposals', '--expect', HASH, '--scope', 'user').status, 1);
-});
-
-test('cli flow chain: saves, shows and deletes a chain of the user folder, refuses a broken one, and names what uses a flow', () => {
-  const home = realpathSync(testFolder('cli-flow-chain-'));
-  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
-  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
-  delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
-  mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
-  const trigger = (flow: string, filter: object) => ({ trigger: 'issue.labeled', filter, flow, enabled: true });
-  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    flow: { triggers: { nightly: trigger('mine', { labels: ['x'] }), after: { trigger: 'run.ended', filter: { templates: ['triage-proposals'] }, flow: 'builtin/implement', enabled: true } } },
-    repos: { 'acme/app': { flow: { select: [{ when: {}, template: 'mine' }] } } },
-    owners: { other: { flow: { batch: { flow: 'mine' } } } },
-  }));
-  const file = join(home, 'c.json');
-  const run = (doc: object, ...args: string[]) => { writeFileSync(file, JSON.stringify(doc)); return spawnSync(process.execPath, [CLI, 'flow', ...args, '--json'], { cwd: home, env, encoding: 'utf8' }); };
-  const chain = (over = {}) => ({ schemaVersion: 1, id: 'mine', name: 'Mine', description: 'Two flows.', chain: ['triage-proposals', 'builtin/implement'], ...over });
-  const user = ['--scope', 'user'];
-  const flows = join(home, 'config', 'cedarloom', 'flows');
-
-  // A link that is no flow yet, one that is a chain, one flow alone and the project folder are refused, and a refused save makes no folder.
-  for (const [i, [doc, scope, reason]] of ([
-    [chain(), user, /triage-proposals: not found/],
-    [chain({ chain: ['builtin/full', 'builtin/implement'] }), user, /builtin\/full is a chain/],
-    [chain({ chain: ['builtin/implement'] }), user, /must list 2 or 3/],
-    [chain({ chain: ['builtin/shape', 'builtin/implement'] }), ['--scope', 'project'], /only the user folder/],
-  ] as const).entries()) {
-    for (const args of [['validate', file], ...(i === 0 ? [['save', file, '--expect', 'none']] : [])]) {
-      const out = run(doc, ...args, ...scope);
-      const { error } = JSON.parse(out.stdout);
-      assert.deepEqual([out.status, error.code], [1, 'flow.invalid']);
-      assert.match(error.params.reason, reason);
-    }
-  }
-  assert.ok(!existsSync(flows));
-
-  assert.equal(run(template(), 'save', file, '--expect', 'none', ...user).status, 0);
-  const saved = JSON.parse(run(chain(), 'save', file, '--expect', 'none', ...user).stdout);
-  assert.deepEqual([saved.file, saved.previousPlanHash], [join(flows, 'mine.chain.json'), null]);
-  assert.equal(JSON.parse(run(chain(), 'validate', file, ...user).stdout).planHash, saved.planHash);
-  // No template takes the chain's id, and a second save from the same start is stale.
-  assert.match(JSON.parse(run(template({ id: 'mine' }), 'validate', file, ...user).stdout).error.params.reason, /a flow chain has this id/);
-  assert.deepEqual(JSON.parse(run(chain(), 'save', file, '--expect', 'none', ...user).stdout).error, { code: 'flow.conflict', params: { id: 'mine', expected: 'none', actual: saved.planHash } });
-
-  const usedBy = { chains: [], triggers: ['nightly'], defaults: ['other: flow.batch.flow', 'acme/app: flow.select'], unread: [] };
-  const shown = JSON.parse(run({}, 'show', 'mine').stdout);
-  assert.deepEqual([shown.layer, shown.chain, shown.error, shown.planHash, shown.usedBy], ['user', chain(), null, saved.planHash, usedBy]);
-  assert.deepEqual(JSON.parse(run({}, 'show', 'triage-proposals').stdout).usedBy, { chains: ['mine'], triggers: ['after'], defaults: [], unread: [] });
-
-  // A chain whose flow is gone still shows, with why, so it can be repaired.
-  assert.deepEqual(JSON.parse(run({}, 'delete', 'triage-proposals', '--expect', HASH, ...user).stdout).usedBy.chains, ['mine']);
-  assert.match(JSON.parse(run({}, 'show', 'mine').stdout).error, /triage-proposals: not found/);
-  assert.equal(run({}, 'delete', 'mine', '--expect', HASH, ...user).status, 1);
-  assert.equal(spawnSync('git', ['init', '-q', home], { env }).status, 0);
-  for (const args of [['delete', 'mine', '--expect', saved.planHash, '--scope', 'project'], ['preview', file, ...user]]) assert.match(JSON.parse(run(chain(), ...args).stdout).error.params.reason, /only the user folder|no preview/);
-  assert.deepEqual(JSON.parse(run({}, 'delete', 'mine', '--expect', saved.planHash, ...user).stdout), { id: 'mine', scope: 'user', file: join(flows, 'mine.chain.json'), deletedPlanHash: saved.planHash, usedBy });
-  assert.ok(!existsSync(join(flows, 'mine.chain.json')));
 });

@@ -193,7 +193,7 @@ export const giteaRules = (api: GiteaApi) => {
       };
       return { type: owner?.type === 'Organization' || isOrg() ? 'Organization' : 'User', id: owner?.id ?? 0 };
     },
-    // Gitea and Forgejo expose no rate-limit endpoint; HTTP 429 is propagated directly.
+    // Gitea and Forgejo expose no rate-limit endpoint; the shared client waits out a 429 (tracker/http.mts httpClient).
     rateLimits: () => ({ core: { limit: 0, remaining: 0, reset: 0 }, graphql: { limit: 0, remaining: 0, reset: 0 } }),
 
     repository: (repo) => {

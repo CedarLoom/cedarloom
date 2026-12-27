@@ -463,7 +463,7 @@ const Held = ({ starts }: { starts: Watched['held'] }): ReactNode => (
 );
 
 /** The next starts in scope, which keep their positions in the whole start order. */
-export const Next = ({ starts, keep }: { starts: Watched['next']; keep: (ref: string) => boolean }): ReactNode => (
+const Next = ({ starts, keep }: { starts: Watched['next']; keep: (ref: string) => boolean }): ReactNode => (
   <Section title={text('ui.overview.section', { section: 'next' })}>
     <ShowMore items={starts.flatMap((start, index) => (keep(start.repo) ? [{ start, index }] : []))} count={FIRST}>
       {(first) => (

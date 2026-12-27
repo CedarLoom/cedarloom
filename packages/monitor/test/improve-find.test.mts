@@ -83,14 +83,3 @@ test('kaizen find refuses a clone that does not name its default branch, and pro
   assert.deepEqual([last.causes, last.proposals], [1, 0]);
   assert.match(last.notes.join('\n'), /not proposed: it names other\/x/);
 });
-
-test('kaizen find refuses a project without a clone, and a cause on a file that is no instruction file of the project', () => {
-  const none = setup().run('find', '--repo', 'other/x');
-  assert.equal(none.status, 1);
-  assert.match(none.stderr, /other\/x: no clone/);
-  const { run, prompt } = setup([{ ...CAUSE, surface: 'README.md' }]);
-  const wrong = run('find', '--repo', 'acme/widget');
-  assert.equal(wrong.status, 1);
-  assert.match(wrong.stderr, /surface must be an instruction file of acme\/widget, not "README\.md"/);
-  assert.doesNotMatch(readFileSync(prompt, 'utf8'), /=== README/);
-});

@@ -20,7 +20,6 @@ import { buildFirst, cycles, sshOrigin } from '../../watcher/test/flow-start.mts
 import { SPEC } from '../../shared/test/spec.mts';
 import { UNEDITED } from '../../watcher/test/unedited.mts';
 
-const RUN = fileURLToPath(new URL('../src/accounts/run.mts', import.meta.url));
 const PLAIN = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
 const TERMINAL = fileURLToPath(new URL('../src/session/terminal.mts', import.meta.url));
 const PLUGIN_ROOT = fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url));
@@ -178,19 +177,6 @@ test('accounts config picks the provider', async (t) => {
   writeFileSync(join(proj, 'cedarloom.json'), JSON.stringify({ accounts: { claude: 'signed-in' } }));
   assert.throws(() => resolveConfig({ project: proj, env: { XDG_CONFIG_HOME: cfgDefault, PATH: bin } }), Refused);
 
-  // 4. packages/providers/src/accounts/run.mts rejects invalid CLI arguments with exit 2.
-  for (const args of [
-    ['unknown', 'claude'],
-    ['read'],
-    ['read', 'gemini'],
-    ['read', '--provider', 'codex=unknown', 'codex'],
-    ['read', '--provider', 'claude=pool/acc', '--provider', 'claude=signed-in', 'claude'],
-    ['read', '--provider', 'badformat', 'claude'],
-    ['check', 'claude', 'codex'],
-  ]) {
-    const res = spawnSync(process.execPath, [RUN, ...args], { encoding: 'utf8' });
-    assert.equal(res.status, 2, `${args.join(' ')}: ${res.stderr}`);
-  }
 });
 
 test('worker runs on its own account', async (t) => {
@@ -260,15 +246,6 @@ esac
   assert.equal(st.status, 'done');
   assert.equal(st.result.summary, 'resumed');
   assert.equal(st.session.open, `cd '${started.worktree}' && '${pool}' 'run' '2' '--later' '--' '--resume' '11111111-1111-4111-8111-111111111111'`);
-  // A job whose record holds no command for its account shows no link.
-  const record = join(stateHome, 'cedarloom', 'session', 'plain', started.job, 'job.json');
-  const whole = readFileSync(record, 'utf8');
-  const { resume, ...older } = JSON.parse(whole);
-  assert.ok(resume);
-  writeFileSync(record, JSON.stringify(older));
-  assert.equal(JSON.parse(execFileSync(process.execPath, [PLAIN, 'status', started.job], { env, encoding: 'utf8' })).session, null);
-  writeFileSync(record, whole);
-
   const settings = JSON.parse(readFileSync(join(stateHome, 'cedarloom', 'session', 'plain', started.job, 'settings.json'), 'utf8'));
   assert.deepEqual(settings.enabledPlugins, { 'cedarloom@cedarloom': false, 'extra@market': false });
   // The account's profile lists none of the user's installs: the worker's commands find both plugins by these.

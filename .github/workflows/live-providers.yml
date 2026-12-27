@@ -1,7 +1,7 @@
 name: Live providers
 
-# The contract of the Gitea, Forgejo and GitLab providers against each host in a container of the job, with the users and the token the
-# job makes itself (.github/scripts/live-hosts.mjs, docs/providers/index.md#live-contract-suite). The job summary lists what passed and
+# The contract of the Gitea, Forgejo and GitLab providers, and on Gitea and Forgejo the watcher's loop with a scripted agent, against each
+# host in a container of the job, with the users and the token the job makes itself (.github/scripts/live-hosts.mjs, docs/providers/index.md#live-contract-suite). The job summary lists what passed and
 # what failed. GitLab has a job of its own, as it takes minutes to start.
 # Not a job of ci.yml's weekly run: a run by hand of ci.yml would run all its jobs and report the required check `check`.
 on:

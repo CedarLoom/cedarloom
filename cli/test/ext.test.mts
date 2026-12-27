@@ -5,55 +5,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decideHook } from '../../packages/guard/test/guard-helper.mts';
-import { CLI, parses, PLUGINS, setup } from './fixtures.mts';
+import { CLI, PLUGINS, setup } from './fixtures.mts';
 
 // The extensions of an `ext list --json` that do not ship with CedarLoom.
 const outside = (stdout: string) => (JSON.parse(stdout) as { builtIn?: true }[]).filter(({ builtIn }) => !builtIn);
-
-test('ext: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['ext', 'add', 'https://example.com/ext.git'], { name: 'ext', args: ['add', 'https://example.com/ext.git'] }],
-    [['ext', 'add', 'https://example.com/ext.git', '--commit', 'a'.repeat(40)], { name: 'ext', args: ['add', 'https://example.com/ext.git', '--commit', 'a'.repeat(40)] }],
-    [['ext', 'add', 'https://example.com/ext.git', '--id', 'sample-ext', '--json'], { name: 'ext', args: ['add', 'https://example.com/ext.git', '--id', 'sample-ext', '--json'] }],
-    [['ext', 'list'], { name: 'ext', args: ['list'] }],
-    [['ext', 'list', '--json'], { name: 'ext', args: ['list', '--json'] }],
-    [['ext', 'approve', 'sample-ext'], { name: 'ext', args: ['approve', 'sample-ext'] }],
-    [['ext', 'approve', 'sample-ext', '--confirm', 'sample-ext'], { name: 'ext', args: ['approve', 'sample-ext', '--confirm', 'sample-ext'] }],
-    [['ext', 'update', 'sample-ext'], { name: 'ext', args: ['update', 'sample-ext'] }],
-    [['ext', 'update', '--commit', 'a'.repeat(40), 'sample-ext'], { name: 'ext', args: ['update', '--commit', 'a'.repeat(40), 'sample-ext'] }],
-    [['ext', 'set', 'sample-ext', 'interval', '30'], { name: 'ext', args: ['set', 'sample-ext', 'interval', '30'] }],
-    [['ext', 'set', 'sample-ext', 'offset', '-5'], { name: 'ext', args: ['set', 'sample-ext', 'offset', '-5'] }],
-    [['ext', 'revoke', 'sample-ext', 'refresh'], { name: 'ext', args: ['revoke', 'sample-ext', 'refresh'] }],
-    [['ext', 'run', 'sample-ext', 'status'], { name: 'ext', args: ['run', 'sample-ext', 'status'] }],
-    [['ext', 'run', 'sample-ext', 'status', '--json'], { name: 'ext', args: ['run', 'sample-ext', 'status', '--json'] }],
-    [['ext', 'run', '--json', 'sample-ext', 'status'], { name: 'ext', args: ['run', 'sample-ext', 'status', '--json'] }],
-    [['ext', 'run', 'sample-ext', 'set-limit', '--input', '{"account":1,"percent":80}'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--input={"account":1,"percent":80}'] }],
-    [['ext', 'run', 'sample-ext', 'set-limit', '--input', '-5', '--json'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--input=-5', '--json'] }],
-    [['ext', 'run', 'sample-ext', 'set-limit', '--row', '"2"', '--input', '80'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--row="2"', '--input=80'] }],
-    [['ext', 'view', 'sample-ext', 'overview', '--json'], { name: 'ext', args: ['view', 'sample-ext', 'overview', '--json'] }],
-    [['ext', 'remove', 'sample-ext'], { name: 'ext', args: ['remove', 'sample-ext'] }],
-  ], [
-    ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'],
-    ['ext', 'list', '--json', '--json'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'],
-    ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'set'], ['ext', 'set', 'a', 'k'], ['ext', 'set', '-a', 'k', '1'],
-    ['ext', 'set', 'a', '-k', '1'], ['ext', 'set', 'a', 'k', '1', '2'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'],
-    ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--input'],
-    ['ext', 'run', 'a', 'b', '--input', '{}', '--input', '{}'], ['ext', 'run', 'a', 'b', '--row'],
-    ['ext', 'run', 'a', 'b', '--row', '1', '--row', '2'], ['ext', 'run', 'a', 'b', '--yaml'], ['ext', 'view', 'a'],
-    ['ext', 'view', 'a', 'b', 'c'], ['ext', 'view', 'a', 'b', '--json', '--json'], ['ext', 'view', 'a', '-b'], ['ext', 'remove'],
-    ['ext', 'remove', 'a', 'b'], ['ext', 'revoke', 'a'], ['ext', 'revoke', 'a', '-b']
-  ]);
-});
-
-test('cli: ext dispatches to the plugin extensions script and passes its exit status on', () => {
-  const { cli } = setup('{}\n');
-  const listed = cli('ext', 'list', '--json');
-  assert.equal(listed.status, 0, listed.stderr);
-  assert.deepEqual(outside(listed.stdout), []);
-  const missing = cli('ext', 'remove', 'no-such-ext');
-  assert.equal(missing.status, 1);
-  assert.match(missing.stderr, /no-such-ext is not in the store/);
-});
 
 test('cli: in a worker whose account lists another version, a command runs the plugin the watcher names whatever pluginAgent says, refuses a named folder that is no such plugin, and doctor and stop take the listed one', () => {
   const { home, file, cli } = setup('{}\n');

@@ -52,6 +52,7 @@ export {
   type RunStep,
   type Conflict,
   type PointStep,
+  type FixStep,
   AT_NEVER,
   type MergeStep,
   type Points,

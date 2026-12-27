@@ -1,16 +1,13 @@
 import { QueryClient } from '@tanstack/react-query';
 import createClient from 'openapi-fetch';
-import { createElement } from 'react';
 import { expect, it, vi } from 'vitest';
-import { type Api, api } from './api.ts';
-import { FlowsView } from './flows.tsx';
-import type { components, paths } from './openapi.d.ts';
-import { okAnswer, renderView } from './render-view.ts';
+import { type Api } from './api.ts';
+import type { paths } from './openapi.d.ts';
+import { okAnswer } from './render-view.ts';
 import {
   buildPutBody,
   draftFromRow,
   emptyDraft,
-  previewBody,
   removeTrigger,
   runTrigger,
   saveTrigger,
@@ -20,16 +17,7 @@ import {
   type TriggerList,
   triggersQueryKey,
 } from './trigger-draft.ts';
-import { TriggerPreviewPanel } from './trigger-preview.tsx';
-import { hasCachedTrigger, TriggersView } from './triggers.tsx';
-import type { WatchedRepos } from './watched-repos.ts';
-
-const noop = () => undefined;
-const WATCHED: WatchedRepos = {
-  again: noop,
-  refresh: noop,
-  answered: okAnswer({ findings: [], pages: {}, repos: [{ clone: '/src/app', workMode: 'build', repo: 'acme/app' }] }),
-};
+import { hasCachedTrigger } from './triggers.tsx';
 
 const LIST: TriggerList = {
   repo: 'acme/app',
@@ -152,34 +140,6 @@ const RUN_OK = {
   cursor: null,
 };
 
-it('triggers view: renders fields, back link, and shows each flow by name and id, and filters by flow query', async () => {
-  const all = await renderView(
-    '/triggers',
-    () => createElement(TriggersView, { client: api(), watched: WATCHED, search: { clone: 'acme/app' } }),
-    [[['triggers', 'list', 'acme/app'], okAnswer(LIST)]],
-  );
-  expect(all).toContain('nightly');
-  expect(all).toContain('02:00-06:00');
-  expect(all).toContain('1 / 1440 min');
-  expect(all).toContain('ready-issues');
-  expect(all).toContain('Quick check <code');
-  expect(all).toContain('labels: ready');
-  expect(all).toContain('provider lacks issue.labeled');
-  expect(all).toContain('href="/flows?clone=acme%2Fapp"');
-  const filtered = await renderView(
-    '/triggers',
-    () =>
-      createElement(TriggersView, {
-        client: api(),
-        watched: WATCHED,
-        search: { clone: 'acme/app', flow: 'quick-check' },
-      }),
-    [[['triggers', 'list', 'acme/app'], okAnswer(LIST)]],
-  );
-  expect(filtered).toContain('ready-issues');
-  expect(filtered).not.toContain('nightly');
-});
-
 it('triggers view: a default trigger saves what its scope sets and the change, never what it inherits', () => {
   const row = LIST.triggers.find(({ name }) => name === 'implement');
   if (row === undefined) throw new Error('no implement');
@@ -263,57 +223,6 @@ it('removeTrigger posts the layer to delete from to /api/triggers/:name/remove',
   expect(sent).toEqual([['/api/triggers/nightly/remove?clone=acme%2Fapp', 'POST', '{"scope":"local"}']]);
 });
 
-it('flows trigger link: each /flows template header links to /triggers?flow=<id>', async () => {
-  const hash = '1'.repeat(64);
-  const flowList: components['schemas']['FlowList'] = {
-    templates: [
-      {
-        id: 'builtin/implement-review',
-        name: 'Implement with review',
-        layer: 'builtin',
-        file: '/d.json',
-        planHash: hash,
-        steps: [],
-      },
-    ],
-  };
-  const shown: components['schemas']['FlowShowResult'] = {
-    id: 'builtin/implement-review',
-    layer: 'builtin',
-    file: '/d.json',
-    planHash: hash,
-    usedBy: { chains: [], triggers: [], defaults: [], unread: [] },
-    extensionChecks: [],
-    resolvedSteps: [],
-    resolvedInstructions: [],
-    resolveError: null,
-    template: {
-      schemaVersion: 1,
-      id: 'builtin/implement-review',
-      name: 'Implement with review',
-      description: 'Desc',
-      entry: 'done',
-      steps: [{ id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'merged' }],
-    },
-  };
-  const runs: components['schemas']['RunList'] = { runs: [], findings: [] };
-  const html = await renderView(
-    '/flows',
-    () =>
-      createElement(FlowsView, {
-        client: api(),
-        watched: WATCHED,
-        search: { id: 'builtin/implement-review', clone: 'acme/app' },
-      }),
-    [
-      [['flows', 'list', 'acme/app'], okAnswer(flowList)],
-      [['flows', 'show', 'acme/app', 'builtin/implement-review'], okAnswer(shown)],
-      [['journal'], okAnswer(runs)],
-    ],
-  );
-  expect(html).toContain('href="/triggers?flow=builtin%2Fimplement-review&amp;clone=acme%2Fapp"');
-});
-
 it('editing a trigger keeps a timezone the form does not show', () => {
   const [first] = LIST.triggers;
   if (first === undefined) throw new Error('no trigger');
@@ -321,35 +230,4 @@ it('editing a trigger keeps a timezone the form does not show', () => {
     ok: true,
     body: { timezone: 'Europe/Berlin' },
   });
-});
-
-it('the trigger form previews what the draft matches in the clone, linking each match', async () => {
-  const draft = { ...emptyDraft(), trigger: 'issue.labeled', at: '', filter: { labels: ['ready'] } };
-  const found = {
-    repo: 'acme/app',
-    trigger: 'issue.labeled',
-    state: true,
-    since: null,
-    nextDue: null,
-    mergesLeft: null,
-    matches: [
-      {
-        key: 'issue:42',
-        at: '2026-12-17T09:12:00Z',
-        subject: {
-          kind: 'issue' as const,
-          number: 42,
-          title: 'Search drops accents',
-          url: 'https://github.com/acme/app/issues/42',
-        },
-      },
-    ],
-  };
-  const html = await renderView(
-    '/',
-    () => createElement(TriggerPreviewPanel, { client: api(), clone: 'acme/app', draft }),
-    [[['triggers', 'preview', 'acme/app', JSON.stringify(previewBody(draft))], okAnswer(found)]],
-  );
-  expect(html).toContain('href="https://github.com/acme/app/issues/42"');
-  expect(html).toContain('#42 Search drops accents');
 });

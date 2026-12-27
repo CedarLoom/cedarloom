@@ -199,13 +199,13 @@ const RESERVE = 0.1;
 // calls spent during the poll. Others' spend lowers remaining but stretches no wait: holding the watcher saves only its own calls.
 export type Budget = { limit: number; remaining: number; reset: number; spent: number };
 
-// How long after a poll the next poll that calls GitHub waits: POLL, or longer so that each budget left, less its reserve, lasts until
+// How long after a poll the next poll that calls GitHub waits: poll, or longer so that each budget left, less its reserve, lasts until
 // its reset at the watcher's spend per such poll; with nothing left above the reserve, until the reset.
-export function pace(budgets: Budget[], now: number): number {
-  return Math.max(POLL, ...budgets.map(({ limit, remaining, reset, spent }) => {
+export function pace(budgets: Budget[], now: number, poll = POLL): number {
+  return Math.max(poll, ...budgets.map(({ limit, remaining, reset, spent }) => {
     const left = reset - now;
     const room = remaining - limit * RESERVE;
-    if (left <= 0) return POLL;
+    if (left <= 0) return poll;
     return room <= 0 ? left : Math.min(left, (left * Math.max(spent, 0)) / room);
   }));
 }
@@ -214,11 +214,11 @@ export type Green = { head: string; since: number };
 const REPORTS_WITHIN = 60 * 60_000;
 
 // Whether a head the gate would merge merges now, and the record of it to keep, which each poll keeps whatever it decides. A slow
-// workflow may not have reported on a fresh head yet: the head merges once it was first seen at least POLL ago, also when an event
+// workflow may not have reported on a fresh head yet: the head merges once it was first seen at least poll ago, also when an event
 // woke the poll early. green: the head last seen and since when; a new head starts the wait again.
-export function greenWait(green: Green | undefined, head: string, now: number): { merges: boolean; green: Green } {
+export function greenWait(green: Green | undefined, head: string, now: number, poll = POLL): { merges: boolean; green: Green } {
   if (green?.head !== head) return { merges: false, green: { head, since: now } };
-  return { merges: now - green.since >= POLL, green };
+  return { merges: now - green.since >= poll, green };
 }
 
 // Why pr is not the watcher's to follow up or merge, or null: only the watcher's login (self), its configured GitHub App's bot, a

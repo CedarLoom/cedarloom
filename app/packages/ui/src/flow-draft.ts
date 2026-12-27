@@ -342,7 +342,7 @@ const stripEmpty = (step: FlowStep, patch: Record<string, unknown>): FlowStep =>
 };
 
 /** Whether `nextId` is non-empty and unused by any other step in `template`. */
-export const canRenameStep = (template: FlowTemplate, oldId: string, nextId: string): boolean => {
+const canRenameStep = (template: FlowTemplate, oldId: string, nextId: string): boolean => {
   const trimmed = nextId.trim();
   return trimmed !== '' && (trimmed === oldId || !template.steps.some((step) => step.id === trimmed));
 };

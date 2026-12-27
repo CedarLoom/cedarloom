@@ -7,7 +7,5 @@ test('batch: its arguments, and the wrong ones refused', async () => {
     [['batch', '--json'], { name: 'batch', json: true }],
     [['batch', 'start', 'o/r#1', 'o/r#2'], { name: 'batch start', issues: ['o/r#1', 'o/r#2'] }],
     [['batch', 'drop', 'o/r#1'], { name: 'batch drop', issue: 'o/r#1' }],
-  ], [
-   
-  ]);
+  ], []);
 });

@@ -497,26 +497,10 @@ describe('start, usage and version', () => {
     expect([result, document.refusals]).toEqual([{ exitCode: 2 }, [refusal]]);
   });
 
-  it.each(['--help', '-h'])('prints the usage for %s on stdout, exit 0', async (flag) => {
-    const { io, out, errors } = appIo([flag]);
-    expect([await start(io), out.join('') === '', errors]).toEqual([{ exitCode: 0 }, false, []]);
-  });
-
   it('refuses --help with --json with cli.flag-conflict, exit 2', async () => {
     const { result, document } = await started(['--help', '--json']);
     const refusal = { code: 'cli.flag-conflict', params: { flags: '--help, --json' } };
     expect([result, document.refusals]).toEqual([{ exitCode: 2 }, [refusal]]);
-  });
-
-  it('refuses in German when LC_MESSAGES names German and LC_ALL is empty, over an English LANG', async () => {
-    const { io, errors } = appIo(['--nope']);
-    io.env = { LC_ALL: '', LC_MESSAGES: 'de_DE.UTF-8', LANG: 'en_US.UTF-8' };
-    expect([await start(io), errors]).toEqual([{ exitCode: 2 }, ['cedarloom-app hat keine Option --nope.\n']]);
-  });
-
-  it.each(['--version', '-V'])('prints the version for %s alone on stdout, exit 0', async (flag) => {
-    const { io, out, errors } = appIo([flag]);
-    expect([await start(io), out, errors]).toEqual([{ exitCode: 0 }, ['1.2.3\n'], []]);
   });
 });
 

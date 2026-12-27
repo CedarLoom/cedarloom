@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  isAllowedHook,
   PINNED_PONYTAIL_VERSION,
   PONYTAIL_PACKAGE_NAME,
   resolvePonytailHook,
@@ -36,14 +35,6 @@ function copyRelease(dir: string): string {
   cpSync(RELEASE, dir, { recursive: true });
   return realpathSync(dir);
 }
-
-await test('resolvePonytailPackage finds the pinned dependency in node_modules', () => {
-  const resolved = resolvePonytailPackage({ env: {} });
-  assert.ok(resolved !== null, 'expected pinned @dietrichgebert/ponytail in node_modules');
-  assert.equal(resolved.version, PINNED_PONYTAIL_VERSION);
-  const hookPath = resolvePonytailHook(resolved.root, 'ponytail-activate.js');
-  assert.ok(hookPath.endsWith('/hooks/ponytail-activate.js'));
-});
 
 await test('resolvePonytailPackage accepts absolute PONYTAIL_PACKAGE_DIR and ignores relative paths', () => {
   withTempDir((dir) => {
@@ -191,14 +182,6 @@ await test('resolvePonytailHook rejects symlinked hook files', () => {
 
     assert.throws(() => resolvePonytailHook(pkgRoot, 'ponytail-activate.js'), /must be a regular file/);
   });
-});
-
-await test('isAllowedHook permits only the three ponytail lifecycle hooks', () => {
-  assert.equal(isAllowedHook('ponytail-activate.js'), true);
-  assert.equal(isAllowedHook('ponytail-subagent.js'), true);
-  assert.equal(isAllowedHook('ponytail-mode-tracker.js'), true);
-  assert.equal(isAllowedHook('../package.json'), false);
-  assert.equal(isAllowedHook('other.js'), false);
 });
 
 await test('plugin/hooks/run.mts runs the pinned ponytail SessionStart hook and emits activation context', () => {

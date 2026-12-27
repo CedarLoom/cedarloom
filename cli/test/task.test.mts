@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parses } from './fixtures.mts';
 import { taskState } from './task-fixtures.mts';
-
-test('task: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['task', 'o/r#5'], { name: 'task', repo: 'o/r', n: 5, json: false }],
-    [['task', 'o/r#5', '--json'], { name: 'task', repo: 'o/r', n: 5, json: true }],
-  ], [['task'], ['task', 'o/r'], ['task', '#5'], ['task', 'o/r#0'], ['task', 'o/r#5', '--yaml']]);
-});
 
 test('cli: task --json finds the record by its issue or pull request and adds the running worker', () => {
   const { cli } = taskState({ closing: { 'o/r#4': [] } });

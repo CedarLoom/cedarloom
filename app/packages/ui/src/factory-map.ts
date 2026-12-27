@@ -45,7 +45,7 @@ const baseCodeOf = (shortRepo: string): string => {
 };
 
 /** Deterministic two-letter lowercase codes for `repos`, resolving collisions cleanly. */
-export const repoCodes = (repos: readonly string[]): Map<string, string> => {
+const repoCodes = (repos: readonly string[]): Map<string, string> => {
   const used = new Set<string>();
   const codes = new Map<string, string>();
   for (const repo of new Set(repos)) {

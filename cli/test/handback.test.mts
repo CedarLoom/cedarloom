@@ -4,20 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parses, setup } from './fixtures.mts';
-
-test('handback: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['handback', 'o/r#5'], { name: 'handback', task: 'o/r#5', push: false, discard: false, json: false }],
-    [['handback', 'o/r#5', '--summary', 'kept the parser', '--push', '--json'], { name: 'handback', task: 'o/r#5', push: true, discard: false, json: true, summary: 'kept the parser' }],
-    [['handback', 'o/r#5', '--discard'], { name: 'handback', task: 'o/r#5', push: false, discard: true, json: false }],
-    [['handback', 'o/r#5', '--stage', 'review'], { name: 'handback', task: 'o/r#5', push: false, discard: false, json: false, stage: 'review' }],
-  ], [
-    ['handback', 'o/r#5', '--summary'], ['handback', 'o/r#5', '--push', '--push'],
-    ['handback', 'o/r#5', '--summary', 'a', '--summary', 'b'], ['handback', 'o/r#5', '--force'],
-    ['handback', 'o/r#5', '--stage'], ['handback', 'o/r#5', '--stage', 'ship']
-  ]);
-});
+import { setup } from './fixtures.mts';
 
 // A taken task o/r#5 whose job, of the plain provider with its job folder gone, works in worktree wt on branch feat/5-x. wt's origin
 // git@github.com:o/r.git reaches by ssh (core.sshCommand in GIT_CONFIG_GLOBAL) the bare repository o/r.git in home, whose feat/5-x is

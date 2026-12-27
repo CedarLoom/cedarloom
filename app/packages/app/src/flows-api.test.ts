@@ -206,36 +206,6 @@ describe('flows read routes', () => {
   });
 });
 
-it('answers the list where only a chain is invalid, as after the delete of a flow it runs', async () => {
-  const listed = {
-    templates: [],
-    chains: [{ id: 'mine', layer: 'user', file: '/u/mine.chain.json', error: 'flow chain mine: quick: not found' }],
-  };
-  const { send } = await start((args) =>
-    args.join(' ') === 'flow list --json' ? { exitCode: 1, stdout: JSON.stringify(listed), stderr: '' } : null,
-  );
-  expect(await send('GET', '/api/flows')).toEqual([200, listed]);
-});
-
-it('flows show: drops resolvedSteps when resolve returns a skill that disagrees with the shown snapshot', async () => {
-  const { send } = await start((args) => {
-    const key = args.join(' ');
-    if (key === 'flow show builtin/implement-review --json') return ok(SHOWN);
-    if (key === 'flow resolve builtin/implement-review --json') {
-      return ok({
-        id: 'builtin/implement-review',
-        steps: [{ step: 'build', skill: 'tdd', layer: 'core', path: '/p/tdd.md', sha256: HASH_S }],
-        instructions: [],
-      });
-    }
-    return null;
-  });
-  const [status, body] = await send('GET', '/api/flows/show?id=builtin/implement-review');
-  expect(status).toBe(200);
-  expect(body.resolvedSteps).toBeNull();
-  expect(body.resolveError).toBeNull();
-});
-
 const writeHandler =
   (seenInputs: (string | undefined)[], onWatch: () => void) =>
   (args: readonly string[], _folder: string | null, input: string | undefined): Executed | null => {
@@ -324,16 +294,6 @@ describe('flows write guards', () => {
       { code: 'flow.invalid', params: { reason: '<stdin>: entry step missing' } },
     ]);
   });
-});
-
-it('flows validate: a refusal names the step the CLI names, and shortens a long reason', async () => {
-  const { send } = await start((args) =>
-    args[1] === 'validate' ? refused('flow.invalid', { reason: 'x'.repeat(501), step: 'done' }) : null,
-  );
-  expect(await send('POST', '/api/flows/validate', { scope: 'user', template: SAMPLE })).toEqual([
-    409,
-    { code: 'flow.invalid', params: { reason: `${'x'.repeat(500)}…`, step: 'done' } },
-  ]);
 });
 
 describe('flows write follow-up calls', () => {

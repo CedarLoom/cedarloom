@@ -24,7 +24,7 @@ import { MAX_DRAFTS } from '../schedules.mts';
 import { workerFailure } from '../starts.mts';
 import { passing } from '../starts/lost-runner.mts';
 import { filesOffHead, gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from '../write-access.mts';
-import { acceptedVerdicts, changesOf, reviewStanding } from './changes.mts';
+import { acceptedVerdicts, ownChanges, reviewStanding } from './changes.mts';
 import { checkDecisionChange, ensureDecisionRecord } from './decisions.mts';
 import { parseDraft, readDraftFile, RUN_DRAFT, runDraft, seedDraft, writesDraft } from './draft.mts';
 import { endFlowRun, stopFlowRun } from './end.mts';
@@ -42,7 +42,7 @@ const { pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
 const FIELDS_MAX = 64 * 1024;
 const BODY_MAX = 60_000;
 
-// Before a workspace step's end is recorded, the run's second pick: the files the run changed since its base (changesOf) raise its risk
+// Before a workspace step's end is recorded, the run's second pick: the files the run changed (ownChanges) raise its risk
 // to critical where one is sensitive (sensitiveFiles: the owner-only paths, sensitivePaths of every layer, which a project layer only
 // adds to, and unquotable paths), and the owner's rules pick its template again for those paths and that risk (pickTemplate). The
 // worktree's project config is the run's worker's, so its rules and gates take no part in the pick. A risk is never lowered, and only a
@@ -54,11 +54,11 @@ function escalate(runId: string): string | null {
   const state = reduceRun(runId, readJournal(runId).events);
   const tree = flowWorktree(runId), repo = state.repo ?? '', risk = state.risk ?? 'critical', template = state.template ?? '';
   const head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
-  const { files, links } = changesOf(tree, state, head);
+  const { files, links, from } = ownChanges(tree, state, head);
   const resolved = resolveConfig({ project: tree, repo });
   const sensitive = sensitiveFiles(files, [...resolved.sensitivePaths, ...blockedPaths(resolved.ownerPaths)], links);
   // A diff over the footprint threshold raises the class below high to high and high to critical, once per run: its reason starts as FOOTPRINT_REASON.
-  const lines = sensitive.length || risk === 'critical' || state.escalations.some((e) => e.reason.startsWith(FOOTPRINT_REASON)) ? 0 : footprintBetween(tree, runStart(state).base!, head);
+  const lines = sensitive.length || risk === 'critical' || state.escalations.some((e) => e.reason.startsWith(FOOTPRINT_REASON)) ? 0 : footprintBetween(tree, from!, head);
   const threshold = lines ? cachedThreshold() : null;
   const over = threshold !== null && lines > threshold;
   const toRisk: Risk = sensitive.length ? 'critical' : over ? belowHigh(risk) ? 'high' : 'critical' : risk;
@@ -370,6 +370,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   let again = false;
   if (!broken && step.step.writeAccess === 'workspace' && step.tree === flowWorktree(runId)) {
     try { escalated = escalate(runId); } catch (e) {
+      if (e instanceof Unread) throw e;
       rethrowGit(e);
       const why = `the run's changes were not judged: ${message(e).split('\n')[0] ?? ''}`;
       // Without a transition, a replay throws, so the run's advance ends it failed should the end below not be recorded.
@@ -388,7 +389,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   }
   if (!broken && transition !== 'fail' && step.tree === flowWorktree(runId)) {
     const latest = reduceRun(runId, readJournal(runId).events);
-    try { checkDecisionChange(runId, latest, step.tree, job.flow.step, hooks, typeof s.result?.decisionChange === 'string' ? s.result.decisionChange : undefined); } catch (e) { [transition, reason] = ['fail', message(e).split('\n')[0] ?? 'decision change check failed']; }
+    try { checkDecisionChange(runId, latest, step.tree, job.flow.step, hooks, typeof s.result?.decisionChange === 'string' ? s.result.decisionChange : undefined); } catch (e) { if (e instanceof Unread) throw e; [transition, reason] = ['fail', message(e).split('\n')[0] ?? 'decision change check failed']; }
   }
   if (again && transition === 'ok') transition = 'escalated';
   // A step's drafts are kept for the end of a run that files them, one of a DRAFT_FLOWS flow or one that can end with proposals only; drafts

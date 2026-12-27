@@ -10,7 +10,7 @@ import type { PointName, PointStep } from '@cedarloom/config/flow';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { runStep, type StepVerdict } from '@cedarloom/flow/point-step';
 import { message } from './common.mts';
-import type { StepLog } from './starts/failed-runs.mts';
+import type { StepLog, WorkflowRun } from './starts/failed-runs.mts';
 
 // The most characters of a step's text the follow-up's brief takes, and the most bytes of a red check's input as JSON: room within what an
 // extension's check takes as one argument (packages/flow/src/point-step.mts).
@@ -45,8 +45,9 @@ export function readyHold(steps: PointStep[], input: ReadyInput): string | null 
 }
 
 // What a followUp.redCi step sees: the pull request, its head and base branch, the checks that failed and their failed steps' last lines,
-// as many as fit MAX_RED_INPUT bytes of JSON with the rest, with failedLeftOut and logsLeftOut, the counts of the others.
-export type RedInput = { repo: string; pr: number; head: string; base: string; failed: string[]; logs: StepLog[] };
+// as many as fit MAX_RED_INPUT bytes of JSON with the rest, with failedLeftOut and logsLeftOut, the counts of the others. runs: the CI
+// runs that failed, which a followUp.redCiFix command gets besides.
+export type RedInput = { repo: string; pr: number; head: string; base: string; failed: string[]; logs: StepLog[]; runs?: Pick<WorkflowRun, 'id' | 'name'>[] };
 export type RedContext = { texts: { step: string; text: string }[]; outputs: Record<string, unknown>[] };
 
 // How many leading items fit MAX_RED_INPUT bytes on top of overhead, counting one separator byte per item.
@@ -61,12 +62,9 @@ function fitItems(items: unknown[], overhead: number): number {
   return kept;
 }
 
-// The steps' texts for the brief, those of the steps that passed, and every step's output; a step that does not pass, or a runner that
-// throws (no temporary folder), is logged, and the follow-up starts all the same.
-export function redCiContext(steps: PointStep[], input: RedInput, warn: (line: string) => void): RedContext {
-  const context: RedContext = { texts: [], outputs: [] };
-  if (!steps.length) return context;
-  const baseInput = { point: 'followUp.redCi', ...input, failed: [] as string[], logs: [] as StepLog[] };
+// The input of point as JSON of at most MAX_RED_INPUT bytes: the failed checks, then the logs, as many as fit.
+export function redInput(point: PointName, input: RedInput) {
+  const baseInput = { point, ...input, failed: [] as string[], logs: [] as StepLog[] };
   const failedOverhead = Buffer.byteLength(JSON.stringify({
     ...baseInput,
     ...(input.failed.length ? { failedLeftOut: input.failed.length } : {}),
@@ -80,11 +78,19 @@ export function redCiContext(steps: PointStep[], input: RedInput, warn: (line: s
     ...withFailed,
     ...(input.logs.length ? { logsLeftOut: input.logs.length } : {}),
   })));
-  const seen = {
+  return {
     ...withFailed,
     logs: input.logs.slice(0, keptLogs),
     ...(keptLogs < input.logs.length ? { logsLeftOut: input.logs.length - keptLogs } : {}),
   };
+}
+
+// The steps' texts for the brief, those of the steps that passed, and every step's output; a step that does not pass, or a runner that
+// throws (no temporary folder), is logged, and the follow-up starts all the same.
+export function redCiContext(steps: PointStep[], input: RedInput, warn: (line: string) => void): RedContext {
+  const context: RedContext = { texts: [], outputs: [] };
+  if (!steps.length) return context;
+  const seen = redInput('followUp.redCi', input);
   for (const [i, step] of steps.entries()) {
     let v: Pick<StepVerdict, 'step' | 'verdict' | 'text'>;
     try { v = inTemp('followUp.redCi', step, seen); } catch (e) { v = { step: `step ${i + 1}`, verdict: 'void', text: message(e) }; }

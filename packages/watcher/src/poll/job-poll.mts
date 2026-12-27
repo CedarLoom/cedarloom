@@ -147,9 +147,9 @@ function staysPaused(p: JobsPoll, job: Job, s: Status | undefined, unread: unkno
   }
   return false;
 }
-// A regenerate job holds its pull request and the conflict follow-ups that share a file with it while it runs, and is stopped past REGENERATE_MINUTES of
-// active time. Its end is logged, and its push counted as the conflict follow-up at this base; a failed one leaves the conflict
-// to the next poll's worker (startRegenerate). No task event, label or usage read: it runs no agent.
+// A regenerate job holds its pull request and, where it merges a base in, the conflict follow-ups that share a file with it while it runs, and is stopped past REGENERATE_MINUTES of
+// active time. Its end is logged, and its push counted as the follow-up it took the place of; a failed one leaves the cause
+// to the next poll's worker, whose brief says why it failed (ranBefore). No task event, label or usage read: it runs no agent.
 function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { regenerate: NonNullable<Job['regenerate']> }, read: Status, now: number) {
   let s = read;
   if (s.status === 'running' && !job.outOfTime && timesOf(job, now).active > REGENERATE_MINUTES) {
@@ -160,15 +160,17 @@ function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { re
   }
   if (s.status === 'running') {
     running.add(live(job));
-    merging.add(live(job));
+    if (job.regenerate.base !== undefined) merging.add(live(job));
     return;
   }
   // Before the count, which can throw: a flow run takes the pushed head as its own (runs/checks-gate.mts followUpOf).
   noteHead(job, s);
   if (s.status === 'done' && !job.closed) counted(job.repo, job.pr, job.regenerate.count, true);
+  if (s.status !== 'done') job.regenerate.why = job.outOfTime ? `stopped after ${REGENERATE_MINUTES} active minutes` : s.result?.reason ?? s.reason ?? s.status;
   job.handled = true;
   writeJobs(jobs);
-  log(`${job.repo}#${job.pr}: conflict follow-up: ${s.status === 'done' ? `${s.result?.summary ?? 'regenerated'}, no worker` : `regenerate job ${job.job} failed: ${job.outOfTime ? `stopped after ${REGENERATE_MINUTES} active minutes` : s.result?.reason ?? s.reason ?? s.status}`}`);
+  const merges = job.regenerate.base !== undefined;
+  log(`${job.repo}#${job.pr}: ${merges ? 'conflict ' : ''}follow-up: ${s.status === 'done' ? `${s.result?.summary ?? 'regenerated'}, no worker` : `${merges ? 'regenerate' : 'red CI'} job ${job.job} failed: ${job.regenerate.why}`}`);
 }
 // Stops the job past its time limit, its usage cap or its progress, and nudges one at its prompt: its status after it, or null when a
 // take landed meanwhile.
@@ -398,7 +400,7 @@ export function pollJobs(p: JobsPoll) {
       // A worker whose state cannot be read may still run: no second worker starts beside it. One whose job folder is gone runs nowhere.
       if (!dropped.has(job)) {
         running.add(live(job));
-        if (job.conflict || job.regenerate) merging.add(live(job));
+        if (job.conflict || job.regenerate?.base !== undefined) merging.add(live(job));
       }
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`, 'error');
     }

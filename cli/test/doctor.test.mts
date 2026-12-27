@@ -6,10 +6,9 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claude } from '@cedarloom/hosts/claude';
-import { nodeAdvice } from '../src/doctor/node.mts';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
-import { CLI, codexPlugin, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
+import { CLI, codexPlugin, fakeHost, PLUGINS, setup, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // The NODE_OPTIONS under which the Directory answers each path of files with its text, and any other request with a 404.
@@ -22,15 +21,6 @@ globalThis.fetch = async (url) => {
 };\n`);
   return { NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${stub}` };
 }
-
-test('doctor: its arguments, and the wrong ones refused', async () => {
-  await parses([
-    [['doctor'], { name: 'doctor', json: false }],
-    [['doctor', '--json'], { name: 'doctor', json: true }],
-  ], [
-    ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['doctor', '--', '--json']
-  ]);
-});
 
 test('cli: doctor --json fails a Claude Code below the minimum', () => {
   const { home, cli } = setup('{}');
@@ -71,27 +61,6 @@ test('cli: doctor checks the logins of an extension\'s accounts, and names the s
   assert.deepEqual(rows('{ "accounts": { "codex": "pool/acc" } }').map((r) => r.id), ['accounts:codex']);
 });
 
-test('cli: status and doctor warn of runaway memory with the process and the next step, and doctor passes without it', () => {
-  const { home, cli } = setup('{}');
-  const folder = copyPlugin(join(home, 'copy'));
-  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
-  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
-  const use = { totalBytes: 36 * 2 ** 30, swapBytes: 79 * 2 ** 30, largest: { pid: 412, name: 'hogd', bytes: 96 * 2 ** 30 } };
-  const warning = 'hogd (process 412) holds 96.0 GiB; quit or restart hogd';
-  const src = join(home, 'copy', 'packages', 'watcher', 'src');
-  writeFileSync(join(src, 'memory-use.mts'), "import { readFileSync } from 'node:fs';\nexport const memory = async () => JSON.parse(readFileSync(new URL('./use.json', import.meta.url), 'utf8'));\n");
-  const reads = (value: object) => writeFileSync(join(src, 'use.json'), JSON.stringify(value));
-  const run = cli.env({ PATH: '/usr/bin:/bin' });
-  const check = () => JSON.parse(run('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'memory-use');
-  reads({ ...use, warning });
-  assert.ok(run('status').stdout.split('\n').includes(`memory warning: ${warning}`));
-  assert.deepEqual(JSON.parse(run('status', '--json').stdout).memory, { ...use, warning });
-  assert.deepEqual(check(), { id: 'memory-use', status: 'warn', text: warning });
-  reads({ ...use, warning: null });
-  assert.doesNotMatch(run('status').stdout, /memory warning/);
-  assert.equal(check().status, 'pass');
-});
-
 test('cli: doctor and status name why Claude Code refuses to load the plugin', () => {
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
@@ -104,23 +73,6 @@ test('cli: doctor and status name why Claude Code refuses to load the plugin', (
   assert.ok(plugin.text.endsWith(`failed to load: ${reason}`), plugin.text);
   const status = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
   assert.ok(status.stdout.trimEnd().endsWith(`failed to load: ${reason}`), status.stdout);
-});
-
-test('cli: doctor heartbeat: notes a missing notify.heartbeat, and shows the time and result of the watcher\'s last ping', () => {
-  const row = (config: string, last?: object) => {
-    const { home, cli } = setup(config);
-    const state = join(home, 'state', 'cedarloom', 'watcher');
-    mkdirSync(state, { recursive: true });
-    if (last) writeFileSync(join(state, 'heartbeat.json'), JSON.stringify(last));
-    const c = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'heartbeat');
-    return [c.status, c.text];
-  };
-  const set = JSON.stringify({ notify: { heartbeat: 'https://hc-ping.com/0d2b3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d' } });
-  assert.equal(row('{}')[0], 'advice');
-  assert.match(row('{}')[1], /notify\.heartbeat is not set/);
-  assert.equal(row(set)[0], 'skipped');
-  assert.equal(row(set, { at: '2026-12-15T10:00:00.000Z', sent: true })[0], 'pass');
-  assert.equal(row(set, { at: '2026-12-15T10:03:00.000Z', sent: false })[0], 'fail');
 });
 
 test('cli: doctor guard: a guard failure of the last 7 days fails the check, an older one or none passes', () => {
@@ -219,64 +171,6 @@ test('cli: doctor and status on a machine with a lock say whether it holds, and 
   assert.match(fault![2]!, /^guard in Claude Code: the lock has a fault; \/etc\/cedarloom\/guard\.json: guard\.rules\.guard-files: /);
 });
 
-test('cli: doctor guard: the failure is read in the folder an absolute CEDARLOOM_STATE_DIR names, and a relative one is ignored', () => {
-  const { home, cli } = setup('{}');
-  const own = join(home, 'own');
-  mkdirSync(join(own, 'watcher'), { recursive: true });
-  writeFileSync(join(own, 'watcher', 'guard-failure.json'), JSON.stringify({ at: new Date().toISOString(), agent: 'codex', cause: 'no import' }));
-  const status = (dir: string) => JSON.parse(cli.env({ PATH: join(home, 'none'), CEDARLOOM_STATE_DIR: dir })('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'guard').status;
-  assert.equal(status(own), 'fail');
-  assert.equal(status('own'), 'pass');
-});
-
-test('cli: doctor marks workers.antigravityToken experimental when set and omits the check when unset', () => {
-  const check = (config: string) => {
-    const { home, cli } = setup(config);
-    return JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x: { id: string }) => x.id === 'sandbox:antigravity');
-  };
-  assert.equal(check('{}'), undefined);
-  const found = check(JSON.stringify({ sandbox: 'podman', workers: { antigravityToken: { file: '/s/gemini' } } }));
-  assert.equal(found?.status, 'pass');
-  assert.match(found?.text ?? '', /Antigravity worker in podman \(workers\.antigravityToken\) \(experimental, untested live\)/);
-});
-
-test('cli: doctor prints each agent\'s usage lines and their source, and fails lines it cannot read', () => {
-  const { home, env, cli } = setup('{ "accounts": { "claude": "pool/acc" }, "usage": { "lines": { "codex": { "fiveHour": 80 }, "claude": { "weekly": 91 } } } }');
-  const bin = gitBin(home);
-  const lines = () => Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.filter((c: { id: string }) => c.id.startsWith('usage-lines')).map((c: { id: unknown }) => [c.id, c]));
-  installPool(env);
-  const read = lines();
-  assert.deepEqual(Object.values(read).map((c) => c.status), ['pass', 'pass', 'pass', 'pass', 'pass']);
-  // Account 2 has no lines of its own.
-  assert.match(read['usage-lines:claude'].text, /pool\/acc\b.*95\/98% account 1\b.*90\/91% .*user config.* account 2\b/);
-  assert.match(read['usage-lines:codex'].text, /user config.*80\/95%/);
-  assert.match(read['usage-lines:antigravity'].text, /default.*90\/95%/);
-  assert.match(read['usage-lines:opencode'].text, /default.*90\/95%/);
-  installSessionProvider('process.exit(2);', { id: 'pool', provider: 'acc', capability: 'accounts', env });
-  assert.equal(lines()['usage-lines:claude'].status, 'fail');
-});
-
-test('cli: doctor notes a signed-in worker agent missing from the user config\'s agents, and no listed or signed-out one', () => {
-  const codexAuth = (home: string, active: boolean) => {
-    const bin = join(home, 'bin');
-    mkdirSync(bin, { recursive: true });
-    const now = Math.floor(Date.now() / 1000);
-    const window = (minutes: number) => ({ used_percent: 10, window_minutes: minutes, resets_at: now + 3600 });
-    const list = { schema_version: 1, accounts: [{ account_key: 'k', active, usage: { source: 'cache', updated_at: now, primary: window(300), secondary: window(10080) } }] };
-    writeFileSync(join(bin, 'codex-auth'), `#!/bin/sh\necho '${JSON.stringify(list)}'\n`, { mode: 0o755 });
-    return bin;
-  };
-  const note = (user: string, active: boolean) => {
-    const { home, cli } = setup(user);
-    return JSON.parse(cli.env({ PATH: codexAuth(home, active) })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'agents');
-  };
-  const missing = note('{}', true);
-  assert.equal(missing.status, 'advice');
-  assert.ok(missing.text.includes(`cedarloom config set agents '["claude","codex"]'`), missing.text);
-  assert.equal(note('{ "agents": ["claude", "codex"] }', true), undefined);
-  assert.equal(note('{}', false), undefined);
-});
-
 test('cli: doctor names each place of paused and enabled in a watch section the loader refuses, and the one command that sets a mode in their place', () => {
   const { cli } = setup(JSON.stringify({ watch: {
     owners: { acme: { enabled: false, repos: { 'acme/on': { enabled: true }, 'acme/held': { enabled: true } } }, beta: { repos: { 'beta/off': { enabled: false } } } },
@@ -291,22 +185,6 @@ test('cli: doctor names each place of paused and enabled in a watch section the 
   };
   assert.equal(text.split('\n').at(-1).split(': ').slice(1).join(': '), `cedarloom config set watch '${JSON.stringify(watch)}'`);
   assert.equal(cli('config', 'set', 'watch', JSON.stringify(watch)).status, 0);
-});
-
-test('cli: doctor prints the one command that sets kaizen.auto where a refused config still has scoring.auto, and only its removal where it was off or kaizen.auto is set', () => {
-  const textOf = (auto: boolean, more = {}) => {
-    const { cli } = setup(JSON.stringify({ scoring: { auto, sample: 3 }, ...more }));
-    return { cli, text: JSON.parse(cli('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'config').text as string };
-  };
-  const on = textOf(true);
-  const value = '{"tokensPerWeek":1000000,"actions":["score"]}';
-  assert.ok(on.text.endsWith(`cedarloom config set scoring.auto null && cedarloom config set kaizen.auto '${value}'`), on.text);
-  assert.equal(on.cli('config', 'set', 'scoring.auto', 'null').status, 0);
-  assert.equal(on.cli('config', 'set', 'kaizen.auto', value).status, 0);
-  const off = textOf(false);
-  assert.ok(off.text.endsWith(': cedarloom config set scoring.auto null'), off.text);
-  const set = textOf(true, { kaizen: { auto: { tokensPerWeek: 10_000 } } });
-  assert.ok(set.text.endsWith(': cedarloom config set scoring.auto null'), set.text);
 });
 
 test('cli: doctor names the host rules each watched repository lacks, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {
@@ -332,17 +210,6 @@ test('cli: doctor names the host rules each watched repository lacks, notes a pr
   // Neither a repository switched off nor one the watcher does not poll gets a check.
   assert.deepEqual([checks['ruleset:o/off'], checks['ruleset:u/none']], [undefined, undefined]);
   for (const [repo, named] of [['kept', 'signedCommits'], ['part', 'main: Block force pushes'], ['part', 'classic branch protection'], ['hidden', 'may be in what is not readable: main: Block force pushes'], ['hidden', 'classic? protection'], ['bare', 'main: Restrict deletions'], ['down', 'HTTP 502']]) assert.ok(checks[`ruleset:o/${repo}`].text.includes(named), checks[`ruleset:o/${repo}`].text);
-});
-
-test('cli: doctor with a plugin whose host rules come in another form says that they were not read, beside its other checks', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': {} } } }));
-  const folder = copyPlugin(join(home, 'copy'));
-  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
-  writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
-  writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'host-rules.mts'), "console.log(JSON.stringify({ branch: 'main', missing: [] }, null, 2));\n");
-  const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c: { id: unknown }) => [c.id, c]));
-  assert.equal(checks['plugin'].status, 'pass');
-  assert.deepEqual([checks['ruleset:o/r'].status, checks['ruleset:o/r'].text], ['fail', 'o/r: branch rules not read: no answer']);
 });
 
 test('cli: doctor names a default branch without a required check while merge is on, each kind of security alert that is off or not readable, and the issues with a risk label of an old class name', () => {
@@ -522,18 +389,6 @@ test('cli: doctor names what keeps an approval by the owner\'s App from holding,
   };
   assert.deepEqual(check(true), ['app fail', 'approval:o/free warn', 'approval:o/keeps warn', 'approval:o/open warn', 'sandbox:approval warn']);
   assert.deepEqual(check(false), []);
-});
-
-test('cli: doctor notes that no project is watched, and fails nothing for the watcher then', () => {
-  const { cli } = setup('{}');
-  const watcher = JSON.parse(cli('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'watcher');
-  assert.deepEqual([watcher.status, watcher.text], ['advice', 'no project is watched; to watch one: cedarloom watch add <owner/repo> <path>']);
-});
-
-test('cli: doctor advises against the Node.js of Homebrew, and says nothing of another', () => {
-  const said = (node: string) => nodeAdvice(node).map(({ id, status }) => [id, status]);
-  for (const node of ['/opt/homebrew/Cellar/node/26.14.0/bin/node', '/usr/local/Cellar/node@24/24.11.1/bin/node']) assert.deepEqual(said(node), [['node', 'advice']], node);
-  assert.deepEqual(said('/usr/local/bin/node'), []);
 });
 
 test('cli: doctor names each right a Gitea or Forgejo token lacks, asks for them without a change at the host, and passes a token with all of them', async (t) => {

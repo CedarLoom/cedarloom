@@ -16,7 +16,7 @@ import { type Job, loader, log, message, repoConfig, repositoryOf, uncut } from 
 import { ownerOnly, unsafe } from '../merge-checks.mts';
 import { learnPush } from '../push-refusal.mts';
 import { isOwnAuthor } from '../records/pull-request.mts';
-import { changesOf } from './changes.mts';
+import { ownChanges } from './changes.mts';
 import { ensureDecisionRecord } from './decisions.mts';
 import { closingOf, flowWorktree, issuesOf, lastPush, ownFrom, read, runSandbox, runStart, Unread } from './facts.mts';
 import { type Pictures, takesPictures, uploadPictures, without } from './pictures.mts';
@@ -141,10 +141,10 @@ export const runGit = (state: RunState, tree: string) => hookFreeGit(tree, undef
 
 // How the reason of a push that pushable refused ends, which the comment on the run's issue explains (end.mts keptAt).
 export const NOT_PUSHED = 'the watcher pushes no such change';
-// Throws where head, in tree, changes what defines the checks or a path no command can quote since the run's base: the watcher pushes no
-// such change.
+// Throws where head, in tree, changes what defines the checks or a path no command can quote against the run's base branch as head holds it
+// (ownChanges): the watcher pushes no such change.
 function pushable(tree: string, state: RunState, head: string) {
-  const { files, links } = changesOf(tree, state, head);
+  const { files, links } = ownChanges(tree, state, head);
   if (state.batch !== null && files.length > state.batch.hardFiles) throw new Error(`the batch run changed ${files.length} files, more than flow.batch.hardFiles ${state.batch.hardFiles}, so it opens no pull request`);
   const held = [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, files, links), ...unsafe(files)];
   if (held.length) throw new Error(`the run changed ${held.map((f) => escaped(f)).join(', ')}, which define the checks or no command can quote, and ${NOT_PUSHED}`);

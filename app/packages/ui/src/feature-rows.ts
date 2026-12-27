@@ -47,7 +47,7 @@ export interface FeatureGroup {
 }
 
 /** The config layer that sets a feature, or null when no config sets it (`default`). */
-export const featureSource = (layer: FeatureLayer): ConfigScope | null => (layer === 'default' ? null : layer);
+const featureSource = (layer: FeatureLayer): ConfigScope | null => (layer === 'default' ? null : layer);
 
 /** Whether switching a feature to `nextOn` requires security confirmation first: only when turning off a security-affecting feature. */
 export const needsSecurityConfirm = (state: Pick<FeatureState, 'effects'>, nextOn: boolean): boolean =>

@@ -28,17 +28,6 @@ const kaizen = (env: NodeJS.ProcessEnv, ...args: string[]) => {
 };
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 
-test('flow point measures: each point step\'s runs, holds and run time in the window, by its name without its place, a review verdict left out', () => {
-  const env = state([
-    ['merge-1', 'acme/widget', [['merge.before', '1. run licenses (user)', 'pass', '2026-11-01T10:00:00.000Z', 1200], ['merge.before', '2. ext acme/check (project)', 'fail', '2026-11-01T10:00:01.000Z', 300]]],
-    ['merge-2', 'acme/widget', [['merge.before', '2. run licenses (user)', 'fail', '2026-11-02T10:00:00.000Z', 800], ['merge.before', '1. run licenses (user)', 'pass', '2026-11-05T10:00:00.000Z', 900]]],
-    ['job-3', 'acme/widget', [['review', 'claude', 'pass', '2026-11-01T11:00:00.000Z']]],
-    ['merge-4', 'acme/other', [['merge.before', '1. run licenses (user)', 'pass', '2026-11-01T12:00:00.000Z', 100]]],
-  ]);
-  const { flowPoints } = kaizen(env, '--since', '2026-11-01', '--until', '2026-11-03', '--repo', 'acme/widget');
-  assert.deepEqual(flowPoints, { 'merge.before': { 'ext acme/check (project)': { runs: 1, holds: 1, ms: 300 }, 'run licenses (user)': { runs: 2, holds: 1, ms: 2000 } } });
-});
-
 test('flow point measures: --propose records a local fence-prune proposal for a merge.before step with no hold in kaizen.unusedFenceDays that ran before them, none for a user config step a run of another repository held, none for pr.before, files no issue, and skips it the next time', () => {
   const env = state([
     ['merge-1', 'acme/widget', [

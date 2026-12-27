@@ -34,7 +34,7 @@ export function estimateOf(suite: Suite, k: number, runs: Run[], repo: string | 
 
 // The cell of runs, those that count (counts): pass@k (any run solved), pass^k (every run solved), the tokens per solved task by agent and
 // account (each account's tokens over the cell's solved runs, null with none solved or the tokens of a run unread) and the mean wall time of a run.
-export function cellOf(all: Run[]) {
+function cellOf(all: Run[]) {
   const runs = all.filter(counts);
   const solved = runs.filter((r) => r.solved).length;
   const byAccount = new Map<string, { agent: Agent; account: string | null; tokens: number }>(), unread = runs.some((r) => tokensOf(r) === null);

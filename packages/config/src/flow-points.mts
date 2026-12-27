@@ -20,6 +20,8 @@ export const POINTS = {
   'review.findings': { runner: 'review.mts findings, after the reviewers', kinds: { run: EVERY, ext: EVERY }, effects: 'raised finding severities', timeout: 300, fails: 'open, closed at critical' },
   'pr.before': { runner: 'gate.mts, after the gate passed', kinds: { run: EVERY, ext: EVERY }, effects: 'a failed gate, so the session opens no pull request', timeout: 300, fails: 'closed' },
   'followUp.redCi': { runner: 'the watcher, before a follow-up on red checks starts', kinds: { run: OWNERS, ext: EVERY }, effects: 'context for the follow-up', timeout: 30, fails: 'open' },
+  'followUp.redCiFix': { runner: 'the watcher, in place of a follow-up on red checks alone', kinds: { run: OWNERS }, effects: 'changed files, committed and pushed once each step passed', timeout: 600, fails: 'open' },
+  'followUp.conflictFix': { runner: 'the watcher, in place of a follow-up on a conflict in generated files only', kinds: { run: OWNERS }, effects: 'regenerated generated files, pushed once each step passed', timeout: 600, fails: 'open' },
   'followUp.conflict': { runner: 'the watcher, in the dev container of a conflict in generated files only', kinds: { container: ['project'] }, effects: 'regenerated generated files, pushed once its gate passes', timeout: 1800, fails: 'open' },
   'merge.before': { runner: 'the watcher, after the built-in merge checks', kinds: { run: OWNERS, ext: EVERY }, effects: 'a hold', timeout: 30, fails: 'closed, atNever per step' },
 } as const satisfies Record<string, Point>;
@@ -34,8 +36,10 @@ export type Conflict = { steps: ContainerStep[]; gate: ContainerStep };
 // A step of a point packages/flow/src/point-step.mts runs: run, a program on PATH and its arguments, or ext, an approved extension's check
 // (<extension id>/<check>), with the layer that set it.
 export type PointStep = ({ run: string[] } | { ext: string }) & { layer: PointLayer };
+// A step of followUp.redCiFix or followUp.conflictFix, which the job in place of the worker runs in the pull request's worktree.
+export type FixStep = { run: string[]; layer: PointLayer };
 // A merge.before step's atNever: where the merge row does not ask at critical, whether its hold keeps the pull request open (hold) or the merge goes past it (merge).
 export const AT_NEVER = ['hold', 'merge'] as const;
 export type MergeStep = PointStep & { atNever: (typeof AT_NEVER)[number] };
 // The points as resolved: each step with the layer that set it, the layers in order user, owner, local, project.
-export type Points = { ready: { before: PointStep[] }; gate: { before: (RunStep & { layer: PointLayer })[] }; followUp: { conflict: (Conflict & { layer: 'project' }) | null; redCi: PointStep[] }; merge: { before: MergeStep[] }; review: { before: PointStep[]; findings: PointStep[] }; pr: { before: PointStep[] } };
+export type Points = { ready: { before: PointStep[] }; gate: { before: (RunStep & { layer: PointLayer })[] }; followUp: { conflict: (Conflict & { layer: 'project' }) | null; redCi: PointStep[]; redCiFix: FixStep[]; conflictFix: FixStep[] }; merge: { before: MergeStep[] }; review: { before: PointStep[]; findings: PointStep[] }; pr: { before: PointStep[] } };
