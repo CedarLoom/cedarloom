@@ -1,0 +1,95 @@
+---
+slug: /guides/add-a-project
+title: Add a project to the app
+description: Add a project, choose how much CedarLoom does there, and give it a setting of its own.
+---
+
+# Add a project to the app
+
+At the end, your project is on the page **Projects**, and CedarLoom does there only what you chose.
+
+## Before you start
+
+You need:
+
+- the app, open as in [Open the app and see what is going on](/guides/see-what-is-going-on)
+- a repository on GitHub that you can push to, and its folder on your computer. This guide uses `trail-notes`
+
+`you` stands for your GitHub name.
+
+## Step 1: Add the project
+
+Adding a project happens in a terminal. Go to its folder and run the setup:
+
+```sh
+cedarloom setup --agents claude
+```
+
+It asks whether CedarLoom may build tickets there, shows a plan, and changes nothing until you agree. [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets#step-2-set-up-the-repository) explains the plan. The setup also creates the labels that the work on tickets needs.
+
+If you only want to see the project in the app, use these two commands together instead:
+
+```sh
+cedarloom watch add you/trail-notes /home/you/trail-notes && cedarloom mode you/trail-notes watch
+```
+
+The first one is the command that the app shows while it has no project. Alone, it adds a new project in the mode **Fix**, in which CedarLoom already works on open pull requests, a red default branch and security alerts. The second one sets the mode **Watch**, in which nothing starts. Step 3 explains the modes.
+
+## Step 2: Find it in the app
+
+Open **Projects** in the sidebar. You should see `trail-notes` under your GitHub name. If it is not there yet, wait a minute and load the page again.
+
+Each row shows the **Work mode**, the **State** and the number of **Open pull requests**. The state says what matters most: that the project needs you, that its main branch fails, that work runs or waits, or **Nothing to do**.
+
+## Step 3: Choose what CedarLoom does there
+
+Click the button in the column **Work mode**. A menu opens with four modes:
+
+| Mode | What CedarLoom does in this project |
+|---|---|
+| **Off** | nothing |
+| **Watch** | shows it, and starts and merges nothing |
+| **Fix** | works on open pull requests, a red default branch and security alerts |
+| **Build** | builds new tickets too |
+
+Pick one. It is saved at once, and the button shows the new mode. To go back, pick the former mode in the same menu.
+
+For a project you are not sure about, start with **Watch**. Before you pick **Build**, read the [warning about what a worker can reach](/guides/let-cedarloom-build-your-tickets#before-you-start).
+
+:::note
+
+**Off** also takes the project out of this list, so the app cannot turn it on again. `cedarloom mode you/trail-notes watch` in a terminal brings it back.
+
+:::
+
+## Step 4: Open the project
+
+Click the name of the project. Its page has three tabs:
+
+- **Overview** shows the main branch, the last release, your local copy, and what needs you, runs and waits.
+- **Settings** shows every setting that a project can have, and where its value comes from.
+- **Guards** shows the rules that keep agents from risky commands there.
+
+## Step 5: Give it a setting of its own
+
+As an example, limit how many pull requests CedarLoom may have open in this project:
+
+1. Choose the tab **Settings**.
+2. Under **Save changes**, keep **For you on this machine**. The other choice, **In the repository, for everyone who works on it**, writes to the file `cedarloom.json` in your local copy. It holds for the others once you commit that file.
+3. Type `open pull requests` into **Search settings**.
+4. At **Most open pull requests**, click **Change**, enter `3` and press Enter.
+5. The app asks first, because this setting affects security and merging. Confirm with **Make the change**.
+
+The line under the value should now say **Set here, on this machine**. To take it back, click **Undo** at the bottom left, or later the link under the value, such as **Use the default**.
+
+A project's own setting goes before your general ones. The link **Settings for all** beside the name of an organization, on the page **Projects**, opens the settings for all its projects at once.
+
+## If it does not work
+
+- **The project is missing on the page.** Run `cedarloom watch list`. If it is missing there too, repeat step 1. If the list has it, look whether a **Filter** is set in the sidebar.
+- **The tab Settings says that the project has no local copy.** Only a few settings show then. Run `cedarloom watch add` again with the path of the folder.
+- **The mode is Build and nothing starts.** Open **Board**, then the tab **Start order**: it says why each ticket waits.
+
+## Next
+
+[Follow a ticket on the Board](/guides/follow-a-ticket): from an idea to a merged change.
