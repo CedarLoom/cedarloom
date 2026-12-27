@@ -38,6 +38,8 @@ import { replies } from './replies.ts';
 import { type Machine, watchLists, type Listed, cloneRoot } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 import { createSerializer } from './extensions-api.ts';
+import type { Remembered } from './last-answer.ts';
+import { readsOf } from './reports-api.ts';
 
 // The commands in the watched clone of `repo`, whose suite folder the project scope is, or null without one.
 const benchClone = async (machine: Machine, listed: Listed, repo: string): Promise<Opened<Exec | null>> => {
@@ -144,13 +146,12 @@ export const benchRunRoutes = (app: FastifyInstance, machine: Machine, lists: Re
 
 // GET /api/bench/suites: the suites of the user suite folder and of the
 // project's in the clone of the repository `repo`, without one the user's alone. GET /api/bench/candidate: what adding the
-// task of an issue to a suite of a scope would add. POST /api/bench/add: adds it. Both run where benchIn says.
-// GET /api/bench/today: what most tasks of a suite run in now. GET /api/bench/suggested: finished tasks of the repository to add. Both run
-// in its clone.
+// task of an issue to a suite of a scope would add. It runs where benchIn says.
+// GET /api/bench/today: what most tasks of a suite run in now. It runs in the clone of the repository.
 // POST /api/bench/plan: the runs a bench run of the picks would start. POST /api/bench/run: starts it. Both run in the clone of
 // the picks' repository, which bench run needs.
 export const benchRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
-  const { answer, output, refuse } = replies(machine.version);
+  const { answer, refuse } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   // Only checked picks reach the command line.
   const plan = { schema: { body: BODIES.benchPicks, response: { 200: BODIES.benchPlan, ...ERRORS } } };
@@ -170,11 +171,6 @@ export const benchRoutes = (app: FastifyInstance, machine: Machine, lists: Retur
     const root = await cloneRoot(lists.read, query.repo);
     return answer(reply, root.ok ? await benchToday(machine.execIn(root.value), query.suite) : root);
   });
-  const suggested = { schema: { querystring: InRepo, response: { 200: BODIES.benchSuggested, ...ERRORS } } };
-  routes.get('/api/bench/suggested', suggested, async ({ query }, reply) => {
-    const root = await cloneRoot(lists.read, query.repo);
-    return answer(reply, root.ok ? await benchSuggested(machine.execIn(root.value)) : root);
-  });
   const suites = { schema: { querystring: InRepo, response: { 200: BODIES.suites, ...ERRORS } } };
   routes.get('/api/bench/suites', suites, async ({ query }, reply) => {
     const cloned = await benchClone(machine, lists.read, query.repo);
@@ -193,9 +189,39 @@ export const benchRoutes = (app: FastifyInstance, machine: Machine, lists: Retur
     if (!exec.ok) return refuse(reply, exec.refusal);
     return answer(reply, await benchCandidate(exec.value, query));
   });
+};
+
+// GET /api/bench/suggested: finished tasks of the repository to add, from the last read of its clone while a fresh one runs.
+// POST /api/bench/add: adds the task of an issue to a suite where benchIn says, and drops that read. Returns its reset.
+export const benchAddRoutes = (
+  app: FastifyInstance,
+  machine: Machine,
+  lists: ReturnType<typeof watchLists>,
+  log: (error: unknown) => void,
+): Remembered<unknown>['reset'] => {
+  const { answer, output, kept } = replies(machine.version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const suggestions = readsOf('bench-suggested', BODIES.benchSuggested, machine);
+  const suggested = { schema: { querystring: InRepo, response: { 200: BODIES.benchSuggested, ...ERRORS } } };
+  routes.get('/api/bench/suggested', suggested, async ({ query }, reply) => {
+    const root = await cloneRoot(lists.read, query.repo);
+    if (!root.ok) return answer(reply, root);
+    return kept(reply, await suggestions.answer(root.value, () => benchSuggested(machine.execIn(root.value))));
+  });
   const add = { schema: { body: BODIES.benchAdd, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/bench/add', add, async ({ body }, reply) => {
-    const exec = await benchIn(machine, lists.write, repoOf(body.issue), body.scope);
-    return output(reply, exec.ok ? await benchAdd(exec.value, body) : exec);
+    const repo = repoOf(body.issue);
+    const list = await lists.write(repo);
+    const listed: Listed = async () => list;
+    const exec = await benchIn(machine, listed, repo, body.scope);
+    if (!exec.ok) return output(reply, exec);
+    const root = await cloneRoot(listed, repo);
+    // A refused or stopped add may have written the suite.
+    const done = await benchAdd(exec.value, body).finally(() => {
+      suggestions.reset(log);
+      if (root.ok) suggestions.dropStored(root.value);
+    });
+    return output(reply, done);
   });
+  return suggestions.reset;
 };
