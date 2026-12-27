@@ -1,4 +1,4 @@
-import { QuestionLetter, shellLine } from '@cedarloom/core';
+import { type OwnerAnswer, QuestionLetter, shellLine, TITLE_LENGTH } from '@cedarloom/core';
 import { Anchor, Button, Group, Stack } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
@@ -10,7 +10,6 @@ import { RowAction } from './row-action.tsx';
 import { ownerStepFix } from './row-actions.ts';
 import { ItemLink } from './starts.tsx';
 import type { components } from './openapi.d.ts';
-import { accepted } from './request.ts';
 
 /** A step only the owner can take, as `cedarloom todo` lists it. */
 export type Step = components['schemas']['OwnerSteps']['steps'][number];
@@ -25,11 +24,13 @@ export const optionsOf = (
     return read.success ? [{ ...option, letter: read.data }] : [];
   });
 
-/** Posts `letter` as the owner's answer to the question `id` of `target`; gives what cedarloom said. */
-export const sendAnswer = async (
-  client: Api,
-  { target, id, letter }: { target: string; id: string; letter: QuestionLetter },
-): Promise<string> => accepted(await client.POST('/api/answer', { body: { target, letter, question: id } })).output;
+/** `letter` as the owner's answer to the question `question` of `target`, under the title they saw. */
+export const questionAnswer = (
+  target: string,
+  question: string,
+  letter: QuestionLetter,
+  title: string,
+): OwnerAnswer => ({ kind: 'question', target, question, letter, title: title.slice(0, TITLE_LENGTH) });
 
 /** One button per option of the question of `target`, the recommended one filled. */
 export const QuestionOptions = ({

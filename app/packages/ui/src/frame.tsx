@@ -1,7 +1,7 @@
 import { pressedAlone } from './typing.ts';
 import './frame.css';
 import { Button, CloseButton, Kbd, Modal, Portal, Switch, Text, Title } from '@mantine/core';
-import { type QueryClient, useIsMutating, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, use, useEffect, useEffectEvent, useId, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { detectOs } from './github-page.ts';
@@ -157,8 +157,16 @@ const useStatusKeys = (undoId: string, list: () => void): void => {
  * The last line of the window: Undo of the page's last change, the list of keys, and whether everything is sent. It opens
  * that list by `?` and undoes by `z`.
  */
-export const StatusLine = ({ lost, undoRef }: { lost: boolean; undoRef: (node: HTMLElement | null) => void }) => {
-  const sending = useIsMutating();
+export const StatusLine = ({
+  lost,
+  undoRef,
+  outbox,
+}: {
+  lost: boolean;
+  undoRef: (node: HTMLElement | null) => void;
+  /** Says what is not sent yet and opens it, null before a session opens. */
+  outbox: ReactNode;
+}) => {
   const on = useSingleKeys();
   useEffect(() => {
     document.documentElement.dataset['keys'] = on ? 'on' : 'off';
@@ -184,9 +192,11 @@ export const StatusLine = ({ lost, undoRef }: { lost: boolean; undoRef: (node: H
       >
         {text('ui.keys')}
       </Button>
-      <Text size="sm" c="dimmed" className="sent" aria-live="polite">
-        {lost ? text('ui.status.lost') : text('ui.status.sent', { count: sending })}
-      </Text>
+      {outbox ?? (
+        <Text size="sm" c="dimmed" className="sent">
+          {lost ? text('ui.status.lost') : text('ui.status.sent', { count: 0 })}
+        </Text>
+      )}
       <Modal
         opened={keys}
         onClose={() => setKeys(false)}

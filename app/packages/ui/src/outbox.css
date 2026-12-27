@@ -1,0 +1,41 @@
+/* As wide as the longest words at rest, so the countdown moves nothing. */
+.status-line button.sent {
+  padding: 0 var(--cl-space-2xs);
+  border: 0;
+  border-radius: var(--cl-radius-md);
+  background: none;
+  color: var(--cl-ink-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--cl-type-ui-small-font-size);
+  font-variant-numeric: tabular-nums;
+  min-height: 1.5rem;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.status-line button.sent:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+}
+
+.outbox-rows {
+  display: grid;
+  gap: var(--cl-space-md);
+  margin: var(--cl-space-md) 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.outbox-rows > li > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-sm);
+}
+
+.outbox-rows button {
+  flex: none;
+}

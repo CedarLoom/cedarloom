@@ -2881,7 +2881,47 @@ msgstr "{answer, select, approve {Approved} merged {Merged} reject {Rejected} an
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.said"
-msgstr "Sent: {title}"
+msgstr "{held, select, true {{title}: goes out in 10 seconds. Undo takes it back.} other {Sent: {title}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.leaves"
+msgstr "{state, select, held {Goes out in a few seconds.} sending {On its way.} other {Sent.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.look-again"
+msgstr "A new commit came before your approval was used, so it does not count. Please look again."
+
+#. js-lingui-explicit-id
+msgid "ui.outbox"
+msgstr "Not sent yet"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.about"
+msgstr "The app holds each answer for 10 seconds, also when you close this page. If the app ends in that time, nothing is sent and the answer waits for you again."
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.words"
+msgstr "{state, select, held {{count, plural, one {# goes out in {seconds} s} other {# go out in {seconds} s}}} other {{count, plural, one {# was not taken} other {# were not taken}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.count"
+msgstr "{count, plural, one {# answer} other {# answers}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.row"
+msgstr "{state, select, held {Goes out in {seconds} s} sending {On its way} done {Sent} failed {Not taken} other {Taken back}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.answered"
+msgstr "Answered {letter}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.said"
+msgstr "{state, select, back {Taken back} late {Already sent} other {Sent}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.all"
+msgstr "{act, select, back {Undo all} other {Send now}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.close"
