@@ -1,5 +1,7 @@
 import { HistoryQuery, revertable } from '@cedarloom/core';
-import { Box, Button, Code, Group, Stack, Text, Title } from '@mantine/core';
+import './inbox.css';
+import './pulls.css';
+import { Anchor, Box, Button, Code, Group, Stack, Text } from '@mantine/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { diffLines } from 'diff';
 import { type ReactNode, useState } from 'react';
@@ -7,9 +9,10 @@ import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Choice, WindowChoice } from './choice.tsx';
+import { FilterChips } from './filter-chips.tsx';
 import { SidePane } from './frame.tsx';
 import { entriesOf, type HistoryEntry } from './history-kept.ts';
-import { Listing, ListingSkeleton } from './listing.tsx';
+import { Listing, ListingSkeleton, None } from './listing.tsx';
 import { focusedInPlace, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
@@ -17,7 +20,7 @@ import type { HistorySearch } from './view-search.ts';
 import { When } from './when.tsx';
 import { accepted, useRequest } from './request.ts';
 
-const COLUMNS = ['time', 'actor', 'kind', 'target', 'outcome', 'detail'] as const;
+const COLUMNS = ['time', 'actor', 'what', 'outcome'] as const;
 const WINDOWS = HistoryQuery.shape.since.options;
 const ALL = 'all';
 const ACTORS = ['cli', 'app', 'watcher'] as const;
@@ -35,8 +38,8 @@ const signOf = ({ added, removed }: Part): string => {
   return removed ? '-' : ' ';
 };
 const tint = ({ added, removed }: Part): { c?: string } => {
-  if (added) return { c: 'green' };
-  return removed ? { c: 'red' } : {};
+  if (added) return { c: 'var(--cl-success)' };
+  return removed ? { c: 'var(--cl-danger-text)' } : {};
 };
 
 // The lines a config write changed: removed ones with a minus, added ones with a plus, the others as they are.
@@ -63,85 +66,102 @@ interface RowProps {
   done: () => void;
 }
 
-// A config write's key, its scope and what it changed, a secret as not shown, and a button that reverts it where it may.
-const Config = ({ client, entry, entries, done }: RowProps): ReactNode => {
+// What a config write changed, a secret as not shown.
+const Config = ({ config }: { config: NonNullable<HistoryEntry['config']> }): ReactNode =>
+  config.redacted ? (
+    <Text>{text('ui.history.redacted')}</Text>
+  ) : (
+    <Changed before={config.before} after={config.after} />
+  );
+
+// Puts the earlier value of a config write back.
+const Revert = ({ client, entry, done }: Pick<RowProps, 'client' | 'entry' | 'done'>): ReactNode => {
   const revert = useRequest(async () => {
     accepted(await client.POST('/api/history/revert', { body: { at: entry.at, target: entry.target } }));
     return text('ui.history.reverted');
   });
-  const { config } = entry;
-  if (config === null) return null;
   return (
-    <Stack gap="xs" align="flex-start">
-      <Title order={4}>{`${config.scope} ${config.key}`}</Title>
-      {config.redacted ? (
-        <Text>{text('ui.history.redacted')}</Text>
-      ) : (
-        <Changed before={config.before} after={config.after} />
-      )}
-      {revertable(entry, entries) && (
-        <Button
-          variant="default"
-          loading={revert.sending}
-          onClick={() =>
-            void revert.send().then((answered) => {
-              if (answered) done();
-            })
-          }
-        >
-          {text('ui.history.revert')}
-        </Button>
-      )}
+    <>
       <SentAnswer shown={revert.data} failed={revert.error} />
-    </Stack>
+      <Button
+        size="xs"
+        variant="default"
+        loading={revert.sending}
+        onClick={() =>
+          void revert.send().then((answered) => {
+            if (answered) done();
+          })
+        }
+      >
+        {text('ui.history.revert')}
+      </Button>
+    </>
   );
 };
 
-// An entry's reason and, for a config write, what it changed, beside the list.
-const Details = ({ client, entry, entries, done, close }: RowProps & { close: () => void }): ReactNode => (
-  <SidePane title={`${entry.command} ${entry.target}`} onClose={close}>
-    <Stack>
-      {/* The focus comes beside the list, so Escape closes it and gives the focus back. */}
-      <Text c="dimmed" size="sm" tabIndex={-1} ref={focusedInPlace}>
-        <When time={entry.at} />
-      </Text>
-      {entry.reason !== null && <Text>{entry.reason}</Text>}
-      <Config client={client} entry={entry} entries={entries} done={done} />
-      {entry.reason === null && entry.config === null && <Text>{text('ui.history.no-details')}</Text>}
-    </Stack>
-  </SidePane>
+const Outcome = ({ outcome }: { outcome: string }): ReactNode => (
+  <StatusBadge kind="history" status={outcome}>
+    {text('ui.history.outcome', { outcome: outcome.replace(' ', '_') })}
+  </StatusBadge>
 );
+
+const actionOf = ({ kind, command }: HistoryEntry): string => `${text('ui.history.kind', { kind })}: ${command}`;
+
+// An entry beside the list: when, who, what and its result, its reason and, for a config write, what it changed.
+const Details = ({ client, entry, entries, done, close }: RowProps & { close: () => void }): ReactNode => {
+  const facts = [
+    ['time', <When time={entry.at} />],
+    ['actor', text('ui.history.actor', { actor: entry.actor })],
+    ['what', actionOf(entry)],
+    ['outcome', entry.outcome === null ? <None inherit /> : <Outcome outcome={entry.outcome} />],
+  ] as const;
+  return (
+    <SidePane
+      title={text('ui.history.pane')}
+      onClose={close}
+      foot={revertable(entry, entries) ? <Revert client={client} entry={entry} done={done} /> : undefined}
+    >
+      <Stack className="pull-text">
+        {/* The focus comes beside the list, so Escape closes it and gives the focus back. */}
+        <Text fw={600} tabIndex={-1} ref={focusedInPlace}>
+          {entry.target}
+        </Text>
+        <dl className="inbox-facts">
+          {facts.map(([column, value]) => (
+            <div key={column}>
+              <dt>{text('ui.column', { column })}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {entry.reason !== null && <Text>{entry.reason}</Text>}
+        {entry.config !== null && <Config config={entry.config} />}
+      </Stack>
+    </SidePane>
+  );
+};
 
 // The whole entry: several can share their time, command and target.
 const keyOf = (entry: HistoryEntry): string => JSON.stringify(entry);
 
-// An entry as a row: its time, actor, kind, command and target, outcome and the button of its details.
-const rowOf = (entry: HistoryEntry, show: (key: string) => void) => {
-  const { at, actor, kind, command, target, outcome } = entry;
-  return [
+// An entry as a row: its time, its actor, its target, which opens it, over what was done, and its outcome.
+const rowOf = (entry: HistoryEntry, show: (key: string) => void) =>
+  [
     keyOf(entry),
     <Box component="span" style={{ whiteSpace: 'nowrap' }}>
-      <When time={at} />
+      <When time={entry.at} />
     </Box>,
-    text('ui.history.actor', { actor }),
-    text('ui.history.kind', { kind }),
-    `${command} ${target}`,
-    outcome === null ? null : (
-      <StatusBadge kind="history" status={outcome}>
-        {text('ui.history.outcome', { outcome: outcome.replace(' ', '_') })}
-      </StatusBadge>
-    ),
-    <Button
-      size="compact-sm"
-      variant="default"
-      data-opens
-      aria-label={`${text('ui.history.details')} ${command} ${target} ${at}`}
-      onClick={() => show(keyOf(entry))}
-    >
-      {text('ui.history.details')}
-    </Button>,
+    text('ui.history.actor', { actor: entry.actor }),
+    <Stack gap={2} align="flex-start" className="pull-text">
+      <Anchor component="button" type="button" ta="left" data-opens onClick={() => show(keyOf(entry))}>
+        {entry.target}
+      </Anchor>
+      <Text size="xs" c="dimmed">
+        {actionOf(entry)}
+      </Text>
+    </Stack>,
+    entry.outcome === null ? null : <Outcome outcome={entry.outcome} />,
   ] as const;
-};
 
 // The entries of one read, and beside them the one whose details are asked for.
 const Entries = ({
@@ -180,18 +200,18 @@ const Filters = ({
   choose: (next: HistorySearch) => void;
 }): ReactNode => (
   <Group align="flex-end">
+    <FilterChips
+      name={text('ui.history.filter', { filter: 'actor' })}
+      values={[ALL, ...ACTORS]}
+      picked={actor ?? ALL}
+      label={(value) => text('ui.history.actor', { actor: value })}
+      pick={(value) => choose({ actor: value === ALL ? undefined : value })}
+    />
     <WindowChoice
       name={text('ui.history.filter', { filter: 'since' })}
       since={since}
       windows={WINDOWS}
       choose={(value) => choose({ since: value })}
-    />
-    <Choice
-      name={text('ui.history.filter', { filter: 'actor' })}
-      value={actor ?? ALL}
-      values={[ALL, ...ACTORS]}
-      label={(value) => text('ui.history.actor', { actor: value })}
-      choose={(value) => choose({ actor: value === ALL ? undefined : value })}
     />
     <Choice
       name={text('ui.history.filter', { filter: 'kind' })}
@@ -228,7 +248,7 @@ export const History = ({ client }: { client: Api }): ReactNode => {
     <Stack gap="xl">
       <Filters since={since} actor={actor} kind={kind} choose={choose} />
       {reverted && <SentAnswer shown={text('ui.history.reverted')} focus />}
-      <Shown {...asked} pending={<ListingSkeleton columns={COLUMNS} lines={1} />}>
+      <Shown {...asked} pending={<ListingSkeleton columns={COLUMNS} lines={2} />}>
         {({ entries }) => (
           <Scoped refs={entries.map(({ repo }) => repo)}>
             {(keep) => (

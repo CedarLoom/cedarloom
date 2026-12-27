@@ -4,9 +4,7 @@
   width: 100%;
   height: 14rem;
   overflow-y: auto;
-  margin: 0;
   padding: var(--cl-space-xs) var(--cl-space-sm);
-  list-style: none;
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-sm);
   background: var(--cl-surface);

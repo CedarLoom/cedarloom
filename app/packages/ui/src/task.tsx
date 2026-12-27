@@ -45,7 +45,7 @@ import { TaskLive, TaskSpec } from './task-live.tsx';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
-import { FailedTask } from './task-verdict.tsx';
+import { Answer, LastOutput } from './task-verdict.tsx';
 import { TASK_TABS, type TaskTab } from './view-search.ts';
 
 /** A task's status: its outcome, or Running or Waiting for you while it has none. */
@@ -69,7 +69,8 @@ const Track = ({
     pos="relative"
     // Each labeled bar gets its own row, so the labels of close gaps never overlap.
     h={label === undefined ? 12 : 20 * bars.length}
-    miw={240}
+    w="100%"
+    miw={{ base: 0, md: 240 }}
     // A label may run past its bar, so a short gap still shows its length.
     style={{ overflow: label === undefined ? 'hidden' : 'visible' }}
     bg={label === undefined ? 'var(--cl-line)' : 'transparent'}
@@ -271,13 +272,13 @@ const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode =
   if (target === null) return null;
   const ref = `${task.repo}#${String(target)}`;
   return (
-    <Group align="flex-start">
+    <>
       {task.issue !== null && <AddToBench client={client} issue={`${task.repo}#${String(task.issue)}`} />}
       <ScoreTask key={ref} client={client} task={ref} />
       {scoredRef(task) !== null && (
-        <OwnerScoreMenu key={`mine ${ref}`} client={client} task={ref} scores={scores} size="sm" />
+        <OwnerScoreMenu key={`mine ${ref}`} client={client} task={ref} scores={scores} size="compact-sm" />
       )}
-    </Group>
+    </>
   );
 };
 
@@ -332,7 +333,7 @@ const HeaderActions = ({
 }): ReactNode => (
   <>
     {card !== undefined && <CapChange client={client} task={card} />}
-    <Group align="flex-start">
+    <Group align="flex-start" gap="xs" className="task-actions">
       {card !== undefined && <TaskAction task={card} />}
       {card !== undefined && <HoldTask client={client} task={card} />}
       <TaskActions task={task} client={client} />
@@ -373,10 +374,10 @@ const TaskHeader = ({
       <Button variant="subtle" onClick={back} ref={focused}>
         {text('ui.tasks.back')}
       </Button>
-      <TaskTitle task={task} title={card?.title ?? null} heading={stop.home} />
-      <TaskState task={task} board={board} />
+      <TaskTitle task={task} title={card?.title ?? task.title} heading={stop.home} />
+      <Answer task={task} state={<TaskState task={task} board={board} />} />
       <HeaderActions task={task} card={card} client={client} stop={stop} />
-      {task.issue !== null && (
+      {task.issue !== null && task.end === null && (
         <Box mih={56}>
           <TaskModel task={task} issue={task.issue} client={client} />
         </Box>
@@ -438,8 +439,8 @@ export const useBoardTask = (task: Task, tasks: readonly Task[], client: Api): B
   return { data, card };
 };
 
-/** A task's score, time to merge, rounds and tokens in a line. */
-export const TaskSummary = ({ task }: { task: Task }): ReactNode => {
+// A task's score, time to merge, rounds and tokens in a line.
+const TaskSummary = ({ task }: { task: Task }): ReactNode => {
   const hours = hoursToMerge(task);
   return (
     <Text size="sm">
@@ -523,7 +524,7 @@ export const TaskDetail = ({
   return (
     <Stack align="flex-start">
       <TaskHeader task={task} board={board} back={back} client={client} />
-      <FailedTask task={task} client={client} />
+      <LastOutput task={task} client={client} />
       {running !== null && (
         <Box w="100%">
           <LiveLog runId={running.runId} step={running.step} />

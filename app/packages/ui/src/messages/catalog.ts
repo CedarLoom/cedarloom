@@ -737,12 +737,11 @@ export const MESSAGE_IDS = [
   'ui.health.session',
   'ui.health.tab',
   'ui.history.actor',
-  'ui.history.details',
   'ui.history.filter',
   'ui.history.kind',
-  'ui.history.no-details',
   'ui.history.none',
   'ui.history.outcome',
+  'ui.history.pane',
   'ui.history.redacted',
   'ui.history.revert',
   'ui.history.reverted',
@@ -1220,6 +1219,7 @@ export const MESSAGE_IDS = [
   'ui.tasks.pane',
   'ui.tasks.period',
   'ui.tasks.phase',
+  'ui.tasks.scored',
   'ui.tasks.search',
   'ui.tasks.section',
   'ui.tasks.shown',
@@ -2164,12 +2164,11 @@ export interface MessagePlaceholders {
   'ui.health.session': 'provider';
   'ui.health.tab': 'tab';
   'ui.history.actor': 'actor';
-  'ui.history.details': never;
   'ui.history.filter': 'filter';
   'ui.history.kind': 'kind';
-  'ui.history.no-details': never;
   'ui.history.none': never;
   'ui.history.outcome': 'outcome';
+  'ui.history.pane': never;
   'ui.history.redacted': never;
   'ui.history.revert': never;
   'ui.history.reverted': never;
@@ -2647,6 +2646,7 @@ export interface MessagePlaceholders {
   'ui.tasks.pane': never;
   'ui.tasks.period': 'period';
   'ui.tasks.phase': 'phase';
+  'ui.tasks.scored': 'score';
   'ui.tasks.search': never;
   'ui.tasks.section': 'section';
   'ui.tasks.shown': 'all' | 'shown';

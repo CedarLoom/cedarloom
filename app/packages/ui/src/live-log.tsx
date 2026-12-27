@@ -133,7 +133,7 @@ const noteOf = (read: ReadState, ended: boolean, empty: boolean): string | null 
   return text(read === 'done' ? 'ui.runs.last-output-none' : 'ui.runs.last-output-reading');
 };
 
-/** Read-only `<ol role="log">` of a running flow step's output that keeps the newest line in view while at the bottom. */
+/** Read-only `role="log"` of a running flow step's output that keeps the newest line in view while at the bottom. */
 export const LiveLogList = ({
   step,
   lines,
@@ -145,7 +145,7 @@ export const LiveLogList = ({
   ended?: boolean;
   read?: ReadState;
 }): ReactNode => {
-  const listRef = useRef<HTMLOListElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const followRef = useRef(true);
   const lastId = lines.at(-1)?.id;
   const note = noteOf(read, ended, lines.length === 0);
@@ -159,7 +159,7 @@ export const LiveLogList = ({
 
   return (
     <Section title={text(ended ? 'ui.runs.last-output-title' : 'ui.runs.live-log-title', { step })}>
-      <ol
+      <div
         ref={listRef}
         role="log"
         className="live-log"
@@ -171,17 +171,17 @@ export const LiveLogList = ({
         }}
       >
         {lines.map((line) => (
-          <li key={line.id} className="live-log-line">
+          <div key={line.id} className="live-log-line">
             {line.text}
-          </li>
+          </div>
         ))}
-        {note !== null && <li className="live-log-empty">{note}</li>}
-      </ol>
+        {note !== null && <div className="live-log-empty">{note}</div>}
+      </div>
     </Section>
   );
 };
 
-/** Tails `GET /api/live/runs/:runId/log` and renders its lines in `<ol role="log">`; for an `ended` run, its last output. */
+/** Tails `GET /api/live/runs/:runId/log` and renders its lines in `role="log"`; for an `ended` run, its last output. */
 export const LiveLog = ({
   runId,
   step,

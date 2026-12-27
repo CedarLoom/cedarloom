@@ -1,0 +1,19 @@
+/* What a task's page says first; the edge repeats its state's color. */
+.task-answer {
+  border-left: 3px solid var(--cl-line);
+}
+
+.task-answer[data-tone="ok"] {
+  border-left-color: var(--cl-success);
+}
+
+.task-answer[data-tone="bad"] {
+  border-left-color: var(--cl-danger-text);
+}
+
+/* Up to 900 px every target is 40 px high. */
+@media (max-width: 56.25em) {
+  .task-actions .mantine-Button-root {
+    min-height: 2.5rem;
+  }
+}

@@ -2866,7 +2866,6 @@
         { "all": ["All actors"], "cli": ["Terminal"], "app": ["App"], "watcher": ["Watcher"], "other": [["actor"]] }
       ]
     ],
-    "ui.history.details": ["Details"],
     "ui.history.filter": [["filter", "select", { "since": ["Window"], "actor": ["Actor"], "other": ["Kind"] }]],
     "ui.history.kind": [
       [
@@ -2881,7 +2880,6 @@
         }
       ]
     ],
-    "ui.history.no-details": ["This entry has no details."],
     "ui.history.none": ["Nothing was recorded in this window that the actor, kind and filter keep."],
     "ui.history.outcome": [
       [
@@ -2905,6 +2903,7 @@
         }
       ]
     ],
+    "ui.history.pane": ["What was done"],
     "ui.history.redacted": ["The value is a secret and is not shown."],
     "ui.history.revert": ["Revert this change"],
     "ui.history.reverted": ["Reverted. The config holds the earlier value again."],
@@ -5019,7 +5018,8 @@
         }
       ]
     ],
-    "ui.tasks.search": ["Title or number"],
+    "ui.tasks.scored": ["Score ", ["score"], " of 100"],
+    "ui.tasks.search": ["Title, project or number"],
     "ui.tasks.section": [
       [
         "section",
@@ -5139,7 +5139,11 @@
       [
         "why",
         "select",
-        { "none": ["It did not work. CedarLoom recorded no reason."], "other": ["It did not work: ", ["reason"]] }
+        {
+          "merged": ["It worked. The change is merged."],
+          "none": ["It did not work. CedarLoom recorded no reason."],
+          "other": ["It did not work: ", ["reason"]]
+        }
       ]
     ],
     "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],

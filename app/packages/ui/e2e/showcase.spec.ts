@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import { ANSWERS, PROJECT, REPLAY, SHOWN } from './showcase-data.ts';
 import * as extensions from './showcase-extensions.ts';
-import { FIELD, NOW } from './showcase-tasks.ts';
+import { NOW } from './showcase-tasks.ts';
 
 // The screenshots of README.md and the app's docs, one per view and color scheme, rendered from the showcase data.
 const served = appServer();
@@ -42,13 +42,13 @@ const SHOTS: {
   {
     name: 'task',
     path: '/tasks',
-    open: (page) => page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).press('Enter'),
+    open: (page) => page.getByRole('main').getByRole('button', { name: SHOWN.task }).press('Enter'),
   },
   {
     name: 'task-runs',
     path: '/tasks',
     open: async (page) => {
-      await page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).press('Enter');
+      await page.getByRole('main').getByRole('button', { name: SHOWN.task }).press('Enter');
       await page.getByRole('main').getByRole('tab', { name: 'Runs' }).click();
     },
   },
@@ -56,7 +56,7 @@ const SHOTS: {
     name: 'task-artifact',
     path: '/tasks',
     open: async (page) => {
-      await page.getByRole('main').getByRole('button', { name: SHOWN.task, exact: true }).press('Enter');
+      await page.getByRole('main').getByRole('button', { name: SHOWN.task }).press('Enter');
       await page.getByRole('main').getByRole('tab', { name: 'Artifacts' }).click();
       await page.getByRole('main').getByRole('button', { name: 'Open' }).first().click();
     },
@@ -107,7 +107,7 @@ const SHOTS: {
     open: async (page) => {
       await page
         .getByRole('main')
-        .getByRole('button', { name: `${FIELD}#52` })
+        .getByRole('button', { name: 'Keep the map position when a note is reopened' })
         .press('Enter');
       await page.getByRole('main').getByRole('button', { name: 'second-review' }).scrollIntoViewIfNeeded();
     },

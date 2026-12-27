@@ -67,9 +67,9 @@ const renderTaskPage = (task: Task, runs: JournalRun[]): Promise<string> =>
     ],
   );
 
-it('live log on task page: shows <ol role="log"> for a running step and omits it when no step runs', async () => {
+it('live log on task page: shows <div role="log"> for a running step and omits it when no step runs', async () => {
   const runningHtml = await renderTaskPage(runningTask, [openRun]);
-  expect(runningHtml).toContain('<ol role="log"');
+  expect(runningHtml).toContain('<div role="log"');
 
   const idleHtml = await renderTaskPage(runningTask, [{ ...openRun, step: null }]);
   expect(idleHtml).not.toContain('role="log"');
@@ -80,10 +80,10 @@ it('live log on task page: shows <ol role="log"> for a running step and omits it
   expect(finishedHtml).not.toContain('role="log"');
 });
 
-it('live log list: renders received log lines inside <ol role="log"> without input controls', async () => {
+it('live log list: renders received log lines inside <div role="log"> without input controls', async () => {
   const { lines } = appendLines([], 'first line\nsecond line\n', 0);
   const html = await renderView('/', () => createElement(LiveLogList, { step: 'build', lines }), []);
-  expect(html).toContain('<ol role="log"');
+  expect(html).toContain('<div role="log"');
   expect(html).toContain('>first line<');
   expect(html).toContain('>second line<');
   expect(html).not.toContain('<input');

@@ -1,4 +1,4 @@
-import { failureReason, roundsOf, statusOf } from '@cedarloom/core';
+import { statusOf } from '@cedarloom/core';
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
@@ -13,14 +13,14 @@ import { useRecentRubricFailures } from './score-breakdown.tsx';
 import { matchingRubricFailures } from './score-parts.ts';
 import { ShowMore } from './show-more.tsx';
 import { itemOf } from './starts.tsx';
-import { TaskFilters, valueText } from './task-filters.tsx';
+import { TaskFilters } from './task-filters.tsx';
 import { statusText, TaskDetail } from './task.tsx';
 import { TaskPane } from './task-pane.tsx';
 import { type Acted, TaskActions, TaskMenu } from './task-menu.tsx';
-import { durationText, numberText, percentText, tokensText } from './task-format.ts';
+import { numberText, percentText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
-import { filtered, hoursToMerge, sorted, type Task, taskKey, tasksTiles, tokensOf, weekly } from './task-measures.ts';
+import { filtered, sorted, type Task, taskKey, tasksTiles, tokensOf, weekly } from './task-measures.ts';
 import { Tiles } from './tiles.tsx';
 import { Trends } from './trends.tsx';
 import { useVisit } from './use-visit.ts';
@@ -58,19 +58,6 @@ const TaskTiles = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
   );
 };
 
-// Who created a task and their group; none is named for a deleted account or an integration.
-const Author = ({ task: { author, authorGroup } }: { task: Task }): ReactNode => {
-  if (authorGroup === null) return valueText('created-by', 'unknown');
-  return (
-    <Stack gap={0} miw="4rem" style={{ overflowWrap: 'anywhere' }}>
-      {author ?? text('ui.tasks.no-author')}
-      <Text size="xs" c="dimmed">
-        {text('ui.tasks.group', { group: authorGroup })}
-      </Text>
-    </Stack>
-  );
-};
-
 // How a row's button opens its task: beside the list, or with Enter on its page.
 interface Opens {
   select: (key: string) => void;
@@ -85,10 +72,13 @@ const taskRow = (
   mine: ReactNode,
 ): [string, ...ReactNode[]] => {
   const key = taskKey(task);
-  const hours = hoursToMerge(task);
+  const name = itemOf({ repo: task.repo, number: task.issue ?? task.pr });
   return [
     key,
-    <Stack gap={0} align="flex-start">
+    <StatusBadge kind="outcome" status={statusOf(task)}>
+      {statusText(statusOf(task))}
+    </StatusBadge>,
+    <Stack gap={2} align="flex-start">
       <Anchor
         component="button"
         type="button"
@@ -103,40 +93,22 @@ const taskRow = (
         }}
         ref={key === left ? focused : undefined}
       >
-        {itemOf({ repo: task.repo, number: task.issue ?? task.pr })}
+        {task.title ?? name}
       </Anchor>
       {task.title !== null && (
-        <Text size="sm" lineClamp={2}>
-          {task.title}
+        <Text size="xs" c="dimmed">
+          {name}
         </Text>
       )}
     </Stack>,
-    <Author task={task} />,
-    <StatusBadge kind="outcome" status={statusOf(task)}>
-      {statusText(statusOf(task))}
-    </StatusBadge>,
-    failureReason(task) ?? '',
     numberText(task.score),
-    durationText(hours === null ? null : hours * 3_600_000),
-    String(roundsOf(task)),
     tokensText(tokensOf(task)),
     <When time={task.start} />,
     mine,
   ];
 };
 
-const COLUMNS = [
-  'task',
-  'created_by',
-  'outcome',
-  'reason',
-  'score',
-  'to_merge',
-  'rounds',
-  'tokens',
-  'started',
-  'action',
-] as const;
+const COLUMNS = ['state', 'task', 'score', 'tokens', 'started', 'action'] as const;
 
 // What a finished task's actions take: the task to score, and its issue for the bench.
 const actedOn = (task: Task): Acted | null => {
@@ -180,11 +152,10 @@ const TaskList = ({
       {(first) => (
         <Listing
           columns={COLUMNS}
-          numbers={['score', 'to_merge', 'rounds', 'tokens']}
+          numbers={['score', 'tokens']}
           empty={text('ui.empty')}
           rows={first.map((task) => taskRow(task, opens, left, mineOf(task)))}
           pick={pick}
-          dense
         />
       )}
     </ShowMore>
@@ -219,8 +190,8 @@ const useOpens = () => {
   return { select, open };
 };
 
-// The list, its filters and order from the address, of one read; a task's button opens its detail. The list is last, as
-// a filter changes its length and must move nothing else.
+// The list, its filters and order from the address, of one read; a task's button opens its detail. The numbers and
+// trends of the listed tasks follow it.
 const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
@@ -253,9 +224,9 @@ const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode
           });
         }}
       />
+      <TaskList client={client} listed={listed} opens={{ select: (key) => void select(key), open }} left={left} />
       <TaskTiles tasks={listed} />
       <Trends weeks={weekly(listed, tasks)} />
-      <TaskList client={client} listed={listed} opens={{ select: (key) => void select(key), open }} left={left} />
       {selected !== undefined && (
         <TaskPane
           key={sel}
@@ -278,7 +249,7 @@ export const Tasks = ({ client }: { client: Api }): ReactNode => (
   <Load
     queryKey={['tasks']}
     request={() => client.GET('/api/tasks')}
-    pending={<ListingSkeleton columns={COLUMNS} lines={3} />}
+    pending={<ListingSkeleton columns={COLUMNS} lines={2} />}
   >
     {({ tasks }) => (
       <Scoped refs={tasks.map(({ repo }) => repo)}>

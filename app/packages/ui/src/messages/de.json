@@ -3028,7 +3028,6 @@
         { "all": ["Alle Akteure"], "cli": ["Terminal"], "app": ["App"], "watcher": ["Watcher"], "other": [["actor"]] }
       ]
     ],
-    "ui.history.details": ["Details"],
     "ui.history.filter": [["filter", "select", { "since": ["Zeitraum"], "actor": ["Akteur"], "other": ["Art"] }]],
     "ui.history.kind": [
       [
@@ -3043,7 +3042,6 @@
         }
       ]
     ],
-    "ui.history.no-details": ["Dieser Eintrag hat keine Details."],
     "ui.history.none": ["In diesem Zeitraum wurde nichts erfasst, was Akteur, Art und Filter behalten."],
     "ui.history.outcome": [
       [
@@ -3067,6 +3065,7 @@
         }
       ]
     ],
+    "ui.history.pane": ["Was geschah"],
     "ui.history.redacted": ["Der Wert ist ein Geheimnis und wird nicht angezeigt."],
     "ui.history.revert": ["Diese Änderung zurücknehmen"],
     "ui.history.reverted": ["Zurückgenommen. Die Konfiguration hat wieder den früheren Wert."],
@@ -5316,7 +5315,8 @@
         }
       ]
     ],
-    "ui.tasks.search": ["Titel oder Nummer"],
+    "ui.tasks.scored": [["score"], " von 100 Punkten"],
+    "ui.tasks.search": ["Titel, Projekt oder Nummer"],
     "ui.tasks.section": [
       [
         "section",
@@ -5441,6 +5441,7 @@
         "why",
         "select",
         {
+          "merged": ["Es hat geklappt. Die Änderung ist gemergt."],
           "none": ["Es hat nicht geklappt. CedarLoom hat keinen Grund festgehalten."],
           "other": ["Es hat nicht geklappt: ", ["reason"]]
         }
