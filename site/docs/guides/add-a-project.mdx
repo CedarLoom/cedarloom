@@ -27,11 +27,13 @@ cedarloom setup --agents claude
 
 It asks whether CedarLoom may build tickets there, shows a plan, and changes nothing until you agree. [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets#step-2-set-up-the-repository) explains the plan. The setup also creates the labels that the work on tickets needs.
 
-If you only want to see the project in the app, one command is enough. It is the one the app shows while it has no project:
+If you only want to see the project in the app, use these two commands together instead:
 
 ```sh
-cedarloom watch add you/trail-notes /home/you/trail-notes
+cedarloom watch add you/trail-notes /home/you/trail-notes && cedarloom mode you/trail-notes watch
 ```
+
+The first one is the command that the app shows while it has no project. Alone, it adds a new project in the mode **Fix**, in which CedarLoom already works on open pull requests, a red default branch and security alerts. The second one sets the mode **Watch**, in which nothing starts. Step 3 explains the modes.
 
 ## Step 2: Find it in the app
 
