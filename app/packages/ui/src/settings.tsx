@@ -17,7 +17,7 @@ import { Answers, type Asked, dataOf, FailedAnswer, useAnswer } from './load.tsx
 import type { components } from './openapi.d.ts';
 import { OverridesContext } from './overridden.tsx';
 import { SettingsForm } from './settings-form.tsx';
-import { OneUndo } from './undo.tsx';
+import { OneUndo } from './said.tsx';
 import type { GuardsSearch, SettingsSearch } from './view-search.ts';
 
 interface ConfigTabProps {

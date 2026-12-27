@@ -1,7 +1,7 @@
 import type { GuardList } from '@cedarloom/core';
 import { Text } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { type Feedback, FeedbackLine } from './feedback-line.tsx';
+import { type CallResult, ResultLine } from './said.tsx';
 import { SidePane } from './frame.tsx';
 import type { Rule } from './guard-write.ts';
 import { focusedInPlace } from './load.tsx';
@@ -52,7 +52,7 @@ export const Said = ({
   moved = false,
   children,
 }: {
-  feedback: Feedback;
+  feedback: CallResult;
   moved?: boolean;
   children?: ReactNode;
 }): ReactNode => (
@@ -62,7 +62,7 @@ export const Said = ({
     tabIndex={0}
     aria-label={text('ui.guards.said')}
   >
-    <FeedbackLine feedback={feedback} />
+    <ResultLine result={feedback} />
     {children}
   </section>
 );

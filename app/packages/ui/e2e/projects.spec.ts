@@ -5,6 +5,7 @@ import {
   accessibleInBoth,
   type Answers,
   fitsEverywhere,
+  question,
   recordedRead,
   target,
   viewLink,
@@ -273,7 +274,7 @@ test('project: the settings offer every setting the project may hold, each with 
 
   await workers.getByRole('button', { name: 'Use the default: maxWorkers' }).press('Enter');
   expect(sent).toEqual([]);
-  await workers.getByRole('button', { name: 'Make the change' }).press('Enter');
+  await question(page).getByRole('button', { name: 'Make the change' }).press('Enter');
   await expect(workers).toContainText('Automatic');
   await expect(workers).toContainText('Default');
   await expect(workers.getByRole('button', { name: 'Use the default: maxWorkers' })).toHaveCount(0);
@@ -286,10 +287,10 @@ test('project: the settings offer every setting the project may hold, each with 
   const project = new Set(await offered(page));
   expect(allowed('project').filter((key) => !project.has(key))).toEqual([]);
   await back.press('Enter');
-  await expect(merge).toContainText('merging');
+  await expect(question(page)).toContainText('merging');
   expect(sent).toHaveLength(1);
-  await merge.getByRole('button', { name: 'Make the change' }).press('Enter');
-  await expect(merge.getByRole('status')).toBeVisible();
+  await question(page).getByRole('button', { name: 'Make the change' }).press('Enter');
+  await expect(page.getByRole('status')).toBeVisible();
   expect(sent).toEqual([
     { repo: 'acme/app', setting: 'maxWorkers', value: null },
     { path: ['merge'], scope: 'project', value: null },
@@ -317,7 +318,7 @@ test('project: a level typed for it alone is replayed for its own decisions befo
   await level.getByRole('button', { name: 'Change autonomy.level' }).click();
   await level.getByRole('combobox').fill('low');
   await level.getByRole('combobox').press('Enter');
-  await expect(level.getByRole('region', { name: 'What would have happened?' })).toContainText(
+  await expect(question(page).getByRole('region', { name: 'What would have happened?' })).toContainText(
     'With Low, all 5 decisions',
   );
   expect(asked).toEqual(['?as=low&repo=acme%2Fapp']);
@@ -336,8 +337,8 @@ test('organization: the settings hold for all its projects', async ({ page }) =>
   expect([...allowed('owner'), ...entryKeys(['watch', 'owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
   await accessibleInBoth(page);
   await pulls.getByRole('button', { name: 'Use the default: maxOpenPullRequests' }).click();
-  await pulls.getByRole('button', { name: 'Make the change' }).click();
-  await expect(pulls.getByRole('status')).toBeVisible();
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByRole('status')).toBeVisible();
   expect(sent).toEqual([{ path: ['watch', 'owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
 });
 
@@ -347,7 +348,7 @@ const pickHigh = async (page: Page, answer: 'ask' | 'notify'): Promise<void> => 
   await actions.getByRole('button', { name: 'Change autonomy.actions' }).click();
   await actions.getByRole('combobox', { name: 'Merge risky changes, High' }).selectOption(answer);
   await accessibleInBoth(page);
-  await actions.getByRole('button', { name: 'Make the change' }).click();
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('button', { name: 'Undo: autonomy.actions' })).toBeVisible();
 };
 

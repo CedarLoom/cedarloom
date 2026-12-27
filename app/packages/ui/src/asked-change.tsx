@@ -4,10 +4,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
-import { Failed, focused, refusalText } from './load.tsx';
+import { focused, refusalText } from './load.tsx';
 import { text } from './message.ts';
-import { changedBy, useFocusBack, useSettingChange } from './settings-form.tsx';
-import { SavedLine } from './undo.tsx';
+import { Question } from './question.tsx';
+import { RefusedLine, SavedLine } from './said.tsx';
+import { useFocusBack, useSettingChange } from './setting-change.tsx';
+import { changedBy } from './settings-form.tsx';
 
 /** Where a setting that is asked about is kept: what a new read holds of it, in `clone` where one is named, and its write, which gives the refusal or null. */
 export interface Kept {
@@ -75,11 +77,11 @@ interface BarProps {
   blocked?: string | null;
   /** What shows while there is no change. */
   hint: string;
-  /** Whether a question leaves the focus where it is, as the next pick may follow; its place then announces it. */
+  /** Whether a question stands under the control and leaves the focus there, as the next pick may follow; its place then announces it. */
   isQuiet?: boolean;
 }
 
-const Question = ({
+const AskedChangeQuestion = ({
   change: { over, stale, confirm, cancel },
   asked,
   words,
@@ -89,15 +91,25 @@ const Question = ({
   asked: NonNullable<AskedChange['asked']>;
 }): ReactNode => {
   const problem = stale ? text('ui.autonomy.stale') : (blocked ?? null);
+  const prompt = problem ?? words({ ...asked, before: over, isAsked: true });
+  if (isQuiet !== true)
+    return (
+      <Question
+        label={text('ui.settings.ask.label')}
+        prompt={prompt}
+        sending={false}
+        disabled={problem !== null}
+        confirmLabel={text('ui.settings.confirm')}
+        onConfirm={confirm}
+        onCancel={cancel}
+      >
+        {null}
+      </Question>
+    );
   return (
     <div className="autonomy-said" role="group" aria-label={text('ui.settings.ask.label')}>
-      <Text
-        size="sm"
-        role={isQuiet === true ? undefined : 'status'}
-        tabIndex={-1}
-        ref={isQuiet === true && !asked.undo ? undefined : focused}
-      >
-        {problem ?? words({ ...asked, before: over, isAsked: true })}
+      <Text size="sm" tabIndex={-1} ref={asked.undo ? focused : undefined}>
+        {prompt}
       </Text>
       <Button
         size="compact-sm"
@@ -113,30 +125,37 @@ const Question = ({
   );
 };
 
-/** The place under a control that asks about its change, then says it is saved, with Undo, or why not. It lies over the page, so nothing moves. */
-export const ChangeBar = ({ hint, name, ...question }: BarProps): ReactNode => {
-  const { change, words } = question;
-  const { asked, saving, last, undo, moved, cancelled, undoCancelled } = change;
-  if (asked !== null) return <Question asked={asked} {...question} />;
-  if (saving.sending || (saving.error === null && last === null))
-    return (
-      <Text size="sm" c="dimmed">
-        {hint}
-      </Text>
-    );
+// What the change came to, in the line under the title.
+const ChangeSaid = ({ change, name, words }: Pick<BarProps, 'change' | 'name' | 'words'>): ReactNode => {
+  const { saving, last, isLast, undo, moved, cancelled, undoCancelled } = change;
+  const { error } = saving;
   return (
-    <div className="autonomy-said">
-      {saving.error !== null && <Failed message={saving.error} focus />}
-      {last !== null && (
-        <SavedLine
-          key={last.count}
-          name={name}
-          undo={undo}
-          focus={saving.error === null && (!cancelled || undoCancelled)}
-        >
-          {moved === null ? words({ ...last, isAsked: false }) : text('ui.autonomy.moved')}
+    <>
+      {last !== null && isLast && (
+        <SavedLine key={last.count} name={name} undo={undo} focus={error === null && (!cancelled || undoCancelled)}>
+          {moved === null
+            ? `${words({ ...last, isAsked: false })} ${text('ui.settings.holds', { from: 'now' })}`
+            : text('ui.autonomy.moved')}
         </SavedLine>
       )}
-    </div>
+      {error !== null && <RefusedLine message={error} focus />}
+    </>
+  );
+};
+
+/** The place under a control: a hint, or its question where the next pick may follow; else that stands in the side column. Nothing moves. */
+export const ChangeBar = ({ hint, name, ...question }: BarProps): ReactNode => {
+  const { change, words, isQuiet } = question;
+  const { asked, saving } = change;
+  return (
+    <>
+      {asked !== null && <AskedChangeQuestion asked={asked} {...question} />}
+      {(asked === null || isQuiet !== true) && (
+        <Text size="sm" c="dimmed">
+          {hint}
+        </Text>
+      )}
+      {asked === null && !saving.sending && <ChangeSaid change={change} name={name} words={words} />}
+    </>
   );
 };

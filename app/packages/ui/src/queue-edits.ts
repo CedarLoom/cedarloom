@@ -7,7 +7,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type QueueRow, queueRows } from './queue-table.ts';
 import { accepted, useRequest } from './request.ts';
-import type { Said } from './undo.tsx';
+import type { Said } from './said.tsx';
 
 type Queued = components['schemas']['StartQueue'];
 

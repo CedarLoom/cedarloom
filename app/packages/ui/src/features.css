@@ -1,32 +1,7 @@
-/* Compact rows of feature switches grouped inside an area card, separated by hairline rules. */
-.feature-row {
-  padding: var(--cl-space-sm-md) var(--cl-space-md);
-}
-
-.feature-row + .feature-row {
-  border-top: 1px solid var(--cl-line);
-}
-
-.feature-row-main {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cl-space-md);
-}
-
-.feature-row-info {
-  min-width: 0;
-  flex: 1;
-}
-
-.feature-row-control {
-  flex: none;
-}
-
 /* A feature's part sits under it, indented, so it reads as a sub switch of that feature. */
 .feature-part {
   margin-top: var(--cl-space-sm-md);
-  margin-left: var(--cl-space-lg);
-  padding-left: var(--cl-space-md);
+  margin-left: var(--cl-space-xs);
+  padding-left: var(--cl-space-sm);
   border-left: 2px solid var(--cl-line);
 }
