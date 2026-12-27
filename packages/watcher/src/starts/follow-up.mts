@@ -105,7 +105,7 @@ export function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<
   if (!generatedOnly(conflicts, cfg.generated)) return null;
   const files = conflicts.map((c) => c.file);
   mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
-  const file = join(DIR, 'briefs', `${repo.replace('/', '-')}-${pr.headRefName.replaceAll('/', '-')}.regenerate.json`);
+  const file = join(DIR, 'briefs', `${repo.replaceAll('/', '-')}-${pr.headRefName.replaceAll('/', '-')}.regenerate.json`);
   writeFileSync(file, JSON.stringify({ files, commands: conflict.steps.map((s) => s.container), gate: conflict.gate.container, base: pr.baseRefName, head, config, engine: cfg.containerEngine } satisfies RegenerateSpec), { mode: 0o600 });
   try {
     fence();
