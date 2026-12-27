@@ -1,6 +1,7 @@
 import { PullList, PullView } from '@cedarloom/core';
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
+import { heldStore } from './held-store.ts';
 import {
   accessibleInBoth,
   type Answers,
@@ -70,14 +71,12 @@ const gateRun = (risk: string, headSha: string, openedAt: string) => {
 };
 
 test('an open gate is approved from the side column with the card of the Inbox', async ({ page }) => {
-  const sent: unknown[] = [];
+  const store = heldStore();
+  const { sent } = store;
   const run = gateRun('medium', open.head, '2026-12-10T10:00:00.000Z');
   await show(page, '/pulls', {
     'GET /api/journal': () => [200, { runs: sent.length === 0 ? [run] : [], findings: [] }],
-    'POST /api/gate': (request) => {
-      sent.push(request.postDataJSON());
-      return [200, { output: '' }];
-    },
+    ...store.answers,
   });
   await page.getByRole('main').getByRole('button', { name: 'Show the size of each file' }).click();
   const pane = page.getByRole('complementary', { name: 'Pull request' });
@@ -85,7 +84,11 @@ test('an open gate is approved from the side column with the card of the Inbox',
   await expect(pane.getByRole('button', { name: 'Approve' })).toBeEnabled();
   await pane.getByRole('button', { name: 'Approve' }).press('Enter');
   await expect(pane).toContainText('Approved');
-  expect(sent).toEqual([{ repo: 'acme/app', pr: 22, head: open.head, decision: 'approve' }]);
+  await expect(pane.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  expect(sent).toEqual([]);
+  store.pass(10_000);
+  await page.clock.runFor(10_000);
+  expect(sent).toMatchObject([{ kind: 'gate', repo: 'acme/app', pr: 22, head: open.head, decision: 'approve' }]);
   // The focus stays in the column, so Escape still closes it.
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);

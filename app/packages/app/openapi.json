@@ -4906,42 +4906,233 @@
         },
         "required": ["runs", "findings"]
       },
-      "GateDecisionInput": {
+      "AnswersGivenInput": {
         "type": "object",
         "properties": {
-          "repo": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          "answers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "repo": {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                    },
+                    "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    "head": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+                    "decision": { "type": "string", "enum": ["approve", "reject"] },
+                    "kind": { "type": "string", "const": "gate" },
+                    "title": { "type": "string", "maxLength": 300 }
+                  },
+                  "required": ["repo", "pr", "head", "decision", "kind", "title"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                    },
+                    "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                    "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" },
+                    "kind": { "type": "string", "const": "question" },
+                    "title": { "type": "string", "maxLength": 300 }
+                  },
+                  "required": ["target", "letter", "question", "kind", "title"],
+                  "additionalProperties": false
+                }
+              ]
+            }
           },
-          "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-          "head": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
-          "decision": { "type": "string", "enum": ["approve", "reject"] }
+          "now": { "type": "boolean" }
         },
-        "required": ["repo", "pr", "head", "decision"],
+        "required": ["answers", "now"],
         "additionalProperties": false
       },
-      "QuestionAnswerInput": {
+      "AnswerIdsInput": {
         "type": "object",
-        "properties": {
-          "target": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
-          },
-          "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
-          "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" }
-        },
-        "required": ["target", "letter", "question"],
+        "properties": { "ids": { "minItems": 1, "maxItems": 1000, "type": "array", "items": { "type": "string" } } },
+        "required": ["ids"],
         "additionalProperties": false
       },
-      "GateDecidedInput": {
+      "HeldAnswersInput": {
         "type": "object",
         "properties": {
-          "task": { "type": "string" },
-          "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-          "head": { "type": "string" },
-          "decision": { "type": "string", "enum": ["approved", "rejected"] }
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "press": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "answer": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "repo": {
+                          "type": "string",
+                          "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                        },
+                        "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "head": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+                        "decision": { "type": "string", "enum": ["approve", "reject"] },
+                        "kind": { "type": "string", "const": "gate" },
+                        "title": { "type": "string", "maxLength": 300 }
+                      },
+                      "required": ["repo", "pr", "head", "decision", "kind", "title"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "target": {
+                          "type": "string",
+                          "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                        },
+                        "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                        "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" },
+                        "kind": { "type": "string", "const": "question" },
+                        "title": { "type": "string", "maxLength": 300 }
+                      },
+                      "required": ["target", "letter", "question", "kind", "title"],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "state": { "type": "string", "enum": ["held", "sending", "done", "failed"] },
+                "leavesInMs": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "said": { "type": "string" },
+                "refusal": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "api.bad-fields",
+                            "api.bad-request",
+                            "api.internal",
+                            "api.not-found",
+                            "artifact.unknown",
+                            "attention.bench-regression",
+                            "attention.check-failed",
+                            "attention.check-warned",
+                            "attention.choices-critical",
+                            "attention.choices-made",
+                            "attention.health",
+                            "attention.job-capped",
+                            "attention.job-set-aside",
+                            "attention.kaizen-waits",
+                            "attention.owner-step",
+                            "attention.poll-stale",
+                            "attention.pull-needs-owner",
+                            "attention.round-long",
+                            "attention.task-gave-up",
+                            "attention.usage-near",
+                            "attention.watcher-restarted",
+                            "attention.watcher-stopped",
+                            "bench.not-running",
+                            "bench.running",
+                            "bench.use-changed",
+                            "cli.bad-value",
+                            "cli.flag-conflict",
+                            "cli.internal",
+                            "cli.mismatch",
+                            "cli.missing-argument",
+                            "cli.surplus-argument",
+                            "cli.unknown-flag",
+                            "command.failed",
+                            "command.missing",
+                            "command.partial",
+                            "command.shape",
+                            "command.stopped",
+                            "command.unreadable",
+                            "config.feature",
+                            "config.refused",
+                            "config.scope",
+                            "extension.action-long",
+                            "extension.action-short",
+                            "extension.action-size",
+                            "extension.action-unconfirmed",
+                            "extension.action-unknown",
+                            "extension.ambiguous",
+                            "extension.commit-changed",
+                            "extension.confirm-id",
+                            "extension.data",
+                            "extension.grant-unknown",
+                            "extension.id-mismatch",
+                            "extension.installed",
+                            "extension.kind",
+                            "extension.not-installed",
+                            "extension.off",
+                            "extension.run-not-asking",
+                            "extension.run-unknown",
+                            "extension.runs-busy",
+                            "extension.setting-unknown",
+                            "extension.unapproved",
+                            "extension.unknown",
+                            "flow.conflict",
+                            "flow.invalid",
+                            "flow.size",
+                            "flow.unknown",
+                            "history.not-found",
+                            "history.not-revertable",
+                            "journal.unreadable",
+                            "kaizen.running",
+                            "node.version-unsupported",
+                            "project.clone-unknown",
+                            "rule-text.unknown",
+                            "rule-text.unopened",
+                            "run.streams-busy",
+                            "run.unknown",
+                            "server.listen-failed",
+                            "server.port-in-use",
+                            "session.agent",
+                            "session.cookie",
+                            "session.csrf",
+                            "session.host",
+                            "session.origin",
+                            "session.token",
+                            "setting.file",
+                            "setting.size",
+                            "setting.unknown",
+                            "trigger.refused",
+                            "trigger.unknown"
+                          ]
+                        },
+                        "params": {
+                          "type": "object",
+                          "propertyNames": { "type": "string" },
+                          "additionalProperties": {
+                            "anyOf": [
+                              { "type": "string" },
+                              { "type": "number" },
+                              { "type": "boolean" },
+                              { "type": "null" },
+                              { "type": "array", "items": { "type": "string" } }
+                            ]
+                          }
+                        }
+                      },
+                      "required": ["code", "params"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["id", "press", "answer", "state", "leavesInMs", "said", "refusal"]
+            }
+          }
         },
-        "required": ["task", "pr", "head", "decision"]
+        "required": ["answers"]
       },
       "TaskRunsInput": {
         "type": "object",
@@ -16234,42 +16425,234 @@
         "required": ["runs", "findings"],
         "additionalProperties": false
       },
-      "GateDecision": {
+      "AnswersGiven": {
         "type": "object",
         "properties": {
-          "repo": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          "answers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "repo": {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                    },
+                    "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    "head": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+                    "decision": { "type": "string", "enum": ["approve", "reject"] },
+                    "kind": { "type": "string", "const": "gate" },
+                    "title": { "type": "string", "maxLength": 300 }
+                  },
+                  "required": ["repo", "pr", "head", "decision", "kind", "title"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                    },
+                    "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                    "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" },
+                    "kind": { "type": "string", "const": "question" },
+                    "title": { "type": "string", "maxLength": 300 }
+                  },
+                  "required": ["target", "letter", "question", "kind", "title"],
+                  "additionalProperties": false
+                }
+              ]
+            }
           },
-          "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-          "head": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
-          "decision": { "type": "string", "enum": ["approve", "reject"] }
+          "now": { "type": "boolean" }
         },
-        "required": ["repo", "pr", "head", "decision"],
+        "required": ["answers", "now"],
         "additionalProperties": false
       },
-      "QuestionAnswer": {
+      "AnswerIds": {
         "type": "object",
-        "properties": {
-          "target": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
-          },
-          "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
-          "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" }
-        },
-        "required": ["target", "letter", "question"],
+        "properties": { "ids": { "minItems": 1, "maxItems": 1000, "type": "array", "items": { "type": "string" } } },
+        "required": ["ids"],
         "additionalProperties": false
       },
-      "GateDecided": {
+      "HeldAnswers": {
         "type": "object",
         "properties": {
-          "task": { "type": "string" },
-          "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-          "head": { "type": "string" },
-          "decision": { "type": "string", "enum": ["approved", "rejected"] }
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "press": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "answer": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "repo": {
+                          "type": "string",
+                          "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                        },
+                        "pr": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "head": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+                        "decision": { "type": "string", "enum": ["approve", "reject"] },
+                        "kind": { "type": "string", "const": "gate" },
+                        "title": { "type": "string", "maxLength": 300 }
+                      },
+                      "required": ["repo", "pr", "head", "decision", "kind", "title"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "target": {
+                          "type": "string",
+                          "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                        },
+                        "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+                        "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" },
+                        "kind": { "type": "string", "const": "question" },
+                        "title": { "type": "string", "maxLength": 300 }
+                      },
+                      "required": ["target", "letter", "question", "kind", "title"],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "state": { "type": "string", "enum": ["held", "sending", "done", "failed"] },
+                "leavesInMs": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "said": { "type": "string" },
+                "refusal": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "api.bad-fields",
+                            "api.bad-request",
+                            "api.internal",
+                            "api.not-found",
+                            "artifact.unknown",
+                            "attention.bench-regression",
+                            "attention.check-failed",
+                            "attention.check-warned",
+                            "attention.choices-critical",
+                            "attention.choices-made",
+                            "attention.health",
+                            "attention.job-capped",
+                            "attention.job-set-aside",
+                            "attention.kaizen-waits",
+                            "attention.owner-step",
+                            "attention.poll-stale",
+                            "attention.pull-needs-owner",
+                            "attention.round-long",
+                            "attention.task-gave-up",
+                            "attention.usage-near",
+                            "attention.watcher-restarted",
+                            "attention.watcher-stopped",
+                            "bench.not-running",
+                            "bench.running",
+                            "bench.use-changed",
+                            "cli.bad-value",
+                            "cli.flag-conflict",
+                            "cli.internal",
+                            "cli.mismatch",
+                            "cli.missing-argument",
+                            "cli.surplus-argument",
+                            "cli.unknown-flag",
+                            "command.failed",
+                            "command.missing",
+                            "command.partial",
+                            "command.shape",
+                            "command.stopped",
+                            "command.unreadable",
+                            "config.feature",
+                            "config.refused",
+                            "config.scope",
+                            "extension.action-long",
+                            "extension.action-short",
+                            "extension.action-size",
+                            "extension.action-unconfirmed",
+                            "extension.action-unknown",
+                            "extension.ambiguous",
+                            "extension.commit-changed",
+                            "extension.confirm-id",
+                            "extension.data",
+                            "extension.grant-unknown",
+                            "extension.id-mismatch",
+                            "extension.installed",
+                            "extension.kind",
+                            "extension.not-installed",
+                            "extension.off",
+                            "extension.run-not-asking",
+                            "extension.run-unknown",
+                            "extension.runs-busy",
+                            "extension.setting-unknown",
+                            "extension.unapproved",
+                            "extension.unknown",
+                            "flow.conflict",
+                            "flow.invalid",
+                            "flow.size",
+                            "flow.unknown",
+                            "history.not-found",
+                            "history.not-revertable",
+                            "journal.unreadable",
+                            "kaizen.running",
+                            "node.version-unsupported",
+                            "project.clone-unknown",
+                            "rule-text.unknown",
+                            "rule-text.unopened",
+                            "run.streams-busy",
+                            "run.unknown",
+                            "server.listen-failed",
+                            "server.port-in-use",
+                            "session.agent",
+                            "session.cookie",
+                            "session.csrf",
+                            "session.host",
+                            "session.origin",
+                            "session.token",
+                            "setting.file",
+                            "setting.size",
+                            "setting.unknown",
+                            "trigger.refused",
+                            "trigger.unknown"
+                          ]
+                        },
+                        "params": {
+                          "type": "object",
+                          "propertyNames": { "type": "string" },
+                          "additionalProperties": {
+                            "anyOf": [
+                              { "type": "string" },
+                              { "type": "number" },
+                              { "type": "boolean" },
+                              { "type": "null" },
+                              { "type": "array", "items": { "type": "string" } }
+                            ]
+                          }
+                        }
+                      },
+                      "required": ["code", "params"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["id", "press", "answer", "state", "leavesInMs", "said", "refusal"],
+              "additionalProperties": false
+            }
+          }
         },
-        "required": ["task", "pr", "head", "decision"],
+        "required": ["answers"],
         "additionalProperties": false
       },
       "TaskRuns": {
@@ -23599,16 +23982,76 @@
         }
       }
     },
-    "/api/answer": {
+    "/api/held": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HeldAnswers" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      },
       "post": {
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QuestionAnswerInput" } } }
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AnswersGivenInput" } } }
         },
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HeldAnswers" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/held/take-back": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AnswerIdsInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HeldAnswers" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/held/send": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AnswerIdsInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HeldAnswers" } } }
           },
           "4XX": {
             "description": "Default Response",
@@ -24899,28 +25342,6 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RunList" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/gate": {
-      "post": {
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GateDecisionInput" } } }
-        },
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GateDecided" } } }
           },
           "4XX": {
             "description": "Default Response",
@@ -26379,14 +26800,15 @@
                         "choices.changed",
                         "store.changed",
                         "settings.changed",
-                        "answers.changed"
+                        "answers.changed",
+                        "held.changed"
                       ]
                     },
                     "data": { "type": "string", "contentMediaType": "application/json" }
                   },
                   "required": ["event", "data"],
                   "additionalProperties": false,
-                  "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `choices.changed` with `{}` when it recorded a decision, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew."
+                  "description": "Server-sent events: `run.changed` with `{\"runId\"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `choices.changed` with `{}` when it recorded a decision, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew, `held.changed` with `{}` when the answers it holds back did."
                 }
               }
             }

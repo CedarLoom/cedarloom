@@ -3158,6 +3158,12 @@
     ],
     "ui.inbox.groups": ["Groups"],
     "ui.inbox.keys": ["Press j and k to move between rows, Enter to open one and x to tick it."],
+    "ui.inbox.leaves": [
+      ["state", "select", { "held": ["Goes out in a few seconds."], "sending": ["On its way."], "other": ["Sent."] }]
+    ],
+    "ui.inbox.look-again": [
+      "A new commit came before your approval was used, so it does not count. Please look again."
+    ],
     "ui.inbox.newer-commit": [
       "The pull request is now at ",
       ["head"],
@@ -3185,7 +3191,13 @@
       ", the last with ",
       ["findings"]
     ],
-    "ui.inbox.said": ["Sent: ", ["title"]],
+    "ui.inbox.said": [
+      [
+        "held",
+        "select",
+        { "true": [["title"], ": goes out in 10 seconds. Undo takes it back."], "other": ["Sent: ", ["title"]] }
+      ]
+    ],
     "ui.inventory.empty": [
       [
         "part",
@@ -3782,6 +3794,43 @@
     "ui.offline.again": ["Connect again"],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.organization.note": ["These settings hold for all its projects. What a project sets itself goes first."],
+    "ui.outbox": ["Not sent yet"],
+    "ui.outbox.about": [
+      "The app holds each answer for 10 seconds, also when you close this page. If the app ends in that time, nothing is sent and the answer waits for you again."
+    ],
+    "ui.outbox.all": [["act", "select", { "back": ["Undo all"], "other": ["Send now"] }]],
+    "ui.outbox.answered": ["Answered ", ["letter"]],
+    "ui.outbox.count": [["count", "plural", { "one": ["#", " answer"], "other": ["#", " answers"] }]],
+    "ui.outbox.row": [
+      [
+        "state",
+        "select",
+        {
+          "held": ["Goes out in ", ["seconds"], " s"],
+          "sending": ["On its way"],
+          "done": ["Sent"],
+          "failed": ["Not taken"],
+          "other": ["Taken back"]
+        }
+      ]
+    ],
+    "ui.outbox.said": [["state", "select", { "back": ["Taken back"], "late": ["Already sent"], "other": ["Sent"] }]],
+    "ui.outbox.words": [
+      [
+        "state",
+        "select",
+        {
+          "held": [
+            [
+              "count",
+              "plural",
+              { "one": ["#", " goes out in ", ["seconds"], " s"], "other": ["#", " go out in ", ["seconds"], " s"] }
+            ]
+          ],
+          "other": [["count", "plural", { "one": ["#", " was not taken"], "other": ["#", " were not taken"] }]]
+        }
+      ]
+    ],
     "ui.overview.health": [
       [
         "item",

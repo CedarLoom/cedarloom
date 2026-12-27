@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Exec, ExecBytes, Executed } from '@cedarloom/use-cases';
-import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import { afterAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { idleMachine } from './idle-machine.ts';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
@@ -319,7 +319,8 @@ describe('the answer stored before a start', () => {
     const kept = new Map<string, unknown>([['todo', { steps: [], reads: [], findings: [] }]]);
     const answered = { 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2': 'answered\n' };
     const { send } = await served(answered, {}, undefined, storeOf(kept));
-    await send('POST', '/api/answer', { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' });
+    const answer = { kind: 'question', target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2', title: '' };
+    await send('POST', '/api/held', { answers: [answer], now: true });
     expect(kept.has('todo')).toBe(false);
   });
 
@@ -1148,37 +1149,6 @@ const REFUSED = [
   [403, { code: 'session.csrf', params: {} }],
 ];
 
-describe('the gate route', () => {
-  const HEAD = '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d';
-  const APPROVE = `cedarloom gate approve acme/app#14 --head ${HEAD} --json`;
-  const REJECT = `cedarloom gate reject acme/app#14 --head ${HEAD} --json`;
-  const BODY = { repo: 'acme/app', pr: 14, head: HEAD, decision: 'approve' };
-
-  it("gate route guard: runs only with the session and CSRF value, with the row's head as --head", async () => {
-    const decided = (decision: string) => JSON.stringify({ task: 'acme/app#14', pr: 14, head: HEAD, decision });
-    const { send, post, ran } = await served({ [APPROVE]: decided('approved'), [REJECT]: decided('rejected') });
-    expect(await unguarded(post, '/api/gate', BODY)).toEqual(REFUSED);
-    expect(ran).toEqual([]);
-    expect(await send('POST', '/api/gate', BODY)).toEqual([
-      200,
-      { task: 'acme/app#14', pr: 14, head: HEAD, decision: 'approved' },
-    ]);
-    expect(await send('POST', '/api/gate', { ...BODY, decision: 'reject' })).toEqual([
-      200,
-      { task: 'acme/app#14', pr: 14, head: HEAD, decision: 'rejected' },
-    ]);
-    const heads = ['--json', HEAD.slice(0, 7), HEAD.toUpperCase(), `${HEAD} --reason x`, null];
-    expect(await Promise.all(heads.map((head) => send('POST', '/api/gate', { ...BODY, head })))).toEqual(
-      heads.map(() => [400, { code: 'api.bad-fields', params: { issues: ['head'] } }]),
-    );
-    const decisions = ['merge', '--help', 'approved'];
-    expect(await Promise.all(decisions.map((decision) => send('POST', '/api/gate', { ...BODY, decision })))).toEqual(
-      decisions.map(() => [400, { code: 'api.bad-fields', params: { issues: ['decision'] } }]),
-    );
-    expect(commands(ran)).toEqual(['gate approve', 'gate reject']);
-  });
-});
-
 // The four reads of the inventory route.
 const INVENTORY_READS = {
   'cedarloom capabilities --json': JSON.stringify({ version: '0.9.0', skills: ['workflow', 'kaizen'] }),
@@ -1249,68 +1219,164 @@ const question = {
   ],
 };
 
-describe('the answer route', () => {
-  const ANSWER = 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2';
-  const BODY = { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' };
+const HEAD = '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d';
+const APPROVE = `cedarloom gate approve acme/app#14 --head ${HEAD} --json`;
+const REJECT = `cedarloom gate reject acme/app#14 --head ${HEAD} --json`;
+const ANSWER = 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2';
+const GATE = { kind: 'gate', repo: 'acme/app', pr: 14, head: HEAD, decision: 'approve', title: 'Add a clock' };
+const LETTER = { kind: 'question', target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2', title: 'Keep it?' };
+const GATE_ID = `gate acme/app#14 ${HEAD}`;
+const decided = (decision: string) => JSON.stringify({ task: 'acme/app#14', pr: 14, head: HEAD, decision });
+const held = (answers: object[], now = false) => ({ answers, now });
 
-  it("runs cedarloom answer only with the session and CSRF value, with the step's question as --question", async () => {
-    const { send, post, ran } = await served({ [ANSWER]: 'acme/app#14: answered B (Drop)\n' });
-    expect(await unguarded(post, '/api/answer', BODY)).toEqual(REFUSED);
+// A server that holds answers while the test's clock stands; `pass` moves it on.
+const holding = async (answers: Parameters<typeof served>[0]) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  onTestFinished(() => void vi.useRealTimers());
+  const server = await served(answers);
+  const pass = async (ms: number): Promise<void> => {
+    server.later(ms);
+    await vi.advanceTimersByTimeAsync(ms);
+  };
+  const states = async (): Promise<unknown[]> => {
+    const [, { answers: list }] = await server.send('GET', '/api/held');
+    return list.map(({ id, state, leavesInMs }: Record<string, unknown>) => [id, state, leavesInMs]);
+  };
+  return { ...server, pass, states };
+};
+
+describe('the held answers', () => {
+  it('hold an answer for 10 seconds and then send it with no page open, bound to its commit or question', async () => {
+    const { send, ran, pass, states } = await holding({ [APPROVE]: decided('approved'), [ANSWER]: 'answered\n' });
+    await send('POST', '/api/held', held([GATE]));
+    await pass(4000);
+    await send('POST', '/api/held', held([LETTER]));
+    expect(await states()).toEqual([
+      [GATE_ID, 'held', 6000],
+      ['question acme/app#14 IC_kwDOA1b2', 'held', 10_000],
+    ]);
+    await pass(5999);
     expect(ran).toEqual([]);
-    expect(await send('POST', '/api/answer', BODY)).toEqual([200, { output: 'acme/app#14: answered B (Drop)\n' }]);
-    const bad = [
-      [{ ...BODY, target: '--help' }, 'target'],
-      [{ ...BODY, letter: 'E' }, 'letter'],
-      [{ ...BODY, letter: 'b' }, 'letter'],
-      [{ ...BODY, question: '--json' }, 'question'],
-      [{ ...BODY, question: 'IC_1 --x' }, 'question'],
-      [{ ...BODY, question: 'IC_1\u0000' }, 'question'],
-    ] as const;
-    expect(await Promise.all(bad.map(([body]) => send('POST', '/api/answer', body)))).toEqual(
-      bad.map(([, field]) => [400, { code: 'api.bad-fields', params: { issues: [field] } }]),
-    );
-    expect(commands(ran)).toEqual(['answer']);
+    await pass(1);
+    expect(ran).toEqual([APPROVE]);
+    await pass(4000);
+    expect(ran).toEqual([APPROVE, ANSWER]);
+    expect(await states()).toEqual([
+      [GATE_ID, 'done', 0],
+      ['question acme/app#14 IC_kwDOA1b2', 'done', 0],
+    ]);
   });
 
-  it('reads the steps anew after an answer, so the answered question leaves', async () => {
-    const { send } = await served({
-      'cedarloom todo --json': [
-        JSON.stringify({ steps: [{ ...asked, question }], reads: [] }),
-        JSON.stringify({ steps: [asked], reads: [] }),
-      ],
-      [ANSWER]: 'answered\n',
-    });
-    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question }], reads: [], findings: [] }]);
-    await send('POST', '/api/answer', BODY);
-    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [asked], reads: [], findings: [] }]);
+  it('send no answer once the server ends, and the next server holds none', async () => {
+    const { send, ran, pass, app } = await holding({ [APPROVE]: decided('approved') });
+    await send('POST', '/api/held', held([GATE]));
+    await pass(9000);
+    await app.close();
+    await pass(60_000);
+    expect(ran).toEqual([]);
+    const next = await holding({});
+    expect(await next.states()).toEqual([]);
+  });
+
+  it('do not use an approval once its pull request has a newer commit, and say why', async () => {
+    const stderr = `acme/app#14: its gate is on ${HEAD}, an older head than ${'b'.repeat(40)}`;
+    const { send, ran, pass } = await holding({ [APPROVE]: { exitCode: 2, stdout: '', stderr } });
+    await send('POST', '/api/held', held([GATE]));
+    await pass(10_000);
+    expect(ran).toEqual([APPROVE]);
+    const [, { answers }] = await send('GET', '/api/held');
+    expect(answers).toMatchObject([
+      { state: 'failed', refusal: { code: 'command.failed', params: { command: APPROVE, message: stderr } } },
+    ]);
   });
 });
 
-describe('the answer route after a refusal', () => {
-  const ANSWER = 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2';
-  const BODY = { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' };
+describe('a change of the held answers', () => {
+  it('takes a held answer back for good, and none that was sent', async () => {
+    const { send, ran, pass, states } = await holding({ [REJECT]: decided('rejected') });
+    await send('POST', '/api/held', held([GATE]));
+    await send('POST', '/api/held/take-back', { ids: [GATE_ID] });
+    expect(await states()).toEqual([]);
+    await pass(20_000);
+    expect(ran).toEqual([]);
+    await send('POST', '/api/held', held([{ ...GATE, decision: 'reject' }]));
+    await pass(10_000);
+    await send('POST', '/api/held/take-back', { ids: [GATE_ID] });
+    expect(await states()).toEqual([[GATE_ID, 'done', 0]]);
+    expect(ran).toEqual([REJECT]);
+  });
 
-  it('answers a refusal with what cedarloom said, and reads the steps anew after it too', async () => {
-    const newer = { ...question, id: 'IC_kwDOA1c3' };
+  it('sends the last of two answers to one gate, and once', async () => {
+    const { send, ran, pass } = await holding({ [REJECT]: decided('rejected') });
+    await send('POST', '/api/held', held([GATE]));
+    await pass(5000);
+    await send('POST', '/api/held', held([{ ...GATE, decision: 'reject' }]));
+    await pass(5000);
+    expect(ran).toEqual([]);
+    await pass(5000);
+    expect(ran).toEqual([REJECT]);
+  });
+
+  it('sends an answer at once where asked, as a critical approval is, and a held one early', async () => {
+    const { send, ran, pass } = await holding({ [APPROVE]: decided('approved'), [ANSWER]: 'answered\n' });
+    const [, { answers }] = await send('POST', '/api/held', held([GATE], true));
+    expect(answers).toMatchObject([{ id: GATE_ID, state: 'done' }]);
+    expect(ran).toEqual([APPROVE]);
+    await send('POST', '/api/held', held([LETTER]));
+    await send('POST', '/api/held/send', { ids: ['question acme/app#14 IC_kwDOA1b2'] });
+    await pass(20_000);
+    expect(ran).toEqual([APPROVE, ANSWER]);
+  });
+});
+
+describe('what the held answers take', () => {
+  it('is only what the session and CSRF value cover', async () => {
+    const { post, ran } = await holding({});
+    expect(await unguarded(post, '/api/held', held([GATE], true))).toEqual(REFUSED);
+    expect(await unguarded(post, '/api/held/take-back', { ids: [GATE_ID] })).toEqual(REFUSED);
+    expect(await unguarded(post, '/api/held/send', { ids: [GATE_ID] })).toEqual(REFUSED);
+    expect(ran).toEqual([]);
+  });
+
+  it.each([
+    ['a flag as commit', GATE, { head: '--json' }],
+    ['a short commit', GATE, { head: HEAD.slice(0, 7) }],
+    ['a commit in capitals', GATE, { head: HEAD.toUpperCase() }],
+    ['a commit with a flag', GATE, { head: `${HEAD} --reason x` }],
+    ['another decision', GATE, { decision: 'merge' }],
+    ['a flag as issue', LETTER, { target: '--help' }],
+    ['another letter', LETTER, { letter: 'E' }],
+    ['a small letter', LETTER, { letter: 'b' }],
+    ['a flag as question', LETTER, { question: '--json' }],
+    ['a question with a flag', LETTER, { question: 'IC_1 --x' }],
+    ['a question with a control character', LETTER, { question: 'IC_1\u0000' }],
+  ])('is not %s', async (_what, answer, over) => {
+    const { send, ran, states } = await holding({});
+    expect((await send('POST', '/api/held', held([{ ...answer, ...over }], true)))[0]).toBe(400);
+    expect(ran).toEqual([]);
+    expect(await states()).toEqual([]);
+  });
+});
+
+describe('the steps after an answer', () => {
+  it.each([
+    ['taken', 'answered\n', asked],
+    [
+      'refused',
+      { exitCode: 1, stdout: '', stderr: 'acme/app#14: a newer CedarLoom question exists\n' },
+      { ...asked, question: { ...question, id: 'IC_kwDOA1c3' } },
+    ],
+  ])('are read anew once it was %s', async (_how, answer, after) => {
     const { send } = await served({
       'cedarloom todo --json': [
         JSON.stringify({ steps: [{ ...asked, question }], reads: [] }),
-        JSON.stringify({ steps: [{ ...asked, question: newer }], reads: [] }),
+        JSON.stringify({ steps: [after], reads: [] }),
       ],
-      [ANSWER]: { exitCode: 1, stdout: '', stderr: 'acme/app#14: a newer CedarLoom question exists\n' },
+      [ANSWER]: answer,
     });
-    await send('GET', '/api/todo');
-    expect(await send('POST', '/api/answer', BODY)).toEqual([
-      502,
-      {
-        code: 'command.failed',
-        params: { command: ANSWER, exitCode: 1, message: 'acme/app#14: a newer CedarLoom question exists' },
-      },
-    ]);
-    expect(await send('GET', '/api/todo')).toEqual([
-      200,
-      { steps: [{ ...asked, question: newer }], reads: [], findings: [] },
-    ]);
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question }], reads: [], findings: [] }]);
+    await send('POST', '/api/held', held([LETTER], true));
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [after], reads: [], findings: [] }]);
   });
 });
 

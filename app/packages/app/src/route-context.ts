@@ -36,8 +36,8 @@ export interface Machine {
   open: (path: string) => Promise<boolean>;
   /** A monotonic clock in milliseconds, for the age of a remembered answer. */
   now: () => number;
-  /** Emits `read` as each read of a remembered answer ends, failed or not. */
-  answered: EventEmitter<{ read: [] }>;
+  /** Emits `read` as each read of a remembered answer ends, failed or not, and `held` as the held answers change. */
+  answered: EventEmitter<{ read: []; held: [] }>;
   /** The remembered answers that outlast this app. */
   stored: AnswerStore;
   /** This app's version, which a refusal of a command's output shape names. */
