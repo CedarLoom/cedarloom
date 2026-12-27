@@ -133,8 +133,15 @@
 }
 
 .side-pane-head {
-  justify-content: space-between;
+  flex-wrap: nowrap;
+  min-height: 3rem;
+  padding-block: 0;
   border-bottom: 1px solid var(--cl-line);
+}
+
+.side-pane-head > h2 {
+  flex: 1;
+  min-width: 0;
 }
 
 .side-pane-body {
@@ -182,7 +189,9 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
 }
 
 @media (max-width: 56.25em) {
+  /* From the window's edge: the brand line above the top bar scrolls away, so the bar has no fixed end to start at. */
   .side-pane {
+    top: 0;
     width: 100vw;
     border-left: 0;
   }

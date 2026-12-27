@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Play, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { FreeButton } from './free-now.tsx';
+import { AgentsAtOnce, FreeButton } from './free-now.tsx';
 import { FullBanner } from './full-banner.tsx';
 import { detectOs } from './github-page.ts';
 import { checkKind, checkName } from './check-name.ts';
@@ -133,6 +133,7 @@ export const TopBar = ({
 }): ReactNode => (
   <section className="top-bar" aria-label={text('ui.top')}>
     <WatcherHint client={client} watched={watched} />
+    <AgentsAtOnce client={client} />
     <FullBanner client={client} />
     <FreeButton client={client} watched={watched} />
     <button

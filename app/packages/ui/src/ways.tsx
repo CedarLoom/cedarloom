@@ -1,6 +1,7 @@
 import './inbox.css';
 import type { Finding } from '@cedarloom/core';
-import { Anchor, Button, Group, Kbd, Text, VisuallyHidden } from '@mantine/core';
+import { ActionIcon, Anchor, Kbd, Text, VisuallyHidden } from '@mantine/core';
+import { ArrowDown, ArrowUp, Bell } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import type { Api } from './api.ts';
 import { type Attention, AttentionFailures, isWayProblem, Problems, useAttention } from './attention.tsx';
@@ -181,6 +182,28 @@ const useShownCard = (way: Way, list: readonly Card[]) => {
   return { card: list[place] ?? shown.card, place, others, step, answered };
 };
 
+// The buttons to the card before and the next one.
+const Steps = ({ others, step }: { others: boolean; step: (by: 1 | -1) => void }): ReactNode => (
+  <>
+    <ActionIcon
+      variant="subtle"
+      aria-label={text('ui.ways.step', { to: 'before' })}
+      disabled={!others}
+      onClick={() => step(-1)}
+    >
+      <ArrowUp size={16} aria-hidden />
+    </ActionIcon>
+    <ActionIcon
+      variant="subtle"
+      aria-label={text('ui.ways.step', { to: 'next' })}
+      disabled={!others}
+      onClick={() => step(1)}
+    >
+      <ArrowDown size={16} aria-hidden />
+    </ActionIcon>
+  </>
+);
+
 // The open card in the side column, with the one before and the next. The marks made here hold their cards until the pane
 // closes, so they are the deck's own and the numbers at the top follow at once.
 const Deck = ({
@@ -206,16 +229,7 @@ const Deck = ({
     <SidePane
       title={text('ui.ways.title', { way, at: place + 1, count: place === -1 ? 0 : (count ?? 0) })}
       onClose={close}
-      foot={
-        <Group gap="xs">
-          <Button size="compact-sm" variant="default" disabled={!others} onClick={() => step(-1)}>
-            {text('ui.ways.step', { to: 'before' })}
-          </Button>
-          <Button size="compact-sm" variant="default" disabled={!others} onClick={() => step(1)}>
-            {text('ui.ways.step', { to: 'next' })}
-          </Button>
-        </Group>
-      }
+      steps={<Steps others={others} step={step} />}
     >
       <AttentionFailures asked={reads} />
       <Face
@@ -276,11 +290,15 @@ export const Ways = ({ client }: { client: Api }): ReactNode => {
           aria-keyshortcuts={keys ? KEY[way] : undefined}
           onClick={() => setOpened(opened === way ? null : way)}
         >
-          <span>{text('ui.ways.name', { way })}</span> <b>{shownCount(way)}</b>
-          {way === 'approvals' && (
-            <span className="way-critical" data-widest={text('ui.ways.critical', { count: '00' })}>
-              {text('ui.ways.critical', { count: critical })}
-            </span>
+          {way === 'problems' && <Bell size={14} aria-hidden />}
+          <span>{text('ui.ways.name', { way })}</span>{' '}
+          {way === 'approvals' ? (
+            // One text, so a narrower digit in the count does not move the word after it.
+            <b data-widest={`000${text('ui.ways.critical', { count: '00' })}`}>
+              {`${shownCount(way)}${text('ui.ways.critical', { count: critical })}`}
+            </b>
+          ) : (
+            <b data-widest="000">{shownCount(way)}</b>
           )}
           <Kbd aria-hidden>{KEY[way]}</Kbd>
         </button>

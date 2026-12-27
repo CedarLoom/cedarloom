@@ -1,12 +1,12 @@
 import './free-now.css';
 import type { AccountUsage, Resources, WatcherRuns } from '@cedarloom/core';
-import { Anchor, Button, Text, Title } from '@mantine/core';
+import { Anchor, Button, Text, Title, VisuallyHidden } from '@mantine/core';
 import { Link, useLocation } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { accountText, noWindows } from './account-text.ts';
 import type { Api } from './api.ts';
 import { SidePane } from './frame.tsx';
-import { type Asked, dataOf, useAnswer, useFailedNote } from './load.tsx';
+import { type Asked, dataOf, focusedInPlace, useAnswer, useFailedNote } from './load.tsx';
 import { useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
 import { useOverview } from './overview-read.ts';
@@ -40,7 +40,7 @@ const limitKey = ({ state, by }: Gate): string => {
 };
 
 // A part, with why a read it rests on failed and from when its data is. With `box`, that and the content keep one height
-// and scroll, so nothing that comes later moves the `more` link or a part below.
+// and scroll, so nothing that comes later moves a part below.
 const Part = ({
   title,
   asked,
@@ -57,9 +57,10 @@ const Part = ({
   const failedNote = useFailedNote();
   return (
     <section>
-      <Title order={3} size="h5">
-        {title}
-      </Title>
+      <div className="free-head">
+        <Title order={3}>{title}</Title>
+        {more}
+      </div>
       <div
         className="free-box"
         data-box={box}
@@ -75,18 +76,35 @@ const Part = ({
         )}
         {children}
       </div>
-      {more}
     </section>
   );
 };
 
-// How many agents run of how many may at once, and why no more do.
-const Agents = ({ client }: { client: Api }): ReactNode => {
+// How many agents run of how many may at once; a dash while that is not known.
+const useAtOnce = (client: Api) => {
   const runsRead = useAnswer<WatcherRuns>(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS);
   const overviewRead = useAnswer(['overview'], () => client.GET('/api/overview'));
   const runs = dataOf(runsRead.answered);
   const overview = dataOf(overviewRead.answered);
   const host = runs?.running === true ? runs.scopes.find(({ name }) => name === 'host') : undefined;
+  // A cap of `auto` counts as the room the last start check found.
+  const max = overview?.health.maxWorkers;
+  const cap = typeof max === 'number' ? max : host?.room?.limit;
+  const atOnce = host === undefined || cap === undefined ? '–' : text('ui.free.of', { running: host.workers, cap });
+  return { runsRead, overviewRead, runs, host, atOnce };
+};
+
+/** How many agents run of how many may, for the top bar. */
+export const AgentsAtOnce = ({ client }: { client: Api }): ReactNode => (
+  <Link to="/" className="top-agents">
+    <VisuallyHidden>{text('ui.free.agents')} </VisuallyHidden>
+    {useAtOnce(client).atOnce}
+  </Link>
+);
+
+// The same, and why no more run.
+const Agents = ({ client }: { client: Api }): ReactNode => {
+  const { runsRead, overviewRead, runs, host, atOnce } = useAtOnce(client);
   const line = (): string => {
     if (runs === null) return runsRead.answered === null ? text('ui.loading') : '–';
     if (host === undefined) return text('ui.free.stopped');
@@ -95,13 +113,10 @@ const Agents = ({ client }: { client: Api }): ReactNode => {
     if (more === null) return text('ui.top.now', { workers, waiting: 0 });
     return more > 0 ? text('ui.machine.room', { more }) : text('ui.top.why', { limitedBy: room?.limitedBy ?? '' });
   };
-  // A cap of `auto` counts as the room the last start check found.
-  const max = overview?.health.maxWorkers;
-  const cap = typeof max === 'number' ? max : host?.room?.limit;
   return (
     <Part title={text('ui.free.agents')} asked={[runsRead, overviewRead]} box="agents">
       <Text size="sm" fw={600}>
-        {host === undefined || cap === undefined ? '–' : text('ui.free.of', { running: host.workers, cap })}
+        {atOnce}
       </Text>
       <Text size="sm" c="dimmed">
         {line()}
@@ -181,7 +196,15 @@ const Usage = ({ client }: { client: Api }): ReactNode => {
   const thresholds = dataOf(thresholdsRead.answered);
   const vendors = usage === null || thresholds === null ? [] : vendorUsage(usage, thresholds.usageNearPoints, now);
   return (
-    <Part title={text('ui.free.usage', { shows })} asked={[usageRead, thresholdsRead]}>
+    <Part
+      title={text('ui.free.usage', { shows })}
+      asked={[usageRead, thresholdsRead]}
+      more={
+        <Anchor renderRoot={(props) => <Link to="/cost" search={{ tab: 'usage' }} {...props} />} size="sm">
+          {text('ui.free.more', { of: 'usage' })}
+        </Anchor>
+      }
+    >
       {(usageRead.answered === null || thresholdsRead.answered === null) && (
         <Text size="sm" c="dimmed">
           {text('ui.loading')}
@@ -194,11 +217,6 @@ const Usage = ({ client }: { client: Api }): ReactNode => {
         .map((account) => (
           <AccountRow key={`${account.agent} ${accountText(account)}`} account={account} />
         ))}
-      {usageRead.answered !== null && thresholdsRead.answered !== null && (
-        <Anchor renderRoot={(props) => <Link to="/cost" search={{ tab: 'usage' }} {...props} />} size="sm">
-          {text('ui.free.more', { of: 'usage' })}
-        </Anchor>
-      )}
     </Part>
   );
 };
@@ -293,10 +311,14 @@ export const FreeColumn = ({ client, watched }: FreeProps): ReactNode => {
   if (!beside) return null;
   return (
     <aside className="free-column" aria-label={text('ui.free')}>
-      <Title order={2} size="h4">
-        {text('ui.free')}
-      </Title>
-      <FreeNow client={client} watched={watched} />
+      <div className="side-pane-head">
+        <Title order={2} size="h4">
+          {text('ui.free')}
+        </Title>
+      </div>
+      <div className="side-pane-body">
+        <FreeNow client={client} watched={watched} />
+      </div>
     </aside>
   );
 };
@@ -308,12 +330,21 @@ export const FreeButton = ({ client, watched }: FreeProps): ReactNode => {
   if (beside) return null;
   return (
     <>
-      <Button size="compact-sm" variant="default" className="top-free" onClick={() => setOpen(true)}>
+      <Button
+        size="compact-sm"
+        variant="default"
+        className="top-free"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         {text('ui.free')}
       </Button>
       {open && (
-        <SidePane title={text('ui.free')} onClose={() => setOpen(false)} foot={null}>
-          <FreeNow client={client} watched={watched} />
+        <SidePane title={text('ui.free')} onClose={() => setOpen(false)}>
+          {/* The focus goes there, so Escape closes it. */}
+          <div tabIndex={-1} ref={focusedInPlace} className="free-open">
+            <FreeNow client={client} watched={watched} />
+          </div>
         </SidePane>
       )}
     </>

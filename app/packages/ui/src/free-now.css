@@ -5,8 +5,8 @@
   bottom: var(--status-line);
   z-index: 2;
   width: 21.75rem;
-  overflow-y: auto;
-  padding: var(--cl-space-md);
+  display: flex;
+  flex-direction: column;
   border-left: 1px solid var(--cl-line);
   background: var(--cl-surface);
 }
@@ -21,10 +21,25 @@ body:has(.free-column) .side-pane {
   width: 21.75rem;
 }
 
+.free-open:focus {
+  outline: none;
+}
+
 .free-parts {
   display: flex;
   flex-direction: column;
   gap: var(--cl-space-md);
+}
+
+.free-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cl-space-xs);
+}
+
+.free-head h3 {
+  font-size: var(--cl-type-small-font-size);
 }
 
 .free-row {
@@ -45,6 +60,12 @@ body:has(.free-column) .side-pane {
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
+}
+
+.free-next li {
+  padding: var(--cl-space-2xs) 0;
+  border-top: 1px solid var(--cl-line);
+  font-size: var(--cl-type-small-font-size);
 }
 
 .free-row :is(meter, .usage-bar) {
@@ -70,7 +91,7 @@ body:has(.free-column) .side-pane {
 }
 
 .free-box[data-box="next"] {
-  height: 13rem;
+  height: 16rem;
 }
 
 .free-box:focus-visible {

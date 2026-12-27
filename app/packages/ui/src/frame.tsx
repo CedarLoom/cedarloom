@@ -205,18 +205,20 @@ export const StatusLine = ({ lost, undoRef }: { lost: boolean; undoRef: (node: H
 };
 
 /**
- * A question or detail in the side column, under the top bar and above the status line, with its buttons at its foot. It
- * takes no other part of the page, so nothing moves. Escape closes it; the focus then returns to where it came from.
+ * A question or detail in the side column, under the top bar and above the status line, with its buttons at its foot and
+ * the `steps` to its neighbors beside its title. It takes no other part of the page, so nothing moves. Escape closes it; the focus then returns to where it came from.
  */
 export const SidePane = ({
   title,
   onClose,
+  steps,
   foot,
   children,
 }: {
   title: string;
   onClose: () => void;
-  foot: ReactNode;
+  steps?: ReactNode;
+  foot?: ReactNode;
   children: ReactNode;
 }): ReactNode => {
   const [opener] = useState(() => document.activeElement);
@@ -241,10 +243,11 @@ export const SidePane = ({
           <Title order={2} size="h4">
             {title}
           </Title>
+          {steps}
           <CloseButton aria-label={text('ui.proposals.close-dialog')} onClick={onClose} />
         </div>
         <div className="side-pane-body">{children}</div>
-        <div className="side-pane-foot">{foot}</div>
+        {foot !== undefined && <div className="side-pane-foot">{foot}</div>}
       </aside>
     </Portal>
   );

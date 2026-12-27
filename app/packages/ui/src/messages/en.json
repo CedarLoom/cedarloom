@@ -5618,7 +5618,7 @@
     ],
     "ui.view.failed": ["This view could not load. Reload the page to try again."],
     "ui.ways": ["Waiting for you"],
-    "ui.ways.critical": [", ", ["count"], " critical"],
+    "ui.ways.critical": [", ", ["count"], " critical"],
     "ui.ways.name": [
       [
         "way",

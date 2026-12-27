@@ -5932,7 +5932,7 @@
       "Diese Ansicht konnte nicht geladen werden. Laden Sie die Seite neu, um es noch einmal zu versuchen."
     ],
     "ui.ways": ["Wartet auf Sie"],
-    "ui.ways.critical": [", ", ["count"], " kritisch"],
+    "ui.ways.critical": [", ", ["count"], " kritisch"],
     "ui.ways.name": [
       [
         "way",

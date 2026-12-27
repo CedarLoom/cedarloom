@@ -5509,7 +5509,7 @@ msgstr "{way, select, questions {Fragen} approvals {Freigaben} steps {Ihre Schri
 
 #. js-lingui-explicit-id
 msgid "ui.ways.critical"
-msgstr ", {count} kritisch"
+msgstr ", {count} kritisch"
 
 #. js-lingui-explicit-id
 msgid "ui.ways.title"

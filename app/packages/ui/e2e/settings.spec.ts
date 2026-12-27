@@ -621,6 +621,8 @@ test('settings: a rule moves by keyboard and is saved in its new place, and an i
   await item.fill('spike');
   await item.press('Enter');
   await fits(page);
+  // axe measures every target, so none may lie under the top bar.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await accessible(page);
   await row(2).getByRole('button', { name: 'Remove docs from when.labels' }).press('Enter');
   await row(2).getByRole('button', { name: 'Move up row 2 of flow.select' }).press('Enter');

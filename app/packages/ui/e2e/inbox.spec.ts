@@ -471,13 +471,13 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
     'GET /api/journal': () => (fails ? [502, { code: 'command.failed', params }] : [200, { runs, findings }]),
   });
   const approvals = page.locator('.way[data-way="approvals"]');
-  await expect(approvals).toHaveText(/^Approvals 1, 0 critical/);
+  await expect(approvals).toHaveText(/^Approvals 1, 0\scritical/);
   await page.keyboard.press('n');
   const pane = page.locator('.side-pane');
   await expect(pane.getByRole('heading', { name: 'Approvals: 1 of 1' })).toBeVisible();
   runs = [...runs, gateRun(14, 'critical', '2026-11-19T05:00:00.000Z')];
   await page.clock.runFor(61_000);
-  await expect(approvals).toHaveText(/^Approvals 2, 1 critical/);
+  await expect(approvals).toHaveText(/^Approvals 2, 1\scritical/);
   await expect(pane.getByRole('heading', { name: 'Approvals: 2 of 2' })).toBeVisible();
   await pane.getByRole('button', { name: 'Approve' }).click();
   // The answered card gives way to the critical one, which asks a second time.
@@ -491,12 +491,12 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
   runs = [];
   findings = [{ code: 'journal.unreadable', severity: 'warning', params: { count: 1 } }];
   await page.reload();
-  await expect(approvals).toHaveText(/^Approvals –, – critical/);
+  await expect(approvals).toHaveText(/^Approvals –, –\scritical/);
   await page.keyboard.press('n');
   await expect(pane).toContainText('cannot be read, so this view leaves it out');
   fails = true;
   await page.reload();
-  await expect(approvals).toHaveText(/^Approvals –, – critical/);
+  await expect(approvals).toHaveText(/^Approvals –, –\scritical/);
 });
 
 test('an approval of no known risk asks like a critical one, and a refusal shows its reason on the card', async ({
@@ -631,6 +631,8 @@ test('the inbox fits every width in English and German, its card in a sheet on a
   await page.keyboard.press('Enter');
   await expect(sheet).toContainText(HEAD);
   await fits(page);
+  // axe measures every target, so none may lie under the top bar.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await accessibleInBoth(page);
   const confirm = sheet.getByRole('button', { name: 'Yes, merge it' });
   await expect(confirm).toBeEnabled();

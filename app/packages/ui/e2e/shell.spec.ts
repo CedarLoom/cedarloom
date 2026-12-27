@@ -235,7 +235,7 @@ test.describe('in UTC', () => {
     const ways = page.getByRole('group', { name: 'Waiting for you' });
     await expect(ways.getByRole('button')).toHaveText([
       /^Questions 0/,
-      /^Approvals 0, 0 critical/,
+      /^Approvals 0, 0\scritical/,
       /^Your steps [1-9]/,
       /^Problems \d/,
     ]);
