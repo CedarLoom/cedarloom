@@ -252,6 +252,7 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   assert.equal(state('codex', 'version'), 'match');
   assert.equal(state('codex', 'enabled'), 'match');
   assert.equal(state('codex', 'source'), 'differs');
+  assert.equal(rows.find((r: { agent: string; key: string }) => r.agent === 'codex' && r.key === 'source')?.actual, '/src/cedarloom');
   assert.equal(state('codex', 'hooks'), 'differs');
   assert.equal(state('codex', 'models.build'), 'match');
   assert.deepEqual(rows.filter((r: { agent: string }) => r.agent === 'antigravity').map((r: { key: unknown; state: unknown }) => [r.key, r.state]), [['installed', 'missing']]);
