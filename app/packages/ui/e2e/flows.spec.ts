@@ -1128,13 +1128,13 @@ test('the Runs tab of Flows gives the failure rate, mean run time and count of t
 }) => {
   // The task of the first run, with one job that started while it ran.
   const task = endedTask('merged', '2026-12-09T10:30:00.000Z');
-  const jobs = task.jobs?.slice(0, 1).map((job) => ({ ...job, start: '2026-12-09T10:05:00.000Z' }));
+  const job = { ...task.jobs?.[0], start: '2026-12-09T10:05:00.000Z' };
   const [first, ...rest] = templateRuns;
   await viewWith(
     page,
     {
       'GET /api/runs': () => [200, { runs: [{ ...first, step: 'merge' }, ...rest], findings: [] }],
-      'GET /api/tasks': () => [200, { tasks: [{ ...task, issue: 1, jobs }], findings: [] }],
+      'GET /api/tasks': () => [200, { tasks: [{ ...task, issue: 1, jobs: [job] }], findings: [] }],
     },
     '/flows/runs',
   );
