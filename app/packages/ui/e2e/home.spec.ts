@@ -26,7 +26,7 @@ const expectHomeFacts = async (panel: Locator): Promise<void> => {
   await expect(facts).toContainText('1 merged in 24 hours');
   await expect(facts).toContainText('0 failed in 24 hours');
   await expect(facts).toContainText('$1.50 cost today');
-  await expect(facts.getByRole('link', { name: '$4.50 cost in 7 days' })).toHaveAttribute('href', /^\/cost/);
+  await expect(facts.getByRole('link', { name: '$4.50 cost in 7 days' })).toHaveAttribute('href', '/cost?tab=groups');
   await expect(panel.getByRole('img', { name: /^Tasks per day; / })).toHaveCount(1);
   await expect(panel).toContainText('1 of 2 pass');
 };

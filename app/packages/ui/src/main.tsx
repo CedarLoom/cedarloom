@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- it sets zod up before the first schema
+import '@cedarloom/core/zod-jitless';
 // Mantine's global styles, then those of the components the UI uses and the parts they render, in the order of @mantine/core/styles.css.
 import '@mantine/core/styles/baseline.css';
 import '@mantine/core/styles/default-css-variables.css';

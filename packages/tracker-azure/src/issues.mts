@@ -42,7 +42,7 @@ type AzureUpdate = {
     'System.AssignedTo'?: { oldValue?: AzureIdentity; newValue?: AzureIdentity };
   };
 };
-type AzureComment = { id?: number; commentId?: number; version?: number; text: string; createdDate: string; createdBy?: AzureIdentity; modifiedDate?: string; modifiedBy?: AzureIdentity; url?: string };
+type AzureComment = { id?: number; commentId?: number; version?: number; text: string; createdDate: string; createdBy?: AzureIdentity; modifiedDate?: string; modifiedBy?: AzureIdentity };
 type AzureRevision = { rev?: number; fields: { 'System.Title'?: string; 'System.Description'?: string; 'System.ChangedBy'?: AzureIdentity } };
 type AzurePr = {
   pullRequestId: number;
@@ -212,34 +212,35 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
   };
 
   type WorkItemState = { name: string; category?: string };
-  const stateCache = new Map<string, WorkItemState[]>();
+  type WorkItemType = { name: string; states: WorkItemState[] };
+  const typeCache = new Map<string, WorkItemType[]>();
 
-  const workItemStates = (base: string, project: string, workItemType = 'Issue'): WorkItemState[] => {
-    const key = `${base}\0${project}\0${workItemType}`;
-    const cached = stateCache.get(key);
+  // The project's work item types with their states, read once per provider instance.
+  const workItemTypes = (base: string, project: string): WorkItemType[] => {
+    const key = `${base}\0${project}`;
+    const cached = typeCache.get(key);
     if (cached !== undefined) return cached;
-    try {
-      const { value = [] } = getJson<{ value?: WorkItemState[] }>(
-        `${base}/${encodeURIComponent(project)}/_apis/wit/workitemtypes/${encodeURIComponent(workItemType)}/states?api-version=${API_VERSION}`,
-      );
-      stateCache.set(key, value);
-      return value;
-    } catch (e) {
-      if (isNotFound(e)) { stateCache.set(key, []); return []; }
-      throw e;
-    }
+    const url = `${base}/${encodeURIComponent(project)}/_apis/wit/workitemtypes`;
+    // The docs define states on a listed type, but their sample answer leaves it out: such a type's states are read on their own.
+    const types = (getJson<{ value?: { name: string; states?: WorkItemState[] }[] }>(`${url}?api-version=${API_VERSION}`).value ?? []).map(({ name, states }) => ({
+      name,
+      states: states ?? getJson<{ value?: WorkItemState[] }>(`${url}/${encodeURIComponent(name)}/states?api-version=${API_VERSION}`).value ?? [],
+    }));
+    typeCache.set(key, types);
+    return types;
   };
 
-  const closedSetFor = (base: string, project: string, workItemType = 'Issue'): { names: string[]; lower: Set<string> } => {
-    const states = workItemStates(base, project, workItemType);
-    const closed = states.filter((s) => s.category === 'Completed' || s.category === 'Removed' || CLOSED_STATES.has(s.name.toLowerCase())).map((s) => s.name);
+  // The closed states of all the project's work item types.
+  const closedSetFor = (base: string, project: string): { names: string[]; lower: Set<string> } => {
+    const states = workItemTypes(base, project).flatMap((t) => t.states);
+    const closed = [...new Set(states.filter((s) => s.category === 'Completed' || s.category === 'Removed' || CLOSED_STATES.has(s.name.toLowerCase())).map((s) => s.name))];
     const names = closed.length ? closed : DEFAULT_CLOSED_NAMES;
     return { names, lower: new Set(names.map((n) => n.toLowerCase())) };
   };
 
   // Resolves a valid target state for the work item's process template (Basic, Agile, Scrum, CMMI).
   const resolveWorkflowState = (base: string, project: string, workItemType: string, wantClosed: boolean, reason?: string): string => {
-    const states = workItemStates(base, project, workItemType);
+    const states = workItemTypes(base, project).find((t) => t.name === workItemType)?.states ?? [];
     if (wantClosed) {
       const wantRemoved = /^not[_ ]planned$/i.test(reason ?? '');
       const pick = (wantRemoved ? states.find((s) => s.category === 'Removed') : undefined)
@@ -299,6 +300,10 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
   const htmlUrl = (base: string, project: string, wi: AzureWorkItem) =>
     wi['_links']?.html?.href ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${wi.id}`;
 
+  // The work item's page at the comment; the id keeps the links of its comments apart, as issue.commented tells comments by their link.
+  const commentUrl = (base: string, project: string, n: number, c: AzureComment) =>
+    `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}#${c.id ?? c.commentId}`;
+
   const readUpdates = (repo: string, n: number, cached: boolean): IssueEvent[] => {
     const { base, project } = targetOf(repo);
     const all: AzureUpdate[] = []; let page: AzureUpdate[];
@@ -314,12 +319,12 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       .filter((r) => r.rel === rel)
       .map((r) => workItemIdFromUrl(r.url))
       .filter((id): id is number => id !== null);
-    return batchRead(base, project, ids, ['System.State', 'System.TeamProject', 'System.WorkItemType']).map((b): Blocker => {
+    return batchRead(base, project, ids, ['System.State', 'System.TeamProject']).map((b): Blocker => {
       const bProject = b.fields['System.TeamProject'] ?? project;
       return {
         repo: repoForProject(repo, b.fields['System.TeamProject']),
         number: b.id,
-        state: stateOf(b.fields['System.State'], closedSetFor(base, bProject, b.fields['System.WorkItemType'] ?? 'Issue').lower),
+        state: stateOf(b.fields['System.State'], closedSetFor(base, bProject).lower),
       };
     });
   };
@@ -346,21 +351,18 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       const query = `SELECT [System.Id] FROM WorkItems WHERE ${clauses.join(' AND ')} ORDER BY [System.CreatedDate] DESC`;
       const ids = wiqlIds(base, project, query, limit);
-      const items = batchRead(base, project, ids, ['System.Title', 'System.Description', 'System.State', 'System.WorkItemType', 'System.Tags', 'System.CreatedDate', 'System.ChangedDate', 'Microsoft.VSTS.Common.ClosedDate']);
-      return items.map((wi): ListedIssue => {
-        const closed = wi.fields['System.WorkItemType'] ? closedSetFor(base, project, wi.fields['System.WorkItemType']).lower : closedLower;
-        return {
-          number: wi.id,
-          title: wi.fields['System.Title'] ?? '',
-          state: stateOf(wi.fields['System.State'], closed),
-          body: wi.fields['System.Description'] ?? '',
-          url: htmlUrl(base, project, wi),
-          labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
-          createdAt: wi.fields['System.CreatedDate'] ?? '',
-          updatedAt: wi.fields['System.ChangedDate'] ?? '',
-          closedAt: wi.fields['Microsoft.VSTS.Common.ClosedDate'] ?? null,
-        };
-      });
+      const items = batchRead(base, project, ids, ['System.Title', 'System.Description', 'System.State', 'System.Tags', 'System.CreatedDate', 'System.ChangedDate', 'Microsoft.VSTS.Common.ClosedDate']);
+      return items.map((wi): ListedIssue => ({
+        number: wi.id,
+        title: wi.fields['System.Title'] ?? '',
+        state: stateOf(wi.fields['System.State'], closedLower),
+        body: wi.fields['System.Description'] ?? '',
+        url: htmlUrl(base, project, wi),
+        labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
+        createdAt: wi.fields['System.CreatedDate'] ?? '',
+        updatedAt: wi.fields['System.ChangedDate'] ?? '',
+        closedAt: wi.fields['Microsoft.VSTS.Common.ClosedDate'] ?? null,
+      }));
     },
 
     inventory: (repo, state): IssueInventory => {
@@ -403,8 +405,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           break;
         }
         for (const wi of batch) {
-          const closedSet = wi.fields['System.WorkItemType'] ? closedSetFor(base, project, wi.fields['System.WorkItemType']).lower : closedLower;
-          const closed = stateOf(wi.fields['System.State'], closedSet) === 'CLOSED';
+          const closed = stateOf(wi.fields['System.State'], closedLower) === 'CLOSED';
           const hasDup = (wi.relations ?? []).some((r) => r.rel === DUPLICATE_REL);
           const reason = wi.fields['System.Reason'] ?? '';
           const stateReason = !closed ? null : hasDup || /duplicate/i.test(reason) ? 'DUPLICATE' : /cut|obsolete|won'?t|removed/i.test(reason) ? 'NOT_PLANNED' : 'COMPLETED';
@@ -427,7 +428,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
               author: { login: identityLogin(c.createdBy) },
               body: c.text,
               createdAt: c.createdDate,
-              url: c.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${wi.id}`,
+              url: commentUrl(base, project, wi.id, c),
             }));
           } catch (e) {
             failures.push({ at: `issue ${wi.id}`, error: firstErrorLine(e) });
@@ -534,7 +535,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     view: (repo, n) => {
       const { base, project } = targetOf(repo);
       const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`);
-      const closed = stateOf(wi.fields['System.State'], closedSetFor(base, project, wi.fields['System.WorkItemType'] ?? 'Issue').lower) === 'CLOSED';
+      const closed = stateOf(wi.fields['System.State'], closedSetFor(base, project).lower) === 'CLOSED';
       const hasDup = (wi.relations ?? []).some((r) => r.rel === DUPLICATE_REL);
       const reason = wi.fields['System.Reason'] ?? '';
       const stateReason = !closed ? null : hasDup || /duplicate/i.test(reason) ? 'DUPLICATE' : /cut|obsolete|won'?t|removed/i.test(reason) ? 'NOT_PLANNED' : 'COMPLETED';
@@ -563,7 +564,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         url: htmlUrl(base, project, wi),
         number: wi.id,
         title: wi.fields['System.Title'] ?? '',
-        state: stateOf(wi.fields['System.State'], closedSetFor(base, project, wi.fields['System.WorkItemType'] ?? 'Issue').lower),
+        state: stateOf(wi.fields['System.State'], closedSetFor(base, project).lower),
         labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
         repo,
         pullRequest: false,
@@ -577,7 +578,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         if (isNotFound(e)) return null;
         throw e;
       }
-      return { state: stateOf(wi.fields['System.State'], closedSetFor(base, project, wi.fields['System.WorkItemType'] ?? 'Issue').lower), labels: parseTags(wi.fields['System.Tags']), closedBy: closingPrs(base, wi.relations) };
+      return { state: stateOf(wi.fields['System.State'], closedSetFor(base, project).lower), labels: parseTags(wi.fields['System.Tags']), closedBy: closingPrs(base, wi.relations) };
     },
 
     issue: (repo, n) => {
@@ -589,7 +590,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       const prs = closingPrs(base, wi.relations).filter((pr) => pr.state !== 'CLOSED').slice(0, 50);
       return {
-        state: stateOf(wi.fields['System.State'], closedSetFor(base, project, wi.fields['System.WorkItemType'] ?? 'Issue').lower),
+        state: stateOf(wi.fields['System.State'], closedSetFor(base, project).lower),
         title: wi.fields['System.Title'] ?? '',
         body: wi.fields['System.Description'] ?? '',
         createdAt: wi.fields['System.CreatedDate'] ?? '',
@@ -641,7 +642,9 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         { op: 'add', path: '/fields/System.Description', value: body },
       ];
       if (labels.length) ops.push({ op: 'add', path: '/fields/System.Tags', value: formatTags(labels) });
-      const { data } = http.send<AzureWorkItem>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/$Issue?api-version=${API_VERSION}`, {
+      // The type differs by process template: Issue (Basic), User Story (Agile), Product Backlog Item (Scrum), Requirement (CMMI).
+      const { defaultWorkItemType } = getJson<{ defaultWorkItemType: { name: string } }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitemtypecategories/Microsoft.RequirementCategory?api-version=${API_VERSION}`);
+      const { data } = http.send<AzureWorkItem>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/$${encodeURIComponent(defaultWorkItemType.name)}?api-version=${API_VERSION}`, {
         headers: { 'Content-Type': PATCH_TYPE },
         body: ops,
       });
@@ -659,7 +662,8 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           const removeLower = new Set(removeLabels.map((l) => l.toLowerCase()));
           const next = parseTags(wi.fields['System.Tags']).filter((t) => !removeLower.has(t.toLowerCase()));
           for (const l of addLabels) if (!next.some((t) => t.toLowerCase() === l.toLowerCase())) next.push(l);
-          return [...staticOps, { op: 'add', path: '/fields/System.Tags', value: formatTags(next) }];
+          // add only adds to the tags there are; replace needs a value to replace.
+          return [...staticOps, { op: wi.fields['System.Tags'] ? 'replace' : 'add', path: '/fields/System.Tags', value: formatTags(next) }];
         });
       } else if (staticOps.length) {
         patchItem(base, project, n, staticOps);
@@ -669,7 +673,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     close: (repo, n, { reason, duplicateOf, comment }) => {
       const { base, project } = targetOf(repo);
       const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
-      const workItemType = wi.fields['System.WorkItemType'] ?? 'Issue';
+      const workItemType = wi.fields['System.WorkItemType'] ?? '';
       const targetState = resolveWorkflowState(base, project, workItemType, true, reason);
       if (comment !== undefined) {
         http.send('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${COMMENTS_API_VERSION}`, {
@@ -688,7 +692,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     reopen: (repo, n) => {
       const { base, project } = targetOf(repo);
       const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
-      const workItemType = wi.fields['System.WorkItemType'] ?? 'Issue';
+      const workItemType = wi.fields['System.WorkItemType'] ?? '';
       const targetState = resolveWorkflowState(base, project, workItemType, false);
       patchItem(base, project, n, [{ op: 'add', path: '/fields/System.State', value: targetState }]);
     },
@@ -710,7 +714,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         const tags = parseTags(wi.fields['System.Tags']);
         const next = tags.filter((t) => t.toLowerCase() !== name.toLowerCase());
         if (next.length === tags.length) throw httpError(404, `Tag ${name} is not on work item ${n}`);
-        return [{ op: 'add', path: '/fields/System.Tags', value: formatTags(next) }];
+        return [{ op: 'replace', path: '/fields/System.Tags', value: formatTags(next) }];
       });
     },
 
@@ -740,7 +744,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           const edited = c.modifiedDate !== c.createdDate || (c.version ?? 1) > 1;
           // It names the last editor only: of a comment's first edit, its second version, the only one.
           const editors = edited ? [c.modifiedBy && c.version === 2 ? { author: identityLogin(c.modifiedBy), association: 'NONE' } : UNKNOWN_EDITOR] : [];
-          return { author, association: 'NONE', editors, body: c.text, at: c.createdDate, url: c.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}` };
+          return { author, association: 'NONE', editors, body: c.text, at: c.createdDate, url: commentUrl(base, project, n, c) };
         });
     },
 
@@ -749,7 +753,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       const { data } = http.send<AzureComment>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${COMMENTS_API_VERSION}`, {
         body: { text: body },
       });
-      return data.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}`;
+      return commentUrl(base, project, n, data);
     },
 
     ...azureViewer(getJson, targetOf, identityLogin, () => issues),

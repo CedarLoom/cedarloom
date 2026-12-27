@@ -1,6 +1,6 @@
 import './inbox.css';
 import type { Finding } from '@cedarloom/core';
-import { Anchor, Loader, Text } from '@mantine/core';
+import { Anchor, Button, Loader, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -10,8 +10,8 @@ import { BulkMarks, MarkButtons, PickBox, type Picked, usePicked } from './atten
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { pageOf } from './github-page.ts';
-import { type Ask, isStepRow, picksAsk } from './inbox-asks.ts';
-import { useSentAnswers } from './inbox-answers.ts';
+import { type Ask, inGroup, isStepRow, picksAsk } from './inbox-asks.ts';
+import { type Answers, takes, useSentAnswers } from './inbox-answers.ts';
 import { InboxDecisions } from './inbox-decisions.tsx';
 import { Reference } from './inbox-reference.tsx';
 import {
@@ -215,20 +215,50 @@ const itemsOf = (asks: readonly Ask[], problems: readonly Finding[], groups: Ret
   ...groups.flatMap(({ kept }) => kept.map(({ item }) => item)),
 ];
 
+// Approves the picked approvals of low and medium risk in one press, which one Undo takes back.
+const ApprovePicked = ({
+  asks,
+  answers,
+  pick,
+  picked,
+}: {
+  asks: readonly Ask[];
+  answers: Answers;
+  pick: ReturnType<typeof usePicked>;
+  picked: InboxPick | undefined;
+}): ReactNode => {
+  if (picked === 'dismissed') return null;
+  const chosen = asks.filter((ask) => inGroup(ask) && pick.keys.has(ask.key) && takes({ ask, gone: false }, answers));
+  return (
+    <Button
+      size="compact-sm"
+      variant="default"
+      disabled={chosen.length === 0}
+      onClick={() => void answers.give(chosen, 'approve').then((took) => took && pick.clear())}
+    >
+      {text('ui.attention.resolve-picked', { count: String(chosen.length), approve: 'true' })}
+    </Button>
+  );
+};
+
 // The bulk marks over what shows; the log's lines take none.
 const Bulk = ({
   marks,
   items,
   pick,
   picked,
+  children,
 }: {
   marks: Attention;
   items: readonly Finding[];
   pick: ReturnType<typeof usePicked>;
   picked: InboxPick | undefined;
+  children: ReactNode;
 }): ReactNode =>
   picked !== 'logs' && (
-    <BulkMarks marks={marks} items={items} picked={pick} approves={false} resolved={picked === 'dismissed'} />
+    <BulkMarks marks={marks} items={items} picked={pick} approves={false} resolved={picked === 'dismissed'}>
+      {children}
+    </BulkMarks>
   );
 
 interface GroupsProps {
@@ -237,7 +267,7 @@ interface GroupsProps {
   rows: readonly InboxRow[];
   /** What waits for the owner's answer that the filter shows, null until the reads it rests on answered. */
   asks: readonly Ask[] | null;
-  answers: ReturnType<typeof useSentAnswers>;
+  answers: Answers;
   picked: InboxPick | undefined;
   client: Api;
   journal: ReturnType<typeof useInboxJournal>;
@@ -256,7 +286,9 @@ const Groups = (props: GroupsProps): ReactNode => {
   return (
     <div className="inbox-rows">
       {picked !== 'dismissed' && <ProposalsWaiting client={client} />}
-      <Bulk marks={attention} items={itemsOf(kept, problems, groups)} pick={pick} picked={picked} />
+      <Bulk marks={attention} items={itemsOf(kept, problems, groups)} pick={pick} picked={picked}>
+        <ApprovePicked asks={kept} answers={answers} pick={pick} picked={picked} />
+      </Bulk>
       <FailedAnswer {...journal} />
       {asks !== null && (
         <InboxDecisions client={client} asks={asks} keep={keep} answers={answers} attention={attention} picked={pick} />
@@ -311,7 +343,7 @@ export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick |
   const listedAll = inboxRows(attention.listed, attention.reads).filter(({ item }) => !isWayProblem(item));
   const dismissedAll = inboxRows(attention.resolved, attention.reads);
   const journal = useInboxJournal(client);
-  const answers = useSentAnswers();
+  const answers = useSentAnswers(client);
   const asked = useAsks(client, { attention, listed: listedAll, dismissed: dismissedAll }, journal);
   const asks = (resolves ? asked.dismissed : asked.listed).filter((ask) => picksAsk(picked, ask));
   // The steps as the list has them: their filters stand from its first row on, so none wraps the line over it later.

@@ -189,7 +189,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, per_solved {Cost per solved try} check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Template} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} host {At the host} cedarloom {CedarLoom} in_force {In force} queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} new_work {New work} place {Place} starts {Starts} why {Why here} other {{column}}}"
+msgstr "{column, select, per_solved {Cost per solved try} check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Ticket} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Flow} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} host {At the host} cedarloom {CedarLoom} in_force {In force} queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} new_work {New work} place {Place} starts {Starts} why {Why here} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -198,6 +198,10 @@ msgstr "The CedarLoom app does not answer. Start cedarloom-app again and open th
 #. js-lingui-explicit-id
 msgid "ui.view.failed"
 msgstr "This view could not load. Reload the page to try again."
+
+#. js-lingui-explicit-id
+msgid "ui.view.missing"
+msgstr "{part, select, title {Page not found} home {Go to Home} other {This address has no page. It may be mistyped.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kept"
@@ -465,7 +469,7 @@ msgstr "{section, select, progress {In progress} pulls {Open pull requests} fini
 
 #. js-lingui-explicit-id
 msgid "ui.work"
-msgstr "{key, select, red {Red branch fix} alert {Alert fix} follow_up {Follow-up} ready {Ready issue} scheduled {Scheduled run} queue {Your queue} label {Ready label} coordinator {Coordinator} worker {Worker} fix {Fix} build {Build} conflict {Conflict fix} review {Review} other {{work}}}"
+msgstr "{key, select, red {Red branch fix} alert {Alert fix} follow_up {Follow-up} ready {Ready ticket} scheduled {Scheduled run} queue {Your queue} label {Ready label} coordinator {Coordinator} worker {Worker} fix {Fix} build {Build} conflict {Conflict fix} review {Review} other {{work}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.job.status"
@@ -633,7 +637,7 @@ msgstr "Download {name}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, models {Models of its runs} trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} rounds {Rounds of the review loop} steps {Steps of its runs} verdicts {Review verdicts} findings {Review findings} artifacts {Files its runs recorded} templates {Runs per template} other {{section}}}"
+msgstr "{section, select, models {Models of its runs} trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} rounds {Rounds of the review loop} steps {Steps of its runs} verdicts {Review verdicts} findings {Review findings} artifacts {Files its runs recorded} templates {Runs per flow} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
@@ -649,7 +653,7 @@ msgstr "{unit, select, minutes {{amount} min} other {{amount} h}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.link"
-msgstr "{kind, select, issue {Issue {item}} other {Pull request {item}}}"
+msgstr "{kind, select, issue {Ticket {item}} other {Pull request {item}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.summary"
@@ -1121,7 +1125,7 @@ msgstr "Size {size}"
 
 #. js-lingui-explicit-id
 msgid "ui.board.unblocks"
-msgstr "{count, plural, one {Unblocks # issue} other {Unblocks # issues}}"
+msgstr "{count, plural, one {Unblocks # ticket} other {Unblocks # tickets}}"
 
 #. js-lingui-explicit-id
 msgid "ui.board.slots"
@@ -1637,7 +1641,7 @@ msgstr "Too little data to be sure: {why, select, alone {no other setup ran to c
 
 #. js-lingui-explicit-id
 msgid "ui.bench.use.held"
-msgstr "{key} stays: {reason, select, variant {this setup differs from your settings in more than its models and flow, so those alone were not measured.} layer {a config of the owner, this machine or the project sets it, which your user config does not override.} flat {your user config sets it once for every risk class. Set it per class first.} effort {this setup ran without an effort, which its agent needs in your settings. Run it with one.} trigger {the implement trigger names one flow for every issue. Change it there.} other {it was measured together with another setting that has to stay.}}"
+msgstr "{key} stays: {reason, select, variant {this setup differs from your settings in more than its models and flow, so those alone were not measured.} layer {a config of the owner, this machine or the project sets it, which your user config does not override.} flat {your user config sets it once for every risk class. Set it per class first.} effort {this setup ran without an effort, which its agent needs in your settings. Run it with one.} trigger {the implement trigger names one flow for every ticket. Change it there.} other {it was measured together with another setting that has to stay.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.use.same"
@@ -1873,7 +1877,7 @@ msgstr "Review choices"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.group"
-msgstr "{kind, select, merge {Ready to merge} pull_needs_owner {Pull requests needing you} owner_issue {Issues needing you} owner_step {Other steps} check_warned {Check warnings} health {Health warnings} job_capped {Jobs at usage cap} job_set_aside {Set-aside jobs} usage_near {Usage near limit} watcher_restarted {Watcher restarts} choices_made {Choices made for you} kaizen_waits {Waiting for Kaizen} other {Waiting}}"
+msgstr "{kind, select, merge {Ready to merge} pull_needs_owner {Pull requests needing you} owner_issue {Tickets needing you} owner_step {Other steps} check_warned {Check warnings} health {Health warnings} job_capped {Jobs at usage cap} job_set_aside {Set-aside jobs} usage_near {Usage near limit} watcher_restarted {Watcher restarts} choices_made {Choices made for you} kaizen_waits {Waiting for Kaizen} other {Waiting}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pill"
@@ -2045,7 +2049,7 @@ msgstr "{edge, select, start {7 days ago} other {now}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.reason"
-msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after another issue} overlap {Changes files a running worker changes} red_branch {Waits for a red default branch} rate_limit {GitHub rate limit} conflict_follow_up {A conflict follow-up runs} machine {Machine memory, processor, load or disk} usage {Usage room} worker_cap {Worker cap} limit {Another limit} other {{reason}}}"
+msgstr "{key, select, blocked {Blocked by a ticket} starts_after {Starts after another ticket} overlap {Changes files a running worker changes} red_branch {Waits for a red default branch} rate_limit {GitHub rate limit} conflict_follow_up {A conflict follow-up runs} machine {Machine memory, processor, load or disk} usage {Usage room} worker_cap {Worker cap} limit {Another limit} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
@@ -2129,7 +2133,7 @@ msgstr "Action"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.group"
-msgstr "{group, select, merges {Merges} work {Work on issues} other {Issues, releases and settings}}"
+msgstr "{group, select, merges {Merges} work {Work on tickets} other {Tickets, releases and settings}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.cell"
@@ -2245,7 +2249,7 @@ msgstr "No settings match the current filter."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.section-count"
-msgstr "{set, plural, =0 {{total} settings} other {{set} of {total} set}}"
+msgstr "{set, plural, =0 {{total, plural, one {# setting} other {# settings}}} other {{set} of {total} set}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.list-add"
@@ -2353,11 +2357,11 @@ msgstr "{area, select, sessions {Sessions and safety} scoring {Scoring} improvem
 
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
-msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Kaizen can do it by itself: switch that on there.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} cswap {Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts.} ponytail {Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed.} other {Feature switch in CedarLoom config.}}"
+msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} alerts {Reads Dependabot, code scanning and secret scanning alerts and opens owner tickets. Automatic fixes need the trigger alerts.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers when you run cedarloom score. Kaizen can do it by itself: switch that on there.} bench {Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal tickets for them.} monitor {Runs the usage scan, task tokens and daily mishap detectors.} schedules {Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below.} cswap {Shows the accounts of cswap on the Accounts page, switches between them and runs workers on them. Needs cswap installed and accounts.claude set to cswap/cswap; while that is set and this is off, no Claude worker starts.} ponytail {Adds the ponytail plugin to worker agents and shows its savings. Needs the ponytail package installed.} other {Feature switch in CedarLoom config.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.part-description"
-msgstr "{part, select, flow_triggers_alerts_enabled {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} flow_triggers_analyze_enabled {Runs the weekly analysis of this machine''s mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as issues to plan. Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
+msgstr "{part, select, flow_triggers_alerts_enabled {Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner ticket. Off by default; needs alerts on.} flow_triggers_maintain_enabled {Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default.} flow_triggers_backlog_enabled {Starts a weekly backlog audit (builtin/backlog, Thu 04:00) when the repository has new changes. Off by default.} flow_triggers_maintain_merges_enabled {Starts a maintain audit (builtin/maintain) after 25 merges to the default branch. Off by default.} flow_triggers_backlog_merges_enabled {Starts a backlog audit (builtin/backlog) after 25 merges to the default branch. Off by default.} flow_triggers_triage_enabled {Labels the open tickets that lack a risk or a priority label, every day at 05:00 (builtin/triage). Off by default.} flow_triggers_triage_opened_enabled {Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default.} flow_triggers_analyze_enabled {Runs the weekly analysis of this machine''s mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as tickets to plan. Off by default.} other {Lets the watcher start this feature's runs by itself.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.part-on"
@@ -2429,7 +2433,7 @@ msgstr "Passed and failed checks of {scorer} per day"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tile"
-msgstr "{tile, select, scorer {Scorer tokens} tune {Tune tokens} proposals {Proposals} open {Open issues} closed {Closed issues} week {Seen in the last 7 days} fortnight {Seen in the last 14 days} other {{tile}}}"
+msgstr "{tile, select, scorer {Scorer tokens} tune {Tune tokens} proposals {Proposals} open {Open tickets} closed {Closed tickets} week {Seen in the last 7 days} fortnight {Seen in the last 14 days} other {{tile}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.card"
@@ -2505,7 +2509,7 @@ msgstr "Kaizen may work by itself"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.auto-about"
-msgstr "{on, select, yes {The watcher scores tasks and finds causes by itself within these rules, and never files an issue.} other {Off: nothing paid runs without a click, and once a week the Inbox says what waits.}}"
+msgstr "{on, select, yes {The watcher scores tasks and finds causes by itself within these rules, and never files a ticket.} other {Off: nothing paid runs without a click, and once a week the Inbox says what waits.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.auto-field"
@@ -2541,7 +2545,7 @@ msgstr "local session"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.empty"
-msgstr "{section, select, rates {No rubric scorer graded a run in this window. CedarLoom grades a sample of the watcher's finished jobs with its rubric scorers.} failed {No graded run failed in this window.} judges {No judge scored a task yet.} causes {No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal issue for each cause that recurs.} mishaps {No mishap has a Seen line yet. An agent logs a mishap under its cause when a job fails, the owner corrects it, a rule blocks its work or it wastes effort, and cedarloom mishaps lists the log by cause.} other {None.}}"
+msgstr "{section, select, rates {No rubric scorer graded a run in this window. CedarLoom grades a sample of the watcher's finished jobs with its rubric scorers.} failed {No graded run failed in this window.} judges {No judge scored a task yet.} causes {No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal ticket for each cause that recurs.} mishaps {No mishap has a Seen line yet. An agent logs a mishap under its cause when a job fails, the owner corrects it, a rule blocks its work or it wastes effort, and cedarloom mishaps lists the log by cause.} other {None.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tab"
@@ -2757,7 +2761,7 @@ msgstr "This app runs from {from} and cannot restart itself at {version}. Start 
 
 #. js-lingui-explicit-id
 msgid "ui.cli.report"
-msgstr "Report this issue"
+msgstr "Report this problem"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.show"
@@ -2865,7 +2869,7 @@ msgstr "All held starts"
 
 #. js-lingui-explicit-id
 msgid "ui.details.held.section"
-msgstr "{section, select, ready {Ready issue} held {Held starts} starts {Start order} logs {Watcher log lines} other {{section}}}"
+msgstr "{section, select, ready {Ready ticket} held {Held starts} starts {Start order} logs {Watcher log lines} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.details.held.reason"
@@ -2977,7 +2981,47 @@ msgstr "{answer, select, approve {Approved} merged {Merged} reject {Rejected} an
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.said"
-msgstr "Sent: {title}"
+msgstr "{held, select, true {{title}: goes out in 10 seconds. Undo takes it back.} other {Sent: {title}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.leaves"
+msgstr "{state, select, held {Goes out in a few seconds.} sending {On its way.} other {Sent.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.look-again"
+msgstr "A new commit came before your approval was used, so it does not count. Please look again."
+
+#. js-lingui-explicit-id
+msgid "ui.outbox"
+msgstr "Not sent yet"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.about"
+msgstr "The app holds each answer for 10 seconds, also when you close this page. If the app ends in that time, nothing is sent and the answer waits for you again."
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.words"
+msgstr "{state, select, held {{count, plural, one {# goes out in {seconds} s} other {# go out in {seconds} s}}} other {{count, plural, one {# was not taken} other {# were not taken}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.count"
+msgstr "{count, plural, one {# answer} other {# answers}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.row"
+msgstr "{state, select, held {Goes out in {seconds} s} sending {On its way} done {Sent} failed {Not taken} other {Taken back}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.answered"
+msgstr "Answered {letter}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.said"
+msgstr "{state, select, back {Taken back} late {Already sent} other {Sent}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.all"
+msgstr "{act, select, back {Undo all} other {Send now}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.close"
@@ -3065,11 +3109,11 @@ msgstr "No matching commands."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {View} links {Links} actions {Actions} suggested {Suggested} modes {Work mode} projects {Projects} features {Features} settings {Settings} pulls {Pull requests} issues {Issues} jobs {Jobs} keys {Settings keys} rules {Guard rules} inbox {Inbox} other {{group}}}"
+msgstr "{group, select, views {View} links {Links} actions {Actions} suggested {Suggested} modes {Work mode} projects {Projects} features {Features} settings {Settings} pulls {Pull requests} issues {Tickets} jobs {Jobs} keys {Settings keys} rules {Guard rules} inbox {Inbox} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"
-msgstr "Type # for pull requests and issues, > for actions. Up and down arrows move, Enter opens."
+msgstr "Type # for pull requests and tickets, > for actions. Up and down arrows move, Enter opens."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.action"
@@ -3129,19 +3173,19 @@ msgstr "{field, select, why {Why:} impact {Impact:} other {Evidence:}}"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.act"
-msgstr "{act, select, file {File as issue} other {Dismiss}}"
+msgstr "{act, select, file {File as ticket} other {Dismiss}}"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.confirm-title"
-msgstr "{act, select, file {File as issue: {title}} other {Dismiss: {title}}}"
+msgstr "{act, select, file {File as ticket: {title}} other {Dismiss: {title}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.file-ask"
-msgstr "This opens a new issue in {repo} with this text, which everyone who can read the repository sees."
+msgstr "This opens a new ticket in {repo} with this text, which everyone who can read the repository sees."
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.removal-note"
-msgstr "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
+msgstr "It drops scope: each ticket it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.dismiss-ask"
@@ -3149,7 +3193,7 @@ msgstr "Why dismiss it? A dismissal cannot be undone."
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.confirm"
-msgstr "{act, select, file {File the issue} other {Dismiss}}"
+msgstr "{act, select, file {File the ticket} other {Dismiss}}"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.filed"
@@ -3201,7 +3245,7 @@ msgstr "{mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.does"
-msgstr "{mode, select, off {Does nothing there; it leaves this list until cedarloom mode sets another mode} watch {Shows it, starts and merges nothing} fix {Fixes open pull requests, a red default branch and security alerts} other {Builds new issues too}}"
+msgstr "{mode, select, off {Does nothing there; it leaves this list until cedarloom mode sets another mode} watch {Shows it, starts and merges nothing} fix {Fixes open pull requests, a red default branch and security alerts} other {Builds new tickets too}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.button"
@@ -4133,7 +4177,7 @@ msgstr "A program on PATH and its arguments, run in the clone before a run start
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.templates"
-msgstr "Templates"
+msgstr "Flows"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.outcomes"
@@ -4145,7 +4189,7 @@ msgstr "Query"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.query-hint"
-msgstr "A query in the issue tracker's own language: GitHub's search syntax (is:open label:bug), a GitLab filter as JSON, Gitea's search text, Azure Boards' WIQL, Jira's JQL, or a Linear IssueFilter in JSON."
+msgstr "A query in the tracker's own language: GitHub's search syntax (is:open label:bug), a GitLab filter as JSON, Gitea's search text, Azure Boards' WIQL, Jira's JQL, or a Linear IssueFilter in JSON."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.preview.title"
@@ -4769,11 +4813,11 @@ msgstr "{writes, select, yes {Yes, in a pull request} other {No, only report}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.writes-hint"
-msgstr "{target, select, none {Runs once, then ends. Its result is on the run.} pull {Runs once and pushes its change to the pull request that started it, whose own review and your merge rules decide the rest. A run that changes nothing ends failed.} issue {Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the issue: your merge rules decide the rest. A run that changes nothing ends failed.} run {Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the ended run's issue, if it had one: your merge rules decide the rest. A run that changes nothing ends failed.} other {Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed.}}"
+msgstr "{target, select, none {Runs once, then ends. Its result is on the run.} pull {Runs once and pushes its change to the pull request that started it, whose own review and your merge rules decide the rest. A run that changes nothing ends failed.} issue {Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the ticket: your merge rules decide the rest. A run that changes nothing ends failed.} run {Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the ended run's ticket, if it had one: your merge rules decide the rest. A run that changes nothing ends failed.} other {Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.chain-hint"
-msgstr "A chain runs on an issue: only an event of an issue, or the end of a run on one, starts it."
+msgstr "A chain runs on a ticket: only an event of a ticket, or the end of a run on one, starts it."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.starts-at"
@@ -4829,7 +4873,7 @@ msgstr "Written by triggers"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.trusted"
-msgstr "{category, select, issues {Only an issue whose text is by accounts you trust starts a run. On such an issue, anyone's comment can.} other {An open pull request starts a run only where the watcher opened it, a closed one also where someone with write access did, and a merged one whoever opened it. Anyone's review can start a run on an open one.}}"
+msgstr "{category, select, issues {Only a ticket whose text is by accounts you trust starts a run. On such a ticket, anyone's comment can.} other {An open pull request starts a run only where the watcher opened it, a closed one also where someone with write access did, and a merged one whoever opened it. Anyone's review can start a run on an open one.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost-groups.intro"
@@ -4969,7 +5013,7 @@ msgstr "{why, select, api_key {API key: pays per use, without a usage limit} no_
 
 #. js-lingui-explicit-id
 msgid "ui.attention.health-title"
-msgstr "{key, select, watcher_alive {The watcher is not running} watcher_poll_age {The watcher has not polled for a while} watcher_poll_duration {The polls of the watcher take long} merges_per_day {No task was merged lately} ready_to_merge_hours {Tasks take long to merge} follow_up_rounds {Tasks need many rounds of rework} failed_runs {Many runs fail} oldest_ready_wait {A ready issue waits too long} stale_claims {Old claims are still open} branch_red {The default branch of {repo} is red} release_pr {The release of {repo} is stuck} cpu_busy {The processor is busy} free_memory {The memory is almost full} leftover_containers {Containers are left over} orphan_processes {Processes of CedarLoom are left over} log_errors {Many errors in the log} repeated_job_failures {Workers stop for the same reason again and again} tokens_per_task {One task used far more tokens than the others} app_startup {The app starts slowly} app_render_p95 {The pages of the app open slowly} app_route_p95 {The app answers slowly} app_client_errors {Errors in the pages of the app} short_answers {The answer style no longer exists} other {{check}}}"
+msgstr "{key, select, watcher_alive {The watcher is not running} watcher_poll_age {The watcher has not polled for a while} watcher_poll_duration {The polls of the watcher take long} merges_per_day {No task was merged lately} ready_to_merge_hours {Tasks take long to merge} follow_up_rounds {Tasks need many rounds of rework} failed_runs {Many runs fail} oldest_ready_wait {A ready ticket waits too long} stale_claims {Old claims are still open} branch_red {The default branch of {repo} is red} release_pr {The release of {repo} is stuck} cpu_busy {The processor is busy} free_memory {The memory is almost full} leftover_containers {Containers are left over} orphan_processes {Processes of CedarLoom are left over} log_errors {Many errors in the log} repeated_job_failures {Workers stop for the same reason again and again} tokens_per_task {One task used far more tokens than the others} app_startup {The app starts slowly} app_render_p95 {The pages of the app open slowly} app_route_p95 {The app answers slowly} app_client_errors {Errors in the pages of the app} short_answers {The answer style no longer exists} other {{check}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.health-detail"
@@ -5413,7 +5457,7 @@ msgstr "To fix: {name}{more, plural, =0 {} other {, and # more}}"
 
 #. js-lingui-explicit-id
 msgid "ui.check.name"
-msgstr "{key, select, plugin {CedarLoom plugin} login {Login to the code host} accounts {Agent accounts} disk {Free disk space} claude_code {Version of Claude Code} config {Your settings} usage_lines {Usage limits} otel {Telemetry} agents {Agents in use} providers {Services CedarLoom works with} sandbox {Sandbox} watcher {CedarLoom runs in the background} hooks {Hooks of the agent} guard {Guard against risky commands} guard_lock {Lock on the guard} heartbeat {Sign of life to your monitor} leftovers {Leftover files} memory_use {Memory use} extension {Extension} skills_missing_bundle {Skills plugin is missing} ruleset {Protection of the default branch} ruleset_tag {Release tags are not protected} ruleset_stable {The stable branch is not protected} required_check {Merges need no passing check} alerts {Security alerts were not read} alerts_dependabot {Dependency alerts are off or unread} alerts_code_scanning {Code scanning alerts are off or unread} alerts_secret_scanning {Secret scanning alerts are off or unread} watcher_alive {CedarLoom runs} watcher_poll_age {Time since the last look for work} watcher_poll_duration {Time a look for work takes} merges_per_day {Merged tasks} ready_to_merge_hours {Time from start to merge} follow_up_rounds {Rounds of rework} failed_runs {Failed runs} oldest_ready_wait {Wait of the oldest ready issue} stale_claims {Old claims} branch_red {Checks on the default branch} release_pr {Release} cpu_busy {Processor use} free_memory {Free memory} leftover_containers {Leftover containers} orphan_processes {Leftover processes} log_errors {Errors in the log} repeated_job_failures {Repeated failures of workers} tokens_per_task {Tokens per task} app_startup {Start of the app} app_render_p95 {Speed of the pages} app_route_p95 {Speed of the answers} app_client_errors {Errors in the pages} short_answers {Answer style} other {{id}}}"
+msgstr "{key, select, plugin {CedarLoom plugin} login {Login to the code host} accounts {Agent accounts} disk {Free disk space} claude_code {Version of Claude Code} config {Your settings} usage_lines {Usage limits} otel {Telemetry} agents {Agents in use} providers {Services CedarLoom works with} sandbox {Sandbox} watcher {CedarLoom runs in the background} hooks {Hooks of the agent} guard {Guard against risky commands} guard_lock {Lock on the guard} heartbeat {Sign of life to your monitor} leftovers {Leftover files} memory_use {Memory use} extension {Extension} skills_missing_bundle {Skills plugin is missing} ruleset {Protection of the default branch} ruleset_tag {Release tags are not protected} ruleset_stable {The stable branch is not protected} required_check {Merges need no passing check} alerts {Security alerts were not read} alerts_dependabot {Dependency alerts are off or unread} alerts_code_scanning {Code scanning alerts are off or unread} alerts_secret_scanning {Secret scanning alerts are off or unread} watcher_alive {CedarLoom runs} watcher_poll_age {Time since the last look for work} watcher_poll_duration {Time a look for work takes} merges_per_day {Merged tasks} ready_to_merge_hours {Time from start to merge} follow_up_rounds {Rounds of rework} failed_runs {Failed runs} oldest_ready_wait {Wait of the oldest ready ticket} stale_claims {Old claims} branch_red {Checks on the default branch} release_pr {Release} cpu_busy {Processor use} free_memory {Free memory} leftover_containers {Leftover containers} orphan_processes {Leftover processes} log_errors {Errors in the log} repeated_job_failures {Repeated failures of workers} tokens_per_task {Tokens per task} app_startup {Start of the app} app_render_p95 {Speed of the pages} app_route_p95 {Speed of the answers} app_client_errors {Errors in the pages} short_answers {Answer style} other {{id}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.check.many"
@@ -5701,7 +5745,7 @@ msgstr "{state, select, all {All} needs {Needs you} failed {Blocked} working {Ch
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.when.event"
-msgstr "{event, select, issue_opened {When an issue is opened} issue_labeled {When an issue gets a label} issue_unlabeled {When an issue loses a label} issue_assigned {When an issue is assigned} issue_commented {When an issue gets a comment} issue_closed {When an issue is closed} issue_reopened {When an issue is reopened} issue_status_changed {When an issue changes its status} issue_matched {When an issue matches the query} pr_opened {When a pull request is opened} pr_ready {When a draft pull request is ready for review} pr_review_requested {When a review is requested} pr_reviewed {When a pull request gets a review} pr_checks_failed {When a pull request’s checks fail} pr_checks_passed {When a pull request’s checks pass} pr_conflicted {When a pull request has a conflict} pr_needs_care {When a pull request needs care} pr_merged {When a pull request is merged} pr_closed {When a pull request is closed} release_published {When a release is published} workflow_completed {When a CI workflow ends} branch_pushed {When a branch is pushed} branch_red {When the checks of a branch fail} alert_opened {When an alert is opened} run_ended {When a run ends} other {When {event} happens}}"
+msgstr "{event, select, issue_opened {When a ticket is opened} issue_labeled {When a ticket gets a label} issue_unlabeled {When a ticket loses a label} issue_assigned {When a ticket is assigned} issue_commented {When a ticket gets a comment} issue_closed {When a ticket is closed} issue_reopened {When a ticket is reopened} issue_status_changed {When a ticket changes its status} issue_matched {When a ticket matches the query} pr_opened {When a pull request is opened} pr_ready {When a draft pull request is ready for review} pr_review_requested {When a review is requested} pr_reviewed {When a pull request gets a review} pr_checks_failed {When a pull request’s checks fail} pr_checks_passed {When a pull request’s checks pass} pr_conflicted {When a pull request has a conflict} pr_needs_care {When a pull request needs care} pr_merged {When a pull request is merged} pr_closed {When a pull request is closed} release_published {When a release is published} workflow_completed {When a CI workflow ends} branch_pushed {When a branch is pushed} branch_red {When the checks of a branch fail} alert_opened {When an alert is opened} run_ended {When a run ends} other {When {event} happens}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.when.merges"

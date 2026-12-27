@@ -7,6 +7,7 @@
     "rev": 5,
     "fields": {
       "System.TeamProject": "Fabrikam-Fiber-Git",
+      "System.WorkItemType": "Issue",
       "System.IterationPath": "Fabrikam-Fiber-Git\\Release 1",
       "System.State": "Active",
       "System.Title": "User authentication updates",

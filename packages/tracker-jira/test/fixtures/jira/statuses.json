@@ -1,0 +1,10 @@
+{
+  "source": "https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-workflow-statuses/#api-rest-api-3-status-get",
+  "status": 200,
+  "headers": { "content-type": "application/json" },
+  "body": [
+    { "id": "3", "name": "In Progress", "statusCategory": { "id": 4, "key": "indeterminate", "name": "In Progress" } },
+    { "id": "10001", "name": "Done", "statusCategory": { "id": 3, "key": "done", "name": "Done" } },
+    { "id": "10007", "name": "Released", "statusCategory": { "id": 3, "key": "done", "name": "Done" } }
+  ]
+}

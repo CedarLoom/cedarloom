@@ -149,7 +149,7 @@
         {
           "merge": ["Ready to merge"],
           "pull_needs_owner": ["Pull requests needing you"],
-          "owner_issue": ["Issues needing you"],
+          "owner_issue": ["Tickets needing you"],
           "owner_step": ["Other steps"],
           "check_warned": ["Check warnings"],
           "health": ["Health warnings"],
@@ -220,7 +220,7 @@
           "ready_to_merge_hours": ["Tasks take long to merge"],
           "follow_up_rounds": ["Tasks need many rounds of rework"],
           "failed_runs": ["Many runs fail"],
-          "oldest_ready_wait": ["A ready issue waits too long"],
+          "oldest_ready_wait": ["A ready ticket waits too long"],
           "stale_claims": ["Old claims are still open"],
           "branch_red": ["The default branch of ", ["repo"], " is red"],
           "release_pr": ["The release of ", ["repo"], " is stuck"],
@@ -341,7 +341,7 @@
       [
         "group",
         "select",
-        { "merges": ["Merges"], "work": ["Work on issues"], "other": ["Issues, releases and settings"] }
+        { "merges": ["Merges"], "work": ["Work on tickets"], "other": ["Tickets, releases and settings"] }
       ]
     ],
     "ui.autonomy.level": [
@@ -1189,7 +1189,7 @@
           ],
           "flat": ["your user config sets it once for every risk class. Set it per class first."],
           "effort": ["this setup ran without an effort, which its agent needs in your settings. Run it with one."],
-          "trigger": ["the implement trigger names one flow for every issue. Change it there."],
+          "trigger": ["the implement trigger names one flow for every ticket. Change it there."],
           "other": ["it was measured together with another setting that has to stay."]
         }
       ]
@@ -1283,7 +1283,7 @@
     ],
     "ui.board.tokens-meter": ["Tokens of ", ["job"], " against its cap"],
     "ui.board.unblocks": [
-      ["count", "plural", { "one": ["Unblocks ", "#", " issue"], "other": ["Unblocks ", "#", " issues"] }]
+      ["count", "plural", { "one": ["Unblocks ", "#", " ticket"], "other": ["Unblocks ", "#", " tickets"] }]
     ],
     "ui.branch-rules": ["Branch rules"],
     "ui.branch-rules.about": [
@@ -1418,7 +1418,7 @@
           "ready_to_merge_hours": ["Time from start to merge"],
           "follow_up_rounds": ["Rounds of rework"],
           "failed_runs": ["Failed runs"],
-          "oldest_ready_wait": ["Wait of the oldest ready issue"],
+          "oldest_ready_wait": ["Wait of the oldest ready ticket"],
           "stale_claims": ["Old claims"],
           "branch_red": ["Checks on the default branch"],
           "release_pr": ["Release"],
@@ -1498,7 +1498,7 @@
         { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "30d": ["Last 30 days"], "other": ["Last 90 days"] }
       ]
     ],
-    "ui.cli.report": ["Report this issue"],
+    "ui.cli.report": ["Report this problem"],
     "ui.cli.restart-failed": ["CedarLoom did not come back. Start it in a terminal with: ", ["step"]],
     "ui.cli.restart-manual": [
       "This app runs from ",
@@ -1592,7 +1592,7 @@
           "label": ["Label"],
           "cause": ["Cause"],
           "surface": ["Surface"],
-          "issue": ["Issue"],
+          "issue": ["Ticket"],
           "days_7": ["7 days"],
           "days_14": ["14 days"],
           "seen": ["All time"],
@@ -1645,7 +1645,7 @@
           "addressed": ["Addressed"],
           "actor": ["Actor"],
           "pick": ["Select"],
-          "template": ["Template"],
+          "template": ["Flow"],
           "failure_rate": ["Failure rate"],
           "average": ["Average run time"],
           "clone": ["Clone"],
@@ -1862,7 +1862,7 @@
         "section",
         "select",
         {
-          "ready": ["Ready issue"],
+          "ready": ["Ready ticket"],
           "held": ["Held starts"],
           "starts": ["Start order"],
           "logs": ["Watcher log lines"],
@@ -2914,8 +2914,8 @@
         "key",
         "select",
         {
-          "blocked": ["Blocked by an issue"],
-          "starts_after": ["Starts after another issue"],
+          "blocked": ["Blocked by a ticket"],
+          "starts_after": ["Starts after another ticket"],
           "overlap": ["Changes files a running worker changes"],
           "red_branch": ["Waits for a red default branch"],
           "rate_limit": ["GitHub rate limit"],
@@ -3141,6 +3141,12 @@
     ],
     "ui.inbox.groups": ["Groups"],
     "ui.inbox.keys": ["Press j and k to move between rows, Enter to open one and x to tick it."],
+    "ui.inbox.leaves": [
+      ["state", "select", { "held": ["Goes out in a few seconds."], "sending": ["On its way."], "other": ["Sent."] }]
+    ],
+    "ui.inbox.look-again": [
+      "A new commit came before your approval was used, so it does not count. Please look again."
+    ],
     "ui.inbox.newer-commit": [
       "The pull request is now at ",
       ["head"],
@@ -3168,7 +3174,13 @@
       ", the last with ",
       ["findings"]
     ],
-    "ui.inbox.said": ["Sent: ", ["title"]],
+    "ui.inbox.said": [
+      [
+        "held",
+        "select",
+        { "true": [["title"], ": goes out in 10 seconds. Undo takes it back."], "other": ["Sent: ", ["title"]] }
+      ]
+    ],
     "ui.inventory.empty": [
       [
         "part",
@@ -3232,7 +3244,7 @@
         "on",
         "select",
         {
-          "yes": ["The watcher scores tasks and finds causes by itself within these rules, and never files an issue."],
+          "yes": ["The watcher scores tasks and finds causes by itself within these rules, and never files a ticket."],
           "other": ["Off: nothing paid runs without a click, and once a week the Inbox says what waits."]
         }
       ]
@@ -3314,7 +3326,7 @@
           "failed": ["No graded run failed in this window."],
           "judges": ["No judge scored a task yet."],
           "causes": [
-            "No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal issue for each cause that recurs."
+            "No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal ticket for each cause that recurs."
           ],
           "mishaps": [
             "No mishap has a Seen line yet. An agent logs a mishap under its cause when a job fails, the owner corrects it, a rule blocks its work or it wastes effort, and cedarloom mishaps lists the log by cause."
@@ -3470,8 +3482,8 @@
           "scorer": ["Scorer tokens"],
           "tune": ["Tune tokens"],
           "proposals": ["Proposals"],
-          "open": ["Open issues"],
-          "closed": ["Closed issues"],
+          "open": ["Open tickets"],
+          "closed": ["Closed tickets"],
           "week": ["Seen in the last 7 days"],
           "fortnight": ["Seen in the last 14 days"],
           "other": [["tile"]]
@@ -3765,6 +3777,43 @@
     "ui.offline.again": ["Connect again"],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.organization.note": ["These settings hold for all its projects. What a project sets itself goes first."],
+    "ui.outbox": ["Not sent yet"],
+    "ui.outbox.about": [
+      "The app holds each answer for 10 seconds, also when you close this page. If the app ends in that time, nothing is sent and the answer waits for you again."
+    ],
+    "ui.outbox.all": [["act", "select", { "back": ["Undo all"], "other": ["Send now"] }]],
+    "ui.outbox.answered": ["Answered ", ["letter"]],
+    "ui.outbox.count": [["count", "plural", { "one": ["#", " answer"], "other": ["#", " answers"] }]],
+    "ui.outbox.row": [
+      [
+        "state",
+        "select",
+        {
+          "held": ["Goes out in ", ["seconds"], " s"],
+          "sending": ["On its way"],
+          "done": ["Sent"],
+          "failed": ["Not taken"],
+          "other": ["Taken back"]
+        }
+      ]
+    ],
+    "ui.outbox.said": [["state", "select", { "back": ["Taken back"], "late": ["Already sent"], "other": ["Sent"] }]],
+    "ui.outbox.words": [
+      [
+        "state",
+        "select",
+        {
+          "held": [
+            [
+              "count",
+              "plural",
+              { "one": ["#", " goes out in ", ["seconds"], " s"], "other": ["#", " go out in ", ["seconds"], " s"] }
+            ]
+          ],
+          "other": [["count", "plural", { "one": ["#", " was not taken"], "other": ["#", " were not taken"] }]]
+        }
+      ]
+    ],
     "ui.overview.health": [
       [
         "item",
@@ -3849,7 +3898,7 @@
           "features": ["Features"],
           "settings": ["Settings"],
           "pulls": ["Pull requests"],
-          "issues": ["Issues"],
+          "issues": ["Tickets"],
           "jobs": ["Jobs"],
           "keys": ["Settings keys"],
           "rules": ["Guard rules"],
@@ -3858,7 +3907,7 @@
         }
       ]
     ],
-    "ui.palette.hint": ["Type # for pull requests and issues, > for actions. Up and down arrows move, Enter opens."],
+    "ui.palette.hint": ["Type # for pull requests and tickets, > for actions. Up and down arrows move, Enter opens."],
     "ui.palette.keywords": [
       [
         "link",
@@ -4173,12 +4222,12 @@
     "ui.projects.unreleased": [
       ["count", "plural", { "one": ["#", " unreleased commit"], "other": ["#", " unreleased commits"] }]
     ],
-    "ui.proposals.act": [["act", "select", { "file": ["File as issue"], "other": ["Dismiss"] }]],
+    "ui.proposals.act": [["act", "select", { "file": ["File as ticket"], "other": ["Dismiss"] }]],
     "ui.proposals.close": ["Close"],
     "ui.proposals.close-dialog": ["Close this dialog"],
-    "ui.proposals.confirm": [["act", "select", { "file": ["File the issue"], "other": ["Dismiss"] }]],
+    "ui.proposals.confirm": [["act", "select", { "file": ["File the ticket"], "other": ["Dismiss"] }]],
     "ui.proposals.confirm-title": [
-      ["act", "select", { "file": ["File as issue: ", ["title"]], "other": ["Dismiss: ", ["title"]] }]
+      ["act", "select", { "file": ["File as ticket: ", ["title"]], "other": ["Dismiss: ", ["title"]] }]
     ],
     "ui.proposals.dismiss-ask": ["Why dismiss it? A dismissal cannot be undone."],
     "ui.proposals.dismiss-type": [
@@ -4205,7 +4254,7 @@
     "ui.proposals.empty": ["No open proposals. The watcher's backlog and kaizen runs add them here."],
     "ui.proposals.field": [["field", "select", { "why": ["Why:"], "impact": ["Impact:"], "other": ["Evidence:"] }]],
     "ui.proposals.file-ask": [
-      "This opens a new issue in ",
+      "This opens a new ticket in ",
       ["repo"],
       " with this text, which everyone who can read the repository sees."
     ],
@@ -4220,7 +4269,7 @@
     "ui.proposals.recurs": ["Back after ", ["id"], " was dismissed"],
     "ui.proposals.removal": ["Drops scope"],
     "ui.proposals.removal-note": [
-      "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
+      "It drops scope: each ticket it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
     ],
     "ui.proposals.status": [["status", "select", { "open": ["Open"], "filed": ["Filed"], "other": ["Dismissed"] }]],
     "ui.pull.author": ["by ", ["author"]],
@@ -4732,7 +4781,7 @@
           "guard": ["Refuses owner-only gh commands such as releases, admin settings and unmanaged merges."],
           "away": ["Enables /away and refuses question prompts and plan mode while away."],
           "alerts": [
-            "Reads Dependabot, code scanning and secret scanning alerts and opens owner issues. Automatic fixes need the trigger alerts."
+            "Reads Dependabot, code scanning and secret scanning alerts and opens owner tickets. Automatic fixes need the trigger alerts."
           ],
           "scores": ["Counts failed and repeated tool calls in each task's efficiency score."],
           "judge": [
@@ -4741,7 +4790,7 @@
           "bench": [
             "Runs the benchmark suites you start, to compare models and settings by solve rate, tokens and time."
           ],
-          "kaizen": ["Ranks recurring mishap causes and files proposal issues for them."],
+          "kaizen": ["Ranks recurring mishap causes and files proposal tickets for them."],
           "monitor": ["Runs the usage scan, task tokens and daily mishap detectors."],
           "schedules": [
             "Recurring maintain and backlog audits started by the watcher on a schedule or after merges. Switch each trigger on or off below."
@@ -4823,7 +4872,7 @@
         "select",
         {
           "flow_triggers_alerts_enabled": [
-            "Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner issue. Off by default; needs alerts on."
+            "Lets the watcher start a fix flow run by itself for each fixable Dependabot alert instead of opening an owner ticket. Off by default; needs alerts on."
           ],
           "flow_triggers_maintain_enabled": [
             "Starts a weekly maintain audit (builtin/maintain, Mon 04:00) when the default branch has new merges. Off by default."
@@ -4844,7 +4893,7 @@
             "Labels a new ticket that lacks a risk or a priority label as it opens (builtin/triage). Off by default."
           ],
           "flow_triggers_analyze_enabled": [
-            "Runs the weekly analysis of this machine's mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as issues to plan. Off by default."
+            "Runs the weekly analysis of this machine's mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as tickets to plan. Off by default."
           ],
           "other": ["Lets the watcher start this feature's runs by itself."]
         }
@@ -4887,7 +4936,14 @@
     "ui.settings.search": ["Search settings"],
     "ui.settings.search-placeholder": ["Filter by name, key or description"],
     "ui.settings.section-count": [
-      ["set", "plural", { "0": [["total"], " settings"], "other": [["set"], " of ", ["total"], " set"] }]
+      [
+        "set",
+        "plural",
+        {
+          "0": [["total", "plural", { "one": ["#", " setting"], "other": ["#", " settings"] }]],
+          "other": [["set"], " of ", ["total"], " set"]
+        }
+      ]
     ],
     "ui.settings.set-only": ["Only set in this config"],
     "ui.settings.source": [
@@ -5113,7 +5169,7 @@
     ],
     "ui.tasks.group": [["group", "select", { "team": ["Team"], "outside": ["Outside"], "other": ["Bot"] }]],
     "ui.tasks.idle": ["Idle for ", ["time"]],
-    "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull request ", ["item"]] }]],
+    "ui.tasks.link": [["kind", "select", { "issue": ["Ticket ", ["item"]], "other": ["Pull request ", ["item"]] }]],
     "ui.tasks.menu": ["More for ", ["task"]],
     "ui.tasks.more": [["count", "plural", { "0": ["More filters"], "other": ["More filters (", "#", ")"] }]],
     "ui.tasks.no-author": ["No account named"],
@@ -5186,7 +5242,7 @@
           "verdicts": ["Review verdicts"],
           "findings": ["Review findings"],
           "artifacts": ["Files its runs recorded"],
-          "templates": ["Runs per template"],
+          "templates": ["Runs per flow"],
           "other": [["section"]]
         }
       ]
@@ -5453,7 +5509,7 @@
     "ui.triggers.field.authors": ["Authors"],
     "ui.triggers.field.branches": ["Branches"],
     "ui.triggers.field.chain-hint": [
-      "A chain runs on an issue: only an event of an issue, or the end of a run on one, starts it."
+      "A chain runs on a ticket: only an event of a ticket, or the end of a run on one, starts it."
     ],
     "ui.triggers.field.conclusions": ["Conclusions"],
     "ui.triggers.field.count": ["Merges"],
@@ -5498,7 +5554,7 @@
     "ui.triggers.field.project-disable": ["Disable in project config"],
     "ui.triggers.field.query": ["Query"],
     "ui.triggers.field.query-hint": [
-      "A query in the issue tracker's own language: GitHub's search syntax (is:open label:bug), a GitLab filter as JSON, Gitea's search text, Azure Boards' WIQL, Jira's JQL, or a Linear IssueFilter in JSON."
+      "A query in the tracker's own language: GitHub's search syntax (is:open label:bug), a GitLab filter as JSON, Gitea's search text, Azure Boards' WIQL, Jira's JQL, or a Linear IssueFilter in JSON."
     ],
     "ui.triggers.field.repeat": ["Repeats"],
     "ui.triggers.field.reviewers": ["Reviewers"],
@@ -5511,7 +5567,7 @@
     "ui.triggers.field.states": ["Review states"],
     "ui.triggers.field.statuses": ["Statuses"],
     "ui.triggers.field.step": ["Step"],
-    "ui.triggers.field.templates": ["Templates"],
+    "ui.triggers.field.templates": ["Flows"],
     "ui.triggers.field.time": ["Time"],
     "ui.triggers.field.timezone": ["Time zone"],
     "ui.triggers.field.timezone-machine": ["The watcher machine's time"],
@@ -5620,7 +5676,7 @@
         "select",
         {
           "issues": [
-            "Only an issue whose text is by accounts you trust starts a run. On such an issue, anyone's comment can."
+            "Only a ticket whose text is by accounts you trust starts a run. On such a ticket, anyone's comment can."
           ],
           "other": [
             "An open pull request starts a run only where the watcher opened it, a closed one also where someone with write access did, and a merged one whoever opened it. Anyone's review can start a run on an open one."
@@ -5640,15 +5696,15 @@
         "event",
         "select",
         {
-          "issue_opened": ["When an issue is opened"],
-          "issue_labeled": ["When an issue gets a label"],
-          "issue_unlabeled": ["When an issue loses a label"],
-          "issue_assigned": ["When an issue is assigned"],
-          "issue_commented": ["When an issue gets a comment"],
-          "issue_closed": ["When an issue is closed"],
-          "issue_reopened": ["When an issue is reopened"],
-          "issue_status_changed": ["When an issue changes its status"],
-          "issue_matched": ["When an issue matches the query"],
+          "issue_opened": ["When a ticket is opened"],
+          "issue_labeled": ["When a ticket gets a label"],
+          "issue_unlabeled": ["When a ticket loses a label"],
+          "issue_assigned": ["When a ticket is assigned"],
+          "issue_commented": ["When a ticket gets a comment"],
+          "issue_closed": ["When a ticket is closed"],
+          "issue_reopened": ["When a ticket is reopened"],
+          "issue_status_changed": ["When a ticket changes its status"],
+          "issue_matched": ["When a ticket matches the query"],
           "pr_opened": ["When a pull request is opened"],
           "pr_ready": ["When a draft pull request is ready for review"],
           "pr_review_requested": ["When a review is requested"],
@@ -5695,10 +5751,10 @@
             "Runs once and pushes its change to the pull request that started it, whose own review and your merge rules decide the rest. A run that changes nothing ends failed."
           ],
           "issue": [
-            "Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the issue: your merge rules decide the rest. A run that changes nothing ends failed."
+            "Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the ticket: your merge rules decide the rest. A run that changes nothing ends failed."
           ],
           "run": [
-            "Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the ended run's issue, if it had one: your merge rules decide the rest. A run that changes nothing ends failed."
+            "Runs once and puts its change in a pull request, which no reviewer reads and whose merge closes the ended run's ticket, if it had one: your merge rules decide the rest. A run that changes nothing ends failed."
           ],
           "other": [
             "Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed."
@@ -5887,6 +5943,17 @@
       ]
     ],
     "ui.view.failed": ["This view could not load. Reload the page to try again."],
+    "ui.view.missing": [
+      [
+        "part",
+        "select",
+        {
+          "title": ["Page not found"],
+          "home": ["Go to Home"],
+          "other": ["This address has no page. It may be mistyped."]
+        }
+      ]
+    ],
     "ui.ways": ["Waiting for you"],
     "ui.ways.critical": [", ", ["count"], " critical"],
     "ui.ways.name": [
@@ -5924,7 +5991,7 @@
           "red": ["Red branch fix"],
           "alert": ["Alert fix"],
           "follow_up": ["Follow-up"],
-          "ready": ["Ready issue"],
+          "ready": ["Ready ticket"],
           "scheduled": ["Scheduled run"],
           "queue": ["Your queue"],
           "label": ["Ready label"],
@@ -5952,7 +6019,7 @@
           "off": ["Does nothing there; it leaves this list until cedarloom mode sets another mode"],
           "watch": ["Shows it, starts and merges nothing"],
           "fix": ["Fixes open pull requests, a red default branch and security alerts"],
-          "other": ["Builds new issues too"]
+          "other": ["Builds new tickets too"]
         }
       ]
     ],

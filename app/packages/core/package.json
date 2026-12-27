@@ -13,7 +13,8 @@
     "./messages/de.json": "./src/messages/de.json",
     "./language.js": "./src/language.js",
     "./node-range.js": "./src/node-range.js",
-    "./task-samples": "./src/task-samples.ts"
+    "./task-samples": "./src/task-samples.ts",
+    "./zod-jitless": "./src/zod-jitless.ts"
   },
   "scripts": {
     "typecheck": "tsc && tsc --project tsconfig.node.json",

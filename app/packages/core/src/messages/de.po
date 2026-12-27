@@ -317,19 +317,19 @@ msgstr "Der Job {job} für {task} wurde nach langer Wartezeit zurückgestellt; s
 
 #. js-lingui-explicit-id
 msgid "flow.unknown"
-msgstr "Flow-Vorlage {id} wurde nicht gefunden."
+msgstr "Flow {id} wurde nicht gefunden."
 
 #. js-lingui-explicit-id
 msgid "flow.conflict"
-msgstr "Flow-Vorlage {id} wurde seit dem Lesen geändert (erwartet {expected}, gefunden {actual}). Neu laden und erneut versuchen."
+msgstr "Flow {id} wurde seit dem Lesen geändert (erwartet {expected}, gefunden {actual}). Neu laden und erneut versuchen."
 
 #. js-lingui-explicit-id
 msgid "flow.invalid"
-msgstr "Flow-Vorlage ist ungültig: {reason}"
+msgstr "Flow ist ungültig: {reason}"
 
 #. js-lingui-explicit-id
 msgid "flow.size"
-msgstr "Flow-Vorlage überschreitet das Limit von {max} Byte."
+msgstr "Flow überschreitet das Limit von {max} Byte."
 
 #. js-lingui-explicit-id
 msgid "trigger.unknown"

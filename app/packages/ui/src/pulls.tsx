@@ -90,7 +90,7 @@ const Filters = ({
 const List = ({ client, pulls }: { client: Api; pulls: readonly Pull[] }): ReactNode => {
   const [picked, setPicked] = useState<Picked>('all');
   const [opened, setOpened] = useState<PaneRow | null>(null);
-  const answers = useSentAnswers();
+  const answers = useSentAnswers(client);
   const kept = pulls.filter((pull) => picked === 'all' || stateOf(pull) === picked);
   return (
     <Stack>

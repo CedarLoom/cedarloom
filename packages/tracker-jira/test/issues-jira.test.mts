@@ -59,6 +59,54 @@ test('jira registry and ADF round-trip conversion', () => {
   assert.equal(markdownToAdf('# \n``` ts').content!.length, 2);
 });
 
+test('jira ADF: checkboxes, statuses, dates, emoji, link cards, expands and nested lists keep their text both ways', () => {
+  const text = (value: string) => ({ type: 'text', text: value });
+  const paragraph = (...content: object[]) => ({ type: 'paragraph', content });
+  const item = (...content: object[]) => ({ type: 'listItem', content });
+  const task = (state: string, ...content: object[]) => ({ type: 'taskItem', attrs: { localId: 'i', state }, content });
+  const tasks = (...content: object[]) => ({ type: 'taskList', attrs: { localId: 'l' }, content });
+  const doc = { type: 'doc', version: 1, content: [
+    paragraph({ type: 'status', attrs: { text: 'IN REVIEW', color: 'blue' } }, text(' by '), { type: 'date', attrs: { timestamp: '1772323200000' } }, text(' '), { type: 'emoji', attrs: { shortName: ':tada:', text: '\u{1f389}' } }, { type: 'emoji', attrs: { shortName: ':custom:' } }),
+    { type: 'blockCard', attrs: { url: 'https://example.com/a' } },
+    { type: 'embedCard', attrs: { url: 'https://example.com/b', layout: 'center' } },
+    { type: 'blockCard', attrs: { data: { url: 'https://example.com/c' } } },
+    { type: 'expand', attrs: { title: 'Done when' }, content: [
+      tasks(task('TODO', text('Open '), { type: 'text', text: 'item', marks: [{ type: 'strong' }] }, { type: 'hardBreak' }, text('Check: it runs')), tasks(task('DONE', text('Nested')), task('TODO', text('Second'))), task('DONE', text('Last'))),
+    ] },
+    { type: 'bulletList', content: [
+      item(paragraph(text('One')), { type: 'bulletList', content: [item(paragraph(text('Deep')), { type: 'orderedList', content: [item(paragraph(text('Deeper'))), item(paragraph(text('Next')))] }), item(paragraph(text('Deep two')))] }),
+      item(paragraph(text('Two')), { type: 'codeBlock', attrs: { language: 'sh' }, content: [text('a\n\n\tb')] }, tasks(task('DONE', text('Box')))),
+    ] },
+  ] };
+  const markdown = [
+    'IN REVIEW by 2026-03-01 \u{1f389}:custom:', '', 'https://example.com/a', '', 'https://example.com/b', '', 'https://example.com/c', '',
+    '**Done when**', '', '- [ ] Open **item**', '  Check: it runs', '  - [x] Nested', '  - [ ] Second', '- [x] Last', '',
+    '- One', '  - Deep', '    1. Deeper', '    2. Next', '  - Deep two', '- Two', '  ```sh', '  a', '', '  \tb', '  ```', '  - [x] Box',
+  ].join('\n');
+  assert.equal(adfToMarkdown(doc), markdown);
+  const back = markdownToAdf(markdown);
+  assert.equal(adfToMarkdown(back), markdown);
+  type Node = { type: string; attrs?: { state?: string }; content?: Node[] };
+  // The document without its text: which node holds which.
+  const shape = (n: Node): unknown => (n.type === 'taskItem' ? n.attrs?.state : { [n.type]: (n.content ?? []).filter((c) => c.type !== 'text').map(shape) });
+  assert.deepEqual(back.content!.slice(-2).map(shape), [
+    { taskList: ['TODO', { taskList: ['DONE', 'TODO'] }, 'DONE'] },
+    { bulletList: [
+      { listItem: [{ paragraph: [] }, { bulletList: [{ listItem: [{ paragraph: [] }, { orderedList: [{ listItem: [{ paragraph: [] }] }, { listItem: [{ paragraph: [] }] }] }] }, { listItem: [{ paragraph: [] }] }] }] },
+      { listItem: [{ paragraph: [] }, { codeBlock: [] }, { taskList: ['DONE'] }] },
+    ] },
+  ]);
+  // Jira refuses a document with a block its schema does not allow in an item: that item keeps all of it as text.
+  for (const [md, expected] of [
+    ['- [ ] Box\n  * detail\n  * more\n\n  ```\n  code\n  ```', { taskList: ['TODO'] }],
+    ['1. Item\n   > quote\n   # heading', { orderedList: [{ listItem: [{ paragraph: [] }] }] }],
+  ] as const) {
+    assert.deepEqual(markdownToAdf(md).content!.map(shape), [expected]);
+    assert.equal(adfToMarkdown(markdownToAdf(md)), md);
+  }
+  assert.equal(adfToMarkdown(markdownToAdf('- a\n\t- b\n\t\t- c\n\t- d')), '- a\n  - b\n    - c\n  - d');
+});
+
 test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv(
   { JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' },
   () => {
@@ -91,7 +139,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
           values: JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body.changelog.histories,
         }),
       });
-      const { run } = replay(['search', 'issue', 'issue', 'issue', 'remotelinks', 'not-found', 'issue', 'remotelinks', 'not-found', 'issue', changelogPage, 'not-found', 'issue', 'comments']);
+      const { run } = replay(['search', 'issue', 'issue', 'issue', 'remotelinks', 'not-found', 'issue', 'remotelinks', 'not-found', 'issue', changelogPage, 'statuses', 'not-found', 'issue', 'comments']);
       const p = jiraIssues(run);
       assert.deepEqual(p.updatedSince('PROJ', '2026-02-28T00:00:00Z', 10), [
         { number: 1, url: 'https://your-domain.atlassian.net/browse/PROJ-1', createdAt: '2026-02-28T09:15:00.000+0000', pullRequest: false, title: 'Example issue summary', user: { login: 'admin@example.com' }, labels: ['backend', 'urgent'] },
@@ -147,20 +195,21 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       assert.equal(p.lastComment('PROJ', 123), 'This is a new comment added via the REST API v3.');
     }
     {
-      const { run, calls } = replay(['create', 'no-content', 'comment-create', 'no-content', 'transitions', 'no-content', 'transitions', 'no-content', 'transitions', 'no-content']);
+      const { run, calls } = replay(['project', 'create', 'no-content', 'comment-create', 'no-content', 'transitions', 'no-content', 'transitions', 'no-content', 'transitions', 'no-content']);
       const p = jiraIssues(run);
       assert.equal(p.create('PROJ', 'New task', ['cl:ready'], 'Body text'), 'https://your-domain.atlassian.net/browse/PROJ-124');
-      assert.equal(calls[0]!.body.fields.description.type, 'doc');
+      assert.equal(calls[1]!.body.fields.description.type, 'doc');
+      assert.deepEqual(calls[1]!.body.fields.issuetype, { id: '3' });
       p.edit('PROJ', 123, { title: 'Edited', body: 'Updated', addLabels: ['a'], removeLabels: ['b'], milestone: 'v3.0' });
-      assert.deepEqual(calls[1]!.body.update.labels, [{ add: 'a' }, { remove: 'b' }]);
+      assert.deepEqual(calls[2]!.body.update.labels, [{ add: 'a' }, { remove: 'b' }]);
       assert.equal(p.canCloseAsDuplicate(), true);
       p.close('PROJ', 123, { duplicateOf: 100, comment: 'Dup of PROJ-100' });
-      assert.deepEqual(calls[3]!.body, { type: { name: 'Duplicate' }, outwardIssue: { key: 'PROJ-123' }, inwardIssue: { key: 'PROJ-100' } });
-      assert.deepEqual(calls[5]!.body, { transition: { id: '31' }, fields: { resolution: { name: 'Duplicate' } } });
+      assert.deepEqual(calls[4]!.body, { type: { name: 'Duplicate' }, inwardIssue: { key: 'PROJ-123' }, outwardIssue: { key: 'PROJ-100' } });
+      assert.deepEqual(calls[6]!.body, { transition: { id: '31' }, fields: { resolution: { name: 'Duplicate' } } });
       p.close('PROJ', 123, { reason: 'not planned' });
-      assert.deepEqual(calls[7]!.body, { transition: { id: '31' }, fields: { resolution: { name: "Won't Do" } } });
+      assert.deepEqual(calls[8]!.body, { transition: { id: '31' }, fields: { resolution: { name: "Won't Do" } } });
       p.reopen('PROJ', 123);
-      assert.deepEqual(calls[9]!.body, { transition: { id: '11' } });
+      assert.deepEqual(calls[10]!.body, { transition: { id: '11' } });
     }
     {
       const changelogPage = JSON.stringify({
@@ -172,7 +221,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
           values: JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body.changelog.histories,
         }),
       });
-      const { run, calls } = replay(['no-content', 'issue', 'no-content', 'issue', 'comments', JSON.stringify({ status: 304, headers: {}, body: '' }), 'comment-create', changelogPage, changelogPage, 'issue', 'no-content', 'issue', 'no-content']);
+      const { run, calls } = replay(['no-content', 'issue', 'no-content', 'issue', 'comments', JSON.stringify({ status: 304, headers: {}, body: '' }), 'comment-create', changelogPage, 'statuses', changelogPage, 'issue', 'no-content', 'issue', 'no-content']);
       const p = jiraIssues(run);
       p.createLabel('PROJ', { name: 'ignored', description: 'noop' });
       p.addLabel('PROJ', 123, 'triage');
@@ -192,10 +241,10 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       assert.deepEqual(p.timeline('PROJ', 123), events);
       assert.deepEqual(p.blockers('PROJ', 123, false), [{ repo: 'PROJ', number: 125, state: 'OPEN' }]);
       p.addBlocker('PROJ', 123, '10004');
-      assert.deepEqual(calls[10]!.body, { type: { name: 'Blocks' }, outwardIssue: { id: '10004' }, inwardIssue: { key: 'PROJ-123' } });
+      assert.deepEqual(calls[11]!.body, { type: { name: 'Blocks' }, inwardIssue: { id: '10004' }, outwardIssue: { key: 'PROJ-123' } });
       p.removeBlocker('PROJ', 123, '10004');
-      assert.equal(calls[12]!.method, 'DELETE');
-      assert.equal(calls[12]!.url, 'https://your-domain.atlassian.net/rest/api/3/issueLink/10001');
+      assert.equal(calls[13]!.method, 'DELETE');
+      assert.equal(calls[13]!.url, 'https://your-domain.atlassian.net/rest/api/3/issueLink/10001');
       // Editable displayName must never be returned as author login when name/emailAddress are absent.
       const displayOnly = JSON.stringify({
         status: 200,
@@ -210,7 +259,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
 test('jira Data Center (/rest/api/2, Bearer token, plain text body)', () => withEnv(
   { JIRA_URL: 'https://jira.internal.example', JIRA_EMAIL: undefined, JIRA_API_TOKEN: 'dc-pat' },
   () => {
-    const { run, calls } = replay(['issue-dc', 'create']);
+    const { run, calls } = replay(['issue-dc', 'project', 'create']);
     const p = jiraIssues(run);
     const viewed = p.view('OPS', 7);
     assert.equal(calls[0]!.url, 'https://jira.internal.example/rest/api/2/issue/OPS-7');
@@ -218,8 +267,8 @@ test('jira Data Center (/rest/api/2, Bearer token, plain text body)', () => with
     assert.equal(viewed.state, 'OPEN');
     assert.equal(viewed.body, 'Plain text body in Jira Data Center v2.');
     p.create('OPS', 'Server task', [], 'Plain markdown body');
-    assert.equal(calls[1]!.url, 'https://jira.internal.example/rest/api/2/issue');
-    assert.equal(calls[1]!.body.fields.description, 'Plain markdown body');
+    assert.equal(calls[2]!.url, 'https://jira.internal.example/rest/api/2/issue');
+    assert.equal(calls[2]!.body.fields.description, 'Plain markdown body');
   },
 ));
 
@@ -295,4 +344,54 @@ test('jira origins: one search, an app account marked; a search refused for unkn
   assert.deepEqual([found[0], found[1]![1].bot], [[1, shown], true]);
   const refused = replay([reply(400, { errorMessages: ["An issue with key 'PROJ-9' does not exist for field 'key'."] }), reply(200, { issues: [person], isLast: true })]);
   assert.deepEqual([...jiraIssues(refused.run).origins('PROJ', [1, 9])], [[1, shown]]);
+}));
+
+test('jira links: an added blocker is listed on the blocked issue and removed again; a duplicate link gives the reason where no resolution does', () => withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
+  // Jira's own link store: a link shows its other end on each issue, the inward issue of the request as inwardIssue on the outward one.
+  type End = { id?: string; key?: string };
+  let links: { id: string; type: { name: string }; inwardIssue: End; outwardIssue: End }[] = [];
+  const statuses: Record<string, object> = {};
+  const full = (end: End) => { const n = end.key?.split('-')[1] ?? end.id!.slice(3); return { id: `100${n}`, key: `PROJ-${n}` }; };
+  const run = (args: string[], input?: string) => {
+    const { method, url, body } = sentBy(args, input);
+    const path = url.split('/rest/api/3')[1]!.split('?')[0]!;
+    const key = path.split('/')[2]!;
+    if (path === '/issueLink') links.push({ id: String(links.length + 1), type: body.type, inwardIssue: full(body.inwardIssue), outwardIssue: full(body.outwardIssue) });
+    else if (method === 'DELETE') links = links.filter((l) => l.id !== key);
+    else if (path.endsWith('/transitions') && method === 'POST') statuses[key] = { name: 'Released', statusCategory: { key: 'done' } };
+    else if (path.endsWith('/transitions')) return jiraReply({ transitions: [{ id: '5', name: 'Release', to: { name: 'Released', statusCategory: { key: 'done' } }, fields: {} }] });
+    else {
+      const issuelinks = links.flatMap(({ id, type, inwardIssue, outwardIssue }): object[] => (outwardIssue.key === key ? [{ id, type, inwardIssue }] : inwardIssue.key === key ? [{ id, type, outwardIssue }] : []));
+      return jiraReply({ id: full({ key }).id, key, fields: { summary: 'T', status: statuses[key] ?? { name: 'Open', statusCategory: { key: 'new' } }, resolution: null, issuelinks } });
+    }
+    return jiraReply({});
+  };
+  const p = jiraIssues(run);
+  p.addBlocker('PROJ', 1, p.id('PROJ', 2));
+  assert.deepEqual(p.blockers('PROJ', 1, false), [{ repo: 'PROJ', number: 2, state: 'OPEN' }]);
+  assert.deepEqual(p.blocking('PROJ', 2), [{ repo: 'PROJ', number: 1, state: 'OPEN' }]);
+  assert.deepEqual(p.blockers('PROJ', 2, false), []);
+  p.removeBlocker('PROJ', 1, '1002');
+  assert.deepEqual(p.blockers('PROJ', 1, false), []);
+  p.close('PROJ', 3, { duplicateOf: 4 });
+  assert.equal(p.view('PROJ', 3).stateReason, 'DUPLICATE');
+  p.close('PROJ', 4, { reason: 'completed' });
+  assert.equal(p.view('PROJ', 4).stateReason, 'COMPLETED');
+}));
+
+test('jira done is the category of a status, whatever its name', () => withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
+  const at = '2026-03-28T15:30:00.000+0000';
+  const move = (from: string, to: string, name: string) => ({ created: at, author: user('jane@example.com'), items: [{ field: 'status', from, fromString: 'x', to, toString: name }] });
+  const history = (...values: object[]) => jiraReply({ isLast: true, total: values.length, values });
+  const { run } = replay([history(move('3', '10007', 'Released'), move('10007', '10001', 'Done'), move('10001', '3', 'In Progress')), 'statuses']);
+  assert.deepEqual(jiraIssues(run).events('PROJ', 1, false).map((e) => e.event), ['moved', 'closed', 'moved', 'moved', 'reopened']);
+}));
+
+test('jira create: a project without the type Task takes its first standard type, no epic or subtask', () => withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
+  const project = (...issueTypes: object[]) => jiraReply({ issueTypes });
+  const epic = { id: '1', name: 'Epic', subtask: false, hierarchyLevel: 1 }, subtask = { id: '2', name: 'Subtask', subtask: true, hierarchyLevel: -1 };
+  const { run, calls } = replay([project(epic, subtask, { id: '7', name: 'Story', subtask: false, hierarchyLevel: 0 }, { id: '8', name: 'Bug', subtask: false, hierarchyLevel: 0 }), 'create']);
+  jiraIssues(run).create('PROJ', 'T', [], 'B');
+  assert.deepEqual(calls[1]!.body.fields.issuetype, { id: '7' });
+  assert.throws(() => jiraIssues(replay([project(epic, subtask)]).run).create('PROJ', 'T', [], 'B'), /no standard issue type/);
 }));

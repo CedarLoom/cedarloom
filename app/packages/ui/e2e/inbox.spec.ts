@@ -1,7 +1,7 @@
 import { PullView } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { z } from 'zod';
 import { appServer } from './app-server.ts';
+import { heldStore } from './held-store.ts';
 import {
   target,
   type Answers,
@@ -15,6 +15,7 @@ import {
   endedTask,
   fits,
   fitsEverywhere,
+  paneFits,
   marksStore,
   recordedRead,
   unmoved,
@@ -109,7 +110,7 @@ test('the inbox lists what waits for you in one table below its filters, and j a
     'Approvals 0',
     'Your steps 6',
     'Problems 2',
-    'Issues needing you 6',
+    'Tickets needing you 6',
     'Log warnings and errors',
     'Dismissed 0',
   ]);
@@ -403,14 +404,21 @@ const plainStep = {
   command: ['gh', 'pr', 'merge', '12'],
 };
 
+const RUNS = [gateRun(15, 'high', '2026-11-19T03:00:00.000Z'), gateRun(14, 'critical', '2026-11-19T05:00:00.000Z')];
+interface Waits {
+  path?: string;
+  runs?: typeof RUNS;
+  refuse?: Parameters<typeof heldStore>[0];
+}
+
 // The Inbox with a high and a critical approval, a question and a step, whose answers it takes; what it was sent, and
 // the pull requests merged since.
-const waiting = async (page: Page, over: Answers = {}, path = '/inbox') => {
-  const runs = [gateRun(15, 'high', '2026-11-19T03:00:00.000Z'), gateRun(14, 'critical', '2026-11-19T05:00:00.000Z')];
-  const decided = new Set<number>();
+const waiting = async (page: Page, over: Answers = {}, { path = '/inbox', runs = RUNS, refuse }: Waits = {}) => {
   const merged = new Set<number>();
-  const sent: unknown[] = [];
-  let answered = false;
+  const store = heldStore(refuse);
+  const { sent } = store;
+  const isDecided = (pr: number): boolean => sent.some((answer) => answer.kind === 'gate' && answer.pr === pr);
+  const isAnswered = (): boolean => sent.some(({ kind }) => kind === 'question');
   const { question: _question, ...answeredStep } = askedStep;
   const pull = PullView.parse(recordedRead('pr.json'));
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
@@ -419,36 +427,33 @@ const waiting = async (page: Page, over: Answers = {}, path = '/inbox') => {
     {
       ...machine,
       ...dashboards,
-      'GET /api/journal': () => [200, { runs: runs.filter(({ pr }) => !decided.has(pr)), findings: [] }],
-      'GET /api/todo': () => [200, { steps: [plainStep, answered ? answeredStep : askedStep], findings: [] }],
+      'GET /api/journal': () => [200, { runs: runs.filter(({ pr }) => !isDecided(pr)), findings: [] }],
+      'GET /api/todo': () => [200, { steps: [plainStep, isAnswered() ? answeredStep : askedStep], findings: [] }],
       'GET /api/pulls/view': (request) => {
         const number = Number(new URL(request.url()).searchParams.get('ref')?.split('#')[1]);
         const status = merged.has(number) ? 'merged' : 'open';
         return [200, { ...pull, repo: 'acme/app', number, head: HEAD, status, findings: [] }];
       },
-      'POST /api/gate': (request) => {
-        const body = z.looseObject({ pr: z.int() }).parse(request.postDataJSON());
-        sent.push(body);
-        decided.add(body.pr);
-        return [200, { output: '' }];
-      },
-      'POST /api/answer': (request) => {
-        sent.push(request.postDataJSON());
-        answered = true;
-        return [200, { output: 'acme/docs#9: answered B (Start on Monday)\n' }];
-      },
+      ...store.answers,
       ...over,
     },
     path,
   );
   await expect(page.locator('.inbox-asks tr[data-row]').first()).toBeVisible();
-  return { sent, merged, rows: page.locator('.inbox-asks tr[data-row]'), card: page.locator('.inbox-card') };
+  // Time goes by for the server and the page.
+  const pass = async (ms: number): Promise<void> => {
+    store.pass(ms);
+    await page.clock.runFor(ms);
+  };
+  const rows = page.locator('.inbox-asks tr[data-row]');
+  return { sent, end: store.end, pass, merged, rows, card: page.locator('.inbox-card') };
 };
+const approval = (pr: number) => ({ kind: 'gate', repo: 'acme/app', pr, head: HEAD, decision: 'approve' });
 
 test('the critical approval stands first and alone asks a second time, with its full commit, before it is sent', async ({
   page,
 }) => {
-  const { sent, rows, card } = await waiting(page);
+  const { sent, pass, rows, card } = await waiting(page);
   await expect(rows).toHaveText([/Critical approval/, /Question/, /Approval/, /Merge ready/]);
   await expect(page.locator('.inbox-asks .listing-group')).toHaveText([
     'Critical approvals',
@@ -466,11 +471,13 @@ test('the critical approval stands first and alone asks a second time, with its 
   await card.getByRole('button', { name: 'Approve' }).click();
   await card.getByRole('button', { name: 'Yes, merge it' }).click();
   await expect(rows.first()).toContainText('Approved');
-  expect(sent).toEqual([{ repo: 'acme/app', pr: 14, head: HEAD, decision: 'approve' }]);
+  expect(sent).toMatchObject([approval(14)]);
   await rows.nth(2).getByRole('button').click();
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(rows.nth(2)).toContainText('Approved');
-  expect(sent.at(-1)).toEqual({ repo: 'acme/app', pr: 15, head: HEAD, decision: 'approve' });
+  expect(sent).toHaveLength(1);
+  await pass(10_000);
+  await expect.poll(() => sent).toMatchObject([approval(14), approval(15)]);
 });
 
 test('an approval opened by its key stays while a more urgent one arrives, and a failed read counts as unknown', async ({
@@ -480,7 +487,7 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
   let fails = false;
   let findings: unknown[] = [];
   const params = { command: 'cedarloom runs --json', exitCode: 2, message: 'broken journal' };
-  const { sent } = await waiting(page, {
+  const { sent, pass } = await waiting(page, {
     'GET /api/journal': () => (fails ? [502, { code: 'command.failed', params }] : [200, { runs, findings }]),
   });
   const approvals = page.locator('.way[data-way="approvals"]');
@@ -495,8 +502,8 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
   await pane.getByRole('button', { name: 'Approve' }).click();
   // The answered card gives way to the critical one, which asks a second time.
   await expect(pane.locator('.inbox-card-kind')).toHaveText('Critical approval');
-  expect(sent).toEqual([{ repo: 'acme/app', pr: 15, head: HEAD, decision: 'approve' }]);
-  await page.clock.runFor(1000);
+  await pass(10_000);
+  expect(sent).toMatchObject([approval(15)]);
   await pane.getByRole('button', { name: 'Approve' }).click();
   await expect(pane).toContainText(HEAD);
   expect(sent).toHaveLength(1);
@@ -516,13 +523,8 @@ test('an approval of no known risk asks like a critical one, and a refusal shows
   page,
 }) => {
   const reason = 'acme/app#16: its gate is on an older head';
-  const { rows, card } = await waiting(page, {
-    'GET /api/journal': () => [200, { runs: [gateRun(16, null, '2026-11-19T05:00:00.000Z')], findings: [] }],
-    'POST /api/gate': () => {
-      const params = { command: 'cedarloom gate approve acme/app#16 --json', exitCode: 2, message: reason };
-      return [502, { code: 'command.failed', params }];
-    },
-  });
+  const runs = [gateRun(16, null, '2026-11-19T05:00:00.000Z')];
+  const { rows, card } = await waiting(page, {}, { runs, refuse: () => reason });
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(card).toContainText(HEAD);
   await card.getByRole('button', { name: 'Yes, merge it' }).click();
@@ -571,7 +573,7 @@ test('an approved change says Approved until its pull request is merged, moves n
 });
 
 test('the card after an answer takes no press for half a second', async ({ page }) => {
-  const { sent, rows, card } = await waiting(page);
+  const { sent, pass, rows, card } = await waiting(page);
   await page.clock.pauseAt(new Date('2026-11-19T06:11:00.000Z'));
   await card.getByRole('button', { name: 'Approve' }).click();
   await page.clock.runFor(500);
@@ -583,32 +585,38 @@ test('the card after an answer takes no press for half a second', async ({ page 
   await expect(monday).toBeDisabled();
   await page.clock.runFor(100);
   await expect(monday).toBeEnabled();
-  const again = page.waitForResponse(/\/api\/todo$/);
   await monday.click();
+  await expect(rows.nth(1)).toHaveText(/Question.*Answered/);
+  // The page draws what the server holds only while its clock runs.
+  await page.clock.resume();
+  await expect(outbox(page)).toHaveText(/^1 goes out in/);
+  const again = page.waitForResponse(/\/api\/todo$/);
+  await pass(10_000);
   await again;
   await page.clock.runFor(100);
   // The step without its question keeps the row it was answered in, so nothing in it moves.
   await expect(rows.nth(1)).toHaveText(/Question.*Answered/);
-  expect(sent.at(-1)).toEqual({ target: 'acme/docs#9', letter: 'B', question: 'IC_kwDOA1b2' });
+  expect(sent.at(-1)).toMatchObject({ target: 'acme/docs#9', letter: 'B', question: 'IC_kwDOA1b2' });
 });
 
 test('a question shows why its answer was refused and takes one to the newer question', async ({ page }) => {
   const newer = { id: 'IC_kwDOA1c3', options: [{ letter: 'A', label: 'Start on Monday' }] };
-  const command = 'cedarloom answer acme/docs#9 A --question IC_kwDOA1b2';
   let step: object = askedStep;
-  const { card } = await waiting(
+  const { pass, card } = await waiting(
     page,
+    { 'GET /api/todo': () => [200, { steps: [step], findings: [] }] },
     {
-      'GET /api/todo': () => [200, { steps: [step], findings: [] }],
-      'POST /api/answer': () => {
+      path: '/inbox?group=questions',
+      refuse: () => {
         step = { ...askedStep, question: newer };
-        return [502, { code: 'command.failed', params: { command, exitCode: 1, message: 'a newer question exists' } }];
+        return 'a newer question exists';
       },
     },
-    '/inbox?group=questions',
   );
   await card.getByRole('button', { name: 'A: Keep Sunday (recommended)' }).click();
-  await expect(card.getByText(`${command} stopped with exit code 1: a newer question exists`)).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  await pass(10_000);
+  await expect(card.getByRole('alert')).toContainText('a newer question exists');
   await expect(card.getByRole('button', { name: 'A: Start on Monday' })).toBeEnabled();
   await accessible(page);
 });
@@ -655,4 +663,135 @@ test('the inbox fits every width in English and German, its card in a sheet on a
   await expect(rows.first()).toContainText('Approved');
   await expect(rows.first().getByRole('button')).toBeFocused();
   expect(sent).toHaveLength(1);
+});
+
+// The words at the end of the status line, which open what is not sent yet.
+const outbox = (page: Page): Locator => page.locator('.status-line .sent');
+
+test('an answer counts down in the status line, which moves nothing, and z takes the last one back', async ({
+  page,
+}) => {
+  const { sent, pass, rows, card } = await waiting(page);
+  await rows.nth(2).getByRole('button').click();
+  const line = page.locator('.status-line');
+  const places = () =>
+    Promise.all([line.getByRole('button', { name: /^Undo/ }), page.locator('.keys-open'), outbox(page)].map(boxOf));
+  const before = await places();
+  await unmoved(page, async () => {
+    await card.getByRole('button', { name: 'Approve' }).click();
+    await expect(outbox(page)).toHaveText(/^1 goes out in (?:10|9|8) s$/);
+    await pass(4000);
+    await expect(outbox(page)).toHaveText(/^1 goes out in [1-6] s$/);
+  });
+  expect(await places()).toEqual(before);
+  await expect(rows.nth(2)).toContainText('Approved');
+  await page.keyboard.press('z');
+  await expect(outbox(page)).toHaveText('Everything is sent');
+  await expect(rows.nth(2)).not.toContainText('Approved');
+  await pass(20_000);
+  expect(sent).toEqual([]);
+});
+
+test('an answer the server did not send before it ended waits again', async ({ page }) => {
+  const { sent, end, rows, card } = await waiting(page);
+  await rows.nth(2).getByRole('button').click();
+  await card.getByRole('button', { name: 'Reject' }).click();
+  await expect(rows.nth(2)).toContainText('Rejected');
+  end();
+  await page.clock.runFor(11_000);
+  await expect(rows.nth(2)).not.toContainText('Rejected');
+  await rows.nth(2).getByRole('button').click();
+  await expect(card.getByRole('button', { name: 'Reject' })).toBeEnabled();
+  expect(sent).toEqual([]);
+});
+
+test('an approval a newer commit overtook does not count, and the approval of the new commit says so', async ({
+  page,
+}) => {
+  const [high] = RUNS;
+  if (high === undefined) throw new Error('no run');
+  let run = high;
+  const { sent, pass, rows, card } = await waiting(
+    page,
+    { 'GET /api/journal': () => [200, { runs: [run], findings: [] }] },
+    {
+      path: '/inbox?group=approvals',
+      refuse: () => {
+        const { owner } = high.gates;
+        run = { ...high, gates: { owner: { ...owner, headSha: NEWER, openedAt: '2026-11-19T06:10:05.000Z' } } };
+        return 'its gate is on an older head';
+      },
+    },
+  );
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await expect(outbox(page)).toHaveText(/^1 goes out in/);
+  await pass(10_000);
+  await expect(rows).toHaveCount(2);
+  await rows.nth(1).getByRole('button').click();
+  await expect(card).toContainText('A new commit came before your approval was used');
+  await expect(card.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  expect(sent).toEqual([]);
+});
+
+test('approvals of low and medium risk are given in a group, which one Undo takes back; high and critical ones have no box', async ({
+  page,
+}) => {
+  const runs = [
+    ...RUNS,
+    gateRun(21, 'low', '2026-11-19T01:00:00.000Z'),
+    gateRun(22, 'medium', '2026-11-19T02:00:00.000Z'),
+    gateRun(23, null, '2026-11-19T02:30:00.000Z'),
+  ];
+  const { sent, pass, rows } = await waiting(page, {}, { path: '/inbox?group=approvals', runs });
+  await expect(rows).toHaveCount(5);
+  const boxes = page.locator('.inbox-asks').getByRole('checkbox');
+  await expect(boxes).toHaveCount(2);
+  await expect(rows.filter({ hasText: /Low|Medium/ }).getByRole('checkbox')).toHaveCount(2);
+  const approve = page.getByRole('main').getByRole('button', { name: /^Approve selected/ });
+  await expect(approve).toBeDisabled();
+  const give = async (): Promise<void> => {
+    await boxes.nth(0).check();
+    await boxes.nth(1).check();
+    await expect(approve).toHaveText('Approve selected (2)');
+    await approve.focus();
+    await page.keyboard.press('Enter');
+    await expect(outbox(page)).toHaveText(/^2 go out in \d+ s$/);
+  };
+  await give();
+  await page.keyboard.press('z');
+  await expect(outbox(page)).toHaveText('Everything is sent');
+  await give();
+  await pass(10_000);
+  await expect.poll(() => sent).toMatchObject([approval(21), approval(22)]);
+});
+
+test('"Not sent yet" lists what is held and takes it back by keyboard, and fits every width in both languages', async ({
+  page,
+}) => {
+  const { sent, pass, rows, card } = await waiting(page);
+  await rows.nth(2).getByRole('button').click();
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await expect(rows.nth(2)).toContainText('Approved');
+  await fitsEverywhere(page);
+  // What the status line says is cut nowhere, in the longer language too.
+  for (const width of [320, 390, 768, 1280, 1440]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
+    await page.setViewportSize({ width, height: 900 });
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    expect(await outbox(page).evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
+  }
+  await outbox(page).focus();
+  await page.keyboard.press('Enter');
+  const pane = page.getByRole('complementary', { name: 'Not sent yet' });
+  await expect(pane.getByRole('listitem')).toHaveCount(1);
+  await accessibleInBoth(page);
+  await paneFits(page, pane);
+  await pane.getByRole('button', { name: /^Undo: / }).focus();
+  await page.keyboard.press('Enter');
+  await expect(pane.getByRole('listitem')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+  await expect(outbox(page)).toBeFocused();
+  await pass(20_000);
+  expect(sent).toEqual([]);
 });

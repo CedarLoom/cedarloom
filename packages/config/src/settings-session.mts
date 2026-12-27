@@ -1,7 +1,7 @@
 // Session: where and how a worker's session runs, its sandbox and its credentials, and the agent whose plugin install the command runs.
 import { EXTENSION_PROVIDER, HOSTED, names, refusal } from '@cedarloom/contracts/names';
 import { HOST_NAME } from '@cedarloom/contracts/origins';
-import { CONTAINER_SANDBOXES, NETWORK, SANDBOXES } from '@cedarloom/contracts/sandbox';
+import { CONTAINER_SANDBOXES, NETWORK, RUNTIME, SANDBOXES } from '@cedarloom/contracts/sandbox';
 import { type GithubApp, PROVIDERS, type Secret } from '@cedarloom/contracts/session';
 import { WORKER_MODES } from '@cedarloom/hosts/claude';
 import { DEFAULT_AGENT } from '@cedarloom/hosts/registry';
@@ -28,15 +28,17 @@ export type SessionSettings = {
   workers: { tokens: Record<string, TokenSource> } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
   // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none, srt, podman or docker; the only hosts an srt worker
-  // reaches, none for its open network; and the engine network a container sandbox joins, null for the engine's own.
+  // reaches, none for its open network; the engine network a container sandbox joins, null for the engine's own; and the OCI runtime its container runs under, null for
+  // the engine's default.
   sandbox: string;
   sandboxDomains: string[];
   sandboxNetwork: string | null;
+  sandboxRuntime: string | null;
   terminalCommand: string[] | null;
   containerEngine: string | null;
   worktreesBesideClone: boolean;
 };
-export const SESSION_EFFECTS: Record<string, Effect[]> = Object.fromEntries(['workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand'].map((key) => [key, ['security']]));
+export const SESSION_EFFECTS: Record<string, Effect[]> = Object.fromEntries(['workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'sandboxRuntime', 'terminalCommand'].map((key) => [key, ['security']]));
 
 // The GitHub App under which the owner lets the watcher approve (workers.tokens.github.app.approve), null without one or on another host.
 export function approvingApp({ workers, providers }: { workers: SessionSettings['workers']; providers: { repository: string } }): GithubApp | null {
@@ -54,7 +56,7 @@ export function sandboxSessionWhy(sandbox: string, session: string | undefined, 
   return `${sandbox} runs the plain session provider's workers only${name === 'terminal' ? ', and the terminal one\'s under srt on Linux' : ''}`;
 }
 
-// What the forms cannot state: how sandbox, session, sandboxDomains and sandboxNetwork go together, and the platform srt runs on.
+// What the forms cannot state: how sandbox, session, sandboxDomains, sandboxNetwork and sandboxRuntime go together, and the platform srt runs on.
 export function sandboxErrors(doc: Record<string, unknown>): string[] {
   const { sandbox: box, session } = doc;
   const found: string[] = [];
@@ -66,6 +68,7 @@ export function sandboxErrors(doc: Record<string, unknown>): string[] {
   }
   if (doc['sandboxDomains'] !== undefined && box !== 'srt') found.push('sandboxDomains: only a worker with sandbox "srt" is held to these hosts; set sandbox to "srt" or remove the list');
   if (doc['sandboxNetwork'] !== undefined && !CONTAINER_SANDBOXES.includes(box as string)) found.push(`sandboxNetwork: only a worker in a container sandbox (${CONTAINER_SANDBOXES.join(', ')}) joins this network; set sandbox to one or remove the key`);
+  if (doc['sandboxRuntime'] !== undefined && !CONTAINER_SANDBOXES.includes(box as string)) found.push(`sandboxRuntime: only a worker in a container sandbox (${CONTAINER_SANDBOXES.join(', ')}) runs under this runtime; set sandbox to one or remove the key`);
   return found;
 }
 
@@ -83,6 +86,7 @@ export function resolveSession({ user, repo }: Layers, watch: Watch): { settings
       sandbox: (user['sandbox'] as string | undefined) ?? 'none',
       sandboxDomains: (user['sandboxDomains'] as string[] | undefined) ?? [],
       sandboxNetwork: (user['sandboxNetwork'] as string | undefined) ?? null,
+      sandboxRuntime: (user['sandboxRuntime'] as string | undefined) ?? null,
       terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
       containerEngine: (user['containerEngine'] as string | undefined) ?? null,
       worktreesBesideClone: user['worktreesBesideClone'] === true,
@@ -124,6 +128,7 @@ export const sessionForms = (d: SessionSettings): Record<string, Schema> => ({
   // An empty list would read as no hosts and open the network: only a missing key means open.
   sandboxDomains: named('Hosts sandbox may reach', ruled('must be a non-empty list of host names, as api.example.com or *.example.com, with no scheme, port or path; leave it out for the open network', { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' })),
   sandboxNetwork: named('Container network', ruled('must be the name of an engine network, as none, of letters, digits, ., _ and -', { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' })),
+  sandboxRuntime: named('Container runtime', ruled('must be the name of a runtime the engine knows, as runsc, of letters, digits, ., _ and -', { ...pattern(RUNTIME, 'The name of a runtime the engine knows, as runsc.'), description: 'The OCI runtime a worker in a container sandbox runs under, as runsc for gVisor (experimental); unset, the engine\'s default.' })),
   terminalCommand: named('Command opening a terminal', ruled('must be a list of non-empty strings, the program first', { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' })),
   worktreesBesideClone: named('Worktrees beside the clone', bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone)),
   containerEngine: named('Container engine to check', ruled(`must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`, { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' })),

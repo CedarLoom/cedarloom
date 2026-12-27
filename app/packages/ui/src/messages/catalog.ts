@@ -816,6 +816,8 @@ export const MESSAGE_IDS = [
   'ui.inbox.group',
   'ui.inbox.groups',
   'ui.inbox.keys',
+  'ui.inbox.leaves',
+  'ui.inbox.look-again',
   'ui.inbox.newer-commit',
   'ui.inbox.none',
   'ui.inbox.owner',
@@ -932,6 +934,14 @@ export const MESSAGE_IDS = [
   'ui.offline.again',
   'ui.organization.link',
   'ui.organization.note',
+  'ui.outbox',
+  'ui.outbox.about',
+  'ui.outbox.all',
+  'ui.outbox.answered',
+  'ui.outbox.count',
+  'ui.outbox.row',
+  'ui.outbox.said',
+  'ui.outbox.words',
   'ui.overview.health',
   'ui.overview.never',
   'ui.overview.section',
@@ -1471,6 +1481,7 @@ export const MESSAGE_IDS = [
   'ui.usage.window',
   'ui.view',
   'ui.view.failed',
+  'ui.view.missing',
   'ui.ways',
   'ui.ways.critical',
   'ui.ways.name',
@@ -2300,6 +2311,8 @@ export interface MessagePlaceholders {
   'ui.inbox.group': 'group';
   'ui.inbox.groups': never;
   'ui.inbox.keys': never;
+  'ui.inbox.leaves': 'state';
+  'ui.inbox.look-again': never;
   'ui.inbox.newer-commit': 'head';
   'ui.inbox.none': 'picked';
   'ui.inbox.owner': 'owner';
@@ -2307,7 +2320,7 @@ export interface MessagePlaceholders {
   'ui.inbox.proposals-failed': never;
   'ui.inbox.pull': never;
   'ui.inbox.review': 'findings' | 'rounds';
-  'ui.inbox.said': 'title';
+  'ui.inbox.said': 'held' | 'title';
   'ui.inventory.empty': 'part';
   'ui.inventory.hooks': 'state';
   'ui.inventory.lead': never;
@@ -2416,6 +2429,14 @@ export interface MessagePlaceholders {
   'ui.offline.again': never;
   'ui.organization.link': 'owner';
   'ui.organization.note': never;
+  'ui.outbox': never;
+  'ui.outbox.about': never;
+  'ui.outbox.all': 'act';
+  'ui.outbox.answered': 'letter';
+  'ui.outbox.count': 'count';
+  'ui.outbox.row': 'seconds' | 'state';
+  'ui.outbox.said': 'state';
+  'ui.outbox.words': 'count' | 'seconds' | 'state';
   'ui.overview.health': 'item';
   'ui.overview.never': never;
   'ui.overview.section': 'section';
@@ -2955,6 +2976,7 @@ export interface MessagePlaceholders {
   'ui.usage.window': 'window';
   'ui.view': 'view';
   'ui.view.failed': never;
+  'ui.view.missing': 'part';
   'ui.ways': never;
   'ui.ways.critical': 'count';
   'ui.ways.name': 'way';

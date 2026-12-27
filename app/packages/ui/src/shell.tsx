@@ -35,6 +35,7 @@ import { CountBadge } from './count-badge.tsx';
 import { reportMetrics } from './client-metrics.ts';
 import { ClientContext, ReadOnlyContext } from './client-context.ts';
 import { APP_REPO_URL, bugReportInfo, detectOs, issueUrl, releaseNotesUrl } from './github-page.ts';
+import { Outbox } from './outbox.tsx';
 import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Shown, useAnswer } from './load.tsx';
 import { useMediaQuery } from './media-query.ts';
@@ -304,15 +305,14 @@ const TOOLBARS: Partial<Record<string, (props: { client: Api }) => ReactNode>> =
 };
 
 // The view's heading, and the toolbar of the view where it has one.
-const PageHeader = ({ title, toolbar }: { title: string | undefined; toolbar: ReactNode }): ReactNode =>
-  title === undefined ? null : (
-    <div className="page-header">
-      <Title order={1} size="h2">
-        {title}
-      </Title>
-      {toolbar}
-    </div>
-  );
+const PageHeader = ({ title, toolbar }: { title: string; toolbar: ReactNode }): ReactNode => (
+  <div className="page-header">
+    <Title order={1} size="h2">
+      {title}
+    </Title>
+    {toolbar}
+  </div>
+);
 
 // Sidebar footer links: the GitHub repo, supporting the project, installed version next to What's new, and Report a bug.
 const SideLinks = ({
@@ -478,11 +478,21 @@ const useFooterLinks = (watched: WatchedRepos): { version: string | null; notesU
 
 const useShellRoute = () => {
   const pathname = useLocation({ select: (location) => location.pathname });
-  const { top, page, filtered } = usePage();
-  const extensionView = useParams({ strict: false, select: (params) => params.view });
+  const { top, page, open, filtered } = usePage();
+  const { view, owner, repo, number } = useParams({ strict: false });
   // A page's tabs keep the focus as they switch.
   const main = useMainFocus(page?.to ?? pathname);
-  const title = page === undefined ? extensionView : text('ui.view', { view: page.view });
+  const title =
+    page === undefined ? (view ?? text('ui.view.missing', { part: 'title' })) : text('ui.view', { view: page.view });
+  // A page's first tab opens with the page, so it goes by the page's name.
+  const tab =
+    page === undefined || open === undefined || open === page.tabs?.[0] ? title : text('ui.view', { view: open.view });
+  const project = [owner, repo].filter((part) => part !== undefined).join('/');
+  const item = number === undefined ? project : `${project}#${number}`;
+  const tabTitle = [item, tab, text('ui.title')].filter((part) => part !== '').join(' · ');
+  useEffect(() => {
+    document.title = tabTitle;
+  }, [tabTitle]);
   return { filtered, main, title, Toolbar: TOOLBARS[top] };
 };
 
@@ -591,7 +601,7 @@ const Content = ({
   opened,
 }: {
   main: RefObject<HTMLElement | null>;
-  title: string | undefined;
+  title: string;
   toolbar: ReactNode;
   offer: (next: Offer | null) => void;
   opened: ReturnType<typeof useSession>;
@@ -610,8 +620,12 @@ const Content = ({
             <Views {...opened} />
           </OfferContext>
         </main>
+        <StatusLine
+          lost={lost !== null}
+          undoRef={setUndo}
+          outbox={opened.client && <Outbox client={opened.client} lost={lost !== null} />}
+        />
       </FrameSlots>
-      <StatusLine lost={lost !== null} undoRef={setUndo} />
     </LostContext>
   );
 };
