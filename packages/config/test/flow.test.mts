@@ -680,6 +680,20 @@ void test('flow: instruction file confinement: a step reads its file from its te
   assert.deepEqual(loadFlowById('own', { project, env, instructions: true }).instructions.map((i) => i.text), ['The repository\'s text.\n']);
 });
 
+void test('flow: a project template read at a commit loads with a model at the owner\'s floor and is refused with one below it', (t) => {
+  const root = makeDir(t);
+  const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
+  const read = (model: string) => {
+    const [list, triage, ...ends] = readOnlyTriageTemplate().steps;
+    const text = JSON.stringify(readOnlyTriageTemplate({ id: 'own', steps: [list!, { ...triage!, role: 'review', agent: 'claude', model, effort: 'high' }, ...ends] }));
+    const answers: Record<string, string> = { 'rev-parse': '', 'ls-tree': `100644 blob abc123 ${text.length}\t.cedarloom/flows/own.flow.json\n`, 'cat-file': text };
+    const git = (command = '') => answers[command] ?? assert.fail(`git ${command}`);
+    return loadFlowAtRef('own', { git, ref: 'main', flow: FLOW, modelFloor: { review: { model: 'opus', effort: 'high' } } }, env);
+  };
+  assert.equal(fieldsOf(read('opus').template, 1)['model'], 'opus');
+  assert.throws(() => read('sonnet'), /step triage: a project template runs a step on claude sonnet high, below the owner's review role/);
+});
+
 void test('flow: chain validation: the built-in Full chains Shape and Implement with review, and a chain naming a chain or itself, a missing link or a flow twice fails naming the link', (t) => {
   const root = makeDir(t);
   const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
