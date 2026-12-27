@@ -9,13 +9,6 @@
   min-height: 1.75rem;
 }
 
-.plugins-warning {
-  padding: var(--cl-space-sm-md);
-  border: 1px solid var(--cl-warn-line);
-  border-radius: var(--cl-radius-md);
-  background: var(--cl-warn-fill);
-}
-
 .plugins-name {
   justify-self: start;
   text-align: left;

@@ -1,18 +1,17 @@
-import type { JsonValue } from '@cedarloom/core';
-import { Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
+import { Code, Group, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { extensionField } from './extension-field.ts';
 import { inTurn } from './in-turn.ts';
 import { Empty } from './listing.tsx';
-import { Failed, focused, Load, received } from './load.tsx';
+import { Load, received, refusalText } from './load.tsx';
 import { text } from './message.ts';
-import { accepted, useRequest } from './request.ts';
-import { type FieldDraft, SettingControl } from './setting-control.tsx';
-import { settingActions } from './setting-draft.ts';
-import { currentDraftValue, initialDraft } from './settings-form.tsx';
+import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
+import { namedBy, SettingName } from './setting-name.tsx';
+import { Outcome } from './setting-change.tsx';
+import { isWide, SavingControl, useSettingEdit } from './settings-form.tsx';
 
 const listed = (client: Api) => client.GET('/api/extensions');
 // An extension as the client reads it, whose schemas and values are any JSON.
@@ -20,42 +19,46 @@ type Extension = NonNullable<Awaited<ReturnType<typeof listed>>['data']>[number]
 type SettingProps = { client: Api; id: string; field: ReturnType<typeof extensionField> };
 
 /**
- * A setting's typed control from its schema, and Save once the value changed; the extensions it answers replace the list,
+ * A setting in one row: what it does and its typed control from its schema, which saves by itself, with Undo; the extensions it answers replace the list,
  * in the order the saves ran.
  */
 const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
-  const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
   const queries = useQueryClient();
-  const value = currentDraftValue(field, draft);
   const setting = field.path.join('.');
-  const saving = useRequest((next: JsonValue) =>
+  // `cedarloom ext set` takes no value out again, so the first one has no Undo, as a hidden one.
+  const saved = { ...field, hidden: field.value === undefined };
+  const { control, ...change } = useSettingEdit(saved, field, (value) =>
     inTurn('extensions', async () => {
       const params = { path: { id, setting } };
-      const answer = await client.POST('/api/extensions/{id}/settings/{setting}', { params, body: { value: next } });
-      accepted(answer);
+      const answer = await client.POST('/api/extensions/{id}/settings/{setting}', { params, body: { value } });
+      if (answer.data === undefined) return refusalText(answer.error);
       // A read that started before the save would answer the settings before it.
       await queries.cancelQueries({ queryKey: ['extensions'], exact: true });
       queries.setQueryData(['extensions'], received(answer));
-      return true;
+      return null;
     }),
   );
+  const headed = useId();
+  const { description, ...node } = field.node;
   return (
-    <Stack gap={4} align="stretch" role="group" aria-label={setting}>
-      <SettingControl field={field} draft={draft} disabled={saving.sending} onChange={setDraft} />
-      {settingActions(field, value).showSave && value !== undefined && (
-        <Group>
-          <Button size="xs" loading={saving.sending} onClick={() => void saving.send(value)}>
-            {text('ui.settings.save')}
-          </Button>
-        </Group>
-      )}
-      {saving.data === true && (
-        <Text size="sm" role="status" tabIndex={-1} ref={focused}>
-          {text('ui.extension.saved', { setting })}
-        </Text>
-      )}
-      {saving.error !== null && <Failed message={saving.error} focus />}
-    </Stack>
+    <SettingLine label={setting}>
+      <SettingParts
+        // Without a title the key is the heading, so it is not said twice.
+        name={
+          <SettingName
+            id={headed}
+            title={field.node.title ?? setting}
+            settingKey={field.node.title === undefined ? null : setting}
+          />
+        }
+        about={description}
+        wide={isWide(control.draft)}
+        state={null}
+      >
+        <SavingControl {...control} field={{ ...field, node, headedBy: namedBy(headed) }} />
+      </SettingParts>
+      <Outcome change={change} field={field} scope="user" words={text('ui.extension.saved', { setting })} />
+    </SettingLine>
   );
 };
 
@@ -91,26 +94,26 @@ const ExtensionSection = ({ client, extension }: { client: Api; extension: Exten
   const { id, version, approved, builtIn } = extension;
   const settings = shownHere(extension);
   return (
-    <Paper withBorder radius="md" p="md" role="group" aria-labelledby={`extension-${id}`}>
-      <Stack gap="md">
-        <Group gap="sm">
-          <Title order={2} size="h4" id={`extension-${id}`}>
-            <Code fz="inherit">{id}</Code>
-          </Title>
-          <Text size="sm" c="dimmed">
-            {version}
-          </Text>
-          {!approved && (
-            <StatusBadge kind="feature" status={builtIn === true ? 'off' : 'security'}>
-              {text('ui.extension.unapproved', { builtIn: String(builtIn === true) })}
-            </StatusBadge>
-          )}
-        </Group>
+    <Stack gap="xs" role="group" aria-labelledby={`extension-${id}`}>
+      <Group gap="sm">
+        <Title order={2} size="h4" id={`extension-${id}`}>
+          <Code fz="inherit">{id}</Code>
+        </Title>
+        <Text size="sm" c="dimmed">
+          {version}
+        </Text>
+        {!approved && (
+          <StatusBadge kind="feature" status={builtIn === true ? 'off' : 'security'}>
+            {text('ui.extension.unapproved', { builtIn: String(builtIn === true) })}
+          </StatusBadge>
+        )}
+      </Group>
+      <SettingLines>
         {settings.map((setting) => (
           <ListedSetting key={setting.name} client={client} id={id} setting={setting} />
         ))}
-      </Stack>
-    </Paper>
+      </SettingLines>
+    </Stack>
   );
 };
 

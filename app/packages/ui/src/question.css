@@ -3,11 +3,15 @@
   overflow-wrap: anywhere;
 }
 
-/* Inline confirmation banner shown before a security-affecting or batch settings change. */
-.confirm-box {
-  margin-top: var(--cl-space-sm);
+/* A question that stands in a dialog, a card or a side column of something else, and a warning beside one. */
+.question-box,
+.plugins-warning {
   padding: var(--cl-space-sm-md);
   border: 1px solid var(--cl-warn-line);
   border-radius: var(--cl-radius-md);
   background: var(--cl-warn-fill);
+}
+
+.question-box {
+  margin-top: var(--cl-space-sm);
 }

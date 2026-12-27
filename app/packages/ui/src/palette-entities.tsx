@@ -79,13 +79,14 @@ const jobEntries = (jobs: Jobs): PaletteCommand[] =>
     ];
   });
 
-// Each key of the user config and of host.json, which opens Settings filtered to it.
+// Each setting of the user config and of host.json, found by its title and key, which opens its row in Settings.
 const keyEntries = (read: SettingsRead | null, open: (key: string) => void): PaletteCommand[] => {
   if (read === null) return [];
   const fields = [...settingFields(read, 'user'), ...settingFields(read, 'host')];
-  return [...new Set(fields.map(({ path }) => path.join('.')))].map((key) => ({
+  const titles = new Map(fields.map(({ path, node }) => [path.join('.'), node.title]));
+  return [...titles].map(([key, title]) => ({
     id: `key:${key}`,
-    label: key,
+    label: title === undefined ? key : `${title} (${key})`,
     group: groupOf('keys'),
     kind: 'item' as const,
     icon: <KeyRound size={16} aria-hidden />,
@@ -212,7 +213,8 @@ export const usePaletteEntities = (
     ...inbox,
     ...taskEntries(reads.tasks ?? [], jobs),
     ...jobEntries(jobs),
-    ...keyEntries(settings, (key) => void navigate({ to: '/settings', search: { key } })),
+    // The row it opens scrolls to itself.
+    ...keyEntries(settings, (key) => void navigate({ to: '/settings', search: { key }, resetScroll: false })),
     ...ruleEntries(
       guard,
       (rule) => void navigate({ to: '/settings', search: { tab: 'guards', rule: rule.id, layer: layerOf(rule) } }),

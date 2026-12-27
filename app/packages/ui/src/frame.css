@@ -123,6 +123,11 @@
   box-shadow: var(--cl-shadow-raised);
 }
 
+/* A question asked from a side column stands in its place until it is answered. */
+.side-pane:has(~ .side-pane:not([hidden])) {
+  display: none;
+}
+
 .side-pane-head,
 .side-pane-foot {
   display: flex;
@@ -214,6 +219,9 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
     flex: 0 1 7rem;
     min-width: 0;
     font-size: var(--cl-type-caption-font-size);
+    /* As high in one line as in two, so a change being sent moves nothing. */
+    min-height: 2rem;
+    align-content: center;
     line-height: 1rem;
   }
 }
