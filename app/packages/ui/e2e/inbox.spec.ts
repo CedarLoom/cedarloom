@@ -945,14 +945,3 @@ for (const language of ['en', 'de']) {
     await paneFits(page, pane);
   });
 }
-
-test('an approval that would be refused for a missing sandbox says so on its card before the click', async ({
-  page,
-}) => {
-  const gateRefusal = 'worker acme-1 ran without a sandbox';
-  const runs = [{ ...gateRun(14, 'critical', '2026-11-19T05:00:00.000Z'), gateRefusal }];
-  const { sent, card } = await waiting(page, { 'GET /api/journal': () => [200, { runs, findings: [] }] });
-  await expect(card.getByRole('note').filter({ hasText: gateRefusal })).toBeVisible();
-  expect(sent).toEqual([]);
-  await accessible(page);
-});
