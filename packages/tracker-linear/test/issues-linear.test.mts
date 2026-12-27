@@ -18,11 +18,44 @@ const sentBy = (args: string[], input?: string) => {
   const parsed = input ? JSON.parse(input) : {};
   return { method: args[0]!, url: args[1]!, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined };
 };
+// A query's points by Linear's published rules: 0.1 a property, 1 an object, a connection's children times its first, 50 without one.
+const points = (query: string, variables: Record<string, unknown> = {}): number => {
+  const tokens = query.slice(query.indexOf('{')).match(/"(?:[^"\\]|\\.)*"|\$?\w+|[^\s\w]/g) ?? [];
+  let i = 0;
+  // In tenths of a point: the fields up to the closing brace, and what one of nodes holds, which its connection multiplies.
+  const fields = (): { sum: number; nodes: number | null } => {
+    let sum = 0;
+    let nodes: number | null = null;
+    for (i++; tokens[i] !== '}'; ) {
+      const name = tokens[i++];
+      let first = 50;
+      if (tokens[i] === '(') {
+        for (let depth = 0; ; i++) {
+          if (tokens[i] === '(') depth++;
+          else if (tokens[i] === ')' && --depth === 0) break;
+          else if (depth === 1 && tokens[i] === 'first') first = Number(tokens[i + 2]!.startsWith('$') ? variables[tokens[i + 2]!.slice(1)] : tokens[i + 2]);
+        }
+        i++;
+      }
+      if (tokens[i] !== '{') { sum += 1; continue; }
+      const inner = fields();
+      if (name === 'nodes') nodes = 10 + inner.sum;
+      else sum += inner.nodes === null ? 10 + inner.sum : first * inner.nodes + inner.sum;
+    }
+    i++;
+    return { sum, nodes };
+  };
+  return Math.ceil(fields().sum / 10);
+};
+// Replays the recorded answers, and holds every query sent below half of the 10,000 points Linear refuses above.
 const replay = (steps: string[]) => {
   const calls: ReturnType<typeof sentBy>[] = [];
   let i = 0;
   const run = (args: string[], input?: string) => {
-    calls.push(sentBy(args, input));
+    const sent = sentBy(args, input);
+    calls.push(sent);
+    const cost = points(sent.body.query, sent.body.variables);
+    assert.ok(cost < 5000, `${cost} points: ${sent.body.query}`);
     const next = steps[i++];
     assert.ok(next, `unexpected call #${i}: ${args.join(' ')}`);
     return next.startsWith('{') ? next : load(next);
@@ -47,7 +80,7 @@ test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id
     assert.equal(calls[0]!.url, 'https://api.linear.app/graphql');
     assert.deepEqual(calls[0]!.body.variables.filter, {
       team: { key: { eq: 'ENG' } },
-      state: { type: { nin: ['completed', 'canceled'] } },
+      state: { type: { nin: ['completed', 'canceled', 'duplicate'] } },
       labels: { some: { name: { eqIgnoreCase: 'cl:ready' } } },
       title: { containsIgnoreCase: 'OAuth' },
       creator: { isMe: { eq: true } },
@@ -170,14 +203,14 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     });
   }
   {
-    const { run, calls } = replay(['comment', 'add-blocker', 'team', 'edit', 'team', 'edit']);
+    const { run, calls } = replay(['comment', 'add-blocker', 'team', 'edit']);
     const p = linearIssues(run);
     assert.equal(p.canCloseAsDuplicate(), true);
     p.close('ENG', 42, { duplicateOf: 10, comment: 'Duplicate of ENG-10' });
     assert.deepEqual(calls[1]!.body.variables.input, { issueId: 'ENG-42', relatedIssueId: 'ENG-10', type: 'duplicate' });
-    assert.deepEqual(calls[3]!.body.variables.input, { stateId: 'st-dup' });
+    assert.equal(calls.length, 2);
     p.close('ENG', 42, { reason: 'not planned' });
-    assert.deepEqual(calls[5]!.body.variables.input, { stateId: 'st-canceled' });
+    assert.deepEqual(calls[3]!.body.variables.input, { stateId: 'st-canceled' });
   }
   {
     const { run, calls } = replay(['team', 'edit']);
@@ -318,6 +351,58 @@ test('linear outside edit: an edited comment names no editor and is listed as an
   assert.deepEqual(linearIssues(replay([commentWith(null)]).run).comments('ENG', 42, false)[0]!.editors, []);
 });
 
+const answer = (data: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data }) });
+
+test("linear points: Linear's own examples count as documented, and the reads of many issues stay below the limit at their full size", () => {
+  assert.equal(points('query { user(id: "me") { createdIssues { nodes { id title createdAt } } } }'), 66);
+  assert.equal(points('query { user(id: "me") { createdIssues(first: 10) { nodes { id title createdAt } } } }'), 14);
+  const more = { hasNextPage: true, endCursor: 'c' };
+  const numbers = Array.from({ length: 170 }, (_, n) => n + 1);
+  const { run, calls } = replay([
+    'list', 'updated-since', 'list', 'list', ...Array<string>(4).fill('list'), ...Array<string>(9).fill('labelled'),
+    answer({ teams: { nodes: [{ id: 't', key: 'ENG', states: { nodes: [] }, labels: { nodes: [{ id: 'a', name: 'a' }], pageInfo: more } }] }, issueLabels: { nodes: [{ id: 'b', name: 'b' }], pageInfo: more } }),
+    answer({ team: { labels: { nodes: [{ id: 'c', name: 'c' }] } } }),
+    answer({ issueLabels: { nodes: [{ id: 'd', name: 'd' }] } }),
+    answer({ issue: { relations: { nodes: [] } } }),
+    answer({ viewer: { email: 'jane@acme.example' } }),
+    answer({ viewer: { admin: true } }),
+  ]);
+  const p = linearIssues(run);
+  p.list('ENG', { state: 'all', limit: 1000 });
+  p.updatedSince('ENG', '2026-12-10T00:00:00.000Z', 1000);
+  assert.deepEqual(p.inventory('ENG', 'all').failures, []);
+  p.triggerEvents('ENG', 'issue.matched', { query: ['{}'] }, '2026-12-10T00:00:00Z');
+  p.origins('ENG', numbers);
+  p.labelled(numbers.map((number) => ({ repo: 'ENG', number })));
+  assert.deepEqual(p.labelNames('ENG'), ['a', 'c', 'b', 'd']);
+  p.blocking('ENG', 42);
+  p.login();
+  p.viewerPermission('ENG');
+  assert.equal(calls.length, 23);
+});
+
+test('linear labelled: the tasks of two teams are read by number, a missing one leaves the others, whatever case the team key has', () => {
+  const issue = (number: number, label: string) => ({ number, labels: { nodes: [{ name: label }] }, history: { nodes: [] } });
+  const { run, calls } = replay([answer({ issues: { nodes: [issue(7, 'c'), issue(42, 'a')] } }), answer({ issues: { nodes: [issue(42, 'b')] } })]);
+  assert.deepEqual(linearIssues(run).labelled([{ repo: 'eng', number: 42 }, { repo: 'OPS', number: 42 }, { repo: 'eng', number: 999 }, { repo: 'ENG', number: 7 }]), [
+    { labels: ['a'], added: [] }, { labels: ['b'], added: [] }, null, { labels: ['c'], added: [] },
+  ]);
+  assert.deepEqual(calls[0]!.body.variables, { filter: { team: { key: { eqIgnoreCase: 'eng' } }, number: { in: [42, 999, 7] } }, first: 3 });
+});
+
+test('linear duplicate: an issue in the duplicate state is closed as a duplicate and blocks nothing, and the move to it closes', () => {
+  const state = { id: 's', name: 'Merged away', type: 'duplicate' };
+  const p = linearIssues(replay([
+    answer({ issue: { number: 42, title: 'T', url: 'u', createdAt: 'c', updatedAt: 'u', state } }),
+    answer({ issue: { id: 'i', inverseRelations: { nodes: [{ id: 'r', type: 'blocks', issue: { id: 'b', number: 12, state, team: { key: 'ENG' } } }] } } }),
+    answer({ issue: { history: { nodes: [{ createdAt: '2026-12-10T10:00:00.000Z', actor: null, fromState: { type: 'started' }, toState: state }] } } }),
+  ]).run);
+  const { state: read, stateReason } = p.view('ENG', 42);
+  assert.deepEqual([read, stateReason], ['CLOSED', 'DUPLICATE']);
+  assert.deepEqual(p.blockers('ENG', 42, false), [{ repo: 'ENG', number: 12, state: 'CLOSED' }]);
+  assert.deepEqual(p.events('ENG', 42, false).map((e) => e.event), ['moved', 'closed']);
+});
+
 test('linear origins: one read by number, an issue it does not hold left out, an integration as a bot, unless it names the person it wrote for', () => {
   const nodes = [{ number: 42, title: 'A', description: 'B', creator: { email: 'ada@example.com', admin: true }, labels: { nodes: [{ name: 'cl:p1' }] } }, { number: 43, title: 'C', description: null, creator: null, botActor: { name: 'Sentry', userDisplayName: null }, labels: { nodes: [] } }, { number: 44, title: 'D', description: null, creator: null, botActor: { name: 'Slack', userDisplayName: 'Rita' }, labels: { nodes: [] } }];
   const { run, calls } = replay([JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issues: { nodes } } }) })]);
@@ -326,5 +411,5 @@ test('linear origins: one read by number, an issue it does not hold left out, an
     [43, { title: 'C', author: 'Sentry', association: 'NONE', bot: true, labels: [], body: '' }],
     [44, { title: 'D', author: null, association: 'NONE', bot: false, labels: [], body: '' }],
   ]);
-  assert.deepEqual(calls[0]!.body.variables, { filter: { team: { key: { eq: 'ENG' } }, number: { in: [42, 43, 44, 999] } }, first: 4 });
+  assert.deepEqual(calls[0]!.body.variables, { filter: { team: { key: { eqIgnoreCase: 'ENG' } }, number: { in: [42, 43, 44, 999] } }, first: 4 });
 });
