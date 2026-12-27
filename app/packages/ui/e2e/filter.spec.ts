@@ -21,7 +21,11 @@ test.beforeAll(() => {
 
 // The only item of acme/site: Home lists ended tasks, not the overview's merged pull requests.
 const siteTask = { ...endedTask('merged', '2026-11-19T04:00:00.000Z'), repo: 'acme/site' };
-const withSiteTask = { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [siteTask] }] as [number, unknown] };
+const withSiteTask = {
+  ...machine,
+  ...dashboards,
+  'GET /api/tasks': () => [200, { tasks: [siteTask] }] as [number, unknown],
+};
 
 test('the repository filter narrows each view, stays in the address from view to view and clears at once', async ({
   page,
