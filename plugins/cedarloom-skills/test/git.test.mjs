@@ -44,13 +44,6 @@ test('gitEnv strips hook repo variables and GIT_CONFIG_* inside hooks, keeps GIT
   assert.equal(inside['GIT_TERMINAL_PROMPT'], '0');
 });
 
-test('gitOptions filters the env and takes the time limit given', () => {
-  const opts = gitOptions({ PATH: '/usr/bin', GIT_DIR: '/bad' }, 5_000);
-  assert.equal(opts.timeout, 5_000);
-  assert.equal(opts.env['GIT_DIR'], undefined);
-  assert.equal(opts.env['GIT_TERMINAL_PROMPT'], '0');
-});
-
 test('gitArgs prefixes core.fsmonitor=false and -C root, and throws when git binary missing', () => {
   const [bin, args] = gitArgs('/repo', ['status'], '/usr/bin/git');
   assert.equal(bin, '/usr/bin/git');

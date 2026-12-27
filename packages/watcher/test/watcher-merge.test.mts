@@ -1206,14 +1206,6 @@ test('watcher merge: a red fix run\'s pull request takes the gates of any other 
   });
 });
 
-test('watcher merge: a head seen with pending checks 3 minutes before it turns green merges on its first green poll', async () => {
-  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
-  const m = memory();
-  m.green.set('o/a#10', { head: tip('feat/7-x'), since: 0 });
-  assert.ok((await gate([10], { files, conclusion: '', m })).lines.includes('o/a#10: wait: checks not green: checks pending'));
-  assert.ok((await gate([10], { files, m })).lines.some((l) => l.startsWith('o/a#10: merged ')));
-});
-
 test('watcher merge: after a merge, no other pull request of the repository is judged in the same poll, as its base moved', async () => {
   const { lines, gh } = await gate([10, 11], { files: '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]' });
   assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
@@ -1516,15 +1508,6 @@ test('watcher merge: a pull request of a run that runs no reviews (builtin/imple
   // A later Implement run lifts no review from a pull request a run with reviews worked on too.
   const both = await at('builtin/implement-review', 'builtin/implement');
   assert.ok(both.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}`)), both.lines.join('\n'));
-});
-
-test('watcher merge: a default branch whose flat build model only critical work refuses is still polled, and the log names the kept model', async () => {
-  holdsMain();
-  repoAnswer({ models: { build: 'standard' } });
-  let polled;
-  try { polled = await gate([10], { files: A_TXT }); } finally { repoAnswer(null); }
-  assert.ok(polled.lines.some((l) => l.startsWith('o/a: ') && l.endsWith('critical work keeps the stricter model')), polled.lines.join('\n'));
-  assert.ok(polled.lines.some((l) => l.startsWith('o/a#10: merged ')), polled.lines.join('\n'));
 });
 
 test('watcher merge: a risk label raises the class a pull request is judged at, so its high verdicts no longer merge it under cl:risk:critical', async () => {

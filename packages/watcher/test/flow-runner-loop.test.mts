@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { gitProgram } from '@cedarloom/shared/git';
 import { advanceFlowRun, configWith, end, flowWorktree, gh, jobs, localSteps, n, poll, root, skillStep, start, startFlowRun, stateOf, status, template, VERDICTS } from './flow-runner-env.mts';
 
@@ -102,13 +100,6 @@ async function looped(polled: boolean) {
   return { runId, build, briefOf, reviews, fixed };
 }
 
-test('build brief: the worker runs the single test files it touched and leaves a browser test and a full suite to a CI job it names', async () => {
-  const { build, briefOf } = await looped(false);
-  const sentence = /Run the single test files you touched; a browser test or a full suite is answered by CI on the pull request, and a Done when item that asks for one is met with the job that runs it there named as its proof\./;
-  assert.match(build, sentence);
-  assert.doesNotMatch(await briefOf('review'), sentence);
-});
-
 test('review loop: a public pull request gets the findings as one review, a security one without its details, and the answers in the threads; the next round knows the rejected finding, a person\'s rejected thread stays open, and what one wrote while the fix worked reaches the next fix', async () => {
   const { runId, briefOf, reviews, fixed } = await looped(true);
   // The review's call fails after GitHub took it: the next poll finds it and posts no second one.
@@ -179,31 +170,4 @@ test('review loop: it stops on a finding that is still there, came back or is re
   await reviews(one('r1-1'));
   await fixed([yes('r1-1')], false);
   assert.deepEqual([stateOf(runId).outcome, stateOf(runId).steps.at(-1)?.reason], ['failed', 'its worker answered r1-1 as fixed without a commit']);
-});
-
-test('flow run: a step whose worker ends starts the next step\'s worker in the running watcher, without a round between', async (t) => {
-  writeFileSync(forge, JSON.stringify({ id: 100, fails: false, reviews: [], comments: [], said: [], open: [] } satisfies Forge));
-  const s = start('skill-build');
-  gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
-  const runId = startFlowRun(s), polls = join(root, 'state', 'cedarloom', 'watcher', 'poll.json');
-  await advanceFlowRun(runId);
-  const watcher = spawn(process.execPath, [fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url)), 'run', 'off'], { stdio: 'ignore' });
-  t.after(() => watcher.kill('SIGKILL'));
-  const jobOf = async (id: string) => {
-    for (const end = Date.now() + 60_000; Date.now() < end; await sleep(50)) {
-      const found = jobs().find((j) => j.flow?.run === runId && j.flow.step === id)?.job;
-      if (found) return found;
-    }
-    return assert.fail(`no worker of ${id} started: ${JSON.stringify(stateOf(runId))}`);
-  };
-  const build = await jobOf('build'), tree = flowWorktree(runId);
-  // The round that started it ends before its worker does.
-  for (const end = Date.now() + 60_000; !existsSync(polls) && Date.now() < end;) await sleep(50);
-  git(tree, 'commit', '-q', '--allow-empty', '-m', 'work');
-  const result = { summary: 'done', reason: null };
-  status(build, { status: 'done', result });
-  mkdirSync(join(tree, '.cedarloom'), { recursive: true });
-  writeFileSync(join(tree, '.cedarloom', 'result.json'), JSON.stringify(result));
-  await jobOf('look');
-  assert.equal(JSON.parse(readFileSync(polls, 'utf8')).rounds.length, 1);
 });

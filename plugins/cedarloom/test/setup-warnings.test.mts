@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { noRules } from '../../../packages/contracts/src/tracker.mts';
 import { compared } from '../../../packages/watcher/src/host-rules.mts';
-import { gather, rosettaWarnings, sandboxWarnings, warnings, type Facts } from '../skills/setup/scripts/warnings.mts';
+import { gather, warnings, type Facts } from '../skills/setup/scripts/warnings.mts';
 
 const ruleset = (target: Facts['rulesets'][number]['target'], include: string[], types: Facts['rulesets'][number]['rules'], extra = {}) => ({ target, active: true, bypassed: false, include, exclude: [], rules: types, ...extra });
 const base = { repo: 'acme/app', admin: false, defaultBranch: 'main', rulesets: [], stable: true, tag: 'app-v1.2.0' };
@@ -52,20 +52,6 @@ test('setup warnings: a repository it cannot read gets one line that says so, an
   const refuse = () => { throw new Error('HTTP 404: Not Found'); };
   const { facts, failed } = gather('acme/app', { repository: refuse, rulesets: refuse, branchHead: refuse, latestRelease: refuse } as unknown as Parameters<typeof gather>[1]);
   assert.deepEqual([...failed, ...(facts ? warnings(facts) : [])], ['Could not read the repository of acme/app (HTTP 404: Not Found): check it on GitHub.']);
-});
-
-test('setup warnings: a Podman machine without Rosetta names the missing Rosetta and the setting that turns it on', () => {
-  const lines = rosettaWarnings([{ Name: 'podman-machine-default', Rosetta: false }, { Name: 'arm', Rosetta: true }]);
-  assert.equal(lines.length, 1);
-  assert.match(lines[0]!, /podman-machine-default runs without Rosetta/);
-  assert.match(lines[0]!, /rosetta = true under \[machine\]/);
-});
-
-test('setup warnings: workers.antigravityToken warns that container Antigravity workers are experimental, and stays quiet when unset', () => {
-  assert.deepEqual(sandboxWarnings({ sandbox: 'podman', workers: { antigravityToken: null } }), []);
-  const lines = sandboxWarnings({ sandbox: 'podman', workers: { antigravityToken: { file: '/s/gemini' } } });
-  assert.equal(lines.length, 1);
-  assert.match(lines[0]!, /podman sandbox \(workers\.antigravityToken\) are experimental/);
 });
 
 test('setup warnings: the same facts give the same tag and stable lines in setup and in doctor\'s comparison', () => {

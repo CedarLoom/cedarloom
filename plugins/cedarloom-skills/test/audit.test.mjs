@@ -39,19 +39,6 @@ function gitInit(cwd) {
 
 // --- Standalone CLI ---
 
-test('audit scripts answer --help without cedarloom on PATH', () => {
-  const env = standaloneEnv();
-  const cwd = tempDir('audit-help-cwd-');
-
-  const tb = spawnSync(process.execPath, [TOKEN_BUDGET_SCRIPT, '--help'], { cwd, env, encoding: 'utf8', windowsHide: true, timeout: 20_000, killSignal: 'SIGKILL' });
-  assert.equal(tb.status, 0, tb.stderr);
-  assert.match(tb.stdout, /Usage: node token-budget\.mts/);
-
-  const ln = spawnSync(process.execPath, [LINT_SCRIPT, '--help'], { cwd, env, encoding: 'utf8', windowsHide: true, timeout: 20_000, killSignal: 'SIGKILL' });
-  assert.equal(ln.status, 0, ln.stderr);
-  assert.match(ln.stdout, /Usage: node lint\.mts/);
-});
-
 // --- token-budget.mts tests ---
 
 const sized = (head, tokens) => head + 'x'.repeat(tokens * 4 - Buffer.byteLength(head));

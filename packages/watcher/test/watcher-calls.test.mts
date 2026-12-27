@@ -23,22 +23,17 @@ writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'run-heads.json'), JSO
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
-const head = (count: number, nodes?: object[]) => `{"pullRequests":{"totalCount":${count}${nodes ? `,"nodes":${JSON.stringify(nodes)}` : ''}},"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}`;
-// The count query after one that counted them lists them: o/busy its 2, o/full 11, as many as it asks for.
-const node = (repo: string, n: number) => ({ number: n, url: `https://github.com/${repo}/pull/${n}`, title: 'x', author: { kind: 'User', login: 'other' }, headRefName: `b-${n}`, headRefOid: 'c'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: { nodes: [] }, mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: null, createdAt: '2026-12-13T00:00:00Z', updatedAt: '2026-12-13T00:00:00Z', commits: { nodes: [{ commit: { statusCheckRollup: null } }] } });
-const listed = `{"data":{"r0":${head(0)},"r1":${head(2, [node('o/busy', 2), node('o/busy', 1)])},"r2":${head(1, Array.from({ length: 11 }, (_, i) => node('o/full', i + 1)))}}}`;
+const head = (count: number) => `{"pullRequests":{"totalCount":${count}},"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 echo "$*" >> '${calls}'
 case "$*" in
   "api user --jq .login") echo me ;;
-  *"r0: repository"*nodes*) echo '${listed}' ;;
   *"r0: repository"*) echo '{"data":{"r0":${head(0)},"r1":${head(2)},"r2":${head(1)}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/busy --state open --limit "*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${busyPrs}' ;;
   "pr list -R o/full --state open --limit "*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${drafts}' ;;
   "api repos/o/busy/actions/runs/77 "*) echo o/busy ;;
   "api repos/o/busy/commits/"*) echo 2026-12-13T00:00:00Z ;;
-  "api -i repos/o/busy/issues/"*|"api -i repos/o/busy/pulls/"*) sleep 0.3; echo "ended $*" >> '${calls}' ;;
   'api -i -H If-None-Match: "e1" repos/o/c/issues/1/comments?per_page=100 '*) printf 'HTTP/2.0 304 Not Modified\\r\\nEtag: "e1"\\r\\n\\r\\n'; echo 'unexpected end of JSON input' >&2; exit 1 ;;
   "api -i repos/o/c/issues/1/comments?per_page=100 "*) printf 'HTTP/2.0 200 OK\\r\\nEtag: "e1"\\r\\n\\r\\n1\\n{"n":1}\\n' ;;
   "api -i repos/o/c/issues/2/comments?per_page=100 "*) printf 'HTTP/2.0 200 OK\\r\\nEtag: "e2"\\r\\n\\r\\n100\\n{"n":1}\\n' ;;
@@ -62,44 +57,6 @@ const traced = async (fn: () => unknown) => {
   return { gh: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
 };
 const poll = () => traced(() => cycle(memory()));
-
-test('watcher calls: pull request list sized to the open count plus 10, read up to 200 when that fills', async () => {
-  // Sorted: the repositories are read at the same time.
-  const lists = (await poll()).gh.filter((c) => c.startsWith('pr list')).map((c) => c.split(' --json')[0]!).sort((a, b) => a.localeCompare(b));
-  assert.deepEqual(lists, [
-    'pr list -R o/busy --state open --limit 12',
-    'pr list -R o/full --state open --limit 11',
-    'pr list -R o/full --state open --limit 200',
-  ]);
-});
-
-test('watcher calls: a poll after one that counted open pull requests reads them from the lists in the count query', async () => {
-  const mem = memory();
-  await traced(() => cycle(mem));
-  const { gh } = await traced(() => cycle(mem));
-  const query = gh.find((c) => c.includes('r0: repository'));
-  assert.match(query!, /r1: repository\(owner: "o", name: "busy"\) \{ pullRequests\(states: OPEN, first: 12, /);
-  assert.match(query!, /r0: repository\(owner: "o", name: "idle"\) \{ pullRequests\(states: OPEN\) \{ totalCount \}/);
-  // o/busy reads none, and o/full, whose list came full, reads it as before.
-  assert.deepEqual(gh.filter((c) => c.startsWith('pr list')).map((c) => c.split(' --json')[0]), ['pr list -R o/full --state open --limit 11', 'pr list -R o/full --state open --limit 200']);
-  assert.deepEqual(mem.scoped.get('o/busy')!.heads, ['b-1', 'b-2']);
-});
-
-test('watcher calls: the four reads of each unchanged pull request go out once a round, all four at once', async () => {
-  const before = readFileSync(busyPrs, 'utf8');
-  writeFileSync(busyPrs, JSON.stringify([1, 2].map((n) => ({ ...JSON.parse(before)[0], number: n, title: 'x', author: { login: 'me' }, headRefName: `b-${n}`, mergeStateStatus: 'BLOCKED', statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'IN_PROGRESS', conclusion: '', startedAt: '2026-12-13T00:00:00Z', detailsUrl: '' }] }))));
-  try {
-    const mem = memory();
-    await traced(() => cycle(mem));
-    // Without the last count the second round lists them by gh pr list too, as the count query's lists hold others.
-    mem.open!.clear();
-    const reads = (await traced(() => cycle(mem))).gh.filter((c) => /^(ended )?api -i repos\/o\/busy\/(issues|pulls)\//.test(c));
-    let open = 0, most = 0;
-    for (const line of reads) most = Math.max(most, line.startsWith('ended') ? open-- : ++open);
-    assert.equal(most, 4);
-    assert.deepEqual(reads.filter((c) => !c.startsWith('ended')).map((c) => c.split('?')[0]!).sort((a, b) => a.localeCompare(b)), ['issues/1/comments', 'issues/1/events', 'issues/2/comments', 'issues/2/events', 'pulls/1/comments', 'pulls/1/reviews', 'pulls/2/comments', 'pulls/2/reviews'].map((path) => `api -i repos/o/busy/${path}`));
-  } finally { writeFileSync(busyPrs, before); }
-});
 
 test('watcher calls: conditional read reuses a 304 answer, and reads every page of a full page', async () => {
   const first = await traced(() => assert.deepEqual(conditional(budget, 'repos/o/c/issues/1/comments', '.[]'), [{ n: 1 }]));

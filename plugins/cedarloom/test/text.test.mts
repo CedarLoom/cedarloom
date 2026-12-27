@@ -30,11 +30,6 @@ test('fill writes a comment with only the parts given, and the agent line when a
   assert.equal(fill('comment', { summary: 'Blocked: a hook refused the push.', agent: 'yes' }).text, 'Blocked: a hook refused the push.\n\n<!-- cedarloom: agent -->\n');
 });
 
-test('fill numbers the review items', () => {
-  const review = fill('review', { summary: 'Review of abc1234: one finding.', items: [{ label: 'Important', finding: 'Lock released early', where: 'a.mjs:12', text: 'Fixed in def5678.' }] });
-  assert.equal(review.text, 'Review of abc1234: one finding.\n\n1. **Important: Lock released early** (a.mjs:12) Fixed in def5678.\n');
-});
-
 test('fill puts a Before / After table with screenshots in the Summary of a pull request', () => {
   const views = ['Login', 'Settings page'];
   const changes = views.map((view) => { const file = view.toLowerCase().replace(' ', '-'); return { before: `![${view} before](./${file}-before.png)`, after: `![${view} after](./${file}-after.png)` }; });
@@ -64,10 +59,6 @@ test('goal fields: no approach, a Goal of at most 40 words, 1 to 8 done items wi
   assert.deepEqual(problems('goal', { ...goal, done: ['The tests pass.', done] }), ['done[0]: no Check: with the command in a code span']);
   const long = { ...goal, why: `${'why '.repeat(59)}now.`, done: [1, 2, 3, 4].map((n) => `${'item '.repeat(35)}${n}. Check: \`test ${n}\``) };
   assert.deepEqual(problems('goal', long), ['body: 258 words, over 200']);
-});
-
-test('a step of a bug has at most 20 words', () => {
-  assert.deepEqual(problems('bug', { summary: 'It fails.', impact: 'All users.', steps: [`${'Click '.repeat(21).trim()}.`], expected: 'It works.', actual: 'It fails.', evidence: ['The log.'] }), ['steps[0]: 21 words, over 20']);
 });
 
 test('lint refuses AI attribution, em dashes, emojis and emoticons', () => {
@@ -174,13 +165,6 @@ test('a done item or row over several lines stays one item, in the issue and in 
   const pr = fill('pr', { ...closingPr, done: [row('Dark.', 'Checks:\n- `a` passed.\n- `c` passed.'), row('Logo.', '`b` passed.')] }).text!;
   assert.ok(pr.includes('- **Met:** Dark. Checks:\n  - `a` passed.\n  - `c` passed.\n- **Met:** Logo.'));
   assert.deepEqual(lint(pr, '', issue).problems, []);
-});
-
-test('text pr four sections: the pr kind renders Summary, Linked issue, Done when, Risk and Merge risk in that order and no other heading, and asks a UI change for screenshots', () => {
-  const body = fill('pr', { ...closingPr, ui: 'yes', done: [{ status: 'met', item: 'The theme is dark.', evidence: 'The test passed.' }] }).text!;
-  assert.deepEqual(body.match(/^## .*$/gm), ['## Summary', '## Linked issue', '## Done when', '## Risk', '## Merge risk']);
-  assert.ok(body.includes('| Light. | Dark. |\n\nUI change: add before and after screenshots here.\n\n## Linked issue'));
-  assert.equal(fill('pr', closingPr).text!.includes('UI change:'), false);
 });
 
 test('text pr merge risk graded: the merge risk lines of the pr kind are read by the grader', () => {

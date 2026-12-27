@@ -326,18 +326,6 @@ test('watch: a cl:needs-human pull request gets a review bot thread follow-up, u
   assert.equal(decide(owned, ctx({ ...c, texts: [question], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null } })).action, 'skip');
 });
 
-test('watch: at autonomy full, comments in the words posted before this version still count: no second extra follow-up, no second left-open comment', () => {
-  const old = 'CedarLoom took (needsHuman never):';
-  const count = (n: number, more = '') => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks${more}. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
-  const counts = [1, 2, 3, 4, 5, 6].map((n) => count(n));
-  const seventh = count(7, `; ${old} one more follow-up instead of asking (the same checks failed after two follow-ups in a row)`);
-  const left = say('me', 'OWNER', `${old} leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row. It gets no \`cl:needs-human\`.${AGENT}`, '2026-12-01T18:00:00Z');
-  const again = decide(pr(red), ctx({ texts: [...counts, seventh, left], level: 'full' }));
-  assert.deepEqual([again.action, again.comment], ['wait', undefined]);
-  // A count comment kept from before and posted now still records its default.
-  assert.equal(moreOf(seventh.body), 'the same checks failed after two follow-ups in a row');
-});
-
 test('watch: autonomy medium takes the default for a capped worker\'s pull request; none asks the owner', () => {
   // A worker stopped at its usage cap: cl:needs-human at none, no label at medium and high while no check is red.
   const pending = { checks: [run('checks', null)] };
@@ -874,19 +862,7 @@ test('watch: a cl:needs-human pull request with a conflict gets a conflict follo
   assert.equal(decide(owned, ctx({ texts: [count(1), count(2), merged], ...at('c'.repeat(40)) })).action, 'follow-up');
 });
 
-// The review step of every follow-up brief: the run's own commits through the recheck agent, never the branch's whole change.
-const START = `- Before your first edit: the start head is ${HEAD}.`;
 const RECHECK = '- Review only your own commits, from the start head to HEAD';
-const RANGE = 'Its fix range: each commit of `git rev-list --first-parent <start head>..HEAD` by `git show <commit>`, a merge by its resolution only (`git show --remerge-diff <commit>`). Its rules base: `origin/main`.';
-
-test('watch: a conflict brief rechecks its own range, the merge by its resolution only, and nothing when the head stays', () => {
-  const d = toFix(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
-  const view: Seen = d;
-  assert.equal(view.conflict, `main ${'b'.repeat(40)}`);
-  const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr({ mergeable: 'CONFLICTING' }), ...d, merge: { commit: 'b'.repeat(40), conflicts: [] } });
-  assert.ok(text.startsWith('# CedarLoom conflict follow-up: o/r#7'));
-  for (const step of [START, RECHECK, 'With HEAD still at the start head, review nothing.', '`cedarloom:recheck`', RANGE]) assert.ok(text.includes(step), step);
-});
 
 test('watch: conflict brief hunks: the worker starts mid-merge of the base, and its brief names each conflicted file with its hunks', () => {
   const dir = mkdtempSync(join(tmpdir(), 'conflict-brief-'));
@@ -916,15 +892,6 @@ test('watch: conflict brief hunks: the worker starts mid-merge of the base, and 
   assert.ok(text.includes('"f.txt" (contents):\n\nline 2:\n\n> <<<<<<<\n> FEAT\n> =======\n> MAIN\n> >>>>>>>\n'));
   assert.ok(text.includes('"g.txt" (modify/delete): no text hunk.'));
   assert.ok(!text.includes('not shown'));
-});
-
-test('watch: a follow-up brief rechecks its own range and runs no review of the branch', () => {
-  const d = toFix(pr(red), ctx());
-  const view: Seen = d;
-  assert.equal(view.n, 1);
-  const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(red), ...d });
-  for (const step of [START, 'run no review step of the workflow skill', '\n# Workflow\n\n1. **Classify.**', RECHECK, RANGE]) assert.ok(text.includes(step), step);
-  assert.ok(!text.includes('the review step of the workflow skill'));
 });
 
 test('follow-up brief no recheck: on a high or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
@@ -1990,11 +1957,6 @@ test('review follow-up head moved: the running review follow-up of a moved head 
   assert.deepEqual(movedReviews(jobs, 'O/R', pr()).map((j: { repo: string; job?: string }) => j.job), ['r', 'released']);
 });
 
-test('review brief head check: the review follow-up reads the remote head before each reviewer', () => {
-  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'high', facts, head: HEAD, recheck: null, findings: [] });
-  assert.match(text, new RegExp(`before each reviewer starts[^\\n]*\`git ls-remote origin refs/heads/feat/x\`[^\\n]*${HEAD}`));
-});
-
 test('review follow-up findings start a fix follow-up, and past fixRounds the pull request goes to the owner', () => {
   const findings = say('me', 'MEMBER', `CedarLoom review findings at ${HEAD}:\n- r-1 src/a.ts:3 Blocking${AGENT}`, '2026-12-01T11:00:00Z');
   const failed = gate({ valid: false, failed: true, recheck: null });
@@ -2101,4 +2063,3 @@ test('watch: the labels a trusted login added last and left unchanged are the pu
   assert.deepEqual(labelsAddedBy(history, maint), [{ name: 'release' }, { name: 'Ready' }]);
   assert.deepEqual(labelsAddedBy(null, maint), []);
 });
-

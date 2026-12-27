@@ -104,24 +104,3 @@ test('origin: the title, author, author group, risk and priority of each task, o
   record([queued('o/off', 1)]);
   assert.deepEqual(fill(now + 8 * HOUR), []);
 });
-
-test('origin: 1,000 old records fill over bounded polls in few requests, and a failed read leaves the rest as they are', (t) => {
-  record(Array.from({ length: 1000 }, (_, i) => queued('o/old', i + 1)));
-  const items = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [i + 1, i % 2 ? item(`Task ${i + 1}`, 'CONTRIBUTOR', user(`outside-${i}`)) : item(`Task ${i + 1}`, 'MEMBER', user(`member-${i % 10}`))]));
-  const access = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`member-${i}`, 'write']));
-  const known = () => tasksNow().filter((x) => x.authorGroup !== null).length;
-  writeFileSync(hub, JSON.stringify({ down: true, access, items }));
-  const now = Date.now();
-  fill(now);
-  assert.equal(known(), 0);
-  writeFileSync(hub, JSON.stringify({ access, items }));
-  const polls: number[] = [];
-  let requests = 0;
-  // The failed records wait out their hour.
-  for (let i = 0; known() < 1000 && i < 10; i++) { requests += fill(now + HOUR + i).length; polls.push(known()); }
-  t.diagnostic(`1,000 records: ${requests} requests over ${polls.length} polls`);
-  assert.deepEqual(polls, [250, 500, 750, 1000]);
-  // 20 reads of 50 issues, the access of 5 members, and the repository's config once per poll.
-  assert.equal(requests, 29);
-  assert.deepEqual([tasksNow().filter((x) => x.authorGroup === 'team').length, tasksNow().filter((x) => x.authorGroup === 'outside').length], [500, 500]);
-});

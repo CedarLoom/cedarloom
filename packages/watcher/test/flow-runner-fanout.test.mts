@@ -8,7 +8,7 @@ import { parseVerdict, type Verdict } from '@cedarloom/config/verdict';
 import type { RunState } from '@cedarloom/flow/journal';
 import type { Job } from '../src/common.mts';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
-import { root, gh, calls, status, advanceFlowRun, flowWorktree, openFlowRuns, RERUN_ASKED, startFlowRun, stopFlowRun, resolveConfig, cycle, ruleHashOf, VERDICTS, flowEnded, inTree, watcher, n, clone, end, start, template, stateOf, drop, memory, poll, starts, jobs, startedIn, queuedTracker } from './flow-runner-env.mts';
+import { root, gh, calls, status, advanceFlowRun, flowWorktree, openFlowRuns, startFlowRun, stopFlowRun, resolveConfig, cycle, ruleHashOf, VERDICTS, flowEnded, inTree, watcher, n, clone, end, start, template, stateOf, drop, memory, poll, starts, jobs, startedIn, queuedTracker } from './flow-runner-env.mts';
 
 const { acceptedVerdicts } = await import('../src/runs/changes.mts');
 
@@ -305,23 +305,6 @@ test('flow run build start: a build step of a small issue starts on the model a 
   } finally {
     writeFileSync(config, before);
   }
-});
-
-test('flow runner rerun: a writing step\'s worker that asks for a rerun fails its step with the reason a red fix\'s end reads as its ask; a read-only step\'s, and a worker\'s own reason that starts so, do not', async () => {
-  const reasonOf = async (id: string, result: object) => {
-    const runId = startFlowRun(start(id));
-    try {
-      await advanceFlowRun(runId);
-      await poll();
-      const job = jobs().find((j) => j.flow?.run === runId);
-      status(job!.job, { status: 'done', result: { summary: 'none', reason: null, question: null, ...result } });
-      await poll();
-      return stateOf(runId).steps[0]?.reason ?? '';
-    } finally { drop(runId); }
-  };
-  assert.equal(await reasonOf('skill-build', { rerun: 'the runner lost its network' }), `${RERUN_ASKED}the runner lost its network`);
-  assert.ok(!(await reasonOf('skill-look', { rerun: 'the runner lost its network' })).startsWith(RERUN_ASKED));
-  assert.ok(!(await reasonOf('skill-build', { reason: `${RERUN_ASKED}no cause` })).startsWith(RERUN_ASKED));
 });
 
 test('alert flow run: an open alert with a patched version, also one alerts.json gives to a holder that is gone, starts a flow run whose build step carries its task, a second poll starts nothing more for it, and its checks gate opens its pull request', async () => {

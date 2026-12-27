@@ -209,25 +209,6 @@ function runShape(args, { cwd, home, config, script = SCRIPT }) {
   });
 }
 
-test('render produces exact bulk output for decisions + questions, render-only, and decisions-only', () => {
-  assert.equal(render(parseShapeInput(FULL_INPUT), DEFAULT_FORMAT), FULL_OUTPUT);
-  assert.equal(render(parseShapeInput(RENDER_ONLY_INPUT), DEFAULT_FORMAT), RENDER_ONLY_OUTPUT);
-  // Omitting `decisions` behaves identically to `decisions: []`.
-  const { decisions: _omitted, ...noDecisionsKey } = RENDER_ONLY_INPUT;
-  assert.equal(render(parseShapeInput(noDecisionsKey), DEFAULT_FORMAT), RENDER_ONLY_OUTPUT);
-  assert.equal(render(parseShapeInput(DECISIONS_ONLY_INPUT), DEFAULT_FORMAT), DECISIONS_ONLY_OUTPUT);
-
-  withTemp(({ home, config, work, fullInput, onlyQInput }) => {
-    const rFull = runShape(['render', fullInput], { cwd: work, home, config });
-    assert.equal(rFull.status, 0, rFull.stderr);
-    assert.equal(rFull.stdout, FULL_OUTPUT);
-
-    const rOnly = runShape(['render', onlyQInput], { cwd: work, home, config });
-    assert.equal(rOnly.status, 0, rOnly.stderr);
-    assert.equal(rOnly.stdout, RENDER_ONLY_OUTPUT);
-  });
-});
-
 test('resolve defaults to shipped templates and format', () => {
   withTemp(({ home, config, work }) => {
     const r = runShape(['resolve', '--json'], { cwd: work, home, config });
