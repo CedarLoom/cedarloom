@@ -10,6 +10,7 @@
 // learnPushRules adds what a refused push to a work branch named to the entry of the branch the work goes into, which learnedPushRules
 // reads. No read of that branch shows the rules of another, so they stay a week after the last refusal that named one.
 // refreshedBranchRules reads the host whatever is kept, and names the rules that changed since the last read, null for a first one.
+// An entry stays 30 days after its read, far longer than its rules count as fresh, so that comparison outlasts reads of other branches.
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -18,7 +19,7 @@ import { BRANCH_RULE_NAMES, type BranchRuleName, joined, NO_BRANCH_YET, type Rul
 import { DIR, edited, type Memory, namesOf, type Poll, readJson, repositoryOf, trackerOf, writeJson } from './common.mts';
 
 const BRANCH_RULES = join(DIR, 'branch-rules.json');
-const MAX_AGE_MS = 24 * 3_600_000, PUSHES_MS = 7 * MAX_AGE_MS;
+const MAX_AGE_MS = 24 * 3_600_000, PUSHES_MS = 7 * MAX_AGE_MS, KEEP_MS = 30 * MAX_AGE_MS;
 // The rules a refused push names: those on what it holds, and that it may not be forced.
 export type PushRules = RuleSet & { noForcePush?: boolean };
 
@@ -78,12 +79,12 @@ function read(provider: RepositoryProvider, login: string, repo: string, branch:
   const etags: Etags = new Map(Object.entries(keptAt(provider, login, repo, branch, file)?.etags ?? {}));
   const rules = provider.branchRules(repo, branch, etags);
   if (rules.unread.includes(NO_BRANCH_YET)) return rules;
-  // Under the file's lock: a newer read another process kept wins, and entries older than a day go, but for one with a learned rule.
+  // Under the file's lock: a newer read another process kept wins, and other entries older than KEEP_MS go, but for one with a learned rule.
   try {
     mkdirSync(dirname(file), { recursive: true });
     edited(file, () => {
       const all = readJson<Record<string, Kept>>(file, {});
-      const others = Object.entries(all).filter(([k, v]) => k !== key && (v?.learned !== undefined || heldPushes(v, now) !== undefined || Date.parse(v?.at ?? '') > now - MAX_AGE_MS));
+      const others = Object.entries(all).filter(([k, v]) => k !== key && (v?.learned !== undefined || heldPushes(v, now) !== undefined || Date.parse(v?.at ?? '') > now - KEEP_MS));
       const newer = whole(all[key]) && Date.parse(all[key].at) > now;
       const { learned, learnedAt } = all[key] ?? {}, holds = learned && (rules.unread.length > 0 || Date.parse(learnedAt ?? '') >= now);
       const pushes = heldPushes(all[key], now);

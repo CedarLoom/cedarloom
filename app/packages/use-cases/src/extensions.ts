@@ -204,7 +204,7 @@ export const extensionRunStart = async (
   body: ExtensionActionRun,
 ): Promise<Opened<ExtensionRunState>> => {
   const args = await confirmedAction(exec, path, body, true);
-  return args.ok ? runs.start(args.value) : args;
+  return args.ok ? runs.start(['ext', 'run', ...args.value]) : args;
 };
 
 /**

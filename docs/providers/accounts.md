@@ -10,6 +10,8 @@ An accounts provider reads account usage windows and login health for a worker a
 
 Each account carries a `"kind"`: `"api-key"` for one that pays per use and has no usage windows (as OpenCode's keys), else `"subscription"`. `cedarloom accounts --json` prints it for every account.
 
+The Accounts page shows whether each agent on `signed-in` is signed in, and signs in to Claude Code and Codex with their own command ([`cedarloom sign-in`](../cli/sign-in.md)). The command is a fact of the host, `signIn` in `packages/hosts/src/host.mts`. An agent on an extension's provider gets only that extension's actions.
+
 ## Extension providers
 
 An approved extension may provide an accounts provider: its manifest declares it with `"capability": "accounts"`, and `accounts.<agent>` names it as `<extension id>/<provider>` for any agent ([Extensions](../../site/docs/extensions/where-to-hook-in.mdx#providers)). Each call runs the provider with one subcommand and one JSON argument, in the extension's run environment, and checks what it prints against core's schema, `packages/providers/src/accounts/extension.schema.json`, published as `cli/contract/providers/accounts.schema.json`:
@@ -57,6 +59,7 @@ The capability lives in `packages/providers/src/accounts/`, its types in `packag
 - `registry.mts`: provider lookup (`accountsProvider`, which serves an extension's `<extension id>/<provider>` through `extension.mts`) and worker account selection (`pickAccount`, which names the provider that picked).
 - `profiles.mts`: keeps the [session profile folders](#session-profile-folders) a reading names.
 - `signed-in.mts`: the `signed-in` provider, delegating to each agent provider's `readUsage`.
+- `sign-in.mts`: the state of an agent's own account and the run of its sign-in command.
 - `run.mts`: the subprocess entry point (`read [--provider <agent>=<name>]... <agent>...` and `check [--provider <agent>=<name>]... <agent>`) used by the watcher, config reviewer routing, `cedarloom doctor` and `cedarloom accounts`.
 
 ## Safety and privacy

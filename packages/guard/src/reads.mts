@@ -13,7 +13,17 @@ export const reads = (words: string[]) => READERS.has(program(words[0] ?? '')) |
 // fills in but *.
 const PLAIN = /^(?:[\w \t\n.,:/@%+=~&;|*-]|> ?(?:\/dev\/null|&[12])(?![^\s;|&])|'[^']*'|"[^"$`\\]*")*$/;
 // Programs without an option that writes a file or starts a program.
-const ONLY_READ = new Set(['cat', 'head', 'tail', 'wc', 'ls', 'grep', 'cd', 'echo', 'true']);
+const ONLY_READ = new Set(['cat', 'head', 'tail', 'wc', 'ls', 'grep', 'cd', 'echo', 'true', 'cut', 'tr', 'du', 'jq']);
+// Programs that only read with these words alone. uniq writes its second operand, sed by -i and its w command, find by -delete, -exec and
+// -fprint, and rg starts the program --pre or --hostname-bin names.
+const FIND_TESTS = /^-(?:i?name|i?path|type|(?:max|min)depth|size|mtime|newer|empty|not|o|prune|print0?)$/;
+const READS_WITH: Record<string, (args: string[]) => boolean> = {
+  sort: (args) => args.every((w) => /^-[bdfghnruV]+$/.test(w)),
+  uniq: (args) => args.every((w) => /^-[cdiu]+$/.test(w)),
+  sed: ([quiet, script = '', ...files]) => quiet === '-n' && /^[\d,;$p]+$/.test(script) && !files.some((w) => w.startsWith('-')),
+  find: (args) => args.every((w) => !w.startsWith('-') || FIND_TESTS.test(w)),
+  rg: (args) => !args.some((w) => /^--(?:pre(?:=|$)|hostname-bin)/.test(w)),
+};
 // git in the folders its -C names. Another option before the subcommand may take the next word as its value, and -c may set a program that runs.
 function gitReads(words: string[]) {
   let at = 1;
@@ -23,5 +33,8 @@ function gitReads(words: string[]) {
   // name. A * may stand for a file named like an option.
   return GIT_READS.has(sub) && !words.some((w) => w.includes('*') || /^--(?:ou|no-i|text|ext)/.test(w) || (sub === 'grep' && /^(?:-\w*O|--op)/.test(w)));
 }
-/** Whether a command only reads, by its text and its calls as written: also git -C, and sort with letters that only choose the order (its -o writes a file). */
-export const onlyReads = (command: string, raw: string[][]) => PLAIN.test(command) && raw.every((words) => ONLY_READ.has(words[0] ?? '') || (words[0] === 'git' && gitReads(words)) || (words[0] === 'sort' && words.slice(1).every((w) => /^-[bdfghnruV]+$/.test(w))));
+/** Whether a command only reads, by its text and its calls as written. A * outside quotes may stand for a file named like an option, so READS_WITH takes no word with one. */
+export const onlyReads = (command: string, raw: string[][]) => {
+  const globs = command.replace(/'[^']*'|"[^"]*"/g, '').includes('*');
+  return PLAIN.test(command) && raw.every(([name = '', ...args]) => ONLY_READ.has(name) || (name === 'git' && gitReads([name, ...args])) || (Object.hasOwn(READS_WITH, name) && !(globs && args.some((w) => w.includes('*'))) && READS_WITH[name]!(args)));
+};

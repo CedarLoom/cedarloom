@@ -187,8 +187,14 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
       const qs = new URLSearchParams({ 'searchCriteria.status': status, 'api-version': API_VERSION });
       if (head) qs.set('searchCriteria.sourceRefName', `refs/heads/${head}`);
       if (limit && !author) qs.set('$top', String(limit));
-      const res = reqJson<{ value?: AzurePr[] }>('GET', `${t.gitApi}/pullrequests?${qs.toString()}`);
-      let items = res.value ?? [];
+      // The author is matched here, so that read takes every page.
+      if (author) qs.set('$top', '100');
+      let items: AzurePr[] = []; let page: AzurePr[];
+      do {
+        if (author) qs.set('$skip', String(items.length));
+        page = reqJson<{ value?: AzurePr[] }>('GET', `${t.gitApi}/pullrequests?${qs.toString()}`).value ?? [];
+        items.push(...page);
+      } while (author && page.length === 100 && items.length < 10_000);
       if (author) {
         const wanted = (author === '@me' ? self().login() : author).toLowerCase();
         items = items.filter((pr) => (identityLogin(pr.createdBy) ?? '').toLowerCase() === wanted);

@@ -26,11 +26,17 @@ export type PickedAccount = Pick & { provider: AccountProviderName };
 export type PickOptions = { model?: string; lines?: Lines; now?: number; running?: Partial<Record<string, number>> };
 export type WrappedCommand = { file: string; args: string[] };
 
+// The sign-in of an agent's own system account. why: why it is unread; command: what a person runs in a terminal; app: whether cedarloom
+// sign-in can run it for them.
+export type SignIn = { state: 'signed-in' | 'signed-out' | 'not-installed' | 'unread'; why?: string; command: string; app: boolean };
+
 export type AccountsProvider = {
   name: AccountProviderName;
   agents: readonly Agent[];
   read: (agent: Agent, now: number) => Promise<AccountReading>;
   check?: (agent: Agent) => Promise<AccountLoginCheck>;
+  // The sign-in of the agent of a reading, where the provider reads the agent's own account.
+  signIn?: (reading: AgentUsage) => Promise<SignIn>;
   pick?: (usage: AgentUsage, options?: PickOptions) => Pick | null;
   // interactive: a person runs the command later, when account may be the active one.
   wrap?: (account: string, args: string[], interactive?: boolean) => WrappedCommand;

@@ -157,6 +157,11 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     assert.deepEqual(calls[2]!.body.variables.input.labelIds, ['lbl-bug', 'lbl-sec']);
   }
   {
+    const refused = JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issueLabelCreate: { success: false, issueLabel: null } } }) });
+    const { run } = replay(['team', refused]);
+    assert.throws(() => linearIssues(run).create('ENG', 'Title', ['security'], 'Body'), /failed to create label security/);
+  }
+  {
     const { run, calls } = replay(['team', 'team', 'milestones', 'edit']);
     linearIssues(run).edit('ENG', 42, { title: 'Updated', body: 'New body', addLabels: ['bug'], removeLabels: ['cl:ready'], milestone: 'v1.2' });
     assert.deepEqual(calls[3]!.body.variables, {

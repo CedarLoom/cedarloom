@@ -27,9 +27,11 @@ const VENDORS: ReadonlyMap<string, string> = new Map(
 );
 const vendorName = (vendor: string): string => VENDORS.get(vendor) ?? vendor;
 
-// A model id of the grade table as a name: its last path part, in words.
-const modelName = (vendor: string, model: string): string => {
-  const words = (model.split('/').at(-1) ?? model)
+/** A model id as a name: its last path part in words after its vendor, the parts of its version joined by a point. */
+export const modelName = (vendor: string, model: string): string => {
+  const id = model.split('/').at(-1) ?? model;
+  const words = (id.startsWith(`${vendor}-`) ? id.slice(vendor.length + 1) : id)
+    .replaceAll(/(?<=-\d{1,2})-(?=\d{1,2}(?:-|$))/g, '.')
     .split('-')
     .map((word) => (/^gpt$/i.test(word) ? 'GPT' : word.charAt(0).toUpperCase() + word.slice(1)));
   return `${vendorName(vendor)} ${words.join(' ')}`;

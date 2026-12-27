@@ -174,6 +174,7 @@ test('guard: a read in a worktree below the state folder passes beside the word 
   for (const command of [
     `git -C ${tree} ls-files extensions`, `git -C "${tree}" --no-pager log --format='%h %s' -- extensions 2>/dev/null | head -5`, `cd ${tree} && grep -rn x extensions`,
     `cd ${tree} && wc -l extensions/a.mts extensions/b.mts | sort -rn`, `wc -l ${tree}/packages/extensions/src/*.mts | sort -rn | head -5`,
+    `cd ${tree} && sed -n 1,20p extensions/a.mts`, `sed -n '5,$p' ${tree}/extensions/a.mts`, `cd ${tree} && find extensions/ -type f -name '*.mts' | head`, `cd ${tree} && rg -n 'a.*b' extensions/ | cut -d: -f1 | sort | uniq -c`,
   ]) assert.equal(await shell(command), null, command);
   for (const command of [
     `cd ${top} && cp ~/x ${file}`, `cd ${top}; cat ~/x > ${file}`, `D=${top}; cp x "$D/${file}"`, `tar -C ${top} -xf a.tar ${file}`, `pushd ${top} && cp ~/x ${file}`, `(cd ${top} && cp ~/x ${file})`,
@@ -181,6 +182,7 @@ test('guard: a read in a worktree below the state folder passes beside the word 
     `cd ${tree}/link && cat ~/x > ${file}`, `cd ${tree}; cat ~/x > ~-/${file}`, `cd ${tree}; cd -; cat ~/x > ${file}`, `cp -R ~/l ${top}/watcher/z; cd ${top}/watcher/z; cp ~/x ${file}`,
     `git -C ${top} rm ${file}`, `git -C ${top} diff --output=${file}`, `git -C ${top} grep -nOrm x ${file}`, `git --namespace -C rm log ${top}/${file}`, `git -C ${top} --namespace log rm ${file}`, `git -C ${top} log {--output=${file},HEAD}`, `git -c core.pager=x log ${top}/${file}`, `GIT_EXTERNAL_DIFF=rm git -C ${top} diff ${file}`,
     `cat x | sort -o ${top}/${file}`, `cd ${top} && cat ~/x | sort -ro${file}`, `cat x | sort -rn > ${top}/${file}`, `echo ${top}/${file} | PATH=/tmp/x sort -rn`, `printf -v PATH /tmp/x; echo ${top}/${file} | sort -rn`, `time -o ${top}/${file} sort -rn`,
+    `cd ${top} && cat ~/x | uniq - ${file}`, `cd ${top} && sed -n 'w ${file}' ~/x`, `cd ${top} && sed -n 1p ${file} -i`, `cd ${top} && find ~/x -fprint ${file}`, `cd ${top} && find ${file} -delete`, `cd ${top} && find ${file} -name *`, `cd ${top} && rg --pre ./x a ${file} | sort -r`,
     `cat <<'A B'\necho it's\nA B\ncat ~/x > ${top}/watcher/.'.'/${file}`,
   ]) assert.match(await shell(command) ?? '', REFUSED, command);
 });

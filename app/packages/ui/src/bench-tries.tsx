@@ -113,7 +113,7 @@ const TaskHead = ({ task, heading, risk, size }: BenchShow['tasks'][number]): Re
 /** The tasks by the setups: each cell its score, its solved tries and the way to them. */
 export const TaskGrid = ({ show, nameOf, before }: Shared & { before: BenchShow | null }): ReactNode => (
   <Stack gap="xs">
-    <div className="bench-fit">
+    <div className="listing-scroll">
       <Table role="table" className="bench-table">
         <Table.Thead role="rowgroup">
           <Table.Tr role="row">

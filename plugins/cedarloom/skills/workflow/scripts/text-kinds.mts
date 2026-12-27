@@ -162,9 +162,9 @@ export const KINDS: Record<string, Kind> = {
         optional: true,
         items: [1, MOST_CLOSED * MAX_DONE_L],
         keys: {
-          status: { about: 'met, not met or not checked (it could not be checked); one that is not met holds the merge until the owner accepts it', oneOf: ['met', 'not met', 'not checked'], plain: true },
+          status: { about: 'met, not met or not checked (it could not be checked); one that is not met or not checked holds the merge until the owner accepts it; met too where a named test proves it that only CI runs, in a check of this pull request', oneOf: ['met', 'not met', 'not checked'], plain: true },
           item: { about: 'the done item in a few words', words: 20 },
-          evidence: { about: 'the check and its result, what is missing, or why it could not be checked', words: 40 },
+          evidence: { about: 'the check and its result, `CI runs "<test name>" in <file>` for a test only CI runs, what is missing, or why it could not be checked', words: 40 },
         },
       },
       risk: { about: 'what could break and for whom, and how to undo it', words: 100 },

@@ -36,6 +36,7 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   'triggers enable': ['triggers enable x', /refused a change of a user or local config setting/],
   'triggers disable': ['triggers disable x', /refused a change of a user or local config setting/],
   'triggers remove': ['triggers remove x', /refused a change of a user or local config setting/],
+  'sign-in': ['sign-in claude --confirm', /\[agent-sign-in\]$/],
   'backlog apply': ['backlog apply --plan missing.json --apply', /refused cedarloom backlog apply of a plan the guard cannot read/],
 };
 // A session's: they read, narrow what CedarLoom does, run or order work the owner already let start, or write what a session may
@@ -44,7 +45,7 @@ const SESSION = [
   'start', 'stop', 'restart', 'status', 'statusline', 'logs', 'list', 'resources', 'take', 'handback', 'cancel', 'poll', 'clean', 'hold', 'release', 'answer', 'ready-check',
   'issue new', 'issue view', 'issue edit', 'issue split', 'issue block', 'claim', 'claim release', 'watch list', 'project', 'merge off', 'update',
   'config show', 'config compare', 'config schema', 'capabilities', 'setup', 'lint', 'doctor', 'accounts', 'usage', 'health', 'mishaps', 'todo', 'report', 'tasks', 'task', 'pr', 'inventory', 'inventory diff', 'export',
-  'choices', 'history', 'measures', 'scores', 'score', 'triage', 'improvements', 'kaizen auto', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue',
+  'choices', 'history', 'measures', 'scores', 'score', 'triage', 'tickets', 'improvements', 'kaizen auto', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue',
   'queue move', 'queue remove', 'model', 'model choices', 'attention list', 'attention seen', 'attention resolve', 'attention restore', 'bench init', 'bench run',
   'bench add', 'bench remove', 'bench list', 'bench suggest', 'bench rescore', 'bench runs', 'bench show', 'bench export', 'bench compare', 'bench stop', 'bench screen', 'bench clean', 'bench report', 'bench promote', 'bench today', 'bench use', 'ext add', 'ext list',
   'ext update', 'ext revoke', 'ext view', 'ext remove', 'backlog fetch', 'backlog propose', 'proposals list', 'proposals file', 'proposals dismiss',

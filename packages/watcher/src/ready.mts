@@ -109,6 +109,8 @@ const slugOf = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').t
 // The part of an issue's branch that names it: its number, after an outside tracker's slug (tracker, null for the repository's own
 // issue), so the issues of a repository and of its trackers never share a branch.
 export const branchStem = (tracker: string | null, number: number) => (tracker === null ? `${number}` : `${slugOf(tracker)}-${number}`);
+// Whether branch is one a worker or a trigger builds issue number of an outside tracker on: no Closes line of the repository links the two.
+export const buildsOutside = (tracker: string, number: number, branch: string) => new RegExp(`^(?:(?:feat|fix)/${branchStem(tracker, number)}-|cedarloom/[a-z0-9-]+/${branchStem(tracker, number)}$)`).test(branch);
 // The branch of an issue: fix for a bug label, else feat, its stem and a slug of the title.
 export function branchOf(stem: string, title: string, labels: string[]): string {
   const slug = slugOf(title).slice(0, 50).replace(/-+$/, '');

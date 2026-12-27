@@ -478,7 +478,12 @@ const PickBar = ({
       {text('ui.list.picked', { count: keys.length })}
     </Text>
     {actions(keys)}
-    <Button size="compact-sm" variant="subtle" aria-disabled={keys.length === 0} onClick={clear}>
+    <Button
+      size="compact-sm"
+      variant="subtle"
+      aria-disabled={keys.length === 0}
+      {...(keys.length === 0 ? { 'data-disabled': true } : { onClick: clear })}
+    >
       {text('ui.list.clear')}
     </Button>
   </div>
@@ -490,7 +495,7 @@ const densely = (dense: boolean) => (dense ? { horizontalSpacing: 4, fz: 'xs', '
 /**
  * A table: a header of the named columns (optionally sortable), then a row per entry (its key, then its cells), and
  * under the row of `open`'s key, if given, its detail across every column; the `numbers` columns align right; `empty`,
- * if given, for none; a narrow screen shows each row as labeled lines; `dense` sets cells closer and smaller, for a
+ * if given, for none; a narrow box shows each row as labeled lines; `dense` sets cells closer and smaller, for a
  * table of many columns; with `pick`, rows take ticks, and a bar below holds the actions for the ticked; `heads` adds
  * to a column's head, such as its total. A cell's link or button with `data-opens` is what a click on its row and Enter
  * open. `tick` draws that first cell for a caller that holds the ticks itself, and `group` heads the rows by their group.
@@ -516,7 +521,7 @@ export const Listing = <C extends Column>({
   if (rows.length === 0 && empty !== undefined) return <Empty>{empty}</Empty>;
   return (
     <>
-      <Table.ScrollContainer className="listing-scroll" minWidth={480}>
+      <Table.ScrollContainer className="listing-scroll" minWidth={0}>
         <Table role="table" className="listing" style={{ fontVariantNumeric: 'tabular-nums' }} {...densely(dense)}>
           <Head
             columns={columns}

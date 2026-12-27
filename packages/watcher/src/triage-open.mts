@@ -31,8 +31,8 @@ const LAST = join(DIR, 'triage.json');
 const read = () => readJson<Record<string, LastTriage>>(LAST, {});
 export const lastTriage = (repo: string): LastTriage | null => read()[repo.toLowerCase()] ?? null;
 const same = (t: Triaged, home: string, n: number) => t.number === n && sameRepo(t.repo, home);
-// Whether a ticket too thin at its last triage is so still: nothing changed on it since.
-const thinStill = (last: Triaged[], home: string, i: ListedIssue) => last.some((t) => same(t, home, i.number) && t.missing.length > 0 && t.updatedAt === i.updatedAt);
+// What a ticket too thin at its last triage leaves open still, empty for any other: nothing changed on it since.
+export const thinStill = (last: Triaged[], home: string, i: ListedIssue): string[] => last.find((t) => same(t, home, i.number) && t.updatedAt === i.updatedAt)?.missing ?? [];
 
 // The open tickets of home that lack a risk or a priority label: no plan and no question to the owner, which nothing builds.
 function lacking(home: string): ListedIssue[] {
@@ -54,9 +54,9 @@ export async function triageOpen(repo: string, cfg: Pick<Config, 'trustedAuthors
   const carried: Triaged[] = [];
   for (const home of [repo, ...trackersOf(repo).map(([tracker]) => tracker)]) {
     const open = lacking(home);
-    carried.push(...before.filter((t) => open.some((i) => same(t, home, i.number) && thinStill(before, home, i))));
+    carried.push(...before.filter((t) => open.some((i) => same(t, home, i.number) && thinStill(before, home, i).length)));
     if (out.length) continue;
-    const next = open.filter((i) => !now.some((t) => same(t, home, i.number)) && !thinStill(before, home, i)).slice(0, MAX_CALL_TICKETS);
+    const next = open.filter((i) => !now.some((t) => same(t, home, i.number)) && !thinStill(before, home, i).length).slice(0, MAX_CALL_TICKETS);
     const tickets = next.map((i) => ({ i, ...ticketOf(repo, home, i.number, cfg, appBot) }));
     if (run !== null && tickets.some((t) => t.waits)) throw new Error('a bot wrote or edited a ticket, and the GitHub App bot login was not read');
     for (const trusted of [true, false]) {

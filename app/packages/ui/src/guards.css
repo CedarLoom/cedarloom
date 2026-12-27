@@ -165,7 +165,7 @@
 }
 
 /* Fixed columns but the rule's, so no text or badge moves another. */
-@media (min-width: 56.3125em) {
+@container listing (min-width: 42.51rem) {
   .guards-rows table {
     table-layout: fixed;
   }

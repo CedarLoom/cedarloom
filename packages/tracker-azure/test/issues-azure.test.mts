@@ -373,3 +373,16 @@ test('azure origins: one batch read, a deleted work item left out', () => withEn
   ]);
   assert.deepEqual([calls[0]!.body.ids, calls[0]!.body.errorPolicy], [[294, 999], 'Omit']);
 }));
+
+test('azure labelled: a label added beyond the first page of updates is found', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+  const ok = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+  const update = (tags?: string) => ({ revisedDate: '2026-06-01T10:00:00Z', fields: tags === undefined ? {} : { 'System.Tags': { newValue: tags } } });
+  const run = (args: string[]) => {
+    const url = new URL(args[1]!);
+    if (url.pathname.endsWith('/updates')) return ok({ value: url.searchParams.get('$skip') === '200' ? [update('cl:ready')] : Array.from({ length: 200 }, () => update()) });
+    if (url.pathname.endsWith('/states')) return ok({ value: [] });
+    return ok({ id: 1, fields: { 'System.Tags': 'cl:ready' } });
+  };
+  const p = hosted({ repository: 'github', issues: 'azure' }, { issues: run }).issues;
+  assert.deepEqual(p.labelled([{ repo: 'acme/web/app', number: 1 }])[0]!.added.map((a) => a.label), ['cl:ready']);
+}));

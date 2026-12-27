@@ -52,7 +52,7 @@ export function pushPullRequest(runId: string, state: RunState) {
     if (state.pr !== null) postText(runId, state, state.pr);
     return;
   }
-  if (head === ownFrom(state)) throw new Error('the run made no commit since it started, so it has no pull request');
+  if (head === ownFrom(state)) throw new Error(`${head === runStart(state).base ? `the run's branch holds no commit ahead of ${baseBranch}` : 'the run made no commit since it started'}, so it has no pull request`);
   const into = state.pr === null ? opensInto(state, baseBranch) : baseBranch;
   ensureDecisionRecord(runId, state, tree, 'pr');
   const nextHead = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
@@ -139,13 +139,15 @@ export function pushForRetry(state: RunState) {
 // remotes.
 export const runGit = (state: RunState, tree: string) => hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
 
+// How the reason of a push that pushable refused ends, which the comment on the run's issue explains (end.mts keptAt).
+export const NOT_PUSHED = 'the watcher pushes no such change';
 // Throws where head, in tree, changes what defines the checks or a path no command can quote since the run's base: the watcher pushes no
 // such change.
 function pushable(tree: string, state: RunState, head: string) {
   const { files, links } = changesOf(tree, state, head);
   if (state.batch !== null && files.length > state.batch.hardFiles) throw new Error(`the batch run changed ${files.length} files, more than flow.batch.hardFiles ${state.batch.hardFiles}, so it opens no pull request`);
   const held = [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, files, links), ...unsafe(files)];
-  if (held.length) throw new Error(`the run changed ${held.map((f) => escaped(f)).join(', ')}, which define the checks or no command can quote, and the watcher pushes no such change`);
+  if (held.length) throw new Error(`the run changed ${held.map((f) => escaped(f)).join(', ')}, which define the checks or no command can quote, and ${NOT_PUSHED}`);
 }
 
 // The origin branch a step whose session provider takes no worktree of its caller's (no worktree capability) works on: the run's own,

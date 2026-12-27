@@ -71,6 +71,8 @@ const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Chec
 writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 if (process.argv[2] === 'issue' && process.argv[3] === 'create') { console.log('https://github.com/${REPO}/issues/90'); process.exit(0); }
 if (process.argv[2] === 'api' && process.argv[3] === 'repos/${REPO}') { console.log('{"admin":false,"defaultBranch":"main"}'); process.exit(0); }
+// The open issues and pull requests of tickets.
+if (process.argv[3] === 'list') { console.log(JSON.stringify(process.argv[2] === 'issue' ? [{ number: 1, title: 'feat: a widget', state: 'OPEN', body: 'Risk: high', url: 'https://github.com/${REPO}/issues/1', labels: [{ name: 'cl:p1' }], assignees: [], createdAt: ${JSON.stringify(ago(20))}, updatedAt: ${JSON.stringify(ago(20))}, closedAt: null }] : [])); process.exit(0); }
 const query = process.argv.find((a) => a.startsWith('query='))?.slice(6) ?? '';
 const repository = { nameWithOwner: ${JSON.stringify(REPO)} };
 for (const [, n] of query.matchAll(/i(\\d+): issue/g)) repository['i' + n] = n === '1' ? ${JSON.stringify(issue)} : null;
@@ -239,6 +241,7 @@ const DOCUMENTS = [
   ['choices-as', () => ['choices', '--as', 'none', '--json']],
   ['history', () => ['history', '--json', '--since', '7d']],
   ['triage-last', () => ['triage', REPO, '--last', '--json']],
+  ['tickets', () => ['tickets', REPO, '--json']],
   ['bench-list', () => ['bench', 'list', '--json']],
   ['bench-add-dry-run', () => ['bench', 'add', `${REPO}#1`, '--dry-run', '--json']],
   ['bench-run-dry-run', () => ['bench', 'run', '--dry-run', '--json']],

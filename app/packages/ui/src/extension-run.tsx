@@ -132,29 +132,18 @@ const useStopOnLeave = (
   }, [client, left, live]);
 };
 
-// A start's body: the confirmation, and the row key and input where the action takes them.
-const startOf = (row: string | number | undefined, input: JsonValue | undefined) => ({
-  confirm: true as const,
-  ...(row === undefined ? {} : { row }),
-  ...(input === undefined ? {} : { input }),
-});
-
 /**
- * A long-running action's run, read every second until it ends: `start` starts it with its row and input, `reply` answers
+ * A run of a long-running action or a sign-in, read every second until it ends: `begin` is the request that starts it, `reply` answers
  * its question and `stop` stops it. `outcome` is why a request was refused while the run goes, else its output or refusal
  * once it ends, and whether it takes the focus; the views of `refresh` read their data again when it ends, and leaving the page stops it.
  */
 export const useExtensionRun = ({
   client,
-  id,
-  action,
-  row,
+  begin,
   refresh,
 }: {
   client: Api;
-  id: string;
-  action: string;
-  row: string | number | undefined;
+  begin: (input: JsonValue | undefined) => Promise<{ data?: RunState; error?: unknown }>;
   refresh: readonly unknown[];
 }) => {
   const [run, setRun] = useState<string | null>(null);
@@ -186,12 +175,7 @@ export const useExtensionRun = ({
     start: (input: JsonValue | undefined) => {
       // A new run starts from nothing: the last one's lines and outcome go.
       setRun(null);
-      return request.send(() =>
-        client.POST('/api/extensions/{id}/actions/{action}/runs', {
-          params: { path: { id, action } },
-          body: startOf(row, input),
-        }),
-      );
+      return request.send(() => begin(input));
     },
     reply: (value: JsonValue, ask: number) =>
       request.send(() => client.POST('/api/extension-runs/{run}/reply', { ...path, body: { value, ask } })),
