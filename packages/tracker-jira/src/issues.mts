@@ -11,12 +11,17 @@ import { changelogEvents, closingFromLinks, escapeJql, issueKey, type JiraCommen
 
 // Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
 const etags: EtagCache = new Map();
+// The address of the site behind each gateway address, read once per process.
+const sites = new Map<string, string>();
 
 export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
   const config = () => {
     const raw = (process.env['JIRA_URL'] || 'https://jira.atlassian.net').replace(/\/+$/, '');
     const base = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-    const cloud = /\.atlassian\.net$/i.test(new URL(base).hostname);
+    const { hostname } = new URL(base);
+    // Atlassian's gateway (https://api.atlassian.com/ex/jira/<cloud id>), the only address that takes an API token with scopes.
+    const gateway = hostname === 'api.atlassian.com';
+    const cloud = gateway || hostname.endsWith('.atlassian.net');
     const api = `${base}/rest/api/${cloud ? '3' : '2'}`;
     const token = process.env['JIRA_API_TOKEN'];
     const email = process.env['JIRA_EMAIL'];
@@ -26,12 +31,22 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
         ? `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`
         : `Bearer ${token}`;
     }
-    return { base, cloud, api, headers };
+    return { base, gateway, cloud, api, headers };
   };
   const http = httpClient(run, config, { etags });
   const encodeBody = (text: string, cloud: boolean) => (cloud ? markdownToAdf(text) : text);
 
   const getJson = <T,>(path: string, cached = false, cacheable?: (data: T) => boolean): T => http.get<T>(path, { cached, cacheable });
+
+  // The address links lead to: the gateway serves no page, so there it is the one its site names. A write reads it first: a failure after
+  // the write would have the caller write again.
+  const site = (): string => {
+    const { base, gateway } = config();
+    if (!gateway) return base;
+    const found = sites.get(base) ?? getJson<{ baseUrl: string }>('/serverInfo').baseUrl.replace(/\/+$/, '');
+    sites.set(base, found);
+    return found;
+  };
 
   // Searches issues via /rest/api/3/search/jql (nextPageToken) on Cloud and /rest/api/2/search (startAt) on Data Center.
   const searchIssues = (jql: string, fields: string[], limit: number): JiraIssue[] => {
@@ -95,7 +110,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
 
   const issues: IssueProvider = {
     list: (repo, { state, label, search, limit }) => {
-      const { base } = config();
+      const base = site();
       const parts = [`project = "${escapeJql(repo)}"`];
       if (state === 'open') parts.push('statusCategory != Done');
       else if (state === 'closed') parts.push('statusCategory = Done');
@@ -129,7 +144,9 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     inventory: (repo, state): IssueInventory => {
-      const { base, cloud } = config();
+      const { cloud } = config();
+      let base: string;
+      try { base = site(); } catch (e) { return { viewerPermission: null, complete: false, issues: [], failures: [{ at: 'serverInfo', error: firstErrorLine(e) }] }; }
       const parts = [`project = "${escapeJql(repo)}"`];
       if (state === 'open') parts.push('statusCategory != Done');
       else if (state === 'closed') parts.push('statusCategory = Done');
@@ -245,7 +262,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       // Jira interprets zoneless JQL dates in the user's configured timezone (UTC-12 to UTC+14): widen the JQL bound by 14h and filter by exact instant below.
       const wideSince = Number.isNaN(sinceMs) ? since : new Date(sinceMs - 14 * 3600_000).toISOString();
       const jql = `project = "${escapeJql(repo)}" AND updated >= "${escapeJql(jqlDate(wideSince))}" ORDER BY updated DESC`;
-      const { base } = config();
+      const base = site();
       return searchIssues(jql, ['summary', 'reporter', 'creator', 'labels', 'created', 'updated'], limit)
         .filter((i) => Number.isNaN(sinceMs) || !i.fields.updated || Date.parse(i.fields.updated) >= sinceMs)
         .map((i) => ({
@@ -274,7 +291,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     read: (repo, n) => {
-      const { base } = config();
+      const base = site();
       const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?expand=changelog`);
       // The creator never changes; the reporter is a field anyone who edits the issue sets, so a missing creator leaves no author.
       const author = userLogin(i.fields.creator);
@@ -373,7 +390,8 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     create: (repo, title, labels, body) => {
-      const { base, cloud } = config();
+      const { cloud } = config();
+      const base = site();
       const { issueTypes = [] } = getJson<{ issueTypes?: { id: string; name: string; subtask?: boolean; hierarchyLevel?: number }[] }>(`/project/${encodeURIComponent(repo)}`);
       // Level 0 is a standard type, above it an epic; Data Center gives no level.
       const standard = issueTypes.filter((t) => !t.subtask && (t.hierarchyLevel ?? 0) === 0);
@@ -456,7 +474,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     createLabel: () => {},
 
     comments: (repo, n, cached) => {
-      const { base } = config();
+      const base = site();
       const key = issueKey(repo, n);
       const all: JiraComment[] = [];
       let startAt = 0;
@@ -481,7 +499,8 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     comment: (repo, n, body) => {
-      const { base, cloud } = config();
+      const { cloud } = config();
+      const base = site();
       const key = issueKey(repo, n);
       const { data } = http.send<{ id: string }>('POST', `/issue/${encodeURIComponent(key)}/comment`, {
         body: { body: encodeBody(body, cloud) },
@@ -500,7 +519,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     // issue.matched by the trigger's JQL, within the project's open issues.
     triggerEvents: (...ask) => trackerEvents(() => issues, 'Jira', (repo, query) => {
       if (/\border\s+by\b/i.test(query)) throw new Error(`issue.matched: leave ORDER BY out of the JQL: ${query}`);
-      const { base } = config();
+      const base = site();
       // A query that closes the parenthesis can reach past the project: keep the project's issues alone.
       return searchIssues(`project = "${escapeJql(repo)}" AND statusCategory != Done AND (${query}) ORDER BY updated DESC`, ['summary', 'updated'], 100)
         .filter((i) => i.key.toUpperCase().startsWith(`${repo.toUpperCase()}-`)).map((i) => {
