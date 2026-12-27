@@ -175,7 +175,13 @@ const ProblemButtons = ({
   return (
     <Group gap="xs" align="flex-start" className="problem-actions">
       {WORK_PROBLEMS.has(item.code) ? (
-        <ProblemWork name={String(item.params['task'])} client={client} stop={stop} fallback={open} />
+        <ProblemWork
+          name={String(item.params['task'])}
+          job={typeof item.params['job'] === 'string' ? item.params['job'] : null}
+          client={client}
+          stop={stop}
+          fallback={open}
+        />
       ) : (
         open
       )}
