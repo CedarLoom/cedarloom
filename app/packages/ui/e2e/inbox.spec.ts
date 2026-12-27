@@ -309,6 +309,29 @@ test('a failed task and a stopped watcher stand under Problems at the top and no
   await accessibleInBoth(page);
 });
 
+test('a stopped watcher stays under Problems while the tasks cannot be read, and the count says unknown', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const stopped = { ...endedOverview, health: { ...endedOverview.health, running: false } };
+  const params = { command: 'cedarloom tasks --json', exitCode: 2, message: 'broken tasks' };
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/tasks': () => [502, { code: 'command.failed', params }],
+      'GET /api/overview': () => [200, stopped],
+    },
+    '/',
+  );
+  await expect(page.locator('.way[data-way="problems"]')).toHaveText(/^Problems –/);
+  await page.keyboard.press('p');
+  const pane = page.locator('.side-pane');
+  await expect(pane.getByRole('alert')).toContainText('broken tasks');
+  await expect(pane.locator('.problem-card')).toHaveCount(1);
+});
+
 test('q opens the first question, and p a task that is stuck', async ({ page }) => {
   // The running job put its last line out at 05:57.
   await page.clock.install({ time: new Date('2026-11-19T06:40:00.000Z') });
@@ -442,9 +465,10 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
 }) => {
   let runs = [gateRun(15, 'high', '2026-11-19T03:00:00.000Z')];
   let fails = false;
+  let findings: unknown[] = [];
   const params = { command: 'cedarloom runs --json', exitCode: 2, message: 'broken journal' };
   const { sent } = await waiting(page, {
-    'GET /api/journal': () => (fails ? [502, { code: 'command.failed', params }] : [200, { runs, findings: [] }]),
+    'GET /api/journal': () => (fails ? [502, { code: 'command.failed', params }] : [200, { runs, findings }]),
   });
   const approvals = page.locator('.way[data-way="approvals"]');
   await expect(approvals).toHaveText(/^Approvals 1, 0 critical/);
@@ -463,6 +487,13 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
   await pane.getByRole('button', { name: 'Approve' }).click();
   await expect(pane).toContainText(HEAD);
   expect(sent).toHaveLength(1);
+  // A run the journal could not read may hold an approval, so none is no zero.
+  runs = [];
+  findings = [{ code: 'journal.unreadable', severity: 'warning', params: { count: 1 } }];
+  await page.reload();
+  await expect(approvals).toHaveText(/^Approvals –, – critical/);
+  await page.keyboard.press('n');
+  await expect(pane).toContainText('cannot be read, so this view leaves it out');
   fails = true;
   await page.reload();
   await expect(approvals).toHaveText(/^Approvals –, – critical/);

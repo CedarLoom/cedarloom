@@ -146,14 +146,14 @@
   cursor: pointer;
 }
 
-/* A fixed width, so a new count moves nothing. */
+/* A fixed width for three digits, so a new count moves nothing. */
 .way b {
-  min-width: 2ch;
+  min-width: 3ch;
   text-align: right;
 }
 
 /* The font's 1 is half as wide as its 0, also with tabular-nums, so the text with a 0 holds the width.
-   shortcut: holds one digit, reserve two when ten critical approvals at once are common. */
+   shortcut: holds two digits, reserve three when a hundred critical approvals at once are common. */
 .way-critical {
   display: grid;
 }
@@ -225,7 +225,7 @@
 }
 
 /* So all fits on one line: full autonomy keeps its mark and tooltip, the palette its name. */
-@media (min-width: 78em) and (max-width: 95em) {
+@media (min-width: 80em) and (max-width: 97em) {
   .top-bar > .top-chip .top-label {
     position: absolute;
     width: 1px;
@@ -246,7 +246,14 @@
   }
 }
 
-@media (max-width: 77.9375em) {
+/* The button "Free now" takes the room of the keys. */
+@media (max-width: 87.4375em) {
+  .top-bar:has(.top-free) .way kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 79.9375em) {
   .ways {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

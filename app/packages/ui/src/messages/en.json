@@ -5626,7 +5626,17 @@
         { "questions": ["Questions"], "approvals": ["Approvals"], "steps": ["Your steps"], "other": ["Problems"] }
       ]
     ],
-    "ui.ways.none": [["way", "select", { "problems": ["No problem"], "other": ["Nothing waits here"] }]],
+    "ui.ways.none": [
+      [
+        "way",
+        "select",
+        {
+          "problems": ["No problem"],
+          "partial": ["Nothing in the part that could be read"],
+          "other": ["Nothing waits here"]
+        }
+      ]
+    ],
     "ui.ways.step": [["to", "select", { "before": ["The one before"], "other": ["The next one"] }]],
     "ui.ways.title": [
       [

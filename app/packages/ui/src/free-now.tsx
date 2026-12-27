@@ -6,7 +6,7 @@ import { type ReactNode, useState } from 'react';
 import { accountText, noWindows } from './account-text.ts';
 import type { Api } from './api.ts';
 import { SidePane } from './frame.tsx';
-import { type Asked, dataOf, failureOf, useAnswer } from './load.tsx';
+import { type Asked, dataOf, useAnswer, useFailedNote } from './load.tsx';
 import { useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
 import { useOverview } from './overview-read.ts';
@@ -39,31 +39,46 @@ const limitKey = ({ state, by }: Gate): string => {
   return by === 'alone' ? 'alone' : 'ok';
 };
 
-// A part, and why a read it rests on failed.
+// A part, with why a read it rests on failed and from when its data is. With `box`, that and the content keep one height
+// and scroll, so nothing that comes later moves the `more` link or a part below.
 const Part = ({
   title,
   asked,
+  box,
+  more,
   children,
 }: {
   title: string;
   asked: readonly Asked<unknown>[];
+  box?: 'agents' | 'computer' | 'next';
+  more?: ReactNode;
   children: ReactNode;
-}): ReactNode => (
-  <section>
-    <Title order={3} size="h5">
-      {title}
-    </Title>
-    {[...new Set(asked.map(({ answered }) => failureOf(answered)))].map(
-      (failure) =>
-        failure !== null && (
-          <Text key={failure} size="xs" c="var(--cl-danger-text)">
-            {failure}
-          </Text>
-        ),
-    )}
-    {children}
-  </section>
-);
+}): ReactNode => {
+  const failedNote = useFailedNote();
+  return (
+    <section>
+      <Title order={3} size="h5">
+        {title}
+      </Title>
+      <div
+        className="free-box"
+        data-box={box}
+        {...(box !== undefined && { role: 'group', tabIndex: 0, 'aria-label': title })}
+      >
+        {[...new Set(asked.map(({ answered }) => failedNote(answered)))].map(
+          (note) =>
+            note !== null && (
+              <Text key={note} size="xs" c="var(--cl-danger-text)">
+                {note}
+              </Text>
+            ),
+        )}
+        {children}
+      </div>
+      {more}
+    </section>
+  );
+};
 
 // How many agents run of how many may at once, and why no more do.
 const Agents = ({ client }: { client: Api }): ReactNode => {
@@ -84,7 +99,7 @@ const Agents = ({ client }: { client: Api }): ReactNode => {
   const max = overview?.health.maxWorkers;
   const cap = typeof max === 'number' ? max : host?.room?.limit;
   return (
-    <Part title={text('ui.free.agents')} asked={[runsRead, overviewRead]}>
+    <Part title={text('ui.free.agents')} asked={[runsRead, overviewRead]} box="agents">
       <Text size="sm" fw={600}>
         {host === undefined || cap === undefined ? '–' : text('ui.free.of', { running: host.workers, cap })}
       </Text>
@@ -100,27 +115,31 @@ const Computer = ({ client }: { client: Api }): ReactNode => {
   const read = dataOf(asked.answered);
   const gates = read?.gates ?? [];
   return (
-    <Part title={text('ui.free.computer')} asked={[asked]}>
-      <div className="free-loading">
-        {asked.answered === null && text('ui.loading')}
-        {ORDER.flatMap((id) => gates.filter((gate) => gate.id === id)).map((gate) => (
-          <div key={gate.id}>
-            <div className="free-row">
-              <span>{text('ui.machine.gate', { id: gate.id })}</span>
-              <meter max={100} value={100 - gate.percent} aria-label={text('ui.machine.gate', { id: gate.id })} />
-              <b>{percentText(Math.max(0, 100 - gate.percent) / 100)}</b>
-            </div>
-            {gate.state !== 'ok' && (
-              <Text size="xs">
-                {text('ui.machine.limit', { state: limitKey(gate), limit: percentText(gate.limit / 100) })}
-              </Text>
-            )}
+    <Part
+      title={text('ui.free.computer')}
+      asked={[asked]}
+      box="computer"
+      more={
+        <Anchor renderRoot={(props) => <Link to="/health" search={{ tab: 'resources' }} {...props} />} size="sm">
+          {text('ui.free.more', { of: 'computer' })}
+        </Anchor>
+      }
+    >
+      {asked.answered === null && text('ui.loading')}
+      {ORDER.flatMap((id) => gates.filter((gate) => gate.id === id)).map((gate) => (
+        <div key={gate.id}>
+          <div className="free-row">
+            <span>{text('ui.machine.gate', { id: gate.id })}</span>
+            <meter max={100} value={100 - gate.percent} aria-label={text('ui.machine.gate', { id: gate.id })} />
+            <b>{percentText(Math.max(0, 100 - gate.percent) / 100)}</b>
           </div>
-        ))}
-      </div>
-      <Anchor renderRoot={(props) => <Link to="/health" search={{ tab: 'resources' }} {...props} />} size="sm">
-        {text('ui.free.more', { of: 'computer' })}
-      </Anchor>
+          {gate.state !== 'ok' && (
+            <Text size="xs">
+              {text('ui.machine.limit', { state: limitKey(gate), limit: percentText(gate.limit / 100) })}
+            </Text>
+          )}
+        </div>
+      ))}
     </Part>
   );
 };
@@ -164,7 +183,9 @@ const Usage = ({ client }: { client: Api }): ReactNode => {
   return (
     <Part title={text('ui.free.usage', { shows })} asked={[usageRead, thresholdsRead]}>
       {(usageRead.answered === null || thresholdsRead.answered === null) && (
-        <div className="free-loading">{text('ui.loading')}</div>
+        <Text size="sm" c="dimmed">
+          {text('ui.loading')}
+        </Text>
       )}
       {vendors
         .flatMap(({ accounts }) => accounts)
@@ -205,34 +226,38 @@ const Next = ({ client, watched }: { client: Api; watched: WatchedRepos }): Reac
     .filter((row) => inScope(row.repo) && !(row.state === 'started' && runsAlready(row)))
     .slice(0, NEXT);
   return (
-    <Part title={text('ui.free.next')} asked={[queueRead]}>
-      <div className="free-starts">
-        {queueRead.answered === null && (
-          <Text size="sm" c="dimmed">
-            {text('ui.loading')}
-          </Text>
-        )}
-        {queue !== null && rows.length === 0 && (
-          <Text size="sm" c="dimmed">
-            {text('ui.empty')}
-          </Text>
-        )}
-        {rows.length > 0 && (
-          <ul className="free-next">
-            {rows.map((row) => (
-              <li key={`${row.issue ?? itemOf(row)} ${String(row.position)}`}>
-                {row.issue === null ? <ItemLink item={itemOf(row)}>{row.title}</ItemLink> : <span>{row.title}</span>}
-                <Text size="xs" c="dimmed" title={row.held ?? undefined}>
-                  {startText(row, light, runs)}, {row.repo}
-                </Text>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <Anchor renderRoot={(props) => <Link to="/board" search={{ tab: 'queue' }} {...props} />} size="sm">
-        {text('ui.free.more', { of: 'queue' })}
-      </Anchor>
+    <Part
+      title={text('ui.free.next')}
+      asked={[queueRead]}
+      box="next"
+      more={
+        <Anchor renderRoot={(props) => <Link to="/board" search={{ tab: 'queue' }} {...props} />} size="sm">
+          {text('ui.free.more', { of: 'queue' })}
+        </Anchor>
+      }
+    >
+      {queueRead.answered === null && (
+        <Text size="sm" c="dimmed">
+          {text('ui.loading')}
+        </Text>
+      )}
+      {queue !== null && rows.length === 0 && (
+        <Text size="sm" c="dimmed">
+          {text('ui.empty')}
+        </Text>
+      )}
+      {rows.length > 0 && (
+        <ul className="free-next">
+          {rows.map((row) => (
+            <li key={`${row.issue ?? itemOf(row)} ${String(row.position)}`}>
+              {row.issue === null ? <ItemLink item={itemOf(row)}>{row.title}</ItemLink> : <span>{row.title}</span>}
+              <Text size="xs" c="dimmed" title={row.held ?? undefined}>
+                {startText(row, light, runs)}, {row.repo}
+              </Text>
+            </li>
+          ))}
+        </ul>
+      )}
     </Part>
   );
 };
@@ -252,19 +277,20 @@ const FreeNow = ({ client, watched }: FreeProps): ReactNode => (
   </div>
 );
 
-// Whether the column stands beside the page. A flow needs the width for its drawing and its own panel, so there the button
-// opens it.
+// Where the side column is the page's own: a flow's panel, whose drawing needs the width too, and the Inbox's card.
+const OWN_COLUMN: ReadonlySet<string> = new Set(['/flows', '/inbox']);
+
+// Whether the column stands beside the page; elsewhere the button opens it.
 const useBeside = (): boolean => {
   const wide = useMediaQuery(BESIDE);
-  const flow = useLocation({ select: ({ pathname }) => pathname === '/flows' });
-  return wide && !flow;
+  const own = useLocation({ select: ({ pathname }) => OWN_COLUMN.has(pathname) });
+  return wide && !own;
 };
 
-/** The side column at rest, on a wide window: what is free and what could start next. The Inbox has its card there. */
+/** The side column at rest, on a wide window: what is free and what could start next. */
 export const FreeColumn = ({ client, watched }: FreeProps): ReactNode => {
   const beside = useBeside();
-  const inbox = useLocation({ select: ({ pathname }) => pathname === '/inbox' });
-  if (!beside || inbox) return null;
+  if (!beside) return null;
   return (
     <aside className="free-column" aria-label={text('ui.free')}>
       <Title order={2} size="h4">

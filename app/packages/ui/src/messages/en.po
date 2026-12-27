@@ -5521,7 +5521,7 @@ msgstr "{to, select, before {The one before} other {The next one}}"
 
 #. js-lingui-explicit-id
 msgid "ui.ways.none"
-msgstr "{way, select, problems {No problem} other {Nothing waits here}}"
+msgstr "{way, select, problems {No problem} partial {Nothing in the part that could be read} other {Nothing waits here}}"
 
 #. js-lingui-explicit-id
 msgid "ui.free"

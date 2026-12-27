@@ -33,6 +33,7 @@
 .guards-rule {
   min-width: 0;
   overflow-wrap: anywhere;
+  scroll-margin-block: calc(var(--top-bar) + var(--cl-space-sm)) calc(var(--status-line) + var(--cl-space-sm));
 }
 
 /* What a write came to, as high without it; the text of a long refusal scrolls. */
@@ -181,6 +182,14 @@
 
   .guards-rows th:last-child {
     width: 7rem;
+  }
+}
+
+/* Between the two layouts of two columns, the open rule keeps its height under the list too. */
+@media (min-width: 85.375em) and (max-width: 96.9375em) {
+  .guards-rule {
+    height: 33rem;
+    overflow-y: auto;
   }
 }
 

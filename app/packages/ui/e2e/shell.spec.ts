@@ -211,7 +211,8 @@ test('the numbers and the column move nothing as their reads arrive', async ({ p
   await freeView(page, 'build', {
     ...late('accounts', limitedUsage),
     ...late('journal', { runs: [], findings: [] }),
-    ...late('queue', queue),
+    // A title of several lines, which the list scrolls instead of moving the usage below it.
+    ...late('queue', { ...queue, starts: [...queue.starts, start(16, 'A long title '.repeat(20), 'queue')] }),
     ...late('resources', resources),
   });
   const column = page.getByRole('complementary', { name: 'Free now' });
@@ -221,7 +222,7 @@ test('the numbers and the column move nothing as their reads arrive', async ({ p
   await unmoved(page, async () => {
     resolve();
     await expect(column.getByRole('meter', { name: /^codex/ })).toBeVisible();
-    await expect(column.getByRole('listitem').first()).toBeVisible();
+    await expect(column.getByRole('listitem').filter({ hasText: 'A long title' })).toHaveCount(1);
     await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals 0/);
   });
 });

@@ -52,13 +52,28 @@ body:has(.free-column) .side-pane {
   min-width: 0;
 }
 
-/* As high as three resources, so they move nothing as they come. */
-.free-loading {
-  min-height: 3.5rem;
+.free-box {
   font-size: var(--cl-type-caption-font-size);
 }
 
-/* Holds its five tickets, so the list moves nothing as it comes. */
-.free-starts {
-  min-height: 13rem;
+/* Fixed heights, so no read, wrapped title or failure moves what follows; more than that scrolls. */
+.free-box[data-box] {
+  overflow-y: auto;
+}
+
+.free-box[data-box="agents"] {
+  height: 4.25rem;
+}
+
+.free-box[data-box="computer"] {
+  height: 6rem;
+}
+
+.free-box[data-box="next"] {
+  height: 13rem;
+}
+
+.free-box:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
 }

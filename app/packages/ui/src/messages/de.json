@@ -5940,7 +5940,17 @@
         { "questions": ["Fragen"], "approvals": ["Freigaben"], "steps": ["Ihre Schritte"], "other": ["Probleme"] }
       ]
     ],
-    "ui.ways.none": [["way", "select", { "problems": ["Kein Problem"], "other": ["Hier wartet nichts"] }]],
+    "ui.ways.none": [
+      [
+        "way",
+        "select",
+        {
+          "problems": ["Kein Problem"],
+          "partial": ["Nichts in dem Teil, der lesbar war"],
+          "other": ["Hier wartet nichts"]
+        }
+      ]
+    ],
     "ui.ways.step": [["to", "select", { "before": ["Vorheriger"], "other": ["Nächster"] }]],
     "ui.ways.title": [
       [

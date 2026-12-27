@@ -366,6 +366,21 @@ export const useKeptNote = <T,>(answered: Answered<T>): string | null => {
     : keptText(answered.kept, now);
 };
 
+/** Why the newest read of an answer failed and from when the data under it is; null where none failed. */
+export const useFailedNote = (): ((answered: Answered<unknown>) => string | null) => {
+  const now = useNow();
+  return (answered) => {
+    const failure = failureOf(answered);
+    if (answered === null || answered === 'unreachable') return failure;
+    const { kept, arrived, refused } = answered;
+    if (failure === null) return kept === null || kept.failure === null ? null : keptText(kept, now);
+    const from = refused === undefined ? undefined : (kept?.at ?? arrived);
+    return from === undefined
+      ? failure
+      : `${failure} ${text('ui.stale', { time: clockText(new Date(from).toISOString(), now) })}`;
+  };
+};
+
 /** The message of the server's refusal; another answer, such as a 503 while it closes or an empty body, is none. */
 export const refusalText = (error: unknown): string => {
   const refusal = Refusal.safeParse(error);

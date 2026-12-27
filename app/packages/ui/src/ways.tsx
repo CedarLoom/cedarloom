@@ -1,8 +1,10 @@
 import './inbox.css';
+import type { Finding } from '@cedarloom/core';
 import { Anchor, Button, Group, Kbd, Text, VisuallyHidden } from '@mantine/core';
 import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import type { Api } from './api.ts';
 import { type Attention, AttentionFailures, isWayProblem, Problems, useAttention } from './attention.tsx';
+import { WithFindings } from './findings.tsx';
 import { pressedAlone, SidePane } from './frame.tsx';
 import { pageOf } from './github-page.ts';
 import { type Answers, useSentAnswers } from './inbox-answers.ts';
@@ -61,11 +63,19 @@ const useProblemCards = (client: Api, attention: Attention): Card[] => {
   return [...listed, ...stuck];
 };
 
-/** A way's cards, null until the reads they rest on gave data, and those reads. */
+/** A way's cards, whether all the reads they rest on gave data, those reads, and what a read left out. */
 interface WayDeck {
-  cards: Card[] | null;
+  cards: Card[];
+  complete: boolean;
   reads: readonly Asked<unknown>[];
+  findings: readonly Finding[];
 }
+
+const allRead = (reads: WayDeck['reads']): boolean => reads.every(({ answered }) => dataOf(answered) !== null);
+
+// How many cards there are; null where a 0 would say that nothing waits though a read is missing or left something out.
+const countOf = ({ cards, complete, findings }: WayDeck): number | null =>
+  complete && (cards.length > 0 || findings.length === 0) ? cards.length : null;
 
 const useDecks = (client: Api, answers: Answers): { decks: Record<Way, WayDeck>; attention: Attention } => {
   const attention = useAttention(client, true);
@@ -74,29 +84,21 @@ const useDecks = (client: Api, answers: Answers): { decks: Record<Way, WayDeck>;
   const asked = useAsks(client, { attention, listed: rows, dismissed: [] }, journal);
   const problems = useProblemCards(client, attention);
   const { overview, tasks, thresholds, steps } = attention.answers;
-  // A failed read counts nothing: a 0 would say that nothing waits.
-  const deckOf = (ready: boolean, reads: WayDeck['reads'], cards: Card[]): WayDeck => ({
-    cards: ready && !reads.some(({ answered }) => answered !== null && dataOf(answered) === null) ? cards : null,
-    reads,
-  });
   const open = arranged(asked.listed).filter((ask) => !answers.isDone(ask));
-  const asksOf = (way: Way, reads: WayDeck['reads']): WayDeck =>
-    deckOf(
-      asked.read,
-      reads,
-      open.filter((ask) => picksAsk(way, ask)).map((ask) => ({ key: ask.key, ask })),
-    );
+  // No card before all is read: a step whose question is not read yet would show as a plain step.
+  const asksOf = (way: Way, reads: WayDeck['reads'], findings: WayDeck['findings'] = []): WayDeck => {
+    const complete = asked.read && allRead(reads);
+    const cards = complete ? open.filter((ask) => picksAsk(way, ask)).map((ask) => ({ key: ask.key, ask })) : [];
+    return { cards, complete, reads, findings };
+  };
   const problemReads = [overview, tasks, thresholds];
   return {
     decks: {
       questions: asksOf('questions', [steps]),
-      approvals: asksOf('approvals', [journal]),
+      approvals: asksOf('approvals', [journal], journal.findings),
       steps: asksOf('steps', [steps]),
-      problems: deckOf(
-        problemReads.every(({ answered }) => answered !== null),
-        problemReads,
-        problems,
-      ),
+      // Each problem stands by itself, so a failed read hides none that another one shows.
+      problems: { cards: problems, complete: allRead(problemReads), reads: problemReads, findings: [] },
     },
     attention,
   };
@@ -105,19 +107,17 @@ const useDecks = (client: Api, answers: Answers): { decks: Record<Way, WayDeck>;
 // The open card, or why there is none. One a read no longer holds stays and says so, so no press meets another card.
 const Face = ({
   client,
-  way,
   card,
   gone,
-  read,
+  none,
   answered,
   attention,
   answers,
 }: {
   client: Api;
-  way: Way;
   card: Card | null;
   gone: boolean;
-  read: boolean;
+  none: string;
   answered: (ask: Ask) => void;
   attention: Attention;
   answers: Answers;
@@ -125,7 +125,7 @@ const Face = ({
   if (card === null) {
     return (
       <Text size="sm" tabIndex={-1} ref={focusedInPlace}>
-        {read ? text('ui.ways.none', { way }) : text('ui.loading')}
+        {none}
       </Text>
     );
   }
@@ -139,7 +139,8 @@ const Face = ({
   return (
     <AskCard
       client={client}
-      key={card.key}
+      // Another question of the same step is another card, which takes no press at once.
+      key={`${card.key} ${card.ask.step?.question?.id ?? ''}`}
       shown={{ ask: card.ask, gone }}
       answers={answers}
       attention={attention}
@@ -160,9 +161,8 @@ interface Shown {
 const placeAfter = (from: number, by: 1 | -1, count: number): number => (((from + by) % count) + count) % count;
 
 // The open card of `way`, by its key while reads and answers change the cards around it; `place` is -1 once it is gone.
-const useShownCard = (way: Way, cards: readonly Card[] | null) => {
+const useShownCard = (way: Way, list: readonly Card[]) => {
   const [shown, setShown] = useState<Shown>({ way, card: null, at: 0 });
-  const list = cards ?? [];
   const first = list[shown.at] ?? list[0];
   if (shown.way !== way) setShown({ way, card: null, at: 0 });
   else if (shown.card === null && first !== undefined) setShown({ ...shown, card: first });
@@ -195,7 +195,8 @@ const Deck = ({
   close: () => void;
 }): ReactNode => {
   const { decks, attention } = useDecks(client, answers);
-  const { cards, reads } = decks[way];
+  const { cards, complete, reads, findings } = decks[way];
+  const count = countOf(decks[way]);
   const { card, place, others, step, answered } = useShownCard(way, cards);
   useWayKeys((pressed) => {
     if (pressed === way) step(1);
@@ -203,7 +204,7 @@ const Deck = ({
   });
   return (
     <SidePane
-      title={text('ui.ways.title', { way, at: place + 1, count: place === -1 ? 0 : (cards?.length ?? 0) })}
+      title={text('ui.ways.title', { way, at: place + 1, count: place === -1 ? 0 : (count ?? 0) })}
       onClose={close}
       foot={
         <Group gap="xs">
@@ -219,14 +220,14 @@ const Deck = ({
       <AttentionFailures asked={reads} />
       <Face
         client={client}
-        way={way}
         card={card}
-        gone={cards !== null && place === -1}
-        read={cards !== null}
+        gone={complete && place === -1}
+        none={complete ? text('ui.ways.none', { way: count === null ? 'partial' : way }) : text('ui.loading')}
         answered={answered}
         attention={attention}
         answers={answers}
       />
+      {findings.length > 0 && <WithFindings findings={findings}>{null}</WithFindings>}
     </SidePane>
   );
 };
@@ -257,8 +258,11 @@ export const Ways = ({ client }: { client: Api }): ReactNode => {
     if (way !== opened) setOpened(way);
     return way !== opened;
   });
-  const countOf = (way: Way): string => String(decks[way].cards?.length ?? '–');
-  const critical = decks.approvals.cards?.filter(({ ask }) => ask?.kind === 'critical').length ?? '–';
+  const shownCount = (way: Way): string => String(countOf(decks[way]) ?? '–');
+  const critical =
+    countOf(decks.approvals) === null
+      ? '–'
+      : decks.approvals.cards.filter(({ ask }) => ask?.kind === 'critical').length;
   return (
     <div className="ways" role="group" aria-label={text('ui.ways')}>
       {WAYS.map((way) => (
@@ -267,14 +271,14 @@ export const Ways = ({ client }: { client: Api }): ReactNode => {
           type="button"
           className="way"
           data-way={way}
-          data-waiting={(decks[way].cards?.length ?? 0) > 0}
+          data-waiting={decks[way].cards.length > 0}
           aria-expanded={opened === way}
           aria-keyshortcuts={keys ? KEY[way] : undefined}
           onClick={() => setOpened(opened === way ? null : way)}
         >
-          <span>{text('ui.ways.name', { way })}</span> <b>{countOf(way)}</b>
+          <span>{text('ui.ways.name', { way })}</span> <b>{shownCount(way)}</b>
           {way === 'approvals' && (
-            <span className="way-critical" data-widest={text('ui.ways.critical', { count: 0 })}>
+            <span className="way-critical" data-widest={text('ui.ways.critical', { count: '00' })}>
               {text('ui.ways.critical', { count: critical })}
             </span>
           )}
@@ -283,7 +287,7 @@ export const Ways = ({ client }: { client: Api }): ReactNode => {
       ))}
       {/* Says each new number as a poll changes it. */}
       <VisuallyHidden aria-live="polite">
-        {WAYS.map((way) => `${text('ui.ways.name', { way })} ${countOf(way)}`).join(', ')}
+        {WAYS.map((way) => `${text('ui.ways.name', { way })} ${shownCount(way)}`).join(', ')}
       </VisuallyHidden>
       {opened !== null && <Deck client={client} way={opened} answers={answers} close={() => setOpened(null)} />}
     </div>
