@@ -385,7 +385,7 @@ const ordered = () => {
     'POST /api/queue/remove': edits('remove', out),
     'POST /api/watcher/hold': (request) => {
       sent.push(['hold', request.postDataJSON()]);
-      return [200, { output: 'held\n' }];
+      return [200, { changed: true, output: 'held' }];
     },
   };
   return { answers, sent };

@@ -25,7 +25,7 @@ const open = async (page: Page) => {
       'POST /api/watcher/hold': (request) => {
         const { issue, hold } = HoldChange.parse(request.postDataJSON());
         for (const ticket of tickets) if (`${ticket.repo}#${ticket.number}` === issue) ticket.held = hold;
-        return [200, { output: '' }];
+        return [200, { changed: true, output: '' }];
       },
       'POST /api/tickets/ready': (request) => {
         const { refine } = TicketReady.parse(request.postDataJSON());

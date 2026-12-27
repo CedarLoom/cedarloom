@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inTurn } from './in-turn.ts';
+import { drain, inTurn } from './in-turn.ts';
 
 describe('saves take turns', () => {
   it('runs a save after the save before it on the same read, and a save of another read at once', async () => {
@@ -33,5 +33,25 @@ describe('saves take turns', () => {
     await expect(first).rejects.toThrow('network');
     await expect(second).resolves.toBe('ok');
     expect(order).toEqual(['first', 'second']);
+  });
+});
+
+describe('an Undo of several steps', () => {
+  it('starts again at the first step left after a refusal', async () => {
+    const ran: string[] = [];
+    let refused = false;
+    const steps = [
+      async () => ran.push('a'),
+      async () => {
+        if (!refused) {
+          refused = true;
+          throw new Error('refused');
+        }
+        ran.push('b');
+      },
+    ];
+    await expect(drain(steps)).rejects.toThrow('refused');
+    await drain(steps);
+    expect(ran).toEqual(['a', 'b']);
   });
 });

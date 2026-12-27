@@ -3094,7 +3094,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['CommandOutput'];
+            'application/json': components['schemas']['HoldDone'];
           };
         };
         /** @description Default Response */
@@ -12466,6 +12466,10 @@ export interface components {
       issue: string;
       hold: boolean;
     };
+    HoldDoneInput: {
+      changed: boolean;
+      output: string;
+    };
     TicketListInput: {
       tickets: {
         repo: string;
@@ -18389,6 +18393,10 @@ export interface components {
     HoldChange: {
       issue: string;
       hold: boolean;
+    };
+    HoldDone: {
+      changed: boolean;
+      output: string;
     };
     TicketList: {
       tickets: {

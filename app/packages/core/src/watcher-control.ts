@@ -360,6 +360,9 @@ export type JobStop = z.infer<typeof JobStop>;
 /** Holds an issue's start (`cedarloom hold`) or lifts the hold (`cedarloom release`). */
 export const HoldChange = z.strictObject({ issue: IssueRef, hold: z.boolean() });
 export type HoldChange = z.infer<typeof HoldChange>;
+/** Whether the call changed the hold, false where the issue stood so already, and the line that says it. */
+export const HoldDone = z.object({ changed: z.boolean(), output: z.string() });
+export type HoldDone = z.infer<typeof HoldDone>;
 
 /** Adds the ready label to an issue (`cedarloom ready`), with `refine` the refine label too, so it is refined first. */
 export const TicketReady = z.strictObject({ issue: IssueRef, refine: z.boolean() });

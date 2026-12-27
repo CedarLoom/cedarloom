@@ -2,7 +2,7 @@ import { IssueRef, type TicketState } from '@cedarloom/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Api } from './api.ts';
-import { inOrder } from './in-turn.ts';
+import { drain, inOrder } from './in-turn.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { accepted, useRequest } from './request.ts';
@@ -36,9 +36,9 @@ type Back = () => Promise<unknown>;
 // Makes one change and answers how to take it back; null where nothing changed.
 const step = async (client: Api, issue: string, action: TicketAction): Promise<Back | null> => {
   if (action === 'hold' || action === 'release') {
-    const hold = async (on: boolean): Promise<unknown> =>
-      accepted(await client.POST('/api/watcher/hold', { body: { issue, hold: on } }));
-    await hold(action === 'hold');
+    const hold = async (on: boolean) => accepted(await client.POST('/api/watcher/hold', { body: { issue, hold: on } }));
+    const { changed } = await hold(action === 'hold');
+    if (!changed) return null;
     return () => hold(action !== 'hold');
   }
   const body = { issue, refine: action === 'refine' };
@@ -58,9 +58,9 @@ export const useTicketActions = (client: Api) => {
     setRereads((running) => running + 1);
     void queries.invalidateQueries({ queryKey: ['tickets'] }).then(() => setRereads((running) => running - 1));
   };
-  const undoing = useRequest(async (backs: readonly Back[]) => {
+  const undoing = useRequest(async (backs: Back[]) => {
     try {
-      await inOrder(backs, (back) => back());
+      await drain(backs);
       const name = text('ui.tickets.tab');
       say({ name, words: text('ui.settings.undone', { key: name }), undo: null });
     } finally {

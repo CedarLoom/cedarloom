@@ -3,7 +3,7 @@ import './tickets.css';
 import { TICKET_STATES, type TicketState } from '@cedarloom/core';
 import { Anchor, Group, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { blockerOf } from './board-matrix.ts';
@@ -226,8 +226,18 @@ const Found = ({
   const found = tickets.filter((ticket) => matches(ticket, q));
   const of = (chip: (typeof CHIPS)[number]): Ticket[] =>
     found.filter((ticket) => chip === 'all' || ticket.state === chip);
+  const shown = of(state).length;
+  const before = useRef(shown);
+  const box = useRef<HTMLDivElement>(null);
+  // An action that empties the list takes its focused button along: the focus goes to the picked chip.
+  useEffect(() => {
+    if (before.current > 0 && shown === 0 && document.activeElement === document.body) {
+      box.current?.querySelector<HTMLElement>('.filter-chips input:checked')?.focus();
+    }
+    before.current = shown;
+  }, [shown]);
   return (
-    <Stack gap="md">
+    <Stack gap="md" ref={box}>
       <TextInput
         type="search"
         label={text('ui.queue.find')}

@@ -4,7 +4,11 @@
 
 Adds the ready label (`labels.ready` of the repository's config, as the watcher reads it) to an issue once the start checks pass: the issue is open and has no `cl:session` or `cl:needs-human`, the default trigger `implement` is on, the watcher polls the repository and your repository host login can push there, as the watcher starts only on a label set with write access ([Ready issues](../watcher/start-order.md#ready-issues)). Then it wakes the watcher, and names the repository's [work mode](mode.md) where that holds the issue.
 
-- A failed check prints its reason and exits 1 with no label added.
+- A failed check prints its reason and exits 1 with no label added. Where the host refuses one of two labels, the command takes the other off again.
 - `--refine` adds the refine label (`labels.refine`) too, before the ready label, so the start refines the issue first and then builds it.
-- It adds only the labels the issue lacks and names them; `--json` prints `{ "added": [name] }`, what [`cedarloom issue edit --remove-label`](issue.md) takes off again.
+- It adds only the labels the issue lacks and names them; `--json` prints `{ "added": [name] }`, what `--undo` takes off again.
 - It never adds `cl:removal-ok`, the owner's consent the [guard](../plugins/github.md#removals-need-your-consent) keeps from sessions.
+
+## `cedarloom ready <owner/repo#n> --undo <label>...`
+
+Takes the ready or refine label off again, one `--undo` per label, and wakes the watcher. It refuses any other label. Once work on the issue runs, in a watcher job or by the session label, it exits 1 and changes nothing: [`cedarloom cancel`](cancel.md) stops the work.

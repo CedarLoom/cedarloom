@@ -189,7 +189,7 @@ const ticketRoutes = (
   log: (error: unknown) => void,
 ): Remembered<unknown>['reset'] => {
   const { exec, stored, version } = machine;
-  const tickets = lastAnswer(() => ticketList(exec), machine, stored.of('tickets', BODIES.tickets));
+  const tickets = lastAnswer(() => ticketList(exec), machine, stored.of('tickets', BODIES.tickets), ofStore(machine));
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { answer, output, kept } = replies(version);
   routes.get('/api/tickets', read(BODIES.tickets), async (_req, reply) => kept(reply, await tickets()));
@@ -209,11 +209,11 @@ const ticketRoutes = (
     return output(reply, done);
   });
   // A hold keeps an issue from starting until it is lifted: only a checked issue reaches the command line.
-  const hold = { schema: { body: BODIES.hold, response: { 200: BODIES.output, ...ERRORS } } };
+  const hold = { schema: { body: BODIES.hold, response: { 200: BODIES.held, ...ERRORS } } };
   routes.post('/api/watcher/hold', hold, async ({ body }, reply) => {
     const done = await holdIssue(exec, body);
     tickets.reset(log);
-    return output(reply, done);
+    return answer(reply, done);
   });
   return tickets.reset;
 };

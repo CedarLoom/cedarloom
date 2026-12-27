@@ -35,9 +35,8 @@ const answers = {
   'queue --json': () => recorded('queue.json'),
   'tickets --json': () => recorded('tickets.json'),
   'issue view': () => recorded('issue-view.json'),
-  // ready <issue> [--refine] --json: the labels a ticket without them gets.
-  ready: () => JSON.stringify({ added: [...(args.includes('--refine') ? ['cl:refine'] : []), 'cl:ready-for-agent'] }),
-  'issue edit': () => `${args[2]}: updated (removeLabels)\n`,
+  // ready <issue> [--refine] --json: the labels a ticket without them gets; --undo <label>...: their removal.
+  ready: () => args.includes('--undo') ? `${args[1]}: labels off\n` : JSON.stringify({ added: [...(args.includes('--refine') ? ['cl:refine'] : []), 'cl:ready-for-agent'] }),
   'report --json': () => recorded('report.json'),
   // scores and improvements --json --since <window>: the recorded window, whatever the one asked for.
   'scores --json': () => recorded('scores.json'),
@@ -71,8 +70,8 @@ const answers = {
   update: () => 'cedarloom: updated\n',
   mode: () => `mode ${args[2]} ${args[1]}\n`,
   cap: () => `${args[1]}: cap ${args[2]}\n`,
-  hold: () => `${args[1]}: held\n`,
-  release: () => `${args[1]}: released\n`,
+  hold: () => JSON.stringify({ changed: true, output: `${args[1]}: held` }),
+  release: () => JSON.stringify({ changed: true, output: `${args[1]}: released` }),
   'proposals list --status all --json': () => recorded('proposals.json'),
   'run list --json': () => recorded('run-list.json'),
   // run list --since <time> --json: the recorded open runs, whatever the time.
@@ -345,7 +344,7 @@ const answer =
   (args[0] === 'kaizen' && args[1] === 'improve' && args[2] === 'find' ? kaizenFind : undefined) ??
   (args[0] === 'proposals' && args[1] === 'dismiss' && args.length === 6 && args[3] === '--type' ? answers['proposals dismiss'] : undefined) ??
   (args[0] === 'attention' && args.length >= 4 && args.at(-1) === '--json' ? answers.attention : undefined) ??
-  (args.length === 2 || args[0] === 'cap' || args[0] === 'mode' ? answers[args[0]] : undefined) ??
+  (args.length === 2 || ['ready', 'hold', 'release'].includes(args[0]) || args[0] === 'cap' || args[0] === 'mode' ? answers[args[0]] : undefined) ??
   (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);
 if (answer === undefined) notRecorded('cedarloom', args, 2);

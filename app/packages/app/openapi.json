@@ -8468,6 +8468,11 @@
         "required": ["issue", "hold"],
         "additionalProperties": false
       },
+      "HoldDoneInput": {
+        "type": "object",
+        "properties": { "changed": { "type": "boolean" }, "output": { "type": "string" } },
+        "required": ["changed", "output"]
+      },
       "TicketListInput": {
         "type": "object",
         "properties": {
@@ -20764,6 +20769,12 @@
         "required": ["issue", "hold"],
         "additionalProperties": false
       },
+      "HoldDone": {
+        "type": "object",
+        "properties": { "changed": { "type": "boolean" }, "output": { "type": "string" } },
+        "required": ["changed", "output"],
+        "additionalProperties": false
+      },
       "TicketList": {
         "type": "object",
         "properties": {
@@ -25813,7 +25824,7 @@
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HoldDone" } } }
           },
           "4XX": {
             "description": "Default Response",
