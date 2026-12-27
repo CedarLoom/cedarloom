@@ -669,6 +669,18 @@ test('the inbox fits every width in English and German, its card in a sheet on a
 // The words at the end of the status line, which open what is not sent yet.
 const outbox = (page: Page): Locator => page.locator('.status-line .sent');
 
+// At every width the page fits and what the status line says is cut nowhere.
+const wordsFit = async (page: Page): Promise<void> => {
+  for (const width of [320, 390, 768, 1280, 1440]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
+    await page.setViewportSize({ width, height: 900 });
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await fits(page);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    expect(await outbox(page).evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
+  }
+};
+
 test('an answer counts down in the status line, which moves nothing, and z takes the last one back', async ({
   page,
 }) => {
@@ -774,13 +786,7 @@ test('"Not sent yet" lists what is held and takes it back by keyboard, and fits 
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(rows.nth(2)).toContainText('Approved');
   await fitsEverywhere(page);
-  // What the status line says is cut nowhere, in the longer language too.
-  for (const width of [320, 390, 768, 1280, 1440]) {
-    // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
-    await page.setViewportSize({ width, height: 900 });
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    expect(await outbox(page).evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
-  }
+  await wordsFit(page);
   await outbox(page).focus();
   await page.keyboard.press('Enter');
   const pane = page.getByRole('complementary', { name: 'Not sent yet' });
@@ -954,14 +960,7 @@ for (const language of ['en', 'de']) {
     await page.keyboard.press('Enter');
     await expect(outbox(page)).toHaveText(/^1 (?:not sent, kept here|nicht gesendet, hier behalten)$/);
     await accessibleInBoth(page);
-    for (const width of [320, 390, 768, 1280, 1440]) {
-      // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
-      await page.setViewportSize({ width, height: 900 });
-      // oxlint-disable-next-line no-await-in-loop -- as above
-      await fits(page);
-      // oxlint-disable-next-line no-await-in-loop -- as above
-      expect(await outbox(page).evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
-    }
+    await wordsFit(page);
     await outbox(page).focus();
     await page.keyboard.press('Enter');
     const pane = page.locator('.side-pane');
