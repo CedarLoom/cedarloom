@@ -149,3 +149,35 @@ test('cli: setup installs the plugin only in the hosts --agents selects, and pri
   assert.doesNotMatch(both, /skills plugin \(Copilot CLI\)/);
   assert.doesNotMatch(plan('claude'), /plugin to install/);
 });
+
+test('cli: setup in a clone of another host names both provider settings and asks no host, until they are set', () => {
+  const { home, env } = setup('{}\n');
+  const { folder } = inRepository(env);
+  const bin = join(home, 'bin'), log = join(home, 'gh.log');
+  mkdirSync(bin);
+  symlinkSync((process.env['PATH'] ?? '').split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)) ?? '', join(bin, 'git'));
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\nexit 1\n`, { mode: 0o755 });
+  const cli = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: folder, env: { ...env, PATH: bin, GITEA_HOST: 'http://127.0.0.1:1' }, encoding: 'utf8' });
+  const origin = (url: string) => assert.equal(spawnSync('git', ['-C', folder, 'remote', 'set-url', 'origin', url]).status, 0);
+  const both = (name: string) => new RegExp(`config set --scope local providers\\.repository ${name} and cedarloom config set --scope local providers\\.issues ${name},`);
+
+  origin('http://me:planted@127.0.0.1:1/acme/app.git');
+  const refused = cli('setup');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, both('gitea'));
+  // The repository's setting alone leaves the issues on GitHub.
+  assert.equal(cli('config', 'set', '--scope', 'local', 'providers.repository', 'gitea').status, 0);
+  assert.match(cli('setup').stderr, both('gitea'));
+  // A host no variable names.
+  origin('https://me:planted@git.example.com/acme/app.git');
+  const unknown = cli('setup');
+  assert.match(unknown.stderr, /GITEA_HOST/);
+  assert.match(unknown.stderr, both('<provider>'));
+  assert.doesNotMatch(refused.stderr + unknown.stderr, /planted/);
+  assert.equal(existsSync(log), false);
+  // With both set it goes on, to the host itself, which does not answer here.
+  origin('http://127.0.0.1:1/acme/app.git');
+  assert.equal(cli('config', 'set', '--scope', 'local', 'providers.issues', 'gitea').status, 0);
+  assert.doesNotMatch(cli('setup').stderr, /config set/);
+});

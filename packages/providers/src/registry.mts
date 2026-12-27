@@ -6,8 +6,8 @@ import { githubIssues } from './tracker/github/issues.mts';
 import { budget, ghProgram, github, githubLinks } from './tracker/github/repository.mts';
 import { command } from './session/run.mts';
 import { executable } from '@cedarloom/shared/git';
-import { azureOrigin, giteaOrigin, githubOrigin, gitlabOrigin } from '@cedarloom/contracts/origins';
-import { HOSTED, names, status, type Hosted } from '@cedarloom/contracts/names';
+export { lackedRights, rightsText } from './tracker/rights.mts';
+import { HOSTED, originOf, status, type Hosted } from '@cedarloom/contracts/names';
 
 // Why the watcher starts no worker with these providers: one the guard does not cover, null when each is guarded.
 export const unguarded = (providers: Record<Hosted, string>) => {
@@ -78,14 +78,11 @@ export const hostProgram = (capability: Hosted, name: string): string | undefine
   status(capability, name);
   return Object.hasOwn(PROGRAMS, name) ? PROGRAMS[name]!() : undefined;
 };
-// The repository and provider links an origin URL names on any registered repository provider's host, by the forges' URL rules alone: only
-// the forge that matches loads. GitHub goes last, because its rule for ssh aliases without a dot would otherwise claim another host's remote.
-const ORIGINS: Record<string, (url: string) => string | undefined> = {
-  gitlab: gitlabOrigin, gitea: (url) => giteaOrigin(url, 'gitea'), forgejo: (url) => giteaOrigin(url, 'forgejo'), azure: azureOrigin, github: githubOrigin,
-};
+// The repository and provider links an origin URL names on any registered repository provider's host, by the forges' URL rules alone
+// (originOf): only the forge that matches loads.
 export const originMatch = (url: string): { repo: string; links: RepositoryLinks } | undefined => {
-  for (const name of [...names('repository').filter((n) => n !== 'github'), 'github']) { const repo = ORIGINS[name]!(url); if (repo) return { repo, links: links(name) }; }
-  return undefined;
+  const found = originOf(url);
+  return found && { repo: found.repo, links: links(found.provider) };
 };
 // The repository and issue providers names picks, as a repository's config gives them, over run: by default each provider's own
 // runner (the watcher's API budget for GitHub, run.of(tool) for other CLI repository providers, HTTP for non-GitHub HTTP providers).

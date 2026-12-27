@@ -15,6 +15,7 @@ import { linkOf } from '../records/takes.mts';
 import { ciWaited, ended, endWaits, GONE, provider, spent, timesOf } from '../starts.mts';
 import { counted, countJob } from '../starts/follow-up.mts';
 import { stepClosed } from '../runs/taken-steps.mts';
+import { lacksRights } from '../token-rights.mts';
 import { labelComment } from '../watch.mts';
 import { cappedStep, endStep, isCappedStep, isIssueStep, issueStep } from './flow-job-ends.mts';
 import { endOutOfTime, endPull } from './job-ends.mts';
@@ -48,7 +49,7 @@ function unreadJob(p: JobsPoll, job: Job): boolean {
   // or closed, or whose continue failed (stuck) ends below by its status.
   if (job.limited && !job.stopped && !job.closed && !job.stuck) {
     if (!job.waitedOut && cfg.caps.waits !== false && pastWaits(job, wall, cfg.caps.waits)) setAside(job, jobs, cfg.caps.waits);
-    if (job.waitedOut) aside.set(live(job), job);
+    if (job.waitedOut || lacksRights(job.repo, job.tracker)) aside.set(live(job), job);
     else hold(p, job);
     return true;
   }
@@ -349,6 +350,11 @@ function pollJob(p: JobsPoll, job: Job) {
   const read = readStatus(p, job);
   if (takeLanded(p, job)) return;
   noteStatus(job, read.s);
+  // Its worker ended, and its end cannot be told its host before a new token: it holds its pull request or branch until then, but no slot.
+  if (read.s && read.s.status !== 'running' && read.s.status !== 'needs-you' && lacksRights(job.repo, job.tracker)) {
+    p.aside.set(live(job), job);
+    return;
+  }
   if (staysPaused(p, job, read.s, read.unread, now)) return;
   if (onPull(job) && regenerates(job)) {
     if (read.s === undefined) throw read.unread;

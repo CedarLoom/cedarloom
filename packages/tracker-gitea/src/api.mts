@@ -1,7 +1,9 @@
 // What the parts of the Gitea and Forgejo providers share: the REST types, checked path segments, and the client of the API (/api/v1).
 import { giteaBase, type GiteaFlavor, GITEA_PART, giteaVars } from '@cedarloom/contracts/origins';
 import { type Editor, type Run, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
-import { type Access, httpClient, isNotFound, nextLink } from '@cedarloom/providers/tracker/http';
+import { type Access, type EtagCache, httpClient, httpError, isNotFound, nextLink } from '@cedarloom/providers/tracker/http';
+import { lackedRights, rightsText } from '@cedarloom/providers/tracker/rights';
+import { keep } from '@cedarloom/config/policy';
 
 export type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
 export type GtRepo = { full_name: string; default_branch?: string; private?: boolean; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
@@ -121,11 +123,37 @@ export const giteaAccess = (flavor: GiteaFlavor) => (): Access => {
   return { api: `${giteaBase(flavor).base}/api/v1`, headers: token ? { Authorization: `token ${token}` } : {} };
 };
 
+// How both hosts name the right (scope) a token lacks, in a 403 they give before anything else of the request is checked: Gitea
+// required=[write:issue], token scope=...; Forgejo required scope(s): [write:issue]
+// (https://github.com/go-gitea/gitea/blob/v1.24.0/routers/api/v1/api.go tokenRequiresScopes).
+const REQUIRED = /required scope\(s\)(?:, required=|: )\[([^\]]+)\]/;
+// The requests refused for a missing right, by the runner that sent them: none is sent again, as the token stays the same.
+const refused = new WeakMap<Run, Map<string, Error>>();
+// The HTTP client of flavor's API over run. A 403 that names a missing right goes to lackedRights and throws what to do about it, with
+// that right.
+export const giteaHttp = (run: Run, flavor: GiteaFlavor, options: { etags?: EtagCache } = {}) => {
+  const known = refused.get(run) ?? new Map<string, Error>();
+  refused.set(run, known);
+  return httpClient(run, giteaAccess(flavor), { ...options, around: (call, request) => {
+    const before = known.get(request);
+    if (before) throw before;
+    try { return call(); } catch (e) {
+      const { status, message } = e as { status?: unknown; message: string };
+      const right = status === 403 ? REQUIRED.exec(message)?.[1] : undefined;
+      if (right === undefined) throw e;
+      const token = giteaVars(flavor).tokenVar, lacked = lackedRights.get(flavor) ?? { token, rights: new Set<string>() };
+      lacked.rights.add(right);
+      lackedRights.set(flavor, lacked);
+      throw keep(known, request, Object.assign(httpError(403, rightsText(token, [right])), { right }));
+    }
+  } });
+};
+
 // The client over run and the reads several parts share.
 export type GiteaApi = ReturnType<typeof giteaApi>;
 export const giteaApi = (run: Run, flavor: GiteaFlavor) => {
   const access = giteaAccess(flavor);
-  const http = httpClient(run, access);
+  const http = giteaHttp(run, flavor);
   const get = <T,>(path: string): { data: T } => http.read<T>(path);
   const send = <T,>(method: string, path: string, body?: unknown, ok: number[] = []): { data: T } => http.send<T>(method, path, { ok, ...(body === undefined ? {} : { body }) });
 

@@ -120,7 +120,7 @@ export const sessionForms = (d: SessionSettings): Record<string, Schema> => ({
   workers: named('Sandboxed worker credentials', fields({
     tokens: named('Code and issue tokens', fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, named(`${TOKEN_TITLES[name]} token`, name === 'github'
       ? ruled(GITHUB_TOKEN_RULE, { anyOf: [secretSchema('A sandboxed worker\'s token for the github provider, narrowed to the watched repositories.'), exactly({ app: APP_FORM }, 'A GitHub App credential.')], description: 'A sandboxed worker\'s GitHub token source: a secret file/command or a GitHub App { app: { client, key, approve } }.' })
-      : secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`))])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.')),
+      : secretSchema(`The token for the ${name} provider, narrowed to the watched repositories: a sandboxed worker's, and the watcher's where its environment has none.`))])), 'The token of each repository and issue provider, by provider name: a sandboxed worker gets those of its repository, and the watcher reads those its environment lacks.')),
     ...Object.fromEntries(SECRETS.map((key) => [key, named(SECRET_TITLES[key], secretSchema(SECRET_DESCRIPTIONS[key]))])),
   }, 'The credentials of a sandboxed worker.')),
   session: named('Where sessions run', { ...SESSION_FORM, default: d.session }),

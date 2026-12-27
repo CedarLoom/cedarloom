@@ -92,5 +92,7 @@ export type WorkerTools = {
   // request of repo as the App.
   configuredApp: () => GithubApp | null;
   appBotLogin: (app: GithubApp) => string;
+  // The token workers.tokens names for a repository or issue provider, null for none.
+  providerToken: (provider: string) => string | null;
   asApp: (app: GithubApp, repo: string) => Pick<RepositoryProvider, 'createPullRequest'>;
 };

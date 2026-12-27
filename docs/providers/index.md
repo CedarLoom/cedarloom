@@ -21,7 +21,7 @@ The [provider matrix](matrix.md) shows what each of them supports, operation by 
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
-Log in with the host's own CLI or token as its section says; on GitHub, `gh auth login`. `cedarloom doctor` checks the repository provider's login, and that of each issue provider on another host, those of `providers.issueMap` too; `cedarloom todo` lists each as a step while it fails. The `cedarloom` command makes its host calls through the installed plugin's `packages/providers/src/call.mts`, on the providers each repository's config names. `cedarloom answer` reads a question through any issue provider: GitHub in one GraphQL call, the others from the issue, its comments and its label events, and an edited post is no question there. On a host other than GitHub the number names an issue, never a pull request, and a tracker of `providers.issueMap` goes by its `KEY-n`.
+Log in with the host's own CLI or token as its section says; on GitHub, `gh auth login`. A token a section names by a variable is read from the environment of the program that asks: the commands take your shell's, and the watcher's service gets none of it, so name the token for the service too, in `workers.tokens` ([The watcher's token](#the-watchers-token)). `cedarloom doctor` checks the repository provider's login, and that of each issue provider on another host, those of `providers.issueMap` too; `cedarloom todo` lists each as a step while it fails. The `cedarloom` command makes its host calls through the installed plugin's `packages/providers/src/call.mts`, on the providers each repository's config names. `cedarloom answer` reads a question through any issue provider: GitHub in one GraphQL call, the others from the issue, its comments and its label events, and an edited post is no question there. On a host other than GitHub the number names an issue, never a pull request, and a tracker of `providers.issueMap` goes by its `KEY-n`.
 
 The other capabilities:
 
@@ -66,9 +66,19 @@ On Jira, Linear, Azure DevOps, Gitea, Forgejo and GitLab's issues, an HTTP 429 a
 
 Each repository and issue provider declares the events a flow trigger can fire on that it reports (`supportedEvents`), and reads them with `triggerEvents`; the [provider matrix](matrix.md#repository-trigger-events) lists them per provider. The other issue providers read their events through their own issue operations (`packages/providers/src/tracker/issue-events.mts`): the issues updated since the last read (the 30 updated last; Gitea lists by creation alone, so there up to 500 are read and sorted), each one's history and comments, and their issue list for `issue.labeled`. Jira Cloud names an assignee by account id; `issue.matched` takes each tracker's own language: GitLab a filter as JSON (`labels`, `not[labels]`, `assignee_username`, `author_username`, `milestone`, `search`, `in`), Gitea and Forgejo search text, Azure Boards a WIQL condition, Jira JQL and Linear an IssueFilter in JSON; each is checked before it is sent. GitLab reads assignee and status changes from the issue's system notes; a status change needs the work item statuses of GitLab Premium, and on Free that trigger never fires. The other repository providers read their pull request, release and CI lists through `packages/providers/src/tracker/repository-events.mts`, one call each (GitHub's and GitLab's CI lists also read the tags, so a tag's run has no branch); `pr.ready`, `pr.review-requested`, `pr.reviewed` and the check events read the history of the 10 newest updated pull requests, so a poll's calls are bounded. Azure DevOps lists no update time and reads its 10 newest active pull requests. Gitea and Forgejo read `pr.conflicted` from the pull requests their list gives as not mergeable, drafts left out (on Gitea, 10 at most). Gitea's single pull request names a conflict in `mergeable_state` ([go-gitea/gitea#40884](https://github.com/go-gitea/gitea/pull/40884), after v28.5.0). Where the host names none, `mergeable` is also false while the host tests the merge and after that test failed ([source](https://codeberg.org/forgejo/forgejo/src/branch/forgejo/models/issues/pull.go)), so a pull request counts once its head and base tip rested 5 minutes, a failed test counting as a conflict; the base's rest is its tip's committer date, so a push of older commits counts as rested; on such a Gitea, one untouched for 7 days counts for none, as Gitea tests it only when someone opens it ([source](https://github.com/go-gitea/gitea/blob/v28.5.0/services/pull/check.go)). The runs of Gitea and Forgejo carry no workflow name ([source](https://codeberg.org/forgejo/forgejo/src/branch/forgejo/modules/structs/action.go)), so there the `workflows` filter names the workflow's file, such as `ci.yml`; on Forgejo, `workflow.completed` reads the 50 newest started runs. `supportsEvent` in `packages/providers/src/registry.mts` answers false for any event or provider not declared. The events come from the catalog in `packages/contracts/src/trigger-events.mts` ([0020](../decisions/0020-trigger-event-catalog.md)); `cedarloom triggers events` shows which of them the configured providers report.
 
+## The watcher's token
+
+GitHub, and GitLab as the repository provider, keep the login in their own CLI. Every other provider reads a token from a variable: `GITLAB_TOKEN` (GitLab's issues), `GITEA_TOKEN`, `FORGEJO_TOKEN`, `AZURE_DEVOPS_EXT_PAT`, `JIRA_API_TOKEN` or `LINEAR_API_KEY`. The [service](../watcher/index.md#start-and-stop) `cedarloom start` writes holds no token. The watcher reads each one its environment lacks by its reference in `workers.tokens` of the user config, at the start of a poll. Save the token in a file only you can read, then:
+
+```sh
+cedarloom config set workers.tokens.gitea '{"file":"<its absolute path>"}'
+```
+
+`cedarloom start` names each token a watched repository or a tracker of `providers.issueMap` needs and the watcher would not get, and starts nothing. An unsandboxed worker inherits the watcher's token; a [sandboxed](sandbox.md) one gets that of its repository's providers. A new token counts after `cedarloom restart`.
+
 ## Linear
 
-The `linear` issue provider (`experimental`, guarded) talks to Linear's GraphQL API at `api.linear.app` (override with `LINEAR_HOST`). Set `LINEAR_API_KEY` to a personal API key or OAuth token, or configure `workers.tokens.linear` for sandboxed workers.
+The `linear` issue provider (`experimental`, guarded) talks to Linear's GraphQL API at `api.linear.app` (override with `LINEAR_HOST`). Set `LINEAR_API_KEY` to a personal API key or OAuth token, and name it in `workers.tokens.linear` for the [watcher](#the-watchers-token) and sandboxed workers.
 
 Use the Linear team key (for example `ENG`) as the repository identifier; issues resolve as `<TEAM>-<n>`. Workflow state types `completed`, `canceled` and `duplicate` map to `CLOSED` and all others to `OPEN`. Duplicates use `duplicate` relations, blockers use `blocks` relations, events come from issue history, and closing pull requests come from GitHub attachments. Map the team key in `providers.issueMap` to queue its issues; their text counts only by `trustedAuthors`, which names a Linear account by its email. A title and body count only when each account in the issue's history that changed either is listed too, and count for nothing when that history is cut short; Linear names no editor of a comment, so an edited comment counts for nothing.
 
@@ -80,7 +90,7 @@ cedarloom config set --scope local providers.issues linear
 
 ## Jira
 
-The `jira` issue provider (`experimental`, guarded) talks to Jira Cloud (`/rest/api/3`, Atlassian Document Format converted both ways) when `JIRA_URL` names an `*.atlassian.net` host or Atlassian's gateway `api.atlassian.com`, and Jira Data Center (`/rest/api/2`, Markdown/text bodies) for any other base URL. Set `JIRA_URL` and `JIRA_API_TOKEN` (or `workers.tokens.jira` in the sandbox):
+The `jira` issue provider (`experimental`, guarded) talks to Jira Cloud (`/rest/api/3`, Atlassian Document Format converted both ways) when `JIRA_URL` names an `*.atlassian.net` host or Atlassian's gateway `api.atlassian.com`, and Jira Data Center (`/rest/api/2`, Markdown/text bodies) for any other base URL. Set `JIRA_URL` and `JIRA_API_TOKEN`, and name the token in `workers.tokens.jira` for the [watcher](#the-watchers-token) and sandboxed workers:
 
 - **Cloud, an API token with scopes** (recommended, and the only kind a service account has): [create it](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/) for Jira with the scopes `read:jira-work`, `write:jira-work` and `read:jira-user`. It works at the gateway alone: set `JIRA_URL` to `https://api.atlassian.com/ex/jira/<cloud id>`, with the `cloudId` that `https://<your site>/_edge/tenant_info` shows without a login. Links still lead to your site. With `JIRA_EMAIL`, the account's email, the token goes out as Basic authentication, without it as a Bearer token. A list of [`sandboxDomains`](sandbox.md#network) needs `api.atlassian.com`.
 - **Cloud, an API token without scopes**: set `JIRA_URL` to your site URL and `JIRA_EMAIL` to the account's email.
@@ -96,7 +106,7 @@ cedarloom config set --scope local providers.issues jira
 
 The `gitlab` repository provider (`experimental`, guarded) reads and merges merge requests through [`glab`](https://docs.gitlab.com/cli/), GitLab's CLI, as `glab api` calls. The `gitlab` issue provider (`experimental`, guarded) talks to GitLab's REST API v4 (`/api/v4`) on `gitlab.com` or the host `GITLAB_HOST` names.
 
-1. Install `glab` and log in as the account the watcher acts as: `glab auth login`, with `--hostname <host>` for your own instance. Set `GITLAB_TOKEN` to a personal, project or group access token with `api` scope (or configure `workers.tokens.gitlab` for sandboxed workers), and give the account a role that may push and merge.
+1. Install `glab` and log in as the account the watcher acts as: `glab auth login`, with `--hostname <host>` for your own instance. Set `GITLAB_TOKEN` to a personal, project or group access token with `api` scope (and name it in `workers.tokens.gitlab` for the [watcher](#the-watchers-token) and sandboxed workers), and give the account a role that may push and merge.
 2. For an instance other than gitlab.com, set `GITLAB_HOST` in the environment the watcher's service is installed from: its host (`gitlab.example.com`) or its base URL (`https://example.com/gitlab`). Where the instance lives under a subpath (such as `/gitlab`), also set `GITLAB_SUBFOLDER=gitlab` (or run `glab config set subfolder gitlab --host example.com -g`) so `glab api` routes under that prefix. Where it also has a port of its own, name only the host and port in `GITLAB_HOST` (`https://example.com:8443`) and the subpath in `GITLAB_SUBFOLDER`: `glab` puts one named in both in twice. For an instance on plain HTTP, start `GITLAB_HOST` with `http://` and run `glab config set api_protocol http --host <host>`, with the port in `<host>` where it has one: `glab` asks over HTTPS otherwise.
 3. Pick the providers for the repository in the clone:
 
@@ -120,7 +130,18 @@ How it maps GitLab:
 
 ## Gitea and Forgejo
 
-The `gitea` and `forgejo` repository and issue providers (`experimental`, guarded) share one implementation per capability over the `/api/v1` REST API. Set `GITEA_HOST` and `GITEA_TOKEN` for Gitea (default host `gitea.com`), or `FORGEJO_HOST` and `FORGEJO_TOKEN` for Forgejo (default host `codeberg.org`); sandboxed workers read `workers.tokens.gitea` or `workers.tokens.forgejo`.
+The `gitea` and `forgejo` repository and issue providers (`experimental`, guarded) share one implementation per capability over the `/api/v1` REST API. Set `GITEA_HOST` and `GITEA_TOKEN` for Gitea (default host `gitea.com`), or `FORGEJO_HOST` and `FORGEJO_TOKEN` for Forgejo (default host `codeberg.org`). Name the token in `workers.tokens.gitea` or `workers.tokens.forgejo` for the [watcher](#the-watchers-token) and sandboxed workers.
+
+Give the token these rights (scopes):
+
+| Right | For |
+|---|---|
+| `write:repository` | branches, pull requests, checks and merges |
+| `write:issue` | issues, their labels and comments |
+| `read:user` | the login CedarLoom acts as |
+| `read:organization` | the teams that review, in an organization's repository |
+
+`cedarloom doctor` names each right the token lacks. It asks for a write right with an empty request to a repository name both servers reserve (`-`), so it changes nothing. When the host refuses the watcher with an HTTP 403 that names a right, the watcher tells you once, as [your step](../watcher/scheduled.md#owner-steps), and leaves the repositories of that provider alone until it starts again: make a token with every right above, put it in the place of the old one and run `cedarloom restart`. Without `read:organization` alone it goes on, and requests no team's review.
 
 Use `owner/repo` as the repository identifier.
 
@@ -136,7 +157,7 @@ cedarloom config set --scope local providers.issues forgejo
 
 ## Azure DevOps
 
-The `azure` repository and issue providers (`experimental`, guarded) talk to Azure Repos and Azure Boards over the REST API (`api-version=7.1`, `7.1-preview.1` for policy evaluations, `7.2-preview.1` for Advanced Security alerts and, on Azure DevOps Services, `7.2-preview` for work items, whose Markdown it documents) on Azure DevOps Services (`dev.azure.com`) or an Azure DevOps Server collection URL set in `AZURE_DEVOPS_ORG_URL`. Set `AZURE_DEVOPS_EXT_PAT` to a personal access token with Code, Build, Policy (Read), Work Items, Identity (Read) and Advanced Security (Read) scope, or configure `workers.tokens.azure` for sandboxed workers. Azure DevOps redirects a request without a valid token to its sign-in page: the error then says that the token is missing or expired.
+The `azure` repository and issue providers (`experimental`, guarded) talk to Azure Repos and Azure Boards over the REST API (`api-version=7.1`, `7.1-preview.1` for policy evaluations, `7.2-preview.1` for Advanced Security alerts and, on Azure DevOps Services, `7.2-preview` for work items, whose Markdown it documents) on Azure DevOps Services (`dev.azure.com`) or an Azure DevOps Server collection URL set in `AZURE_DEVOPS_ORG_URL`. Set `AZURE_DEVOPS_EXT_PAT` to a personal access token with Code, Build, Policy (Read), Work Items, Identity (Read) and Advanced Security (Read) scope, and name it in `workers.tokens.azure` for the [watcher](#the-watchers-token) and sandboxed workers. Azure DevOps redirects a request without a valid token to its sign-in page: the error then says that the token is missing or expired.
 
 Use `org/project/repo` on Azure DevOps Services (or `project/repo` when `AZURE_DEVOPS_ORG_URL` names the organization or Server collection) as the repository identifier. A clone address whose project or repository has a space in its name is recognised, but a `repos` key, a flow and a command's repository argument do not take such a name yet.
 

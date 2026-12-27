@@ -170,6 +170,16 @@ function withKey<T>(app: ConfiguredApp, call: (key: { client: string; privateKey
   const privateKeyPem = readSecret('tokens.github.app.key', app.key, workerFolders(sandbox(resolved.sandbox), null, gh ? [gh] : [], [], resolved.watch), deadline, (why) => new Error(why)).toString('utf8');
   return call({ client: app.client, privateKeyPem, api: apiBase(process.env['GH_HOST'] || 'github.com') }, deadline - Date.now());
 }
+// The token the user config's workers.tokens names for provider, for the watcher's own calls where its environment lacks it; null for none
+// or a GitHub App. Read as a sandboxed worker's start reads it (readSecret), so no worker can swap it. An error names no secret.
+export function providerToken(provider: string): string | null {
+  const resolved = resolveConfig({ project: null, skipProject: true, env: process.env }), source = resolved.workers.tokens[provider];
+  if (!source || 'app' in source) return null;
+  const refuse = (why: string) => new Error(why);
+  const value = readSecret(`tokens.${provider}`, source, workerFolders(sandbox(resolved.sandbox), null, [], [], resolved.watch), Date.now() + COMMAND_MS, refuse).toString('utf8').trim();
+  if (!TOKEN.test(value)) throw refuse(`workers.tokens.${provider} gives no token: it is empty, or holds a space or a character no token has`);
+  return value;
+}
 // app's rights and its installation on each of repos.
 export const appRights = (app: ConfiguredApp, repos: string[]): AppRights => withKey(app, (key, ms) => appSync('rights', { ...key, repos }, ms));
 // GitHub as app, with a token minted for repo alone: it opens the pull request of a branch the watcher pushed.

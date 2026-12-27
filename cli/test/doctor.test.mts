@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claude } from '@cedarloom/hosts/claude';
 import { nodeAdvice } from '../src/doctor/node.mts';
@@ -533,4 +534,31 @@ test('cli: doctor advises against the Node.js of Homebrew, and says nothing of a
   const said = (node: string) => nodeAdvice(node).map(({ id, status }) => [id, status]);
   for (const node of ['/opt/homebrew/Cellar/node/26.14.0/bin/node', '/usr/local/Cellar/node@24/24.11.1/bin/node']) assert.deepEqual(said(node), [['node', 'advice']], node);
   assert.deepEqual(said('/usr/local/bin/node'), []);
+});
+
+test('cli: doctor names each right a Gitea or Forgejo token lacks, asks for them without a change at the host, and passes a token with all of them', async (t) => {
+  const { home, cli } = setup(JSON.stringify({ providers: { repository: 'gitea', issues: 'gitea' }, repos: { 'o/forge': { providers: { repository: 'forgejo', issues: 'forgejo' } } }, watch: { repos: { 'o/app': {}, 'o/forge': {} } } }));
+  // Gitea and Forgejo in a process of its own, as the calls block: each checks a token's rights before it looks for the repository.
+  const asked = join(home, 'asked'), port = join(home, 'port');
+  const server = spawn(process.execPath, ['-e', `const { appendFileSync, renameSync, writeFileSync } = require('node:fs');
+const s = require('node:http').createServer((req, res) => {
+  const { method, url, headers } = req, path = url.replace('/api/v1', '');
+  if (method !== 'GET') appendFileSync(process.argv[1], method + ' ' + path + '\\n');
+  const right = path === '/user' ? 'read:user' : path.startsWith('/orgs/') ? 'read:organization' : (method === 'GET' ? 'read:' : 'write:') + (path.endsWith('/issues') ? 'issue' : 'repository');
+  const few = headers.authorization === 'token few', lacks = few && !['read:user', 'read:repository'].includes(right);
+  const say = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+  if (lacks) say(403, { message: path.includes('/issues') ? 'token does not have at least one of required scope(s): [' + right + ']' : 'token does not have at least one of required scope(s), required=[' + right + '], token scope=read:user' });
+  else if (method === 'POST') say(404, { message: 'not found' });
+  else say(200, path === '/user' ? { id: 1, login: 'me' } : []);
+}).listen(0, '127.0.0.1', () => { writeFileSync(process.argv[2] + '.new', String(s.address().port)); renameSync(process.argv[2] + '.new', process.argv[2]); });`, asked, port], { stdio: 'ignore' });
+  t.after(() => { server.kill(); });
+  for (let i = 0; !existsSync(port) && i < 1500; i++) await sleep(20);
+  const host = `http://127.0.0.1:${readFileSync(port, 'utf8')}`;
+  const out = cli.env({ PATH: join(home, 'none'), GITEA_HOST: host, GITEA_TOKEN: 'few', FORGEJO_HOST: host, FORGEJO_TOKEN: 'all' })('doctor', '--json');
+  const checks = (JSON.parse(out.stdout) as { checks: { id: string; status: string; text: string }[] }).checks.filter((c) => c.id.startsWith('rights'));
+  assert.deepEqual(checks.map((c) => [c.id, c.status]), [['rights:GITEA_TOKEN', 'fail'], ['rights:FORGEJO_TOKEN', 'pass']]);
+  for (const right of ['write:repository', 'write:issue', 'read:organization']) assert.ok(checks[0]!.text.includes(right), checks[0]!.text);
+  assert.doesNotMatch(checks[0]!.text, /read:user/);
+  // Only the reserved name, which no repository has, is ever written to.
+  assert.deepEqual([...new Set(readFileSync(asked, 'utf8').split('\n').filter(Boolean))].sort(), ['POST /repos/-/-/branches', 'POST /repos/-/-/issues']);
 });

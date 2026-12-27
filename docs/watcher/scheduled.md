@@ -165,7 +165,7 @@ A notice goes out only: answers are given on the ticket ([0024](../decisions/002
 |---|---|
 | `title` | `CedarLoom` |
 | `body` | the text every place shows |
-| `kind` | `needs-human`, `owner merge`, `red default branch`, `step failed` or `run failed` for an [owner step](#owner-steps), else `machine incident`, `machine recovery`, `watcher ends` (it keeps ending), `polls fail` (three in a row failed), `agent held` (its workers ended without a result, or it refused their work), `guard failure`, `new action kind` or `test` |
+| `kind` | `needs-human`, `owner merge`, `red default branch`, `step failed` or `run failed` for an [owner step](#owner-steps), else `machine incident`, `machine recovery`, `watcher ends` (it keeps ending), `polls fail` (three in a row failed), `token rights` (the host refused the watcher's token a [right](../providers/index.md#gitea-and-forgejo)), `agent held` (its workers ended without a result, or it refused their work), `guard failure`, `new action kind` or `test` |
 | `repo`, `number` | the issue or pull request, for an owner step; no `number` for a failed run of neither |
 | `url` | its link; absent for an issue of an [outside tracker](start-order.md#outside-trackers-experimental) |
 
