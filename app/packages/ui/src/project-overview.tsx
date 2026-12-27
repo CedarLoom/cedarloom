@@ -1,12 +1,13 @@
-import { Anchor, Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Anchor, Group, Stack } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
-import { dataOf, Failed, failureOf, Pending, type Renewed } from './load.tsx';
+import { type Answered, dataOf, Failed, FailedAnswer, failureOf, Pending, type Renewed, useAnswer } from './load.tsx';
 import { text } from './message.ts';
-import { InProgress, PullRequests } from './open-work.tsx';
+import { InProgress, pullCells, PullRequests } from './open-work.tsx';
+import type { components } from './openapi.d.ts';
 import { StepList } from './owner-steps.tsx';
 import { ProjectFacts } from './project-facts.tsx';
 import { useProjectReads } from './project-reads.ts';
@@ -14,74 +15,29 @@ import { type ProjectWork, workOf } from './project-work.ts';
 import { Section } from './section.tsx';
 import { START_COLUMNS, startCells } from './starts.tsx';
 
-const PARTS = ['needs', 'running', 'queued', 'pulls'] as const;
-type Part = (typeof PARTS)[number];
+type Schemas = components['schemas'];
 
-const countsOf = ({ steps, waiting, running, queued, pulls }: ProjectWork): Record<Part, number> => ({
-  needs: steps.length + waiting.length,
-  running: running.length,
-  queued: queued.length,
-  pulls: pulls.length,
-});
-
-// The counts, each a button that opens its list below.
-const Counts = ({
-  counts,
-  open,
-  pick,
-}: {
-  counts: Record<Part, number>;
-  open: Part;
-  pick: (part: Part) => void;
-}): ReactNode => (
-  <SimpleGrid cols={{ base: 2, sm: 4 }}>
-    {PARTS.map((part) => (
-      <Paper
-        key={part}
-        component="button"
-        type="button"
-        withBorder
-        radius="lg"
-        p="md"
-        ta="left"
-        style={{ cursor: 'pointer', borderColor: part === open ? 'var(--cl-accent)' : undefined }}
-        aria-expanded={part === open}
-        aria-controls="project-work"
-        onClick={() => pick(part)}
-      >
-        <Text fz={32} fw={500} lh={1.2} style={{ fontVariantNumeric: 'tabular-nums' }}>
-          {String(counts[part])}
-        </Text>
-        <Text size="sm" c="dimmed">
-          {text('ui.project.part', { part })}
-        </Text>
-      </Paper>
-    ))}
-  </SimpleGrid>
+// What waits for the owner: the steps, then the pull requests that wait without one.
+const Needs = ({ client, repo, work }: { client: Api; repo: string; work: ProjectWork }): ReactNode => (
+  <Section title={text('ui.project.part', { part: 'needs' })}>
+    {(work.steps.length > 0 || work.waiting.length === 0) && (
+      <StepList client={client} repo={repo} steps={work.steps} />
+    )}
+    {work.waiting.length > 0 && (
+      <Listing
+        columns={['what', 'title', 'note']}
+        rows={work.waiting.map((pull) => [...pullCells(pull), pull.needsOwner])}
+      />
+    )}
+  </Section>
 );
 
-const List = ({
-  client,
-  repo,
-  part,
-  work,
-}: {
-  client: Api;
-  repo: string;
-  part: Part;
-  work: ProjectWork;
-}): ReactNode => {
-  if (part === 'running') return <InProgress jobs={work.running} />;
-  if (part === 'pulls') return <PullRequests pulls={work.pulls} client={client} />;
-  if (part === 'needs')
-    return (
-      <Section title={text('ui.project.part', { part })}>
-        <StepList client={client} repo={repo} steps={work.steps} />
-        {work.waiting.length > 0 && <PullRequests pulls={work.waiting} client={client} />}
-      </Section>
-    );
-  return (
-    <Section title={text('ui.project.part', { part })}>
+// Everything the project holds: what needs the owner, what runs, what waits and its open pull requests.
+const Work = ({ client, repo, work }: { client: Api; repo: string; work: ProjectWork }): ReactNode => (
+  <>
+    <Needs client={client} repo={repo} work={work} />
+    <InProgress jobs={work.running} />
+    <Section title={text('ui.project.part', { part: 'queued' })}>
       <Listing
         columns={START_COLUMNS}
         numbers={['position']}
@@ -89,10 +45,18 @@ const List = ({
         rows={work.queued.map((start, index) => [String(index), ...startCells(start, index)])}
       />
     </Section>
-  );
-};
+    <PullRequests pulls={work.pulls} client={client} />
+  </>
+);
 
-/** What happens in the watched repository `repo`: counts that open their lists, its main branch, release and local copy at `path`, and its History and Cost. */
+// The median cost per merged pull request in the newest week that has one, null without any; undefined while it is read,
+// which the page does not wait for, as the report may take long.
+const costOf = (answered: Answered<Schemas['MergeCosts']>): number | null | undefined =>
+  answered === null
+    ? undefined
+    : (dataOf(answered)?.weeks.findLast(({ sizes }) => sizes.all.usd.median !== null)?.sizes.all.usd.median ?? null);
+
+/** What happens in the watched repository `repo`: its main branch, release, cost and local copy at `path`, its History and Cost, then its open work. */
 export const ProjectOverview = ({
   client,
   repo,
@@ -103,16 +67,14 @@ export const ProjectOverview = ({
   path: string | null;
 }): ReactNode => {
   const { overview, states, steps, queue } = useProjectReads(client);
-  const [picked, setPicked] = useState<Part | null>(null);
+  const costs = useAnswer(['cost', { repo }], () => client.GET('/api/cost', { params: { query: { repo } } }));
   const read: Renewed<unknown>[] = [overview, states, steps, queue];
   // One loader until every read answered, so nothing moves as they arrive.
   if (read.some(({ answered }) => answered === null)) return <Pending reads="repos" />;
   const shown = dataOf(overview.answered);
   const listed = dataOf(states.answered);
   const work = workOf(repo, { overview: shown, steps: dataOf(steps.answered), queue: dataOf(queue.answered) });
-  const counts = countsOf(work);
   const state = listed?.projects.find((one) => one.repo.toLowerCase() === repo.toLowerCase());
-  const part = picked ?? PARTS.find((one) => counts[one] > 0) ?? 'needs';
   return (
     <WithFindings findings={[...(shown?.findings ?? []), ...(listed?.findings ?? [])]}>
       <Stack gap="lg">
@@ -120,7 +82,7 @@ export const ProjectOverview = ({
           const message = failureOf(answered);
           return message === null ? null : <Failed key={String(index)} message={message} focus={false} again={again} />;
         })}
-        {state !== undefined && <ProjectFacts state={state} path={path} />}
+        {state !== undefined && <ProjectFacts state={state} path={path} cost={costOf(costs.answered)} />}
         <Group gap="md">
           <Anchor renderRoot={(props) => <Link to="/history" search={{ repo }} {...props} />}>
             {text('ui.view', { view: 'history' })}
@@ -129,10 +91,8 @@ export const ProjectOverview = ({
             {text('ui.view', { view: 'cost' })}
           </Anchor>
         </Group>
-        <Counts counts={counts} open={part} pick={setPicked} />
-        <div id="project-work">
-          <List client={client} repo={repo} part={part} work={work} />
-        </div>
+        <Work client={client} repo={repo} work={work} />
+        <FailedAnswer {...costs} />
       </Stack>
     </WithFindings>
   );

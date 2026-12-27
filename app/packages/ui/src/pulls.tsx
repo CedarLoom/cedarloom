@@ -1,19 +1,19 @@
-import { Stack, Text } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { Anchor, Chip, Group, Stack, Text } from '@mantine/core';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
+import { useSentAnswers } from './inbox-answers.ts';
 import { Listing, ListingSkeleton } from './listing.tsx';
 import { Shown, useRowsFirst } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { ChecksBadge, MergeBadges, NeedsYou } from './pull-badges.tsx';
-import { PullLink } from './pull-link.tsx';
+import { ChecksBadge } from './pull-badges.tsx';
+import './pulls.css';
+import { type PaneRow, PullPane } from './pull-pane.tsx';
 import { Scoped } from './repo-scope.tsx';
-import { RowAction } from './row-action.tsx';
 import { ShowMore } from './show-more.tsx';
-import { pullFix } from './row-actions.ts';
-import { itemOf, jobStatusText, workText } from './starts.tsx';
+import { itemOf } from './starts.tsx';
 import { When } from './when.tsx';
 
 type Pull = components['schemas']['PullList']['pullRequests'][number];
@@ -21,46 +21,102 @@ type Pull = components['schemas']['PullList']['pullRequests'][number];
 // How many pull requests show before Show all.
 const FIRST = 10;
 
-const Workers = ({ workers }: Pick<Pull, 'workers'>): ReactNode =>
-  workers.map(({ job, kind, status, model }) => (
-    <Stack key={job} gap={2} align="flex-start">
-      <StatusBadge kind="job" status={status}>
-        {jobStatusText(status)}
-      </StatusBadge>
+const STATES = ['needs', 'failed', 'working', 'review'] as const;
+type State = (typeof STATES)[number];
+type Picked = State | 'all';
+
+const stateOf = ({ needsOwner, checks, mergeState }: Pull): State => {
+  if (needsOwner !== null) return 'needs';
+  if (checks === 'failure' || mergeState === 'dirty') return 'failed';
+  return checks === 'pending' ? 'working' : 'review';
+};
+
+const COLUMNS = ['state', 'what', 'reason', 'checks', 'opened'] as const;
+
+const rowOf = (pull: Pull, open: (row: PaneRow) => void): readonly [string, ...ReactNode[]] => {
+  const state = stateOf(pull);
+  return [
+    itemOf(pull),
+    <StatusBadge key="state" kind="pulls" status={state}>
+      {text('ui.pulls.state', { state })}
+    </StatusBadge>,
+    <Stack key="what" gap={2} align="flex-start" className="pull-text">
+      <Anchor component="button" type="button" ta="left" data-opens onClick={() => open(pull)}>
+        {pull.title}
+      </Anchor>
       <Text size="xs" c="dimmed">
-        {[workText(kind), ...(model === null ? [] : [model])].join(', ')}
+        {itemOf(pull)}
       </Text>
+    </Stack>,
+    <Text key="reason" size="sm" className="pull-text">
+      {pull.needsOwner ?? pull.watcher}
+    </Text>,
+    <Stack key="checks" gap={2} align="flex-start">
+      <ChecksBadge checks={pull.checks} />
+      {pull.botChecks.length > 0 && (
+        <Text size="xs" c="dimmed">
+          {text('ui.checks.bots', { checks: pull.botChecks.join(', ') })}
+        </Text>
+      )}
+    </Stack>,
+    pull.createdAt === null ? null : <When key="opened" time={pull.createdAt} />,
+  ];
+};
+
+// The states as filters, each with how many pull requests it holds, a dash until they are read.
+const Filters = ({
+  pulls,
+  picked,
+  pick,
+}: {
+  pulls: readonly Pull[] | null;
+  picked: Picked;
+  pick: (state: Picked) => void;
+}): ReactNode => (
+  <Chip.Group value={picked} onChange={pick}>
+    <Group gap="xs" className="pulls-filters" role="radiogroup" aria-label={text('ui.pulls.filter')}>
+      {(['all', ...STATES] as const).map((state) => (
+        <Chip key={state} value={state} size="sm" variant="outline">
+          {text('ui.pulls.state', { state })}{' '}
+          {pulls === null ? '–' : String(pulls.filter((pull) => state === 'all' || stateOf(pull) === state).length)}
+        </Chip>
+      ))}
+    </Group>
+  </Chip.Group>
+);
+
+// The list under its filters, and the side column of the row that was opened.
+const List = ({ client, pulls }: { client: Api; pulls: readonly Pull[] }): ReactNode => {
+  const [picked, setPicked] = useState<Picked>('all');
+  const [opened, setOpened] = useState<PaneRow | null>(null);
+  const answers = useSentAnswers();
+  const kept = pulls.filter((pull) => picked === 'all' || stateOf(pull) === picked);
+  return (
+    <Stack>
+      <Filters pulls={pulls} picked={picked} pick={setPicked} />
+      <ShowMore items={kept} count={FIRST}>
+        {(first) => (
+          <Listing
+            columns={COLUMNS}
+            empty={text(pulls.length === 0 ? 'ui.pulls.empty' : 'ui.pulls.none')}
+            rows={first.map((pull) => rowOf(pull, setOpened))}
+          />
+        )}
+      </ShowMore>
+      {opened !== null && (
+        <PullPane key={itemOf(opened)} client={client} row={opened} answers={answers} onClose={() => setOpened(null)} />
+      )}
     </Stack>
-  ));
+  );
+};
 
-const COLUMNS = ['what', 'note', 'checks', 'merge', 'workers', 'opened', 'action'] as const;
-
-const rowOf = (pull: Pull, client: Api): readonly [string, ...ReactNode[]] => [
-  itemOf(pull),
-  <Stack key="what" gap={2} align="flex-start">
-    <PullLink {...pull} opens>
-      {pull.title}
-    </PullLink>
-    <Text size="xs" c="dimmed">
-      {itemOf(pull)}
-    </Text>
-  </Stack>,
-  pull.needsOwner === null ? pull.watcher : <NeedsYou key="note" reason={pull.needsOwner} />,
-  <Stack key="checks" gap={2} align="flex-start">
-    <ChecksBadge checks={pull.checks} />
-    {pull.botChecks.length > 0 && (
-      <Text size="xs" c="dimmed">
-        {text('ui.checks.bots', { checks: pull.botChecks.join(', ') })}
-      </Text>
-    )}
-  </Stack>,
-  <Stack key="merge" gap={4} align="flex-start">
-    <MergeBadges {...pull} />
-  </Stack>,
-  pull.workers.length === 0 ? null : <Workers key="workers" workers={pull.workers} />,
-  pull.createdAt === null ? null : <When key="opened" time={pull.createdAt} />,
-  <RowAction key="action" client={client} fix={pullFix(pull)} />,
-];
+// The filters stand while the list loads, so the table starts where it stays.
+const Loading = (): ReactNode => (
+  <Stack>
+    <Filters pulls={null} picked="all" pick={() => undefined} />
+    <ListingSkeleton columns={COLUMNS} lines={2} reads="pulls" />
+  </Stack>
+);
 
 // The owner's open pull requests, those of the watcher's last poll until GitHub is read.
 const usePulls = (client: Api) =>
@@ -72,21 +128,11 @@ const usePulls = (client: Api) =>
 
 /** The owner's open pull requests in the watched repositories as `cedarloom pr` lists them, those that need the owner first. */
 export const Pulls = ({ client }: { client: Api }): ReactNode => (
-  <Shown {...usePulls(client)} reads="pulls" pending={<ListingSkeleton columns={COLUMNS} lines={3} reads="pulls" />}>
+  <Shown {...usePulls(client)} reads="pulls" pending={<Loading />}>
     {({ pullRequests, findings }) => (
       <WithFindings findings={findings}>
         <Scoped refs={pullRequests.map(({ repo }) => repo)}>
-          {(keep) => (
-            <ShowMore items={pullRequests.filter(({ repo }) => keep(repo))} count={FIRST}>
-              {(first) => (
-                <Listing
-                  columns={COLUMNS}
-                  empty={text('ui.pulls.empty')}
-                  rows={first.map((pull) => rowOf(pull, client))}
-                />
-              )}
-            </ShowMore>
-          )}
+          {(keep) => <List client={client} pulls={pullRequests.filter(({ repo }) => keep(repo))} />}
         </Scoped>
       </WithFindings>
     )}

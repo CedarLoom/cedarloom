@@ -2893,7 +2893,7 @@ msgstr "Seine Checks und sein Verlauf"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.fact"
-msgstr "{fact, select, risk {Risiko} commit {Commit} checks {Checks} review {Review} other {Kosten bisher}}"
+msgstr "{fact, select, risk {Risiko} commit {Commit} checks {Checks} review {Review} size {Umfang} merge {Merge} other {Kosten bisher}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.checks"
@@ -3149,11 +3149,11 @@ msgstr "{count, plural, one {1 Ticket wartet} other {# Tickets warten}}: {reason
 
 #. js-lingui-explicit-id
 msgid "ui.project.part"
-msgstr "{part, select, needs {Braucht Sie} running {Läuft gerade} queued {In der Warteschlange} other {Offene Pull Requests}}"
+msgstr "{part, select, needs {Braucht Sie} other {In der Warteschlange}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.fact"
-msgstr "{fact, select, main {Hauptbranch} release {Letztes Release} other {Lokale Kopie}}"
+msgstr "{fact, select, main {Hauptbranch} release {Letztes Release} cost {Mittlere Kosten je gemergtem Pull Request, letzte Woche mit einem} other {Lokale Kopie}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.settings"
@@ -5542,6 +5542,34 @@ msgstr "Neue Ausgabe wird nicht verfolgt. Zum Folgen ans Ende scrollen."
 #. js-lingui-explicit-id
 msgid "ui.uptime.column"
 msgstr "{column, select, from {Seit} state {Zustand} other {Dauer}}"
+
+#. js-lingui-explicit-id
+msgid "ui.organization.note"
+msgstr "Diese Einstellungen gelten für alle Projekte. Was ein Projekt selbst setzt, geht vor."
+
+#. js-lingui-explicit-id
+msgid "ui.pull.files"
+msgstr "{count, plural, one {# geänderter Pfad} other {# geänderte Pfade}}"
+
+#. js-lingui-explicit-id
+msgid "ui.pulls.filter"
+msgstr "Welche Pull Requests"
+
+#. js-lingui-explicit-id
+msgid "ui.pulls.none"
+msgstr "Kein Pull Request hat diesen Zustand."
+
+#. js-lingui-explicit-id
+msgid "ui.pulls.open"
+msgstr "Öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.pulls.pane"
+msgstr "Pull Request"
+
+#. js-lingui-explicit-id
+msgid "ui.pulls.state"
+msgstr "{state, select, all {Alle} needs {Braucht Sie} failed {Blockiert} working {Checks laufen} review {Im Review} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.when.event"

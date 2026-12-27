@@ -3198,6 +3198,8 @@
           "commit": ["Commit"],
           "checks": ["Checks"],
           "review": ["Review"],
+          "size": ["Umfang"],
+          "merge": ["Merge"],
           "other": ["Kosten bisher"]
         }
       ]
@@ -3869,6 +3871,7 @@
     "ui.offline": ["Seit ", ["since"], " keine Verbindung. Nichts lässt sich ändern."],
     "ui.offline.again": ["Neu verbinden"],
     "ui.organization.link": ["Einstellungen für alle Projekte von ", ["owner"]],
+    "ui.organization.note": ["Diese Einstellungen gelten für alle Projekte. Was ein Projekt selbst setzt, geht vor."],
     "ui.overview.health": [
       [
         "item",
@@ -4169,7 +4172,16 @@
       ]
     ],
     "ui.project.fact": [
-      ["fact", "select", { "main": ["Hauptbranch"], "release": ["Letztes Release"], "other": ["Lokale Kopie"] }]
+      [
+        "fact",
+        "select",
+        {
+          "main": ["Hauptbranch"],
+          "release": ["Letztes Release"],
+          "cost": ["Mittlere Kosten je gemergtem Pull Request, letzte Woche mit einem"],
+          "other": ["Lokale Kopie"]
+        }
+      ]
     ],
     "ui.project.for-every": ["Ihre Einstellungen legen es für jedes Projekt fest."],
     "ui.project.group": [
@@ -4226,18 +4238,7 @@
         }
       ]
     ],
-    "ui.project.part": [
-      [
-        "part",
-        "select",
-        {
-          "needs": ["Braucht Sie"],
-          "running": ["Läuft gerade"],
-          "queued": ["In der Warteschlange"],
-          "other": ["Offene Pull Requests"]
-        }
-      ]
-    ],
+    "ui.project.part": [["part", "select", { "needs": ["Braucht Sie"], "other": ["In der Warteschlange"] }]],
     "ui.project.place": [
       [
         "place",
@@ -4393,6 +4394,7 @@
         }
       ]
     ],
+    "ui.pull.files": [["count", "plural", { "one": ["#", " geänderter Pfad"], "other": ["#", " geänderte Pfade"] }]],
     "ui.pull.findings": [["blocking"], " blockierend, ", ["important"], " wichtig, ", ["minor"], " gering"],
     "ui.pull.needs-you": ["Wartet auf Sie"],
     "ui.pull.page": ["Seite des Pull Requests"],
@@ -4457,6 +4459,24 @@
     "ui.pull.unmet": ["Nicht bereit zum Merge: ", ["rules"]],
     "ui.pull.watcher": ["Der Watcher: ", ["said"]],
     "ui.pulls.empty": ["Sie haben keinen offenen Pull Request in den beobachteten Projekten."],
+    "ui.pulls.filter": ["Welche Pull Requests"],
+    "ui.pulls.none": ["Kein Pull Request hat diesen Zustand."],
+    "ui.pulls.open": ["Öffnen"],
+    "ui.pulls.pane": ["Pull Request"],
+    "ui.pulls.state": [
+      [
+        "state",
+        "select",
+        {
+          "all": ["Alle"],
+          "needs": ["Braucht Sie"],
+          "failed": ["Blockiert"],
+          "working": ["Checks laufen"],
+          "review": ["Im Review"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.queue.all": ["Alle Status"],
     "ui.queue.empty": ["Kein Ticket passt. Leeren Sie die Suche oder wählen Sie alle Status."],
     "ui.queue.filter": ["Status"],

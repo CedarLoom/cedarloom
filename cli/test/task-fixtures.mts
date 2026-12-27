@@ -17,7 +17,7 @@ export function taskState(data: HostData = {}) {
   ].map((e) => `${JSON.stringify(e)}\n`).join(''));
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([{ job: 'f3', sessionProvider: 'plain', repo: 'o/r', branch: 'b9', started: '2026-12-01T12:00:00.000Z', pr: 9, followUp: true, agent: 'codex', model: 'gpt', effort: 'low' }]));
   const followUp = (n: number) => ({ author: 'me', association: 'OWNER', body: `CedarLoom follow-up ${n} of 6 at ${'a'.repeat(40)}: CI red. A worker is on it.`, at: '', url: '' });
-  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 4, 'CLEAN', { labels: [] }), openPr('o/r', 9, 'DIRTY', { title: 'Nine' })] }, comments: { 'o/r#9': [followUp(1), followUp(2)] }, heads: { 9: 'o/r' }, ...data });
+  fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 4, 'CLEAN', { labels: [] }), openPr('o/r', 9, 'DIRTY', { title: 'Nine', paths: ['a.ts'] })] }, comments: { 'o/r#9': [followUp(1), followUp(2)] }, heads: { 9: 'o/r' }, ...data });
   writeFileSync(join(state, 'owner.json'), JSON.stringify({ 'o/r#9': { reason: 'cl:needs-human: a conflict', cap: null } }));
   // 100 tokens of each session cost 2.
   const session = (id: string) => ({ sessionId: id, modelBreakdowns: [{ modelName: 'opus', cost: 2, inputTokens: 100 }] });

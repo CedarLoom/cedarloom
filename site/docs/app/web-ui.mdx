@@ -168,9 +168,11 @@ The second tab of the Board, from `cedarloom queue`: what starts next from every
 
 See your open pull requests and what each one waits for.
 
-From `cedarloom pr`, read again as each poll of the watcher ends: your open pull requests in the watched projects, those that need you first, with why, or what the watcher last said. Each row has its checks, with the review bots' checks that nothing waits on below them, its merge state and review, the workers on it, when it opened and, where there is one, the next step: Open to merge, Open on GitHub or Double cap.
+From `cedarloom pr`, read again as each poll of the watcher ends: your open pull requests in the watched projects, those that need you first, with why, or what the watcher last said. Each row has its state (Needs you, Blocked, Checks run or In review), its checks, with the review bots' checks that nothing waits on below them, and when it opened. The buttons above the list show one state only and count each.
 
-A pull request opens its own page, from `cedarloom pr <owner/repo#n>`. While it is open, the page starts with what it waits for: you, a branch rule or the watcher. Then:
+A row opens the pull request in the side column: its checks, review, risk, size (how many paths it changes) and merge state, what it waits for, the workers on it and, where there is one, the next step: Open to merge, Open on GitHub or Double cap. A line without data is left out. A pull request that waits for your approval has the card of the [Inbox](#inbox) there, with Approve and Reject.
+
+Open at the foot of the column leads to the pull request's own page, from `cedarloom pr <owner/repo#n>`. While it is open, the page starts with the same proof and what it waits for: you, a branch rule or the watcher. Then:
 
 - Workers now: each with its job, kind, agent, session, model, effort, active time and tokens against their cap. Its cost is not known while it runs.
 - Its follow-ups, its cost so far, an estimate, and its score.
@@ -226,7 +228,7 @@ At `/projects`, every watched project under its organization, one row each: its 
 
 A project's name opens its page, `/projects/<owner>/<repo>`, with three tabs:
 
-- **Overview**: how much needs you, runs now, waits in the queue and is open as a pull request, each count opening its list below. Above them the checks of the main branch, the last release with the commits not released yet, and how your local copy stands. History and Cost open filtered to the project.
+- **Overview**: the checks of the main branch, the last release with the commits not released yet, the median cost per merged pull request in the latest week that has one, and how your local copy stands. Below them what needs you, what is in progress, what waits in the queue and the open pull requests. History and Cost open filtered to the project.
 - **Settings**: every setting the project may hold, by group, headed by its name with its key beside it as in [Settings](#settings), with its value and where that comes from: set here, the organization, your settings or CedarLoom's default. Change edits it in place, and saves as [Settings](#settings) does, with Undo for the last change. Where the value is set here, a link takes it out again: Use my own setting, Use the organization's setting or Use the default, by what then applies, which the link names when you point at it. One choice above says where a change is saved: for you on this machine, in your own config, or in the repository's `cedarloom.json`, which holds for everyone who works on it once you commit it. A setting the picked place cannot hold says so. A project without a local copy shows only the settings the watcher keeps for it. What runs without asking has the table of [Settings](#settings) here too, on this page and on an organization's: a dot marks the answers set at the picked place, the others show what applies without them, and Reset gives a row back. In the repository, an answer only counts where it asks more than your own settings.
 - **Guards**: every rule of the guard as it holds in the project, with the layer that decides it, in the same list as in [Settings](#settings) but without the count of what a rule refused, which is over the whole machine. You change a rule in your own rules, so an open rule links there. The rule texts and the branch rules beside them are those of the project. The test box needs a local copy, whose config it asks about.
 
