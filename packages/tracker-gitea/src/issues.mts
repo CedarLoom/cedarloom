@@ -4,7 +4,7 @@ import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
-import { type Editor, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { type Editor, UNNAMED_WRITER } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
 import { editorsOf, giteaAccess, isBotLogin, permOf, repoPath } from './api.mts';
 
@@ -105,12 +105,13 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
   const getJson = <T,>(path: string, cached = false): T => http.get<T>(path, { cached });
   const getPages = http.pages;
 
-  // The accounts that changed an issue's title or body: its timeline names who renamed it, and a counted body edit is an unknown account's.
+  // The accounts that changed an issue's title or body: its timeline names who renamed it, and a counted body edit is an unnamed account's.
+  // Both hosts refuse an edit (HTTP 403) by any but the author and accounts with write access to the issues.
   // shortcut: a server that first ran Gitea 1.23 after COUNTED counts no body edit from before that, until Gitea names a body's editors.
   const textEditors = (repo: string, i: GiteaIssue): Editor[] => {
-    if (i.content_version === undefined || Date.parse(i.created_at) < COUNTED) return editorsOf(i);
+    if (i.content_version === undefined || Date.parse(i.created_at) < COUNTED) return editorsOf(i).map(() => UNNAMED_WRITER);
     const renames = getPages<GiteaTimelineEvent>(`/repos/${repoPath(repo)}/issues/${i.number}/timeline?limit=50`).filter((e) => e.type === 'change_title');
-    return [...(i.content_version > 0 ? [UNKNOWN_EDITOR] : []), ...renames.map((e) => ({ author: e.user?.login ?? null, association: 'NONE' }))];
+    return [...(i.content_version > 0 ? [UNNAMED_WRITER] : []), ...renames.map((e) => ({ author: e.user?.login ?? null, association: 'NONE' }))];
   };
 
   const ensureLabelIds = (repo: string, names: string[], createMissing: boolean): number[] => {

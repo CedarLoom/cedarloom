@@ -1,5 +1,5 @@
 // Whose text of an issue counts, and whose label: the one rule for every start, step and brief that reads an issue of a repository's own or an outside tracker.
-import type { Editor, Post } from '@cedarloom/contracts/tracker';
+import { type Editor, type Post, UNNAMED_WRITER } from '@cedarloom/contracts/tracker';
 import { authorLogin, trusts } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { workerTools } from '@cedarloom/providers/session/registry';
@@ -8,7 +8,8 @@ import { type Config, labelsOf, message } from './common.mts';
 export type IssueTrust = {
   // Whether the author of a post, an issue or a comment, counts, whoever edited it.
   author: (post: Post) => boolean;
-  // Whether every account that edited the post, an issue's title too, counts; one the tracker cannot name never does.
+  // Whether every account that edited the post, an issue's title too, counts; one the tracker cannot name does only as UNNAMED_WRITER in
+  // repo's own tracker, where the author counts, as the edit may be the author's.
   edits: (post: Post) => boolean;
   // Whether the post counts: its author and every editor do.
   counts: (post: Post) => boolean;
@@ -40,7 +41,8 @@ export function issueTrust({ repo, home, cfg: { trustedAuthors, providers }, app
   const named = (e: Editor): Editor => ({ author: e.author, association: inside ? 'COLLABORATOR' : 'NONE' });
   const author = (post: Editor) => rule(inside ? post : { ...post, association: 'NONE' });
   const account = (e: Editor) => listed(named(e));
-  const edits = (post: Post) => post.editors.every((e) => rule(named(e)));
+  const unnamedWriter = (e: Editor) => inside && e.author === null && e.association === UNNAMED_WRITER.association;
+  const edits = (post: Post) => post.editors.every((e) => (unnamedWriter(e) ? author(post) : rule(named(e))));
   const counts = (post: Post) => author(post) && edits(post);
   return {
     author,

@@ -102,7 +102,7 @@ test('gitea reads: list, updatedSince, view, read, closing, issue, labelled, las
     assert.deepEqual(p.read('octocat/Hello-World', 42), {
       author: 'octocat',
       association: 'OWNER',
-      editors: [{ author: null, association: 'NONE' }],
+      editors: [{ author: null, association: 'COLLABORATOR' }],
       body: 'The background worker process leaks memory when handling malformed payloads.',
       at: '2026-06-05T08:30:15Z',
       url: 'https://code.example.org/octocat/Hello-World/issues/42',
@@ -264,28 +264,28 @@ test('gitea inventory and solved', () => withEnv(
   },
 ));
 
-test('gitea outside edit: Gitea names no editor, so an issue or comment changed since it was created lists an unknown one', () => {
+test('gitea outside edit: Gitea names no editor, so an issue changed since it was created lists an unnamed writer, and a comment an unknown account', () => {
   const reply = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
   const issue = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
   const editors = (updated_at: string) => giteaIssues(replay([reply({ ...issue, updated_at })]).run).read('octocat/Hello-World', 42).editors;
   assert.deepEqual(editors(issue.created_at), []);
-  assert.deepEqual(editors('2026-06-07T00:00:00Z'), [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(editors('2026-06-07T00:00:00Z'), [{ author: null, association: 'COLLABORATOR' }]);
   const comment = (updated_at: string) => reply([{ id: 1, body: 'C', html_url: 'u', created_at: '2026-06-05T12:00:00Z', updated_at, user: { login: 'developer_joe' } }]);
   assert.deepEqual(giteaIssues(replay([comment('2026-06-05T12:00:00Z')]).run).comments('octocat/Hello-World', 42, false)[0]!.editors, []);
   assert.deepEqual(giteaIssues(replay([comment('2026-06-06T12:00:00Z')]).run).comments('octocat/Hello-World', 42, false)[0]!.editors, [{ author: null, association: 'NONE' }]);
 });
 
-test('gitea editors: where the host counts body edits, an issue lists who renamed it and an unknown account for an edited body, and no other activity', () => {
+test('gitea editors: where the host counts body edits, an issue lists who renamed it and an unnamed writer for an edited body, and no other activity', () => {
   const reply = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
   const issue = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
   const event = (type: string, login: string | null) => ({ id: 1, type, created_at: '2026-06-06T12:00:00Z', user: login === null ? null : { login } });
   const editors = (content_version: number, events: object[]) => giteaIssues(replay([reply({ ...issue, updated_at: '2026-06-07T00:00:00Z', content_version }), reply(events)]).run).read('octocat/Hello-World', 42).editors;
   assert.deepEqual(editors(0, [event('label', 'planner'), event('comment', 'planner')]), []);
   assert.deepEqual(editors(0, [event('change_title', 'planner'), event('change_title', null)]), [{ author: 'planner', association: 'NONE' }, { author: null, association: 'NONE' }]);
-  assert.deepEqual(editors(2, []), [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(editors(2, []), [{ author: null, association: 'COLLABORATOR' }]);
   // An issue from before Gitea gave the count may have edits it does not hold.
   issue.created_at = '2026-03-01T00:00:00Z';
-  assert.deepEqual(editors(0, []), [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(editors(0, []), [{ author: null, association: 'COLLABORATOR' }]);
 });
 
 test('gitea origins: each issue read, a missing one left out, a bot by its login', () => withEnv({ GITEA_HOST: 'https://gitea.example.org', GITEA_TOKEN: 'gt-tok' }, () => {
