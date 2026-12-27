@@ -263,3 +263,24 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
     --top-bar: 6.5rem;
   }
 }
+
+/* A side column's figures and cases as lines, which wrap at any width. */
+.side-facts {
+  margin: 0;
+}
+
+.side-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cl-space-sm);
+}
+
+.side-facts dd {
+  margin: 0;
+}
+
+.side-cases {
+  margin: 0;
+  padding-left: 1.2em;
+  overflow-wrap: anywhere;
+}

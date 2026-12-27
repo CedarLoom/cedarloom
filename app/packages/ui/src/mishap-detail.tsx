@@ -1,7 +1,8 @@
 import { Anchor, Button, Group, Stack, Text, Title } from '@mantine/core';
-import { useNavigate, useParams, useRouter } from '@tanstack/react-router';
+import { Link, useNavigate, useParams, useRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
+import { SidePane } from './frame.tsx';
 import { withNamesOf } from './kaizen-measures.ts';
 import { Empty, Listing } from './listing.tsx';
 import { dataOf, focused, Load, useAnswer } from './load.tsx';
@@ -95,6 +96,76 @@ const MishapBody = ({ detail }: { detail: MishapInfo }): ReactNode => {
       <MishapProposal improvement={improvement} />
       <MishapTables repos={repos} sightings={sightings} />
     </Stack>
+  );
+};
+
+// A cause's figures and cases as lines, which the side column's width takes.
+const PaneBody = ({ detail }: { detail: MishapInfo }): ReactNode => {
+  const { row, sightings, improvement } = detail;
+  return (
+    <Stack gap="md">
+      <Text fw={600} tabIndex={-1} ref={focused}>
+        {row.slug}
+      </Text>
+      <dl className="side-facts">
+        {(
+          [
+            ['days_7', row.week],
+            ['days_14', row.fortnight],
+            ['seen', row.total],
+            ['before', row.before],
+            ['after', row.after],
+          ] as const
+        ).map(([column, count]) => (
+          <div key={column}>
+            <dt>{text('ui.column', { column })}</dt>
+            <dd>{numberText(count)}</dd>
+          </div>
+        ))}
+      </dl>
+      <Sparkline days={row.days} color="var(--cl-chart-1)" />
+      <Title order={3} size="h5">
+        {text('ui.details.mishap.section', { section: 'sightings' })}
+      </Title>
+      <ul className="side-cases">
+        {sightings.map(({ date, repo, url }, index) => (
+          <li key={index}>
+            {date} {repoCell(repo, url)}
+          </li>
+        ))}
+      </ul>
+      <MishapProposal improvement={improvement} />
+      <Anchor renderRoot={(props) => <Link to="/kaizen/mishaps/$slug" params={{ slug: row.slug }} {...props} />}>
+        {text('ui.kaizen.cause-page')}
+      </Anchor>
+    </Stack>
+  );
+};
+
+/** One cause in the side column: its counts, its cases and its proposal. */
+export const MishapPane = ({
+  client,
+  causes,
+  slug,
+  foot,
+  close,
+}: {
+  client: Api;
+  causes: Parameters<typeof mishapDetail>[0];
+  slug: string;
+  foot: ReactNode;
+  close: () => void;
+}): ReactNode => {
+  const today = new Date(useNow()).toISOString().slice(0, 10);
+  const improvements = useAnswer(['improvements', { since: '90d' }], () =>
+    client.GET('/api/improvements', { params: { query: { since: '90d' } } }),
+  );
+  const detail = mishapDetail(causes, slug, dataOf(improvements.answered)?.causes ?? [], today);
+  if (detail === null) return null;
+  return (
+    <SidePane title={text('ui.kaizen.pane', { kind: 'mishap' })} onClose={close} foot={foot}>
+      <PaneBody detail={detail} />
+    </SidePane>
   );
 };
 

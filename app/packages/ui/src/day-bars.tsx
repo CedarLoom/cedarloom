@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ChartFrame, type Place } from './chart-frame.tsx';
 import { ticks } from './chart-ticks.ts';
+import { Empty } from './listing.tsx';
 import { text } from './message.ts';
 import { numberText } from './task-format.ts';
 import { mondayOf } from './task-measures.ts';
@@ -73,6 +74,7 @@ const Bars = ({
 /**
  * A bar per day (or per hour, as `2026-12-14 09:00`) and series, stacked or side by side, or per week when `weekly`, in the chart frame; each band's tooltip
  * names every series' count, each count written by `format`.
+ * With a `summary`, it shows that sentence and the counts in a table, and says so instead where every count is 0.
  */
 export const DayBars = ({
   label,
@@ -83,7 +85,9 @@ export const DayBars = ({
   whole = true,
   format = numberText,
   numbers = false,
+  summary,
 }: {
+  summary?: string;
   label: string;
   days: readonly string[];
   series: readonly Series[];
@@ -98,9 +102,11 @@ export const DayBars = ({
   const counts = bands.map((_, index) => series.map((one) => one.counts[index] ?? 0));
   // Each band's height: its counts' sum when stacked, else its largest count.
   const heights = counts.map((band) => (stacked ? band.reduce((sum, n) => sum + n, 0) : Math.max(0, ...band)));
+  if (summary !== undefined && heights.every((height) => height === 0)) return <Empty>{text('ui.chart.none')}</Empty>;
   return (
     <ChartFrame
       numbers={numbers}
+      summary={summary}
       label={label}
       legend={series}
       x={{ bands: bands.map((band) => band.slice(5)) }}

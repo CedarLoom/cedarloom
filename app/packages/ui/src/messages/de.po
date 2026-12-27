@@ -4,6 +4,74 @@ msgstr ""
 "Language: de\n"
 
 #. js-lingui-explicit-id
+msgid "ui.chart.none"
+msgstr "In diesem Zeitraum gibt es nichts."
+
+#. js-lingui-explicit-id
+msgid "ui.choices.ask-next"
+msgstr "Künftig fragen"
+
+#. js-lingui-explicit-id
+msgid "ui.choices.ask-next-confirm"
+msgstr "Stufe ändern"
+
+#. js-lingui-explicit-id
+msgid "ui.choices.ask-next-question"
+msgstr "Ihre Stufe für alle Projekte wechselt von {from} zu {to}. CedarLoom fragt dann auch bei anderen Entscheidungen dieses Risikos. Ein Projekt mit eigener Stufe behält sie."
+
+#. js-lingui-explicit-id
+msgid "ui.choices.asks-already"
+msgstr "Ihre Stufe fragt das bereits. Ein Projekt mit eigener Stufe wird in seinen Einstellungen geändert."
+
+#. js-lingui-explicit-id
+msgid "ui.choices.fine"
+msgstr "In Ordnung"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.summary"
+msgstr "In der Woche ab {week} kostete ein gemergter Pull Request im Median {value}."
+
+#. js-lingui-explicit-id
+msgid "ui.flow.summary.jobs"
+msgstr "Gelaufene Jobs in diesem Zeitraum: {count}."
+
+#. js-lingui-explicit-id
+msgid "ui.flow.summary.pulls"
+msgstr "Pull Requests in diesem Zeitraum: {opened} geöffnet, {merged} gemergt."
+
+#. js-lingui-explicit-id
+msgid "ui.flow.summary.reverts"
+msgstr "Anteil der gemergten Änderungen, die zurückgenommen wurden: {rate}."
+
+#. js-lingui-explicit-id
+msgid "ui.flow.summary.waits"
+msgstr "Aufgabenzeit in diesem Zeitraum: {total}."
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.cause-page"
+msgstr "Ganze Seite dieser Ursache öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.pane"
+msgstr "{kind, select, mishap {Panne} proposal {Vorschlag} other {Entscheidung}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.summary"
+msgstr "Bestandene Prüfungen von {scorer}: {passed} von {graded}."
+
+#. js-lingui-explicit-id
+msgid "ui.note.kaizen"
+msgstr "{tab, select, mishaps {Was schiefging, und wie oft.} proposals {Was CedarLoom ändern würde. Sie entscheiden.} choices {Was CedarLoom ohne Rückfrage entschieden hat.} triage {Wie offene Tickets ihr Risiko und ihre Priorität bekamen.} other {Wie gut die beendeten Aufgaben waren.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.note.metrics"
+msgstr "Wie schnell eine Änderung gemergt wird und wo sie wartet."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.status"
+msgstr "{status, select, open {Offen} filed {Angelegt} other {Verworfen}}"
+
+#. js-lingui-explicit-id
 msgid "ui.title"
 msgstr "CedarLoom"
 
@@ -102,6 +170,10 @@ msgstr "Alle Logzeilen"
 #. js-lingui-explicit-id
 msgid "ui.again"
 msgstr "Erneut versuchen"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.summary"
+msgstr "{tokens} Tokens in diesem Zeitraum genutzt."
 
 #. js-lingui-explicit-id
 msgid "ui.view"
@@ -1105,7 +1177,7 @@ msgstr "Teile"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.fact"
-msgstr "{fact, select, merges {Pull Requests} tenth {Teuerstes Zehntel, ab} unmerged {Nie gemergt, zusammen} unknown {Ausgelassen} setting {Geänderte Einstellungen} other {Neue CedarLoom-Version}}"
+msgstr "{fact, select, median {Median} merges {Pull Requests} tenth {Teuerstes Zehntel, ab} unmerged {Nie gemergt, zusammen} unknown {Ausgelassen} setting {Geänderte Einstellungen} other {Neue CedarLoom-Version}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.changes"

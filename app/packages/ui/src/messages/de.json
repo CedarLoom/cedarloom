@@ -1401,6 +1401,7 @@
     ],
     "ui.cap.step": [["step", "select", { "less": ["Token-Limit: weniger"], "other": ["Token-Limit: mehr"] }]],
     "ui.cap.tokens": ["Token-Limit, in Millionen"],
+    "ui.chart.none": ["In diesem Zeitraum gibt es nichts."],
     "ui.chart.numbers": ["Zahlen als Tabelle"],
     "ui.chart.point": ["Punkt"],
     "ui.chart.week": ["Woche ab ", ["week"]],
@@ -1482,7 +1483,20 @@
       ]
     ],
     "ui.checks.bots": [["checks"], ": Bot, nicht abgewartet"],
+    "ui.choices.ask-next": ["Künftig fragen"],
+    "ui.choices.ask-next-confirm": ["Stufe ändern"],
+    "ui.choices.ask-next-question": [
+      "Ihre Stufe für alle Projekte wechselt von ",
+      ["from"],
+      " zu ",
+      ["to"],
+      ". CedarLoom fragt dann auch bei anderen Entscheidungen dieses Risikos. Ein Projekt mit eigener Stufe behält sie."
+    ],
+    "ui.choices.asks-already": [
+      "Ihre Stufe fragt das bereits. Ein Projekt mit eigener Stufe wird in seinen Einstellungen geändert."
+    ],
     "ui.choices.filter": [["filter", "select", { "since": ["Zeitraum"], "risk": ["Risiko"], "other": ["Stufe"] }]],
+    "ui.choices.fine": ["In Ordnung"],
     "ui.choices.level": [
       [
         "level",
@@ -1826,6 +1840,7 @@
         "fact",
         "select",
         {
+          "median": ["Median"],
           "merges": ["Pull Requests"],
           "tenth": ["Teuerstes Zehntel, ab"],
           "unmerged": ["Nie gemergt, zusammen"],
@@ -1842,6 +1857,7 @@
       ["part", "select", { "build": ["Bauen"], "review": ["Review"], "fix": ["Nachbessern"], "other": ["Anderes"] }]
     ],
     "ui.cost.size": [["size", "select", { "all": ["Alle Größen"], "small": ["S und M"], "other": ["L"] }]],
+    "ui.cost.summary": ["In der Woche ab ", ["week"], " kostete ein gemergter Pull Request im Median ", ["value"], "."],
     "ui.cost.switch": [["of", "select", { "size": ["Größe"], "other": ["Einheit"] }]],
     "ui.cost.title": ["Kosten pro gemergtem Pull Request"],
     "ui.cost.unit": [["unit", "select", { "usd": ["Dollar"], "other": ["Tokens"] }]],
@@ -2300,6 +2316,10 @@
         }
       ]
     ],
+    "ui.flow.summary.jobs": ["Gelaufene Jobs in diesem Zeitraum: ", ["count"], "."],
+    "ui.flow.summary.pulls": ["Pull Requests in diesem Zeitraum: ", ["opened"], " geöffnet, ", ["merged"], " gemergt."],
+    "ui.flow.summary.reverts": ["Anteil der gemergten Änderungen, die zurückgenommen wurden: ", ["rate"], "."],
+    "ui.flow.summary.waits": ["Aufgabenzeit in diesem Zeitraum: ", ["total"], "."],
     "ui.flow.tile": [
       [
         "tile",
@@ -3366,6 +3386,7 @@
         }
       ]
     ],
+    "ui.kaizen.cause-page": ["Ganze Seite dieser Ursache öffnen"],
     "ui.kaizen.chart": ["Bestandene und nicht bestandene Prüfungen von ", ["scorer"], " je Tag"],
     "ui.kaizen.confirm": ["Starten"],
     "ui.kaizen.cost": [
@@ -3428,6 +3449,9 @@
     ],
     "ui.kaizen.local": ["lokale Sitzung"],
     "ui.kaizen.no-failures": ["Kein Projekt hat in diesem Zeitraum einen Fehlschlag."],
+    "ui.kaizen.pane": [
+      ["kind", "select", { "mishap": ["Panne"], "proposal": ["Vorschlag"], "other": ["Entscheidung"] }]
+    ],
     "ui.kaizen.pick": [["task"], " auswählen"],
     "ui.kaizen.progress": [
       ["done"],
@@ -3537,6 +3561,7 @@
         { "score": ["Gestoppt. Eine Aufgabe, die vorher fertig war, behält ihre Bewertungen."], "other": ["Gestoppt."] }
       ]
     ],
+    "ui.kaizen.summary": ["Bestandene Prüfungen von ", ["scorer"], ": ", ["passed"], " von ", ["graded"], "."],
     "ui.kaizen.tab": [
       [
         "tab",
@@ -3868,6 +3893,20 @@
       ": ",
       ["on", "select", { "true": ["neue Arbeit startet"], "other": ["keine neue Arbeit, Laufendes endet"] }]
     ],
+    "ui.note.kaizen": [
+      [
+        "tab",
+        "select",
+        {
+          "mishaps": ["Was schiefging, und wie oft."],
+          "proposals": ["Was CedarLoom ändern würde. Sie entscheiden."],
+          "choices": ["Was CedarLoom ohne Rückfrage entschieden hat."],
+          "triage": ["Wie offene Tickets ihr Risiko und ihre Priorität bekamen."],
+          "other": ["Wie gut die beendeten Aufgaben waren."]
+        }
+      ]
+    ],
+    "ui.note.metrics": ["Wie schnell eine Änderung gemergt wird und wo sie wartet."],
     "ui.offline": ["Seit ", ["since"], " keine Verbindung. Nichts lässt sich ändern."],
     "ui.offline.again": ["Neu verbinden"],
     "ui.organization.link": ["Einstellungen für alle Projekte von ", ["owner"]],
@@ -4347,6 +4386,7 @@
     "ui.proposals.removal-note": [
       "Er streicht Umfang: Jedes Issue, das er schließt oder dessen Done-when-Punkte er streicht, braucht zuerst das Label cl:removal-ok."
     ],
+    "ui.proposals.status": [["status", "select", { "open": ["Offen"], "filed": ["Angelegt"], "other": ["Verworfen"] }]],
     "ui.pull.author": ["von ", ["author"]],
     "ui.pull.back": ["Alle Pull Requests"],
     "ui.pull.bot-note": [
@@ -6013,6 +6053,7 @@
       ["end"],
       " weiter."
     ],
+    "ui.usage.summary": [["tokens"], " Tokens in diesem Zeitraum genutzt."],
     "ui.usage.switch": ["Nutzung anzeigen als"],
     "ui.usage.tile": [
       [

@@ -1,13 +1,14 @@
 import { type AttentionMarks, DismissType, entryState, type MarkAction, proposalEntry } from '@cedarloom/core';
-import { Anchor, Button, Code, Group, Modal, Paper, Radio, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Button, Code, Group, Modal, Radio, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { MarkButtons, MarkedList, type Marks, useHeld, WithMarks } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
+import { SidePane } from './frame.tsx';
 import { pageOf } from './github-page.ts';
-import { Empty } from './listing.tsx';
-import { Failed, Load, refusalText } from './load.tsx';
+import { Listing } from './listing.tsx';
+import { Failed, focused, Load, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
 import { Scoped } from './repo-scope.tsx';
@@ -47,53 +48,42 @@ const Actions = ({
   </Group>
 );
 
-// One proposal: its title, repository, origin and age, why, impact and evidence, File and Dismiss while open, and marks.
-const Card = ({
-  proposal,
-  act,
-  marks,
-}: {
-  proposal: Proposal;
-  act: (act: Act) => void;
-  marks: Marks<Proposal>;
-}): ReactNode => (
-  <Paper withBorder radius="md" p="md" component="article" aria-label={proposal.title}>
-    <Stack gap="xs">
-      <Title order={3} size="h5">
-        {proposal.title}
-      </Title>
-      <Group gap="xs">
-        <Anchor href={pageOf(proposal.repo, null)} target="_blank" rel="noreferrer" size="sm">
-          {proposal.repo}
-        </Anchor>
+// One proposal: its title, repository, origin and age, why, impact and evidence.
+const Card = ({ proposal }: { proposal: Proposal }): ReactNode => (
+  <Stack gap="xs" component="article" aria-label={proposal.title}>
+    <Title order={3} size="h5" tabIndex={-1} ref={focused}>
+      {proposal.title}
+    </Title>
+    <Group gap="xs">
+      <Anchor href={pageOf(proposal.repo, null)} target="_blank" rel="noreferrer" size="sm">
+        {proposal.repo}
+      </Anchor>
+      <Text size="sm" c="dimmed">
+        {text('ui.proposals.origin', { origin: proposal.origin })}
+      </Text>
+      <Text size="sm" c="dimmed">
+        <When time={proposal.createdAt} />
+      </Text>
+      {proposal.removal && (
+        <StatusBadge kind="proposal" status="removal">
+          {text('ui.proposals.removal')}
+        </StatusBadge>
+      )}
+      {proposal.recurrenceOf !== undefined && (
         <Text size="sm" c="dimmed">
-          {text('ui.proposals.origin', { origin: proposal.origin })}
+          {text('ui.proposals.recurs', { id: proposal.recurrenceOf })}
         </Text>
-        <Text size="sm" c="dimmed">
-          <When time={proposal.createdAt} />
-        </Text>
-        {proposal.removal && (
-          <StatusBadge kind="proposal" status="removal">
-            {text('ui.proposals.removal')}
-          </StatusBadge>
-        )}
-        {proposal.recurrenceOf !== undefined && (
-          <Text size="sm" c="dimmed">
-            {text('ui.proposals.recurs', { id: proposal.recurrenceOf })}
-          </Text>
-        )}
-      </Group>
-      {FIELDS.map((field) => (
-        <Text key={field} size="sm">
-          <Text span fw={600} inherit>
-            {text('ui.proposals.field', { field })}
-          </Text>{' '}
-          {proposal[field]}
-        </Text>
-      ))}
-      <Actions proposal={proposal} act={act} marks={marks} />
-    </Stack>
-  </Paper>
+      )}
+    </Group>
+    {FIELDS.map((field) => (
+      <Text key={field} size="sm">
+        <Text span fw={600} inherit>
+          {text('ui.proposals.field', { field })}
+        </Text>{' '}
+        {proposal[field]}
+      </Text>
+    ))}
+  </Stack>
 );
 
 // The answer of a File or Dismiss: the issue it opened, the dismissal, or why the command refused.
@@ -252,6 +242,27 @@ const useProposalMarks = (
   };
 };
 
+// A proposal in the side column, with File, Dismiss and its marks in the foot.
+const ProposalPane = ({
+  proposal,
+  act,
+  marks,
+  close,
+}: {
+  proposal: Proposal;
+  act: (proposal: Proposal, act: Act) => void;
+  marks: Marks<Proposal>;
+  close: () => void;
+}): ReactNode => (
+  <SidePane
+    title={text('ui.kaizen.pane', { kind: 'proposal' })}
+    onClose={close}
+    foot={<Actions proposal={proposal} act={(chosen) => act(proposal, chosen)} marks={marks} />}
+  >
+    <Card proposal={proposal} />
+  </SidePane>
+);
+
 // The proposals with their marks, the resolved ones left out until Show resolved asks for them.
 const Proposals = ({
   client,
@@ -267,17 +278,40 @@ const Proposals = ({
   act: (proposal: Proposal, act: Act) => void;
 }): ReactNode => {
   const marks = useProposalMarks(client, proposals, marked, kept);
+  const [open, setOpen] = useState<string | null>(null);
+  const opened = proposals.find(({ id }) => id === open);
   return (
-    <MarkedList marks={marks} items={proposals} approves={false}>
-      {(shown) => (
-        <Stack gap="md">
-          {shown.length === 0 && <Empty>{text('ui.proposals.empty')}</Empty>}
-          {shown.map((proposal) => (
-            <Card key={proposal.id} proposal={proposal} marks={marks} act={(chosen) => act(proposal, chosen)} />
-          ))}
-        </Stack>
-      )}
-    </MarkedList>
+    <>
+      <MarkedList marks={marks} items={proposals} approves={false}>
+        {(shown) => (
+          <Listing
+            columns={['title', 'repo', 'status']}
+            empty={text('ui.proposals.empty')}
+            rows={shown.map((proposal) => [
+              proposal.id,
+              <div>
+                <Anchor
+                  component="button"
+                  type="button"
+                  data-opens
+                  ta="left"
+                  aria-current={proposal.id === open ? 'true' : undefined}
+                  onClick={() => setOpen(proposal.id)}
+                >
+                  {proposal.title}
+                </Anchor>
+                <Text size="xs" c="dimmed">
+                  {proposal.why}
+                </Text>
+              </div>,
+              proposal.repo,
+              text('ui.proposals.status', { status: proposal.status }),
+            ])}
+          />
+        )}
+      </MarkedList>
+      {opened !== undefined && <ProposalPane proposal={opened} act={act} marks={marks} close={() => setOpen(null)} />}
+    </>
   );
 };
 
