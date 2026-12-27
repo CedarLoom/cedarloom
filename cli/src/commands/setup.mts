@@ -17,7 +17,7 @@ import { write } from '../config-write.mts';
 import { extensionFindings } from '../extensions.mts';
 import { isYes, offerRules } from '../host-offers.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
-import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, type Resolved, userFile, VERSION } from '../plugin.mts';
+import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, type Resolved, useListedInstall, userFile, VERSION } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { ownerRepositories } from '../repositories.mts';
 import { SKILLS } from '../skills-bundle.mts';
@@ -37,6 +37,7 @@ const itemText = (i: Edit) => (i.name === 'config set' ? `set ${i.key.join('.')}
 // roles agents.mts proposes as balanced, and with Claude Code, whose sessions the watcher starts, the repository's watch entry where
 // owner discovery misses it, in the work mode the user picks) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
 async function setupCommand(command: Setup) {
+  useListedInstall();
   // --apply: the plan --plan saved, whose path and agents this plan takes.
   let approved: { path: string; agents: string[] | null; items: unknown; labels: unknown; hosts: unknown } | undefined;
   if (command.apply !== undefined) {

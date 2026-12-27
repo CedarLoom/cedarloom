@@ -85,7 +85,7 @@ const started = [];
 try {
   const env = { ...process.env };
   for (const name of named.length ? named : ['gitea', 'forgejo']) Object.assign(env, await start(name, started));
-  const suite = spawnSync(process.execPath, ['--import', './.github/scripts/plugin-test-env.mjs', '--test', '--test-reporter=spec', 'packages/providers/test/live-contract.test.mts'], { cwd: root, env, stdio: 'inherit' });
+  const suite = spawnSync(process.execPath, ['--import', new URL('./plugin-test-env.mjs', import.meta.url).href, '--test', '--test-reporter=spec', 'packages/providers/test/live-contract.test.mts'], { cwd: root, env, stdio: 'inherit' });
   if (suite.status !== 0) process.exitCode = 1;
 } finally {
   for (const container of started) spawnSync(engine, ['rm', '--force', '--volumes', container], { stdio: 'ignore' });

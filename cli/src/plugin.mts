@@ -53,8 +53,33 @@ export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string;
 // Claude Code's list of installed plugins.
 export const installedList = () => join(process.env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins'), 'installed_plugins.json');
 export type Install = { folder: string; version: string };
-// Claude Code's user-scope install of plugin.
+// The variable that names the plugin's folder to a watcher's worker on an account, whose profile lists another version or none
+// (accountPlugins in packages/providers/src/session/settings.mts). A worker's settings pin it, so no project file sets it there.
+const NAMED = 'CEDARLOOM_PLUGIN_DIR';
+// update, doctor, setup, start and restart act on the install the list names, in a worker too, and what they start outlives the worker:
+// it gets neither folder. Where NAMED is unset, a CEDARLOOM_SKILLS_DIR is the user's own and stays.
+export function useListedInstall() {
+  if (process.env[NAMED]) delete process.env['CEDARLOOM_SKILLS_DIR'];
+  delete process.env[NAMED];
+}
+// stop, the kill switch, takes the install the list names, in a worker too, so it does not depend on the folder NAMED names: that one
+// serves only where the list names none or a broken one.
+export function preferListedInstall() {
+  const named = process.env[NAMED];
+  delete process.env[NAMED];
+  if (!named) return;
+  const listed = pluginInstall();
+  if (!listed || missingFile(listed.folder) !== undefined) process.env[NAMED] = named;
+}
+// The install at folder: undefined for a folder that is no CedarLoom plugin, never the listed one in its place.
+function namedInstall(folder: string): Install | undefined {
+  const release = isAbsolute(folder) ? readJson(join(folder, 'release.json')) : undefined;
+  return isObject(release) && typeof release['version'] === 'string' ? { folder, version: release['version'] } : undefined;
+}
+// Claude Code's user-scope install of plugin, or the folder NAMED names for this one.
 export function claudeInstall(plugin = PLUGIN): Install | undefined {
+  const named = process.env[NAMED];
+  if (named && plugin === PLUGIN) return namedInstall(named);
   let list: { plugins?: Record<string, ({ scope?: string; installPath?: string; version?: string } | null)[]> };
   try { list = JSON.parse(readFileSync(installedList(), 'utf8')); } catch { return undefined; }
   const user = list.plugins?.[`${plugin}@${MARKETPLACE}`]?.find((i) => i?.scope === 'user');
@@ -204,9 +229,10 @@ function unnamedAgent(): PluginAgent {
   }
   return unnamed;
 }
-// The agent whose install this command runs: the user config's pluginAgent, read here since the loader is the plugin's own, else
-// unnamedAgent. Any other value is refused, as the loader refuses it.
+// The agent whose install this command runs: Claude Code where NAMED names its plugin's folder, else the user config's pluginAgent, read
+// here since the loader is the plugin's own, else unnamedAgent. Any other value is refused, as the loader refuses it.
 export function pluginAgent(): PluginAgent {
+  if (process.env[NAMED]) return 'claude';
   const file = userFile();
   const doc = readConfig(file);
   return doc === undefined ? unnamedAgent() : agentIn(doc, file);
@@ -251,6 +277,8 @@ export function notInstalled(agent: PluginAgent): string {
 // when its version differs from this command's: the command runs the plugin's scripts by path, and those paths move between versions.
 export function pluginFolder(agent = pluginAgent()): string {
   const install = installOf(agent);
+  // No update moves the plugin a running worker was started with.
+  if (agent === 'claude' && process.env[NAMED] && !(install && (install.version === VERSION || mismatchAllowed))) throw new Error(`cedarloom ${VERSION} does not run ${install ? `${PLUGIN} ${install.version}, the plugin` : `the plugin folder`} this worker was started with; a new worker gets the installed version`);
   if (!install) throw new Error(notInstalled(agent));
   if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(install.version)}`);
   return install.folder;

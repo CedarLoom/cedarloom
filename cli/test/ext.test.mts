@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decideHook } from '../../packages/guard/test/guard-helper.mts';
-import { CLI, parses, setup } from './fixtures.mts';
+import { CLI, parses, PLUGINS, setup } from './fixtures.mts';
 
 // The extensions of an `ext list --json` that do not ship with CedarLoom.
 const outside = (stdout: string) => (JSON.parse(stdout) as { builtIn?: true }[]).filter(({ builtIn }) => !builtIn);
@@ -53,6 +53,39 @@ test('cli: ext dispatches to the plugin extensions script and passes its exit st
   const missing = cli('ext', 'remove', 'no-such-ext');
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /no-such-ext is not in the store/);
+});
+
+test('cli: in a worker whose account lists another version, a command runs the plugin the watcher names whatever pluginAgent says, refuses a named folder that is no such plugin, and doctor and stop take the listed one', () => {
+  const { home, file, cli } = setup('{}\n');
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json'), runnable = readFileSync(list, 'utf8');
+  writeFileSync(list, JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(home, 'old'), version: '0.2.0' }] } }));
+  const refused = cli('ext', 'list', '--json');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /does not run cedarloom 0\.2\.0 in Claude Code/);
+  const worker = cli.env({ CEDARLOOM_PLUGIN_DIR: join(PLUGINS, 'cedarloom') });
+  const listed = worker('ext', 'list', '--json');
+  assert.equal(listed.status, 0, listed.stderr);
+  writeFileSync(file, '{ "pluginAgent": "codex" }');
+  const codex = worker('ext', 'list', '--json');
+  assert.equal(codex.status, 0, codex.stderr);
+  writeFileSync(file, '{}\n');
+  const plan = join(home, 'proposals.json');
+  writeFileSync(plan, 'no JSON');
+  // The plugin's own refusal of the file, not the command's of the plugin.
+  assert.match(worker('backlog', 'propose', plan, '--dry-run').stderr, /JSON/);
+  assert.match(worker('doctor').stdout, /0\.2\.0/);
+  // The listed install runs here, so a fallback to it would pass.
+  writeFileSync(list, runnable);
+  const other = join(home, 'other'), broken = cli.env({ CEDARLOOM_PLUGIN_DIR: other });
+  mkdirSync(other);
+  assert.match(broken('ext', 'list').stderr, /does not run the plugin folder this worker was started with/);
+  const stopped = broken('stop');
+  assert.equal(stopped.status, 0, stopped.stderr);
+  writeFileSync(join(other, 'release.json'), '{ "version": "0.3.0" }');
+  assert.match(broken('ext', 'list').stderr, /does not run cedarloom 0\.3\.0, the plugin this worker was started with/);
+  writeFileSync(list, '{}');
+  const unlisted = worker('stop');
+  assert.equal(unlisted.status, 0, unlisted.stderr);
 });
 
 test('cedarloom ext run: the command each skill of the ponytail extension starts with passes the guard in a worker and prints that skill of the release', async () => {
