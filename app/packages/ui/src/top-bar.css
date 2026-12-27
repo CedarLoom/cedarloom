@@ -211,8 +211,9 @@
   outline-offset: 2px;
 }
 
-/* On a phone the watcher, full autonomy chip, Start and palette buttons keep their mark and drop their text from view. */
-@media (max-width: 30em) {
+/* Up to 640 px, also a 1280 px window at 200 % zoom, the watcher, full autonomy chip, Start and palette buttons keep
+   their mark and drop their text from view: with their text they take a row more than the bar has. */
+@media (max-width: 40em) {
   .top-bar {
     gap: var(--cl-space-xs);
   }
@@ -264,9 +265,11 @@
   }
 }
 
-/* So all fits on one line: full autonomy keeps its mark and tooltip, the palette its name. */
-@media (min-width: 80em) and (max-width: 97em) {
-  .top-bar > .top-chip .top-label {
+/* So all fits on its line, wider than a phone too: full autonomy keeps its mark and tooltip, and the palette its mark
+   where "Free now" takes the room. */
+@media (min-width: 40.0625em) and (max-width: 70em), (min-width: 80em) and (max-width: 101em) {
+  .top-bar > .top-chip .top-label,
+  .top-bar:has(.top-free) .top-palette .top-label {
     position: absolute;
     width: 1px;
     height: 1px;

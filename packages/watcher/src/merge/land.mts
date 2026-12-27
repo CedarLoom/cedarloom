@@ -31,10 +31,15 @@ export function mergedPast(c: Taken, body: string, said: (e: unknown) => void, a
 }
 // A pull request step's error the next poll handles by itself, which is no failed step to notice.
 export class NextPoll extends Error {}
-// The base moved so that GitHub's test merge no longer shows what a merge would land.
+// The base moved so that GitHub's test merge, or the head on a host that makes none, no longer shows what a merge would land.
 export class MovedUnder extends NextPoll {}
 // GitHub lists at most 300 files of a comparison.
 const COMPARED_FILES = 300;
+// The files of a comparison, or why they cannot be judged.
+function judgeable(files: ComparedFile[] | null): ComparedFile[] | string {
+  if (!Array.isArray(files)) return 'the host compared no files';
+  return files.length >= COMPARED_FILES ? `${files.length} changed files, the most a merge is judged by` : files;
+}
 // The files the squash merge of pr's judged head would land on its base, with their patches, from GitHub, or the reason there are
 // none to judge. GitHub's test merge of the head into the base, compared with the commit of the base it was made on (base), is that change
 // whatever the merge bases are, and each call names its commit, so nothing is read of another head. GitHub can keep a test merge on an
@@ -42,16 +47,22 @@ const COMPARED_FILES = 300;
 // directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head, one off
 // the base's history, or one the base moved under (movedUnder) throws: no merge, and a later poll judges again. baseTip is the tip baseTipOf read for this decision; after a
 // merge of this poll pollRepo still judges no other pull request of the repository, in case GitHub answers with the tip before it.
+// A host that makes no test merge (merge null: Gitea, Forgejo) compares the base's tip with the head instead, which is that change once the
+// head holds the tip; a head that does not throws MovedUnder, so the base gets merged into it first.
 export function landedFiles(repo: string, pr: Pr, baseTip: string): { files: ComparedFile[]; base: string; merge: string } | string {
   const { head, merge } = repositoryOf(repo).testMerge(repo, pr.number);
   if (head !== pr.headRefOid) return `the head moved to ${head}`;
+  if (merge === null) {
+    if (repositoryOf(repo).compareStatus(repo, baseTip, head, true) === 'diverged') throw new MovedUnder(`not merged: the head does not hold ${baseTip.slice(0, 7)}, the tip of ${pr.baseRefName}`);
+    const files = judgeable(repositoryOf(repo).comparedFiles(repo, baseTip, head));
+    return typeof files === 'string' ? files : { files, base: baseTip, merge: head };
+  }
   if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
   const parents = repositoryOf(repo).commitParents(repo, merge);
   const [base = '', of] = parents;
   if (parents.length !== 2 || of !== pr.headRefOid || (base !== baseTip && repositoryOf(repo).compareStatus(repo, base, baseTip, true) !== 'ahead')) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base`);
-  const files = repositoryOf(repo).comparedFiles(repo, base, merge);
-  if (!Array.isArray(files)) return 'GitHub compared no files';
-  if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
+  const files = judgeable(repositoryOf(repo).comparedFiles(repo, base, merge));
+  if (typeof files === 'string') return files;
   const moved = base === baseTip ? null : movedUnder(repo, files, base, baseTip, pr.headRefOid);
   if (moved) throw new MovedUnder(`not merged: ${moved} since GitHub's test merge ${merge.slice(0, 7)}`);
   return { files, base, merge };

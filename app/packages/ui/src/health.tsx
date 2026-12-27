@@ -18,7 +18,7 @@ import {
   scopeLimits,
 } from './health-measures.ts';
 import { Empty, Listing } from './listing.tsx';
-import { type Answered, dataOf, type Renewed, Shown, useAnswer, useKeptNote } from './load.tsx';
+import { type Answered, dataOf, Pending, type Renewed, Shown, useAnswer, useKeptNote, useOnceTrue } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { accepted, useRequest } from './request.ts';
@@ -337,28 +337,24 @@ const Problems = ({
   );
 };
 
-/**
- * The watcher's health: one sentence on whether CedarLoom works; the failed checks, then the advice; tiles of the
- * watcher, its last poll and the checks that pass; each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
- * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check, the passed ones and the advice folded, the anonymous report to save, and where the cedarloom plugin lives.
- * The checks are those of `cedarloom doctor` and `cedarloom health`, shown as each answers. Each read loads on its own.
- */
-export const Health = ({ client }: { client: Api }): ReactNode => {
-  const overview = useAnswer(['overview'], () => client.GET('/api/overview'));
-  const setup = useAnswer(['setup'], () => client.GET('/api/setup'));
-  const healthRead = useAnswer(['health'], () => client.GET('/api/health'));
-  const flow = useAnswer(['metrics', { since: '7d' }], () =>
-    client.GET('/api/metrics', { params: { query: { since: '7d' } } }),
-  );
-  const cli = dataOf(setup.answered);
-  const health = dataOf(healthRead.answered);
-  const checks = checksOf(cli, health);
-  const failed = checks?.problems.filter(({ status }) => status === 'fail') ?? [];
-  const pending = setup.answered === null || healthRead.answered === null;
+// What stands below the failed checks. How many rows those take is unknown until they are read, so it waits for them.
+const Details = ({
+  client,
+  overview,
+  checks,
+  pending,
+  flow,
+}: {
+  client: Api;
+  overview: Renewed<Schemas['WatcherOverview']>;
+  checks: CheckList<Check> | null;
+  pending: boolean;
+  flow: Renewed<Schemas['Flow']>;
+}): ReactNode => {
+  const read = useOnceTrue(!pending && overview.answered !== null);
+  if (!read) return pending ? null : <Pending reads="pulls" />;
   return (
-    <Stack gap="xl">
-      <Verdict checks={checks} read={cli !== null && health !== null} pending={pending} />
-      <Problems setup={setup} health={healthRead} failed={failed} client={client} />
+    <>
       {checks !== null && <Advice checks={[...checks.problems, ...checks.folded]} client={client} />}
       <HealthTiles overview={overview.answered} checks={checks} pending={pending} />
       <Section title={text('ui.health.section', { section: 'limits' })}>
@@ -380,6 +376,33 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
       <Text>
         {text('ui.doctor.plugin')} <Anchor href={PLUGIN}>{PLUGIN}</Anchor>
       </Text>
+    </>
+  );
+};
+
+/**
+ * The watcher's health: one sentence on whether CedarLoom works; the failed checks, then the advice; tiles of the
+ * watcher, its last poll and the checks that pass; each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
+ * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check, the passed ones and the advice folded, the anonymous report to save, and where the cedarloom plugin lives.
+ * The checks are those of `cedarloom doctor` and `cedarloom health`, the failed ones shown as each answers. What stands below them waits for both and the overview.
+ */
+export const Health = ({ client }: { client: Api }): ReactNode => {
+  const overview = useAnswer(['overview'], () => client.GET('/api/overview'));
+  const setup = useAnswer(['setup'], () => client.GET('/api/setup'));
+  const healthRead = useAnswer(['health'], () => client.GET('/api/health'));
+  const flow = useAnswer(['metrics', { since: '7d' }], () =>
+    client.GET('/api/metrics', { params: { query: { since: '7d' } } }),
+  );
+  const cli = dataOf(setup.answered);
+  const health = dataOf(healthRead.answered);
+  const checks = checksOf(cli, health);
+  const failed = checks?.problems.filter(({ status }) => status === 'fail') ?? [];
+  const pending = setup.answered === null || healthRead.answered === null;
+  return (
+    <Stack gap="xl">
+      <Verdict checks={checks} read={cli !== null && health !== null} pending={pending} />
+      <Problems setup={setup} health={healthRead} failed={failed} client={client} />
+      <Details client={client} overview={overview} checks={checks} pending={pending} flow={flow} />
     </Stack>
   );
 };

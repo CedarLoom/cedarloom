@@ -1,4 +1,4 @@
-// Runs the live contract suite (packages/providers/test/live-contract.test.mts) against hosts in containers of its own: starts each
+// Runs the live contract suite (packages/providers/test/live-contract.test.mts) and the watcher's merge (packages/watcher/test/live-merge.test.mts) against hosts in containers of its own: starts each
 // one's pinned image, makes an administrator's token there, runs the suite and removes the containers. No token is printed.
 // Usage: node .github/scripts/live-hosts.mjs [podman|docker] [gitea|forgejo|gitlab ...]   (default: podman gitea forgejo)
 // GitLab needs 6 GB of memory, some minutes to start and glab on PATH, which its repository provider calls.
@@ -85,7 +85,7 @@ const started = [];
 try {
   const env = { ...process.env };
   for (const name of named.length ? named : ['gitea', 'forgejo']) Object.assign(env, await start(name, started));
-  const suite = spawnSync(process.execPath, ['--import', new URL('./plugin-test-env.mjs', import.meta.url).href, '--test', '--test-reporter=spec', 'packages/providers/test/live-contract.test.mts'], { cwd: root, env, stdio: 'inherit' });
+  const suite = spawnSync(process.execPath, ['--import', new URL('./plugin-test-env.mjs', import.meta.url).href, '--test', '--test-reporter=spec', 'packages/providers/test/live-contract.test.mts', 'packages/watcher/test/live-merge.test.mts'], { cwd: root, env, stdio: 'inherit' });
   if (suite.status !== 0) process.exitCode = 1;
 } finally {
   for (const container of started) spawnSync(engine, ['rm', '--force', '--volumes', container], { stdio: 'ignore' });

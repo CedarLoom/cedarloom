@@ -201,19 +201,18 @@ const useSession = (session: Session) => {
   return { opened, client, watched, repos: dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [] };
 };
 
-// The top bar of an open session. Its problem cards stop agents, which the context's default, read-only, would hide.
+// The top bar, empty until the session opens. Its problem cards stop agents, which the context's default, read-only, would hide.
 const SessionTopBar = ({
   session: { opened, client, watched },
   palette,
 }: {
   session: ReturnType<typeof useSession>;
   palette: { opened: boolean; open: () => void };
-}): ReactNode =>
-  client !== null && (
-    <ReadOnlyContext value={dataOf(opened.answered)?.readOnly ?? true}>
-      <TopBar client={client} watched={watched} paletteOpen={palette.opened} onOpenPalette={palette.open} />
-    </ReadOnlyContext>
-  );
+}): ReactNode => (
+  <ReadOnlyContext value={dataOf(opened.answered)?.readOnly ?? true}>
+    <TopBar client={client} watched={watched} paletteOpen={palette.opened} onOpenPalette={palette.open} />
+  </ReadOnlyContext>
+);
 
 // The views of an open session, which share its client and the watched repositories.
 const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): ReactNode => (

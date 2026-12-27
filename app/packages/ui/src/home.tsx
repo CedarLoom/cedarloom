@@ -14,7 +14,7 @@ import { type Trends, trendsOf } from './home-trends.ts';
 import { shortRepoOf } from './github-page.ts';
 import { Empty, Listing } from './listing.tsx';
 import { AttentionFailures, useAttentionAnswers } from './attention.tsx';
-import { dataOf, Shown, useAnswer } from './load.tsx';
+import { dataOf, Pending, Shown, useAnswer, useOnceTrue } from './load.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { PullRequests } from './open-work.tsx';
 import { Section } from './section.tsx';
@@ -324,6 +324,8 @@ const Lists = ({
   journal: components['schemas']['RunList'] | null;
 }): ReactNode => {
   const records = dataOf(tasks.answered)?.tasks ?? null;
+  // The finished tasks stand above the watcher's lists, so both wait for them: nothing moves down once they are read.
+  const read = useOnceTrue(tasks.answered !== null);
   return (
     <>
       <Running
@@ -334,17 +336,23 @@ const Lists = ({
         stuckMinutes={dataOf(thresholds.answered)?.stuckMinutes ?? null}
         settled={thresholds.answered !== null}
       />
-      {records !== null && <Finished tasks={records.filter(({ repo }) => keep(repo))} />}
-      <Watcher
-        client={client}
-        overview={scopedOverview(overview, keep)}
-        keep={keep}
-        trends={trends}
-        checks={dataOf(setup.answered)}
-        runs={dataOf(runs.answered)}
-        watched={watched}
-        journal={journal}
-      />
+      {read ? (
+        <>
+          {records !== null && <Finished tasks={records.filter(({ repo }) => keep(repo))} />}
+          <Watcher
+            client={client}
+            overview={scopedOverview(overview, keep)}
+            keep={keep}
+            trends={trends}
+            checks={dataOf(setup.answered)}
+            runs={dataOf(runs.answered)}
+            watched={watched}
+            journal={journal}
+          />
+        </>
+      ) : (
+        <Pending reads={undefined} />
+      )}
     </>
   );
 };
