@@ -10,7 +10,7 @@ import { groupAlive, groupStates } from '@cedarloom/shared/process-group';
 import { codexHome } from '../../shared/test/codex-home.mts';
 import { AGY_LISTS, pluginList, unmet } from '../../shared/test/fake-claude.mts';
 import { clonedRepo, gitAt, initRepo, plainJob } from '../../shared/test/git-repo.mts';
-import { killGroup } from '../../shared/test/leftovers.mts';
+import { gone, killGroup, stopAfter } from '../../shared/test/leftovers.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/session/plain.mts', import.meta.url));
 const { pause } = await import('../src/session/cleanup.mts');
@@ -1070,6 +1070,55 @@ sleep 300 >/dev/null 2>&1 &
   assert.equal(JSON.parse(stopped.stdout || 'null')?.stopped, true, stopped.stderr + String(stopped.signal ?? stopped.status));
   for (let i = 0; i < 20 && alive(); i++) await sleep(100);
   assert.equal(alive(), false);
+});
+
+test('plain provider: detached process ends with its worker: after a result, a stop and a crash the process a worker detached is gone and worker.log names it, while a second running worker and its detached process go on', async (t) => {
+  const { root, bin, env, brief, start } = withClaude([]);
+  stopAfter(t, root);
+  // Detaches a node process, writes its pid to the job's temp folder and ends with a result, or runs on where the brief says wait.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+${pluginList()}
+'${process.execPath}' -e 'const c = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)", "left-server"], { detached: true, stdio: "ignore" }); require("node:fs").writeFileSync(process.env.TMPDIR + "/pid", String(c.pid)); c.unref()'
+if [ "$(cat .cedarloom/brief.md)" = wait ]; then exec sleep 120; fi
+mkdir -p .cedarloom
+printf '{"pr":null,"summary":"built","followUps":[]}\\n' > .cedarloom/result.json
+`, { mode: 0o755 });
+  const run = (...args: string[]) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
+  const worker = async (text: string, branch: string) => {
+    writeFileSync(brief, text);
+    const r = start('--branch', branch, '--base', 'main');
+    assert.equal(r.status, 0, r.stderr);
+    const { job } = JSON.parse(r.stdout);
+    const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job);
+    let left = 0;
+    for (let i = 0; i < 100 && !left; i++) { try { left = Number(readFileSync(join(dir, 'tmp', 'pid'), 'utf8')); } catch { await sleep(100); } }
+    assert.ok(left);
+    return { job, left, dir, pid: JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8')).pid as number };
+  };
+  const ended = async ({ left, dir }: { left: number; dir: string }) => {
+    assert.equal(await gone(left), true);
+    assert.match(readFileSync(join(dir, 'worker.log'), 'utf8'), new RegExp(`^\\S+Z process left by the worker stopped: ${left} .*left-server$`, 'm'));
+  };
+  const other = await worker('wait', 'feat/other');
+
+  const done = await worker('build', 'feat/done');
+  for (let i = 0; i < 100 && groupAlive(done.pid); i++) await sleep(100);
+  await ended(done);
+  assert.equal(run('status', done.job).status, 'done');
+
+  const stopped = await worker('wait', 'feat/stopped');
+  assert.deepEqual(run('stop', stopped.job), { job: stopped.job, stopped: true });
+  await ended(stopped);
+
+  const crashed = await worker('wait', 'feat/crashed');
+  killGroup(crashed.pid);
+  assert.equal(await gone(crashed.pid), true);
+  assert.equal(run('status', crashed.job).status, 'failed');
+  await ended(crashed);
+
+  assert.equal(run('status', other.job).status, 'running');
+  assert.equal(groupAlive(other.left), true);
 });
 
 test('plain provider: capabilities reports each flag per agent and refuses an unknown agent', () => {

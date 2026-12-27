@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { terminalStatus } from '../src/session/terminal.mts';
 import { pluginList, unmet } from '../../shared/test/fake-claude.mts';
 import { clonedRepo, initRepo } from '../../shared/test/git-repo.mts';
-import { gone, killGroup } from '../../shared/test/leftovers.mts';
+import { gone, killGroup, stopAfter } from '../../shared/test/leftovers.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/session/terminal.mts', import.meta.url));
 
@@ -151,6 +151,24 @@ test('terminal provider: worker environment: a Claude Code worker\'s settings pi
   const refused = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/usr/bin/env","API_KEY=window","/bin/sh"]'], { env: provider.env, encoding: 'utf8' });
   assert.equal(refused.status, 3, refused.stderr);
   assert.match(refused.stderr, /^refused start: .*sets API_KEY,/);
+}));
+
+test('terminal provider: detached process ends with its worker: a stop ends the process a worker detached and launch.log names it', (t) => withFakeClaude(async ({ root, repo, state, provider }) => {
+  stopAfter(t, root);
+  writeFileSync(join(root, 'brief.md'), 'the brief');
+  writeFileSync(join(root, 'bin', 'claude'), `#!/bin/sh
+${pluginList()}
+'${process.execPath}' -e 'const c = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)", "left-server"], { detached: true, stdio: "ignore" }); require("node:fs").writeFileSync(process.env.TMPDIR + "/pid", String(c.pid)); c.unref()'
+exec sleep 120
+`, { mode: 0o755 });
+  const { job } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
+  const dir = join(state, 'cedarloom', 'session', 'terminal', job);
+  let left = 0;
+  for (let i = 0; i < 100 && !left; i++) { try { left = Number(readFileSync(join(dir, 'tmp', 'pid'), 'utf8')); } catch { await sleep(100); } }
+  assert.ok(left);
+  assert.deepEqual(provider('stop', job).out, { job, stopped: true });
+  assert.equal(await gone(left), true);
+  assert.match(readFileSync(join(dir, 'launch.log'), 'utf8'), new RegExp(`^\\S+Z process left by the worker stopped: ${left} .*left-server$`, 'm'));
 }));
 
 test('terminal provider: capabilities reports plugins and needsYou for claude only and refuses an unknown agent', () => {

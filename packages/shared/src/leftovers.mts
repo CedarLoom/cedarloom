@@ -1,8 +1,8 @@
-// Node.js processes that outlive a sandbox folder: the watcher's supervisor and the session runner detach into a group of their own, so
-// killing a test's or a bench trial's child group does not reach them. Found by the folder in their environment or command line, which
+// Node.js processes that outlive a sandbox folder: the watcher's supervisor, the session runner and a server a worker's test starts detach
+// into a group of their own, so killing a test's, a bench trial's or a worker's group does not reach them. Found by the folder in their environment or command line, which
 // every process started from that sandbox carries (HOME, XDG_*, TMPDIR). Only node processes count: a program a test or trial starts that
 // keeps a daemon (git's fsmonitor, gpg-agent, a container engine's helper) is the user's. Used by the plugin and CLI tests
-// (packages/shared/test/leftovers.mts, the test env) and by the bench harness; Windows has no such listing and reports none.
+// (packages/shared/test/leftovers.mts, the test env), by the bench harness and by the session providers (endLeftovers); Windows has no such listing and reports none.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -37,17 +37,26 @@ function leftovers(folder: string): { pid: number; pgid: number }[] {
   return listed().filter((p) => p.node && p.pid !== process.pid && [...names].some((n) => p.text.includes(n))).map(({ pid, pgid }) => ({ pid, pgid }));
 }
 
+// The command line of pid without its environment, which can hold secrets; '' once it ended.
+function commandOf(pid: number): string {
+  try {
+    if (process.platform === 'linux') return readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ').trim();
+    return execFileSync('/bin/ps', ['-ww', '-o', 'command=', '-p', String(pid)], { env: {}, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL' }).trim();
+  } catch { return ''; }
+}
+
 const pause = new Int32Array(new SharedArrayBuffer(4));
 
-// Kills every process leftovers(folder) lists, a group leader with its group, and returns their ids; one that ends within settleMs
+// Kills every process leftovers(folder) lists, a group leader with its group, and returns their ids and command lines; one that ends within settleMs
 // (a SIGTERM still taking effect) is no leftover. The listing runs with an empty environment, so it never names folder itself.
-export function reap(folder: string, settleMs = 0): number[] {
+export function reap(folder: string, settleMs = 0): { pid: number; command: string }[] {
   // A listing that fails reports and finds none, so the caller still removes its folder.
   const alive = () => { try { return leftovers(folder); } catch (e) { console.error(`no leftover processes listed: ${(e as Error).message}`); return []; } };
   let found = alive();
   for (const end = Date.now() + settleMs; found.length && Date.now() < end;) { Atomics.wait(pause, 0, 0, 100); found = alive(); }
+  const named = found.map(({ pid }) => ({ pid, command: commandOf(pid) }));
   for (const { pid, pgid } of found) {
     try { process.kill(pgid === pid ? -pid : pid, 'SIGKILL'); } catch { /* it ended */ }
   }
-  return found.map((p) => p.pid);
+  return named;
 }

@@ -11,7 +11,7 @@ import { othersInGroup, signalGroup } from '@cedarloom/shared/process-group';
 import { quoted } from './pinned-env.mts';
 import { readJob } from './process.mts';
 import { srt } from '../sandbox/registry.mts';
-import { git, stateDir, transcriptTime } from './worker.mts';
+import { endLeftovers, git, stateDir, transcriptTime } from './worker.mts';
 import { readResult, RESULT, type Result } from './worker-files.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the account it runs on with its accounts provider, where it runs on one;
@@ -77,10 +77,17 @@ function endGroup(id: string, pid: number) {
   }
 }
 
+// Ends what an ended job's worker left: under srt its sandbox's processes, then those that left its process group (endLeftovers). A
+// container's end with it. Only once the job's runner ended.
+export function endLeft(id: string, job: Job) {
+  endSandbox(id, job);
+  if (!('sandbox' in job && CONTAINER_SANDBOXES.includes(job.sandbox))) endLeftovers(join(jobsDir(), id), 'script' in job ? 'regenerate.log' : 'worker.log');
+}
+
 // Ends what an ended srt job's worker left, before its worktree is read or its end reported. The runner does so after each run of the CLI;
 // this holds for one that was killed or could not. The group first, then what left it (SandboxProvider end). Throws an error marked
 // mayRun where a process may still run.
-export function endLeft(id: string, job: Job) {
+function endSandbox(id: string, job: Job) {
   if (!('sandbox' in job) || job.sandbox !== 'srt') return;
   const dir = join(jobsDir(), id);
   // Written before each run: without it no sandbox ran for the job.
@@ -109,7 +116,8 @@ export function status(id: string): Status {
 function statusOf(id: string, job: Job): Status {
   // A run that only waits for the processes its CLI left (endLingering) reports the result; cleanup and continue still refuse it.
   if (running(job) && !existsSync(join(jobsDir(), id, GRACE))) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, lastOutput: lastOutputOf(id, job) };
-  endLeft(id, job);
+  // Its runner carries the job's temp folder too, so endLeft waits for its end.
+  if (running(job)) endSandbox(id, job); else endLeft(id, job);
   // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
   // of the commands it runs in the worktree.
   let result: Result | null;

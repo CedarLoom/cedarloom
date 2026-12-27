@@ -18,7 +18,7 @@ import { accountOf, accountPlugins, pluginDirs, pluginFolders, pluginsOf, prepar
 import { boxJobOf, probe, runEnv, sandboxOf, startJob } from './start.mts';
 import { telemetryArgs, telemetryLines } from './otel.mts';
 import { quoted, repinEnv } from './pinned-env.mts';
-import { capabilitiesAgent, composeProject, git, refusal, stateDir, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
+import { capabilitiesAgent, composeProject, endLeftovers, git, refusal, stateDir, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
 import { groupAlive, signalGroup } from '@cedarloom/shared/process-group';
 import { readJob, writeJob } from './process.mts';
@@ -97,7 +97,7 @@ function start(argv: string[]) {
     writeBrief(worktree, brief);
     const record: Job = { job, repo, worktree, gitDir, branch, ...(given ? { given } : {}), ...(boxed ? { sandbox: boxed.box.name } : {}), ...(account ? { account: true as const } : {}) };
     const states = stateFolder(dir, record);
-    if (boxed) mkdirSync(states, { mode: 0o700 });
+    mkdirSync(join(dir, 'tmp'), { mode: 0o700 });
     // Hooks of a Claude Code worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
     // needs-you; a prompt or a tool call means it works again. PreToolUse fires before the permission prompt, PostToolUse after it.
     // Each hook process writes its own temporary file ($$), so hooks that run at once do not share one.
@@ -142,6 +142,8 @@ function start(argv: string[]) {
         'unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX',
         // In the script, since the window's environment is the terminal app's, not this call's.
         `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
+        // The mark by which the processes the worker leaves are found (endLeftovers). A sandboxed one's runner sets its CLI's.
+        ...(boxed ? [] : [`export TMPDIR=${quoted(join(dir, 'tmp'))}`]),
         // Claude Code's config and plugin folders as the plugin listing of workerSettings read them, which the window's own may differ from.
         // With an --account, unset CLAUDE_CONFIG_DIR so the accounts provider's wrap sets the account profile's own without warning.
         ...CLAUDE_VARS.map((k) => { const v = account && k === 'CLAUDE_CONFIG_DIR' ? undefined : process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
@@ -335,11 +337,13 @@ function record(folder: string, pidText: string) {
 function status(id: string): Status {
   const job = readJob<Job>(jobsDir(), id);
   const dir = join(jobsDir(), id);
+  const runs = alive(job);
+  if (!runs && job.pid !== undefined) endLeftovers(dir, 'launch.log');
   let result: Result | null = null;
   let error: string | null = null;
   let writing = false;
   try { result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin')); } catch (e) { error = (e as Error).message; writing = e instanceof SyntaxError; }
-  const s = terminalStatus({ alive: alive(job), state: readSmall(join(stateFolder(dir, job), 'state')), result, error, writing });
+  const s = terminalStatus({ alive: runs, state: readSmall(join(stateFolder(dir, job), 'state')), result, error, writing });
   // A sandboxed job's worktree is a clone of its own, which the watcher's cleanup knows by these two.
   return { job: id, status: s.status, worktree: job.worktree, branch: job.branch, result: s.result, session: null, ...(job.sandbox ? { sandbox: job.sandbox, repo: job.repo } : {}), ...(s.reason === undefined ? {} : { reason: s.reason }) };
 }
@@ -356,7 +360,7 @@ function send(job: Job, name: NodeJS.Signals, under = job.sandbox ? groupsUnder(
   try { process.kill(job.pid as number, name); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return false; throw e; }
 }
 
-// SIGTERM to the worker, SIGKILL after 10 seconds if it still runs. Processes it started may outlive it. A sandboxed job's groups are
+// SIGTERM to the worker, SIGKILL after 10 seconds if it still runs, then the end of the processes it left (endLeftovers). A sandboxed job's groups are
 // read once, so those under a runner that ended first still count; its App token goes with it, which a killed runner leaves.
 function end(job: Job) {
   const under = job.sandbox ? groupsUnder(job.pid as number) : [];
@@ -372,6 +376,7 @@ function end(job: Job) {
     else signalGroups(under, 'SIGKILL');
   }
   if (job.sandbox) removeAppToken(join(jobsDir(), job.job));
+  endLeftovers(join(jobsDir(), job.job), 'launch.log');
 }
 
 function pause(id: string) {
@@ -394,6 +399,7 @@ function stop(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   if (!alive(job)) {
     if (job.sandbox) removeAppToken(join(jobsDir(), id));
+    if (job.pid !== undefined) endLeftovers(join(jobsDir(), id), 'launch.log');
     return { job: id, stopped: false, reason: 'the worker is not running' };
   }
   const ended = ['done', 'failed'].includes(status(id).status);

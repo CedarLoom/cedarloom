@@ -1,7 +1,7 @@
 // The subcommands start and supervise: the watcher's supervisor, by the user's service manager or as a detached process.
 import { spawn } from 'node:child_process';
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { notice } from '@cedarloom/contracts/notify';
 import { startTime } from '@cedarloom/shared/lock';
@@ -120,6 +120,8 @@ export function start(debug: boolean) {
   // session, which would end the supervisor, the watcher and its workers with it.
   const env = { ...process.env };
   delete env['ORCA_PROVIDER_TREE'];
+  // Nor with a worker's temp folder, by which the worker's end finds what it left (endLeftovers) and which goes with its job.
+  if (env['TMPDIR']?.startsWith(join(DIR, '..', 'session') + sep)) delete env['TMPDIR'];
   const child = spawn(process.execPath, [SELF, 'supervise', level], { cwd: DIR, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);

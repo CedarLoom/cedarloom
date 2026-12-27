@@ -17,7 +17,7 @@ test('reap: kills a detached process that holds the sandbox folder in its enviro
   const daemon = spawn('/bin/sleep', ['60'], { detached: true, stdio: 'ignore', env: { HOME: folder } });
   try {
     await Promise.all([inside, outside, daemon].map((child) => once(child, 'spawn')));
-    assert.deepEqual(reap(folder), [inside.pid]);
+    assert.deepEqual(reap(folder).map(({ pid }) => pid), [inside.pid]);
     await new Promise((resolve) => inside.once('exit', resolve));
     assert.equal(alive(inside.pid), false);
     assert.equal(alive(outside.pid), true);
