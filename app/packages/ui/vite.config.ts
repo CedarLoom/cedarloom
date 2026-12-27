@@ -13,7 +13,7 @@ export default defineConfig({
           groups: [
             { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             // Zod and its setup, so the setup runs before a schema of any other script is made.
-            { name: 'zod', test: /[\\/]node_modules[\\/]zod[\\/]|[\\/]zod-jitless\.ts$/ },
+            { name: 'zod', test: /[\\/](?:node_modules[\\/]zod[\\/].*|zod-jitless\.ts)$/ },
           ],
         },
       },
