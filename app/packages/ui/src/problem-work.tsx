@@ -1,12 +1,16 @@
 import { taskRef } from '@cedarloom/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { matrixTaskOf } from './board-matrix.ts';
+import { matrixTaskOf, type RunningJob } from './board-matrix.ts';
 import { useBoardMatrix } from './board-read.ts';
 import { dataOf } from './load.tsx';
 import { type AgentStop, StopAgent } from './stop-agent.tsx';
 import { OpenTaskButton, PanelActions } from './task-actions.tsx';
 import { useRecentTasks } from './task-reads.ts';
+
+// The Board keeps one job a task, and another agent on it may be at work: Stop ends the one the card names.
+const agentOf = (name: string, job: string | null): RunningJob | null =>
+  job !== null && name.includes('#') ? { task: name, job } : null;
 
 /**
  * The buttons of the task `name` (`owner/repo#n`) on a problem's card: the Board's where it holds the task, else
@@ -29,8 +33,7 @@ export const ProblemWork = ({
   const data = useBoardMatrix(client, tasks);
   const [, repo, number] = /^(.+)#(\d+)$/.exec(name) ?? [];
   const card = data === null || repo === undefined ? undefined : matrixTaskOf(data, repo, Number(number));
-  // The Board keeps one job a task, and another agent on it may be at work: Stop ends the one the card names.
-  const running = job === null || repo === undefined ? null : { task: name, job };
+  const running = agentOf(name, job);
   if (card !== undefined)
     return <PanelActions task={running === null ? card : { ...card, running }} client={client} stop={stop} />;
   const record = tasks.filter((task) => taskRef(task) === name).toSorted((a, b) => b.start.localeCompare(a.start))[0];
