@@ -3,7 +3,7 @@ import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { useLocation, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { Empty, Listing } from './listing.tsx';
+import { Empty, Listing, ListingSkeleton, type Pick } from './listing.tsx';
 import { focused, Load } from './load.tsx';
 import { text } from './message.ts';
 import { OwnerScoreMenu, scoredRef, useRecentScores } from './owner-score.tsx';
@@ -11,11 +11,11 @@ import type { ScopeSearch } from './repo-filter.ts';
 import { Scoped } from './repo-scope.tsx';
 import { useRecentRubricFailures } from './score-breakdown.tsx';
 import { matchingRubricFailures } from './score-parts.ts';
-import { ShowAll } from './show-all.tsx';
+import { ShowMore } from './show-more.tsx';
 import { itemOf } from './starts.tsx';
 import { TaskFilters, valueText } from './task-filters.tsx';
 import { statusText, TaskDetail } from './task.tsx';
-import { TaskMenu } from './task-menu.tsx';
+import { type Acted, TaskActions, TaskMenu } from './task-menu.tsx';
 import { durationText, numberText, percentText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
@@ -82,6 +82,7 @@ const taskRow = (
       <Anchor
         component="button"
         type="button"
+        data-opens
         ta="left"
         onClick={() => open(key)}
         ref={key === left ? focused : undefined}
@@ -108,6 +109,26 @@ const taskRow = (
   ];
 };
 
+const COLUMNS = [
+  'task',
+  'created_by',
+  'outcome',
+  'reason',
+  'score',
+  'to_merge',
+  'rounds',
+  'tokens',
+  'started',
+  'action',
+] as const;
+
+// What a finished task's actions take: the task to score, and its issue for the bench.
+const actedOn = (task: Task): Acted | null => {
+  const ref = scoredRef(task);
+  if (ref === null) return null;
+  return { task: ref, issue: task.issue === null ? null : `${task.repo}#${String(task.issue)}` };
+};
+
 // The tasks as rows, each finished one with the menu of the owner's own score and that of the row.
 const TaskList = ({
   client,
@@ -124,38 +145,32 @@ const TaskList = ({
   const leftAt = listed.findIndex((task) => taskKey(task) === left);
   const scores = useRecentScores(client);
   const mineOf = (task: Task): ReactNode => {
-    const ref = scoredRef(task);
-    if (ref === null) return null;
-    const issue = task.issue === null ? null : `${task.repo}#${String(task.issue)}`;
+    const acted = actedOn(task);
+    if (acted === null) return null;
     return (
       <Group gap="xs" wrap="nowrap">
-        <OwnerScoreMenu client={client} task={ref} scores={scores} size="xs" />
-        <TaskMenu client={client} issue={issue} task={ref} />
+        <OwnerScoreMenu client={client} task={acted.task} scores={scores} size="xs" />
+        <TaskMenu client={client} {...acted} />
       </Group>
     );
   };
+  const byKey = new Map(listed.map((task) => [taskKey(task), actedOn(task)]));
+  const pick: Pick = {
+    name: (key) => byKey.get(key)?.task ?? null,
+    actions: (keys) => <TaskActions client={client} tasks={keys.flatMap((key) => byKey.get(key) ?? [])} />,
+  };
   return (
-    <ShowAll items={listed} count={Math.max(FIRST, leftAt + 1)}>
+    <ShowMore items={listed} count={Math.max(FIRST, leftAt + 1)}>
       {(first) => (
         <Listing
-          columns={[
-            'task',
-            'created_by',
-            'outcome',
-            'reason',
-            'score',
-            'to_merge',
-            'rounds',
-            'tokens',
-            'started',
-            'action',
-          ]}
+          columns={COLUMNS}
           numbers={['score', 'to_merge', 'rounds', 'tokens']}
           empty={text('ui.empty')}
           rows={first.map((task) => taskRow(task, open, left, mineOf(task)))}
+          pick={pick}
         />
       )}
-    </ShowAll>
+    </ShowMore>
   );
 };
 
@@ -210,7 +225,7 @@ const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode
  * of the shown tasks, their filters and order work on that read, without another request.
  */
 export const Tasks = ({ client }: { client: Api }): ReactNode => (
-  <Load queryKey={['tasks']} request={() => client.GET('/api/tasks')}>
+  <Load queryKey={['tasks']} request={() => client.GET('/api/tasks')} pending={<ListingSkeleton columns={COLUMNS} />}>
     {({ tasks }) => (
       <Scoped refs={tasks.map(({ repo }) => repo)}>
         {(keep) => <Dashboard client={client} tasks={tasks.filter(({ repo }) => keep(repo))} />}

@@ -2,7 +2,7 @@ import './inbox.css';
 import type { Finding } from '@cedarloom/core';
 import { Anchor, Loader, Table, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { type Attention, AttentionFailures, isWayProblem, ItemText, Problems, useAttention } from './attention.tsx';
 import type { AttentionLayout } from './attention-groups.ts';
@@ -38,8 +38,6 @@ import { attentionFix } from './row-actions.ts';
 import { useAsks } from './use-asks.ts';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
-import { singleKeys } from './single-keys.ts';
-import { typingIn } from './typing.ts';
 import { When } from './when.tsx';
 
 const COLUMNS = ['pick', 'what', 'repo', 'age', 'state', 'action'] as const;
@@ -69,8 +67,8 @@ interface RowsOf {
 // One row: its pick, the item, its issue or pull request, how long it waits where the read gives a time, its state,
 // action and marks.
 const Row = ({ row, of: { attention, picked, client } }: { row: InboxRow; of: RowsOf }): ReactNode => (
-  <Table.Tr data-inbox-row tabIndex={-1}>
-    <Table.Td data-label={text('ui.column', { column: 'pick' })}>
+  <Table.Tr data-inbox-row data-row tabIndex={-1}>
+    <Table.Td data-pick data-label={text('ui.column', { column: 'pick' })}>
       <PickBox marks={attention} item={row.item} picked={picked} />
     </Table.Td>
     <Table.Td data-label={text('ui.column', { column: 'what' })}>
@@ -91,6 +89,7 @@ const Row = ({ row, of: { attention, picked, client } }: { row: InboxRow; of: Ro
           target="_blank"
           rel="noreferrer"
           title={itemOf({ repo: row.repo, number: row.number })}
+          data-opens
           className="inbox-ref"
         >
           <span>{shortRepoOf(row.repo)}</span>
@@ -248,41 +247,6 @@ const GroupList = ({
   </nav>
 );
 
-const STEPS: Record<string, number> = { j: 1, k: -1 };
-
-// The row j or k moves the focus to, from the row that holds it or else onto the first.
-const nextRow = (rows: readonly HTMLElement[], key: string): HTMLElement | undefined => {
-  const step = singleKeys() ? STEPS[key] : undefined;
-  if (step === undefined) return undefined;
-  const at = rows.findIndex((row) => row.contains(document.activeElement));
-  return rows[at === -1 ? 0 : Math.min(Math.max(at + step, 0), rows.length - 1)];
-};
-
-// A key pressed alone, outside a field.
-const plainKey = (event: KeyboardEvent): boolean =>
-  !typingIn(event.target) && !event.altKey && !event.ctrlKey && !event.metaKey;
-
-// j and k move the focus down and up the rows, Enter on a row opens its card or its first link.
-const useRowKeys = (): RefObject<HTMLDivElement | null> => {
-  const area = useRef<HTMLDivElement>(null);
-  const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
-    if (!plainKey(event) || area.current === null || document.querySelector('[aria-modal="true"]') !== null) return;
-    const rows = [...area.current.querySelectorAll<HTMLElement>('[data-inbox-row]')];
-    const focused = rows.find((row) => row === document.activeElement);
-    const next =
-      event.key === 'Enter' ? focused?.querySelector<HTMLElement>('.inbox-ask-open, a') : nextRow(rows, event.key);
-    if (next === undefined || next === null) return;
-    event.preventDefault();
-    if (event.key === 'Enter') next.click();
-    else next.focus();
-  });
-  useEffect(() => {
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
-  return area;
-};
-
 // The problems and the groups with rows that `picked` shows; the dismissed items show every group of theirs.
 const shownOf = (
   { groups }: AttentionLayout,
@@ -407,13 +371,12 @@ interface GroupsProps {
 // What asks for the owner first, then the problems as cards, the other groups' sections and the log's warnings where asked.
 const Groups = (props: GroupsProps): ReactNode => {
   const { attention, layout, asks, answers, picked, client, journal, keep } = props;
-  const area = useRowKeys();
   const pick = usePicked();
   // The rows below wait for the asks above them, so those never push them down.
   const { problems, groups } = shownOf(layout, asks === null ? [] : props.rows, picked);
   const kept = asks?.filter(({ repo }) => keep(repo)) ?? [];
   return (
-    <div className="inbox-rows" ref={area}>
+    <div className="inbox-rows">
       {picked !== 'dismissed' && <ProposalsWaiting client={client} />}
       <Bulk marks={attention} items={itemsOf(kept, problems, groups)} pick={pick} picked={picked} />
       <FailedAnswer {...journal} />

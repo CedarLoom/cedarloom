@@ -83,7 +83,6 @@ const List = ({
   return (
     <Section title={text('ui.project.part', { part })}>
       <Listing
-        cards
         columns={START_COLUMNS}
         numbers={['position']}
         empty={text('ui.empty')}

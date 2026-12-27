@@ -8,16 +8,26 @@ export const PullLink = ({
   number,
   url,
   children,
+  opens,
 }: {
   repo: string;
   number: number;
   url: string;
   children: ReactNode;
+  /** Whether a click on its row follows it. */
+  opens?: boolean;
 }): ReactNode => {
   const [owner = '', repo = '', ...more] = name.split('/');
-  if (more.length > 0) return <Anchor href={url}>{children}</Anchor>;
+  if (more.length > 0) {
+    return (
+      <Anchor href={url} data-opens={opens}>
+        {children}
+      </Anchor>
+    );
+  }
   return (
     <Anchor
+      data-opens={opens}
       renderRoot={(props) => (
         <Link to="/pulls/$owner/$repo/$number" params={{ owner, repo, number: String(number) }} {...props} />
       )}

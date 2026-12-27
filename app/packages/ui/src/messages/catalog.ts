@@ -840,6 +840,9 @@ export const MESSAGE_IDS = [
   'ui.keys.does',
   'ui.keys.off',
   'ui.keys.switch',
+  'ui.list.bar',
+  'ui.list.clear',
+  'ui.list.picked',
   'ui.loading',
   'ui.logs.cut',
   'ui.logs.filter',
@@ -1144,6 +1147,7 @@ export const MESSAGE_IDS = [
   'ui.settings.unfinished',
   'ui.settings.user-wins',
   'ui.show-all',
+  'ui.show-more',
   'ui.sidebar.link',
   'ui.skip',
   'ui.stale',
@@ -2236,6 +2240,9 @@ export interface MessagePlaceholders {
   'ui.keys.does': 'does';
   'ui.keys.off': never;
   'ui.keys.switch': never;
+  'ui.list.bar': never;
+  'ui.list.clear': never;
+  'ui.list.picked': 'count';
   'ui.loading': never;
   'ui.logs.cut': 'count';
   'ui.logs.filter': 'filter';
@@ -2540,6 +2547,7 @@ export interface MessagePlaceholders {
   'ui.settings.unfinished': never;
   'ui.settings.user-wins': 'key' | 'value';
   'ui.show-all': 'count';
+  'ui.show-more': 'count' | 'step';
   'ui.sidebar.link': 'link';
   'ui.skip': never;
   'ui.stale': 'time';

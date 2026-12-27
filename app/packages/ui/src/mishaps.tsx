@@ -19,7 +19,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
-import { ShowAll } from './show-all.tsx';
+import { ShowMore } from './show-more.tsx';
 import { Sparkline } from './spark-line.tsx';
 import { numberText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
@@ -86,7 +86,7 @@ const MishapList = ({
   return (
     <MarkedList marks={marks} items={rows} approves={false}>
       {(listed, picked) => (
-        <ShowAll items={listed} count={SHOWN}>
+        <ShowMore items={listed} count={SHOWN}>
           {(shown) => (
             <Listing
               columns={COLUMNS}
@@ -95,7 +95,7 @@ const MishapList = ({
               rows={shown.map((row) => rowOf(row, marks, picked))}
             />
           )}
-        </ShowAll>
+        </ShowMore>
       )}
     </MarkedList>
   );

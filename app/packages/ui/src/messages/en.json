@@ -3044,7 +3044,7 @@
       ]
     ],
     "ui.inbox.groups": ["Groups"],
-    "ui.inbox.keys": ["Press j and k to move between rows and Enter to open one."],
+    "ui.inbox.keys": ["Press j and k to move between rows, Enter to open one and x to tick it."],
     "ui.inbox.newer-commit": [
       "The pull request is now at ",
       ["head"],
@@ -3457,7 +3457,8 @@
           "keys": ["List the keys"],
           "theme": ["Switch the theme"],
           "undo": ["Undo the last change"],
-          "rows": ["Next and previous row in the Inbox"],
+          "rows": ["Next and previous row"],
+          "tick": ["Tick the row"],
           "move": ["Move through a list or a chart"],
           "open": ["Open, or take the marked entry"],
           "close": ["Close what is open"],
@@ -3468,6 +3469,9 @@
     ],
     "ui.keys.off": ["Keys of a single character can be switched off in Settings, Display."],
     "ui.keys.switch": ["Keys of a single character"],
+    "ui.list.bar": ["Actions for the picked rows"],
+    "ui.list.clear": ["Clear ticks"],
+    "ui.list.picked": [["count", "plural", { "0": ["None picked"], "other": ["#", " picked"] }]],
     "ui.loading": ["Loading"],
     "ui.logs.cut": [
       "Only the newest ",
@@ -4758,6 +4762,7 @@
       ", which wins over the value here."
     ],
     "ui.show-all": ["Show all (", ["count"], ")"],
+    "ui.show-more": ["Show ", ["step"], " more of ", ["count"]],
     "ui.sidebar.link": [
       [
         "link",

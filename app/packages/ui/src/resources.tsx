@@ -28,7 +28,7 @@ import {
   type RingSegment,
 } from './resources-measures.ts';
 import { Section } from './section.tsx';
-import { ShowAll } from './show-all.tsx';
+import { ShowMore } from './show-more.tsx';
 import { durationText, numberText, percentText, timeText } from './task-format.ts';
 import { TaskLink } from './task-link.tsx';
 import { type Tile, Tiles } from './tiles.tsx';
@@ -626,7 +626,7 @@ export const WorkerJobs = ({ workers }: { workers: Workers }): ReactNode => {
   const now = useNow();
   const sorted = workers.children.toSorted((a, b) => b.rssBytes - a.rssBytes || b.cpuPercent - a.cpuPercent);
   return (
-    <ShowAll items={sorted} count={FIRST}>
+    <ShowMore items={sorted} count={FIRST}>
       {(first) => (
         <div className="resources-table">
           <Listing
@@ -662,7 +662,7 @@ export const WorkerJobs = ({ workers }: { workers: Workers }): ReactNode => {
           />
         </div>
       )}
-    </ShowAll>
+    </ShowMore>
   );
 };
 

@@ -8,7 +8,7 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Choice, WindowChoice } from './choice.tsx';
 import { entriesOf, type HistoryEntry } from './history-kept.ts';
-import { Listing } from './listing.tsx';
+import { Listing, ListingSkeleton } from './listing.tsx';
 import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
@@ -16,6 +16,7 @@ import type { HistorySearch } from './view-search.ts';
 import { When } from './when.tsx';
 import { accepted, useRequest } from './request.ts';
 
+const COLUMNS = ['time', 'actor', 'kind', 'target', 'outcome', 'detail'] as const;
 const WINDOWS = HistoryQuery.shape.since.options;
 const ALL = 'all';
 const ACTORS = ['cli', 'app', 'watcher'] as const;
@@ -104,6 +105,7 @@ const Details = ({ client, entry, entries, done }: RowProps): ReactNode => {
       <Button
         size="compact-sm"
         variant="default"
+        data-opens
         aria-label={`${text('ui.history.details')} ${title} ${entry.at}`}
         onClick={() => setOpen(true)}
       >
@@ -202,12 +204,12 @@ export const History = ({ client }: { client: Api }): ReactNode => {
     <Stack gap="xl">
       <Filters since={since} actor={actor} kind={kind} choose={choose} />
       {reverted && <SentAnswer shown={text('ui.history.reverted')} focus />}
-      <Shown {...asked}>
+      <Shown {...asked} pending={<ListingSkeleton columns={COLUMNS} />}>
         {({ entries }) => (
           <Scoped refs={entries.map(({ repo }) => repo)}>
             {(keep) => (
               <Listing
-                columns={['time', 'actor', 'kind', 'target', 'outcome', 'detail']}
+                columns={COLUMNS}
                 empty={text('ui.history.none')}
                 rows={entriesOf(entries, { actor, kind }, keep).map((entry) =>
                   rowOf({

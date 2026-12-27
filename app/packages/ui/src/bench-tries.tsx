@@ -191,7 +191,6 @@ export const TriesList = ({
         numbers={['score', 'checks', 'findings', 'time', 'tokens', 'cost']}
         empty={text('ui.bench.no-try')}
         rows={tries.map((one) => rowOf(show.run.run, one, nameOf(one.setup)))}
-        cards
       />
     </Stack>
   );
@@ -210,7 +209,6 @@ export const SetupList = ({ show }: Pick<Shared, 'show'>): ReactNode => (
         cedarloom,
         [configuration.agent, ...agentVersions].join(' '),
       ])}
-      cards
     />
     <Text size="sm" c="dimmed">
       {text('ui.bench.run-in', { repo: show.run.repo ?? text('ui.tasks.none'), run: show.run.run })}

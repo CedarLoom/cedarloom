@@ -3212,7 +3212,7 @@
       ]
     ],
     "ui.inbox.groups": ["Gruppen"],
-    "ui.inbox.keys": ["Mit j und k wechseln Sie die Zeile, mit Enter öffnen Sie sie."],
+    "ui.inbox.keys": ["Mit j und k wechseln Sie die Zeile, mit Enter öffnen Sie sie, mit x kreuzen Sie sie an."],
     "ui.inbox.newer-commit": [
       "Der Pull Request steht jetzt auf ",
       ["head"],
@@ -3650,7 +3650,8 @@
           "keys": ["Tasten auflisten"],
           "theme": ["Farbschema wechseln"],
           "undo": ["Letzte Änderung rückgängig machen"],
-          "rows": ["Nächste und vorige Zeile im Eingang"],
+          "rows": ["Nächste und vorige Zeile"],
+          "tick": ["Zeile ankreuzen"],
           "move": ["Durch eine Liste oder ein Diagramm gehen"],
           "open": ["Öffnen oder den markierten Eintrag nehmen"],
           "close": ["Schließen, was offen ist"],
@@ -3661,6 +3662,9 @@
     ],
     "ui.keys.off": ["Tasten mit einem einzelnen Zeichen lassen sich unter Einstellungen, Anzeige ausschalten."],
     "ui.keys.switch": ["Tasten mit einem einzelnen Zeichen"],
+    "ui.list.bar": ["Aktionen für die gewählten Zeilen"],
+    "ui.list.clear": ["Haken entfernen"],
+    "ui.list.picked": [["count", "plural", { "0": ["Keine gewählt"], "other": ["#", " gewählt"] }]],
     "ui.loading": ["Wird geladen"],
     "ui.logs.cut": [
       "Nur die neuesten ",
@@ -5031,6 +5035,7 @@
       "; dieser Wert gilt statt des Werts hier."
     ],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
+    "ui.show-more": [["step"], " weitere von ", ["count"], " zeigen"],
     "ui.sidebar.link": [
       [
         "link",

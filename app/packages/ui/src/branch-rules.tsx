@@ -157,7 +157,6 @@ const Table = ({ client, repo, cloned }: { client: Api; repo: string; cloned: bo
       </Group>
       <div className="branch-rules" tabIndex={0} role="group" aria-label={text('ui.branch-rules.table', { repo })}>
         <Listing
-          cards
           columns={['rule', 'host', 'cedarloom', 'in_force', 'state']}
           rows={BRANCH_RULES.map((name) =>
             rowOf(

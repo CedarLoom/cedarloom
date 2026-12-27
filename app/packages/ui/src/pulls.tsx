@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
-import { Listing } from './listing.tsx';
+import { Listing, ListingSkeleton } from './listing.tsx';
 import { Shown, useRowsFirst } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -11,7 +11,7 @@ import { ChecksBadge, MergeBadges, NeedsYou } from './pull-badges.tsx';
 import { PullLink } from './pull-link.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { RowAction } from './row-action.tsx';
-import { ShowAll } from './show-all.tsx';
+import { ShowMore } from './show-more.tsx';
 import { pullFix } from './row-actions.ts';
 import { itemOf, jobStatusText, workText } from './starts.tsx';
 import { When } from './when.tsx';
@@ -33,10 +33,14 @@ const Workers = ({ workers }: Pick<Pull, 'workers'>): ReactNode =>
     </Stack>
   ));
 
+const COLUMNS = ['what', 'note', 'checks', 'merge', 'workers', 'opened', 'action'] as const;
+
 const rowOf = (pull: Pull, client: Api): readonly [string, ...ReactNode[]] => [
   itemOf(pull),
   <Stack key="what" gap={2} align="flex-start">
-    <PullLink {...pull}>{pull.title}</PullLink>
+    <PullLink {...pull} opens>
+      {pull.title}
+    </PullLink>
     <Text size="xs" c="dimmed">
       {itemOf(pull)}
     </Text>
@@ -68,20 +72,20 @@ const usePulls = (client: Api) =>
 
 /** The owner's open pull requests in the watched repositories as `cedarloom pr` lists them, those that need the owner first. */
 export const Pulls = ({ client }: { client: Api }): ReactNode => (
-  <Shown {...usePulls(client)} reads="pulls">
+  <Shown {...usePulls(client)} reads="pulls" pending={<ListingSkeleton columns={COLUMNS} reads="pulls" />}>
     {({ pullRequests, findings }) => (
       <WithFindings findings={findings}>
         <Scoped refs={pullRequests.map(({ repo }) => repo)}>
           {(keep) => (
-            <ShowAll items={pullRequests.filter(({ repo }) => keep(repo))} count={FIRST}>
+            <ShowMore items={pullRequests.filter(({ repo }) => keep(repo))} count={FIRST}>
               {(first) => (
                 <Listing
-                  columns={['what', 'note', 'checks', 'merge', 'workers', 'opened', 'action']}
+                  columns={COLUMNS}
                   empty={text('ui.pulls.empty')}
                   rows={first.map((pull) => rowOf(pull, client))}
                 />
               )}
-            </ShowAll>
+            </ShowMore>
           )}
         </Scoped>
       </WithFindings>

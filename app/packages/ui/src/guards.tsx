@@ -152,7 +152,6 @@ const Rules = ({
 }): ReactNode => (
   <div className="guards-rows">
     <Listing
-      cards
       columns={COLUMNS.filter((column) => counted || column !== 'refused_7')}
       numbers={['refused_7']}
       empty={text('ui.guards.none')}

@@ -7,7 +7,7 @@ import { ofText, setupNames } from './bench-format.ts';
 import { Empty, Listing } from './listing.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
-import { ShowAll } from './show-all.tsx';
+import { ShowMore } from './show-more.tsx';
 import { costText, durationText, timeText, tokensText } from './task-format.ts';
 
 /** Whether a run still runs, ended as planned or stopped before that. */
@@ -55,16 +55,15 @@ export const RunsList = ({ runs }: { runs: readonly BenchRunSummary[] }): ReactN
     {runs.length === 0 ? (
       <Empty below={<StartLink />}>{text('ui.bench.empty')}</Empty>
     ) : (
-      <ShowAll items={runs} count={15}>
+      <ShowMore items={runs} count={15}>
         {(shown) => (
           <Listing
             columns={COLUMNS}
             numbers={['solved', 'tries', 'duration', 'tokens', 'cost']}
             rows={shown.map(rowOf)}
-            cards
           />
         )}
-      </ShowAll>
+      </ShowMore>
     )}
   </Section>
 );
