@@ -59,7 +59,7 @@ test('detectCedarLoom stops waiting at its time limit', () => {
   const dir = mkdtempSync(join(tmpdir(), 'skills-detect-edge-'));
   try {
     // A late but valid answer: only the time limit makes it null.
-    fakeCli(dir, 'cedarloom', `setTimeout(() => { ${answering({ version: '0.1.0' })} }, 5000);`);
+    fakeCli(dir, 'cedarloom', 'setTimeout(() => { console.log(\'{"version":"0.1.0"}\'); }, 5000);');
     assert.equal(detectCedarLoom({ pathEnv: dir, timeoutMs: 100 }), null);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
