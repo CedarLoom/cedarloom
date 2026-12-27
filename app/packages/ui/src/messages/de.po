@@ -2877,7 +2877,7 @@ msgstr "{kind, select, critical {Kritische Freigabe} unrated {Freigabe, Risiko u
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.answer"
-msgstr "{answer, select, approve {Freigegeben} merged {Gemergt} reject {Abgelehnt} answer {Beantwortet} sending {Wird gesendet} failed {Nicht angenommen} gone {Wartet nicht mehr} since {Gefragt} other {Wartet auf Sie}}"
+msgstr "{answer, select, approve {Freigegeben} merged {Gemergt} reject {Abgelehnt} answer {Beantwortet} sending {Wird gesendet} failed {Nicht angenommen} other {Wartet nicht mehr}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.said"
@@ -2917,7 +2917,7 @@ msgstr "Alles"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.group"
-msgstr "{group, select, questions {Fragen} approvals {Freigaben} steps {Ihre Schritte} problems {Probleme} logs {Warnungen und Fehler im Log} dismissed {Verworfen} other {{group}}}"
+msgstr "{group, select, critical {Kritische Freigaben} questions {Fragen} approvals {Freigaben} steps {Ihre Schritte} problems {Probleme} logs {Warnungen und Fehler im Log} dismissed {Verworfen} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.owner"

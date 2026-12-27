@@ -183,7 +183,7 @@ const NONE = text('ui.tasks.none');
 
 /** A cell without a value, also one a formatter wrote as "none": a muted dash that reads as none; `inherit` keeps it as high as the cell's text. */
 export const None = ({ inherit = false }: { inherit?: boolean }): ReactNode => (
-  <Text span c="dimmed" inherit={inherit}>
+  <Text span c="dimmed" inherit={inherit} className="listing-none">
     <span aria-hidden>–</span>
     <VisuallyHidden>{NONE}</VisuallyHidden>
   </Text>
@@ -262,7 +262,7 @@ const ariaSortOf = (active: boolean, direction: 'asc' | 'desc' | undefined): 'as
   return direction === 'asc' ? 'ascending' : 'descending';
 };
 
-export const HeaderCell = <C extends Column>({
+const HeaderCell = <C extends Column>({
   column,
   align,
   sortable,
@@ -309,6 +309,10 @@ interface ListingProps<C extends Column> {
   dense?: boolean;
   pick?: Pick | undefined;
   heads?: Partial<Record<C, ReactNode>>;
+  /** The first cell of each row where the caller holds the ticks: its box, or null, in the same column. */
+  tick?: ((key: string) => ReactNode) | undefined;
+  /** The heading of a row's group, which stands above the first row of each run of one heading. */
+  group?: ((key: string) => string) | undefined;
 }
 
 // The header row of the named columns.
@@ -351,12 +355,23 @@ const Head = <C extends Column>({
   </Table.Thead>
 );
 
-// The tick cell of each row and the bar of the ticked ones, none without `pick`.
+// The tick cell of a caller that holds the ticks itself.
+const ownTicks =
+  (tick: (key: string) => ReactNode) =>
+  (key: string): ReactNode => (
+    <Table.Td role="cell" className="listing-pick" data-pick>
+      {tick(key)}
+    </Table.Td>
+  );
+
+// The tick cell of each row and the bar of the ticked ones, none without `pick`; with `tick` the caller holds both.
 const useTicks = (
   pick: Pick | undefined,
   rows: readonly (readonly [string, ...ReactNode[]])[],
+  tick: ((key: string) => ReactNode) | undefined,
 ): { cell: ((key: string) => ReactNode) | undefined; bar: ReactNode } => {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  if (tick !== undefined) return { cell: ownTicks(tick), bar: null };
   if (pick === undefined) return { cell: undefined, bar: null };
   const toggle = (key: string): void => setTicked((before) => before.symmetricDifference(new Set([key])));
   return {
@@ -372,6 +387,39 @@ const useTicks = (
   };
 };
 
+// The `numbers` columns align right.
+const alignOf = (numbers: readonly Column[]) => {
+  const numeric = new Set<Column>(numbers);
+  return (column: Column | undefined): { ta?: 'right' } =>
+    column !== undefined && numeric.has(column) ? { ta: 'right' as const } : {};
+};
+
+// The heading row above the first row of each run of one group.
+const Heading = ({
+  rows,
+  at,
+  group,
+  span,
+}: {
+  rows: readonly (readonly [string, ...ReactNode[]])[];
+  at: number;
+  group: ((key: string) => string) | undefined;
+  span: number;
+}): ReactNode => {
+  const [key, before] = [rows[at]?.[0], rows[at - 1]?.[0]];
+  if (group === undefined || key === undefined) return null;
+  const heading = group(key);
+  if (before !== undefined && group(before) === heading) return null;
+  return (
+    <Table.Tr role="row" className="listing-group">
+      {/* A column head, as it names the rows below it across every column. */}
+      <Table.Th role="columnheader" scope="colgroup" colSpan={span}>
+        {heading}
+      </Table.Th>
+    </Table.Tr>
+  );
+};
+
 // A row per entry, after its tick where rows take one, and under the opened one its detail.
 const Body = ({
   columns,
@@ -379,16 +427,19 @@ const Body = ({
   align,
   open,
   tickOf,
+  group,
 }: {
   columns: readonly Column[];
   rows: readonly (readonly [string, ...ReactNode[]])[];
   align: (column: Column | undefined) => { ta?: 'right' };
   open: { key: string; detail: ReactNode } | undefined;
   tickOf: ((key: string) => ReactNode) | undefined;
+  group: ((key: string) => string) | undefined;
 }): ReactNode => (
   <Table.Tbody role="rowgroup">
-    {rows.map(([key, ...cells]) => (
+    {rows.map(([key, ...cells], at) => (
       <Fragment key={key}>
+        <Heading rows={rows} at={at} group={group} span={columns.length + (tickOf ? 1 : 0)} />
         <Row cells={cells} columns={columns} align={align} tick={tickOf?.(key)} />
         {open?.key === key && (
           <Table.Tr role="row">
@@ -430,8 +481,9 @@ const densely = (dense: boolean) => (dense ? { horizontalSpacing: 4, fz: 'xs', '
  * A table: a header of the named columns (optionally sortable), then a row per entry (its key, then its cells), and
  * under the row of `open`'s key, if given, its detail across every column; the `numbers` columns align right; `empty`,
  * if given, for none; a narrow screen shows each row as labeled lines; `dense` sets cells closer and smaller, for a
- * table of many columns; with `pick`, rows take ticks, and a bar below holds the actions for the ticked; `heads` adds to a column's head, such as its total. A cell's link
- * or button with `data-opens` is what a click on its row and Enter open.
+ * table of many columns; with `pick`, rows take ticks, and a bar below holds the actions for the ticked; `heads` adds
+ * to a column's head, such as its total. A cell's link or button with `data-opens` is what a click on its row and Enter
+ * open. `tick` draws that first cell for a caller that holds the ticks itself, and `group` heads the rows by their group.
  */
 export const Listing = <C extends Column>({
   columns,
@@ -445,11 +497,11 @@ export const Listing = <C extends Column>({
   dense = false,
   pick,
   heads = {},
+  tick,
+  group,
 }: ListingProps<C>): ReactNode => {
-  const ticks = useTicks(pick, rows);
-  const numeric = new Set<Column>(numbers);
-  const align = (column: Column | undefined): { ta?: 'right' } =>
-    column !== undefined && numeric.has(column) ? { ta: 'right' as const } : {};
+  const ticks = useTicks(pick, rows, tick);
+  const align = alignOf(numbers);
   if (rows.length === 0 && empty !== undefined) return <Empty>{empty}</Empty>;
   return (
     <>
@@ -461,10 +513,10 @@ export const Listing = <C extends Column>({
             sortable={sortable}
             sort={sort}
             onSort={onSort}
-            picks={pick !== undefined}
+            picks={ticks.cell !== undefined}
             heads={heads}
           />
-          <Body columns={columns} rows={rows} align={align} open={open} tickOf={ticks.cell} />
+          <Body columns={columns} rows={rows} align={align} open={open} tickOf={ticks.cell} group={group} />
         </Table>
       </Table.ScrollContainer>
       {ticks.bar}

@@ -1,4 +1,4 @@
-/* Shared collapsible owner headers, external GitHub repo lists and icon link styling with zero layout shift. */
+/* Shared collapsible owner headers and icon link styling with zero layout shift. */
 .owner-header {
   display: flex;
   align-items: center;
@@ -84,101 +84,19 @@
   text-decoration: none;
 }
 
-.owner-repo-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--cl-space-sm);
-}
-
-.owner-repo-group {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-}
-
-.owner-repo-group .owner-header {
-  padding: 0 var(--cl-space-xs) 0 var(--cl-space-sm);
-  font-size: var(--cl-type-caption-font-size);
-}
-
-.owner-repo-group .owner-fold {
-  color: var(--cl-ink-2);
-}
-
-/* Names under the owner's name and counts in one column with the owner's, left of its GitHub icon. */
-.owner-repo-group {
-  --owner-icon: 1.5rem;
-}
-
-.owner-repo-group .owner-fold {
-  flex: 1;
-}
-
-.owner-repo-group .owner-fold .owner-count {
-  margin-left: auto;
-}
-
-.owner-repo-group .rail-link {
-  padding-right: calc(2 * var(--cl-space-xs) + var(--owner-icon));
-  padding-left: calc(var(--cl-space-sm) + 14px + var(--cl-space-xs));
-}
-
-.owner-repo-list .nav-label {
-  padding-inline: var(--cl-space-sm);
-}
-
-.owner-repo-group ul {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.rail-link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cl-space-sm);
-  min-height: 1.75rem;
-  padding: var(--cl-space-xs) var(--cl-space-sm);
-  border-radius: var(--cl-radius-md);
-  color: var(--cl-ink);
-  font-size: var(--cl-type-ui-small-font-size);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.rail-link:hover {
-  background: var(--cl-raised);
-}
-
-.owner-repo-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .owner-fold:focus-visible,
-.owner-link:focus-visible,
-.rail-link:focus-visible {
+.owner-link:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: -2px;
 }
 
 @media (max-width: 48em), (pointer: coarse) {
   .owner-fold,
-  .owner-link,
-  .rail-link {
+  .owner-link {
     min-height: var(--cl-size-target-coarse);
   }
 
   .owner-link-icon {
     min-width: var(--cl-size-target-coarse);
-  }
-
-  .owner-repo-group {
-    --owner-icon: var(--cl-size-target-coarse);
   }
 }
