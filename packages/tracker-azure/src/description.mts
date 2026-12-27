@@ -1,7 +1,7 @@
 // The description of a pull request, of which Azure DevOps takes 4,000 characters
 // (https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/update): the rest of a longer text is a comment of the pull request.
 import { AGENT_LINE, byAgent } from '@cedarloom/shared/thread';
-import { type AzurePr, type AzureThread, identityLogin } from './repository-api.mts';
+import { type AzureIdentity, type AzurePr, type AzureThread, identityLogin } from './repository-api.mts';
 
 const LIMIT = 4000;
 const REST = '**Rest of the description**';
@@ -31,12 +31,15 @@ export function cutDescription(body: string): { description: string; rest: strin
 
 export const isCut = (description: string | undefined): boolean => (description ?? '').includes(NOTE);
 
-// The comment that holds the rest of pr's description, by the account that opened pr: another's could add text to it.
-export function restOf(pr: AzurePr, threads: AzureThread[]): { thread: number; comment: number; content: string } | undefined {
-  const author = identityLogin(pr.createdBy);
+// The comment that holds the rest of pr's description, by the account that opened pr or the one signed in, whose edits post it: another's
+// could add text to it. viewerId is asked only for a comment the opener did not write.
+export function restOf(pr: AzurePr, threads: AzureThread[], viewerId: () => string | undefined): { thread: number; comment: number; content: string } | undefined {
+  const opener = identityLogin(pr.createdBy);
+  let viewer: string | undefined;
+  const trusted = (author?: AzureIdentity) => (opener !== null && identityLogin(author) === opener) || (Boolean(author?.id) && author?.id === (viewer ??= viewerId()));
   return threads.flatMap((th) => {
     const first = th.comments?.[0];
-    return author !== null && first && !th.isDeleted && !first.isDeleted && identityLogin(first.author) === author && first.content?.startsWith(REST) ? [{ thread: th.id, comment: first.id, content: first.content }] : [];
+    return first && !th.isDeleted && !first.isDeleted && first.content?.startsWith(REST) && trusted(first.author) ? [{ thread: th.id, comment: first.id, content: first.content }] : [];
   }).at(-1);
 }
 
