@@ -158,7 +158,7 @@ const TASKS: Task[] = [
   {
     name: 'find the stuck task and see why',
     run: async (user, page) => {
-      await user.click(main(page).getByRole('button', { name: 'Stuck', exact: true }));
+      await user.click(main(page).getByRole('button', { name: /^Stuck \d+$/ }));
       await user.click(stuckLine(page));
       await user.see(page.getByRole('log').getByText('still waiting after'));
     },

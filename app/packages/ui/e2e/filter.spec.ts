@@ -19,10 +19,14 @@ test.beforeAll(() => {
   target.url = served();
 });
 
+// The only item of acme/site: Home lists ended tasks, not the overview's merged pull requests.
+const siteTask = { ...endedTask('merged', '2026-11-19T04:00:00.000Z'), repo: 'acme/site' };
+const withSiteTask = { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [siteTask] }] as [number, unknown] };
+
 test('the repository filter narrows each view, stays in the address from view to view and clears at once', async ({
   page,
 }) => {
-  await viewWith(page, { ...machine, ...dashboards }, '/');
+  await viewWith(page, withSiteTask, '/');
   const panel = page.getByRole('main');
   // The organization with its repositories, each with its items on the view.
   await expect(filterButton(page)).toHaveText('All projects');
@@ -73,7 +77,7 @@ test('the repository filter narrows each view, stays in the address from view to
 test('the filter panel opens on its search, picks by keyboard and gives the focus back to its button', async ({
   page,
 }) => {
-  await viewWith(page, { ...machine, ...dashboards }, '/');
+  await viewWith(page, withSiteTask, '/');
   await filterButton(page).click();
   await expect(page.getByLabel('Search projects')).toBeFocused();
   // The search narrows the list, the arrows move to an option and Enter picks it.
@@ -105,12 +109,12 @@ test('the filter on Home offers and keeps the repositories of the tasks its tile
   const failed = { ...endedTask('failed', '2026-11-17T06:00:00.000Z'), repo: 'beta/api' };
   await viewWith(
     page,
-    { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [...homeTasks, failed] }] },
+    { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [...homeTasks, failed, siteTask] }] },
     '/?repo=beta/api',
   );
   const panel = page.getByRole('main');
   await expect(panel).toContainText('Filtered to beta/api: the counts and lists cover 1 of 9 items.');
-  await expect(panel.getByRole('link', { name: /^Failed tasks in 7 days/ })).toContainText('days1');
+  await expect(panel.locator('#overview-finished tbody tr')).toHaveCount(1);
   await filterButton(page).click();
   await expect
     .poll(() => filterOptions(page))

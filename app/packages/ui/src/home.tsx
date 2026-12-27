@@ -160,7 +160,7 @@ const Finished = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
 };
 
 const Item = ({ item, children }: { item: string; children: ReactNode }): ReactNode => (
-  <Stack gap={2}>
+  <Stack gap={2} miw={0} maw="100%">
     <Text size="sm" c="dimmed">
       {text('ui.overview.health', { item })}
     </Text>
@@ -209,7 +209,7 @@ const Checks = ({ checks, client }: { checks: SetupChecks['checks']; client: Api
       <StatusBadge kind="doctor" status={first?.status ?? (passed > 0 ? 'pass' : 'skipped')}>
         {text('ui.home.checks', { passed, total: ran })}
       </StatusBadge>
-      <Group gap="xs" wrap="nowrap" fw={400} className="watcher-check">
+      <Group gap="xs" wrap="nowrap" maw="100%" fw={400} className="watcher-check">
         {first !== undefined && (
           <>
             <Text size="sm" truncate="end" maw="32rem" title={`${first.id}: ${first.text}`}>
