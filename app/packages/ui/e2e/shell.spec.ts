@@ -313,6 +313,8 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
 test('the main content takes the focus, t switches the theme and Display keeps its choices', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await viewWith(page, dashboards, '/');
+  // A Tab pressed before the shell renders reaches nothing.
+  await expect(viewLink(page, 'Board')).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to the main content' })).toBeFocused();
   await page.keyboard.press('Enter');

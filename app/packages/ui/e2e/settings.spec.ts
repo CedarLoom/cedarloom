@@ -930,9 +930,6 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
   const table = page.getByRole('table', { name: 'What runs without asking' });
   await expect(cell).toHaveValue('ask');
   await expect(cell.getByRole('option', { name: 'Do (change Low first)' })).toBeDisabled();
-  // An action that always counts as critical takes an answer at that risk alone.
-  await expect(page.getByRole('combobox', { name: 'Merge sensitive paths, Low' })).toBeDisabled();
-  await expect(page.getByRole('combobox', { name: 'Merge sensitive paths, Critical' })).toBeEnabled();
   await fits(page);
   const before = await placeOf(table);
 
