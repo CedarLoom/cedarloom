@@ -12,11 +12,12 @@
         "description": "Users are logged out randomly.",
         "url": "https://linear.app/acme/issue/ENG-42/fix-oauth-token-expiration-bug",
         "createdAt": "2026-12-10T10:00:00.000Z",
+        "updatedAt": "2026-12-10T11:00:00.000Z",
         "state": { "id": "st-started", "name": "In Progress", "type": "started" },
         "creator": { "displayName": "jdoe", "name": "Jane Doe", "email": "jane@acme.example", "admin": true },
         "team": { "id": "team-eng", "key": "ENG" },
         "labels": { "nodes": [{ "id": "lbl-1", "name": "cl:ready" }] },
-        "history": { "pageInfo": { "hasNextPage": false }, "nodes": [{ "updatedDescription": false, "actor": { "email": "mallory@acme.example" } }] }
+        "history": { "pageInfo": { "hasNextPage": false }, "nodes": [{ "updatedAt": "2026-12-10T11:00:00.000Z", "updatedDescription": false, "actor": { "email": "mallory@acme.example" } }] }
       }
     }
   }

@@ -2,7 +2,7 @@
 // A repository is a Jira project key (for example PROJ); issues are addressed as <PROJ>-<n>.
 import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue } from '@cedarloom/contracts/tracker';
-import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
+import { createdWith, issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { named, questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch } from '@cedarloom/providers/tracker/http';
@@ -14,25 +14,27 @@ const etags: EtagCache = new Map();
 // The address of the site behind each gateway address, read once per process.
 const sites = new Map<string, string>();
 
+// The API's address and login, by the environment.
+export const config = () => {
+  const raw = (process.env['JIRA_URL'] || 'https://jira.atlassian.net').replace(/\/+$/, '');
+  const base = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  const { hostname } = new URL(base);
+  // Atlassian's gateway (https://api.atlassian.com/ex/jira/<cloud id>), the only address that takes an API token with scopes.
+  const gateway = hostname === 'api.atlassian.com';
+  const cloud = gateway || hostname.endsWith('.atlassian.net');
+  const api = `${base}/rest/api/${cloud ? '3' : '2'}`;
+  const token = process.env['JIRA_API_TOKEN'];
+  const email = process.env['JIRA_EMAIL'];
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers['Authorization'] = cloud && email
+      ? `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`
+      : `Bearer ${token}`;
+  }
+  return { base, gateway, cloud, api, headers };
+};
+
 export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
-  const config = () => {
-    const raw = (process.env['JIRA_URL'] || 'https://jira.atlassian.net').replace(/\/+$/, '');
-    const base = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-    const { hostname } = new URL(base);
-    // Atlassian's gateway (https://api.atlassian.com/ex/jira/<cloud id>), the only address that takes an API token with scopes.
-    const gateway = hostname === 'api.atlassian.com';
-    const cloud = gateway || hostname.endsWith('.atlassian.net');
-    const api = `${base}/rest/api/${cloud ? '3' : '2'}`;
-    const token = process.env['JIRA_API_TOKEN'];
-    const email = process.env['JIRA_EMAIL'];
-    const headers: Record<string, string> = {};
-    if (token) {
-      headers['Authorization'] = cloud && email
-        ? `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`
-        : `Bearer ${token}`;
-    }
-    return { base, gateway, cloud, api, headers };
-  };
   const http = httpClient(run, config, { etags });
   const encodeBody = (text: string, cloud: boolean) => (cloud ? markdownToAdf(text) : text);
 
@@ -80,32 +82,25 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
   };
 
   let doneStatuses: Set<string> | undefined;
-  const readChangelog = (repo: string, n: number, cached: boolean): IssueEvent[] => {
-    const { cloud } = config();
+  // The labels of an issue and its events, one read where the issue's own answer holds the whole changelog.
+  const readHistory = (repo: string, n: number, cached: boolean): { labels: string[]; events: IssueEvent[] } => {
     const key = encodeURIComponent(issueKey(repo, n));
     const isDone = (id: string) => (doneStatuses ??= new Set(getJson<(JiraStatus & { id: string })[]>('/status', cached).filter((s) => stateOf(s) === 'CLOSED').map((s) => s.id))).has(id);
-    if (cloud) {
-      try {
-        const all: JiraHistory[] = [];
-        let startAt = 0;
-        for (;;) {
-          const page = getJson<{ values?: JiraHistory[]; total?: number; isLast?: boolean; maxResults?: number }>(
-            `/issue/${key}/changelog?startAt=${startAt}&maxResults=100`,
-            cached && startAt === 0,
-            (p) => Boolean(p.isLast) || (p.total !== undefined && (p.values?.length ?? 0) >= p.total),
-          );
-          const batch = page.values ?? [];
-          all.push(...batch);
-          startAt += batch.length;
-          if (page.isLast || !batch.length || (page.total !== undefined && startAt >= page.total)) break;
-        }
-        return changelogEvents(all, isDone);
-      } catch (e) {
-        if (!isNotFound(e)) throw e;
+    const { fields, changelog } = getJson<JiraIssue>(`/issue/${key}?expand=changelog&fields=labels,created,creator`, cached);
+    let histories = changelog?.histories ?? [];
+    let full = changelog?.total !== undefined && changelog.total <= histories.length;
+    // Cloud cuts the changelog there at 100 entries and gives all of it by page.
+    if (!full && config().cloud) {
+      histories = [];
+      for (;;) {
+        const page = getJson<{ values?: JiraHistory[]; total?: number; isLast?: boolean }>(`/issue/${key}/changelog?startAt=${histories.length}&maxResults=100`);
+        histories.push(...(page.values ?? []));
+        full = Boolean(page.isLast) || (page.total !== undefined && histories.length >= page.total);
+        if (full || !page.values?.length) break;
       }
     }
-    const issue = getJson<JiraIssue>(`/issue/${key}?expand=changelog&fields=status,labels`, cached);
-    return changelogEvents(issue.changelog?.histories ?? [], isDone);
+    const labels = fields.labels ?? [], events = changelogEvents(histories, isDone);
+    return { labels, events: full && fields.created ? [...createdWith(labels, events, fields.created, userLogin(fields.creator)), ...events] : events };
   };
 
   const issues: IssueProvider = {
@@ -346,12 +341,12 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     labelled: (items) =>
       items.map(({ repo, number }): LabelHistory | null => {
         try {
-          const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, number))}?fields=labels`);
-          const added = readChangelog(repo, number, false)
+          const { labels, events } = readHistory(repo, number, false);
+          const added = events
             .filter((e) => e.event === 'labeled' && e.label !== null)
             .map((e) => ({ label: e.label!, labelUpdatedAt: e.at, at: e.at, actor: e.actor }))
             .slice(-50);
-          return { labels: i.fields.labels ?? [], added };
+          return { labels, added };
         } catch (e) {
           if (isNotFound(e)) return null;
           throw e;
@@ -528,8 +523,8 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       });
     })(...ask),
 
-    events: (repo, n, cached) => readChangelog(repo, n, cached),
-    timeline: (repo, n) => readChangelog(repo, n, false),
+    events: (repo, n, cached) => readHistory(repo, n, cached).events,
+    timeline: (repo, n) => readHistory(repo, n, false).events,
 
     // Cloud lists every label by page; Data Center's REST API lists none, so there a label exists once an issue carries it.
     labelNames: () => {
