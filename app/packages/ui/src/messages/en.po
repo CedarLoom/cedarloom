@@ -3897,7 +3897,7 @@ msgstr "Redo the undone change"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.palette"
-msgstr "On a palette entry: add that step to the stage of the selected one"
+msgstr "On a palette entry: add that step after the selected one"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.check.idle"
@@ -5882,3 +5882,31 @@ msgstr "needs at least one outcome"
 #. js-lingui-explicit-id
 msgid "ui.flows.reason.unreachable"
 msgstr "no outcome leads to it"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.instruction"
+msgstr "needs a text or an instruction file"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.script"
+msgstr "needs a script or a command"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.program"
+msgstr "needs the name of a program on PATH"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.missing"
+msgstr "is missing"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.id"
+msgstr "needs lowercase letters, digits and -, starting with a letter"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.no-end"
+msgstr "no way from it leads to an end"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.unchecked"
+msgstr "it writes code, so a {check, select, gate {gate} review {review} other {security review}} must pass before the end"

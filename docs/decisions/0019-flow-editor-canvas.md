@@ -17,7 +17,7 @@ A flow such as `builtin/implement-review` has fourteen steps and more than twent
 - A chain's page shows each flow as a box with its stages and the tasks the chain runs there, in the same place of one size as in Overview, and what starts the next flow.
 - Hovering or selecting a step fades the lines of the others. The lines the running tasks took, as the run journal lists their steps, are marked.
 - On a draft, a drag from one step to another asks which outcome leads there. The canvas changes the draft through the same functions as the step panel and the Definition tab, so all three show one template.
-- The panel beside the canvas belongs to the selected step, or to the flow settings when none is selected. A built-in template shows them to read, with Duplicate to edit; a draft shows only the fields of the step's kind. The palette adds a step to the stage of the selected one.
+- The panel beside the canvas belongs to the selected step, or to the flow settings when none is selected. A built-in template shows them to read, with Duplicate to edit; a draft shows only the fields of the step's kind. The palette adds a step after the selected one, connected and in its stage.
 - Every change of a draft, from the canvas, the panel or the Definition tab, goes on one undo history kept in the page. A changed draft goes to `cedarloom flow validate` (the template on stdin) once editing pauses; the refusal names the step the CLI's message names, and the canvas marks that step.
 - The page view is as tall as the flow and scrolls with the page. Full screen zooms and pans, with a minimap.
 

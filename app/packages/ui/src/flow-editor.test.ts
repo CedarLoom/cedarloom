@@ -345,6 +345,23 @@ describe('flows new step', () => {
       message: 'Step Gate 1, Outcomes: needs at least one outcome',
       step: 'gate-1',
     });
+    const split = insertStep(template, 'parallel-1', 'parallel', 'work');
+    expect(plainReason('flow.steps[2].branches[1].steps[0].model: must be a non-empty string', split)).toEqual({
+      message: 'Step Parallel 1, Branch 2, Step Run, Model: is missing',
+      step: 'parallel-1',
+    });
+    expect(
+      plainReason(
+        'dominance (low): workspace step work can reach a shipping end step without a passing read-only gate step',
+        template,
+      ),
+    ).toEqual({ message: 'Step Work: it writes code, so a gate must pass before the end', step: 'work' });
+  });
+
+  it('connects each end step added after the same step', () => {
+    const { template } = newDraft('user', 'Custom flow', 'A step.');
+    const two = insertStep(insertStep(template, 'end-1', 'end', 'work'), 'end-2', 'end', 'work');
+    expect(two.steps[0]).toMatchObject({ transitions: { ok: 'done', fail: 'end-1', findings: 'end-2' } });
   });
 });
 

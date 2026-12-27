@@ -424,14 +424,14 @@ const useShownDraft = ({ search, templates, onUpdate }: BodyProps) => {
 const useTemplateSaver = ({ client, search, onUpdate }: BodyProps, activeId: string | undefined) => {
   const viewRef = useRef({ clone: search.clone, searchId: search.id });
   viewRef.current = { clone: search.clone, searchId: search.id };
-  const [saved, setSaved] = useState<{ id: string; name: string } | null>(null);
+  const [saved, setSaved] = useState<{ id: string; name: string; clone: string | undefined } | null>(null);
   const saver = useSaveModal(client, search.clone, activeId, (savedId, savedDraft, owner, savedAt) => {
-    setSaved({ id: savedId, name: savedDraft.template.name });
+    setSaved({ id: savedId, name: savedDraft.template.name, clone: owner });
     if (savedAt !== undefined) dropSaved(draftKey(owner, savedAt), savedDraft);
     const cur = viewRef.current;
     if (cur.clone === owner && (cur.searchId ?? savedAt) === savedAt) onUpdate({ id: savedId });
   });
-  return { ...saver, saved };
+  return { ...saver, saved: saved?.clone === search.clone ? saved : null };
 };
 
 const useFlowsBody = (props: BodyProps) => {

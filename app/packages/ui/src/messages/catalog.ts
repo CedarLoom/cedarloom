@@ -632,9 +632,16 @@ export const MESSAGE_IDS = [
   'ui.flows.panel.duplicate',
   'ui.flows.panel.go-to',
   'ui.flows.panel.settings',
+  'ui.flows.reason.id',
+  'ui.flows.reason.instruction',
   'ui.flows.reason.length',
+  'ui.flows.reason.missing',
+  'ui.flows.reason.no-end',
   'ui.flows.reason.no-outcome',
+  'ui.flows.reason.program',
+  'ui.flows.reason.script',
   'ui.flows.reason.step',
+  'ui.flows.reason.unchecked',
   'ui.flows.reason.unreachable',
   'ui.flows.resolved-instruction',
   'ui.flows.resolved-skill',
@@ -2109,9 +2116,16 @@ export interface MessagePlaceholders {
   'ui.flows.panel.duplicate': never;
   'ui.flows.panel.go-to': 'id';
   'ui.flows.panel.settings': never;
+  'ui.flows.reason.id': never;
+  'ui.flows.reason.instruction': never;
   'ui.flows.reason.length': 'max';
+  'ui.flows.reason.missing': never;
+  'ui.flows.reason.no-end': never;
   'ui.flows.reason.no-outcome': never;
+  'ui.flows.reason.program': never;
+  'ui.flows.reason.script': never;
   'ui.flows.reason.step': 'name';
+  'ui.flows.reason.unchecked': 'check';
   'ui.flows.reason.unreachable': never;
   'ui.flows.resolved-instruction': never;
   'ui.flows.resolved-skill': never;

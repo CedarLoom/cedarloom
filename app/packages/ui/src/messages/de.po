@@ -3897,7 +3897,7 @@ msgstr "Die rückgängig gemachte Änderung wiederholen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.keys.palette"
-msgstr "Auf einem Palette-Eintrag: diesen Schritt in die Phase des ausgewählten einfügen"
+msgstr "Auf einem Palette-Eintrag: diesen Schritt nach dem ausgewählten einfügen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.check.idle"
@@ -5882,3 +5882,31 @@ msgstr "braucht mindestens ein Ergebnis"
 #. js-lingui-explicit-id
 msgid "ui.flows.reason.unreachable"
 msgstr "kein Ergebnis führt hierher"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.instruction"
+msgstr "braucht einen Text oder eine Anweisungsdatei"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.script"
+msgstr "braucht ein Skript oder einen Befehl"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.program"
+msgstr "braucht den Namen eines Programms im PATH"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.missing"
+msgstr "fehlt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.id"
+msgstr "braucht Kleinbuchstaben, Ziffern und -, mit einem Buchstaben am Anfang"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.no-end"
+msgstr "kein Weg von hier führt zu einem Ende"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.reason.unchecked"
+msgstr "er schreibt Code, also muss vor dem Ende {check, select, gate {ein Gate} review {ein Review} other {ein Sicherheits-Review}} bestehen"

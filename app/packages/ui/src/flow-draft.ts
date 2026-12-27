@@ -1,7 +1,7 @@
 import { ChoiceRisk, FlowShow, type JsonValue } from '@cedarloom/core';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
-import { allowedOutcomes, type FlowStep, stepField, transitionsOf } from './flow-step.ts';
+import { type FlowStep, freeOutcomes, stepField, transitionsOf } from './flow-step.ts';
 import { refusalText } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -398,16 +398,17 @@ const anchorOf = (template: FlowTemplate, picked: string | undefined): FlowStep 
 
 const passOf = (kind: string): 'ok' | 'approved' => (kind === 'gate' ? 'approved' : 'ok');
 
-// Leads the step's way of failing to the end step `id`, where that way is free.
+// Leads a way of the step that is free and does not pass to the end step `id`: its way of failing first.
 const failInto = (template: FlowTemplate, from: FlowStep, id: string): FlowTemplate => {
+  const free = freeOutcomes(from).filter((outcome) => outcome !== 'ok' && outcome !== 'approved');
   const failing = from.kind === 'gate' ? 'rejected' : 'fail';
-  const free = allowedOutcomes(from).includes(failing) && !transitionsOf(from).some(([o]) => o === failing);
-  return free ? setTransition(updateStep(template, id, { outcome: 'failed' }), from.id, failing, id) : template;
+  const way = free.includes(failing) ? failing : free[0];
+  return way === undefined ? template : setTransition(updateStep(template, id, { outcome: 'failed' }), from.id, way, id);
 };
 
 /**
  * Adds a step of `kind` connected after `picked`, in its stage: it takes over where that step went on. A new end step
- * takes that step's free way of failing.
+ * takes a free way of that step that does not pass, its failing first.
  */
 export const insertStep = (
   template: FlowTemplate,
