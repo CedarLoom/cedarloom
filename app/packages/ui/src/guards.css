@@ -1,8 +1,12 @@
-/* The test box, the list and the open rule: each keeps its height and scrolls by itself, so no filter or result moves another. */
 .guards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--cl-space-md);
+}
+
+.guards-parts {
+  justify-self: start;
+  align-self: flex-start;
 }
 
 .guards-list {
@@ -12,28 +16,49 @@
   min-width: 0;
 }
 
-.guards-rows {
-  height: 28rem;
-  overflow-y: auto;
-  /* A long word of a match wraps, so no row is wider than a phone. */
+/* A long word of a match wraps, so no row is wider than a phone. */
+.guards-rows,
+.guard-pane {
   overflow-wrap: anywhere;
-  scrollbar-gutter: stable;
+}
+
+/* The column's frame shows where the focus is. */
+.guard-pane:focus {
+  outline: none;
+}
+
+.guard-lock {
+  flex: none;
+  color: var(--cl-ink-2);
+}
+
+/* The question in the foot; a long one scrolls over its buttons, which stay in view. */
+.guard-sure {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--cl-space-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.guard-sure-words {
+  max-height: 45dvh;
+  overflow-y: auto;
+}
+
+.guard-foot-words {
+  flex: 1;
 }
 
 .guards-result {
-  height: 9rem;
+  height: 5.5rem;
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
 
 .guards-answer[data-old] {
   opacity: 0.6;
-}
-
-.guards-rule {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  scroll-margin-block: calc(var(--top-bar) + var(--cl-space-sm)) calc(var(--status-line) + var(--cl-space-sm));
 }
 
 /* What a write came to, as high without it; the text of a long refusal scrolls. */
@@ -90,7 +115,8 @@
 /* What a save came to and its button stay in view while the form scrolls. */
 .guard-bar {
   position: sticky;
-  bottom: var(--status-line);
+  /* Over the padding of the side column. */
+  bottom: calc(-1 * var(--cl-space-md));
   z-index: 1;
   display: flex;
   align-items: center;
@@ -105,30 +131,6 @@
   flex: 1;
 }
 
-/* The question before a change that loosens a rule lies over the details, which keep their place. */
-.guards-details {
-  display: grid;
-}
-
-.guards-details > * {
-  grid-area: 1 / 1;
-  align-self: start;
-  min-width: 0;
-}
-
-.guards-details[data-asked] > :first-child {
-  visibility: hidden;
-}
-
-/* The question's buttons stay in view while its text scrolls under them. */
-.guards-details .confirm-box > * > :last-child {
-  position: sticky;
-  bottom: var(--status-line);
-  width: 100%;
-  padding-block: var(--cl-space-xs);
-  background: var(--cl-warn-fill);
-}
-
 .guards-code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -136,7 +138,7 @@
 
 .guards-result:focus-visible,
 .guards-said:focus-visible,
-.guards-rule:focus-visible,
+.guard-sure-words:focus-visible,
 .rule-text:focus-visible,
 .branch-rules:focus-visible {
   outline: 2px solid var(--cl-focus);
@@ -181,47 +183,6 @@
   }
 
   .guards-rows th:last-child {
-    width: 7rem;
-  }
-}
-
-/* Between the two layouts of two columns, the open rule keeps its height under the list too. */
-@media (min-width: 85.375em) and (max-width: 96.9375em) {
-  .guards-rule {
-    height: 33rem;
-    overflow-y: auto;
-  }
-}
-
-/* Not where "Free now" beside the page leaves too little room for two columns. */
-@media (min-width: 75em) and (max-width: 85.3125em), (min-width: 97em) {
-  .guards {
-    grid-template: "list test" auto "list rule" minmax(0, 1fr) / minmax(0, 1fr) 21rem;
-    /* No higher than what a window of 720 pixels leaves, so the open rule scrolls by itself and the page stays. */
-    height: max(34rem, calc(100dvh - var(--top-bar) - 12.25rem));
-  }
-
-  .guards[data-untested] {
-    grid-template: "list rule" minmax(0, 1fr) / minmax(0, 1fr) 21rem;
-  }
-
-  .guards-list {
-    grid-area: list;
-    min-height: 0;
-  }
-
-  .guards-test {
-    grid-area: test;
-  }
-
-  .guards-rows {
-    flex: 1;
-    height: auto;
-    min-height: 0;
-  }
-
-  .guards-rule {
-    grid-area: rule;
-    overflow-y: auto;
+    width: 9rem;
   }
 }

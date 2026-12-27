@@ -3,6 +3,7 @@ import { appServer } from './app-server.ts';
 import {
   target,
   accessible,
+  type Answers,
   type Reply,
   viewWith,
   overview,
@@ -11,6 +12,9 @@ import {
   stubOpen,
   openPalette,
   fitsPhone,
+  machine,
+  recordedRead,
+  sidePane,
 } from './fixtures.ts';
 import { USER_CONFIG, featuresOf, settingsRead, projectAnswers } from './view-fixtures.ts';
 
@@ -147,4 +151,24 @@ test('palette: lists watched projects in a Projects group and opens a searched p
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new URL('/projects/acme/site', target.url).href);
   await expect(page.getByRole('heading', { name: 'acme/site', level: 2 })).toBeVisible();
+});
+
+test('palette: finds a guard rule by its name and opens it', async ({ page }) => {
+  const answers: Answers = {
+    ...dashboards,
+    ...machine,
+    'GET /api/guard': () => [200, recordedRead('guard-list.json')],
+    'GET /api/settings': () => [200, settingsRead],
+  };
+  await viewWith(page, answers, '/');
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  const { palette, search } = await openPalette(page);
+  await search.fill('github-merge');
+  await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^github-merge: .*Guard rules$/);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(
+    ({ pathname, searchParams }) =>
+      pathname === '/settings' && searchParams.get('tab') === 'guards' && searchParams.get('rule') === 'github-merge',
+  );
+  await expect(sidePane(page, 'github-merge').getByRole('switch', { name: 'Rule is on' })).toBeVisible();
 });

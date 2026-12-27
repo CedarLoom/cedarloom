@@ -140,10 +140,10 @@ export const usageAnswer = {
     { repo: null, sessions: 1 },
   ],
   tokens: [
-    { repo: 'acme/site', day: '2026-11-18', model: 'opus', tokens: 1_200_000 },
-    { repo: 'acme/site', day: '2026-11-19', model: 'sonnet', tokens: 300_000 },
-    { repo: 'acme/docs', day: '2026-11-19', model: 'opus', tokens: 500_000 },
-    { repo: null, day: '2026-11-19', model: 'gpt-6', tokens: 90_000 },
+    { repo: 'acme/site', day: '2026-11-18', model: 'opus', tokens: 1_200_000, costUsd: 3.2 },
+    { repo: 'acme/site', day: '2026-11-19', model: 'sonnet', tokens: 300_000, costUsd: 0.8 },
+    { repo: 'acme/docs', day: '2026-11-19', model: 'opus', tokens: 500_000, costUsd: 1.5 },
+    { repo: null, day: '2026-11-19', model: 'gpt-6', tokens: 90_000, costUsd: null },
   ],
   calls: [
     {

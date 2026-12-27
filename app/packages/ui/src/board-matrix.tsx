@@ -48,7 +48,7 @@ const MatrixTotals = ({ totals }: Pick<BoardMatrixData, 'totals'>): ReactNode =>
   <ul className="matrix-totals" aria-label={text('ui.factory.legend')}>
     {TASK_STATES.map((state) => (
       <li key={state}>
-        <TaskSquare state={state} size="sm" still />
+        <TaskSquare state={state} still />
         <span>{text('ui.board.matrix.state', { state })}</span>
         <span className="matrix-total-count" data-warn={state === 'needs' && totals.needs > 0 ? 'true' : undefined}>
           {countText(totals[state])}
@@ -109,7 +109,6 @@ const MatrixCell = ({
               <TaskSquare
                 key={task.key}
                 state={task.state}
-                size="sm"
                 stuck={task.stuck}
                 dim={!matchesMatrixFilter(task, filter)}
               />
@@ -344,8 +343,8 @@ const PanelItem = ({ task, client, stop }: { task: MatrixTask; client: Api; stop
     <li className="matrix-panel-item">
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
-          <TaskSquare state={task.state} size="sm" stuck={task.stuck} still />
-          <Anchor href={task.url} target="_blank" rel="noreferrer" ff="monospace" size="sm" fw={600}>
+          <TaskSquare state={task.state} stuck={task.stuck} still />
+          <Anchor href={task.url} target="_blank" rel="noreferrer" ff="monospace" fw={600}>
             {ref}
           </Anchor>
         </Group>
@@ -355,9 +354,7 @@ const PanelItem = ({ task, client, stop }: { task: MatrixTask; client: Api; stop
           </Text>
         )}
       </Group>
-      <Text size="sm" fw={500}>
-        {task.title}
-      </Text>
+      <Text fw={500}>{task.title}</Text>
       {task.detail !== null && (
         <Text size="xs" c="dimmed">
           {task.detail}
@@ -437,11 +434,7 @@ export const BoardMatrix = ({ data, client, initialSelection = null }: BoardMatr
         <MatrixPanel row={activeRow} state={active?.state ?? 'queued'} client={client} />
       </div>
       {data.doneOlder > 0 && (
-        <Anchor
-          size="sm"
-          w="fit-content"
-          renderRoot={(props) => <Link to="/tasks" search={{ status: 'merged' }} {...props} />}
-        >
+        <Anchor w="fit-content" renderRoot={(props) => <Link to="/tasks" search={{ status: 'merged' }} {...props} />}>
           {text('ui.board.done-more', { count: data.doneOlder })}
         </Anchor>
       )}
