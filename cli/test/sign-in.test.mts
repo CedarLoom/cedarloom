@@ -79,7 +79,7 @@ test('sign-in: the code reaches the command\'s standard input alone, and no code
 test('sign-in: a stop ends the agent\'s command, and so does the end of its standard input', async () => {
   for (const stop of [(child: ReturnType<typeof spawn>) => child.kill('SIGTERM'), (child: ReturnType<typeof spawn>) => child.stdin!.end()]) {
     const { home, start } = machine(), { child, said, ended } = start('sign-in', 'codex', '--confirm', '--json');
-    while (!said.stdout.includes('auth.openai.com')) await Promise.race([once(child.stdout, 'data'), ended.then((e) => assert.fail(e.stderr))]);
+    while (!said.stdout.includes('"progress"')) await Promise.race([once(child.stdout, 'data'), ended.then((e) => assert.fail(e.stderr))]);
     assert.ok(existsSync(join(home, 'pid')));
     const pid = Number(readFileSync(join(home, 'pid'), 'utf8'));
     stop(child);
