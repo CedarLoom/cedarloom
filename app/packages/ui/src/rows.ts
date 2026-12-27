@@ -18,12 +18,14 @@ const open = (row: Element): boolean => {
   return opener !== null;
 };
 
-// Where j or k moves the focus: a row that takes it itself, else what opens it.
+// What of a row j and k focus: what opens it, else its box, so x reaches a row that opens nothing.
+const stopOf = (row: Element | undefined): HTMLElement | null =>
+  row?.querySelector<HTMLElement>(OPENS) ?? row?.querySelector<HTMLElement>(TICK) ?? null;
+
 const move = (rows: readonly HTMLElement[], at: number, step: number): boolean => {
-  const row = rows[at === -1 ? 0 : Math.min(Math.max(at + step, 0), rows.length - 1)];
-  const target = row?.hasAttribute('tabindex') === true ? row : row?.querySelector<HTMLElement>(OPENS);
-  target?.focus();
-  return target !== undefined && target !== null;
+  const stop = stopOf(rows[at === -1 ? 0 : Math.min(Math.max(at + step, 0), rows.length - 1)]);
+  stop?.focus();
+  return stop !== null;
 };
 
 // The box of the focused row, ticked or cleared.
@@ -35,14 +37,12 @@ const tickRow = (row: HTMLElement | undefined): boolean => {
 
 // Whether the key did something to the rows of the page.
 const pressed = (key: string): boolean => {
-  const rows = [...document.querySelectorAll<HTMLElement>('main [data-row]')].filter(
-    (one) => one.hasAttribute('tabindex') || one.querySelector(OPENS) !== null,
-  );
+  const rows = [...document.querySelectorAll<HTMLElement>('main [data-row]')].filter((one) => stopOf(one) !== null);
   const focus = document.activeElement;
   const at = rows.findIndex((one) => one.contains(focus));
   const row = rows[at];
   // Enter on a link or button in a row stays its own.
-  if (key === 'Enter') return row !== undefined && (focus === row || focus?.matches(TICK) === true) && open(row);
+  if (key === 'Enter') return row !== undefined && focus?.matches(TICK) === true && open(row);
   if (!singleKeys()) return false;
   if (key === 'x') return tickRow(row);
   const step = STEPS[key];
