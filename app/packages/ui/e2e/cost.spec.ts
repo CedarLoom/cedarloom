@@ -68,7 +68,7 @@ test('Cost shows the median per merged pull request and week, by size and in dol
   await expect(page).toHaveURL(/\/history\?.*since=90d&kind=action/);
 });
 
-test('Tasks opens with its key numbers first, in light and dark', async ({ page }) => {
+test('Tasks opens with its list, then its key numbers and trends, in light and dark', async ({ page }) => {
   const panel = await tasksView(page);
   await expect(tilesOf(panel)).toHaveText([
     'Tasks53 merged, 1 failed',
@@ -76,16 +76,16 @@ test('Tasks opens with its key numbers first, in light and dark', async ({ page 
     'First-time green rate67%',
     'Median tokens per merged change2M',
   ]);
-  // The filters, then the tiles and the trends that follow them, then the list of tasks.
+  // The filters, then the list of tasks, then its tiles and trends.
   const [tiles, trends, sort, listed] = await Promise.all([
     top(tilesOf(panel).first()),
-    top(panel.getByRole('table').first()),
+    top(panel.getByRole('heading', { name: 'Trends per week' })),
     top(panel.getByLabel('Sort')),
-    top(panel.getByRole('columnheader', { name: 'Outcome' })),
+    top(panel.getByRole('columnheader', { name: 'State' })),
   ]);
-  expect(sort).toBeLessThan(tiles);
+  expect(sort).toBeLessThan(listed);
+  expect(listed).toBeLessThan(tiles);
   expect(tiles).toBeLessThan(trends);
-  expect(trends).toBeLessThan(listed);
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
 });

@@ -105,7 +105,9 @@ const Outcome = ({ outcome }: { outcome: string }): ReactNode => (
   </StatusBadge>
 );
 
-const actionOf = ({ kind, command }: HistoryEntry): string => `${text('ui.history.kind', { kind })}: ${command}`;
+// A choice has one command, which its kind already says.
+const actionOf = ({ kind, command }: HistoryEntry): string =>
+  kind === 'choice' ? text('ui.history.kind', { kind }) : `${text('ui.history.kind', { kind })}: ${command}`;
 
 // An entry beside the list: when, who, what and its result, its reason and, for a config write, what it changed.
 const Details = ({ client, entry, entries, done, close }: RowProps & { close: () => void }): ReactNode => {
@@ -153,7 +155,7 @@ const rowOf = (entry: HistoryEntry, show: (key: string) => void) =>
     </Box>,
     text('ui.history.actor', { actor: entry.actor }),
     <Stack gap={2} align="flex-start" className="pull-text">
-      <Anchor component="button" type="button" ta="left" data-opens onClick={() => show(keyOf(entry))}>
+      <Anchor component="button" type="button" data-opens inherit ta="left" onClick={() => show(keyOf(entry))}>
         {entry.target}
       </Anchor>
       <Text size="xs" c="dimmed">
