@@ -177,7 +177,7 @@ msgstr "Tokens used in this time: {tokens}."
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Accounts} history {History} projects {Projects} board {Board} pulls {Pull requests} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} triggers {Triggers} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} groups {Cost by group} plugins {Plugins} settings {Settings} measures {Metrics and usage} runs {Runs} all {All settings} features {Features} agents {Agents} config {Config} extensions {Extensions} display {Display} guards {Guards} other {{view}}}"
+msgstr "{view, select, accounts {Accounts} history {History} projects {Projects} board {Board} pulls {Pull requests} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} triggers {Triggers} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} groups {Cost by group} plugins {Plugins} settings {Settings} measures {Metrics and usage} runs {Runs} all {All settings} features {Features} agents {Agents} config {Suggestions} extensions {Extensions} display {Display} guards {Guards} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -221,7 +221,7 @@ msgstr "{copied, select, true {Copied {key}} other {Copy {key}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.config.intro"
-msgstr "Each agent's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. Editable settings write through cedarloom config set in your user config; install or plugin fixes stay ready to copy."
+msgstr "Where the settings of your agents differ from what CedarLoom suggests. A change holds at once in your user config; what only a terminal can change has its command to copy."
 
 #. js-lingui-explicit-id
 msgid "ui.config.state"
@@ -353,7 +353,7 @@ msgstr "Reset"
 
 #. js-lingui-explicit-id
 msgid "ui.agents.intro"
-msgstr "What each model role runs, and what your user config sets for it, for every project on this machine. A save asks first and writes through cedarloom config set. A project or an organization can set its own models on its page in Projects."
+msgstr "Which model does which job, for every project on this computer. A change asks first. A project or an organization can set its own models on its page in Projects."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.role-name"
@@ -414,10 +414,6 @@ msgstr "(effort up to {effort})"
 #. js-lingui-explicit-id
 msgid "ui.agents.read-only"
 msgstr "The editor cannot show all of this value, so it stays as it is. Change it with:"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.role-saved"
-msgstr "{removed, select, true {Removed {role} from the {scope} config.} other {Saved {role} in the {scope} config.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.steps.machine"
@@ -925,7 +921,7 @@ msgstr "Its progress shows here while it runs."
 
 #. js-lingui-explicit-id
 msgid "ui.extension.settings"
-msgstr "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
+msgstr "Settings that belong to an extension. A change is checked against what the extension declares and runs none of its code."
 
 #. js-lingui-explicit-id
 msgid "ui.extension.no-settings"
@@ -2025,7 +2021,7 @@ msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after a
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
-msgstr "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The limits of this computer, which the watcher keeps in host.json, are the last section. The descriptions come from cedarloom, in English."
+msgstr "A change holds at once, for every project on this computer. Undo is at the bottom left. What affects security or merging asks first. What a project or an organization sets itself is on its page in Projects."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unavailable"
@@ -2296,6 +2292,10 @@ msgid "ui.settings.saved"
 msgstr "{scope, select, host {{removed, select, true {Removed {key} from host.json.} other {Saved {key} in host.json.}}} other {{removed, select, true {Removed {key} from the {scope} config.} other {Saved {key} in the {scope} config.}}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.holds"
+msgstr "{from, select, tasks {It holds for tasks that start from now on.} other {It holds from now on.}}"
+
+#. js-lingui-explicit-id
 msgid "ui.settings.undo"
 msgstr "{key, select, none {Undo} other {Undo: {key}}}"
 
@@ -2317,7 +2317,7 @@ msgstr "Close"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.intro"
-msgstr "Switch CedarLoom features on or off for every project on this machine. A switch writes to {file} with cedarloom config set, then wakes the watcher."
+msgstr "A switch holds at once, for every project on this computer. It is kept in {file}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.area"
@@ -4929,7 +4929,7 @@ msgstr "{tile, select, follow_ups {Follow-ups} cost {Cost so far (estimate)} cos
 
 #. js-lingui-explicit-id
 msgid "ui.display.about"
-msgstr "How the app looks in this browser. A change shows at once and stays in this browser."
+msgstr "Only for this browser. A change shows at once."
 
 #. js-lingui-explicit-id
 msgid "ui.display.theme"
@@ -5818,3 +5818,11 @@ msgstr "The output could not be read."
 #. js-lingui-explicit-id
 msgid "ui.runs.last-output-none"
 msgstr "No output was recorded."
+
+#. js-lingui-explicit-id
+msgid "ui.display.row"
+msgstr "{row, select, theme {The key t switches it too.} usage {In the right column and on Accounts.} other {Off, if you use speech input or a screen reader.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.undo-ask"
+msgstr "Bring back what {key} held before? It affects security."

@@ -18,8 +18,8 @@ import { reread } from './project-reads.ts';
 import { text } from './message.ts';
 import { type CloneReads, type SaveRow, ScopeSettings } from './scope-settings.tsx';
 import { ownerEntry, ownerRows, projectRows, type SettingRow } from './setting-rows.ts';
-import { saveSetting } from './settings-form.tsx';
-import { OneUndo } from './undo.tsx';
+import { saveSetting } from './setting-change.tsx';
+import { OneUndo } from './said.tsx';
 
 // The config reads of the clone `clone`, or the user config alone without one, whose models and features stay unread.
 const useConfigReads = (client: Api, clone: string | undefined) => {

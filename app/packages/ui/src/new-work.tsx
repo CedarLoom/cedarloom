@@ -7,7 +7,7 @@ import { useLost } from './frame.tsx';
 import { shortRepoOf } from './github-page.ts';
 import { None } from './listing.tsx';
 import { text } from './message.ts';
-import { type Said, SaidLine } from './undo.tsx';
+import { type Said, SaidLine } from './said.tsx';
 import { modeIn, type WatchedRepos } from './watched-repos.ts';
 import { useModeChange } from './work-mode.tsx';
 

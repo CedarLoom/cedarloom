@@ -8,8 +8,8 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Choice } from './choice.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
-import { ConfirmBox } from './confirm-box.tsx';
-import { type Feedback, FeedbackLine } from './feedback-line.tsx';
+import { QuestionBox } from './question.tsx';
+import { type CallResult, ResultLine } from './said.tsx';
 import { dataOf, Failed, failureOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { ScopePick } from './scope-pick.tsx';
@@ -48,10 +48,10 @@ import type { WatchedRepos } from './watched-repos.ts';
 // What a card shows for a call's result: the error of a failed one, else what `done` makes of its data.
 const feedbackOf = <T,>(
   res: { ok: true; data: T } | { ok: false; error: string },
-  done: (data: T) => Feedback,
-): Feedback => (res.ok ? done(res.data) : { tone: 'bad', message: res.error });
+  done: (data: T) => CallResult,
+): CallResult => (res.ok ? done(res.data) : { tone: 'bad', message: res.error });
 
-const startedFeedback = ({ runId }: { runId: string }): Feedback => ({
+const startedFeedback = ({ runId }: { runId: string }): CallResult => ({
   tone: 'ok',
   message: text('ui.triggers.run-started', { runId }),
 });
@@ -108,10 +108,10 @@ interface CardProps {
   onDuplicate: (row: TriggerRow) => void;
   onChanged: () => void;
   // Shows the result of a delete above the list and moves the focus to it, as the card it is about may be gone.
-  onDeleted: (notice: Feedback) => void;
+  onDeleted: (notice: CallResult) => void;
 }
 
-const dryRunFeedback = (d: { wouldRun: boolean; readyChecks: number; reasons: string[] }): Feedback => ({
+const dryRunFeedback = (d: { wouldRun: boolean; readyChecks: number; reasons: string[] }): CallResult => ({
   tone: d.wouldRun ? 'ok' : 'info',
   message: d.wouldRun
     ? text('ui.triggers.test-ok', { checks: d.readyChecks })
@@ -119,7 +119,7 @@ const dryRunFeedback = (d: { wouldRun: boolean; readyChecks: number; reasons: st
 });
 
 // A trigger's delete, and why its one-step flow was `kept`, null where it was not.
-const deletedFeedback = (name: string, layer: ConfigScope, kept: string | null): Feedback => {
+const deletedFeedback = (name: string, layer: ConfigScope, kept: string | null): CallResult => {
   const deleted = text('ui.triggers.deleted', { name, layer });
   return kept === null ? { tone: 'ok', message: deleted } : { tone: 'bad', message: `${deleted} ${kept}` };
 };
@@ -149,7 +149,7 @@ const useConfirming = (busy: boolean) => {
 
 const useCardActions = ({ client, clone, scope, row, onChanged, onDeleted }: CardProps) => {
   const [busy, setBusy] = useState<'toggle' | 'test' | 'run' | 'delete' | null>(null);
-  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [feedback, setFeedback] = useState<CallResult>(null);
   const { confirming, ask, close, forget } = useConfirming(busy !== null);
   const runToggle = async (enabled: boolean): Promise<void> => {
     setBusy('toggle');
@@ -382,7 +382,7 @@ const DeleteConfirm = ({
   const own = isStepFlow(row.flow) && row.flowLayer === row.layer;
   const [withStep, setWithStep] = useState(own);
   return (
-    <ConfirmBox
+    <QuestionBox
       label={text('ui.triggers.delete-label', { name: row.name })}
       prompt={text('ui.triggers.delete-prompt', { name: row.name, layer: row.layer })}
       sending={actions.busy === 'delete'}
@@ -399,12 +399,12 @@ const DeleteConfirm = ({
           onChange={(e) => setWithStep(e.currentTarget.checked)}
         />
       )}
-    </ConfirmBox>
+    </QuestionBox>
   );
 };
 
 const RunConfirm = ({ row, actions }: { row: TriggerRow; actions: ReturnType<typeof useCardActions> }): ReactNode => (
-  <ConfirmBox
+  <QuestionBox
     label={text('ui.triggers.try-label', { name: row.name })}
     prompt={text('ui.triggers.try-prompt')}
     sending={actions.busy === 'run'}
@@ -413,7 +413,7 @@ const RunConfirm = ({ row, actions }: { row: TriggerRow; actions: ReturnType<typ
     onCancel={actions.close}
   >
     {null}
-  </ConfirmBox>
+  </QuestionBox>
 );
 
 const TriggerCard = (props: CardProps): ReactNode => {
@@ -444,7 +444,7 @@ const TriggerCard = (props: CardProps): ReactNode => {
             {row.unsupportedReason}
           </Text>
         )}
-        <FeedbackLine feedback={feedback} />
+        <ResultLine result={feedback} />
       </Stack>
     </Paper>
   );
@@ -549,7 +549,7 @@ const refreshReads = (queries: ReturnType<typeof useQueryClient>): void =>
   ['triggers', 'settings', 'flows'].forEach((read) => void queries.invalidateQueries({ queryKey: [read] }));
 
 // The form's state, which a change of repository or reset clears; an answer to an older token no longer counts.
-const useEditorState = (clone: string | undefined, onNotice: (notice: Feedback) => void) => {
+const useEditorState = (clone: string | undefined, onNotice: (notice: CallResult) => void) => {
   const [state, setState] = useState<EditorState>(EMPTY_EDITOR);
   const tokenRef = useRef(0);
   const cloneRef = useRef(clone);
@@ -563,7 +563,7 @@ const useEditorState = (clone: string | undefined, onNotice: (notice: Feedback) 
   return { state, setState, tokenRef, cloneRef, reset };
 };
 
-const useTriggerEditor = (client: Api, clone: string | undefined, onNotice: (notice: Feedback) => void) => {
+const useTriggerEditor = (client: Api, clone: string | undefined, onNotice: (notice: CallResult) => void) => {
   const queries = useQueryClient();
   const { state, setState, tokenRef, cloneRef, reset } = useEditorState(clone, onNotice);
   const refresh = () => refreshReads(queries);
@@ -722,17 +722,17 @@ const useSets = (client: Api, clone: string | undefined) => {
 
 // The result shown above the list, and `tell`, which shows one and moves the focus to it.
 const useNotice = () => {
-  const [notice, setNotice] = useState<Feedback>(null);
+  const [notice, setNotice] = useState<CallResult>(null);
   const line = useRef<HTMLDivElement>(null);
   return {
     setNotice,
-    tell: (next: Feedback): void => {
+    tell: (next: CallResult): void => {
       setNotice(next);
       line.current?.focus();
     },
     shown: (
       <div ref={line} tabIndex={-1}>
-        <FeedbackLine feedback={notice} />
+        <ResultLine result={notice} />
       </div>
     ),
   };

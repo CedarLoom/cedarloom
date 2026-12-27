@@ -5,9 +5,10 @@ import type { Api } from './api.ts';
 import { text } from './message.ts';
 import { RoleCard } from './role-card.tsx';
 import { Section } from './section.tsx';
+import { SettingLines } from './setting-line.tsx';
 import { matches } from './setting-rows.ts';
 
-/** The card of each model role, which writes to `scope`; only those whose key or name holds `query`. */
+/** The row of each model role, which writes to `scope`; only those whose key or name holds `query`. */
 export const RoleCards = ({
   client,
   setup,
@@ -21,7 +22,7 @@ export const RoleCards = ({
   scope: ConfigScope;
   query?: string;
 }): ReactNode => (
-  <Stack gap="sm">
+  <SettingLines>
     {ModelRole.options
       .filter((role) => matches(query, `models.${role}`, text('ui.agents.role-name', { role })))
       .map((role) => (
@@ -35,7 +36,7 @@ export const RoleCards = ({
           scope={scope}
         />
       ))}
-  </Stack>
+  </SettingLines>
 );
 
 /**

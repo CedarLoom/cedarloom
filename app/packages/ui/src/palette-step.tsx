@@ -2,7 +2,7 @@ import { Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { type ReactNode, type RefObject, useCallback, useRef, useState } from 'react';
 import { type Outcome, SentAnswer } from './action.tsx';
 import type { PaletteCommand } from './command-palette.ts';
-import { ConfirmBox } from './confirm-box.tsx';
+import { QuestionBox } from './question.tsx';
 import { text } from './message.ts';
 import { useRequest } from './request.ts';
 
@@ -67,7 +67,7 @@ export const StepPanel = ({
   const ask = command.send?.ask ?? null;
   if (ask !== null && outcome === null)
     return (
-      <ConfirmBox
+      <QuestionBox
         label={command.label}
         prompt={ask}
         sending={sending}
@@ -76,7 +76,7 @@ export const StepPanel = ({
         onCancel={back}
       >
         {null}
-      </ConfirmBox>
+      </QuestionBox>
     );
   if (outcome === null)
     return (

@@ -9,7 +9,7 @@ import { settingText } from './back-link.tsx';
 import { text } from './message.ts';
 import { SettingName } from './setting-name.tsx';
 import { valueAt } from './setting-rows.ts';
-import { saveSetting } from './settings-form.tsx';
+import { saveSetting } from './setting-change.tsx';
 
 /** The actions of a `watch` entry in All settings: the names of those it sets, and Change, which opens their table. */
 export const EntryActions = ({

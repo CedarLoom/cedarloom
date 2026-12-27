@@ -77,7 +77,7 @@
     "ui.agents.grade-effort": [["grade"], ", effort ", ["effort"]],
     "ui.agents.here": ["In the ", ["scope"], " config"],
     "ui.agents.intro": [
-      "What each model role runs, and what your user config sets for it, for every project on this machine. A save asks first and writes through cedarloom config set. A project or an organization can set its own models on its page in Projects."
+      "Which model does which job, for every project on this computer. A change asks first. A project or an organization can set its own models on its page in Projects."
     ],
     "ui.agents.kept": ["A reviewer without fields here stays as written. Change it with:"],
     "ui.agents.layer": ["Set by ", ["layer"]],
@@ -129,16 +129,6 @@
           "triage": ["Triage"],
           "fableFallback": ["Fable fallback"],
           "other": [["role"]]
-        }
-      ]
-    ],
-    "ui.agents.role-saved": [
-      [
-        "removed",
-        "select",
-        {
-          "true": ["Removed ", ["role"], " from the ", ["scope"], " config."],
-          "other": ["Saved ", ["role"], " in the ", ["scope"], " config."]
         }
       ]
     ],
@@ -1695,7 +1685,7 @@
     "ui.config.compare": ["Actual: ", ["actual"], ", suggested: ", ["suggested"]],
     "ui.config.confirm-one": ["Set ", ["key"], " to ", ["value"], " in your user config? It affects security."],
     "ui.config.intro": [
-      "Each agent's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. Editable settings write through cedarloom config set in your user config; install or plugin fixes stay ready to copy."
+      "Where the settings of your agents differ from what CedarLoom suggests. A change holds at once in your user config; what only a terminal can change has its command to copy."
     ],
     "ui.config.saved": ["Set ", ["key"], " to ", ["value"], "."],
     "ui.config.set-all": ["Set all recommended"],
@@ -1735,6 +1725,7 @@
         }
       ]
     ],
+    "ui.config.undo-ask": ["Bring back what ", ["key"], " held before? It affects security."],
     "ui.copy": [["copied", "select", { "true": ["Copied"], "other": ["Copy"] }]],
     "ui.copy-key": [["copied", "select", { "true": ["Copied ", ["key"]], "other": ["Copy ", ["key"]] }]],
     "ui.cost-groups.basis": [
@@ -1994,7 +1985,18 @@
         }
       ]
     ],
-    "ui.display.about": ["How the app looks in this browser. A change shows at once and stays in this browser."],
+    "ui.display.about": ["Only for this browser. A change shows at once."],
+    "ui.display.row": [
+      [
+        "row",
+        "select",
+        {
+          "theme": ["The key t switches it too."],
+          "usage": ["In the right column and on Accounts."],
+          "other": ["Off, if you use speech input or a screen reader."]
+        }
+      ]
+    ],
     "ui.display.theme": ["Theme"],
     "ui.doctor.plugin": [
       "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI:"
@@ -2057,7 +2059,7 @@
     "ui.extension.saved": ["Saved ", ["setting"], "."],
     "ui.extension.send": ["Send"],
     "ui.extension.settings": [
-      "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
+      "Settings that belong to an extension. A change is checked against what the extension declares and runs none of its code."
     ],
     "ui.extension.settings-of": [["id"], " settings"],
     "ui.extension.stat-failed": [["view"], " not read"],
@@ -4623,7 +4625,7 @@
       " No data is deleted."
     ],
     "ui.settings.all": [
-      "Every setting your user config may hold, for every project on this machine, with its value and its default. A change is saved at once with cedarloom config set, which checks the result and keeps the file before it as a .bak file; Undo takes the last change back, and Use the default takes the value out again. A change that affects security or merging asks first. What one project or organization sets is on its page in Projects. The limits of this computer, which the watcher keeps in host.json, are the last section. The descriptions come from cedarloom, in English."
+      "A change holds at once, for every project on this computer. Undo is at the bottom left. What affects security or merging asks first. What a project or an organization sets itself is on its page in Projects."
     ],
     "ui.settings.area": [
       [
@@ -4755,6 +4757,13 @@
         }
       ]
     ],
+    "ui.settings.holds": [
+      [
+        "from",
+        "select",
+        { "tasks": ["It holds for tasks that start from now on."], "other": ["It holds from now on."] }
+      ]
+    ],
     "ui.settings.host-refused": [
       "The watcher refuses this file, so no worker starts: ",
       ["reason"],
@@ -4762,11 +4771,7 @@
       ["file"],
       " by hand, and its settings show here again."
     ],
-    "ui.settings.intro": [
-      "Switch CedarLoom features on or off for every project on this machine. A switch writes to ",
-      ["file"],
-      " with cedarloom config set, then wakes the watcher."
-    ],
+    "ui.settings.intro": ["A switch holds at once, for every project on this computer. It is kept in ", ["file"], "."],
     "ui.settings.list-add": ["Add"],
     "ui.settings.list-item": ["New item for ", ["key"]],
     "ui.settings.map-key": ["New key for ", ["key"]],
@@ -5836,7 +5841,7 @@
           "all": ["All settings"],
           "features": ["Features"],
           "agents": ["Agents"],
-          "config": ["Config"],
+          "config": ["Suggestions"],
           "extensions": ["Extensions"],
           "display": ["Display"],
           "guards": ["Guards"],

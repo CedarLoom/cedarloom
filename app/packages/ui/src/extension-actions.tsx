@@ -6,8 +6,7 @@ import { ChevronDown } from 'lucide-react';
 import { type ReactNode, type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
-import { ConfirmBox, FootContext } from './confirm-box.tsx';
-import { SidePane } from './frame.tsx';
+import { QuestionBox, QuestionPane } from './question.tsx';
 import { extensionField } from './extension-field.ts';
 import { RunLines, RunReply, useExtensionRun } from './extension-run.tsx';
 import { text } from './message.ts';
@@ -120,7 +119,7 @@ const ActionAsk = ({
   const input = useInput({ id: named.id, action, row }, initial);
   const [remember, setRemember] = useState(false);
   return (
-    <ConfirmBox
+    <QuestionBox
       {...askText(row, named)}
       sending={sending}
       danger={action.role === 'remove'}
@@ -140,7 +139,7 @@ const ActionAsk = ({
           onChange={(event) => setRemember(event.currentTarget.checked)}
         />
       )}
-    </ConfirmBox>
+    </QuestionBox>
   );
 };
 
@@ -221,7 +220,7 @@ const LongActionAsk = ({
   useEffect(() => onBusy?.(busy), [busy, onBusy]);
   return (
     <>
-      <ConfirmBox
+      <QuestionBox
         {...askText(row, named)}
         sending={run.sending}
         locked={run.running}
@@ -243,7 +242,7 @@ const LongActionAsk = ({
             onSend={(value, ask) => void run.reply(value, ask).then((taken) => taken && lines.current?.focus())}
           />
         )}
-      </ConfirmBox>
+      </QuestionBox>
       {/* Below the confirmation, so the outcome showing moves none of its buttons. */}
       <SentAnswer {...run.outcome} />
     </>
@@ -336,7 +335,7 @@ export const useColumn = () => {
   /** Opens the question in place of the last one, or goes to that one where its run is under way; says whether it opened. */
   const ask = (): boolean => {
     if (leaveAsked?.() === false) {
-      document.querySelector<HTMLElement>('.side-pane .confirm-box [tabindex="-1"]')?.focus();
+      document.querySelector<HTMLElement>('.side-pane .question-box [tabindex="-1"]')?.focus();
       return false;
     }
     leaveAsked = leave;
@@ -348,24 +347,6 @@ export const useColumn = () => {
 };
 
 type Column = ReturnType<typeof useColumn>;
-
-// An action's question in the side column, with the question's buttons at its foot.
-const AskPane = ({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}): ReactNode => {
-  const [foot, setFoot] = useState<HTMLElement | null>(null);
-  return (
-    <SidePane title={title} onClose={onClose} foot={<Group gap="xs" ref={setFoot} />}>
-      <FootContext value={foot}>{children}</FootContext>
-    </SidePane>
-  );
-};
 
 // An action's question beside its button `trigger`, which gets the focus back from Cancel, and the run it sends: an answer closes it.
 const useAskedRun = ({ client, id, refresh, action, row }: ActionProps) => {
@@ -409,7 +390,7 @@ const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
         )}
       </Group>
       {asking && (
-        <AskPane title={askText(row, named).label} onClose={cancel}>
+        <QuestionPane title={askText(row, named).label} onClose={cancel}>
           {action.timeout === undefined ? (
             <ActionAsk
               action={action}
@@ -423,7 +404,7 @@ const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
           ) : (
             <LongActionAsk {...{ client, id, refresh, action, row }} named={named} onCancel={cancel} onBusy={onBusy} />
           )}
-        </AskPane>
+        </QuestionPane>
       )}
       <SentAnswer shown={running.data} failed={running.error} focus />
       {granted.toast}
@@ -554,13 +535,13 @@ export const ActionColumn = ({
 }: ColumnProps & { column: Column }): ReactNode =>
   turn !== null && (
     // Each question anew, so its input is its own and the focus goes back to the button that asked it.
-    <AskPane
+    <QuestionPane
       key={turn}
       title={text('ui.extension.dialog', { id: props.id, action: props.action.name })}
       onClose={leave}
     >
       <ColumnBody {...props} close={leave} onBusy={onBusy} />
-    </AskPane>
+    </QuestionPane>
   );
 
 /** An action's name as words in sentence case, as a manifest has no label: `add-key` reads `Add key`. */

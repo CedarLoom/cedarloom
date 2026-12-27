@@ -9,27 +9,27 @@ import {
   settingFields,
   type SettingsRead,
 } from '@cedarloom/core';
-import { Box, Code, Paper, Stack, Switch, Text } from '@mantine/core';
+import { Code, Stack, Switch, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, use, useState } from 'react';
 import type { Api } from './api.ts';
 import { BackLink } from './back-link.tsx';
 import { StatusBadge } from './badge.tsx';
 import { CloneContext } from './config-clone.ts';
-import { ConfirmBox } from './confirm-box.tsx';
+import { Question } from './question.tsx';
 import { useFeatureSwitch } from './feature-notice.tsx';
 import { type FeatureRow, featureGroups, needsSecurityConfirm } from './feature-rows.ts';
-import { WithFindings } from './findings.tsx';
-import { Failed, focused } from './load.tsx';
+import { focused } from './load.tsx';
 import { text } from './message.ts';
 import { Overridden } from './overridden.tsx';
 import { useRequest } from './request.ts';
+import { RefusedLine, SavedLine, useLastChange } from './said.tsx';
 import { Section } from './section.tsx';
+import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { type Back, matches } from './setting-rows.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { SettingSearch } from './setting-search.tsx';
-import { Ask, saveSetting, useSettingChange } from './settings-form.tsx';
-import { SavedLine, useLastChange } from './undo.tsx';
+import { Ask, holdsFrom, saveSetting, useFocusBack, useSettingChange } from './setting-change.tsx';
 
 type Findings = FeatureSwitched['findings'];
 // What the scope holds of a switch, null for nothing, undefined where the page cannot tell.
@@ -52,7 +52,7 @@ const useMade = (key: string) => {
   return { isLast, changed, made };
 };
 
-// Inline confirmation before turning off a feature marked as affecting security.
+// The question, in the side column, before turning off a feature marked as affecting security.
 const SecurityConfirm = ({
   feature,
   configKey,
@@ -68,7 +68,7 @@ const SecurityConfirm = ({
   confirm: () => void;
   cancel: () => void;
 }): ReactNode => (
-  <ConfirmBox
+  <Question
     label={text('ui.settings.ask.label')}
     prompt={text('ui.settings.confirm-off', { feature, scope })}
     sending={sending}
@@ -77,14 +77,14 @@ const SecurityConfirm = ({
     onCancel={cancel}
   >
     <Code fz="xs">{`cedarloom config set --scope ${scope} ${configKey} false`}</Code>
-  </ConfirmBox>
+  </Question>
 );
 
 // The title of each setting by its key, which names a feature and its parts.
 type Titles = ReadonlyMap<string, string | undefined>;
 const TitlesContext = createContext<Titles>(new Map());
 
-// Left column of a feature row: title and key, optional model/effect badges, config source only when set, description and scope note.
+// One row of the tab: the title and key with model and effect badges, what it does and why the scope cannot switch it, its switch, and where its value comes from.
 type InfoProps = {
   id: string;
   reasonId: string;
@@ -93,35 +93,58 @@ type InfoProps = {
   row: Pick<FeatureRow, 'model' | 'effects' | 'source'>;
   description: string;
   refusal: Refusal | null;
+  /** The link that takes the switch out of the scope. */
+  back?: ReactNode;
+  children: ReactNode;
 };
-const RowInfo = ({ id, reasonId, title, settingKey, row, description, refusal }: InfoProps): ReactNode => (
-  <div className="feature-row-info">
-    <SettingName id={id} title={title} settingKey={settingKey}>
-      {row.model && (
-        <StatusBadge kind="feature" status="model">
-          {text('ui.settings.model')}
-        </StatusBadge>
-      )}
-      {row.effects.map((effect) => (
-        <StatusBadge key={effect} kind="feature" status={effect}>
-          {text('ui.settings.effect', { effect })}
-        </StatusBadge>
-      ))}
-      {row.source !== null && (
-        <Text component="span" size="xs" c="dimmed">
-          {text('ui.settings.source', { layer: row.source })}
-        </Text>
-      )}
-    </SettingName>
-    <Text size="sm" c="dimmed" mt={2}>
-      {description}
-    </Text>
-    {refusal !== null && (
-      <Text size="xs" c="dimmed" mt={4} id={reasonId}>
-        {text(refusal.code, refusal.params)}
-      </Text>
-    )}
-  </div>
+const RowInfo = ({
+  id,
+  reasonId,
+  title,
+  settingKey,
+  row,
+  description,
+  refusal,
+  back,
+  children,
+}: InfoProps): ReactNode => (
+  <SettingParts
+    name={
+      <SettingName id={id} title={title} settingKey={settingKey}>
+        {row.model && (
+          <StatusBadge kind="feature" status="model">
+            {text('ui.settings.model')}
+          </StatusBadge>
+        )}
+        {row.effects.map((effect) => (
+          <StatusBadge key={effect} kind="feature" status={effect}>
+            {text('ui.settings.effect', { effect })}
+          </StatusBadge>
+        ))}
+      </SettingName>
+    }
+    about={
+      <>
+        {description}
+        {refusal !== null && <div id={reasonId}>{text(refusal.code, refusal.params)}</div>}
+      </>
+    }
+    state={
+      settingKey !== null && (
+        <>
+          <Text size="xs" c="dimmed">
+            {row.source === null
+              ? text('ui.project.origin', { origin: 'default', owner: '' })
+              : text('ui.settings.source', { layer: row.source })}
+          </Text>
+          <Overridden settingKey={settingKey} />
+        </>
+      )
+    }
+    back={back}
+  >
+    {children}
+  </SettingParts>
 );
 
 // A switch and the last change made of it.
@@ -195,18 +218,19 @@ const lineOf = (
   name: string,
   { undone }: Changed,
   moved: ReturnType<typeof useSwitchBack>['moved'],
-  made: ReactNode,
-): ReactNode => {
+  made: string,
+): string => {
   if (moved !== null) return text('ui.settings.undo-changed', { key: name, ...moved });
   return undone ? text('ui.settings.undone', { key: name }) : made;
 };
 
-// The question before a switch is undone, else the error of a failed switch or its undoing and the line that says the last one made is, with Undo.
+// The question before a switch is undone, else, in the line under the title, the error of a failed switch or its undoing, or that the last one made is, with Undo.
 const SwitchResult = ({
   name,
   error,
   busy,
   changed,
+  isLast,
   back,
   children,
 }: {
@@ -214,40 +238,29 @@ const SwitchResult = ({
   error: string | null;
   busy: boolean;
   changed: Changed | null;
+  isLast: boolean;
   back: ReturnType<typeof useSwitchBack>;
-  children: ReactNode;
+  children: string;
 }): ReactNode => {
   const { field, scope, asked, confirm, cancel, cancelled, saving, undo, moved } = back;
   const failed = error ?? saving.error;
-  if (asked !== null)
-    return (
-      <Box mt="xs">
-        <Ask field={field} scope={scope} value={asked.value} send={confirm} cancel={cancel} />
-      </Box>
-    );
+  if (asked !== null) return <Ask field={field} scope={scope} value={asked.value} send={confirm} cancel={cancel} />;
   if (busy || saving.sending) return null;
-  const alert = failed !== null && (
-    <Box mt="xs">
-      <Failed message={failed} focus />
-    </Box>
-  );
-  if (changed === null) return alert;
   return (
     <>
-      {alert}
-      <Box mt="xs">
-        <WithFindings findings={changed.findings}>
-          {/* The focus moves here where the button that had it is gone. */}
-          <SavedLine
-            key={changed.count}
-            name={name}
-            undo={undo}
-            focus={failed === null && (changed.focus || cancelled)}
-          >
-            {lineOf(name, changed, moved, children)}
-          </SavedLine>
-        </WithFindings>
-      </Box>
+      {changed !== null && isLast && (
+        // The focus moves here where the button that had it is gone.
+        <SavedLine
+          key={changed.count}
+          name={name}
+          undo={undo}
+          findings={changed.findings}
+          focus={failed === null && (changed.focus || cancelled)}
+        >
+          {lineOf(name, changed, moved, `${children} ${holdsFrom(field.path)}`)}
+        </SavedLine>
+      )}
+      {failed !== null && <RefusedLine message={failed} focus />}
     </>
   );
 };
@@ -262,21 +275,12 @@ interface ToggleProps {
 }
 const useRowToggle = ({ client, row, scope, held, made }: ToggleProps) => {
   const [confirming, setConfirming] = useState(false);
-  const switchRef = useRef<HTMLInputElement>(null);
-  const refocus = useRef(false);
   const run = useFeatureSwitch(client);
   const switching = useRequest(async ({ on, confirmed }: { on: boolean; confirmed: boolean }) => {
     const { findings } = await run(row.feature, scope, on);
     made({ findings, focus: confirmed, undone: false, before: held, after: on });
   });
-
-  // Focus the switch after React commits `disabled={false}` when cancelling confirmation.
-  useEffect(() => {
-    if (!confirming && refocus.current) {
-      refocus.current = false;
-      switchRef.current?.focus();
-    }
-  }, [confirming]);
+  const keepFocus = useFocusBack(confirming || switching.sending);
 
   const send = async (on: boolean, confirmed: boolean): Promise<void> => {
     await switching.send({ on, confirmed });
@@ -284,6 +288,7 @@ const useRowToggle = ({ client, row, scope, held, made }: ToggleProps) => {
   };
 
   const toggle = (): void => {
+    keepFocus(document.activeElement);
     if (needsSecurityConfirm(row, !row.on)) {
       switching.reset();
       setConfirming(true);
@@ -292,20 +297,14 @@ const useRowToggle = ({ client, row, scope, held, made }: ToggleProps) => {
     void send(!row.on, false);
   };
 
-  const cancel = (): void => {
-    refocus.current = true;
-    setConfirming(false);
-  };
-
   return {
     confirming,
     sending: switching.sending,
     error: switching.error,
     reset: switching.reset,
-    switchRef,
     toggle,
     confirm: () => void send(false, true),
-    cancel,
+    cancel: () => setConfirming(false),
   };
 };
 
@@ -325,11 +324,13 @@ const usePartSwitch = ({ client, feature, part, scope, heldOf }: Omit<PartProps,
     switching.reset();
     made(undone);
   });
+  const keepFocus = useFocusBack(switching.sending);
   const toggle = (): void => {
+    keepFocus(document.activeElement);
     back.reset();
     void switching.send();
   };
-  return { changed, switching, back, toggle };
+  return { changed, isLast, switching, back, toggle };
 };
 
 // One part of a feature, indented under it, with a Switch. No part affects security, so none asks first.
@@ -342,34 +343,37 @@ type PartProps = {
   heldOf: HeldOf;
 };
 const PartItem = ({ client, feature, part, states, scope, heldOf }: PartProps): ReactNode => {
-  const { changed, switching, back, toggle } = usePartSwitch({ client, feature, part, scope, heldOf });
+  const { changed, isLast, switching, back, toggle } = usePartSwitch({ client, feature, part, scope, heldOf });
   const titles = use(TitlesContext);
   const refusal = partRefusal(states, { feature, part: part.key, scope, on: !part.on });
   const id = `setting-${part.key.replaceAll('.', '-')}`;
   return (
     <div className="feature-part" role="group" aria-labelledby={namedBy(id)}>
-      <div className="feature-row-main">
-        <RowInfo
-          id={id}
-          reasonId={`${id}-reason`}
-          title={titles.get(part.key)}
-          settingKey={part.key}
-          row={{ model: part.model, effects: [], source: part.source }}
-          description={text('ui.settings.part-description', { part: part.key.replace(/[^A-Za-z0-9]/g, '_') })}
-          refusal={refusal}
+      <RowInfo
+        id={id}
+        reasonId={`${id}-reason`}
+        title={titles.get(part.key)}
+        settingKey={part.key}
+        row={{ model: part.model, effects: [], source: part.source }}
+        description={text('ui.settings.part-description', { part: part.key.replace(/[^A-Za-z0-9]/g, '_') })}
+        refusal={refusal}
+      >
+        <Switch
+          checked={part.on}
+          disabled={switching.sending || back.saving.sending || refusal !== null}
+          aria-labelledby={namedBy(id)}
+          aria-describedby={refusal === null ? undefined : `${id}-reason`}
+          onChange={toggle}
         />
-        <div className="feature-row-control">
-          <Switch
-            checked={part.on}
-            disabled={switching.sending || back.saving.sending || refusal !== null}
-            aria-labelledby={namedBy(id)}
-            aria-describedby={refusal === null ? undefined : `${id}-reason`}
-            onChange={toggle}
-          />
-        </div>
-      </div>
-      <Overridden settingKey={part.key} />
-      <SwitchResult name={part.key} error={switching.error} busy={switching.sending} changed={changed} back={back}>
+      </RowInfo>
+      <SwitchResult
+        name={part.key}
+        error={switching.error}
+        busy={switching.sending}
+        changed={changed}
+        isLast={isLast}
+        back={back}
+      >
         {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
       </SwitchResult>
     </div>
@@ -406,67 +410,63 @@ const FeatureReset = ({
     made,
   );
   return (
-    <Stack gap="xs" align="flex-start" mt="xs">
-      {asked === null ? (
-        <BackLink
-          ref={cancelled ? focused : undefined}
-          name={feature}
-          back={back}
-          disabled={saving.sending}
-          onClick={() => start(null)}
-        />
-      ) : (
-        <Ask field={field} scope={scope} value={null} send={confirm} cancel={cancel} />
-      )}
-      {saving.error !== null && <Failed message={saving.error} focus />}
-    </Stack>
+    <>
+      <BackLink
+        ref={cancelled ? focused : undefined}
+        name={feature}
+        back={back}
+        disabled={saving.sending || asked !== null}
+        onClick={() => start(null)}
+      />
+      {asked !== null && <Ask field={field} scope={scope} value={null} send={confirm} cancel={cancel} />}
+      {saving.error !== null && <RefusedLine message={saving.error} focus />}
+    </>
   );
 };
 
-// What a feature is on the left, its switch on the right where it switches itself.
+// What a feature is, and its switch where it switches itself.
 const RowMain = ({
   id,
   row,
   refusal = null,
   busy = false,
-  switchRef,
   toggle,
+  back,
 }: {
   id: string;
   row: FeatureRow;
   refusal?: ReturnType<typeof scopeRefusal>;
   busy?: boolean;
-} & Partial<Pick<ReturnType<typeof useRowToggle>, 'switchRef' | 'toggle'>>): ReactNode => {
+  toggle?: () => void;
+  back?: ReactNode;
+}): ReactNode => {
   const reasonId = `${id}-reason`;
   const titles = use(TitlesContext);
   return (
-    <div className="feature-row-main">
-      <RowInfo
-        id={id}
-        reasonId={reasonId}
-        title={titles.get(`features.${row.feature}`) ?? titles.get(row.key ?? '') ?? row.feature}
-        settingKey={row.key}
-        row={row}
-        description={text('ui.settings.description', { feature: row.feature })}
-        refusal={refusal}
-      />
+    <RowInfo
+      id={id}
+      reasonId={reasonId}
+      title={titles.get(`features.${row.feature}`) ?? titles.get(row.key ?? '') ?? row.feature}
+      settingKey={row.key}
+      row={row}
+      description={text('ui.settings.description', { feature: row.feature })}
+      refusal={refusal}
+      back={back}
+    >
       {row.key !== null && (
-        <div className="feature-row-control">
-          <Switch
-            ref={switchRef}
-            checked={row.on}
-            disabled={busy || refusal !== null}
-            aria-labelledby={namedBy(id)}
-            aria-describedby={refusal === null ? undefined : reasonId}
-            onChange={toggle}
-          />
-        </div>
+        <Switch
+          checked={row.on}
+          disabled={busy || refusal !== null}
+          aria-labelledby={namedBy(id)}
+          aria-describedby={refusal === null ? undefined : reasonId}
+          onChange={toggle}
+        />
       )}
-    </div>
+    </RowInfo>
   );
 };
 
-// One compact feature row, with the inline confirmation, status or error below.
+// One feature's row.
 type ItemProps = {
   client: Api;
   row: FeatureRow;
@@ -484,7 +484,7 @@ const SwitchedFeature = ({ client, row, states, scope, back, heldOf }: SwitchedP
   const { isLast, changed, made } = useMade(key);
   const held = heldOf(row);
   const toggling = useRowToggle({ client, row, scope, held, made });
-  const { switchRef, toggle, confirming, sending, error, confirm, cancel } = toggling;
+  const { toggle, confirming, sending, error, confirm, cancel } = toggling;
   // A change by the link back or Undo also ends an older refusal of the switch.
   const other = (one: Made): void => {
     toggling.reset();
@@ -500,6 +500,18 @@ const SwitchedFeature = ({ client, row, states, scope, back, heldOf }: SwitchedP
     last.reset();
     toggle();
   };
+  const reset = back !== null && (
+    <FeatureReset
+      // Anew after each change, which ends its refusal.
+      key={changed?.count}
+      client={client}
+      row={row}
+      settingKey={key}
+      scope={scope}
+      back={back}
+      made={() => other({ findings: [], focus: true, undone: false, before: held, after: null })}
+    />
+  );
   return (
     <>
       <RowMain
@@ -507,26 +519,13 @@ const SwitchedFeature = ({ client, row, states, scope, back, heldOf }: SwitchedP
         row={row}
         refusal={scopeRefusal(states, feature, scope, !on)}
         busy={busy || last.saving.sending || last.asked !== null}
-        switchRef={switchRef}
         toggle={start}
+        back={reset}
       />
       {on && confirming && <SecurityConfirm {...{ feature, scope, sending, confirm, cancel }} configKey={key} />}
-      <SwitchResult name={feature} error={error} busy={busy} changed={changed} back={last}>
+      <SwitchResult name={feature} error={error} busy={busy} changed={changed} isLast={isLast} back={last}>
         {text('ui.feature.on', { feature, on: String(on) })}
       </SwitchResult>
-      <Overridden settingKey={key} />
-      {back !== null && (
-        <FeatureReset
-          // Anew after each change, which ends its refusal.
-          key={changed?.count}
-          client={client}
-          row={row}
-          settingKey={key}
-          scope={scope}
-          back={back}
-          made={() => other({ findings: [], focus: true, undone: false, before: held, after: null })}
-        />
-      )}
     </>
   );
 };
@@ -535,10 +534,10 @@ const FeatureItem = ({ row, ...rest }: ItemProps): ReactNode => {
   const id = `setting-${row.feature}`;
   const { key } = row;
   return (
-    <div className="feature-row" role="group" aria-labelledby={namedBy(id)}>
+    <SettingLine headedBy={namedBy(id)}>
       {key === null ? <RowMain id={id} row={row} /> : <SwitchedFeature row={{ ...row, key }} {...rest} />}
       <Parts {...rest} row={row} />
-    </div>
+    </SettingLine>
   );
 };
 
@@ -591,7 +590,7 @@ export const FeatureGroups = ({
   if (groups.length === 0) return <Text c="dimmed">{text('ui.settings.no-matches')}</Text>;
   const sections = groups.map(({ area, rows }) => (
     <Section key={area} title={text('ui.settings.area', { area })}>
-      <Paper withBorder radius="md" p={0}>
+      <SettingLines>
         {rows.map((row) => (
           <FeatureItem
             key={`${scope}:${row.feature}`}
@@ -603,7 +602,7 @@ export const FeatureGroups = ({
             heldOf={heldOf}
           />
         ))}
-      </Paper>
+      </SettingLines>
     </Section>
   ));
   return <TitlesContext value={titles}>{sections}</TitlesContext>;
@@ -634,7 +633,7 @@ export const Features = ({
   const [query, setQuery] = useState(field ?? '');
   return (
     <Stack gap="lg">
-      <Text>{text('ui.settings.intro', { file: states.user })}</Text>
+      <Text style={{ overflowWrap: 'anywhere' }}>{text('ui.settings.intro', { file: states.user })}</Text>
       <SettingSearch query={query} search={setQuery} />
       <FeatureGroups
         client={client}

@@ -34,7 +34,8 @@ export const FoldSection = ({
               {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
               {title}
             </Group>
-            <Text size="xs" c="dimmed">
+            {/* From a fixed start, so another count moves nothing. */}
+            <Text size="xs" c="dimmed" miw="6.5rem">
               {note}
             </Text>
           </Group>

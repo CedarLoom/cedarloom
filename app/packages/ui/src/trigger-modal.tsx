@@ -17,7 +17,7 @@ import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { cloneQuery } from './config-clone.ts';
-import { ConfirmBox } from './confirm-box.tsx';
+import { QuestionBox } from './question.tsx';
 import { dataOf, Failed, failureOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import {
@@ -603,7 +603,7 @@ const FormActions = ({
   const [asking, setAsking] = useState(false);
   if (asking) {
     return (
-      <ConfirmBox
+      <QuestionBox
         label={text('ui.triggers.try-label', { name: draft.name })}
         prompt={text('ui.triggers.try-save-prompt')}
         sending={busy}
@@ -615,7 +615,7 @@ const FormActions = ({
         onCancel={() => setAsking(false)}
       >
         {null}
-      </ConfirmBox>
+      </QuestionBox>
     );
   }
   return (

@@ -68,7 +68,7 @@
 }
 
 /* A message of two lines starts where one of a single line does. */
-.guards-said > .feedback-line {
+.guards-said > .result-line {
   align-items: flex-start;
 }
 
