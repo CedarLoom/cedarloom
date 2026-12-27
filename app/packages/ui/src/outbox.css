@@ -1,21 +1,24 @@
-/* As wide as the longest words at rest, so the countdown moves nothing. */
-.status-line button.sent {
-  padding: 0 var(--cl-space-2xs);
+/* The words of the status line as a button; `.sent` in frame.css gives their fixed width, so the countdown moves nothing. */
+button.sent {
+  padding: 0;
   border: 0;
-  border-radius: var(--cl-radius-md);
   background: none;
   color: var(--cl-ink-2);
   cursor: pointer;
-  font: inherit;
-  font-size: var(--cl-type-ui-small-font-size);
+  font-family: inherit;
+  font-size: var(--mantine-font-size-sm);
   font-variant-numeric: tabular-nums;
-  min-height: 1.5rem;
   text-align: start;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-.status-line button.sent:focus-visible {
+/* `:where` lets the larger targets of a narrow screen win. */
+:where(button.sent) {
+  min-height: 1.5rem;
+}
+
+button.sent:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
 }
@@ -34,6 +37,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--cl-space-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .outbox-rows button {

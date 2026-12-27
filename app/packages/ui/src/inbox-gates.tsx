@@ -175,26 +175,27 @@ export const GateButtons = ({
   );
 };
 
-// The decision on `gate` the server holds or sent, or why cedarloom refused it.
+// The decision on `gate` the server holds, by the id it is taken back with, or sent, or why cedarloom refused it.
 const decidedOf = (
   list: readonly HeldAnswer[],
   gate: OpenGate,
-): { decided: Decision | null; refused: string | null } => {
+): { decided: Decision | null; refused: string | null; held?: string } => {
   const held = list.find(({ id }) => id === answerId({ kind: 'gate', ...gate }));
   if (held?.answer.kind !== 'gate') return { decided: null, refused: null };
   return held.refusal === null
-    ? { decided: held.answer.decision, refused: null }
+    ? { decided: held.answer.decision, refused: null, ...(held.state === 'held' && { held: held.id }) }
     : { decided: null, refused: refusalText(held.refusal) };
 };
 
-// The buttons of one gate and what became of the last press: made, which the status line can take back, or why cedarloom refused it.
+// The buttons of one gate and what became of the last press: made, with its Undo while it can be taken back, or why cedarloom refused it.
 const Actions = ({ client, gate }: { client: Api; gate: OpenGate }): ReactNode => {
-  const { list, give } = useHeldAnswers(client);
+  const { list, give, takeBack } = useHeldAnswers(client);
   const deciding = useRequest(({ decision, now }: { decision: Decision; now: boolean }) =>
     give([gateAnswer(gate, decision, gateTask(gate))], now),
   );
-  const { decided, refused } = decidedOf(list, gate);
-  const failed = deciding.error ?? refused;
+  const taking = useRequest((id: string) => takeBack([id]));
+  const { decided, refused, held } = decidedOf(list, gate);
+  const failed = deciding.error ?? taking.error ?? refused;
   return (
     <Stack gap={4}>
       <GateButtons
@@ -208,7 +209,19 @@ const Actions = ({ client, gate }: { client: Api; gate: OpenGate }): ReactNode =
           {failed}
         </Text>
       )}
-      {decided !== null && <Text size="xs">{text('ui.gates.decided', { decision: decided })}</Text>}
+      {decided !== null && (
+        <Group gap="xs">
+          <Text size="xs">{text('ui.gates.decided', { decision: decided })}</Text>
+          <Button
+            size="compact-xs"
+            variant="default"
+            disabled={held === undefined}
+            onClick={() => held !== undefined && void taking.send(held)}
+          >
+            {text('ui.settings.undo', { key: 'none' })}
+          </Button>
+        </Group>
+      )}
     </Stack>
   );
 };
