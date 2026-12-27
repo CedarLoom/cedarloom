@@ -70,10 +70,17 @@ const parseLogChunk = (raw: unknown): LiveLogChunk | null => {
  */
 export const followLiveLog = (
   source: EventTarget & { close: () => void },
-  onChunk: (chunk: LiveLogChunk) => void,
-  onEnd: () => void,
-  onReconnect: () => void = () => undefined,
-  onError: () => void = () => undefined,
+  {
+    onChunk,
+    onEnd,
+    onReconnect = () => undefined,
+    onError = () => undefined,
+  }: {
+    onChunk: (chunk: LiveLogChunk) => void;
+    onEnd: () => void;
+    onReconnect?: () => void;
+    onError?: () => void;
+  },
 ): (() => void) => {
   let opened = false;
   const onOpen = (): void => {
@@ -196,21 +203,20 @@ export const LiveLog = ({
     setRead('reading');
     if (typeof EventSource === 'undefined') return undefined;
     const url = `/api/live/runs/${encodeURIComponent(runId)}/log`;
-    return followLiveLog(
-      new EventSource(url),
-      (chunk) =>
+    return followLiveLog(new EventSource(url), {
+      onChunk: (chunk) =>
         setState((prev) => {
           const base = prev.step === chunk.step ? prev.lines : [];
           const next = appendLines(base, chunk.text, prev.nextId);
           return { step: chunk.step, lines: next.lines, nextId: next.nextId };
         }),
-      () => setRead('done'),
-      () => {
+      onEnd: () => setRead('done'),
+      onReconnect: () => {
         setRead('reading');
         setState((prev) => ({ ...prev, lines: [] }));
       },
-      () => setRead('failed'),
-    );
+      onError: () => setRead('failed'),
+    });
   }, [runId]);
 
   const activeStep = state.lines.length > 0 ? state.step : step;

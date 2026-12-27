@@ -102,19 +102,18 @@ it('live log stream: follows log events, resets on reconnect, and closes EventSo
   let reconnects = 0;
   let failures = 0;
   let ended = false;
-  const stop = followLiveLog(
-    source,
-    (chunk) => chunks.push(chunk),
-    () => {
+  const stop = followLiveLog(source, {
+    onChunk: (chunk) => chunks.push(chunk),
+    onEnd: () => {
       ended = true;
     },
-    () => {
+    onReconnect: () => {
       reconnects += 1;
     },
-    () => {
+    onError: () => {
       failures += 1;
     },
-  );
+  });
 
   source.dispatchEvent(new Event('open'));
   source.dispatchEvent(
