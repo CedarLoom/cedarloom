@@ -37,6 +37,8 @@ case "$*" in
   "pr list -R o/busy --state open --limit "*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${busyPrs}' ;;
   "pr list -R o/full --state open --limit "*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${drafts}' ;;
   "api repos/o/busy/actions/runs/77 "*) echo o/busy ;;
+  "api repos/o/busy/commits/"*) echo 2026-12-13T00:00:00Z ;;
+  "api -i repos/o/busy/issues/"*|"api -i repos/o/busy/pulls/"*) sleep 0.3; echo "ended $*" >> '${calls}' ;;
   'api -i -H If-None-Match: "e1" repos/o/c/issues/1/comments?per_page=100 '*) printf 'HTTP/2.0 304 Not Modified\\r\\nEtag: "e1"\\r\\n\\r\\n'; echo 'unexpected end of JSON input' >&2; exit 1 ;;
   "api -i repos/o/c/issues/1/comments?per_page=100 "*) printf 'HTTP/2.0 200 OK\\r\\nEtag: "e1"\\r\\n\\r\\n1\\n{"n":1}\\n' ;;
   "api -i repos/o/c/issues/2/comments?per_page=100 "*) printf 'HTTP/2.0 200 OK\\r\\nEtag: "e2"\\r\\n\\r\\n100\\n{"n":1}\\n' ;;
@@ -81,6 +83,22 @@ test('watcher calls: a poll after one that counted open pull requests reads them
   // o/busy reads none, and o/full, whose list came full, reads it as before.
   assert.deepEqual(gh.filter((c) => c.startsWith('pr list')).map((c) => c.split(' --json')[0]), ['pr list -R o/full --state open --limit 11', 'pr list -R o/full --state open --limit 200']);
   assert.deepEqual(mem.scoped.get('o/busy')!.heads, ['b-1', 'b-2']);
+});
+
+test('watcher calls: the four reads of each unchanged pull request go out once a round, all four at once', () => {
+  const before = readFileSync(busyPrs, 'utf8');
+  writeFileSync(busyPrs, JSON.stringify([1, 2].map((n) => ({ ...JSON.parse(before)[0], number: n, title: 'x', author: { login: 'me' }, headRefName: `b-${n}`, mergeStateStatus: 'BLOCKED', statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'IN_PROGRESS', conclusion: '', startedAt: '2026-12-13T00:00:00Z', detailsUrl: '' }] }))));
+  try {
+    const mem = memory();
+    traced(() => cycle(mem));
+    // Without the last count the second round lists them by gh pr list too, as the count query's lists hold others.
+    mem.open!.clear();
+    const reads = traced(() => cycle(mem)).gh.filter((c) => /^(ended )?api -i repos\/o\/busy\/(issues|pulls)\//.test(c));
+    let open = 0, most = 0;
+    for (const line of reads) most = Math.max(most, line.startsWith('ended') ? open-- : ++open);
+    assert.equal(most, 4);
+    assert.deepEqual(reads.filter((c) => !c.startsWith('ended')).map((c) => c.split('?')[0]!).sort((a, b) => a.localeCompare(b)), ['issues/1/comments', 'issues/1/events', 'issues/2/comments', 'issues/2/events', 'pulls/1/comments', 'pulls/1/reviews', 'pulls/2/comments', 'pulls/2/reviews'].map((path) => `api -i repos/o/busy/${path}`));
+  } finally { writeFileSync(busyPrs, before); }
 });
 
 test('watcher calls: conditional read reuses a 304 answer, and reads every page of a full page', () => {

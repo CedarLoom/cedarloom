@@ -90,6 +90,8 @@ const treeFile = join(root, 'tree');
 // #10's comments as the watcher's --jq filter prints them: their count, then one JSON line each; none by default.
 const issueComments = join(root, 'issue-comments');
 writeFileSync(issueComments, '0\n');
+// Once it exists, the comments #10 gets while the merge of #9, whose turn comes first, is judged.
+const lateText = join(root, 'late-text');
 // #10's label events as the watcher's --jq filter prints them, in the same form; none by default.
 const labelEventsFile = join(root, 'label-events');
 writeFileSync(labelEventsFile, '0\n');
@@ -177,6 +179,7 @@ case "$*" in
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
+  "api repos/o/a/pulls/9 --jq"*) [ ! -e '${lateText}' ] || cp '${lateText}' '${issueComments}' ;;
   "api -i repos/o/a/pulls/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/a/issues/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${issueComments}' ;;
   "api -i repos/o/a/issues/10/events?"*) printf 'HTTP/2.0 200 OK\\n\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${labelEventsFile}' ;;
@@ -476,7 +479,7 @@ type Gate = {
 // Each pull request without a build job gets an ended medium one, which no review gate holds (merge/review-gate.mts reviewGate).
 const gate = (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [], threads = [], built = true, conflict = false, blocked = false }: Gate = {}) => {
   const head = tip('feat/7-x'), user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
-  const heads: Record<number, [string, string]> = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'] };
+  const heads: Record<number, [string, string]> = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'], 9: [tip('feat/9-x'), 'feat/9-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true, ...config }));
   writeFileSync(headFile, `${head}\n`);
   writeFileSync(compared, files);
@@ -511,6 +514,14 @@ test('watcher merge: the changed files come from GitHub\'s test merge of the jud
   // owner.json keeps why, which the cedarloom command's overview shows.
   const { reason, cap } = JSON.parse(readFileSync(join(dir, 'owner.json'), 'utf8'))['o/a#10'];
   assert.deepEqual([reason, cap], ['not merged, labelled cl:needs-human: sensitive paths .github/workflows/ci.yml', null]);
+});
+
+test('watcher merge: a text that asks for changes and comes after the round began its reads, in the turn of the pull request before, holds the merge', () => {
+  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const merged = () => gate([9, 10], { files }).gh.filter((c) => c.startsWith('pr merge 10 ')).length;
+  writeFileSync(lateText, `1\n${JSON.stringify({ author: 'o', association: 'OWNER', body: 'Please rename foo.', at: new Date().toISOString(), url: 'https://github.com/o/a/pull/10#issuecomment-3', editors: [] })}\n`);
+  try { assert.equal(merged(), 0); } finally { rmSync(lateText); writeFileSync(issueComments, '0\n'); }
+  assert.equal(merged(), 1);
 });
 
 test('watcher merge: a file a sensitive link of the default branch leads to, read from GitHub, takes cl:needs-human, and so does a tree GitHub truncates', () => {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, gatesOf, idleJobs, measure, parsePs, parseSysctl, parseVmStat, pollUsage, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type Machine, type Readings, type Sample } from '../src/capacity.mts';
+import { admit, askUsage, capacity, cpuBusy, endContainers, estimate, followUpThrottle, gatesOf, idleJobs, measure, parsePs, parseSysctl, parseVmStat, pollUsage, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type Machine, type Readings, type Sample } from '../src/capacity.mts';
 import type { Candidate, Job } from '../src/common.mts';
 import { pastReadings } from '../src/day-readings.mts';
 import { throttleFollowUps } from '../src/poll/machine-checks.mts';
@@ -350,6 +350,21 @@ test('usage readings: with no start asking, each poll keeps a reading ten minute
     { agent: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 1, pct: 10 }] },
     { agent: 'claude', at: '2026-12-14T08:12:00.000Z', fiveHour: [{ account: 1, pct: 20 }] },
   ]);
+});
+
+test('usage readings: an agent that did not answer is asked again five minutes later and reads as failed until then; one that fails at once is asked each time', () => {
+  let now = 0;
+  const asked: Agent[][] = [];
+  const ask = (minutes: number, ms: number) => {
+    now = minutes * 60_000;
+    return askUsage(['claude', 'codex'], (due) => {
+      asked.push(due);
+      now += ms;
+      return due.map((agent) => (agent === 'codex' ? { agent, reader: 'x', state: 'unknown', why: 'ran past 10 s' } : { agent, reader: 'x', state: 'read', accounts: [] }));
+    }, () => now).map((u) => u.state);
+  };
+  for (const [minutes, ms] of [[0, 10_000], [3, 100], [6, 100], [7, 100]] as const) assert.deepEqual(ask(minutes, ms), ['read', 'unknown']);
+  assert.deepEqual(asked, [['claude', 'codex'], ['claude'], ['claude', 'codex'], ['claude', 'codex']]);
 });
 
 test('host capacity: a usage term holds the candidate agent\'s workers alone, beside the workers on other agents', () => {
