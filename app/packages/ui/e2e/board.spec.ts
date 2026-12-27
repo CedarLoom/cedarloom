@@ -7,6 +7,7 @@ import {
   machine,
   start,
   overview,
+  boxOf,
   queue,
   dashboards,
   endedTask,
@@ -108,7 +109,7 @@ test('the board has one row per project, whose numbers list their tasks beside i
   const ready = panel.getByRole('button', { name: 'acme/app, Ready: 2' });
   await unmoved(page, async () => {
     await ready.press('Enter');
-    await expect(cellPane(page, 'app: Ready')).toContainText('Unblocks 2 issues');
+    await expect(cellPane(page, 'app: Ready')).toContainText('Unblocks 2 tickets');
   });
   await expect(cellPane(page, 'app: Ready').getByRole('link', { name: 'Blocked by #12' })).toHaveAttribute(
     'href',
@@ -187,7 +188,7 @@ test('the work board shows the rows of local files first, and none moves when Gi
   const before = [await placesOf(app), await placesOf(items)];
   github.resolve();
   await expect(total).toHaveText(/ 1$/);
-  await expect(items.first()).toContainText('Unblocks 2 issues');
+  await expect(items.first()).toContainText('Unblocks 2 tickets');
   expect([await placesOf(app), await placesOf(items)]).toEqual(before);
 });
 
@@ -488,6 +489,10 @@ test('the start order sorts, searches and filters its rows, and fits every width
   await page.getByLabel('Title, project or number').fill('nothing like it');
   await expect(page.getByRole('main')).toContainText('No ticket matches.');
   await fitsEverywhere(page);
+  // Beside the side column the title keeps the room a long one needs.
+  await page.getByLabel('Title, project or number').fill('');
+  await page.setViewportSize({ width: 1366, height: 900 });
+  expect((await boxOf(page.getByRole('columnheader', { name: 'Ticket' }))).width).toBeGreaterThan(240);
 });
 
 test('each of the start order and Bench explains an empty view and what fills it', async ({ page }) => {

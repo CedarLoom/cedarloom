@@ -40,7 +40,7 @@ type Queued = components['schemas']['StartQueue'];
 type Watched = components['schemas']['WatcherOverview'];
 type TaskList = components['schemas']['TaskList'];
 
-const COLUMNS = ['place', 'task', 'starts', 'why', 'risk', 'move'] as const;
+const COLUMNS = ['place', 'issue', 'starts', 'why', 'risk', 'move'] as const;
 const isSort = (column: (typeof COLUMNS)[number]): column is QueueColumn => column !== 'why' && column !== 'move';
 
 const refOf = (row: QueueRow): string => row.issue ?? itemOf(row);
@@ -306,6 +306,7 @@ const Listed = ({ client, watched, queue, rows, edit }: ListedProps): ReactNode 
       <div className="queue-list">
         <Listing
           columns={COLUMNS}
+          wide={['why']}
           sortable={QUEUE_SORTS}
           sort={sort}
           onSort={(column) => {

@@ -90,7 +90,11 @@ const Facts = ({
         value={money(costOf(spent?.filter(({ day }) => day === today) ?? null))}
         label={text('ui.home.fact', { fact: 'today' })}
       />
-      <Anchor c="inherit" underline="always" renderRoot={(props) => <Link to="/cost" {...props} />}>
+      <Anchor
+        c="inherit"
+        underline="always"
+        renderRoot={(props) => <Link to="/cost" search={{ tab: 'groups' }} {...props} />}
+      >
         <Fact value={money(costOf(spent))} label={text('ui.home.fact', { fact: 'week' })} />
       </Anchor>
       {/* Its place is there before it is known, so a row it takes on a phone moves nothing. */}

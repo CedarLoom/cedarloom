@@ -456,11 +456,31 @@ test('each address of a view that is a tab opens it on its page, and a pick keep
     await expect(shown).toHaveText(tab);
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(viewLink(page, view)).toHaveAttribute('aria-current', 'page');
+    // The browser tab names what is open, a page's first tab by its page.
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(page).toHaveTitle(`${tab === 'Metrics' || tab === 'All settings' ? view : tab} · CedarLoom`);
   }
   await shown.press('ArrowRight');
   await expect(page).toHaveURL(new URL('/settings?tab=display', target.url).href);
   await expect(shown).toHaveText('Display');
   await expect(shown).toBeFocused();
+});
+
+test('an address without a page says so in the shell, and a load breaks no Content Security Policy', async ({
+  page,
+}) => {
+  const refused: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().toLowerCase().includes('security policy')) refused.push(message.text());
+  });
+  await viewWith(page, { ...machine, ...dashboards }, '/bord');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+  await expect(page).toHaveTitle('Page not found · CedarLoom');
+  await accessible(page);
+  await main.getByRole('link', { name: 'Go to Home' }).click();
+  await expect(page).toHaveTitle('Home · CedarLoom');
+  expect(refused).toEqual([]);
 });
 
 test('full chip: every view says that CedarLoom decides on its own, linking to the setting; none without it', async ({

@@ -26,7 +26,14 @@ import { offOrOf, startOfValue, valueField } from './off-or-value.ts';
 import { Overridden } from './overridden.tsx';
 import { type FieldDraft, type OffOrDraft, SettingControl } from './setting-control.tsx';
 import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } from './setting-cells.ts';
-import { filterSettingFields, settingActions, settingSections, simpleDraft, simpleValue } from './setting-draft.ts';
+import {
+  filterSettingFields,
+  searchRank,
+  settingActions,
+  settingSections,
+  simpleDraft,
+  simpleValue,
+} from './setting-draft.ts';
 import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrite, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
 import { onTriggersPage } from './setting-rows.ts';
@@ -574,6 +581,35 @@ const SettingFilter = ({
   </Group>
 );
 
+// The limits of this computer, also where their file is refused, which says so.
+const HostLimits = ({
+  client,
+  read,
+  limits,
+  forceOpen,
+  isCurrent,
+}: Pick<SectionProps, 'client' | 'read' | 'forceOpen' | 'isCurrent'> & {
+  limits: readonly SettingField[];
+}): ReactNode =>
+  (limits.length > 0 || read.host.error !== null) && (
+    <HostSection read={read} fields={limits} forceOpen={forceOpen}>
+      {(limit) => (
+        <Setting
+          key={limit.path.join('.')}
+          client={client}
+          read={read}
+          field={limit}
+          scope="host"
+          current={isCurrent(limit)}
+        />
+      )}
+    </HostSection>
+  );
+
+// Whether the search fits the first of `some` better than the first of `others`, each list its best match first.
+const leads = ([some]: readonly SettingField[], [other]: readonly SettingField[], query: string): boolean =>
+  some !== undefined && other !== undefined && searchRank(some, query) < searchRank(other, query);
+
 interface SettingsFormProps {
   client: Api;
   read: SettingsRead;
@@ -603,14 +639,20 @@ export const SettingsForm = ({ client, read, field, blocks, actionsOf }: Setting
     // The setting changed last stays with its Undo, also once it is no longer set.
     return filterSettingFields(all, { query, setOnly: false }).filter((one) => shown.has(one) || isLast(one));
   };
-  const sections = settingSections(visible('user'));
+  const user = visible('user');
+  const sections = settingSections(user);
   const host = visible('host');
   const forceOpen = query.trim() !== '';
+  const hostSection = (
+    <HostLimits client={client} read={read} limits={host} forceOpen={forceOpen} isCurrent={isCurrent} />
+  );
+  const hostFirst = leads(host, user, query);
   return (
     <Stack gap="md">
       <Text>{text('ui.settings.all')}</Text>
       <SettingFilter query={query} search={setQuery} setOnly={setOnly} pick={setSetOnly} />
       {sections.length + host.length === 0 && <Text c="dimmed">{text('ui.settings.no-matches')}</Text>}
+      {hostFirst && hostSection}
       {sections.map(({ name, fields }) => (
         <Section
           key={name}
@@ -624,20 +666,7 @@ export const SettingsForm = ({ client, read, field, blocks, actionsOf }: Setting
           isCurrent={isCurrent}
         />
       ))}
-      {(host.length > 0 || read.host.error !== null) && (
-        <HostSection read={read} fields={host} forceOpen={forceOpen}>
-          {(limit) => (
-            <Setting
-              key={limit.path.join('.')}
-              client={client}
-              read={read}
-              field={limit}
-              scope="host"
-              current={isCurrent(limit)}
-            />
-          )}
-        </HostSection>
-      )}
+      {!hostFirst && hostSection}
     </Stack>
   );
 };

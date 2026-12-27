@@ -102,7 +102,7 @@ const SORT_CASES: readonly [QueueColumn, 'asc' | 'desc', readonly string[]][] = 
     ['acme/site#3', 'scheduled acme/site', 'acme/app#30', 'acme/docs#7', 'acme/app#14', 'follow-up acme/site#20'],
   ],
   [
-    'task',
+    'issue',
     'asc',
     ['follow-up acme/site#20', 'acme/app#30', 'scheduled acme/site', 'acme/app#14', 'acme/site#3', 'acme/docs#7'],
   ],

@@ -204,7 +204,7 @@ test('cli compat parse mismatch: a failure at the app version keeps the report l
   );
   const alerts = page.getByRole('alert');
   await expect(alerts).toHaveCount(1);
-  const report = alerts.first().getByRole('link', { name: 'Report this issue' });
+  const report = alerts.first().getByRole('link', { name: 'Report this problem' });
   await expect(report).toHaveAttribute('href', /template=bug\.yml&.*steps=1\.%20Open%20the%20page%20%60%2Ftasks%60/);
   await accessibleInBoth(page);
 });
@@ -232,7 +232,7 @@ test('cli compat kept failure: retained answer with a shape failure header shows
     '/settings?tab=config',
   );
   const status = page.getByRole('status');
-  await expect(status.getByRole('link', { name: 'Report this issue' })).toBeVisible();
+  await expect(status.getByRole('link', { name: 'Report this problem' })).toBeVisible();
   await expect(page.getByRole('main')).toContainText('features.monitor');
   await accessibleInBoth(page);
 });
