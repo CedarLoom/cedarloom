@@ -97,6 +97,13 @@ test('health issue once: a fixable check files one issue and a second detection 
   assert.deepEqual([worse.create, worse.edit.map((e) => e.number)], [[], [7]]);
 });
 
+test('health issue once: an issue the owner closed after the check changed files none, one that went wrong again since files anew', () => {
+  const checks = [check('leftover-containers', 'warn', 'Stop the containers.')];
+  const filed = healthIssues({ checks, issues: [], hidden: [] }).create[0]!;
+  assert.equal(healthIssues({ checks, issues: [opened(7, filed, '2026-12-21T00:00:00.000Z')], hidden: [] }).create.length, 0);
+  assert.equal(healthIssues({ checks, issues: [opened(7, filed, '2026-12-19T00:00:00.000Z')], hidden: [] }).create.length, 1);
+});
+
 test('health issue once: an issue without the agent line is not the check\'s, and a private name stays out', () => {
   const checks = [check('leftover-containers', 'fail', 'Stop the containers.')];
   assert.equal(healthIssues({ checks, issues: [{ number: 1, title: 'health: leftover-containers', body: 'my own note', closedAt: null }], hidden: [] }).create.length, 1);
