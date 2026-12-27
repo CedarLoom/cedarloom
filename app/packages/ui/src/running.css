@@ -16,6 +16,11 @@
   display: block;
 }
 
+/* A long project name breaks before it widens its part. */
+.home-fact > span {
+  overflow-wrap: anywhere;
+}
+
 .home-fact > b {
   font-variant-numeric: tabular-nums;
 }

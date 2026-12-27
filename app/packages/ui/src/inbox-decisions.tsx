@@ -73,6 +73,7 @@ const cellsOf = ({
       onClick={open}
     >
       <span className="inbox-ask-title">{titled ? ask.title : kindText(ask)}</span>
+      {!titled && <VisuallyHidden>{ask.ref}</VisuallyHidden>}
       <Why ask={ask} titled={titled} />
     </button>,
     ask.ref === null ? text('ui.steps.machine') : <Reference key="repo" item={ask.ref} />,

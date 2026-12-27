@@ -12,6 +12,12 @@ import { language, text } from './message.ts';
 import { modelName } from './override-names.ts';
 import { Scoped } from './repo-scope.tsx';
 
+// A model by its name; one whose id also names an owner keeps the id, as two owners may offer the same model.
+const nameOf = (id: string): string => {
+  const [vendor = '', ...path] = id.split('/');
+  return path.length === 1 ? modelName(vendor, id) : id;
+};
+
 // What changed since the last run, so its result may no longer hold, in a line that keeps its height.
 const Changed = ({ changed }: Pick<BenchRunList, 'changed'>): ReactNode => (
   <Text size="sm" mih="1.5rem">
@@ -19,9 +25,7 @@ const Changed = ({ changed }: Pick<BenchRunList, 'changed'>): ReactNode => (
       <>
         {text('ui.bench.changed', {
           list: new Intl.ListFormat(language).format([
-            ...changed.models.map((model) =>
-              text('ui.bench.changed.part', { part: 'model', model: modelName(model.split('/')[0] ?? '', model) }),
-            ),
+            ...changed.models.map((model) => text('ui.bench.changed.part', { part: 'model', model: nameOf(model) })),
             ...changed.parts.map((part) => text('ui.bench.changed.part', { part, model: '' })),
           ]),
         })}{' '}

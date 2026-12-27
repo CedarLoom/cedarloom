@@ -94,7 +94,7 @@ const Facts = ({
         <Fact value={money(costOf(spent))} label={text('ui.home.fact', { fact: 'week' })} />
       </Anchor>
       {/* Its place is there before it is known, so a row it takes on a phone moves nothing. */}
-      <div style={{ visibility: most === undefined || most.usd === 0 ? 'hidden' : undefined }}>
+      <div title={most?.repo} style={{ visibility: most === undefined || most.usd === 0 ? 'hidden' : undefined }}>
         <Fact
           value={costText(most?.usd ?? null)}
           label={text('ui.home.most', { repo: shortRepoOf(most?.repo ?? '') })}
