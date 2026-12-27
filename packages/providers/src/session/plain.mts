@@ -3,7 +3,7 @@
 // This file is the command alone: start.mts, status.mts and cleanup.mts beside it hold its subcommands and runner.mts the job's own process,
 // on settings.mts, credentials.mts, origin.mts and worktree.mts. The terminal provider (terminal.mts) shares them; worker.mts is what every
 // provider shares, with worker-files.mts, process.mts (job records), packages/shared/src/process-group.mts and containers.mts.
-// Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] --sandbox none|srt|podman|docker [--worktrees-beside-clone] [--read <folder>]... | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] --sandbox none|srt|podman|docker [--worktrees-beside-clone] [--read <folder>]... | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> [--dry-run] | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] --sandbox none|srt|podman|docker [--brief-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job> [<account> <accounts provider>]: the job's own process, which start launches)
 import { realpathSync } from 'node:fs';
@@ -32,7 +32,7 @@ function main() {
     const out = command === 'capabilities' ? capabilities(rest)
       : command === 'start' ? start(rest)
       : command === 'regenerate' ? regenerate(rest)
-      : command === 'status' ? status(rest[0] ?? '')
+      : command === 'status' ? status(rest[0] ?? '', rest[1] === '--dry-run')
       : command === 'stop' ? stop(rest[0] ?? '')
       : command === 'pause' ? pause(rest[0] ?? '')
       : command === 'resume' ? resume(rest[0] ?? '')

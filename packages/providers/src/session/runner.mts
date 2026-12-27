@@ -18,7 +18,7 @@ import { telemetryArgs, telemetryVars } from './otel.mts';
 import { repinEnv } from './pinned-env.mts';
 import { inBox } from './settings.mts';
 import { GRACE } from './status.mts';
-import { NUDGE, withoutClaudeConfigDir, wrapped, type WorkerAccount } from './worker.mts';
+import { endLeftovers, NUDGE, withoutClaudeConfigDir, wrapped, type WorkerAccount } from './worker.mts';
 import { BRIEF, PROMPT, RESULT } from './worker-files.mts';
 
 const RESUME = `Your turn ended while a subagent you started still ran, and the headless session stopped it. Run it again in the foreground, wait for it in this turn, and go on with ${BRIEF}.`;
@@ -135,14 +135,20 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
     stopRenewal();
     if (app) removeAppToken(job.dir);
   }
-  if (!signalled && existsSync(join(job.worktree, RESULT))) await endLingering(dirname(output), hidden);
+  // A stop ends what is left itself, once the group had its time.
+  if (signalled) return;
+  // One that may still run is status's to end, which reports no end until it did (endLeft).
+  const left = () => { if (!box.engine) try { endLeftovers(dirname(output), 'worker.log'); } catch (e) { console.error(`${new Date().toISOString()} ${(e as Error).message}`); } };
+  if (existsSync(join(job.worktree, RESULT))) await endLingering(dirname(output), hidden, left);
+  left();
 }
 
 // A process the CLI left in the job's process group, such as an MCP or dev server, would keep the group alive after the worker's
 // result: LINGER_MS after the CLI's end, SIGTERM to the group, and SIGKILL 10 seconds later to what remains, this process with it,
 // as stop does. A group that empties earlier ends the wait. It first writes GRACE in the job folder (dir), so status reads the result
-// while this process only waits. Each signal, and a group it cannot read, adds a line to worker.log.
-async function endLingering(dir: string, hidden: string[]) {
+// while this process only waits. left ends what left the group, before a SIGKILL ends this process too. Each signal, and a group it
+// cannot read, adds a line to worker.log.
+async function endLingering(dir: string, hidden: string[], left: () => void) {
   const pgid = process.pid;
   const log = (text: string) => console.error(scrubbed(`${new Date().toISOString()} processes left after the result: ${text}`, hidden));
   writeFileSync(join(dir, GRACE), '');
@@ -157,6 +163,6 @@ async function endLingering(dir: string, hidden: string[]) {
   try {
     if (!(await wait(LINGER_MS))) return;
     signal('SIGTERM');
-    if (await wait(10_000)) signal('SIGKILL');
+    if (await wait(10_000)) { left(); signal('SIGKILL'); }
   } catch (e) { log(`group not read, left running: ${(e as Error).message}`); }
 }

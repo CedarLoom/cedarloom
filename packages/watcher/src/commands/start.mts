@@ -120,6 +120,9 @@ export function start(debug: boolean) {
   // session, which would end the supervisor, the watcher and its workers with it.
   const env = { ...process.env };
   delete env['ORCA_PROVIDER_TREE'];
+  // Nor with a worker's temp folder, by which the worker's end finds what it left (endLeftovers) and which goes with its job:
+  // session/<provider>/<job>/tmp in any state folder, as that worker's may not be this watcher's.
+  if (/[\\/]session[\\/][^\\/]+[\\/][0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[\\/]tmp([\\/]|$)/.test(env['TMPDIR'] ?? '')) delete env['TMPDIR'];
   const child = spawn(process.execPath, [SELF, 'supervise', level], { cwd: DIR, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);

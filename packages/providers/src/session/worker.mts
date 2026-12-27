@@ -2,7 +2,7 @@
 // state folder, its Claude Code settings, the checks of its reads, its brief and the merge into its worktree. The built-in
 // session providers, the bench and the dev container script import it; it starts no worker and reads no credential.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -11,8 +11,9 @@ import { agent } from '@cedarloom/hosts/agent/contract';
 import { hostPlugin } from '@cedarloom/hosts/agent/installs';
 import { HOSTS, workerOf, type Agent, type Worker } from '@cedarloom/hosts/registry';
 import { startShortAnswers } from '@cedarloom/hosts/short-answers';
-import { REPO_VARS } from '@cedarloom/shared/child';
+import { escaped, REPO_VARS } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
+import { leftovers, reap } from '@cedarloom/shared/leftovers';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { lastWrite, stateFolder, userFolder } from '@cedarloom/shared/state';
 import { accountsProvider } from '../accounts/registry.mts';
@@ -44,6 +45,23 @@ export function forgetWorktree(repo: string, worktree: string) {
 const STATE = stateFolder();
 // A provider's folder of job folders: session/<provider>.
 export const stateDir = (name: string) => join(STATE, name);
+
+// Ends the Node.js processes an ended worker left outside its process group, such as a server its test detached, and names each in log,
+// a file of the job folder dir. They are found by the job's temp folder, the worker's TMPDIR, which no other worker carries; not by
+// dir, as a user's own program may name a log in it. One that ends by itself within 2 seconds is not killed. Throws an error marked
+// mayRun where the processes cannot be listed or one still runs 2 seconds after its SIGKILL.
+export function endLeftovers(dir: string, log: string) {
+  const temp = join(dir, 'tmp');
+  const left = () => { try { return leftovers(temp).length > 0; } catch (e) { throw Object.assign(new Error(`a process the worker left may still run: ${(e as Error).message}`, { cause: e }), { mayRun: true }); } };
+  if (!left()) return;
+  const lines = reap(temp, 2_000).map(({ pid, command }) => `${new Date().toISOString()} process left by the worker stopped: ${pid} ${escaped(command).slice(0, 200)}\n`);
+  if (lines.length) try { appendFileSync(join(dir, log), lines.join(''), { mode: 0o600 }); } catch (e) { console.error(`${log} not written: ${(e as Error).message}`); }
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  for (const until = Date.now() + 2_000; left();) {
+    if (Date.now() > until) throw Object.assign(new Error('a process the worker left still runs after SIGKILL'), { mayRun: true });
+    Atomics.wait(wait, 0, 0, 100);
+  }
+}
 
 // The worker's Compose project, <repo>-<first 8 characters of the job id>: devcontainer up names the project after the worktree's
 // folder, the same for every worker, and would attach one worker to another's container. Compose takes [a-z0-9_-] only.

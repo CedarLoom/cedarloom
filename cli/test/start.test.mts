@@ -35,15 +35,18 @@ test('cli: start replaces a running watcher of another version, and refuses besi
   assert.throws(() => process.kill(old, 0), 'the old supervisor ended');
 });
 
-test('cli: start and restart in a worker on another account act on its listed install, and the watcher they start gets no plugin folder of the worker', (t) => {
+test('cli: start and restart in a worker on another account act on its listed install, and the watcher they start gets no plugin or temp folder of the worker', (t) => {
   const { home, cli } = setup('{}\n');
   stopAfter(t, home);
   const bin = join(home, 'bin'), seen = join(home, 'seen');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "\${CEDARLOOM_PLUGIN_DIR-unset} \${CEDARLOOM_SKILLS_DIR-unset}" >> '${seen}'\necho "[]"\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "\${CEDARLOOM_PLUGIN_DIR-unset} \${CEDARLOOM_SKILLS_DIR-unset} \${TMPDIR-unset}" >> '${seen}'\necho "[]"\n`, { mode: 0o755 });
   // No service manager answers, so start runs the supervisor itself.
   for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CEDARLOOM_PLUGIN_DIR: join(PLUGINS, 'cedarloom') });
+  // The end of the worker kills each process that carries its temp folder, here one in another state folder than the watcher's.
+  const temp = join(home, 'other', 'session', 'plain', '00000000-0000-4000-8000-000000000000', 'tmp');
+  mkdirSync(temp, { recursive: true });
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CEDARLOOM_PLUGIN_DIR: join(PLUGINS, 'cedarloom'), TMPDIR: temp });
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json'), listed = readFileSync(list, 'utf8');
   writeFileSync(list, listed.replace(/"version":"[^"]+"/, '"version":"0.2.0"'));
   for (const name of ['start', 'restart']) assert.match(run(name).stderr, /does not run cedarloom 0\.2\.0 in Claude Code/, name);
@@ -53,5 +56,5 @@ test('cli: start and restart in a worker on another account act on its listed in
   const pause = new Int32Array(new SharedArrayBuffer(4));
   // The shell creates the file before it writes the line: wait for a whole line.
   for (const end = Date.now() + 60_000; Date.now() < end && !(existsSync(seen) && readFileSync(seen, 'utf8').includes('\n'));) Atomics.wait(pause, 0, 0, 100);
-  assert.deepEqual([...new Set(readFileSync(seen, 'utf8').trim().split('\n'))], ['unset unset']);
+  assert.deepEqual([...new Set(readFileSync(seen, 'utf8').trim().split('\n'))], ['unset unset unset']);
 });

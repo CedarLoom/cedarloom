@@ -80,7 +80,7 @@ if (process.platform !== 'win32') {
 process.on('exit', () => {
   const left = reap(dir, 3000);
   if (left.length) {
-    console.error(`processes from this test's sandbox ${dir} still ran at the end and were killed: ${left.join(', ')}`);
+    console.error(`processes from this test's sandbox ${dir} still ran at the end and were killed: ${left.map(({ pid, command }) => `${pid} ${command}`).join(', ')}`);
     process.exitCode = 1;
   }
   rmSync(dir, { recursive: true, force: true });
