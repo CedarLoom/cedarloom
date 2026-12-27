@@ -2,8 +2,8 @@
 import { type SpawnOptions } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, isAbsolute, join } from 'node:path';
+import { openCodeConfig, openCodeInstall } from '@cedarloom/hosts/agent/installs';
 import { hooksDisabled } from '@cedarloom/hosts/copilot';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
@@ -98,6 +98,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
     const configFile = join(codexHome(), 'config.toml');
     const tables = codexTables();
     const market = tables.get(`marketplaces.${MARKETPLACE}`);
+    const unquoted = (value: string | undefined) => value?.replace(/^"(.*)"$/, '$1');
     const id = `${PLUGIN}@${MARKETPLACE}`;
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];
     // The plugin's trust check, run from the plugin agent's install, whose watcher runs the session providers, else from Codex's; a reply of
@@ -112,7 +113,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
       return [
         compared('codex', 'installed', true, true, ''),
         compared('codex', 'version', latest, inCodex.version, versionFix(updateFix())),
-        (() => { const actual = sourceOf(market?.['source'], market?.['ref']); return compared('codex', 'source', sourceMatches(actual) ? actual : SOURCE, actual, `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`); })(),
+        (() => { const actual = sourceOf(unquoted(market?.['source']), unquoted(market?.['ref'])); return compared('codex', 'source', sourceMatches(actual) ? actual : SOURCE, actual, `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`); })(),
         compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
         compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`),
       ];
@@ -131,32 +132,17 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
     ]));
   }
 
-  // OpenCode loads the plugin folder its global config's plugins list names, relative to that file; a later "-<id>" entry, or a
-  // pattern of it ("-*", "-<prefix>.*"), turns it off and a later "<id>" back on.
-  // shortcut: reads opencode.json as plain JSON (no comments, not opencode.jsonc) and IDs only after the folder's entry; parse JSONC if a setup goes unseen.
-  const openFile = join(dirname(dirname(userFile())), 'opencode', 'opencode.json');
-  const openPlugins = onPath('opencode') ? (readJson(openFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
-  const entries = Array.isArray(openPlugins) ? openPlugins : [];
-  // A folder entry: a path, a file:// URL, or either as the object form's package; a URL Node cannot convert names no folder.
-  const entryFolder = (entry: unknown) => {
-    const e = isObject(entry) ? entry['package'] : entry;
-    if (typeof e !== 'string' || !/^(\.{0,2}\/|file:\/\/)/.test(e)) return undefined;
-    try { return resolve(dirname(openFile), e.startsWith('file://') ? fileURLToPath(e) : e); } catch { return undefined; }
-  };
-  const at = entries.findIndex((e) => { const f = entryFolder(e); return f !== undefined && (readJson(join(f, 'package.json')) as Doc | undefined)?.['name'] === PLUGIN; });
-  const openFolder = entryFolder(entries[at]);
-  if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom && node <folder>/cedarloom/plugins/opencode/opencode/install.mjs, then add "<folder>/cedarloom/plugins/opencode" to plugins in ${openFile}`);
+  const openFile = openCodeConfig(process.env);
+  const open = onPath('opencode') ? openCodeInstall(process.env, (folder) => existsSync(scriptIn(folder, HOSTS.opencode.hookFile))) : undefined;
+  if (!open) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom && node <folder>/cedarloom/plugins/opencode/opencode/install.mjs, then add "<folder>/cedarloom/plugins/opencode" to plugins in ${openFile}`);
   else {
     installedAgents.push('opencode');
-    folders.opencode = openFolder;
-    const matches = (pattern: string) => pattern === '*' || pattern === PLUGIN || (pattern.endsWith('.*') && PLUGIN.startsWith(pattern.slice(0, -1)));
-    let on = true;
-    for (const e of entries.slice(at + 1)) if (typeof e === 'string' && entryFolder(e) === undefined && matches(e.replace(/^-/, ''))) on = !e.startsWith('-');
-    const version = (readJson(join(openFolder, 'package.json')) as Doc)['version'];
+    folders.opencode = open.path;
+    const version = (readJson(join(open.path, 'package.json')) as Doc)['version'];
     agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('opencode', 'installed', true, true, ''),
-      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(openFix(openFolder))),
-      compared('opencode', 'enabled', true, on, `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${openFile}`),
+      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(openFix(open.path))),
+      compared('opencode', 'enabled', true, open.enabled, `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${openFile}`),
     ]));
   }
 

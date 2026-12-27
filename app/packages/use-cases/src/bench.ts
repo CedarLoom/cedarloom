@@ -10,6 +10,7 @@ import {
   type BenchRunPicks,
   type BenchRunSummary,
   BenchScope,
+  BenchDiff,
   BenchShow,
   BenchShowTry,
   BenchSuggested,
@@ -138,6 +139,10 @@ export const benchUseApply = async (
 /** Every recorded bench run, the newest first, from `cedarloom bench runs --json`. */
 export const benchRunList = (exec: Exec): Promise<Opened<BenchRunList>> =>
   whole(exec, 'cedarloom', ['bench', 'runs', '--json'], BenchRunList);
+
+/** What changed between two bench runs, from `cedarloom bench diff <a> <b> --json`. */
+export const benchDiff = (exec: Exec, before: string, after: string): Promise<Opened<BenchDiff>> =>
+  whole(exec, 'cedarloom', ['bench', 'diff', before, after, '--json'], BenchDiff);
 
 /** One bench run in full, from `cedarloom bench show <run> --json`. */
 export const benchShow = (exec: Exec, run: string): Promise<Opened<BenchShow>> =>

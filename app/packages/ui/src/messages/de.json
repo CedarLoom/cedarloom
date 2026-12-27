@@ -165,6 +165,7 @@
           "watcher_restarted": ["Watcher-Neustarts"],
           "choices_made": ["Für dich getroffene Entscheidungen"],
           "kaizen_waits": ["Wartet auf Kaizen"],
+          "bench_regression": ["Bench-Regressionen"],
           "other": ["Wartet"]
         }
       ]
@@ -278,6 +279,7 @@
           "watcher_restarted": ["Neugestartet"],
           "choices_made": ["Entscheidungen"],
           "kaizen_waits": ["Kaizen"],
+          "bench_regression": ["Regression"],
           "other": ["Wartet"]
         }
       ]
@@ -820,6 +822,38 @@
         }
       ]
     ],
+    "ui.bench.diff": [
+      [
+        "what",
+        "select",
+        {
+          "about": ["Lauf ", ["before"], " zu Lauf ", ["after"], "."],
+          "added": ["Nur im neueren Lauf: ", ["list"]],
+          "removed": ["Nur im älteren Lauf: ", ["list"]],
+          "same": ["Am Setup hat sich nichts geändert."],
+          "unread": ["Die Einstellungen wurden nicht verglichen, da ein Lauf sie nicht aufgezeichnet hat."],
+          "few": ["Weniger als 2 Aufgaben liefen in beiden, daher wird kein Messwert verglichen."],
+          "change": ["Änderung"],
+          "name": ["Name"],
+          "old": ["Vorher"],
+          "new": ["Nachher"],
+          "measure": ["Messwert"],
+          "difference": ["Änderung (95 %)"],
+          "unclear": ["nicht trennbar"],
+          "solved": ["Gelöst"],
+          "tokensPerSolved": ["Tokens je gelöster Aufgabe"],
+          "timePerSolved": ["Zeit je gelöster Aufgabe"],
+          "usdPerSolved": ["Kosten je gelöster Aufgabe"],
+          "inventory": ["Inventar"],
+          "settings": ["Einstellung"],
+          "model": ["Modell"],
+          "rules": ["Flow oder Regeln"],
+          "plugin": ["Plugin"],
+          "cli": ["CLI"],
+          "other": []
+        }
+      ]
+    ],
     "ui.bench.empty": [
       "Noch keine Bench-Läufe. Ein Lauf zeigt, welches Setup Ihre Aufgaben am besten, günstigsten und schnellsten löst."
     ],
@@ -1068,6 +1102,7 @@
           "worse": ["Was schlechter wurde"],
           "runs": ["Läufe"],
           "compare": ["Läufe und Dateien vergleichen"],
+          "diff": ["Was sich geändert hat"],
           "setups": ["Die Setups im Vergleich"],
           "chart": ["Punktzahl gegen Kosten, Tokens oder Zeit"],
           "other": ["Kosten je Modell"]
@@ -3334,12 +3369,18 @@
       [
         "state",
         "select",
-        { "held": ["Geht in wenigen Sekunden raus."], "sending": ["Ist unterwegs."], "other": ["Gesendet."] }
+        {
+          "held": ["Geht in wenigen Sekunden raus."],
+          "kept": ["Hier behalten, nicht gesendet."],
+          "sending": ["Ist unterwegs."],
+          "other": ["Gesendet."]
+        }
       ]
     ],
     "ui.inbox.look-again": [
       "Ein neuer Commit kam, bevor Ihre Freigabe verwendet wurde. Sie zählt daher nicht. Bitte sehen Sie erneut hin."
     ],
+    "ui.inbox.needs-connection": [["ask"], ", braucht die Verbindung"],
     "ui.inbox.newer-commit": [
       "Der Pull Request steht jetzt auf ",
       ["head"],
@@ -3369,10 +3410,11 @@
     ],
     "ui.inbox.said": [
       [
-        "held",
+        "given",
         "select",
         {
-          "true": [["title"], ": geht in 10 Sekunden raus. „Rückgängig“ nimmt es zurück."],
+          "held": [["title"], ": geht in 10 Sekunden raus. „Rückgängig“ nimmt es zurück."],
+          "kept": [["title"], ": bleibt hier, bis die Verbindung zurück ist. „Rückgängig“ nimmt es zurück."],
           "other": ["Gesendet: ", ["title"]]
         }
       ]
@@ -4014,13 +4056,24 @@
       ]
     ],
     "ui.note.metrics": ["Wie schnell eine Änderung gemergt wird und wo sie wartet."],
-    "ui.offline": ["Seit ", ["since"], " keine Verbindung. Nichts lässt sich ändern."],
+    "ui.offline": ["Seit ", ["since"], " keine Verbindung. Nur Ihre Antworten bleiben hier."],
     "ui.offline.again": ["Neu verbinden"],
     "ui.organization.link": ["Einstellungen für alle Projekte von ", ["owner"]],
     "ui.organization.note": ["Diese Einstellungen gelten für alle Projekte. Was ein Projekt selbst setzt, geht vor."],
     "ui.outbox": ["Noch nicht gesendet"],
     "ui.outbox.about": [
-      "Die App hält jede Antwort 10 Sekunden zurück, auch wenn Sie diese Seite schließen. Endet die App in dieser Zeit, wird nichts gesendet und die Antwort wartet wieder auf Sie."
+      [
+        "lost",
+        "select",
+        {
+          "true": [
+            "Die Verbindung zur App ist getrennt. Ihre Antworten bleiben in diesem Browser und gehen raus, sobald sie zurück ist. Eine Freigabe wird vorher erneut geprüft."
+          ],
+          "other": [
+            "Die App hält jede Antwort 10 Sekunden zurück, auch wenn Sie diese Seite schließen. Endet die App in dieser Zeit, wird nichts gesendet und die Antwort wartet wieder auf Sie."
+          ]
+        }
+      ]
     ],
     "ui.outbox.all": [["act", "select", { "back": ["Alle zurücknehmen"], "other": ["Jetzt senden"] }]],
     "ui.outbox.answered": ["Beantwortet mit ", ["letter"]],
@@ -4031,15 +4084,36 @@
         "select",
         {
           "held": ["Geht in ", ["seconds"], " s raus"],
+          "kept": ["Nicht gesendet, hier behalten"],
           "sending": ["Ist unterwegs"],
           "done": ["Gesendet"],
           "failed": ["Nicht angenommen"],
+          "commit": ["Bitte erneut ansehen"],
+          "risk": ["Bitte erneut ansehen"],
+          "closed": ["Nicht verwendet"],
           "other": ["Zurückgenommen"]
         }
       ]
     ],
     "ui.outbox.said": [
       ["state", "select", { "back": ["Zurückgenommen"], "late": ["Schon gesendet"], "other": ["Gesendet"] }]
+    ],
+    "ui.outbox.unused": [
+      [
+        "why",
+        "select",
+        {
+          "commit": [
+            "Ein neuer Commit kam, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet. Bitte sehen Sie erneut hin."
+          ],
+          "risk": [
+            "Diese Änderung ist inzwischen kritisch. Ihre Freigabe wurde daher nicht verwendet. Bitte sehen Sie erneut hin."
+          ],
+          "other": [
+            "Dies wurde beantwortet oder geschlossen, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet."
+          ]
+        }
+      ]
     ],
     "ui.outbox.words": [
       [
@@ -4054,6 +4128,13 @@
                 "one": ["#", " geht in ", ["seconds"], " s raus"],
                 "other": ["#", " gehen in ", ["seconds"], " s raus"]
               }
+            ]
+          ],
+          "kept": [
+            [
+              "count",
+              "plural",
+              { "one": ["#", " nicht gesendet, hier behalten"], "other": ["#", " nicht gesendet, hier behalten"] }
             ]
           ],
           "other": [["count", "plural", { "one": ["#", " nicht angenommen"], "other": ["#", " nicht angenommen"] }]]

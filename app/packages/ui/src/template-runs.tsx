@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { Listing } from './listing.tsx';
-import { dataOf, Failed, failureOf, Load, useAnswer } from './load.tsx';
+import { dataOf, Failed, Load, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { useRefresh } from './refresh.tsx';
 import { type Run, recentRuns, runTokens } from './run-rows.ts';
@@ -86,7 +86,7 @@ export const TemplateRuns = ({ client }: { client: Api }): ReactNode => {
     client.GET('/api/tasks/tokens', { params: { query: { since } } }),
   );
   const tasks = dataOf(answered)?.tasks ?? [];
-  const failed = failureOf(answered);
+  const failed = useFailureOf()(answered);
   const sortBy = (column: TemplateColumn): void =>
     setSort((was) => ({ column, direction: was.column === column && was.direction === 'asc' ? 'desc' : 'asc' }));
   return (

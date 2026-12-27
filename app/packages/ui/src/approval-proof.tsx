@@ -2,7 +2,7 @@ import { Code, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { runState } from './check-runs.ts';
-import { gateTask, type OpenGate } from './inbox-gates.tsx';
+import { gateTask, type OpenGate } from './open-gates.ts';
 import { type Answered, dataOf, FailedAnswer, Pending, type Renewed, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';

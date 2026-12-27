@@ -104,6 +104,12 @@ export function solvedFromLinks(key: string, links: JiraRemoteLink[]): SolvedPul
   return out;
 }
 
+// Whether an issue may have remote links: its changelog names one (RemoteIssueLink, on Cloud also RemoteWorkItemLink) or is not there in
+// full, as Cloud's search gives the newest 40 entries alone.
+// shortcut: a link an import set without a changelog entry is not seen, ask each issue again where a site has such links.
+export const mayHaveLinks = ({ changelog }: JiraIssue): boolean =>
+  changelog?.total === undefined || changelog.total > changelog.histories.length || changelog.histories.some((h) => h.items.some((item) => /^remote.*link$/i.test(item.field)));
+
 // The accounts that changed an issue's title (Jira's summary) or description, from its changelog; unknown where the changelog came back cut short or without authors.
 export function textEditors(changelog: JiraIssue['changelog']): Editor[] {
   if (!changelog || (changelog.total ?? changelog.histories.length) > changelog.histories.length) return [UNKNOWN_EDITOR];

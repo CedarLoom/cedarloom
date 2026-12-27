@@ -159,6 +159,7 @@
           "watcher_restarted": ["Watcher restarts"],
           "choices_made": ["Choices made for you"],
           "kaizen_waits": ["Waiting for Kaizen"],
+          "bench_regression": ["Bench regressions"],
           "other": ["Waiting"]
         }
       ]
@@ -264,6 +265,7 @@
           "watcher_restarted": ["Restarted"],
           "choices_made": ["Choices"],
           "kaizen_waits": ["Kaizen"],
+          "bench_regression": ["Regression"],
           "other": ["Waiting"]
         }
       ]
@@ -786,6 +788,38 @@
         }
       ]
     ],
+    "ui.bench.diff": [
+      [
+        "what",
+        "select",
+        {
+          "about": ["Run ", ["before"], " to run ", ["after"], "."],
+          "added": ["Only in the newer run: ", ["list"]],
+          "removed": ["Only in the older run: ", ["list"]],
+          "same": ["Nothing of the setup changed."],
+          "unread": ["The settings were not compared, as a run did not record them."],
+          "few": ["Fewer than 2 tasks ran in both, so no measure compares."],
+          "change": ["Change"],
+          "name": ["Name"],
+          "old": ["Before"],
+          "new": ["After"],
+          "measure": ["Measure"],
+          "difference": ["Change (95%)"],
+          "unclear": ["not separable"],
+          "solved": ["Solved"],
+          "tokensPerSolved": ["Tokens per solved task"],
+          "timePerSolved": ["Time per solved task"],
+          "usdPerSolved": ["Cost per solved task"],
+          "inventory": ["Inventory"],
+          "settings": ["Setting"],
+          "model": ["Model"],
+          "rules": ["Flow or rules"],
+          "plugin": ["Plugin"],
+          "cli": ["CLI"],
+          "other": []
+        }
+      ]
+    ],
     "ui.bench.empty": ["No bench runs yet. A run tells you which setup solves your tasks best, cheapest and fastest."],
     "ui.bench.extra": [
       [
@@ -1021,6 +1055,7 @@
           "worse": ["What got worse"],
           "runs": ["Runs"],
           "compare": ["Compare runs and files"],
+          "diff": ["What changed"],
           "setups": ["How the setups compare"],
           "chart": ["Score against cost, tokens or time"],
           "other": ["Cost per model"]
@@ -3151,11 +3186,21 @@
     "ui.inbox.groups": ["Groups"],
     "ui.inbox.keys": ["Press j and k to move between rows, Enter to open one and x to tick it."],
     "ui.inbox.leaves": [
-      ["state", "select", { "held": ["Goes out in a few seconds."], "sending": ["On its way."], "other": ["Sent."] }]
+      [
+        "state",
+        "select",
+        {
+          "held": ["Goes out in a few seconds."],
+          "kept": ["Kept here, not sent."],
+          "sending": ["On its way."],
+          "other": ["Sent."]
+        }
+      ]
     ],
     "ui.inbox.look-again": [
       "A new commit came before your approval was used, so it does not count. Please look again."
     ],
+    "ui.inbox.needs-connection": [["ask"], ", needs the connection"],
     "ui.inbox.newer-commit": [
       "The pull request is now at ",
       ["head"],
@@ -3185,9 +3230,13 @@
     ],
     "ui.inbox.said": [
       [
-        "held",
+        "given",
         "select",
-        { "true": [["title"], ": goes out in 10 seconds. Undo takes it back."], "other": ["Sent: ", ["title"]] }
+        {
+          "held": [["title"], ": goes out in 10 seconds. Undo takes it back."],
+          "kept": [["title"], ": kept here until the connection is back. Undo takes it back."],
+          "other": ["Sent: ", ["title"]]
+        }
       ]
     ],
     "ui.inventory.empty": [
@@ -3782,13 +3831,24 @@
       ]
     ],
     "ui.note.metrics": ["How fast a change gets merged, and where it waits."],
-    "ui.offline": ["No connection since ", ["since"], ". Nothing can be changed."],
+    "ui.offline": ["No connection since ", ["since"], ". Only your answers are kept here."],
     "ui.offline.again": ["Connect again"],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
     "ui.organization.note": ["These settings hold for all its projects. What a project sets itself goes first."],
     "ui.outbox": ["Not sent yet"],
     "ui.outbox.about": [
-      "The app holds each answer for 10 seconds, also when you close this page. If the app ends in that time, nothing is sent and the answer waits for you again."
+      [
+        "lost",
+        "select",
+        {
+          "true": [
+            "The connection to the app is broken. Your answers stay in this browser and go out when it is back. An approval is checked again first."
+          ],
+          "other": [
+            "The app holds each answer for 10 seconds, also when you close this page. If the app ends in that time, nothing is sent and the answer waits for you again."
+          ]
+        }
+      ]
     ],
     "ui.outbox.all": [["act", "select", { "back": ["Undo all"], "other": ["Send now"] }]],
     "ui.outbox.answered": ["Answered ", ["letter"]],
@@ -3799,14 +3859,29 @@
         "select",
         {
           "held": ["Goes out in ", ["seconds"], " s"],
+          "kept": ["Not sent, kept here"],
           "sending": ["On its way"],
           "done": ["Sent"],
           "failed": ["Not taken"],
+          "commit": ["Look again"],
+          "risk": ["Look again"],
+          "closed": ["Not used"],
           "other": ["Taken back"]
         }
       ]
     ],
     "ui.outbox.said": [["state", "select", { "back": ["Taken back"], "late": ["Already sent"], "other": ["Sent"] }]],
+    "ui.outbox.unused": [
+      [
+        "why",
+        "select",
+        {
+          "commit": ["A new commit came before your answer was sent, so it was not used. Please look again."],
+          "risk": ["This change is critical by now, so your approval was not used. Please look again."],
+          "other": ["This was answered or closed before your answer was sent, so it was not used."]
+        }
+      ]
+    ],
     "ui.outbox.words": [
       [
         "state",
@@ -3818,6 +3893,9 @@
               "plural",
               { "one": ["#", " goes out in ", ["seconds"], " s"], "other": ["#", " go out in ", ["seconds"], " s"] }
             ]
+          ],
+          "kept": [
+            ["count", "plural", { "one": ["#", " not sent, kept here"], "other": ["#", " not sent, kept here"] }]
           ],
           "other": [["count", "plural", { "one": ["#", " was not taken"], "other": ["#", " were not taken"] }]]
         }

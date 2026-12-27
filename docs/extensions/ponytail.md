@@ -1,6 +1,6 @@
 # The ponytail extension
 
-Gives workers the Ponytail agent plugin, the watcher the flows Ponytail review and Ponytail audit, and the app a page with the local task board, the public benchmark and the shortcut debt of each watched repository. Its sources are in `extensions/ponytail/`. It ships with CedarLoom, off until you turn it on under Plugins or Settings in the app, or with `cedarloom config set features.ponytail true` ([decision 0024](../decisions/0024-built-in-extensions.md)).
+Gives workers the Ponytail agent plugin, the watcher the flows Ponytail review and Ponytail audit, and the app a page with the local task board, the public benchmark and the shortcut debt of each watched repository. Its sources are in `extensions/ponytail/`. It ships with CedarLoom, off until you turn it on under Plugins or Settings in the app, or with `cedarloom config set features.ponytail true` ([decision 0025](../decisions/0025-built-in-extensions.md)).
 
 ## What it adds
 

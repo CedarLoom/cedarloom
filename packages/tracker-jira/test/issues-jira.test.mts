@@ -328,6 +328,45 @@ test('jira inventory and solved', () => withEnv(
 const jiraReply = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
 const user = (emailAddress: string) => ({ accountId: emailAddress, emailAddress });
 const issueOf = (changelog: unknown) => jiraReply({ id: '1', key: 'PROJ-2', changelog, fields: { summary: 'T', description: 'Body', status: { name: 'Open' }, creator: user('jane@example.com'), reporter: user('mallory@example.com') } });
+test('jira backlog: only a ticket whose changelog names a remote link, or is cut short, is asked for its links', () => {
+  const entry = (field: string) => ({ created: '2026-03-21T10:00:00.000+0000', items: [{ field }] });
+  const changelogs: Record<number, unknown> = {
+    7: { total: 1, histories: [entry('RemoteIssueLink')] },
+    8: { total: 2, histories: [entry('status'), entry('RemoteWorkItemLink')] },
+    9: { total: 41, histories: [entry('status')] },
+  };
+  const backlog = (cloud: boolean, changelogOf: (n: number) => unknown) => {
+    const calls: ReturnType<typeof sentBy>[] = [];
+    const run = (args: string[], input?: string) => {
+      const sent = sentBy(args, input);
+      calls.push(sent);
+      const key = /issue\/(PROJ-\d+)\/remotelink$/.exec(sent.url)?.[1];
+      if (key) return jiraReply([{ object: { url: 'https://github.com/acme/app/pull/12', title: `${key}: fix` } }]);
+      const from = Number(cloud ? sent.body.nextPageToken ?? 0 : sent.body.startAt);
+      const issues = Array.from({ length: 50 }, (_, i) => ({ id: String(from + i + 1), key: `PROJ-${from + i + 1}`, fields: { summary: 'T' }, changelog: changelogOf(from + i + 1) }));
+      return jiraReply({ issues, total: 100, ...(from ? { isLast: true } : { nextPageToken: '50' }) });
+    };
+    const env = cloud ? { JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' } : { JIRA_URL: 'https://jira.example.com', JIRA_EMAIL: undefined, JIRA_API_TOKEN: 'tok' };
+    const read = withEnv(env, () => jiraIssues(run).inventory('PROJ', 'open'));
+    assert.deepEqual([read.complete, read.failures, read.issues.length], [true, [], 100]);
+    const linked = read.issues.filter((i) => (i['closedByPullRequestsReferences'] as { nodes: unknown[] }).nodes.length).map((i) => i['number']);
+    return { calls, linked };
+  };
+  for (const [cloud, expand] of [[true, 'changelog'], [false, ['changelog']]] as const) {
+    const none = backlog(cloud, () => ({ total: 1, histories: [entry('status')] }));
+    assert.deepEqual([none.calls.length, none.linked, none.calls[0]!.body.expand], [2, [], expand]);
+    const some = backlog(cloud, (n) => changelogs[n] ?? { total: 0, histories: [] });
+    assert.deepEqual([some.calls.length, some.linked], [5, [7, 8, 9]]);
+  }
+});
+
+test('jira: after a 429 no request goes out before its time', () => withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
+  let asked = 0;
+  const run = () => { asked += 1; return JSON.stringify({ status: 429, headers: { 'retry-after': '30' }, body: '' }); };
+  for (let i = 0; i < 2; i++) assert.throws(() => jiraIssues(run).view('PROJ', 1), /HTTP 429.*Retry-After: 30s/);
+  assert.equal(asked, 1);
+}));
+
 const edit = (who: string | null, field = 'description') => ({ created: '2026-03-21T10:00:00.000+0000', author: who && user(who), items: [{ field }] });
 
 test('jira outside edit: a title or description edit by another account or an unnamed one, or a cut-short changelog, is listed; the creator, not the reporter, is the author', () => {

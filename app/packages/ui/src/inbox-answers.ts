@@ -1,16 +1,20 @@
 import { answerId, type OwnerAnswer, type QuestionLetter } from '@cedarloom/core';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Api } from './api.ts';
-import { type HeldAnswer, useHeldAnswers } from './held-answers.ts';
+import { type HeldAnswer, refusedText, useHeldAnswers } from './held-answers.ts';
 import type { Ask } from './inbox-asks.ts';
-import { type Decision, gateAnswer, gateTask } from './inbox-gates.tsx';
-import { refusalText } from './load.tsx';
+import { type Decision, gateAnswer } from './inbox-gates.tsx';
+import { gateTask } from './open-gates.ts';
 import { questionAnswer } from './owner-steps.tsx';
 import { errorText, Refused } from './request.ts';
 
-/** The owner's answer to an ask: given to the server, held there, on its way, refused with why, or taken with what cedarloom said. */
+/**
+ * The owner's answer to an ask: given to the server, held there or kept in this browser, on its way, refused or not used
+ * with why, or taken with what cedarloom said.
+ */
 export interface Sent {
-  state: 'giving' | HeldAnswer['state'];
+  state: 'giving' | 'held' | 'kept' | 'sending' | 'done' | 'failed';
   answer: Decision | 'answer';
   said: string;
   /** The server's name for the answer, by which it is taken back. */
@@ -37,15 +41,15 @@ const idOf = ({ gate, step }: Ask): string | null => {
 const sentIn = (list: readonly HeldAnswer[], ask: Ask): Sent | undefined => {
   const id = idOf(ask);
   const held = list.find((one) => one.id === id);
-  return (
-    held && {
-      state: held.state,
-      answer: held.answer.kind === 'gate' ? held.answer.decision : 'answer',
-      said: held.refusal === null ? held.said : refusalText(held.refusal),
-      id,
-      ask,
-    }
-  );
+  if (held === undefined) return undefined;
+  const { state } = held;
+  return {
+    state: state === 'commit' || state === 'risk' || state === 'closed' ? 'failed' : state,
+    answer: held.answer.kind === 'gate' ? held.answer.decision : 'answer',
+    said: refusedText(held) ?? held.said,
+    id,
+    ask,
+  };
 };
 
 /** What the owner answers to an ask: a decision on its gate or a letter of its question; null for an ask that takes none. */
@@ -62,16 +66,16 @@ const sentBy = (list: readonly HeldAnswer[], { state, ask, answer, said }: Press
 const isNewer = ({ step }: Ask, before: Ask): boolean =>
   step?.question !== undefined && step.question.id !== before.step?.question?.id;
 
-// Whether an approval of the ask's pull request was refused at another commit than the ask's.
+// Whether an approval of the ask's pull request did not count at another commit than the ask's.
 const isPassedOver = (list: readonly HeldAnswer[], { gate }: Ask): boolean =>
   gate !== null &&
   list.some(
-    ({ state, answer }) =>
-      state === 'failed' &&
-      answer.kind === 'gate' &&
-      answer.decision === 'approve' &&
-      gateTask(answer) === gateTask(gate) &&
-      answer.head !== gate.head,
+    (one) =>
+      refusedText(one) !== null &&
+      one.answer.kind === 'gate' &&
+      one.answer.decision === 'approve' &&
+      gateTask(one.answer) === gateTask(gate) &&
+      one.answer.head !== gate.head,
   );
 
 // The presses of this view, the last one on each ask.
@@ -82,31 +86,39 @@ const usePresses = () => {
   return { presses, note };
 };
 
-/** The owner's answers as the server has them, by ask, and what this view gave: `give` says whether none was refused. */
+/** How an answer was given: held by the server, sent at once, or kept in this browser without a connection. */
+export type Given = 'held' | 'sent' | 'kept';
+
+/** The owner's answers as they stand, by ask, and what this view gave: `give` says how, null where one was refused. */
 export const useSentAnswers = (client: Api) => {
   const { list, ...held } = useHeldAnswers(client);
   const { presses, note } = usePresses();
+  // A mutation, so the status line counts the answers on their way; not `useRequest`, which keeps the list it gives.
+  const { mutateAsync: post } = useMutation({
+    mutationFn: ({ answers, now }: { answers: OwnerAnswer[]; now: boolean }) => held.give(answers, now),
+    networkMode: 'always',
+  });
   const sentOf = (ask: Ask): Sent | undefined => {
     const press = presses.get(ask.key);
     const sent = press === undefined ? undefined : sentBy(list, press);
     const own = press !== undefined && !(sent?.state === 'done' && isNewer(ask, press.ask));
     return own ? sent : sentIn(list, ask);
   };
-  const give = async (asks: readonly Ask[], choice: Decision | QuestionLetter, now = false): Promise<boolean> => {
+  const give = async (asks: readonly Ask[], choice: Decision | QuestionLetter, now = false): Promise<Given | null> => {
     const answer = choice === 'approve' || choice === 'reject' ? choice : 'answer';
     note(asks, { answer, state: 'giving', said: '' });
     try {
-      const after = await held.give(
-        asks.flatMap((ask) => answerOf(ask, choice) ?? []),
-        now,
-      );
+      const after = await post({ answers: asks.flatMap((ask) => answerOf(ask, choice) ?? []), now });
       note(asks, { answer, state: 'there', said: '' });
-      return asks.every((ask) => sentIn(after, ask)?.state !== 'failed');
+      const states = new Set(asks.map((ask) => sentIn(after, ask)?.state));
+      if (states.has('failed')) return null;
+      if (states.has('kept')) return 'kept';
+      return now ? 'sent' : 'held';
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       if (!(error instanceof Refused)) reportError(error);
       note(asks, { answer, state: 'failed', said: errorText(error) });
-      return false;
+      return null;
     }
   };
   return {
@@ -114,7 +126,7 @@ export const useSentAnswers = (client: Api) => {
     give,
     takeBack: held.takeBack,
     /** Whether an ask is answered, though it can still be taken back. */
-    isDone: (ask: Ask): boolean => ['held', 'sending', 'done'].includes(sentOf(ask)?.state ?? ''),
+    isDone: (ask: Ask): boolean => ['held', 'kept', 'sending', 'done'].includes(sentOf(ask)?.state ?? ''),
     isPassedOver: (ask: Ask): boolean => isPassedOver(list, ask),
   };
 };

@@ -7,7 +7,7 @@ import type { Api } from './api.ts';
 import { type Measure, nameOfRun, setupText, valueText } from './bench-format.ts';
 import { Choice } from './choice.tsx';
 import { Listing } from './listing.tsx';
-import { dataOf, failureOf, useAnswer } from './load.tsx';
+import { dataOf, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
 
@@ -128,7 +128,7 @@ export const useRunBefore = (client: Api, run: BenchRunSummary, picked: string |
     ['bench', 'run', id],
     id === null ? null : () => client.GET('/api/bench/runs/{run}', { params: { path: { run: id } } }),
   );
-  return { others, id, before: id === null ? null : dataOf(read.answered), failure: failureOf(read.answered) };
+  return { others, id, before: id === null ? null : dataOf(read.answered), failure: useFailureOf()(read.answered) };
 };
 
 /** The setups against the run before, or another one picked. */

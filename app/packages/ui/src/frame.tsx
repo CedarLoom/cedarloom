@@ -17,6 +17,7 @@ import {
 import { createPortal } from 'react-dom';
 import { detectOs } from './github-page.ts';
 import { text } from './message.ts';
+import { useBackCloses } from './pane-back.ts';
 import { useRows } from './rows.ts';
 import { setSingleKeys, singleKeys, useSingleKeys } from './single-keys.ts';
 import { clockText } from './task-format.ts';
@@ -169,13 +170,11 @@ const useStatusKeys = (undoId: string, list: () => void): void => {
  * that list by `?` and undoes by `z`.
  */
 export const StatusLine = ({
-  lost,
   undoRef,
   outbox,
 }: {
-  lost: boolean;
   undoRef: (node: HTMLElement | null) => void;
-  /** Says what is not sent yet and opens it, null before a session opens. */
+  /** Says what is not sent yet and opens it. */
   outbox: ReactNode;
 }) => {
   const on = useSingleKeys();
@@ -203,11 +202,7 @@ export const StatusLine = ({
       >
         {text('ui.keys')}
       </Button>
-      {outbox ?? (
-        <Text size="sm" c="dimmed" className="sent">
-          {lost ? text('ui.status.lost') : text('ui.status.sent', { count: 0 })}
-        </Text>
-      )}
+      {outbox}
       <Modal
         opened={keys}
         onClose={() => setKeys(false)}
@@ -252,7 +247,8 @@ const useKeyOverDialog = (): { current: boolean } => {
 
 /**
  * A question or detail in the side column, under the top bar and above the status line, with its buttons at its foot and
- * the `steps` to its neighbors beside its title. It takes no other part of the page, so nothing moves. Escape closes it; the focus then returns to where it came from.
+ * the `steps` to its neighbors beside its title. It takes no other part of the page, so nothing moves. Escape closes it, and
+ * Back where it fills a narrow window; the focus then returns to where it came from.
  */
 export const SidePane = ({
   title,
@@ -260,6 +256,7 @@ export const SidePane = ({
   steps,
   foot,
   footKey,
+  linked = false,
   children,
 }: {
   title: string;
@@ -268,10 +265,13 @@ export const SidePane = ({
   foot?: ReactNode;
   /** Names what the foot asks, null at rest: another question is another foot, so none moves as its height changes. */
   footKey?: string | null;
+  /** Whether a link opened it, so Back closes it at every width. */
+  linked?: boolean;
   children: ReactNode;
 }): ReactNode => {
   const pane = useFocusReturn();
   const overDialog = useKeyOverDialog();
+  const close = useBackCloses(onClose, linked);
   return (
     <Portal>
       <aside
@@ -281,7 +281,7 @@ export const SidePane = ({
         onKeyDown={(event) => {
           // Not from a dialog or popover opened from here: React brings its keys, though it closes on its own.
           const inPane = event.target instanceof Node && event.currentTarget.contains(event.target);
-          if (event.key === 'Escape' && inPane && !overDialog.current) onClose();
+          if (event.key === 'Escape' && inPane && !overDialog.current) close();
         }}
       >
         <div className="side-pane-head">
@@ -289,7 +289,7 @@ export const SidePane = ({
             {title}
           </Title>
           {steps}
-          <CloseButton aria-label={text('ui.proposals.close-dialog')} onClick={onClose} />
+          <CloseButton aria-label={text('ui.proposals.close-dialog')} onClick={close} />
         </div>
         <div className="side-pane-body">{children}</div>
         {foot !== undefined && (

@@ -25,6 +25,7 @@ import {
 } from 'react';
 import { type Api, api, nothingWhile, staleCsrf } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
+import { Carrying } from './carried-change.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
 import { FrameSlots, InNote, LostContext, PageNote, StatusLine, unansweredLeft, useLostSince } from './frame.tsx';
 import type { PaletteCommand } from './command-palette.ts';
@@ -38,7 +39,7 @@ import { APP_REPO_URL, bugReportInfo, detectOs, issueUrl, releaseNotesUrl } from
 import { Outbox } from './outbox.tsx';
 import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Shown, useAnswer } from './load.tsx';
-import { useMediaQuery } from './media-query.ts';
+import { NARROW, useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type Page, PAGE_GROUPS, PAGES, PageTabs, PLACES, usePage } from './pages.tsx';
@@ -162,9 +163,6 @@ const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
     .filter(({ approved }) => approved)
     .flatMap(({ id, views }) => views.filter(({ slot }) => slot === undefined).map(({ name }) => ({ id, view: name })));
 };
-
-// A phone's width, where the navigation and the filter move into a drawer.
-const NARROW = '(max-width: 56.25em)';
 
 export type Session = () => Promise<Answer<{ csrf: string; readOnly: boolean }>>;
 
@@ -599,34 +597,32 @@ const Content = ({
   toolbar,
   offer,
   opened,
+  lost,
 }: {
   main: RefObject<HTMLElement | null>;
   title: string;
   toolbar: ReactNode;
   offer: (next: Offer | null) => void;
   opened: ReturnType<typeof useSession>;
+  /** Since when the app does not answer. */
+  lost: number | null;
 }): ReactNode => {
   const [note, setNote] = useState<HTMLElement | null>(null);
   const [undo, setUndo] = useState<HTMLElement | null>(null);
   const slots = useMemo(() => ({ note, undo }), [note, undo]);
-  const lost = useLostSince();
   return (
-    <LostContext value={lost !== null}>
-      <FrameSlots value={slots}>
-        <main id="main" tabIndex={-1} ref={main}>
-          <PageHeader title={title} toolbar={toolbar} />
-          <PageNote since={lost} ref={setNote} />
-          <OfferContext value={offer}>
+    <FrameSlots value={slots}>
+      <main id="main" tabIndex={-1} ref={main}>
+        <PageHeader title={title} toolbar={toolbar} />
+        <PageNote since={lost} ref={setNote} />
+        <OfferContext value={offer}>
+          <Carrying>
             <Views {...opened} />
-          </OfferContext>
-        </main>
-        <StatusLine
-          lost={lost !== null}
-          undoRef={setUndo}
-          outbox={opened.client && <Outbox client={opened.client} lost={lost !== null} />}
-        />
-      </FrameSlots>
-    </LostContext>
+          </Carrying>
+        </OfferContext>
+      </main>
+      <StatusLine undoRef={setUndo} outbox={<Outbox client={opened.client} lost={lost !== null} />} />
+    </FrameSlots>
   );
 };
 
@@ -637,6 +633,7 @@ const Shell = (): ReactNode => {
   const { filtered, main, title, Toolbar } = useShellRoute();
   const [offer, setOffer] = useState<Offer | null>(null);
   const narrow = useMediaQuery(NARROW);
+  const lost = useLostSince();
   const extensions = useExtensionLinks(opened.client);
   const footer = useFooterLinks(opened.watched);
   const palette = usePaletteControl(extensions, footer);
@@ -657,19 +654,21 @@ const Shell = (): ReactNode => {
       <div className="shell">
         <Skip main={main} />
         <Sidebar narrow={narrow} nav={sideNav} filter={filter} footer={footer} main={main} />
-        <div className="column">
-          {opened.client !== null && <WatcherEvents />}
-          {opened.client !== null && (
-            <TopBar
-              client={opened.client}
-              watched={opened.watched}
-              paletteOpen={palette.opened}
-              onOpenPalette={palette.open}
-            />
-          )}
-          {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
-          <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} />
-        </div>
+        <LostContext value={lost !== null}>
+          <div className="column">
+            {opened.client !== null && <WatcherEvents />}
+            {opened.client !== null && (
+              <TopBar
+                client={opened.client}
+                watched={opened.watched}
+                paletteOpen={palette.opened}
+                onOpenPalette={palette.open}
+              />
+            )}
+            {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
+            <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} lost={lost} />
+          </div>
+        </LostContext>
         <ShellPalette client={opened.client} watched={opened.watched} palette={palette} />
       </div>
     </Clock>

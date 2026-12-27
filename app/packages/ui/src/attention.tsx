@@ -5,6 +5,7 @@ import {
   type AttentionReads,
   type AttentionThresholds,
   attentionItems,
+  type BenchRunList,
   type ChoicesMade,
   choiceEntry,
   type Entry,
@@ -42,7 +43,16 @@ import {
 import { useChoices } from './choices.tsx';
 import { referencePage } from './github-page.ts';
 import { useInboxJournal } from './inbox-gates.tsx';
-import { type Answered, type Asked, dataOf, Failed, failureOf, refusalOf, type Renewed, useAnswer } from './load.tsx';
+import {
+  type Answered,
+  type Asked,
+  dataOf,
+  Failed,
+  refusalOf,
+  type Renewed,
+  useAnswer,
+  useFailureOf,
+} from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { GuideButton, RowAction } from './row-action.tsx';
@@ -67,6 +77,7 @@ export interface AttentionAnswers {
   runs: Asked<WatcherRuns>;
   choices: Asked<ChoicesMade>;
   kaizen: Asked<KaizenAutoState>;
+  bench: Asked<BenchRunList>;
   marks: Asked<AttentionMarks>;
 }
 
@@ -87,9 +98,17 @@ const choicesLink =
   );
 const kaizenLink = (props: Record<string, unknown>): ReactNode => <Link to="/kaizen" {...props} />;
 
+// The router link to the diff of the two runs a bench regression names.
+const benchLink =
+  ({ before, after }: Finding['params']) =>
+  (props: Record<string, unknown>): ReactNode => (
+    <Link to="/bench" search={{ before: String(before), after: String(after) }} {...props} />
+  );
+
 const targetOf = ({ code, params }: Finding): Target => {
   if (Object.hasOwn(CHOICE_ROWS, code)) return { link: choicesLink(CHOICE_ROWS[code]) };
   if (code === 'attention.kaizen-waits') return { link: kaizenLink };
+  if (code === 'attention.bench-regression') return { link: benchLink(params) };
   const ref = typeof params['task'] === 'string' ? params['task'] : params['at'];
   const page = typeof ref === 'string' ? referencePage(ref.replace(/\s+#(\d+).*$/, '#$1')) : null;
   return page === null ? null : { page };
@@ -215,12 +234,13 @@ export const useAttentionAnswers = (
   runs: useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS),
   choices: useChoices(client, '24h'),
   kaizen: useAnswer(['kaizen-auto'], lists ? () => client.GET('/api/kaizen-auto') : null),
+  bench: useAnswer(['bench', 'runs'], lists ? () => client.GET('/api/bench/runs') : null),
   marks: useMarksAnswer(client),
 });
 
 // Why a read failed, or why the read after a remembered answer did, which leaves its items as they were.
-const problemOf = <T,>(answered: Answered<T>): string | null =>
-  failureOf(answered) ?? (answered === null || answered === 'unreachable' ? null : (answered.kept?.failure ?? null));
+const problemOf = (answered: Answered<unknown>, failure: string | null): string | null =>
+  failure ?? (answered === null || answered === 'unreachable' ? null : (answered.kept?.failure ?? null));
 
 // The data of each answer that arrived without a refusal.
 const readsOf = (answers: AttentionAnswers, usageShows: UsageShows): AttentionReads => {
@@ -237,6 +257,7 @@ const readsOf = (answers: AttentionAnswers, usageShows: UsageShows): AttentionRe
     runs: dataOf(answers.runs.answered),
     choices: dataOf(answers.choices.answered)?.choices ?? null,
     kaizen: dataOf(answers.kaizen.answered),
+    bench: dataOf(answers.bench.answered),
     marks: dataOf(answers.marks.answered)?.marks ?? null,
   };
 };
@@ -244,11 +265,13 @@ const readsOf = (answers: AttentionAnswers, usageShows: UsageShows): AttentionRe
 // Reads that failed for one cause say it once, with its refusal; Try again asks each failed read again.
 const failuresOf = (
   asked: readonly Asked<unknown>[],
+  failureIn: ReturnType<typeof useFailureOf>,
 ): Map<string, { refusal: Refusal | null; asks: (() => void)[] }> => {
   const failures = new Map<string, { refusal: Refusal | null; asks: (() => void)[] }>();
   for (const { answered, again } of asked) {
-    const failure = problemOf(answered);
-    const asks = failureOf(answered) === null ? [] : [again];
+    const own = failureIn(answered);
+    const failure = problemOf(answered, own);
+    const asks = own === null ? [] : [again];
     if (failure !== null)
       failures.set(failure, { refusal: refusalOf(answered), asks: [...(failures.get(failure)?.asks ?? []), ...asks] });
   }
@@ -344,7 +367,7 @@ export const useAttentionCount = (client: Api): number => {
 
 /** Why a read failed, each cause once, with Try again. */
 export const AttentionFailures = ({ asked }: { asked: readonly Asked<unknown>[] }): ReactNode =>
-  [...failuresOf(asked)].map(([message, { refusal, asks }]) => (
+  [...failuresOf(asked, useFailureOf())].map(([message, { refusal, asks }]) => (
     <Failed
       key={message}
       message={message}

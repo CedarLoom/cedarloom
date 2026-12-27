@@ -1264,8 +1264,12 @@ msgid "ui.bench.axis"
 msgstr "Waagrechte Achse"
 
 #. js-lingui-explicit-id
+msgid "ui.bench.diff"
+msgstr "{what, select, about {Lauf {before} zu Lauf {after}.} added {Nur im neueren Lauf: {list}} removed {Nur im älteren Lauf: {list}} same {Am Setup hat sich nichts geändert.} unread {Die Einstellungen wurden nicht verglichen, da ein Lauf sie nicht aufgezeichnet hat.} few {Weniger als 2 Aufgaben liefen in beiden, daher wird kein Messwert verglichen.} change {Änderung} name {Name} old {Vorher} new {Nachher} measure {Messwert} difference {Änderung (95 %)} unclear {nicht trennbar} solved {Gelöst} tokensPerSolved {Tokens je gelöster Aufgabe} timePerSolved {Zeit je gelöster Aufgabe} usdPerSolved {Kosten je gelöster Aufgabe} inventory {Inventar} settings {Einstellung} model {Modell} rules {Flow oder Regeln} plugin {Plugin} cli {CLI} other {}}"
+
+#. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, against {Die Setups} worse {Was schlechter wurde} runs {Läufe} compare {Läufe und Dateien vergleichen} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} other {Kosten je Modell}}"
+msgstr "{section, select, against {Die Setups} worse {Was schlechter wurde} runs {Läufe} compare {Läufe und Dateien vergleichen} diff {Was sich geändert hat} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} other {Kosten je Modell}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1877,11 +1881,11 @@ msgstr "Entscheidungen ansehen"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.group"
-msgstr "{kind, select, merge {Bereit zum Mergen} pull_needs_owner {Pull Requests für dich} owner_issue {Tickets für dich} owner_step {Andere Schritte} check_warned {Prüfungswarnungen} health {Gesundheitswarnungen} job_capped {Jobs am Nutzungslimit} job_set_aside {Zurückgestellte Jobs} usage_near {Nutzung nahe Grenze} watcher_restarted {Watcher-Neustarts} choices_made {Für dich getroffene Entscheidungen} kaizen_waits {Wartet auf Kaizen} other {Wartet}}"
+msgstr "{kind, select, merge {Bereit zum Mergen} pull_needs_owner {Pull Requests für dich} owner_issue {Tickets für dich} owner_step {Andere Schritte} check_warned {Prüfungswarnungen} health {Gesundheitswarnungen} job_capped {Jobs am Nutzungslimit} job_set_aside {Zurückgestellte Jobs} usage_near {Nutzung nahe Grenze} watcher_restarted {Watcher-Neustarts} choices_made {Für dich getroffene Entscheidungen} kaizen_waits {Wartet auf Kaizen} bench_regression {Bench-Regressionen} other {Wartet}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pill"
-msgstr "{pill, select, needs_owner {Braucht Sie} needs_human {Braucht Sie} merge_ready {Bereit zum Mergen} release {Release} plan {Plan} owner_step {Besitzerschritt} check_warned {Warnung} health {Gesundheit} job_capped {Nutzungslimit} job_set_aside {Zurückgestellt} usage_near {Nutzung} watcher_restarted {Neugestartet} choices_made {Entscheidungen} kaizen_waits {Kaizen} other {Wartet}}"
+msgstr "{pill, select, needs_owner {Braucht Sie} needs_human {Braucht Sie} merge_ready {Bereit zum Mergen} release {Release} plan {Plan} owner_step {Besitzerschritt} check_warned {Warnung} health {Gesundheit} job_capped {Nutzungslimit} job_set_aside {Zurückgestellt} usage_near {Nutzung} watcher_restarted {Neugestartet} choices_made {Entscheidungen} kaizen_waits {Kaizen} bench_regression {Regression} other {Wartet}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pick"
@@ -2981,15 +2985,19 @@ msgstr "{answer, select, approve {Freigegeben} merged {Gemergt} reject {Abgelehn
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.said"
-msgstr "{held, select, true {{title}: geht in 10 Sekunden raus. „Rückgängig“ nimmt es zurück.} other {Gesendet: {title}}}"
+msgstr "{given, select, held {{title}: geht in 10 Sekunden raus. „Rückgängig“ nimmt es zurück.} kept {{title}: bleibt hier, bis die Verbindung zurück ist. „Rückgängig“ nimmt es zurück.} other {Gesendet: {title}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.leaves"
-msgstr "{state, select, held {Geht in wenigen Sekunden raus.} sending {Ist unterwegs.} other {Gesendet.}}"
+msgstr "{state, select, held {Geht in wenigen Sekunden raus.} kept {Hier behalten, nicht gesendet.} sending {Ist unterwegs.} other {Gesendet.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.look-again"
 msgstr "Ein neuer Commit kam, bevor Ihre Freigabe verwendet wurde. Sie zählt daher nicht. Bitte sehen Sie erneut hin."
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.needs-connection"
+msgstr "{ask}, braucht die Verbindung"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox"
@@ -2997,11 +3005,15 @@ msgstr "Noch nicht gesendet"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.about"
-msgstr "Die App hält jede Antwort 10 Sekunden zurück, auch wenn Sie diese Seite schließen. Endet die App in dieser Zeit, wird nichts gesendet und die Antwort wartet wieder auf Sie."
+msgstr "{lost, select, true {Die Verbindung zur App ist getrennt. Ihre Antworten bleiben in diesem Browser und gehen raus, sobald sie zurück ist. Eine Freigabe wird vorher erneut geprüft.} other {Die App hält jede Antwort 10 Sekunden zurück, auch wenn Sie diese Seite schließen. Endet die App in dieser Zeit, wird nichts gesendet und die Antwort wartet wieder auf Sie.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.words"
-msgstr "{state, select, held {{count, plural, one {# geht in {seconds} s raus} other {# gehen in {seconds} s raus}}} other {{count, plural, one {# nicht angenommen} other {# nicht angenommen}}}}"
+msgstr "{state, select, held {{count, plural, one {# geht in {seconds} s raus} other {# gehen in {seconds} s raus}}} kept {{count, plural, one {# nicht gesendet, hier behalten} other {# nicht gesendet, hier behalten}}} other {{count, plural, one {# nicht angenommen} other {# nicht angenommen}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.outbox.unused"
+msgstr "{why, select, commit {Ein neuer Commit kam, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} risk {Diese Änderung ist inzwischen kritisch. Ihre Freigabe wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} other {Dies wurde beantwortet oder geschlossen, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.count"
@@ -3009,7 +3021,7 @@ msgstr "{count, plural, one {# Antwort} other {# Antworten}}"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.row"
-msgstr "{state, select, held {Geht in {seconds} s raus} sending {Ist unterwegs} done {Gesendet} failed {Nicht angenommen} other {Zurückgenommen}}"
+msgstr "{state, select, held {Geht in {seconds} s raus} kept {Nicht gesendet, hier behalten} sending {Ist unterwegs} done {Gesendet} failed {Nicht angenommen} commit {Bitte erneut ansehen} risk {Bitte erneut ansehen} closed {Nicht verwendet} other {Zurückgenommen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.answered"
@@ -5529,7 +5541,7 @@ msgstr "{done, select, true {Beendet: der Agent von {task}} other {Beenden: den 
 
 #. js-lingui-explicit-id
 msgid "ui.offline"
-msgstr "Seit {since} keine Verbindung. Nichts lässt sich ändern."
+msgstr "Seit {since} keine Verbindung. Nur Ihre Antworten bleiben hier."
 
 #. js-lingui-explicit-id
 msgid "ui.offline.again"

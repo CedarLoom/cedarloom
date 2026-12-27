@@ -1318,6 +1318,30 @@ describe('a change of the held answers', () => {
     expect(ran).toEqual([REJECT]);
   });
 
+  it('holds and sends only the last of two answers to one gate in one request, and none once taken back', async () => {
+    const { send, ran, pass, states } = await holding({ [REJECT]: decided('rejected') });
+    const both = [GATE, { ...GATE, decision: 'reject' }];
+    await send('POST', '/api/held', held(both));
+    expect(await states()).toEqual([[GATE_ID, 'held', 10_000]]);
+    await send('POST', '/api/held/take-back', { ids: [GATE_ID] });
+    await pass(20_000);
+    expect(ran).toEqual([]);
+    await send('POST', '/api/held', held(both));
+    await pass(10_000);
+    expect(ran).toEqual([REJECT]);
+  });
+});
+
+describe('sending held answers', () => {
+  it('sends an answer that was taken once, also where a browser gives it again', async () => {
+    const { send, ran, pass, states } = await holding({ [APPROVE]: decided('approved') });
+    await send('POST', '/api/held', held([GATE], true));
+    await send('POST', '/api/held', held([GATE]));
+    expect(await states()).toEqual([[GATE_ID, 'done', 0]]);
+    await pass(20_000);
+    expect(ran).toEqual([APPROVE]);
+  });
+
   it('sends an answer at once where asked, as a critical approval is, and a held one early', async () => {
     const { send, ran, pass } = await holding({ [APPROVE]: decided('approved'), [ANSWER]: 'answered\n' });
     const [, { answers }] = await send('POST', '/api/held', held([GATE], true));
@@ -1730,6 +1754,7 @@ const BENCH_RUN = '20261212090000000';
 const BENCH_LIST = 'cedarloom bench runs --json';
 const benchRunsOf = (state: 'running' | 'done') => ({
   changed: null,
+  regressions: [],
   runs: [
     {
       run: BENCH_RUN,

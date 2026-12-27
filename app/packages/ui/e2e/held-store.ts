@@ -36,6 +36,7 @@ export const heldStore = (refuse: (answer: OwnerAnswer) => string | null = () =>
       press += 1;
       for (const answer of given) {
         const id = answerId(answer);
+        if (list.some((other) => other.id === id && other.state === 'done')) continue;
         const one = { id, press, answer, state: 'held' as const, leavesInMs: 10_000, said: '', refusal: null };
         list = [...list.filter((other) => other.id !== id), one];
         if (now) send(one);

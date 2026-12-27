@@ -1,5 +1,5 @@
 import { PullView } from '@cedarloom/core';
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, type Route, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import { heldStore } from './held-store.ts';
 import {
@@ -22,6 +22,7 @@ import {
   withLogLines,
   boxOf,
   placesOf,
+  polled,
 } from './fixtures.ts';
 import { nothingSetUp } from './nothing-set-up.ts';
 
@@ -459,7 +460,7 @@ const waiting = async (page: Page, over: Answers = {}, { path = '/inbox', runs =
     await page.clock.runFor(ms);
   };
   const rows = page.locator('.inbox-asks tr[data-row]');
-  return { sent, end: store.end, pass, merged, rows, card: page.locator('.inbox-card') };
+  return { sent, answers: store.answers, end: store.end, pass, merged, rows, card: page.locator('.inbox-card') };
 };
 const approval = (pr: number) => ({ kind: 'gate', repo: 'acme/app', pr, head: HEAD, decision: 'approve' });
 
@@ -681,6 +682,18 @@ test('the inbox fits every width in English and German, its card in a sheet on a
 // The words at the end of the status line, which open what is not sent yet.
 const outbox = (page: Page): Locator => page.locator('.status-line .sent');
 
+// At every width the page fits and what the status line says is cut nowhere.
+const wordsFit = async (page: Page): Promise<void> => {
+  for (const width of [320, 390, 768, 1280, 1440]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
+    await page.setViewportSize({ width, height: 900 });
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await fits(page);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    expect(await outbox(page).evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
+  }
+};
+
 test('an answer counts down in the status line, which moves nothing, and z takes the last one back', async ({
   page,
 }) => {
@@ -703,6 +716,44 @@ test('an answer counts down in the status line, which moves nothing, and z takes
   await expect(rows.nth(2)).not.toContainText('Approved');
   await pass(20_000);
   expect(sent).toEqual([]);
+});
+
+test('an answer on its way counts in the status line and leaves the focus on its card', async ({ page }) => {
+  const taken = Promise.withResolvers<void>();
+  const store = heldStore();
+  const { rows, card } = await waiting(page, {
+    ...store.answers,
+    'POST /api/held': async (request) => {
+      await taken.promise;
+      return store.answers['POST /api/held']?.(request) ?? [500, {}];
+    },
+  });
+  await rows.nth(2).getByRole('button').click();
+  await card.getByRole('button', { name: 'Approve' }).press('Enter');
+  await expect(outbox(page)).toHaveText('1 change is being sent');
+  await expect(card.getByRole('heading')).toBeFocused();
+  taken.resolve();
+  await expect(outbox(page)).toHaveText(/^1 goes out in \d+ s$/);
+});
+
+test('on a phone Back closes the card of an entry and leaves the inbox open, as its close button does', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { rows } = await waiting(page);
+  const row = rows.first().getByRole('button');
+  const sheet = page.getByRole('dialog', { name: 'Critical approval' });
+  const entry = (): Promise<unknown> => page.evaluate(() => Object(window.history.state).panes);
+  await row.click();
+  await expect(sheet).toBeVisible();
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(row).toBeFocused();
+  await row.click();
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(entry).toBeUndefined();
 });
 
 test('an answer the server did not send before it ended waits again', async ({ page }) => {
@@ -786,13 +837,7 @@ test('"Not sent yet" lists what is held and takes it back by keyboard, and fits 
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(rows.nth(2)).toContainText('Approved');
   await fitsEverywhere(page);
-  // What the status line says is cut nowhere, in the longer language too.
-  for (const width of [320, 390, 768, 1280, 1440]) {
-    // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
-    await page.setViewportSize({ width, height: 900 });
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    expect(await outbox(page).evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
-  }
+  await wordsFit(page);
   await outbox(page).focus();
   await page.keyboard.press('Enter');
   const pane = page.getByRole('complementary', { name: 'Not sent yet' });
@@ -808,3 +853,170 @@ test('"Not sent yet" lists what is held and takes it back by keyboard, and fits 
   await pass(20_000);
   expect(sent).toEqual([]);
 });
+
+// The connection to the app: `lose` breaks it, which the page sees at its next read, and `back` brings it back.
+const cut = (route: Route) => route.abort();
+const connection = (page: Page) => {
+  const note = page.getByRole('main').getByRole('alert').filter({ hasText: 'No connection since' });
+  return {
+    note,
+    lose: async (): Promise<void> => {
+      await page.route('**/api/**', cut);
+      await polled(page);
+      await expect(note).toBeVisible();
+    },
+    back: async (): Promise<void> => {
+      await page.unroute('**/api/**', cut);
+      await page.clock.runFor(6000);
+      await expect(note).toHaveCount(0);
+    },
+  };
+};
+const notSent = (page: Page): Locator => page.getByRole('complementary', { name: 'Not sent yet' });
+
+test('answers given without a connection stay in the browser over a reload and go out once when it is back', async ({
+  page,
+}) => {
+  const { sent, pass, rows, card } = await waiting(page);
+  const { lose, back } = connection(page);
+  await lose();
+  await rows.nth(2).getByRole('button').click();
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await expect(rows.nth(2)).toContainText('Approved');
+  await rows.nth(1).getByRole('button').click();
+  await card.getByRole('button', { name: 'B: Start on Monday' }).click();
+  await expect(outbox(page)).toHaveText('2 not sent, kept here');
+  await pass(60_000);
+  expect(sent).toEqual([]);
+  await page.reload();
+  await expect(outbox(page)).toHaveText('2 not sent, kept here');
+  await outbox(page).click();
+  await expect(notSent(page).getByRole('listitem')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await back();
+  // The page had no session to send them with, so it opens anew.
+  await page.reload();
+  await expect(outbox(page)).toHaveText(/^2 go out in \d+ s$/);
+  await pass(10_000);
+  await expect.poll(() => sent).toHaveLength(2);
+  expect(sent).toMatchObject([approval(15), { target: 'acme/docs#9', letter: 'B', question: 'IC_kwDOA1b2' }]);
+  await pass(60_000);
+  await expect(outbox(page)).toHaveText('Everything is sent');
+  expect(sent).toHaveLength(2);
+});
+
+test('an answer whose request reached the app but not its reply goes out once', async ({ page }) => {
+  const { sent, answers, pass, rows, card } = await waiting(page);
+  const { back } = connection(page);
+  await rows.nth(2).getByRole('button').click();
+  await page.route('**/api/**', cut);
+  await page.route('**/api/held', async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST') await answers['POST /api/held']?.(request);
+    return route.abort();
+  });
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await expect(outbox(page)).toHaveText('1 not sent, kept here');
+  await pass(10_000);
+  expect(sent).toMatchObject([approval(15)]);
+  await page.unroute('**/api/held');
+  await back();
+  await expect(outbox(page)).toHaveText('Everything is sent');
+  await pass(60_000);
+  expect(sent).toHaveLength(1);
+});
+
+test('without a connection a critical change cannot be approved, and each kept answer can be taken back', async ({
+  page,
+}) => {
+  const { sent, pass, rows, card } = await waiting(page);
+  const { lose, back } = connection(page);
+  await expect(card.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  await unmoved(page, lose);
+  await expect(card).toContainText('Critical approval, needs the connection');
+  await expect(card.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await rows.nth(2).getByRole('button').click();
+  await unmoved(page, async () => {
+    await card.getByRole('button', { name: 'Approve' }).click();
+    await expect(outbox(page)).toHaveText('1 not sent, kept here');
+  });
+  await page.keyboard.press('z');
+  await expect(rows.nth(2)).not.toContainText('Approved');
+  await rows.nth(2).getByRole('button').click();
+  await card.getByRole('button', { name: 'Reject' }).click();
+  await outbox(page).focus();
+  await page.keyboard.press('Enter');
+  await notSent(page)
+    .getByRole('button', { name: /^Undo: / })
+    .focus();
+  await page.keyboard.press('Enter');
+  await expect(notSent(page).getByRole('listitem')).toHaveCount(0);
+  await back();
+  await pass(20_000);
+  expect(sent).toEqual([]);
+});
+
+test('a kept approval is not used for a new commit, nor an answer to a question that was closed, and both say so', async ({
+  page,
+}) => {
+  const [high] = RUNS;
+  if (high === undefined) throw new Error('no run');
+  let runs = [high];
+  let steps: object[] = [askedStep];
+  const { sent, pass, rows, card } = await waiting(page, {
+    'GET /api/journal': () => [200, { runs, findings: [] }],
+    'GET /api/todo': () => [200, { steps, findings: [] }],
+  });
+  const { lose, back } = connection(page);
+  await lose();
+  await rows.filter({ hasText: 'acme/app#15' }).getByRole('button').click();
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await rows.filter({ hasText: 'acme/docs#9' }).getByRole('button').click();
+  await card.getByRole('button', { name: 'A: Keep Sunday (recommended)' }).click();
+  await expect(outbox(page)).toHaveText('2 not sent, kept here');
+  const { owner } = high.gates;
+  runs = [{ ...high, gates: { owner: { ...owner, headSha: NEWER, openedAt: '2026-11-19T06:12:00.000Z' } } }];
+  steps = [];
+  await back();
+  await expect(outbox(page)).toHaveText('2 were not taken');
+  await outbox(page).click();
+  const ones = notSent(page).getByRole('listitem');
+  await expect(ones).toContainText(['Look again', 'Not used']);
+  await expect(ones.nth(1)).toContainText('answered or closed before your answer was sent');
+  await accessibleInBoth(page);
+  await paneFits(page, notSent(page));
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(3);
+  await rows.last().getByRole('button').click();
+  await expect(card).toContainText('A new commit came before your approval was used');
+  await expect(card.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  await pass(60_000);
+  expect(sent).toEqual([]);
+});
+
+for (const language of ['en', 'de']) {
+  test(`a page without a connection fits every width with what it keeps, by keyboard and in both themes, in ${language}`, async ({
+    page,
+  }) => {
+    await page.addInitScript((preferred) => {
+      Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
+    }, language);
+    const { rows, card } = await waiting(page);
+    await page.route('**/api/**', cut);
+    await polled(page);
+    await expect(page.locator('.page-offline')).toBeVisible();
+    await rows.nth(2).getByRole('button').focus();
+    await page.keyboard.press('Enter');
+    await card.getByRole('button', { name: /^(?:Reject|Ablehnen)$/ }).focus();
+    await page.keyboard.press('Enter');
+    await expect(outbox(page)).toHaveText(/^1 (?:not sent, kept here|nicht gesendet, hier behalten)$/);
+    await accessibleInBoth(page);
+    await wordsFit(page);
+    await outbox(page).focus();
+    await page.keyboard.press('Enter');
+    const pane = page.locator('.side-pane');
+    await expect(pane.getByRole('listitem')).toHaveCount(1);
+    await accessibleInBoth(page);
+    await paneFits(page, pane);
+  });
+}

@@ -34,7 +34,7 @@ import {
 import { holdsEntries, settingWrite, settingWrites } from './setting-map.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { SettingSearch } from './setting-search.tsx';
-import { AskWrite, inOrder, Outcome } from './setting-change.tsx';
+import { AskWrite, inOrder, Outcome, type Save, whileHeld } from './setting-change.tsx';
 import {
   Effects,
   initialDraft,
@@ -229,13 +229,48 @@ const ActionsChanges = ({ client, row, field, read, entry, save, headedBy, child
   );
 };
 
-// Change and the link back of a setting the picked place can hold, with the editor, the question before a change and its outcome below the row.
-const Changes = ({ row, field, read, entry, place, save, preview, headedBy, children }: ChangesProps): ReactNode => {
-  const { open, setOpen, refocus, close } = useOpen();
-  const { control, drop, ...change } = useSettingEdit(
+// Saves a row's setting, in its `watch` entry of the user config or at the picked place.
+const saveOf =
+  ({
+    client,
+    clone,
+    row,
     field,
+    read,
+    entry,
+    place,
+    save,
+  }: Omit<ChangesProps, 'headedBy' | 'children' | 'preview'> & { clone: string | undefined }): Save =>
+  (value, over) =>
+    whileHeld(
+      client,
+      row.entry === null
+        ? { path: field.path, scope: place, clone }
+        : { path: [...(entry ?? []), ...field.path], scope: 'user', clone },
+      over,
+      () =>
+        inOrder(settingWrites(read, place, { ...field, value: over ?? field.value }, value), (one) => save(row, one)),
+    );
+
+// Change and the link back of a setting the picked place can hold, with the editor, the question before a change and its outcome below the row.
+const Changes = ({
+  client,
+  row,
+  field,
+  read,
+  entry,
+  place,
+  save,
+  preview,
+  headedBy,
+  children,
+}: ChangesProps): ReactNode => {
+  const { open, setOpen, refocus, close } = useOpen();
+  const clone = use(CloneContext);
+  const { control, drop, ...change } = useSettingEdit(
+    { ...field, scope: place },
     startOf(field, row),
-    (value) => inOrder(settingWrites(read, place, field, value), (one) => save(row, one)),
+    saveOf({ client, clone, row, field, read, entry, place, save }),
     // A switch turned on often gets another value.
     ITEMS.has(kindOf(field)) || kindOf(field) === 'offOr' ? undefined : close,
   );

@@ -91,11 +91,12 @@ const answersHeld = (machine: Machine, sending: Sending) => {
   let closed = false;
   const changed = (): void => void machine.answered.emit('held');
   const send = sender(machine, sending, { changed, closed: () => closed });
-  // The answer as held from now on, in the place of one given before; none where that one is on its way.
+  // The answer as held from now on, in the place of one given before; none where that one is on its way or was taken, so a
+  // browser that never heard so can give it again and it still goes out once.
   const hold = (answer: OwnerAnswer): Held[] => {
     const id = answerId(answer);
     const before = all.get(id);
-    if (before?.state === 'sending') return [];
+    if (before?.state === 'sending' || before?.state === 'done') return [];
     clearTimeout(before?.timer);
     const leavesAt = machine.now() + HOLD_MS;
     const held: Held = { press: presses, answer, state: 'held', leavesAt, timer: undefined, said: '', refusal: null };
@@ -106,7 +107,9 @@ const answersHeld = (machine: Machine, sending: Sending) => {
     list: (): HeldAnswers => listOf(all, machine.now()),
     give: async ({ answers, now }: AnswersGiven): Promise<void> => {
       presses += 1;
-      const given = answers.flatMap(hold);
+      // Only the last answer to one gate or question counts: an earlier one would leave with no way to take it back.
+      const last = new Map(answers.map((answer) => [answerId(answer), answer]));
+      const given = [...last.values()].flatMap(hold);
       if (now) await Promise.all(given.map(send));
       else if (!closed) for (const held of given) held.timer = setTimeout(() => void send(held), HOLD_MS);
       changed();

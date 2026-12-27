@@ -1,4 +1,4 @@
-# 0024: cswap and ponytail ship with CedarLoom, switched on by the user
+# 0025: cswap and ponytail ship with CedarLoom, switched on by the user
 
 Amends [0011](0011-extensions.md): CedarLoom's own two app extensions are part of this repository and of every release. Extensions from elsewhere keep the warning, the pinned commit and the approval of 0011.
 

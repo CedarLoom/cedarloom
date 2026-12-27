@@ -2,7 +2,7 @@ import { Anchor } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { dataOf, failureOf, useAnswer } from './load.tsx';
+import { dataOf, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 
 /**
@@ -12,7 +12,7 @@ import { text } from './message.ts';
 export const ProposalsWaiting = ({ client }: { client: Api }): ReactNode => {
   const { answered } = useAnswer(['proposals'], () => client.GET('/api/proposals'));
   const count = dataOf(answered)?.proposals.filter(({ status }) => status === 'open').length ?? 0;
-  const failed = failureOf(answered) !== null;
+  const failed = useFailureOf()(answered) !== null;
   return (
     <Anchor
       size="sm"
