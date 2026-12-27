@@ -29,6 +29,7 @@ import { parseArgs } from 'node:util';
 import { detectCedarLoom, hasFeature } from '../../../lib/detect.mts';
 import { GIT, gitOptions, NO_FSMONITOR, openNoFollow } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
+import { stateFolder, userFolder } from '@cedarloom/shared/state';
 import { isMain } from '../../../lib/main.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'] as const;
@@ -106,7 +107,8 @@ node mishap.mts mode [--json]
   Checks for CedarLoom via \`cedarloom capabilities --json\`; reports cedarloom or standalone mode.
 
 The mishap folder: "monitor": { "folder": "<absolute path>" } in \${XDG_CONFIG_HOME:-~/.config}/cedarloom/cedarloom.json,
-else \${XDG_STATE_HOME:-~/.local/state}/cedarloom/mishaps.`;
+else mishaps/ in the state folder: \$CEDARLOOM_STATE_DIR, else
+\${XDG_STATE_HOME:-~/.local/state}/cedarloom.`;
 
 class Refused extends Error {}
 
@@ -118,18 +120,9 @@ function homeDir(env: NodeJS.ProcessEnv = process.env): string {
   return env['HOME'] || homedir();
 }
 
-function xdg(name: string, fallback: string, env: NodeJS.ProcessEnv = process.env): string {
-  const value = env[name];
-  return value && isAbsolute(value) ? value : join(homeDir(env), fallback);
-}
-
-function stateFolder(env: NodeJS.ProcessEnv = process.env): string {
-  return join(xdg('XDG_STATE_HOME', join('.local', 'state'), env), 'cedarloom');
-}
-
-// monitor.folder of the user config when set, else the default under XDG state.
+// monitor.folder of the user config when set, else mishaps/ in CedarLoom's state folder.
 function folder(env: NodeJS.ProcessEnv = process.env): string {
-  const config = join(xdg('XDG_CONFIG_HOME', '.config', env), 'cedarloom', 'cedarloom.json');
+  const config = join(userFolder(env), 'cedarloom.json');
   let text: string | undefined;
   try {
     text = readFileSync(config, 'utf8');
