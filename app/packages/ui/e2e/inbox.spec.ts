@@ -1,6 +1,7 @@
 import { PullView } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
+import { heldStore } from './held-store.ts';
 import {
   target,
   type Answers,
@@ -14,7 +15,6 @@ import {
   endedTask,
   fits,
   fitsEverywhere,
-  heldStore,
   paneFits,
   marksStore,
   recordedRead,
