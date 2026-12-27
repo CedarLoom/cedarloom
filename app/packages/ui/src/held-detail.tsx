@@ -1,10 +1,11 @@
-import { Anchor, Button, Group, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Group, Stack, Text } from '@mantine/core';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
+import { DetailHead } from './detail-head.tsx';
 import { StatusBadge } from './badge.tsx';
 import { Empty, Listing } from './listing.tsx';
-import { dataOf, focused, Load, useAnswer } from './load.tsx';
+import { dataOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { type HeldDetail, type HeldReadyIssue, heldDetail } from './row-details.ts';
 import { Section } from './section.tsx';
@@ -134,13 +135,7 @@ export const HeldDetailView = ({ client }: { client: Api }): ReactNode => {
         );
         return (
           <Stack align="flex-start">
-            <Button variant="subtle" onClick={back} ref={focused}>
-              {text('ui.details.held.back')}
-            </Button>
-            <Group gap="md" align="center">
-              <Title order={2}>{heading}</Title>
-              {detail.githubUrl !== null && <Anchor href={detail.githubUrl}>{text('ui.details.github')}</Anchor>}
-            </Group>
+            <DetailHead back={back} label={text('ui.details.held.back')} title={heading} github={detail.githubUrl} />
             <HeldBody detail={detail} />
           </Stack>
         );

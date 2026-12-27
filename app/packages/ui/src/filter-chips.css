@@ -1,0 +1,15 @@
+/* A pressed chip is tinted and takes no check mark, which would widen it and move the chips after it. */
+.filter-chips .mantine-Chip-iconWrapper {
+  display: none;
+}
+
+.filter-chips .mantine-Chip-label[data-checked] {
+  padding-inline: var(--chip-padding);
+  background: color-mix(in oklab, var(--cl-accent) 15%, var(--cl-page));
+}
+
+@media (max-width: 56.25em) {
+  .filter-chips .mantine-Chip-label {
+    height: 2.5rem;
+  }
+}

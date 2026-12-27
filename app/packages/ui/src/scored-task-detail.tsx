@@ -1,10 +1,11 @@
-import { Anchor, Button, Group, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Group, Stack, Text } from '@mantine/core';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { DetailHead } from './detail-head.tsx';
 import { StatusBadge } from './badge.tsx';
 import { Listing } from './listing.tsx';
-import { focused, Load } from './load.tsx';
+import { Load } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { RubricFailureTable, useRecentRubricFailures } from './score-breakdown.tsx';
@@ -75,13 +76,7 @@ const ReportFallback = ({
   const { title, primaryGithub } = fallbackHeader(search);
   return (
     <Stack align="flex-start">
-      <Button variant="subtle" onClick={back} ref={focused}>
-        {text('ui.details.back')}
-      </Button>
-      <Group gap="md" align="center">
-        <Title order={2}>{title}</Title>
-        {primaryGithub !== null && <Anchor href={primaryGithub}>{text('ui.details.github')}</Anchor>}
-      </Group>
+      <DetailHead back={back} label={text('ui.details.back')} title={title} github={primaryGithub} />
       {search.outcome !== undefined && (
         <StatusBadge kind="outcome" status={search.outcome}>
           {statusText(search.outcome)}

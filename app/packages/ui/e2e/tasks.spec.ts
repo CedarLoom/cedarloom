@@ -16,7 +16,6 @@ import {
   tasksView,
   held,
   boxOf,
-  tilesOf,
   recordedRead,
   postsOf,
   fits,
@@ -94,7 +93,7 @@ const longOverview = {
 
 test('the Tasks view sorts and filters the tasks and shows weekly trends', async ({ page }) => {
   const panel = await tasksView(page);
-  const trends = panel.getByRole('table').first();
+  const trends = panel.getByRole('table').last();
   await expect(trends.locator('tbody tr')).toHaveText([
     '2026-11-2398100%2M',
     '2026-11-30450%3.9M',
@@ -102,15 +101,15 @@ test('the Tasks view sorts and filters the tasks and shows weekly trends', async
   ]);
   await accessibleInBoth(page);
   // The list of tasks.
-  const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
+  const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'State' }) });
   await panel.getByLabel('Sort').selectOption({ label: 'Lowest score first' });
-  await expect(listed.getByRole('button').first()).toHaveText('acme/app#15');
-  await expect(listed.getByRole('row', { name: /acme\/app#15/ })).toContainText('ended failed without a pull request');
-  await panel.getByLabel('Status').selectOption({ label: 'Working (1)' });
-  await expect(listed.getByRole('button')).toHaveText(['acme/app#18']);
-  await panel.getByLabel('Status').selectOption({ label: 'All statuses' });
-  await panel.getByLabel('Model').selectOption('gpt-6');
-  await expect(listed.getByRole('button')).toHaveText(['acme/site#7', 'Your score', '']);
+  await expect(listed.getByRole('button').first()).toHaveText('Update the runner image');
+  await panel.getByText('Working 1', { exact: true }).click();
+  await expect(listed.getByRole('button')).toHaveText(['Show the size of each file']);
+  await panel.getByText('All 5', { exact: true }).click();
+  await panel.getByRole('button', { name: 'More filters' }).click();
+  await page.getByLabel('Model').selectOption('gpt-6');
+  await expect(listed.getByRole('button')).toHaveText(['Export hangs on an empty page', 'Your score', '']);
 });
 
 for (const width of [1280, 390]) {
@@ -118,17 +117,13 @@ for (const width of [1280, 390]) {
     page,
   }) => {
     const panel = await tasksView(page);
-    const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
+    const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'State' }) });
     const names = listed.locator('td[data-label="Task"]').getByRole('button');
-    await expect(listed.getByRole('row', { name: /acme\/site#7/ })).toContainText(
-      'Export hangs on an empty pageritaOutside',
-    );
-    await expect(listed.getByRole('row', { name: /acme\/site#11/ })).toContainText('No account namedOutside');
     await page.setViewportSize({ width, height: 844 });
-    // The parts under the filters, down to the last above the list.
-    // Each from the first filter, as a click may scroll the page.
+    await expect(names).toHaveCount(5);
+    // The filters down to the count above the list, each from the first filter, as a click may scroll the page.
     const places = async () => {
-      const parts = [panel.getByLabel('Search'), tilesOf(panel).last(), panel.getByRole('table').first()];
+      const parts = [panel.getByLabel('Search'), panel.getByLabel('Period'), panel.getByText(/of 5 tasks$/)];
       const boxes = await Promise.all(parts.map(async (part) => boxOf(part)));
       return boxes.map(({ x, y, width: wide, height }) => [x, y - (boxes[0]?.y ?? 0), wide, height].map(Math.round));
     };
@@ -136,18 +131,22 @@ for (const width of [1280, 390]) {
     await unmoved(
       page,
       async () => {
-        await panel.getByLabel('Created by').selectOption({ label: 'Outside (2)' });
-        await expect(names).toHaveText(['acme/site#11', 'acme/site#7']);
+        await panel.getByText('Merged 3', { exact: true }).click();
+        await expect(names).toHaveText([
+          'Sort the list by date',
+          'Export hangs on an empty page',
+          'Name the files after their title',
+        ]);
       },
-      // The bar of the ticked rows follows the list.
-      'tbody, .listing-bar',
+      // The bar of the ticked rows, the numbers and the trends follow the list.
+      'tbody, .listing-bar, [aria-label="Key numbers"], [aria-label="Key numbers"] ~ *',
     );
     await panel.getByRole('button', { name: 'More filters' }).click();
     await page.getByLabel('Problem').selectOption({ label: 'First checks red (1)' });
-    await expect(names).toHaveText(['acme/site#7']);
+    await expect(names).toHaveText(['Export hangs on an empty page']);
     expect(await places()).toEqual(before);
     await page.keyboard.press('Escape');
-    await expect(page).toHaveURL(/\?created-by=outside&problem=first-checks-red$/);
+    await expect(page).toHaveURL(/\?status=merged&problem=first-checks-red$/);
     await page.reload();
     await expect(panel.getByText('1 of 5 tasks')).toBeVisible();
     await panel.getByLabel('Search').fill('nothing has this');
@@ -234,7 +233,7 @@ test('the runs of a task show each round of a review loop with its findings and 
   const panel = await tasksView(page, {
     'GET /api/task-runs': () => [200, { runs: [RunShow.parse({ state: run }).state], findings: [] }],
   });
-  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
   await panel.getByRole('tab', { name: 'Runs' }).click();
   await expect(panel.getByText('is still there after its fix in round 1')).toBeVisible();
   const rounds = panel
@@ -285,8 +284,10 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   const panel = await tasksView(page, {
     'GET /api/task-runs': () => [200, { runs: [RunShow.parse(recordedRead('run-show.json')).state], findings: [] }],
   });
-  await panel.getByLabel('Model').selectOption('gpt-6');
-  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
+  await panel.getByRole('button', { name: 'More filters' }).click();
+  await page.getByLabel('Model').selectOption('gpt-6');
+  await page.keyboard.press('Escape');
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
   await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%207%209%20.*\?model=gpt-6$/);
   await expect(panel.getByRole('tabpanel').getByRole('row')).toHaveText([
     'PhaseTimeTimeline',
@@ -321,12 +322,12 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   ]);
   await accessible(page);
   await panel.getByRole('button', { name: 'All tasks' }).click();
-  await expect(panel.getByRole('button', { name: 'acme/site#7', exact: true })).toBeFocused();
+  await expect(panel.getByRole('button', { name: 'Export hangs on an empty page' })).toBeFocused();
   // The browser's Back returns to the list with its filter as well.
-  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
   await page.goBack();
-  await expect(panel.getByLabel('Model')).toHaveValue('gpt-6');
-  await expect(panel.getByRole('button', { name: 'acme/site#7', exact: true })).toBeFocused();
+  await expect(panel.getByRole('button', { name: 'More filters (1)' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Export hangs on an empty page' })).toBeFocused();
 });
 
 test('long lists show their first 50 tasks, 10 merged and held rows and 10 done and blocked cards, then show more', async ({
@@ -335,7 +336,7 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   const panel = await tasksView(page, { 'GET /api/tasks': () => [200, { tasks: manyTasks(60) }] });
   const listed = panel
     .getByRole('table')
-    .filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) })
+    .filter({ has: page.getByRole('columnheader', { name: 'State' }) })
     .locator('tbody tr');
   await expect(listed).toHaveCount(50);
   await expect(listed.first()).toContainText('acme/app#159');
@@ -346,9 +347,9 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   // A task opened past the first 50 shows again on the way back, its button focused.
   await page.reload();
   await panel.getByRole('button', { name: 'Show 10 more of 60' }).click();
-  await panel.getByRole('button', { name: 'acme/app#100', exact: true }).click();
+  await listed.last().getByRole('button').first().press('Enter');
   await panel.getByRole('button', { name: 'All tasks' }).click();
-  await expect(panel.getByRole('button', { name: 'acme/app#100', exact: true })).toBeFocused();
+  await expect(listed.last().getByRole('button').first()).toBeFocused();
 
   await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
   await viewWith(page, { ...machine, ...dashboards, 'GET /api/overview': () => [200, longOverview] }, '/');
@@ -562,7 +563,7 @@ for (const [locale, open] of [
 
 // The list of tasks, among the page's tables.
 const listedIn = (panel: Locator): Locator =>
-  panel.getByRole('table').filter({ has: panel.page().getByRole('columnheader', { name: 'Outcome' }) });
+  panel.getByRole('table').filter({ has: panel.page().getByRole('columnheader', { name: 'State' }) });
 const tickOf = (listed: Locator, task: string): Locator => listed.getByRole('checkbox', { name: `Select: ${task}` });
 
 test('a click anywhere on a task row opens it, and its box and buttons keep their own action', async ({ page }) => {
@@ -572,16 +573,110 @@ test('a click anywhere on a task row opens it, and its box and buttons keep thei
   await row.getByRole('button', { name: 'Your score' }).click();
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/\/tasks$/);
-  // The cell of the outcome holds no control.
-  await row.locator('td[data-label="Outcome"]').click();
-  await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%207%20/);
+  // The cell of the state holds no control.
+  await row.locator('td[data-label="State"]').click();
+  await expect(page).toHaveURL(/\/tasks\?sel=acme/);
+  await expect(page.getByRole('complementary', { name: 'Task', exact: true })).toContainText('acme/site#7');
 });
+
+test('a row opens its task beside the list, Enter opens its page, and back returns to the row', async ({ page }) => {
+  const panel = await tasksView(page);
+  const name = panel.getByRole('button', { name: 'Export hangs on an empty page' });
+  const pane = page.getByRole('complementary', { name: 'Task', exact: true });
+  await name.click();
+  await expect(pane).toContainText('acme/site#7');
+  await expect(page).toHaveURL(/\/tasks\?sel=/);
+  await expect(pane.getByRole('button', { name: 'Open the task' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await name.press('Space');
+  await expect(pane.getByRole('button', { name: 'Open the task' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%207%20/);
+  await page.goBack();
+  await expect(name).toBeFocused();
+  await expect(pane).toHaveCount(0);
+});
+
+test('the tab of a task is in the address and holds after a reload', async ({ page }) => {
+  const panel = await tasksView(page);
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
+  await panel.getByRole('tab', { name: 'Metadata' }).click();
+  await expect(page).toHaveURL(/tab=metadata/);
+  await page.reload();
+  await expect(panel.getByRole('tab', { name: 'Metadata' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a failed task says why in words, with its last output', async ({ page }) => {
+  const panel = await tasksView(page, {
+    'GET /api/task-runs': () => [200, { runs: [RunShow.parse(recordedRead('run-show.json')).state], findings: [] }],
+  });
+  const chunk = JSON.stringify({ step: 'follow-up', text: 'the tests failed\n', next: 17 });
+  await page.route('**/api/live/runs/*/log', (route) =>
+    route.fulfill({ contentType: 'text/event-stream', body: `event: log\ndata: ${chunk}\n\nevent: end\ndata: {}\n\n` }),
+  );
+  await panel.getByRole('button', { name: 'Update the runner image' }).click();
+  const pane = page.getByRole('complementary', { name: 'Task', exact: true });
+  await expect(pane).toContainText('It did not work: ended failed without a pull request');
+  await expect(pane).toContainText('Bot');
+  await expect(pane.getByRole('log')).toContainText('the tests failed');
+  await page.keyboard.press('Enter');
+  await expect(panel).toContainText('It did not work: ended failed without a pull request');
+  await expect(panel.getByRole('log')).toContainText('the tests failed');
+  await accessibleInBoth(page);
+});
+
+test('the token limit and Stop stand beside the list, and Escape of the limit keeps the task open', async ({
+  page,
+}) => {
+  const panel = await runningView(page, {}, '/tasks');
+  await panel.getByRole('button', { name: 'Name the files after their title' }).click();
+  const pane = page.getByRole('complementary', { name: 'Task', exact: true });
+  await expect(pane.getByRole('button', { name: STOP })).toBeVisible();
+  const change = pane.getByRole('button', { name: 'Change cap of acme/app#12' });
+  await change.click();
+  await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused();
+  // As in the tick before the dialog takes the focus: Escape comes from the pane.
+  await change.focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(pane).toBeVisible();
+});
+
+for (const locale of ['en-US', 'de-DE']) {
+  test.describe(`a task beside the list in ${locale}`, () => {
+    test.use({ locale });
+    for (const width of [320, 390, 768, 1280, 1440]) {
+      test(`fits ${String(width)} px, moves nothing and passes axe`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const panel = await tasksView(page);
+        const name = panel.getByRole('button', { name: 'Export hangs on an empty page' });
+        await name.focus();
+        await unmoved(page, async () => {
+          await page.keyboard.press('Space');
+          await expect(page.getByRole('complementary', { name: /^(Task|Aufgabe)$/ })).toBeVisible();
+        });
+        await fits(page);
+        // In between, the top bar covers half of a row's box.
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await accessibleInBoth(page);
+      });
+    }
+  });
+}
 
 test('j, k, x and Enter move, tick and open a task, and the focus stays after an action', async ({ page }) => {
   const panel = await tasksView(page);
   const listed = listedIn(panel);
   const names = listed.locator('td[data-label="Task"]').getByRole('button');
-  await expect(names).toHaveText(['acme/app#18', 'acme/site#11', 'acme/app#15', 'acme/site#7', 'acme/app#12']);
+  await expect(names).toHaveText([
+    'Show the size of each file',
+    'Sort the list by date',
+    'Update the runner image',
+    'Export hangs on an empty page',
+    'Name the files after their title',
+  ]);
   await page.keyboard.press('j');
   await page.keyboard.press('j');
   await expect(names.nth(1)).toBeFocused();
@@ -632,17 +727,13 @@ test('up to 900 px a task row becomes lines, and each column head stays in the t
   const panel = await tasksView(page);
   const listed = listedIn(panel);
   const cells = listed.getByRole('row', { name: /acme\/site#7/ }).getByRole('cell');
-  const [name, author] = [await boxOf(cells.nth(1)), await boxOf(cells.nth(2))];
-  expect(author.y).toBeGreaterThanOrEqual(name.y + name.height);
+  const [name, score] = [await boxOf(cells.nth(2)), await boxOf(cells.nth(3))];
+  expect(score.y).toBeGreaterThanOrEqual(name.y + name.height);
   await expect(listed.getByRole('columnheader')).toHaveText([
     'Select',
+    'State',
     'Task',
-    'Created by',
-    'Outcome',
-    'Reason',
     'Score',
-    'Time to merge',
-    'Rounds',
     'Tokens',
     'Started',
     'Action',

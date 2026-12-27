@@ -151,7 +151,7 @@ export const AddToBench = ({ client, issue }: { client: Api; issue: string }): R
   const add = useAdd(client, issue, open);
   return (
     <Stack gap="xs" align="flex-start">
-      <Button variant="default" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button size="compact-sm" variant="default" aria-expanded={open} onClick={() => setOpen(!open)}>
         {text('ui.bench.add')}
       </Button>
       {open && <SuiteForm client={client} issue={issue} {...add} done={() => setOpen(false)} />}
