@@ -196,11 +196,8 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
       const pr = getPr(repo, n);
       return { state: pr.state === 'closed' || pr.merged ? 'closed' : 'open', merged: Boolean(pr.merged) };
     },
-    // Gitea and Forgejo create no speculative test merge commit on open PRs: merge stays empty until merged, failing closed in landedFiles.
-    testMerge: (repo, n) => {
-      const pr = getPr(repo, n);
-      return { head: pr.head?.sha ?? '', merge: pr.merge_commit_sha ?? '' };
-    },
+    // Both hosts fill merge_commit_sha only once the pull request merged.
+    testMerge: (repo, n) => ({ head: getPr(repo, n).head?.sha ?? '', merge: null }),
     pullRequestFiles: (repo, n) => all<GtPrFile>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/files`).flatMap((f) => (f.previous_filename && f.previous_filename !== f.filename ? [f.filename, f.previous_filename] : [f.filename])),
     commitVerifications: (repo, n) => all<GtCommit>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/commits`).map((c) => String(Boolean(c.commit?.verification?.verified))).toReversed(),
 
