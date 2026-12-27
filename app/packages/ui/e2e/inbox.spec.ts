@@ -587,6 +587,9 @@ test('the card after an answer takes no press for half a second', async ({ page 
   await expect(monday).toBeEnabled();
   await monday.click();
   await expect(rows.nth(1)).toHaveText(/Question.*Answered/);
+  // The page draws what the server holds only while its clock runs.
+  await page.clock.resume();
+  await expect(outbox(page)).toHaveText(/^1 goes out in/);
   const again = page.waitForResponse(/\/api\/todo$/);
   await pass(10_000);
   await again;
@@ -721,6 +724,7 @@ test('an approval a newer commit overtook does not count, and the approval of th
     },
   );
   await card.getByRole('button', { name: 'Approve' }).click();
+  await expect(outbox(page)).toHaveText(/^1 goes out in/);
   await pass(10_000);
   await expect(rows).toHaveCount(2);
   await rows.nth(1).getByRole('button').click();

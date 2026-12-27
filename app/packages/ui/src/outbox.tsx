@@ -110,12 +110,17 @@ const Row = ({
   );
 };
 
-// The rows of the pane: what is held or was refused. One stays as its answer leaves, so none moves under a press.
+// The rows of the pane: what is held or was refused. One stays as its answer leaves, so none moves under a press; one
+// taken back goes once no read holds it.
 const useRowsHeld = (list: readonly HeldAnswer[]) => {
   const [rows, setRows] = useState<readonly HeldAnswer[]>([]);
+  const [left, setLeft] = useState<readonly HeldAnswer[]>([]);
   const added = list.filter((one) => one.state !== 'done' && !rows.some(sameAs(one)));
   if (added.length > 0) setRows([...rows, ...added]);
-  return { rows, leave: (one: HeldAnswer): void => setRows(rows.filter((row) => row !== one)) };
+  return {
+    rows: rows.filter((row) => !left.includes(row) || list.some(sameAs(row))),
+    leave: (one: HeldAnswer): void => setLeft([...left, one]),
+  };
 };
 
 interface PaneProps {

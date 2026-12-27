@@ -20,14 +20,14 @@ const SHOTS: {
     name: 'inbox',
     path: '/inbox',
     // A card takes no press for its first half second.
-    open: (page) => expect(page.getByRole('main').getByRole('button', { name: 'Approve' })).toBeEnabled(),
+    open: (page) => expect(page.getByRole('main').getByRole('button', { name: 'Approve', exact: true })).toBeEnabled(),
   },
   {
     name: 'inbox-gate',
     path: '/inbox',
     // A critical owner gate asks before it approves.
     open: async (page) => {
-      await page.getByRole('main').getByRole('button', { name: 'Approve' }).click();
+      await page.getByRole('main').getByRole('button', { name: 'Approve', exact: true }).click();
       await expect(page.getByRole('main').getByRole('button', { name: 'Yes, merge it' })).toBeEnabled();
     },
   },
