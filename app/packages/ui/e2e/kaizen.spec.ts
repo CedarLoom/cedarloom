@@ -95,8 +95,8 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
   );
   await expect(table(1).nth(2)).toContainText('local session');
   await expect(panel.getByRole('listitem').filter({ hasText: 'Proposals' })).toHaveText('Proposals2');
-  await expect(panel.getByRole('listitem').filter({ hasText: 'Open issues' })).toHaveText('Open issues1');
-  await expect(panel.getByRole('listitem').filter({ hasText: 'Closed issues' })).toHaveText('Closed issues1');
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Open tickets' })).toHaveText('Open tickets1');
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Closed tickets' })).toHaveText('Closed tickets1');
   await expect(table(2)).toHaveText(['claude sonnet1275%', 'codex gpt-63too few to say']);
   await expect(table(3).locator('td:first-child')).toHaveText([
     'gate skipped before push',
@@ -188,7 +188,7 @@ test("kaizen proposals: the tab lists only the proposals of the filter's reposit
   await expect(panel.getByRole('button', { name: 'Drop the CSV export that no screen links to' })).toBeVisible();
 });
 
-test('kaizen proposals: the tab lists each open proposal as text, and File asks before it opens the issue', async ({
+test('kaizen proposals: the tab lists each open proposal as text, and File asks before it opens the ticket', async ({
   page,
 }) => {
   const filed = { id: '3f9a1c0b7d2e', repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' };
@@ -211,18 +211,18 @@ test('kaizen proposals: the tab lists each open proposal as text, and File asks 
   await expect(card).toContainText('Drops scope');
   await openProposal('Retry the <b>flaky</b> checkout test');
   await accessibleInBoth(page);
-  await card.getByRole('button', { name: 'File as issue' }).click();
-  const dialog = page.getByRole('dialog', { name: 'File as issue: Retry the <b>flaky</b> checkout test' });
-  await expect(dialog).toContainText('This opens a new issue in acme/site');
+  await card.getByRole('button', { name: 'File as ticket' }).click();
+  const dialog = page.getByRole('dialog', { name: 'File as ticket: Retry the <b>flaky</b> checkout test' });
+  await expect(dialog).toContainText('This opens a new ticket in acme/site');
   await expect(dialog).toContainText('Run the checkout e2e test a second time');
   expect(sent).toEqual([]);
-  await dialog.getByRole('button', { name: 'File the issue' }).click();
+  await dialog.getByRole('button', { name: 'File the ticket' }).click();
   await expect(dialog.getByRole('link', { name: 'acme/site#90' })).toHaveAttribute('href', filed.url);
   expect(sent).toEqual([['/api/proposals/file', { id: '3f9a1c0b7d2e' }]]);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   // Filed, the card keeps its slot as Approved until the tab opens again.
   await expect(card).toContainText('Approved');
-  await expect(card.getByRole('button', { name: 'File as issue' })).toBeHidden();
+  await expect(card.getByRole('button', { name: 'File as ticket' })).toBeHidden();
   await page.reload();
   await expect(panel.locator('tbody tr')).toHaveCount(1);
   await panel.getByRole('checkbox', { name: 'Show resolved (1)' }).check();

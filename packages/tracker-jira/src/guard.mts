@@ -108,7 +108,8 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
 }
 
 // The endpoint of a request to a path as written and its query string where it is Jira's REST API, else null: from rest/api/2, 3 or
-// latest on, on any host and under any context path, as Cloud (*.atlassian.net) and Data Center name theirs.
+// latest on, on any host and under any context path, as Cloud (*.atlassian.net, or the gateway's
+// api.atlassian.com/ex/jira/<cloud id>) and Data Center name theirs.
 export function jiraEndpoint(_host: string, path: string, query = ''): string | null {
   const written = path.split('/').filter(Boolean);
   const parts = written.map((p) => decode(p).toLowerCase());

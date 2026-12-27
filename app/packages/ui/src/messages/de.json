@@ -155,7 +155,7 @@
         {
           "merge": ["Bereit zum Mergen"],
           "pull_needs_owner": ["Pull Requests für dich"],
-          "owner_issue": ["Issues für dich"],
+          "owner_issue": ["Tickets für dich"],
           "owner_step": ["Andere Schritte"],
           "check_warned": ["Prüfungswarnungen"],
           "health": ["Gesundheitswarnungen"],
@@ -230,7 +230,7 @@
           "ready_to_merge_hours": ["Aufgaben brauchen lange bis zum Merge"],
           "follow_up_rounds": ["Aufgaben brauchen viele Nacharbeiten"],
           "failed_runs": ["Viele Läufe scheitern"],
-          "oldest_ready_wait": ["Ein bereites Issue wartet zu lange"],
+          "oldest_ready_wait": ["Ein bereites Ticket wartet zu lange"],
           "stale_claims": ["Alte Reservierungen sind noch offen"],
           "branch_red": ["Der Standard-Branch von ", ["repo"], " ist rot"],
           "release_pr": ["Das Release von ", ["repo"], " hängt fest"],
@@ -357,7 +357,7 @@
       [
         "group",
         "select",
-        { "merges": ["Merges"], "work": ["Arbeit an Issues"], "other": ["Issues, Releases und Einstellungen"] }
+        { "merges": ["Merges"], "work": ["Arbeit an Tickets"], "other": ["Tickets, Releases und Einstellungen"] }
       ]
     ],
     "ui.autonomy.level": [
@@ -1250,7 +1250,7 @@
           "effort": [
             "dieses Setup lief ohne Aufwandsstufe, die sein Agent in Ihren Einstellungen braucht. Lassen Sie es mit einer laufen."
           ],
-          "trigger": ["der Implement-Trigger nennt einen Flow für jedes Issue. Ändern Sie ihn dort."],
+          "trigger": ["der Implement-Trigger nennt einen Flow für jedes Ticket. Ändern Sie ihn dort."],
           "other": ["es wurde zusammen mit einer anderen Einstellung gemessen, die bleiben muss."]
         }
       ]
@@ -1358,7 +1358,7 @@
     ],
     "ui.board.tokens-meter": ["Tokens von ", ["job"], " gegen sein Limit"],
     "ui.board.unblocks": [
-      ["count", "plural", { "one": ["Gibt ", "#", " Issue frei"], "other": ["Gibt ", "#", " Issues frei"] }]
+      ["count", "plural", { "one": ["Gibt ", "#", " Ticket frei"], "other": ["Gibt ", "#", " Tickets frei"] }]
     ],
     "ui.branch-rules": ["Branch-Regeln"],
     "ui.branch-rules.about": [
@@ -1498,7 +1498,7 @@
           "ready_to_merge_hours": ["Zeit vom Start bis zum Merge"],
           "follow_up_rounds": ["Runden der Nacharbeit"],
           "failed_runs": ["Gescheiterte Läufe"],
-          "oldest_ready_wait": ["Wartezeit des ältesten bereiten Issues"],
+          "oldest_ready_wait": ["Wartezeit des ältesten bereiten Tickets"],
           "stale_claims": ["Alte Reservierungen"],
           "branch_red": ["Prüfungen auf dem Standard-Branch"],
           "release_pr": ["Release"],
@@ -1685,7 +1685,7 @@
           "label": ["Urteil"],
           "cause": ["Ursache"],
           "surface": ["Fläche"],
-          "issue": ["Issue"],
+          "issue": ["Ticket"],
           "days_7": ["7 Tage"],
           "days_14": ["14 Tage"],
           "seen": ["Insgesamt"],
@@ -1738,7 +1738,7 @@
           "addressed": ["Umgesetzt"],
           "actor": ["Akteur"],
           "pick": ["Auswahl"],
-          "template": ["Vorlage"],
+          "template": ["Flow"],
           "failure_rate": ["Fehlerquote"],
           "average": ["Durchschnittliche Laufzeit"],
           "clone": ["Clone"],
@@ -1962,7 +1962,7 @@
         "section",
         "select",
         {
-          "ready": ["Bereites Issue"],
+          "ready": ["Bereites Ticket"],
           "held": ["Zurückgestellte Starts"],
           "starts": ["Startreihenfolge"],
           "logs": ["Watcher-Protokollzeilen"],
@@ -3070,8 +3070,8 @@
         "key",
         "select",
         {
-          "blocked": ["Durch ein Issue blockiert"],
-          "starts_after": ["Startet nach einem anderen Issue"],
+          "blocked": ["Durch ein Ticket blockiert"],
+          "starts_after": ["Startet nach einem anderen Ticket"],
           "overlap": ["Ändert Dateien, die ein laufender Worker ändert"],
           "red_branch": ["Wartet auf einen roten Standardzweig"],
           "rate_limit": ["GitHub-Ratenlimit"],
@@ -3416,7 +3416,7 @@
         "select",
         {
           "yes": [
-            "Der Watcher bewertet Aufgaben und sucht Ursachen selbst, innerhalb dieser Regeln, und legt nie ein Issue an."
+            "Der Watcher bewertet Aufgaben und sucht Ursachen selbst, innerhalb dieser Regeln, und legt nie ein Ticket an."
           ],
           "other": [
             "Aus: Nichts Kostenpflichtiges läuft ohne Klick, und einmal pro Woche sagt der Posteingang, was wartet."
@@ -3501,7 +3501,7 @@
           "failed": ["In diesem Zeitraum ist kein bewerteter Lauf durchgefallen."],
           "judges": ["Noch hat kein Bewertungsmodell eine Aufgabe bewertet."],
           "causes": [
-            "Keine gereihten Ursachen in diesem Zeitraum. Der Kaizen-Skill reiht die Ursachen fehlgeschlagener Jobs, Korrekturen des Owners und nicht bestandener Rubrik-Bewertungen und legt für jede wiederkehrende Ursache ein Vorschlags-Issue an."
+            "Keine gereihten Ursachen in diesem Zeitraum. Der Kaizen-Skill reiht die Ursachen fehlgeschlagener Jobs, Korrekturen des Owners und nicht bestandener Rubrik-Bewertungen und legt für jede wiederkehrende Ursache ein Vorschlags-Ticket an."
           ],
           "mishaps": [
             "Noch keine Panne hat eine Seen-Zeile. Ein Agent protokolliert eine Panne unter ihrer Ursache, wenn ein Job fehlschlägt, der Owner ihn korrigiert, eine Regel seine Arbeit blockiert oder er Aufwand verschwendet, und cedarloom mishaps listet das Protokoll nach Ursache."
@@ -3667,8 +3667,8 @@
           "scorer": ["Bewerter-Tokens"],
           "tune": ["Tuning-Tokens"],
           "proposals": ["Vorschläge"],
-          "open": ["Offene Issues"],
-          "closed": ["Geschlossene Issues"],
+          "open": ["Offene Tickets"],
+          "closed": ["Geschlossene Tickets"],
           "week": ["Gesehen in den letzten 7 Tagen"],
           "fortnight": ["Gesehen in den letzten 14 Tagen"],
           "other": [["tile"]]
@@ -4119,7 +4119,7 @@
           "features": ["Funktionen"],
           "settings": ["Einstellungen"],
           "pulls": ["Pull Requests"],
-          "issues": ["Issues"],
+          "issues": ["Tickets"],
           "jobs": ["Jobs"],
           "keys": ["Einstellungsschlüssel"],
           "rules": ["Guard-Regeln"],
@@ -4128,7 +4128,7 @@
         }
       ]
     ],
-    "ui.palette.hint": ["# eingeben für Pull Requests und Issues, > für Aktionen. Pfeiltasten wählen, Enter öffnet."],
+    "ui.palette.hint": ["# eingeben für Pull Requests und Tickets, > für Aktionen. Pfeiltasten wählen, Enter öffnet."],
     "ui.palette.keywords": [
       [
         "link",
@@ -4461,12 +4461,12 @@
     "ui.projects.unreleased": [
       ["count", "plural", { "one": ["#", " unveröffentlichter Commit"], "other": ["#", " unveröffentlichte Commits"] }]
     ],
-    "ui.proposals.act": [["act", "select", { "file": ["Als Issue anlegen"], "other": ["Verwerfen"] }]],
+    "ui.proposals.act": [["act", "select", { "file": ["Als Ticket anlegen"], "other": ["Verwerfen"] }]],
     "ui.proposals.close": ["Schließen"],
     "ui.proposals.close-dialog": ["Diesen Dialog schließen"],
-    "ui.proposals.confirm": [["act", "select", { "file": ["Issue anlegen"], "other": ["Verwerfen"] }]],
+    "ui.proposals.confirm": [["act", "select", { "file": ["Ticket anlegen"], "other": ["Verwerfen"] }]],
     "ui.proposals.confirm-title": [
-      ["act", "select", { "file": ["Als Issue anlegen: ", ["title"]], "other": ["Verwerfen: ", ["title"]] }]
+      ["act", "select", { "file": ["Als Ticket anlegen: ", ["title"]], "other": ["Verwerfen: ", ["title"]] }]
     ],
     "ui.proposals.dismiss-ask": ["Warum verwerfen? Das Verwerfen lässt sich nicht rückgängig machen."],
     "ui.proposals.dismiss-type": [
@@ -4495,7 +4495,7 @@
     "ui.proposals.file-ask": [
       "Das legt in ",
       ["repo"],
-      " ein neues Issue mit diesem Text an, das alle sehen, die das Repository lesen können."
+      " ein neues Ticket mit diesem Text an, das alle sehen, die das Repository lesen können."
     ],
     "ui.proposals.filed": ["Angelegt als"],
     "ui.proposals.origin": [
@@ -4508,7 +4508,7 @@
     "ui.proposals.recurs": ["Zurück, nachdem ", ["id"], " verworfen wurde"],
     "ui.proposals.removal": ["Streicht Umfang"],
     "ui.proposals.removal-note": [
-      "Er streicht Umfang: Jedes Issue, das er schließt oder dessen Done-when-Punkte er streicht, braucht zuerst das Label cl:removal-ok."
+      "Er streicht Umfang: Jedes Ticket, das er schließt oder dessen Done-when-Punkte er streicht, braucht zuerst das Label cl:removal-ok."
     ],
     "ui.proposals.status": [["status", "select", { "open": ["Offen"], "filed": ["Angelegt"], "other": ["Verworfen"] }]],
     "ui.pull.author": ["von ", ["author"]],
@@ -5071,7 +5071,7 @@
           ],
           "away": ["Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab."],
           "alerts": [
-            "Liest Dependabot-, Code-Scanning- und Secret-Scanning-Warnungen und legt Owner-Issues an. Automatische Fixes brauchen den Trigger alerts."
+            "Liest Dependabot-, Code-Scanning- und Secret-Scanning-Warnungen und legt Owner-Tickets an. Automatische Fixes brauchen den Trigger alerts."
           ],
           "scores": ["Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe."],
           "judge": [
@@ -5080,7 +5080,7 @@
           "bench": [
             "Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen."
           ],
-          "kaizen": ["Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an."],
+          "kaizen": ["Reiht wiederkehrende Pannenursachen und legt Vorschlags-Tickets dafür an."],
           "monitor": ["Führt den Nutzungsscan, Aufgaben-Tokens und tägliche Pannen-Detektoren aus."],
           "schedules": [
             "Wiederkehrende Maintain- und Backlog-Prüfungen, die der Watcher nach Zeitplan oder nach Merges startet. Schalten Sie jeden Auslöser unten ein oder aus."
@@ -5166,7 +5166,7 @@
         "select",
         {
           "flow_triggers_alerts_enabled": [
-            "Lässt den Watcher für jede behebbare Dependabot-Warnung selbst einen Fix-Lauf starten statt ein Owner-Issue anzulegen. Standardmäßig aus; braucht alerts."
+            "Lässt den Watcher für jede behebbare Dependabot-Warnung selbst einen Fix-Lauf starten statt ein Owner-Ticket anzulegen. Standardmäßig aus; braucht alerts."
           ],
           "flow_triggers_maintain_enabled": [
             "Startet eine wöchentliche Maintain-Prüfung (builtin/maintain, Mo 04:00), wenn der Standard-Branch neue Merges hat. Standardmäßig aus."
@@ -5187,7 +5187,7 @@
             "Versieht ein neues Ticket ohne Risiko- oder Prioritäts-Label beim Öffnen mit dem fehlenden Label (builtin/triage). Standardmäßig aus."
           ],
           "flow_triggers_analyze_enabled": [
-            "Führt die wöchentliche Analyse der Pannen dieses Rechners in diesem Repository aus (builtin/analyze, Sa 04:00); ihre Entwürfe legt der Watcher als Issues zum Planen an. Standardmäßig aus."
+            "Führt die wöchentliche Analyse der Pannen dieses Rechners in diesem Repository aus (builtin/analyze, Sa 04:00); ihre Entwürfe legt der Watcher als Tickets zum Planen an. Standardmäßig aus."
           ],
           "other": ["Lässt den Watcher die Läufe dieses Features selbst starten."]
         }
@@ -5230,7 +5230,14 @@
     "ui.settings.search": ["Einstellungen suchen"],
     "ui.settings.search-placeholder": ["Nach Name, Schlüssel oder Beschreibung filtern"],
     "ui.settings.section-count": [
-      ["set", "plural", { "0": [["total"], " Einstellungen"], "other": [["set"], " von ", ["total"], " gesetzt"] }]
+      [
+        "set",
+        "plural",
+        {
+          "0": [["total", "plural", { "one": ["#", " Einstellung"], "other": ["#", " Einstellungen"] }]],
+          "other": [["set"], " von ", ["total"], " gesetzt"]
+        }
+      ]
     ],
     "ui.settings.set-only": ["Nur in dieser Konfiguration gesetzte"],
     "ui.settings.source": [
@@ -5470,7 +5477,7 @@
     ],
     "ui.tasks.group": [["group", "select", { "team": ["Team"], "outside": ["Extern"], "other": ["Bot"] }]],
     "ui.tasks.idle": [["time"], " untätig"],
-    "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull Request ", ["item"]] }]],
+    "ui.tasks.link": [["kind", "select", { "issue": ["Ticket ", ["item"]], "other": ["Pull Request ", ["item"]] }]],
     "ui.tasks.menu": ["Mehr für ", ["task"]],
     "ui.tasks.more": [["count", "plural", { "0": ["Weitere Filter"], "other": ["Weitere Filter (", "#", ")"] }]],
     "ui.tasks.no-author": ["Kein Konto genannt"],
@@ -5548,7 +5555,7 @@
           "verdicts": ["Urteile der Reviews"],
           "findings": ["Review-Befunde"],
           "artifacts": ["Dateien ihrer Läufe"],
-          "templates": ["Läufe je Vorlage"],
+          "templates": ["Läufe je Flow"],
           "other": [["section"]]
         }
       ]
@@ -5820,7 +5827,7 @@
     "ui.triggers.field.authors": ["Autoren"],
     "ui.triggers.field.branches": ["Branches"],
     "ui.triggers.field.chain-hint": [
-      "Eine Kette läuft auf einem Issue: Nur ein Ereignis eines Issues oder das Ende eines Laufs darauf startet sie."
+      "Eine Kette läuft auf einem Ticket: Nur ein Ereignis eines Tickets oder das Ende eines Laufs darauf startet sie."
     ],
     "ui.triggers.field.conclusions": ["Ergebnisse"],
     "ui.triggers.field.count": ["Merges"],
@@ -5865,7 +5872,7 @@
     "ui.triggers.field.project-disable": ["In Projektkonfiguration deaktivieren"],
     "ui.triggers.field.query": ["Suche"],
     "ui.triggers.field.query-hint": [
-      "Eine Abfrage in der Sprache des Issue-Trackers: die Suchsyntax von GitHub (is:open label:bug), ein GitLab-Filter als JSON, der Suchtext von Gitea, WIQL von Azure Boards, JQL von Jira oder ein IssueFilter von Linear als JSON."
+      "Eine Abfrage in der Sprache des Trackers: die Suchsyntax von GitHub (is:open label:bug), ein GitLab-Filter als JSON, der Suchtext von Gitea, WIQL von Azure Boards, JQL von Jira oder ein IssueFilter von Linear als JSON."
     ],
     "ui.triggers.field.repeat": ["Wiederholung"],
     "ui.triggers.field.reviewers": ["Reviewer"],
@@ -5878,7 +5885,7 @@
     "ui.triggers.field.states": ["Review-Status"],
     "ui.triggers.field.statuses": ["Status"],
     "ui.triggers.field.step": ["Schritt"],
-    "ui.triggers.field.templates": ["Vorlagen"],
+    "ui.triggers.field.templates": ["Flows"],
     "ui.triggers.field.time": ["Uhrzeit"],
     "ui.triggers.field.timezone": ["Zeitzone"],
     "ui.triggers.field.timezone-machine": ["Zeit des Rechners mit dem Watcher"],
@@ -5994,7 +6001,7 @@
         "select",
         {
           "issues": [
-            "Nur ein Issue, dessen Text von vertrauten Konten stammt, startet einen Lauf. Bei einem solchen Issue kann das jeder Kommentar, egal von wem."
+            "Nur ein Ticket, dessen Text von vertrauten Konten stammt, startet einen Lauf. Bei einem solchen Ticket kann das jeder Kommentar, egal von wem."
           ],
           "other": [
             "Ein offener Pull Request startet nur dann einen Lauf, wenn der Watcher ihn geöffnet hat, ein geschlossener auch, wenn jemand mit Schreibrecht ihn geöffnet hat, und ein gemergter unabhängig davon, wer ihn geöffnet hat. Bei einem offenen kann jedes Review einen Lauf starten, egal von wem."
@@ -6016,15 +6023,15 @@
         "event",
         "select",
         {
-          "issue_opened": ["Wenn ein Issue geöffnet wird"],
-          "issue_labeled": ["Wenn ein Issue ein Label bekommt"],
-          "issue_unlabeled": ["Wenn ein Issue ein Label verliert"],
-          "issue_assigned": ["Wenn ein Issue zugewiesen wird"],
-          "issue_commented": ["Wenn ein Issue einen Kommentar bekommt"],
-          "issue_closed": ["Wenn ein Issue geschlossen wird"],
-          "issue_reopened": ["Wenn ein Issue wieder geöffnet wird"],
-          "issue_status_changed": ["Wenn ein Issue den Status wechselt"],
-          "issue_matched": ["Wenn ein Issue zur Abfrage passt"],
+          "issue_opened": ["Wenn ein Ticket geöffnet wird"],
+          "issue_labeled": ["Wenn ein Ticket ein Label bekommt"],
+          "issue_unlabeled": ["Wenn ein Ticket ein Label verliert"],
+          "issue_assigned": ["Wenn ein Ticket zugewiesen wird"],
+          "issue_commented": ["Wenn ein Ticket einen Kommentar bekommt"],
+          "issue_closed": ["Wenn ein Ticket geschlossen wird"],
+          "issue_reopened": ["Wenn ein Ticket wieder geöffnet wird"],
+          "issue_status_changed": ["Wenn ein Ticket den Status wechselt"],
+          "issue_matched": ["Wenn ein Ticket zur Abfrage passt"],
           "pr_opened": ["Wenn ein Pull Request geöffnet wird"],
           "pr_ready": ["Wenn ein Entwurf bereit für das Review ist"],
           "pr_review_requested": ["Wenn ein Review angefragt wird"],
@@ -6080,10 +6087,10 @@
             "Läuft einmal und pusht die Änderung in den Pull Request, der den Lauf gestartet hat. Den Rest entscheiden dessen eigenes Review und Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
           ],
           "issue": [
-            "Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest und dessen Merge das Issue schließt: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
+            "Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest und dessen Merge das Ticket schließt: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
           ],
           "run": [
-            "Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest und dessen Merge das Issue des beendeten Laufs schließt, falls es eines gab: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
+            "Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest und dessen Merge das Ticket des beendeten Laufs schließt, falls es eines gab: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
           ],
           "other": [
             "Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
@@ -6284,6 +6291,17 @@
     "ui.view.failed": [
       "Diese Ansicht konnte nicht geladen werden. Laden Sie die Seite neu, um es noch einmal zu versuchen."
     ],
+    "ui.view.missing": [
+      [
+        "part",
+        "select",
+        {
+          "title": ["Seite nicht gefunden"],
+          "home": ["Zum Start"],
+          "other": ["Unter dieser Adresse gibt es keine Seite. Vielleicht ist sie vertippt."]
+        }
+      ]
+    ],
     "ui.ways": ["Wartet auf Sie"],
     "ui.ways.critical": [", ", ["count"], " kritisch"],
     "ui.ways.name": [
@@ -6321,7 +6339,7 @@
           "red": ["Fix des roten Branches"],
           "alert": ["Fix einer Warnung"],
           "follow_up": ["Nacharbeit"],
-          "ready": ["Bereites Issue"],
+          "ready": ["Bereites Ticket"],
           "scheduled": ["Geplanter Lauf"],
           "queue": ["Ihre Warteschlange"],
           "label": ["Bereit-Label"],
@@ -6351,7 +6369,7 @@
           "off": ["Tut dort nichts; es verlässt diese Liste, bis cedarloom mode einen anderen Modus setzt"],
           "watch": ["Zeigt es, startet und mergt nichts"],
           "fix": ["Repariert offene Pull Requests, einen roten Standardbranch und Sicherheitswarnungen"],
-          "other": ["Baut auch neue Issues"]
+          "other": ["Baut auch neue Tickets"]
         }
       ]
     ],

@@ -136,7 +136,7 @@ Queries pass, and so do mutations it does not name, such as `commentCreate` and 
 
 ### Jira
 
-The guard refuses the same owner steps on Jira Cloud and Data Center, for Atlassian's `acli` and for a `curl`, `wget` or HTTPie request to Jira's REST API: a path below `/rest/api/3`, `/rest/api/2` or `/rest/api/latest` on any host and under any context path, so `*.atlassian.net` and a Data Center base URL are both read.
+The guard refuses the same owner steps on Jira Cloud and Data Center, for Atlassian's `acli` and for a `curl`, `wget` or HTTPie request to Jira's REST API: a path below `/rest/api/3`, `/rest/api/2` or `/rest/api/latest` on any host and under any context path, so `*.atlassian.net`, Atlassian's gateway `api.atlassian.com/ex/jira/<cloud id>` and a Data Center base URL are all read.
 
 - Removals, unless `autonomy.actions.removals` passes them: `acli jira workitem delete` and `archive`, `transition` to Won't Do or Duplicate (read without case, spaces or punctuation) or to a status the shell fills in, and `link create` with a Duplicate type or links from a file; a DELETE of a work item, a write to `issue/archive`, any transition (the guard cannot resolve a transition id), and an `issueLink` whose type is Duplicate, is given by id, or comes from a file or a body that is no JSON; Cloud's bulk delete and transition (`bulk/issues/delete`, `transition`) and any bulk write but a watch; a bulk edit of the `description` field counts as a description edit. JSON bodies are read decoded, so an escape (`\u0069`) spells nothing else.
 - Description edits, unless `autonomy.actions.removals` passes them: `acli jira workitem edit` with `--description` or `--description-file`; a work item PUT whose body sets `description`.

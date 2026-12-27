@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { guardCommand as guard, passesAll as passes, refusesAll as refuses } from '../../guard/test/guard-helper.mts';
+import { guardCommand as guard, passesAll, refusesAll } from '../../guard/test/guard-helper.mts';
+
+// Each command, and the ones that name the site once more at Atlassian's gateway.
+const everywhere = (commands: string[]) => [...new Set(commands.flatMap((c) => [c, c.replaceAll('https://s.atlassian.net', 'https://api.atlassian.com/ex/jira/11223344-a1b2-4c3d-8e9f-a1b2c3d4e5f6')]))];
+const refuses = (commands: string[]) => refusesAll(everywhere(commands));
+const passes = (commands: string[]) => passesAll(everywhere(commands));
 
 test('guard jira: acli removals, owner labels, description edits, sign-ins and admin commands are refused, reads pass', async () => {
   await refuses(['acli jira workitem delete --key KEY-1', 'acli jira workitem archive --key KEY-1 --yes', 'acli jira workitem transition --key KEY-1 --status "Won\'t Do"', 'acli jira workitem transition -k KEY-1 -s wont-do', 'acli jira workitem transition -k KEY-1 -ys Duplicate', 'acli jira workitem transition -k KEY-1 --status "$S"', 'acli jira workitem link create --out KEY-1 --in KEY-2 --type Duplicates', 'acli jira workitem link create --from-json links.json']);
