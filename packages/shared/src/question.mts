@@ -219,6 +219,7 @@ type QuestionCheckInput = Omit<AnswerInput, 'letter' | 'text' | 'question'>;
 type OpenQuestion = {
   id: string;
   at: string;
+  text?: string;
   recommended?: Letter;
   options: { letter: Letter; label: string; recommended?: true }[];
 };
@@ -290,7 +291,7 @@ function findOpenQuestion(input: QuestionCheckInput, questionRef?: string): Foun
   return { ok: true, newest };
 }
 
-// Extracts the active unanswered CedarLoom question (id, when it was asked and contiguous A..D options) using the same validation rules as checkAnswer.
+// Extracts the active unanswered CedarLoom question (id, when it was asked, its text and contiguous A..D options) using the same validation rules as checkAnswer.
 export function openQuestion(input: QuestionCheckInput): OpenQuestion | null {
   const found = findOpenQuestion(input);
   if (!found.ok) return null;
@@ -306,7 +307,8 @@ export function openQuestion(input: QuestionCheckInput): OpenQuestion | null {
   const id = found.newest.post.id || found.newest.post.at;
   if (options.length < 2 || !id) return null;
   const recommended = rec && options.some((o) => o.letter === rec) ? rec : undefined;
-  return { id, at: found.newest.post.at, ...(recommended ? { recommended } : {}), options };
+  const text = questionBlock(found.newest.post.body)?.split('\n').filter((l) => l.startsWith('>')).map((l) => l.replace(/^> ?/, '')).join('\n');
+  return { id, at: found.newest.post.at, ...(text ? { text } : {}), ...(recommended ? { recommended } : {}), options };
 }
 
 // Validates an owner answer against a freshly read pull request or issue, without I/O. Returns the comment body to post as the owner

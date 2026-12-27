@@ -438,7 +438,7 @@ export type ModelChoicesQuery = z.infer<typeof ModelChoicesQuery>;
 export type QueueMove = z.infer<typeof QueueMove>;
 
 /** The owner's answer to the open question of an issue or pull request: an option letter, bound to the question's id. */
-export const QuestionAnswer = z.strictObject({ target: IssueRef, letter: QuestionLetter, question: QuestionId });
+export const QuestionAnswer = z.strictObject({ target: z.union([IssueRef, KeyRef]), letter: QuestionLetter, question: QuestionId });
 export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
 
 /** An attention entry's id, as `cedarloom attention` takes it: its kind, then its subject where it has one; never a flag or a space. */
