@@ -1,5 +1,9 @@
 // cedarloom ready: adds the ready label once the start checks pass, and takes it off again.
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { withLockAsync } from '@cedarloom/shared/lock';
 import { modeOf } from '@cedarloom/shared/order';
+import { stateFolder } from '@cedarloom/shared/state';
 import { issueArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { host, labelsFor, repoConfigOf } from '../plugin.mts';
@@ -16,6 +20,13 @@ async function takeOff(repo: string, n: string, item: Issue, names: string[]) {
   const on = names.filter((name) => labelled(item, name));
   for (const name of on) await host('issues', 'removeLabel', repo, repo, Number(n), name);
   return on;
+}
+
+// Runs fn while no other ready command on this machine reads or writes the issue's labels: a failed one would take off what another added.
+function alone(issue: string, fn: () => Promise<void>) {
+  const folder = join(stateFolder(), 'watcher');
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  return withLockAsync(join(folder, `ready-${encodeURIComponent(issue.toLowerCase())}.lock`), fn, 30_000);
 }
 
 // With --refine, adds the refine label too, so the start refines the issue first. It adds only the labels the issue lacks and
@@ -91,6 +102,6 @@ export default command({
     if (s.has('undo') && (s.has('refine') || s.has('json'))) throw new Usage(USAGE);
     return { name: 'ready', issue: issueArg(s.positionals[0]), refine: s.has('refine'), json: s.has('json'), undo: s.all('undo') };
   },
-  run: (c) => (c.undo.length ? undo(c.issue, c.undo) : ready(c.issue, c.refine, c.json)),
+  run: (c) => alone(c.issue, () => (c.undo.length ? undo(c.issue, c.undo) : ready(c.issue, c.refine, c.json))),
   action: (c) => ({ command: c.name, target: c.issue }),
 });

@@ -2,7 +2,7 @@ import { IssueRef, type TicketState } from '@cedarloom/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Api } from './api.ts';
-import { drain, inOrder } from './in-turn.ts';
+import { drain, inOrder, inTurn } from './in-turn.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { accepted, useRequest } from './request.ts';
@@ -60,7 +60,8 @@ export const useTicketActions = (client: Api) => {
   };
   const undoing = useRequest(async (backs: Back[]) => {
     try {
-      await drain(backs);
+      // A second press waits for the first, then finds only the steps that one left.
+      await inTurn('tickets', () => drain(backs));
       const name = text('ui.tickets.tab');
       say({ name, words: text('ui.settings.undone', { key: name }), undo: null });
     } finally {

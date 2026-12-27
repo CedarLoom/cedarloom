@@ -220,24 +220,21 @@ const ticketRoutes = (
   routes.get('/api/tickets', read(BODIES.tickets), async (_req, reply) => kept(reply, await tickets()));
   const view = { schema: { querystring: TicketQuery, response: { 200: BODIES.ticket, ...ERRORS } } };
   routes.get('/api/tickets/view', view, async ({ query }, reply) => answer(reply, await ticketView(exec, query.issue)));
-  // Only a checked issue and label names reach the command line. A refused write may have done a part.
+  // Only a checked issue and label names reach the command line. A refused or stopped write may have done a part.
   const ready = { schema: { body: BODIES.ticketReady, response: { 200: BODIES.ticketAdded, ...ERRORS } } };
   routes.post('/api/tickets/ready', ready, async ({ body }, reply) => {
-    const done = await ticketReady(exec, body);
-    tickets.reset(log);
+    const done = await ticketReady(exec, body).finally(() => tickets.reset(log));
     return answer(reply, done);
   });
   const unready = { schema: { body: BODIES.ticketUnready, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/tickets/unready', unready, async ({ body }, reply) => {
-    const done = await ticketUnready(exec, body);
-    tickets.reset(log);
+    const done = await ticketUnready(exec, body).finally(() => tickets.reset(log));
     return output(reply, done);
   });
   // A hold keeps an issue from starting until it is lifted: only a checked issue reaches the command line.
   const hold = { schema: { body: BODIES.hold, response: { 200: BODIES.held, ...ERRORS } } };
   routes.post('/api/watcher/hold', hold, async ({ body }, reply) => {
-    const done = await holdIssue(exec, body);
-    tickets.reset(log);
+    const done = await holdIssue(exec, body).finally(() => tickets.reset(log));
     return answer(reply, done);
   });
   return tickets.reset;
