@@ -455,6 +455,40 @@ test('azure process templates: create takes the requirement type, list and event
   }
 }));
 
+test('azure: a state one type closes and another keeps open is read by the type of the item', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+  // CMMI has Resolved in progress for a Requirement and resolved for a Bug.
+  const types = typesOf({ Requirement: { Active: 'InProgress', Resolved: 'InProgress', Closed: 'Completed' }, Bug: { Active: 'InProgress', Resolved: 'Resolved', Closed: 'Completed' } });
+  const items = [['Requirement', 'Resolved'], ['Bug', 'Resolved'], ['Requirement', 'Closed']].map(([type, state], i) => ({ id: i + 1, fields: { 'System.WorkItemType': type, 'System.State': state, 'System.TeamProject': 'web' } as Record<string, unknown> }));
+  const queries: string[] = [];
+  const p = azureIssues((args, input) => {
+    const { url, body } = sentBy(args, input);
+    const at = new URL(url).pathname.replace('/acme/web/_apis/wit/', '');
+    if (at === 'workitemtypes') return types;
+    if (at === 'wiql') { queries.push(body.query); return ok({ workItems: items.map(({ id }) => ({ id })) }); }
+    // As the host does, a batch answers with the fields asked for only.
+    if (at === 'workitemsbatch') return ok({ value: items.map(({ id, fields }) => ({ id, fields: body.fields ? Object.fromEntries((body.fields as string[]).map((f) => [f, fields[f]])) : { ...fields, 'System.CommentCount': 0 } })) });
+    const [, n, updates] = /^workitems\/(\d+)(\/updates)?$/.exec(at)!;
+    const { id, fields } = items[Number(n) - 1]!;
+    if (!updates) return ok({ id, fields, relations: items.map((i) => ({ rel: 'System.LinkTypes.Dependency-Reverse', url: `https://dev.azure.com/acme/_apis/wit/workItems/${i.id}` })) });
+    return ok({ value: [
+      { id: 1, revisedDate: '2026-06-08T10:00:00Z', fields: { 'System.WorkItemType': { newValue: fields['System.WorkItemType'] }, 'System.State': { newValue: 'Active' } } },
+      { id: 2, revisedDate: '2026-06-09T10:00:00Z', fields: { 'System.State': { oldValue: 'Active', newValue: fields['System.State'] } } },
+    ] });
+  });
+  const states = ['OPEN', 'CLOSED', 'CLOSED'];
+  assert.deepEqual(p.list('acme/web', { state: 'open', limit: 20 }).map((i) => i.state), states);
+  assert.deepEqual(p.list('acme/web', { state: 'closed', limit: 20 }).map((i) => i.state), states);
+  assert.deepEqual(p.inventory('acme/web', 'open').issues.map((i) => i['state']), states);
+  assert.deepEqual([1, 2, 3].map((n) => p.view('acme/web', n).state), states);
+  assert.deepEqual([1, 2, 3].map((n) => p.issue('acme/web', n)!.state), states);
+  assert.deepEqual(p.blockers('acme/web', 1, false).map((b) => b.state), states);
+  assert.deepEqual([1, 2, 3].map((n) => p.events('acme/web', n, false).map((e) => e.event)), [['moved'], ['moved', 'closed'], ['moved', 'closed']]);
+  assert.deepEqual(p.triggerEvents('acme/web', 'issue.matched', { query: ['[System.Id] > 0'] }, '2026-06-01T00:00:00Z').map((e) => e.key), ['issue:1']);
+  const open = "[System.State] NOT IN ('Closed') AND ([System.State] NOT IN ('Resolved') OR [System.WorkItemType] NOT IN ('Bug'))";
+  const closed = "([System.State] IN ('Closed') OR ([System.State] IN ('Resolved') AND [System.WorkItemType] IN ('Bug')))";
+  assert.deepEqual(queries.map((q) => /\[System\.TeamProject\] = 'web' AND (.*?)(?: AND \(\[System\.Id\] > 0\))? ORDER BY/.exec(q)?.[1]), [open, closed, open, open]);
+}));
+
 test('azure texts: Markdown is sent in the format the host stores and comes back unchanged', () => {
   const text = '## Goal\n\n- [ ] a < b && c > d, &lt;kept&gt;\n  - nested  twice\n\n```ts\nif (x) {\n\treturn `<p>`;\n}\n```\n\n> quote\n\n<!-- cedarloom: agent -->';
   // A host that keeps the description, its format and one comment, as the operations of a write set them.
