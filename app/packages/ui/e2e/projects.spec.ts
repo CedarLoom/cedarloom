@@ -222,7 +222,7 @@ test('project: the overview holds its mode, facts, cost and open work and leads 
 
 test('project: one the watcher does not watch says so', async ({ page }) => {
   await viewWith(page, pageAnswers().answers, '/projects/acme/other');
-  await expect(page.getByRole('main')).toContainText('acme/other');
+  await expect(page.getByRole('main')).toContainText('The watcher does not watch acme/other.');
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(0);
 });
 

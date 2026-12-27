@@ -3209,11 +3209,11 @@ msgstr "{count, plural, one {1 ticket waits} other {# tickets wait}}: {reason}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.part"
-msgstr "{part, select, needs {Needs you} running {Running now} queued {In the queue} other {Open pull requests}}"
+msgstr "{part, select, needs {Needs you} other {In the queue}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.fact"
-msgstr "{fact, select, main {Main branch} release {Last release} cost {Median cost per merged pull request} other {Local copy}}"
+msgstr "{fact, select, main {Main branch} release {Last release} cost {Median cost per merged pull request, latest week with one} other {Local copy}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.settings"

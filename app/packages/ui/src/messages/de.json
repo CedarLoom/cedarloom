@@ -4148,7 +4148,7 @@
         {
           "main": ["Hauptbranch"],
           "release": ["Letztes Release"],
-          "cost": ["Mittlere Kosten je gemergtem Pull Request"],
+          "cost": ["Mittlere Kosten je gemergtem Pull Request, letzte Woche mit einem"],
           "other": ["Lokale Kopie"]
         }
       ]
@@ -4208,18 +4208,7 @@
         }
       ]
     ],
-    "ui.project.part": [
-      [
-        "part",
-        "select",
-        {
-          "needs": ["Braucht Sie"],
-          "running": ["Läuft gerade"],
-          "queued": ["In der Warteschlange"],
-          "other": ["Offene Pull Requests"]
-        }
-      ]
-    ],
+    "ui.project.part": [["part", "select", { "needs": ["Braucht Sie"], "other": ["In der Warteschlange"] }]],
     "ui.project.place": [
       [
         "place",

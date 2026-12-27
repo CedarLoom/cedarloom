@@ -63,11 +63,15 @@ test('the pull requests view lists those that need the owner first and leads to 
   await expect(page.getByRole('heading', { level: 2, name: 'Show the size of each file' })).toBeVisible();
 });
 
+// The journal's run with the owner gate of the pull request the lists hold, open on `headSha`.
+const gateRun = (risk: string, headSha: string, openedAt: string) => {
+  const gates = { owner: { kind: 'owner', status: 'open', headSha, openedAt } };
+  return { schemaVersion: 1, issue: null, risk, steps: {}, repo: 'acme/app', pr: 22, gates };
+};
+
 test('an open gate is approved from the side column with the card of the Inbox', async ({ page }) => {
   const sent: unknown[] = [];
-  const openedAt = '2026-12-10T10:00:00.000Z';
-  const gates = { owner: { kind: 'owner', status: 'open', headSha: open.head, openedAt } };
-  const run = { schemaVersion: 1, issue: null, risk: 'medium', steps: {}, repo: 'acme/app', pr: 22, gates };
+  const run = gateRun('medium', open.head, '2026-12-10T10:00:00.000Z');
   await show(page, '/pulls', {
     'GET /api/journal': () => [200, { runs: sent.length === 0 ? [run] : [], findings: [] }],
     'POST /api/gate': (request) => {
@@ -77,9 +81,29 @@ test('an open gate is approved from the side column with the card of the Inbox',
   });
   await page.getByRole('main').getByRole('button', { name: 'Show the size of each file' }).click();
   const pane = page.getByRole('complementary', { name: 'Pull request' });
+  await page.clock.runFor(1000);
+  await expect(pane.getByRole('button', { name: 'Approve' })).toBeEnabled();
   await pane.getByRole('button', { name: 'Approve' }).press('Enter');
   await expect(pane).toContainText('Approved');
   expect(sent).toEqual([{ repo: 'acme/app', pr: 22, head: open.head, decision: 'approve' }]);
+  // The focus stays in the column, so Escape still closes it.
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+});
+
+test('the question before a critical merge does not carry over to a newer commit', async ({ page }) => {
+  const [first, second] = ['a'.repeat(40), 'b'.repeat(40)];
+  let runs = [gateRun('critical', first, '2026-12-10T10:00:00.000Z')];
+  await show(page, '/pulls', { 'GET /api/journal': () => [200, { runs, findings: [] }] });
+  await page.getByRole('main').getByRole('button', { name: 'Show the size of each file' }).click();
+  const pane = page.getByRole('complementary', { name: 'Pull request' });
+  await page.clock.runFor(1000);
+  await pane.getByRole('button', { name: 'Approve' }).click();
+  await expect(pane).toContainText(first);
+  runs = [gateRun('critical', second, '2026-12-10T11:00:00.000Z')];
+  await page.clock.runFor(61_000);
+  await expect(pane).toContainText(second.slice(0, 7));
+  await expect(pane.getByRole('button', { name: 'Yes, merge it' })).toHaveCount(0);
 });
 
 test('long text, tables and code of a pull request stay in their own box', async ({ page }) => {

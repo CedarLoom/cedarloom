@@ -65,12 +65,16 @@ export const WhatWaits = ({ pull }: { pull: Pull }): ReactNode => (
   </>
 );
 
-// The rounds with the last one's findings, else the provider's decision, else that none is recorded.
-const reviewOf = ({ reviews, review }: Pull): ReactNode => {
+// The rounds with the last one's findings and the provider's decision, or that none is recorded.
+const reviewOf = ({ reviews, review }: Pull): string => {
   const last = reviews.at(-1);
-  if (last !== undefined)
-    return text('ui.inbox.review', { rounds: reviews.length, findings: text('ui.pull.findings', last.findings) });
-  return review === null ? text('ui.pull.empty', { section: 'reviews_open' }) : text('ui.task.live.review', { review });
+  const said = [
+    ...(last === undefined
+      ? []
+      : [text('ui.inbox.review', { rounds: reviews.length, findings: text('ui.pull.findings', last.findings) })]),
+    ...(review === null ? [] : [text('ui.task.live.review', { review })]),
+  ];
+  return said.length === 0 ? text('ui.pull.empty', { section: 'reviews_open' }) : said.join('; ');
 };
 
 // The checks as one state with how many passed, as the provider rolls them up where no check ran.

@@ -3927,7 +3927,7 @@
         {
           "main": ["Main branch"],
           "release": ["Last release"],
-          "cost": ["Median cost per merged pull request"],
+          "cost": ["Median cost per merged pull request, latest week with one"],
           "other": ["Local copy"]
         }
       ]
@@ -3987,18 +3987,7 @@
         }
       ]
     ],
-    "ui.project.part": [
-      [
-        "part",
-        "select",
-        {
-          "needs": ["Needs you"],
-          "running": ["Running now"],
-          "queued": ["In the queue"],
-          "other": ["Open pull requests"]
-        }
-      ]
-    ],
+    "ui.project.part": [["part", "select", { "needs": ["Needs you"], "other": ["In the queue"] }]],
     "ui.project.place": [
       [
         "place",

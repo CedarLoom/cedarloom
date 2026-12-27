@@ -8,11 +8,11 @@ import { StatusBadge } from './badge.tsx';
 import { useAttention } from './attention.tsx';
 import { WithFindings } from './findings.tsx';
 import { SidePane } from './frame.tsx';
-import { type Answers, sentOf } from './inbox-answers.ts';
+import type { Answers, Shown as ShownAsk } from './inbox-answers.ts';
 import { asksOf } from './inbox-asks.ts';
-import { AskCard } from './inbox-card.tsx';
+import { AskCard, type CardProps } from './inbox-card.tsx';
 import { gateTask, type OpenGate, useInboxJournal } from './inbox-gates.tsx';
-import { FailedAnswer, focusedInPlace, Load } from './load.tsx';
+import { FailedAnswer, focusedInPlace, Pending, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { type Pull, PullProof, WhatWaits } from './pull-parts.tsx';
 import { PullLink } from './pull-link.tsx';
@@ -28,18 +28,14 @@ export interface PaneRow {
   title: string;
 }
 
-// The ask of the pull request's open gate, held so its card says what became of the answer; null once a gate left the
-// journal that was not answered here.
-const useGateAsk = (client: Api, reference: string, title: string, answers: Answers) => {
-  const journal = useInboxJournal(client);
+// The ask of the pull request's open gate, by the title of its row. It stays once the journal drops the gate, so the card
+// says what became of it; null without one.
+const useGateAsk = (journal: ReturnType<typeof useInboxJournal>, reference: string, title: string): ShownAsk | null => {
   const open = journal.gates.find((gate) => gateTask(gate).toLowerCase() === reference.toLowerCase()) ?? null;
   const [held, setHeld] = useState<OpenGate | null>(open);
   if (open !== null && open.head !== held?.head) setHeld(open);
   const [ask] = held === null ? [] : asksOf([held], [], { steps: [], overview: null });
-  const gone = open === null;
-  const answered = ask !== undefined && sentOf(answers.sent, ask) !== undefined;
-  const card = ask === undefined || (gone && !answered) ? null : { ask: { ...ask, title }, gone };
-  return { journal, card };
+  return ask === undefined ? null : { ask: { ...ask, title }, gone: open === null };
 };
 
 // What the pull request says of itself: its proof, what it waits for, its workers and the way to its changes.
@@ -84,6 +80,16 @@ const Heading = ({ title, reference }: { title: string; reference: string }): Re
   </div>
 );
 
+// The Inbox's card of the open gate. A new commit's gate opens a new card, so no question asked for the commit before
+// takes a press for it; an answered one opens anew too and takes the focus its buttons lose.
+const GateCard = ({ shown, ...of }: Pick<CardProps, 'client' | 'answers' | 'attention' | 'shown'>): ReactNode => {
+  const [answered, setAnswered] = useState<string | null>(null);
+  const by = answered === shown.ask.key ? 'answer' : 'list';
+  return (
+    <AskCard {...of} key={`${by} ${shown.ask.key}`} shown={shown} by={by} answered={({ key }) => setAnswered(key)} />
+  );
+};
+
 /** A pull request in the side column: its proof, what it waits for and, where its gate is open, the Inbox's card. */
 export const PullPane = ({
   client,
@@ -98,7 +104,11 @@ export const PullPane = ({
 }): ReactNode => {
   const reference = `${row.repo}#${String(row.number)}`;
   const attention = useAttention(client, false);
-  const { journal, card } = useGateAsk(client, reference, row.title, answers);
+  const journal = useInboxJournal(client);
+  const card = useGateAsk(journal, reference, row.title);
+  const read = useAnswer(['pull', reference], () =>
+    client.GET('/api/pulls/view', { params: { query: { ref: reference } } }),
+  );
   return (
     <SidePane
       title={text('ui.pulls.pane')}
@@ -107,23 +117,18 @@ export const PullPane = ({
     >
       <Stack className="pull-pane pull-text">
         <Heading title={row.title} reference={reference} />
-        <Load
-          queryKey={['pull', reference]}
-          request={() => client.GET('/api/pulls/view', { params: { query: { ref: reference } } })}
-          reads="pulls"
-        >
-          {(pull) => <Proof client={client} pull={pull} gated={card !== null} />}
-        </Load>
-        <FailedAnswer {...journal} />
-        {card !== null && (
-          <AskCard
-            client={client}
-            answers={answers}
-            attention={attention}
-            shown={card}
-            by="press"
-            answered={() => undefined}
-          />
+        {/* One loader until both answered, so no card moves the proof. */}
+        {read.answered === null || journal.answered === null ? (
+          <Pending reads="pulls" />
+        ) : (
+          <>
+            {/* The card says itself why the pull request was not read. */}
+            <Shown {...read} failed={(alert) => (card === null ? alert : null)}>
+              {(pull) => <Proof client={client} pull={pull} gated={card !== null} />}
+            </Shown>
+            <FailedAnswer {...journal} />
+            {card !== null && <GateCard client={client} answers={answers} attention={attention} shown={card} />}
+          </>
         )}
       </Stack>
     </SidePane>
