@@ -77,8 +77,8 @@ const ExtensionTable = ({
     return before === 0 ? key : `${key}#${before}`;
   };
   return (
-    // On a narrow screen a row becomes lines, as in every list of the app.
-    <Table.ScrollContainer className="listing-scroll" minWidth={480}>
+    // In a narrow box a row becomes lines, as in every list of the app.
+    <Table.ScrollContainer className="listing-scroll" minWidth={0}>
       <Table role="table" className="listing" style={{ fontVariantNumeric: 'tabular-nums' }}>
         <Table.Thead role="rowgroup">
           <Table.Tr role="row">

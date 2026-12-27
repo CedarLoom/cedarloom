@@ -3116,7 +3116,7 @@
               "warned",
               "plural",
               {
-                "0": ["CedarLoom arbeitet. Nichts braucht Sie."],
+                "0": ["CedarLoom arbeitet. Alle Prüfungen sind bestanden."],
                 "one": ["CedarLoom arbeitet. Eine Sache braucht bald einen Blick."],
                 "other": ["CedarLoom arbeitet. ", "#", " Sachen brauchen bald einen Blick."]
               }
