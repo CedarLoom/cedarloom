@@ -105,7 +105,7 @@ const heldPull = PullView.parse({
   status: 'open',
   runs: recordedPull.runs.map((run) => Object.assign({}, run, { state: 'completed', conclusion: 'SUCCESS' })),
   reviews: [{ start: minutesBefore(70), end: minutesBefore(58), findings: { blocking: 0, important: 0, minor: 1 } }],
-  task: { issue: 86, tracker: null, title: null, outcome: null, score: null, cost_usd: 2.31 },
+  task: { issue: 86, tracker: null, title: null, outcome: null, risk: 'critical', score: null, cost_usd: 2.31 },
 });
 
 /** Each answer of the app's API, by method and path, that the showcase views ask for. */
