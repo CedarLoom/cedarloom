@@ -52,6 +52,8 @@ const actAndUndo = async (page: Page, sent: [string, unknown][], name: string, r
   sent.length = 0;
   // oxlint-disable-next-line no-await-in-loop -- one after the other
   for (const ref of refs) await tick(page, ref);
+  // The list is read anew after the action before.
+  await expect(page.getByRole('button', { name, exact: true })).toBeEnabled();
   await press(page, name);
   await page.getByRole('button', { name: /^Undo: / }).press('Enter');
   await expect.poll(() => sent.length).toBe(refs.length * 2);
@@ -117,6 +119,24 @@ test('Put off and Release work for one and several tickets, and Undo takes them 
       ...refs.toReversed().map((issue) => ({ issue, hold: !hold })),
     ]);
   }
+});
+
+test('a refusal midway shows why and keeps Undo for the tickets done before it', async ({ page }) => {
+  const { sent } = await open(page);
+  await page.route('**/api/tickets/ready', (route) =>
+    route.request().postDataJSON().issue === 'acme/app#12'
+      ? route.fulfill({ status: 502, json: { code: 'api.internal', params: {} } })
+      : route.fallback(),
+  );
+  await tick(page, 'acme/site#41');
+  await tick(page, 'acme/app#12');
+  await press(page, 'Mark ready');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo: acme/site#41: marked ready' }).press('Enter');
+  await expect
+    .poll(() => sent.at(-1))
+    .toEqual(['/api/tickets/unready', { issue: 'acme/site#41', labels: ['cl:ready-for-agent'] }]);
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('fits from 320 to 1440 px, moves nothing on a tick and passes axe', async ({ page }) => {

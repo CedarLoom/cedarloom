@@ -5981,7 +5981,7 @@ msgstr "{action, select, refine {Verfeinern und bauen} ready {Als bereit markier
 
 #. js-lingui-explicit-id
 msgid "ui.tickets.said"
-msgstr "{count, plural, one {{issue}} other {# Tickets}}: {action, select, refine {wird verfeinert, dann gebaut} ready {als bereit markiert} hold {zurückgestellt} other {freigegeben}}"
+msgstr "{count, plural, one {{issue}} other {# Tickets}}: {action, select, refine {zum Verfeinern und Bauen vorgemerkt} ready {als bereit markiert} hold {zurückgestellt} other {freigegeben}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tickets.nothing"

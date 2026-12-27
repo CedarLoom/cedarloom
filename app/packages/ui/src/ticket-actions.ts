@@ -52,15 +52,19 @@ export const useTicketActions = (client: Api) => {
   const queries = useQueryClient();
   const [said, setSaid] = useState<Said | null>(null);
   const say = (next: Omit<Said, 'id'>): void => setSaid((last) => ({ ...next, id: (last?.id ?? 0) + 1 }));
-  // The list is read anew before the next action is offered.
-  const reread = (): Promise<void> => queries.invalidateQueries({ queryKey: ['tickets'] });
+  // The next action waits for the list as the change left it; that read takes seconds, so what was done or refused shows before it.
+  const [rereads, setRereads] = useState(0);
+  const reread = (): void => {
+    setRereads((running) => running + 1);
+    void queries.invalidateQueries({ queryKey: ['tickets'] }).then(() => setRereads((running) => running - 1));
+  };
   const undoing = useRequest(async (backs: readonly Back[]) => {
     try {
       await inOrder(backs, (back) => back());
       const name = text('ui.tickets.tab');
       say({ name, words: text('ui.settings.undone', { key: name }), undo: null });
     } finally {
-      await reread();
+      reread();
     }
   });
   const acting = useRequest(async ({ issues, action }: { issues: readonly string[]; action: TicketAction }) => {
@@ -75,7 +79,7 @@ export const useTicketActions = (client: Api) => {
       });
       if (done.length === 0) say({ name: text('ui.tickets.tab'), words: text('ui.tickets.nothing'), undo: null });
     } finally {
-      await reread();
+      reread();
       // Also after a refusal midway: what was done can be taken back.
       if (done.length > 0) {
         const words = text('ui.tickets.said', { count: done.length, issue: done[0] ?? '', action });
@@ -85,8 +89,9 @@ export const useTicketActions = (client: Api) => {
   });
   return {
     said,
-    failed: acting.error ?? undoing.error,
-    sending: acting.sending || undoing.sending,
+    // An Undo leaves the refusal of the action it takes back behind.
+    failed: undoing.submittedAt > 0 ? undoing.error : acting.error,
+    sending: acting.sending || undoing.sending || rereads > 0,
     act: (issues: readonly string[], action: TicketAction): void => {
       undoing.reset();
       setSaid(null);

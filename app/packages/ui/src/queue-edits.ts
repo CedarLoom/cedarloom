@@ -134,7 +134,8 @@ export const useQueueEdits = (client: Api) => {
   });
   return {
     said,
-    failed: editing.error ?? undoing.error,
+    // An Undo leaves the refusal of the edit it takes back behind.
+    failed: undoing.submittedAt > 0 ? undoing.error : editing.error,
     rows: holds.over,
     edit: (issues: readonly string[], edit: QueueEdit): void => {
       undoing.reset();

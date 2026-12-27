@@ -6,6 +6,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { blockerOf } from './board-matrix.ts';
 import { FilterChips } from './filter-chips.tsx';
 import { WithFindings } from './findings.tsx';
 import { SidePane } from './frame.tsx';
@@ -73,9 +74,10 @@ const Body = ({ client, issue }: { client: Api; issue: string }): ReactNode => (
       <Stack gap="sm">
         {blockers
           .filter(({ state }) => state.toUpperCase() === 'OPEN')
-          .map(({ repo, number }) => (
-            <Anchor key={`${repo}#${String(number)}`} href={`https://github.com/${repo}/issues/${String(number)}`}>
-              {text('ui.board.blocked-by', { blocker: `${repo}#${String(number)}` })}
+          .map(({ repo, number }) => blockerOf(repo, `${repo}#${String(number)}`))
+          .map(({ ref, url }) => (
+            <Anchor key={ref} href={url}>
+              {text('ui.board.blocked-by', { blocker: ref })}
             </Anchor>
           ))}
         <Text size="sm" className="ticket-text">

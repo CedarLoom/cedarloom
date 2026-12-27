@@ -27,7 +27,7 @@ Every view reads the output of the [`cedarloom` command](/cli) 0.39.0 or later, 
 npm install --global @cedarloom/cli
 ```
 
-The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
+The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr`, `tickets` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
 
 The app imports no plugin code, and these views change files only through nine kinds of buttons, which run commands: Put first, To bottom, Hold and Release in the start order, Refine and build, Mark ready, Put off and Release on the tickets, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Use for builds on a bench run, which sets the models, reviewers and flow `cedarloom bench use` names in your user config, Start, Stop, Run again and Score again of a bench run, the watcher actions of the command palette, the work mode menu in Projects and New work on the Board, which change your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced. Open in the editor under Rule texts changes nothing itself.
 
@@ -181,7 +181,7 @@ The third tab of the Board, from `cedarloom tickets`: every open ticket of the w
 
 - Refine and build adds the refine and the ready label (`cedarloom ready --refine`), so an agent refines the ticket and then builds it. Mark ready adds the ready label alone.
 - Put off and Release run `cedarloom hold` and `cedarloom release`.
-- Each acts on one ticket or on the ticked ones. Undo takes off the labels the action added, or reverses the hold.
+- Each acts on one ticket or on the ticked ones. Undo takes off the labels the action added, or reverses the hold. It does not stop an agent that started on the ticket meanwhile.
 - A ticket of an outside tracker is listed with its link and takes no action.
 
 ### Pull requests

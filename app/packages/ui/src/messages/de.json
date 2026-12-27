@@ -5768,7 +5768,7 @@
         "action",
         "select",
         {
-          "refine": ["wird verfeinert, dann gebaut"],
+          "refine": ["zum Verfeinern und Bauen vorgemerkt"],
           "ready": ["als bereit markiert"],
           "hold": ["zurückgestellt"],
           "other": ["freigegeben"]

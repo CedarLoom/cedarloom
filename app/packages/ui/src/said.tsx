@@ -35,6 +35,19 @@ export const useLastChange = (): { isLast: boolean; mark: (field: Changed) => vo
   return { isLast: last?.id === id, mark: ({ path, scope }) => setLast({ id, path, scope }) };
 };
 
+const UndoButton = ({ name, undo }: { name: string; undo: () => void }): ReactNode => (
+  <InUndo>
+    <Button
+      size="compact-sm"
+      variant="default"
+      aria-label={text('ui.settings.undo', { key: name })}
+      onClick={() => undo()}
+    >
+      {text('ui.settings.undo', { key: 'none' })}
+    </Button>
+  </InUndo>
+);
+
 /**
  * Says in the line under the page's title that a change of the setting `name` is made, with Undo in the status line unless
  * `undo` is null; with `focus` it takes the focus as it appears, as where the button that had it is gone.
@@ -63,18 +76,7 @@ export const SavedLine = ({
           </Text>
         </WithFindings>
       </div>
-      {undo !== null && (
-        <InUndo>
-          <Button
-            size="compact-sm"
-            variant="default"
-            aria-label={text('ui.settings.undo', { key: name })}
-            onClick={() => undo()}
-          >
-            {text('ui.settings.undo', { key: 'none' })}
-          </Button>
-        </InUndo>
-      )}
+      {undo !== null && <UndoButton name={name} undo={undo} />}
     </InNote>
   );
 };
@@ -96,9 +98,16 @@ export interface Said {
   undo: (() => void) | null;
 }
 
-/** The page's last change, or why it `failed`, in the line under the title, so it moves nothing; without an Undo it takes the focus, which the used Undo had. */
+/** The page's last change, or why it `failed`, in the line under the title, so it moves nothing; without an Undo it takes the focus, which the used Undo had. A failure keeps the Undo of what was done before it. */
 export const SaidLine = ({ said, failed }: { said: Said | null; failed: string | null }): ReactNode => {
-  if (failed !== null) return <RefusedLine message={failed} focus={false} />;
+  if (failed !== null) {
+    return (
+      <>
+        <RefusedLine message={failed} focus={false} />
+        {said !== null && said.undo !== null && <UndoButton name={said.name} undo={said.undo} />}
+      </>
+    );
+  }
   return (
     said !== null && (
       <SavedLine key={said.id} name={said.name} undo={said.undo} focus={said.undo === null}>
