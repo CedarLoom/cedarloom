@@ -953,3 +953,83 @@ button.flows-overview-card {
 .flows-uses {
   min-height: 6.5rem;
 }
+
+/* What is not saved, on a line that is always there. */
+.flows-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  gap: var(--cl-space-2xs) var(--cl-space-sm);
+  min-height: 2.75rem;
+}
+
+/* A phone takes the words and the button on several lines, whose room is there before there is anything to discard. */
+@media (max-width: 900px) {
+  .flows-saved {
+    min-height: 7rem;
+  }
+
+  .flows-saved button {
+    min-height: 2.75rem;
+  }
+}
+
+/* A step the picked risk level skips: grey and dashed, and its line says so. */
+.flows-card[data-skipped] {
+  border-style: dashed;
+  background: var(--cl-page);
+  color: var(--cl-ink-2);
+}
+
+.flows-card[data-skipped] .flows-card-icon {
+  filter: grayscale(1);
+}
+
+.flows-inspector-close {
+  display: none;
+}
+
+/* Where the panel has no column beside the drawing, a picked step opens in the side column over the page. */
+@media (max-width: 1180px) {
+  .flows-inspector[data-step] {
+    position: fixed;
+    top: var(--top-bar);
+    right: 0;
+    bottom: var(--status-line);
+    z-index: 4;
+    width: min(21.75rem, 100vw);
+    height: auto;
+    border-radius: 0;
+  }
+
+  /* Its room under the drawing stays, so the page is as high as before and the drawing does not move. */
+  .flows-workspace:has(> .flows-inspector[data-step])::after {
+    height: clamp(440px, calc(100dvh - var(--top-bar) - 4.75rem), 760px);
+    content: "";
+  }
+
+  .flows-inspector[data-step] .flows-inspector-close {
+    display: flex;
+    align-self: flex-end;
+  }
+}
+
+/* A phone shows the stages' words in full, on as many lines as they take. */
+@media (max-width: 900px) {
+  /* From the window's edge, as the side column of every page. */
+  .flows-inspector[data-step] {
+    top: 0;
+    width: 100vw;
+  }
+
+  .flows-inspector-close {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .flows-overview-card :is(.flows-card-title, .flows-card-line, .flows-card-note) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}

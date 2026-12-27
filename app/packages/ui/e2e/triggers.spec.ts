@@ -239,3 +239,25 @@ test('the focus goes back to the button after a confirm or cancel on a trigger c
   await expect(card).toHaveCount(0);
   await expect(page.locator(':focus')).toHaveText('Deleted greet from the user config.');
 });
+
+test('a trigger says in words when it starts, and saving it moves nothing', async ({ page }) => {
+  await viewWith(
+    page,
+    { ...answers, 'PUT /api/triggers/red-main': () => [200, { repo: 'acme/app', triggers: TRIGGERS }] },
+    '/triggers?clone=acme/app',
+  );
+  const redMain = page.getByRole('group', { name: 'red-main' });
+  await expect(redMain).toContainText('When the checks of a branch fail');
+  const edit = redMain.getByRole('button', { name: 'Edit' });
+  await edit.scrollIntoViewIfNeeded();
+  const places = () =>
+    page
+      .locator('main [role="group"][aria-labelledby]')
+      .evaluateAll((cards) => cards.map((card) => JSON.stringify(card.getBoundingClientRect())));
+  const before = await places();
+  await edit.click();
+  const form = page.getByRole('dialog', { name: 'Edit trigger' });
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toHaveCount(0);
+  await expect.poll(places).toEqual(before);
+});

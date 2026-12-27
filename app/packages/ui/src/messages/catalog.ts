@@ -630,7 +630,14 @@ export const MESSAGE_IDS = [
   'ui.flows.panel.settings',
   'ui.flows.resolved-instruction',
   'ui.flows.resolved-skill',
+  'ui.flows.risk',
+  'ui.flows.risk.level',
   'ui.flows.running',
+  'ui.flows.saved.all',
+  'ui.flows.saved.not',
+  'ui.flows.saved.other',
+  'ui.flows.saved.window',
+  'ui.flows.skipped',
   'ui.flows.stage',
   'ui.flows.stage-ends',
   'ui.flows.stage-steps',
@@ -1286,6 +1293,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.runs',
   'ui.triggers.field.scope',
   'ui.triggers.field.skill',
+  'ui.triggers.field.starts',
   'ui.triggers.field.state',
   'ui.triggers.field.states',
   'ui.triggers.field.statuses',
@@ -1349,6 +1357,12 @@ export const MESSAGE_IDS = [
   'ui.triggers.try-save-prompt',
   'ui.triggers.unsupported',
   'ui.triggers.when',
+  'ui.triggers.when.event',
+  'ui.triggers.when.hours',
+  'ui.triggers.when.merges',
+  'ui.triggers.when.month',
+  'ui.triggers.when.time',
+  'ui.triggers.when.week',
   'ui.triggers.writes',
   'ui.triggers.writes-hint',
   'ui.unreachable',
@@ -2030,7 +2044,14 @@ export interface MessagePlaceholders {
   'ui.flows.panel.settings': never;
   'ui.flows.resolved-instruction': never;
   'ui.flows.resolved-skill': never;
+  'ui.flows.risk': never;
+  'ui.flows.risk.level': 'level';
   'ui.flows.running': 'count';
+  'ui.flows.saved.all': never;
+  'ui.flows.saved.not': never;
+  'ui.flows.saved.other': 'name';
+  'ui.flows.saved.window': never;
+  'ui.flows.skipped': never;
   'ui.flows.stage': 'stage';
   'ui.flows.stage-ends': never;
   'ui.flows.stage-steps': 'count';
@@ -2686,6 +2707,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.runs': never;
   'ui.triggers.field.scope': never;
   'ui.triggers.field.skill': never;
+  'ui.triggers.field.starts': never;
   'ui.triggers.field.state': never;
   'ui.triggers.field.states': never;
   'ui.triggers.field.statuses': never;
@@ -2749,6 +2771,12 @@ export interface MessagePlaceholders {
   'ui.triggers.try-save-prompt': never;
   'ui.triggers.unsupported': never;
   'ui.triggers.when': 'when';
+  'ui.triggers.when.event': 'event';
+  'ui.triggers.when.hours': 'hours';
+  'ui.triggers.when.merges': 'count';
+  'ui.triggers.when.month': 'date' | 'time';
+  'ui.triggers.when.time': 'every' | 'time';
+  'ui.triggers.when.week': 'day' | 'time' | 'weeks';
   'ui.triggers.writes': 'writes';
   'ui.triggers.writes-hint': 'target';
   'ui.unreachable': never;

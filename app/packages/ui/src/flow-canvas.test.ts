@@ -90,6 +90,7 @@ const renderDiagram = (overrides: Partial<Parameters<typeof FlowDiagram>[0]>): P
         runsMap: new Map(),
         readOnly: true,
         invalidStep: undefined,
+        skipped: new Set<string>(),
         check: { state: 'idle' },
         history: { canUndo: false, canRedo: false, onUndo: () => undefined, onRedo: () => undefined },
         onSelect: () => undefined,

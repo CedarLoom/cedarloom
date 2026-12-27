@@ -143,6 +143,8 @@ const gateNumber = (template: FlowDraft['template'], risk: string, field: string
 };
 
 export interface InspectorProps {
+  /** Closes the step, where one is picked. */
+  close?: ReactNode;
   draft: FlowDraft;
   step: FlowStep | undefined;
   /** Where the step sits: '' for the flow itself, else the branch, whose steps `draft` then holds as its own. */
@@ -508,8 +510,14 @@ const PanelBody = (p: InspectorProps): ReactNode => {
  */
 export const FlowInspector = (p: InspectorProps): ReactNode => (
   // Focusable so the keyboard scrolls it when a read-only template leaves no field to tab to.
-  <aside className="flows-inspector" aria-label={text('ui.flows.edit.inspector')} tabIndex={0}>
+  <aside
+    className="flows-inspector"
+    data-step={p.step !== undefined || undefined}
+    aria-label={text('ui.flows.edit.inspector')}
+    tabIndex={0}
+  >
     <Stack gap="sm">
+      {p.close}
       {p.draft.readOnly && <ReadOnlyNote note={text('ui.flows.edit.readonly')} onDuplicate={p.onDuplicate} />}
       <PanelHead
         title={p.step === undefined ? text('ui.flows.panel.settings') : `${p.scope}${p.step.id}`}

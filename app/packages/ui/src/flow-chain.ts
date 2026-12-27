@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
 import { type DraftCheck, useDraftCheck } from './flow-check.ts';
+import { dropSaved, draftKey, NEW_CHAIN, putDraftAt, useDrafts } from './flow-drafts.ts';
 import { saveFlow, type SentDraft } from './flow-draft.ts';
 import { type Asked, dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -42,8 +43,6 @@ export interface ChainPage {
   asked: Asked<ChainShown>;
   shown: ChainShown | null;
   draft: ChainDraft | null;
-  /** The draft kept, also while the address names another flow. */
-  held: ChainDraft | null;
   check: DraftCheck;
   /** Whether the saved chain changed while the draft was edited. */
   stale: boolean;
@@ -72,17 +71,21 @@ const copyOf = (template: ChainDocument): ChainDocument => ({
   name: text('ui.flows.edit.copy-name', { name: template.name }),
 });
 
-// The draft of the shown address, which a link to one of its flows leaves and Back finds again.
+// The draft of the chain the address names, or of the new one.
 const useKept = (clone: string | undefined, at: string | undefined) => {
-  const [kept, setKept] = useState<{ clone: string | undefined; at: string | undefined; draft: ChainDraft } | null>(
-    null,
-  );
+  const drafts = useDrafts(clone);
+  const found = at === undefined ? null : (drafts.at<ChainDraft>(at)?.present ?? null);
+  // A flow and a chain share the addresses, so a flow's draft may sit at this one.
+  const own = found !== null && 'chain' in found.template ? found : null;
   return {
-    held: kept?.draft ?? null,
-    own: kept !== null && kept.clone === clone && kept.at === at ? kept.draft : null,
-    keep: (draft: ChainDraft | null): void => setKept(draft === null ? null : { clone, at, draft }),
-    // A draft changed since the save stays.
-    drop: (saved: ChainDraft): void => setKept((prev) => (prev?.draft === saved ? null : prev)),
+    own,
+    keep: (draft: ChainDraft | null, id = at): void => {
+      if (id !== undefined)
+        putDraftAt(draftKey(clone, id), draft === null ? null : { past: [], present: draft, future: [] });
+    },
+    drop: (saved: ChainDraft): void => {
+      if (at !== undefined) dropSaved(draftKey(clone, at), saved);
+    },
   };
 };
 
@@ -124,15 +127,15 @@ interface ChainPageOptions {
   clone: string | undefined;
   /** The id in the address, a chain's or not. */
   searchId: string | undefined;
+  /** Shows the new draft at its address. */
+  onNewAt: (id: string) => void;
   /** The chain the address names, undefined where it names none. */
   id: string | undefined;
-  /** Runs before a new or duplicated draft shows. */
-  onStart: () => void;
   onSaved: (id: string) => void;
 }
 
 /** The chain the address names, if any, and its draft. */
-export const useChainPage = ({ client, clone, searchId, id, onStart, onSaved }: ChainPageOptions): ChainPage => {
+export const useChainPage = ({ client, clone, searchId, id, onSaved, onNewAt }: ChainPageOptions): ChainPage => {
   const kept = useKept(clone, searchId);
   const { own } = kept;
   const { shown, asked } = useShownChain(client, clone, id);
@@ -143,8 +146,9 @@ export const useChainPage = ({ client, clone, searchId, id, onStart, onSaved }: 
     kept.keep(next);
   };
   const start = (template: ChainDocument): void => {
-    onStart();
-    put(newDraft(template));
+    save.reset();
+    kept.keep(newDraft(template), NEW_CHAIN);
+    onNewAt(NEW_CHAIN);
   };
   const named = own?.expect === 'none' ? undefined : id;
   return {
@@ -153,7 +157,6 @@ export const useChainPage = ({ client, clone, searchId, id, onStart, onSaved }: 
     asked,
     shown,
     draft,
-    held: kept.held,
     check: useDraftCheck(client, clone, own),
     stale: !save.sending && isStale(own, shown),
     saving: save.sending,

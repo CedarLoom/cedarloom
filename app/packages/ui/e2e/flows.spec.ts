@@ -13,6 +13,7 @@ import {
   templateRuns,
   viewWith,
 } from './fixtures.ts';
+import { settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -131,6 +132,13 @@ const dragBetween = async (page: Page, from: Locator, to: Locator): Promise<void
   await page.mouse.up();
 };
 
+// The canvas's transform once it has left React Flow's initial one, for the opening view.
+const openedViewport = async (page: Page): Promise<{ viewport: Locator; placed: string | null }> => {
+  const viewport = page.locator('.react-flow__viewport');
+  await expect(viewport).not.toHaveAttribute('style', /translate\(0px, 0px\) scale\(1\)/);
+  return { viewport, placed: await viewport.getAttribute('style') };
+};
+
 const flowPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Step and flow settings' });
 
 test('flows canvas: a built-in flow shows its steps as cards in stages, names its ends on them and fades other lines on hover', async ({
@@ -161,9 +169,7 @@ test('flows canvas: the wheel scrolls the page, a selected step keeps it in plac
 }) => {
   await page.setViewportSize({ width: 1280, height: 400 });
   await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&tab=steps');
-  const viewport = page.locator('.react-flow__viewport');
-  await expect(viewport).not.toHaveAttribute('style', /translate\(0px, 0px\) scale\(1\)/);
-  const placed = await viewport.getAttribute('style');
+  const { viewport, placed } = await openedViewport(page);
   await flowCard(page, 'ready').hover();
   const before = await page.evaluate(() => window.scrollY);
   await page.mouse.wheel(0, 300);
@@ -420,49 +426,96 @@ const PARALLEL_FLOW = {
   ],
 };
 
-// Clicks what would leave an unsaved flow and answers its question with Cancel.
-const staysAt = async (page: Page, control: Locator): Promise<void> => {
-  const question = page.getByRole('dialog', { name: 'Unsaved changes' });
-  await control.click();
-  await question.getByRole('button', { name: 'Cancel' }).click();
-  await expect(question).toHaveCount(0);
-};
-
-test('flows unsaved: another flow, tab or New asks before a changed flow is lost, and a step, its own row and the save do not', async ({
+test('flows unsaved: a changed flow is kept over another flow, another page and a reload, and the page says so', async ({
   page,
 }) => {
-  const saved: { body?: unknown } = {};
   await page.setViewportSize(FLOW_VIEWPORT);
-  await viewWith(page, stepKindAnswers(saved), '/flows?id=quick&tab=steps');
+  await viewWith(page, stepKindAnswers({}), '/flows?id=quick&tab=steps');
   const list = page.getByRole('list', { name: 'Flows', exact: true });
-  const question = page.getByRole('dialog', { name: 'Unsaved changes' });
   const added = flowCard(page, 'gate-1');
+  const line = page.getByRole('status').filter({ hasText: 'Not saved' });
   await page.getByRole('button', { name: /^Add step Gate/ }).press('Enter');
-  await expect(page).toHaveURL(/step=gate-1/);
-  await flowCard(page, 'build').click();
-  await expect(page).toHaveURL(/step=build/);
-  await list.getByRole('button', { name: /^Quick/ }).click();
-  await expect(question).toHaveCount(0);
-  const before = await added.boundingBox();
+  await expect(line).toContainText('when you leave the page');
   await list.getByRole('button', { name: /^Shape/ }).click();
-  await expect(question).toContainText('The changes to Quick are not saved.');
-  expect(await added.boundingBox()).toEqual(before);
-  await inBothSchemes(page, 'flow-unsaved');
-  await question.getByRole('button', { name: 'Cancel' }).click();
-  await staysAt(page, page.getByRole('button', { name: 'New', exact: true }));
-  await staysAt(page, page.getByRole('tab', { name: 'Triggers', exact: true }));
-  await staysAt(page, page.getByRole('tab', { name: 'Runs', exact: true }));
-  await expect(page).toHaveURL(/id=quick/);
-  await expect(added).toHaveCount(1);
-  await page.getByRole('button', { name: 'Preview & save' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(saved.body).toBeDefined();
-  await page.getByRole('button', { name: 'New', exact: true }).click();
-  await expect(question).toHaveCount(0);
+  await page.getByRole('button', { name: 'Not saved: Quick' }).click();
+  await expect(added).toHaveCount(1);
   await page.getByRole('tab', { name: 'Runs', exact: true }).click();
-  await question.getByRole('button', { name: 'Discard changes' }).click();
   await expect(page).toHaveURL(/\/flows\/runs/);
+  await page.goBack();
+  await expect(added).toHaveCount(1);
+  await page.reload();
+  await expect(added).toHaveCount(1);
+  await inBothSchemes(page, 'flow-unsaved');
+  await line.getByRole('button', { name: 'Discard changes' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard changes' }).click();
+  await expect(added).toHaveCount(0);
+});
+
+for (const width of [1600, 768])
+  test(`flows side column: at ${width}px a step opens beside the drawing, which keeps its place and zoom`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&tab=steps');
+    const { viewport, placed } = await openedViewport(page);
+    // In view before it is measured, so the key's focus does not scroll to it.
+    await flowCard(page, 'ready').scrollIntoViewIfNeeded();
+    const before = await flowCard(page, 'ready').boundingBox();
+    await flowCard(page, 'ready').press('Enter');
+    await expect(flowPanel(page)).toContainText('ready');
+    expect(await viewport.getAttribute('style')).toBe(placed);
+    expect(await flowCard(page, 'ready').boundingBox()).toEqual(before);
+  });
+
+for (const width of [320, 390, 768, 900])
+  test(`flows labels: at ${width}px no label of the drawing is cut`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&tab=steps');
+    await expect(flowCard(page, 'ready')).toBeVisible();
+    await expect
+      .poll(() =>
+        page
+          .locator('.flows-canvas')
+          .locator('.flows-card-title, .flows-card-line, .flows-card-note, .flows-edge-words > span')
+          .evaluateAll((labels) =>
+            labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
+          ),
+      )
+      .toEqual([]);
+    await fitsWidth(page);
+  });
+
+test('flows risk: a picked risk level greys out the steps it skips, in both views', async ({ page }) => {
+  const shown = flowShown('quick', 'Quick', 'user');
+  const gates = { review: 0, fixRounds: 0, recheck: 'never', spec: false, securityReview: false };
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await viewWith(
+    page,
+    {
+      ...flowAnswers,
+      'GET /api/flows/show?id=quick': () => [
+        200,
+        {
+          ...shown,
+          template: {
+            ...shown.template,
+            gates: { low: gates },
+            steps: FLOW_STEPS.map((step) => (step.id === 'build' ? { ...step, role: 'review' } : step)),
+          },
+        },
+      ],
+      'GET /api/settings': () => [200, settingsRead],
+    },
+    '/flows?id=quick',
+  );
+  const skipped = page.locator('[data-skipped]');
+  await expect(skipped).toHaveCount(0);
+  await page.getByLabel('Risk level').selectOption('low');
+  await expect(skipped).toContainText(['Skipped at this risk']);
+  await page.getByRole('tab', { name: 'Steps', exact: true }).click();
+  await expect(skipped).toContainText(['Skipped at this risk']);
+  await accessibleInBoth(page);
 });
 
 test('flows parallel: branches share a box in both views, five start folded, and a step inside opens and is edited', async ({
@@ -1064,6 +1117,9 @@ test('the Runs tab of Flows gives the failure rate, mean run time and count of t
   const panel = page.getByRole('main');
   await expect(panel.getByRole('row', { name: /^default/ })).toContainText('50%20 min2');
   await expect(panel.getByRole('row', { name: /^quick/ })).toContainText('0%5 min1');
+  // Each run with its step, its result and its cost, which is none without a job of its task.
+  await expect(panel.getByRole('row', { name: /^r-1 / })).toContainText('acme/app#1');
+  await expect(panel.getByRole('row', { name: /^r-1 / })).toContainText('Done');
   await panel.getByRole('button', { name: 'Failure rate' }).click();
   await expect(panel.getByRole('row', { name: /^(default|quick)/ }).first()).toContainText('quick');
   await accessibleInBoth(page);

@@ -1,0 +1,50 @@
+import { Box } from '@mantine/core';
+import { type ReactNode, useState } from 'react';
+import type { Api } from './api.ts';
+import { Choice } from './choice.tsx';
+import { cloneQuery, configKey } from './config-clone.ts';
+import type { FlowTemplate } from './flow-draft.ts';
+import { type Gate, RISK_LEVELS, type RiskLevel, skippedAt } from './flow-skips.ts';
+import { dataOf, useAnswer } from './load.tsx';
+import { text } from './message.ts';
+import { effectiveAt } from './setting-rows.ts';
+
+const NONE: ReadonlySet<string> = new Set();
+const FIELDS = ['review', 'fixRounds', 'recheck', 'spec', 'securityReview'] as const;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/** The picked risk level and the steps a run of it skips, none while no level is picked or its gates are unread. */
+export const useRiskSkips = (client: Api, clone: string | undefined, template: FlowTemplate) => {
+  const [risk, setRisk] = useState<RiskLevel | ''>('');
+  const settings = dataOf(
+    useAnswer(
+      configKey('settings', clone),
+      risk === '' ? null : () => client.GET('/api/settings', { params: { query: cloneQuery(clone) } }),
+    ).answered,
+  );
+  const skippedOf = (): ReadonlySet<string> => {
+    if (risk === '' || settings === null) return NONE;
+    const own = isRecord(template['gates']) ? template['gates'][risk] : undefined;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the config's schema types each gate field
+    const gate = Object.fromEntries(
+      FIELDS.map((field) => [
+        field,
+        (isRecord(own) ? own[field] : undefined) ?? effectiveAt(settings, `flow.gates.${risk}.${field}`),
+      ]),
+    ) as unknown as Gate;
+    return skippedAt(template, risk, gate);
+  };
+  const picker: ReactNode = (
+    <Box maw={240}>
+      <Choice<RiskLevel | ''>
+        name={text('ui.flows.risk')}
+        value={risk}
+        values={['', ...RISK_LEVELS]}
+        label={(level) => text('ui.flows.risk.level', { level: level || 'all' })}
+        choose={setRisk}
+      />
+    </Box>
+  );
+  return { picker, skipped: skippedOf() };
+};

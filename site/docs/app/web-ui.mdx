@@ -241,7 +241,9 @@ See and edit the steps a run follows, and the chains that run flows one after an
 From `cedarloom flow`, for your user folder or the project you pick:
 
 - A flow opens in Overview: its stages side by side, each with its steps. A square on a step is a task running there, a red outline is a stuck one and comes first, and a number such as +5 opens the list of all its tasks.
-- A click on a step opens Steps, the view to follow and edit a flow: one column of stages beside the settings, with ways back to an earlier step on the left and ways past steps on the right.
+- A click on a step opens Steps, the view to follow and edit a flow: one column of stages beside the settings, with ways back to an earlier step on the left and ways past steps on the right. In a narrow window a picked step opens in the side column over the page.
+- Risk level greys out the steps a run of that risk skips, in Overview and in Steps, by the gates of your config and of the flow.
+- A changed flow or chain stays in the browser while you work elsewhere, also over a reload, and a line says that it is not saved, until you save it or discard it.
 - A review step has Review rounds: pick 1 to 10 and it starts a [review loop](../../../docs/review-loop.md#the-review-loop-of-a-flow), Not set for a single review.
 - A chain opens as its flows in order, each with its stages, their running tasks as in Overview and a link to its editor, and what starts the next one.
 - Built-in flows and chains, and the flows of an [extension](/extensions/where-to-hook-in#flows), are read-only: Duplicate to edit makes a copy of your own.
@@ -254,7 +256,7 @@ Choose what starts work by itself, and with which flow.
 
 Open it with the tab Triggers of [Flows](#flows), or with the Triggers link of a flow there, which lists only the triggers that run that flow.
 
-From `cedarloom triggers list`, for the project you pick: every trigger with its event, state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that only the project's work mode keeps off names that mode, and a field shows what the layer you write to sets itself. With no project picked, it shows the triggers of your user config.
+From `cedarloom triggers list`, for the project you pick: every trigger with when it starts in words, its state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that only the project's work mode keeps off names that mode, and a field shows what the layer you write to sets itself. With no project picked, it shows the triggers of your user config.
 
 - Pick the config layer to write to: user, organization, local or project; all but user need a picked project. A project config only narrows a trigger or switches it off.
 - The switch turns a trigger on or off in that layer. Edit opens its form; on a default trigger, a field left blank stays inherited.
@@ -267,7 +269,7 @@ From `cedarloom triggers list`, for the project you pick: every trigger with its
 
 Compare how each flow's runs end and how long they take.
 
-At `/flows/runs`, from `cedarloom run list --since`: a table of each flow template's ended runs in a period (week, month or quarter), with its failure rate (runs with outcome `failed`), mean run time and run count, sortable by any column. A Refresh select (off, every 10 s or every 30 s, 30 s at first) reads the table again in place.
+At `/flows/runs`, from `cedarloom run list --since`: a table of each flow template's ended runs in a period (week, month or quarter), with its failure rate (runs with outcome `failed`), mean run time and run count, sortable by any column. Below it, the 20 newest runs, each with its step, its outcome and the tokens its jobs used. A Refresh select (off, every 10 s or every 30 s, 30 s at first) reads the table again in place.
 
 ### Kaizen
 

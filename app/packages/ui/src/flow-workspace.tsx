@@ -1,5 +1,5 @@
 import './flows.css';
-import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Button, CloseButton, Group, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import type { Api } from './api.ts';
@@ -28,6 +28,7 @@ import { FlowInspector } from './flow-inspector.tsx';
 import { STEP_ID_FIELD } from './flow-fields.tsx';
 import { FlowOverview } from './flow-overview.tsx';
 import { TasksLegend } from './flow-parts.tsx';
+import { useRiskSkips } from './flow-risk.tsx';
 import { type FlowRun, runsByStep } from './flow-runs.ts';
 import { stepField } from './flow-step.ts';
 import { DefinitionPanel, ExtensionChecks } from './flow-panels.tsx';
@@ -169,15 +170,18 @@ const FlowTabs = ({
   selected,
   editing,
   runsMap,
+  skipped,
 }: {
   p: WorkspaceProps;
   selected: string | undefined;
   editing: Editing;
   runsMap: ReadonlyMap<string, FlowRun[]>;
+  skipped: ReadonlySet<string>;
 }): ReactNode => {
   const { template, readOnly } = p.draft;
   const { mutate } = editing;
-  const flow = { name: template.name, steps: template.steps, entry: template.entry, selectedId: selected, runsMap };
+  const { name, steps: all, entry } = template;
+  const flow = { name, steps: all, entry, selectedId: selected, runsMap, skipped };
   const overview = <FlowOverview {...flow} onOpen={p.onOpenStep} />;
   const steps = (
     <FlowDiagram
@@ -266,6 +270,18 @@ const factsOf = (
   error: check.state === 'invalid' && check.step === place ? check.message : undefined,
 });
 
+// Closes the picked step where its panel lies over the page.
+const CloseStep = ({ p, editing }: { p: WorkspaceProps; editing: Editing }): ReactNode => (
+  <CloseButton
+    className="flows-inspector-close"
+    aria-label={text('ui.proposals.close-dialog')}
+    onClick={() => {
+      p.onPickStep(undefined);
+      editing.takeFocus();
+    }}
+  />
+);
+
 const WorkspacePanel = ({
   p,
   selected,
@@ -283,6 +299,7 @@ const WorkspacePanel = ({
   const onPickStep = (id: string): void => p.onPickStep(`${scope}${id}`);
   return (
     <FlowInspector
+      close={step !== undefined && <CloseStep p={p} editing={editing} />}
       draft={{ ...p.draft, template }}
       step={step}
       scope={scope}
@@ -323,6 +340,7 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
   const runsMap = runsByStep(p.runs, shown?.id ?? template.id, template.steps);
   // The overview takes the whole width: a click on a step opens it beside its panel in the view Steps.
   const whole = p.tab === undefined || p.tab === 'overview';
+  const { picker, skipped } = useRiskSkips(p.client, p.clone, template);
   return (
     <Stack gap="md">
       <FlowHeader
@@ -333,9 +351,10 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
         checks={shown?.extensionChecks ?? []}
         facts={<TasksLegend count={[...runsMap.values()].reduce((sum, runs) => sum + runs.length, 0)} />}
       />
+      {picker}
       {/* Focusable by click alone, so the keys reach it after a click on the canvas background, and after a removal. */}
       <div ref={keys} className="flows-workspace" data-whole={whole} tabIndex={-1} onKeyDown={editing.onKeyDown}>
-        <FlowTabs p={p} selected={place} editing={editing} runsMap={runsMap} />
+        <FlowTabs p={p} selected={place} editing={editing} runsMap={runsMap} skipped={skipped} />
         {!whole && <WorkspacePanel p={p} selected={selected} editing={editing} runsMap={runsMap} />}
       </div>
     </Stack>
@@ -348,6 +367,8 @@ interface StageProps extends Omit<WorkspaceProps, 'draft' | 'shown' | 'hasClone'
   activeId: string | undefined;
   hasTemplates: boolean;
   draft: FlowDraft | null;
+  /** Whether no listed template stands behind the draft, which then shows alone. */
+  unlisted: boolean;
   stale: boolean;
   onSyncDraft: (shown: FlowShowResult) => void;
   onReload: () => void;
@@ -383,7 +404,7 @@ export const FlowStage = (p: StageProps): ReactNode => {
   };
   const draft = p.draft;
   const stale = draft !== null && draft.expect !== 'none' && p.stale;
-  if (draft?.expect === 'none')
+  if (draft !== null && p.unlisted)
     return (
       <div className="flows-stage">
         <FlowWorkspace {...shared} draft={draft} shown={null} />

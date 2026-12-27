@@ -1,5 +1,6 @@
+import { lineOf } from './flow-parts.tsx';
 import { inOrder, linksOf, stagesOf, type StepLink, wayText } from './flow-stages.ts';
-import { branchesOf, type FlowStep, transitionsOf } from './flow-step.ts';
+import { branchesOf, type FlowStep, stepName, transitionsOf } from './flow-step.ts';
 import { text } from './message.ts';
 
 interface Box {
@@ -54,7 +55,9 @@ const BOX = { head: 48, name: 20, card: 48, gap: 8, pad: 12, branch: 168, column
 /** The lanes: the room between two, and the free height between two lines in one. */
 const LANE = { gap: 14, clear: 8 } as const;
 /** The room for the words on a lane's line, between the stages and the lanes. */
-const WORDS = { letter: 6.2, pad: 20, max: 170 } as const;
+const WORDS = { letter: 6.8, pad: 20 } as const;
+/** The room a card's words take, by their letters, so none is cut: the icon and padding, its tasks and its labels. */
+const TEXT = { title: 8, line: 6.8, around: 66, tasks: 130, note: 24, checks: 90, fold: 70 } as const;
 
 type Side = 'back' | 'skip';
 interface Lane {
@@ -103,7 +106,31 @@ const lanesOf = (cards: readonly PlacedStep[], links: readonly StepLink[], side:
 };
 
 const wordsWidth = (lanes: readonly Lane[]): number =>
-  Math.min(WORDS.max, Math.max(...lanes.map(({ link }) => wayText(link).length)) * WORDS.letter + WORDS.pad);
+  Math.max(...lanes.map(({ link }) => wayText(link).length)) * WORDS.letter + WORDS.pad;
+
+const titleWidth = (step: FlowStep): number => stepName(step.id).length * TEXT.title;
+const lineWidth = (step: FlowStep): number => lineOf(step).length * TEXT.line;
+
+const cardNeed = ({ step, ends }: PlacedStep): number => {
+  const names = ends.map(stepName).join(', ');
+  const notes =
+    (names === '' ? 0 : text('ui.flows.ends', { ends: names }).length * TEXT.line + TEXT.note) +
+    TEXT.checks +
+    (step.kind === 'parallel' ? TEXT.fold : 0);
+  return TEXT.around + Math.max(titleWidth(step) + notes, lineWidth(step) + TEXT.tasks);
+};
+
+// The width of one branch of a parallel step's box.
+const branchWidth = (branches: readonly BoxBranch[]): number =>
+  Math.ceil(
+    Math.max(
+      BOX.branch,
+      ...branches.flatMap((branch) => [
+        stepName(branch.id).length * TEXT.line,
+        ...branch.steps.map((step) => TEXT.around - 8 + Math.max(titleWidth(step), lineWidth(step))),
+      ]),
+    ),
+  );
 
 // The room one side takes: the words, then the lanes.
 const sideOf = (lanes: readonly Lane[]): { words: number; width: number } => {
@@ -184,7 +211,7 @@ const sizeOf = (step: FlowStep, open: boolean): Pick<PlacedStep, 'box' | 'width'
     ? { box: null, width: 0, height: CARD.height }
     : {
         box: { columns, branches },
-        width: columns * (BOX.branch + BOX.gap) - BOX.gap + 2 * BOX.pad,
+        width: columns * (branchWidth(branches) + BOX.gap) - BOX.gap + 2 * BOX.pad,
         height: boxHeight(branches, columns),
       };
 };
@@ -241,7 +268,12 @@ export const layoutFlow = (
     'skip',
   );
   const [left, right] = [sideOf(back), sideOf(skip)];
-  const cardWidth = Math.min(CARD.max, Math.max(CARD.min, room - left.width - right.width - 2 * STAGE.pad));
+  const cardWidth = Math.ceil(
+    Math.max(
+      Math.min(CARD.max, Math.max(CARD.min, room - left.width - right.width - 2 * STAGE.pad)),
+      ...cards.filter((card) => card.box === null).map(cardNeed),
+    ),
+  );
   const width = Math.max(cardWidth, ...cards.map((card) => card.width));
   for (const stage of stages) Object.assign(stage, { x: left.width, width: width + 2 * STAGE.pad });
   for (const card of cards) {

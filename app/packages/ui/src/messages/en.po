@@ -5574,3 +5574,59 @@ msgstr "Clear ticks"
 #. js-lingui-explicit-id
 msgid "ui.show-more"
 msgstr "Show {step} more of {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.event"
+msgstr "{event, select, issue_opened {When an issue is opened} issue_labeled {When an issue gets a label} issue_unlabeled {When an issue loses a label} issue_assigned {When an issue is assigned} issue_commented {When an issue gets a comment} issue_closed {When an issue is closed} issue_reopened {When an issue is reopened} issue_status_changed {When an issue changes its status} issue_matched {When an issue matches the query} pr_opened {When a pull request is opened} pr_ready {When a draft pull request is ready for review} pr_review_requested {When a review is requested} pr_reviewed {When a pull request gets a review} pr_checks_failed {When a pull request’s checks fail} pr_checks_passed {When a pull request’s checks pass} pr_conflicted {When a pull request has a conflict} pr_needs_care {When a pull request needs care} pr_merged {When a pull request is merged} pr_closed {When a pull request is closed} release_published {When a release is published} workflow_completed {When a CI workflow ends} branch_pushed {When a branch is pushed} branch_red {When the checks of a branch fail} alert_opened {When an alert is opened} run_ended {When a run ends} other {When {event} happens}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.merges"
+msgstr "{count, plural, one {After every merge} other {After every # merges}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.hours"
+msgstr "{hours, plural, one {Every hour} other {Every # hours}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.time"
+msgstr "{every, select, weekdays {Monday to Friday at {time}} other {Every day at {time}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.week"
+msgstr "{weeks, plural, one {Every {day} at {time}} other {Every second {day} at {time}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.when.month"
+msgstr "On day {date} of each month at {time}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.starts"
+msgstr "Starts"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.all"
+msgstr "Saved. Running tasks keep the flow they started with."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.not"
+msgstr "Not saved. The changes stay in this browser when you leave the page."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.window"
+msgstr "Not saved. This browser cannot keep the changes: they are lost when you close the window."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.saved.other"
+msgstr "Not saved: {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.risk"
+msgstr "Risk level"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.risk.level"
+msgstr "{level, select, low {Low} medium {Medium} high {High} critical {Critical} other {All steps}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.skipped"
+msgstr "Skipped at this risk"
