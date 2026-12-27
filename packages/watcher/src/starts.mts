@@ -441,7 +441,7 @@ const experimentalSandboxLogged = new Set<string>();
 export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, modelServer, reads = [] }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; modelServer?: string; reads?: string[] }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
   if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
-  const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
+  const file = join(DIR, 'briefs', `${job.repo.replaceAll('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
   // An unreadable tasks.jsonl starts the worker without caps, as one below 10 ended jobs of its kind.
   const on = onOf(poll.cfg.caps);
   let caps: Metrics = {};
