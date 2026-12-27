@@ -1,9 +1,10 @@
+import './listing.css';
 import './chart-numbers.css';
 import { Table } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
 
-/** A chart's numbers as a table, folded under it: the first cell of each row names it. */
+/** A chart's numbers as a table, folded under it: the first cell of each row names it. On a narrow screen a row becomes lines, as in every list. */
 export const ChartNumbers = ({
   label,
   columns,
@@ -15,20 +16,26 @@ export const ChartNumbers = ({
 }): ReactNode => (
   <details className="chart-numbers">
     <summary>{text('ui.chart.numbers')}</summary>
-    <Table aria-label={label}>
-      <Table.Thead>
-        <Table.Tr>
+    <Table role="table" className="listing" aria-label={label}>
+      <Table.Thead role="rowgroup">
+        <Table.Tr role="row">
           {columns.map((column, at) => (
-            <Table.Th key={at}>{column}</Table.Th>
+            <Table.Th key={at} role="columnheader">
+              {column}
+            </Table.Th>
           ))}
         </Table.Tr>
       </Table.Thead>
-      <Table.Tbody>
+      <Table.Tbody role="rowgroup">
         {rows.map(([name, ...values], at) => (
-          <Table.Tr key={at}>
-            <Table.Th scope="row">{name}</Table.Th>
+          <Table.Tr key={at} role="row">
+            <Table.Th scope="row" role="rowheader">
+              {name}
+            </Table.Th>
             {values.map((value, column) => (
-              <Table.Td key={column}>{value}</Table.Td>
+              <Table.Td key={column} role="cell" data-label={columns[column + 1]}>
+                {value}
+              </Table.Td>
             ))}
           </Table.Tr>
         ))}
