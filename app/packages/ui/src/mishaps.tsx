@@ -93,6 +93,7 @@ const MishapList = ({
       </MarkedList>
       {opened !== undefined && (
         <MishapPane
+          key={opened.slug}
           client={client}
           causes={causes}
           slug={opened.slug}
