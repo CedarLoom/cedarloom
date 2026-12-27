@@ -31,6 +31,19 @@ const ApprovedState = ({ client, gate }: { client: Api; gate: OpenGate }): React
   return text('ui.inbox.answer', { answer: merged ? 'merged' : 'approve' });
 };
 
+// How long an ask has waited, where a read says, and its mark; the dash only where it has neither.
+const Waited = ({ ask, attention }: { ask: Ask; attention: Attention }): ReactNode => {
+  const mark = ask.row === null ? 'new' : attention.stateOf(ask.row.item);
+  const marked = mark === 'new' ? null : text('ui.attention.marked', { state: mark });
+  if (ask.since === null) return marked ?? <None />;
+  return (
+    <>
+      <When time={ask.since} />
+      {marked !== null && `, ${marked}`}
+    </>
+  );
+};
+
 /** Where an ask stands: what became of its answer, else how long it has waited, where a read says, and its mark. */
 export const AskState = ({
   client,
@@ -53,13 +66,7 @@ export const AskState = ({
   }
   if (answer !== undefined) return text('ui.inbox.answer', { answer: answer.state });
   if (gone) return text('ui.inbox.answer', { answer: 'gone' });
-  const mark = ask.row === null ? 'new' : attention.stateOf(ask.row.item);
-  return (
-    <>
-      {ask.since === null ? <None /> : <When time={ask.since} />}
-      {mark !== 'new' && `, ${text('ui.attention.marked', { state: mark })}`}
-    </>
-  );
+  return <Waited ask={ask} attention={attention} />;
 };
 
 // Where the ask stands on GitHub and in the app.

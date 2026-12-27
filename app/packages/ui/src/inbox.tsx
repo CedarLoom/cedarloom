@@ -13,6 +13,7 @@ import { pageOf } from './github-page.ts';
 import { type Ask, isStepRow, picksAsk } from './inbox-asks.ts';
 import { useSentAnswers } from './inbox-answers.ts';
 import { InboxDecisions } from './inbox-decisions.tsx';
+import { Reference } from './inbox-reference.tsx';
 import {
   ASK_PICKS,
   byAge,
@@ -68,8 +69,8 @@ const cellsOf = (key: string, row: InboxRow, { attention, client }: RowsOf): [st
     )}
   </div>,
   row.repo === null ? null : (
-    <Anchor key="repo" href={pageOf(row.repo, row.number)} target="_blank" rel="noreferrer" size="sm" data-opens>
-      {itemOf({ repo: row.repo, number: row.number })}
+    <Anchor key="repo" href={pageOf(row.repo, row.number)} target="_blank" rel="noreferrer" data-opens>
+      <Reference item={itemOf({ repo: row.repo, number: row.number })} />
     </Anchor>
   ),
   row.time === null ? null : <When key="age" time={row.time} />,

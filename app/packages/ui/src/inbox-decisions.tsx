@@ -5,6 +5,7 @@ import { StatusBadge } from './badge.tsx';
 import { type Answers, sentOf, type Shown, takes } from './inbox-answers.ts';
 import { type Ask, type AskKind, arranged } from './inbox-asks.ts';
 import { Listing } from './listing.tsx';
+import { Reference } from './inbox-reference.tsx';
 import { AskCard, askLabel, AskState, type CardProps } from './inbox-card.tsx';
 import { useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
@@ -63,7 +64,7 @@ const cellsOf = ({
       <span className="inbox-ask-title">{ask.title}</span>
       <Why ask={ask} />
     </button>,
-    ask.ref ?? text('ui.steps.machine'),
+    ask.ref === null ? text('ui.steps.machine') : <Reference key="repo" item={ask.ref} />,
     risk === null ? null : (
       <StatusBadge key="risk" kind="risk" status={risk}>
         {text('ui.choices.risk', { risk })}
