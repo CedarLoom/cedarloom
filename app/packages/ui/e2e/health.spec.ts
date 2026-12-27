@@ -468,11 +468,14 @@ test('the live output counts equal lines in a row, stops following once scrolled
   await page.route('**/api/live/runs/run-7/log', (route) =>
     route.fulfill({ contentType: 'text/event-stream', body: `event: log\ndata: ${JSON.stringify(chunk)}\n\n` }),
   );
-  const panel = page.getByRole('main');
-  await panel.getByRole('button', { name: 'acme/app#18', exact: true }).click();
-  const log = panel.getByRole('log', { name: 'Live output of step build' });
-  await expect(log.getByRole('listitem').last()).toHaveText('waiting× 3');
-  const note = panel.getByRole('status').filter({ hasText: 'Not following' });
+  await page
+    .getByRole('row', { name: /acme\/app#18/ })
+    .locator('[data-opens]')
+    .click();
+  const pane = page.getByRole('complementary', { name: 'Task' });
+  const log = pane.getByRole('log', { name: 'Live output of step build' });
+  await expect(log.locator('.live-log-line').last()).toHaveText('waiting× 3');
+  const note = pane.getByRole('status').filter({ hasText: 'Not following' });
   await expect(note).toHaveCount(0);
   await log.focus();
   await page.keyboard.press('Home');

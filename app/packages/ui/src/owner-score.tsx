@@ -148,7 +148,7 @@ export const OwnerScoreMenu = ({
   client: Api;
   task: string;
   scores: ReturnType<typeof useRecentScores>;
-  size: 'xs' | 'sm';
+  size: 'xs' | 'compact-sm';
 }): ReactNode => {
   // The score just kept: a form opened again before the next read arrives must not start from the one before.
   const [last, setLast] = useState<Mine | null>(null);

@@ -502,7 +502,7 @@ export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''):
     return { observer, entries };
   });
   await act();
-  const shifts = await recording.evaluate(async ({ observer, entries }) => {
+  const shifts = await recording.evaluate(async ({ observer, entries }, moves) => {
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const all = [...entries, ...observer.takeRecords()];
     observer.disconnect();
@@ -512,11 +512,10 @@ export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''):
         entry,
         'sources',
       );
+      const allIn = (selector: string): boolean =>
+        sources.length > 0 && sources.every(({ node }) => node instanceof Element && node.closest(selector) !== null);
       // A switch's thumb sliding is the control answering, not the page moving.
-      const thumbsOnly =
-        sources.length > 0 &&
-        sources.every(({ node }) => node instanceof Element && node.matches('.mantine-Switch-thumb'));
-      if (thumbsOnly) return [];
+      if (allIn('.mantine-Switch-thumb') || (moves !== '' && allIn(moves))) return [];
       // The places name a box whose node the page no longer holds.
       const moved = sources.map(({ node, previousRect, currentRect }) => ({
         element: node instanceof Element ? node.outerHTML.slice(0, 120) : node?.textContent,
@@ -525,7 +524,7 @@ export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''):
       }));
       return [{ value: Reflect.get(entry, 'value') as unknown, moved }];
     });
-  });
+  }, asked);
   expect(shifts).toEqual([]);
   await stayed();
 };

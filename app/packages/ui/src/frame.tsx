@@ -2,7 +2,17 @@ import { pressedAlone } from './typing.ts';
 import './frame.css';
 import { Button, CloseButton, Kbd, Modal, Portal, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useIsMutating, useQueryClient } from '@tanstack/react-query';
-import { createContext, type ReactNode, use, useEffect, useEffectEvent, useId, useLayoutEffect, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { detectOs } from './github-page.ts';
 import { text } from './message.ts';
@@ -199,7 +209,7 @@ export const StatusLine = ({ lost, undoRef }: { lost: boolean; undoRef: (node: H
   );
 };
 
-// Gives the focus back to where it came from once the side pane closes.
+// Gives the focus back to where it was on mount, unless it has meanwhile moved outside the side pane.
 const useFocusReturn = (): void => {
   const [opener] = useState(() => document.activeElement);
   useLayoutEffect(
@@ -210,6 +220,19 @@ const useFocusReturn = (): void => {
     },
     [opener],
   );
+};
+
+// Whether a dialog lay over the page as the last key went down. Noted before the dialog closes itself on Escape: it takes
+// the focus only a tick after it opens, so the key can still come from the pane.
+const useKeyOverDialog = (): { current: boolean } => {
+  const over = useRef(false);
+  // A layout effect: a dialog listens from a passive one, so this listener is added, and runs, before it.
+  useLayoutEffect(() => {
+    const note = (): void => void (over.current = document.querySelector('[aria-modal="true"]') !== null);
+    window.addEventListener('keydown', note, true);
+    return () => window.removeEventListener('keydown', note, true);
+  }, []);
+  return over;
 };
 
 /**
@@ -233,15 +256,16 @@ export const SidePane = ({
   children: ReactNode;
 }): ReactNode => {
   useFocusReturn();
+  const overDialog = useKeyOverDialog();
   return (
     <Portal>
       <aside
         className="side-pane"
         aria-label={title}
         onKeyDown={(event) => {
-          // React also brings the keys of a popover opened from here, which Escape closes on its own.
-          if (event.key === 'Escape' && event.target instanceof Node && event.currentTarget.contains(event.target))
-            onClose();
+          // Not from a dialog or popover opened from here: React brings its keys, though it closes on its own.
+          const inPane = event.target instanceof Node && event.currentTarget.contains(event.target);
+          if (event.key === 'Escape' && inPane && !overDialog.current) onClose();
         }}
       >
         <div className="side-pane-head">

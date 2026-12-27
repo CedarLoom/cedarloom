@@ -1,6 +1,6 @@
-import { failureReason, roundsOf, statusOf } from '@cedarloom/core';
+import { statusOf } from '@cedarloom/core';
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
-import { useLocation, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
+import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { Empty, Listing, ListingSkeleton, type Pick } from './listing.tsx';
@@ -13,17 +13,21 @@ import { useRecentRubricFailures } from './score-breakdown.tsx';
 import { matchingRubricFailures } from './score-parts.ts';
 import { ShowMore } from './show-more.tsx';
 import { itemOf } from './starts.tsx';
-import { TaskFilters, valueText } from './task-filters.tsx';
+import { TaskFilters } from './task-filters.tsx';
 import { statusText, TaskDetail } from './task.tsx';
+import { TaskPane } from './task-pane.tsx';
 import { type Acted, TaskActions, TaskMenu } from './task-menu.tsx';
-import { durationText, numberText, percentText, tokensText } from './task-format.ts';
+import { numberText, percentText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
-import { filtered, hoursToMerge, sorted, type Task, taskKey, tasksTiles, tokensOf, weekly } from './task-measures.ts';
+import { filtered, sorted, type Task, taskKey, tasksTiles, tokensOf, weekly } from './task-measures.ts';
 import { Tiles } from './tiles.tsx';
 import { Trends } from './trends.tsx';
 import { useVisit } from './use-visit.ts';
 import type { TasksSearch } from './view-search.ts';
+
+// The list's address as it is before a change: a task's tab is typed apart from the tabs of other pages.
+type ListSearch = ScopeSearch & Omit<TasksSearch, 'tab'>;
 
 // The rows a long list shows before Show all.
 const FIRST = 50;
@@ -54,74 +58,57 @@ const TaskTiles = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
   );
 };
 
-// Who created a task and their group; none is named for a deleted account or an integration.
-const Author = ({ task: { author, authorGroup } }: { task: Task }): ReactNode => {
-  if (authorGroup === null) return valueText('created-by', 'unknown');
-  return (
-    <Stack gap={0} miw="4rem" style={{ overflowWrap: 'anywhere' }}>
-      {author ?? text('ui.tasks.no-author')}
-      <Text size="xs" c="dimmed">
-        {text('ui.tasks.group', { group: authorGroup })}
-      </Text>
-    </Stack>
-  );
-};
+// How a row's button opens its task: beside the list, or with Enter on its page.
+interface Opens {
+  select: (key: string) => void;
+  open: (key: string) => void;
+}
 
 // A task's row, `mine` its last cell: its button opens it, and takes the focus when the task was the one left for the list.
 const taskRow = (
   task: Task,
-  open: (key: string) => void,
+  { select, open }: Opens,
   left: string | null,
   mine: ReactNode,
 ): [string, ...ReactNode[]] => {
   const key = taskKey(task);
-  const hours = hoursToMerge(task);
+  const name = itemOf({ repo: task.repo, number: task.issue ?? task.pr });
   return [
     key,
-    <Stack gap={0} align="flex-start">
+    <StatusBadge kind="outcome" status={statusOf(task)}>
+      {statusText(statusOf(task))}
+    </StatusBadge>,
+    <Stack gap={2} align="flex-start">
       <Anchor
         component="button"
         type="button"
         data-opens
         inherit
         ta="left"
-        onClick={() => open(key)}
+        onClick={() => select(key)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          open(key);
+        }}
         ref={key === left ? focused : undefined}
       >
-        {itemOf({ repo: task.repo, number: task.issue ?? task.pr })}
+        {task.title ?? name}
       </Anchor>
       {task.title !== null && (
-        <Text size="sm" lineClamp={2}>
-          {task.title}
+        <Text size="xs" c="dimmed">
+          {name}
         </Text>
       )}
     </Stack>,
-    <Author task={task} />,
-    <StatusBadge kind="outcome" status={statusOf(task)}>
-      {statusText(statusOf(task))}
-    </StatusBadge>,
-    failureReason(task) ?? '',
     numberText(task.score),
-    durationText(hours === null ? null : hours * 3_600_000),
-    String(roundsOf(task)),
     tokensText(tokensOf(task)),
     <When time={task.start} />,
     mine,
   ];
 };
 
-const COLUMNS = [
-  'task',
-  'created_by',
-  'outcome',
-  'reason',
-  'score',
-  'to_merge',
-  'rounds',
-  'tokens',
-  'started',
-  'action',
-] as const;
+const COLUMNS = ['state', 'task', 'score', 'tokens', 'started', 'action'] as const;
 
 // What a finished task's actions take: the task to score, and its issue for the bench.
 const actedOn = (task: Task): Acted | null => {
@@ -134,12 +121,12 @@ const actedOn = (task: Task): Acted | null => {
 const TaskList = ({
   client,
   listed,
-  open,
+  opens,
   left,
 }: {
   client: Api;
   listed: readonly Task[];
-  open: (key: string) => void;
+  opens: Opens;
   left: string | null;
 }): ReactNode => {
   // The task left for the list shows, so its button takes the focus back.
@@ -165,37 +152,58 @@ const TaskList = ({
       {(first) => (
         <Listing
           columns={COLUMNS}
-          numbers={['score', 'to_merge', 'rounds', 'tokens']}
-          wide={['to_merge', 'rounds']}
+          numbers={['score', 'tokens']}
           empty={text('ui.empty')}
-          rows={first.map((task) => taskRow(task, open, left, mineOf(task)))}
+          rows={first.map((task) => taskRow(task, opens, left, mineOf(task)))}
           pick={pick}
-          dense
         />
       )}
     </ShowMore>
   );
 };
 
-// The list, its filters and order from the address, of one read; a task's button opens its detail. The list is last, as
-// a filter changes its length and must move nothing else.
+// The task of a key; a later read can hold the pull request the task had none of when the key was taken.
+const taskOf = (tasks: readonly Task[], key: string | undefined): Task | undefined =>
+  tasks.find((one) => taskKey(one) === key) ?? tasks.find((one) => taskKey({ ...one, pr: null }) === key);
+
+// Opens a task beside the list, none for none, or on its page.
+const useOpens = () => {
+  const navigate = useNavigate();
+  const select = (key: string | undefined, state?: { task: string }): Promise<void> =>
+    navigate({
+      to: '/tasks',
+      search: (prev: ListSearch) => ({ ...prev, sel: key }),
+      replace: true,
+      resetScroll: false,
+      ...(state && { state }),
+    });
+  const open = (taskId: string): void => {
+    // Back to this entry from the task, its button takes the focus and nothing lies beside the list.
+    void select(undefined, { task: taskId }).then(() =>
+      navigate({
+        to: '/tasks/$taskId',
+        params: { taskId },
+        search: (prev: ListSearch) => ({ ...prev, sel: undefined }),
+      }),
+    );
+  };
+  return { select, open };
+};
+
+// The list, its filters and order from the address, of one read; a task's button opens its detail. The numbers and
+// trends of the listed tasks follow it.
 const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
   const search = useSearch({ from: '/tasks' });
-  const { period = 'all', order = 'newest', ...picks } = search;
+  const { period = 'all', order = 'newest', sel, tab: _tab, ...picks } = search;
   const visit = useVisit();
   const navigate = useNavigate();
-  const { history } = useRouter();
   // The task left for the list: its button takes the focus back, until a filter changes.
   const back = useLocation({ select: ({ state }) => state.task ?? null });
   const [left, setLeft] = useState(back);
-  const open = (taskId: string): void => {
-    // Back to this entry from the task, its button takes the focus; flushed, as the history batches it with the push.
-    history.replace(history.location.href, { task: taskId });
-    history.flush();
-    void navigate({ to: '/tasks/$taskId', params: { taskId }, search: true });
-  };
+  const { select, open } = useOpens();
+  const selected = taskOf(tasks, sel);
   const listed = sorted(filtered(tasks, picks, period, now), order);
   return (
     <Stack>
@@ -211,14 +219,24 @@ const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode
           setLeft(null);
           void navigate({
             to: '/tasks',
-            search: (prev: ScopeSearch & TasksSearch) => ({ ...prev, ...change }),
+            search: (prev: ListSearch) => ({ ...prev, ...change }),
             replace: true,
           });
         }}
       />
+      <TaskList client={client} listed={listed} opens={{ select: (key) => void select(key), open }} left={left} />
       <TaskTiles tasks={listed} />
       <Trends weeks={weekly(listed, tasks)} />
-      <TaskList client={client} listed={listed} open={open} left={left} />
+      {selected !== undefined && (
+        <TaskPane
+          key={sel}
+          task={selected}
+          tasks={tasks}
+          client={client}
+          open={() => open(taskKey(selected))}
+          close={() => void select(undefined)}
+        />
+      )}
     </Stack>
   );
 };
@@ -231,7 +249,7 @@ export const Tasks = ({ client }: { client: Api }): ReactNode => (
   <Load
     queryKey={['tasks']}
     request={() => client.GET('/api/tasks')}
-    pending={<ListingSkeleton columns={COLUMNS} lines={3} />}
+    pending={<ListingSkeleton columns={COLUMNS} lines={2} />}
   >
     {({ tasks }) => (
       <Scoped refs={tasks.map(({ repo }) => repo)}>
@@ -247,10 +265,13 @@ const Opened = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode =>
   const { taskId } = useParams({ from: '/tasks/$taskId' });
   const navigate = useNavigate();
   const failed = useRecentRubricFailures(client);
-  const back = (): void => void navigate({ to: '/tasks', search: true, state: { task: taskId } });
-  // A later read of the tasks can hold the pull request the task had none of when it was opened.
-  const task =
-    tasks.find((one) => taskKey(one) === taskId) ?? tasks.find((one) => taskKey({ ...one, pr: null }) === taskId);
+  const back = (): void =>
+    void navigate({
+      to: '/tasks',
+      search: (prev: ListSearch) => ({ ...prev, tab: undefined }),
+      state: { task: taskId },
+    });
+  const task = taskOf(tasks, taskId);
   if (task !== undefined) {
     return (
       <TaskDetail

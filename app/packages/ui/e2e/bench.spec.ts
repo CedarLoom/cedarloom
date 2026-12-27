@@ -399,7 +399,7 @@ test('Add to bench picks a suite and scope, shows why the task is a candidate, a
     const { pathname, search } = new URL(request.url());
     if (pathname === '/api/bench/candidate') asked.push(new URLSearchParams(search).toString());
   });
-  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
   await panel.getByRole('button', { name: 'Add to bench' }).click();
   const suite = panel.getByLabel('Suite', { exact: true });
   await expect(suite.locator('option')).toHaveText(['default', 'smoke', 'ui', 'New suite']);
@@ -615,7 +615,7 @@ test('Add to bench takes a new suite once its name is valid', async ({ page }) =
   page.on('request', (request) => {
     if (request.method() === 'POST') sent = request.postDataJSON();
   });
-  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
   await panel.getByRole('button', { name: 'Add to bench' }).click();
   await panel.getByLabel('Suite', { exact: true }).selectOption({ label: 'New suite' });
   const add = panel.getByRole('button', { name: 'Add', exact: true });
@@ -648,7 +648,7 @@ test('Score action shows the estimated tokens and starts nothing until confirmed
       estimated.push(new URLSearchParams(search).toString());
     if (request.method() === 'POST' && pathname === '/api/score') posted.push(request.postDataJSON());
   });
-  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
   const score = panel.getByRole('button', { name: 'Score', exact: true });
   await score.click();
   await expect(
@@ -684,7 +684,7 @@ test('Score action disables confirmation when no job is due for scoring', async 
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/score')
       posted.push(request.postDataJSON());
   });
-  await panel.getByRole('button', { name: 'acme/site#7', exact: true }).click();
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
   await panel.getByRole('button', { name: 'Score', exact: true }).click();
   await expect(panel.getByText('Nothing to grade for acme/site#7: no due job needs scoring.')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Run score', exact: true })).toBeDisabled();

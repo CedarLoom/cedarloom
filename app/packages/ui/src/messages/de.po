@@ -609,7 +609,7 @@ msgstr "Kein Konto genannt"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.search"
-msgstr "Titel oder Nummer"
+msgstr "Titel, Projekt oder Nummer"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.more"
@@ -4604,14 +4604,6 @@ msgid "ui.history.none"
 msgstr "In diesem Zeitraum wurde nichts erfasst, was Akteur, Art und Filter behalten."
 
 #. js-lingui-explicit-id
-msgid "ui.history.details"
-msgstr "Details"
-
-#. js-lingui-explicit-id
-msgid "ui.history.no-details"
-msgstr "Dieser Eintrag hat keine Details."
-
-#. js-lingui-explicit-id
 msgid "ui.history.redacted"
 msgstr "Der Wert ist ein Geheimnis und wird nicht angezeigt."
 
@@ -5786,3 +5778,43 @@ msgstr "Letzte Ausgabe"
 #. js-lingui-explicit-id
 msgid "ui.home.all-tasks"
 msgstr "Alle Aufgaben"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.verdict"
+msgstr "{why, select, merged {Es hat geklappt. Die Änderung ist gemergt.} none {Es hat nicht geklappt. CedarLoom hat keinen Grund festgehalten.} other {Es hat nicht geklappt: {reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.scored"
+msgstr "{score} von 100 Punkten"
+
+#. js-lingui-explicit-id
+msgid "ui.history.pane"
+msgstr "Was geschah"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.pane"
+msgstr "Aufgabe"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.open"
+msgstr "Aufgabe öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-title"
+msgstr "Letzte Ausgabe: {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-label"
+msgstr "Letzte Ausgabe von Schritt {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-reading"
+msgstr "Ausgabe wird gelesen."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.output-failed"
+msgstr "Die Ausgabe konnte nicht gelesen werden."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.last-output-none"
+msgstr "Keine Ausgabe festgehalten."

@@ -20,9 +20,3 @@
   margin-inline: 0;
   padding-inline: 0;
 }
-
-@media (max-width: 56.25em) {
-  .pulls-filters .mantine-Chip-label {
-    height: 2.5rem;
-  }
-}
