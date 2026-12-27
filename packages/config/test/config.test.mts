@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { AgentUsage, Windows } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Usage } from '../src/account-usage.mts';
-import { buildFor, configFacts, configSchema, inScope, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
+import { buildFor, configFacts, configSchema, inScope, modelLine, ownerSetting, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
 import { waitsForMerge } from '../src/grade.mts';
 import type { Resolved } from '../src/resolve.mts';
 import { replay } from '../src/settings-actions.mts';
@@ -1232,6 +1232,22 @@ void test('config: sandboxNetwork names the network of a container sandbox alone
     [{ sandbox: 'srt', sandboxNetwork: 'none' }, boxRule],
   ] as const) assert.throws(() => resolveConfig(setup({ user })), message);
   assert.throws(() => resolveConfig(setup({ project: { sandboxNetwork: 'none' } })), /sandboxNetwork: user-only, set it in the user config/);
+});
+
+void test('config: sandboxRuntime names the runtime of a container sandbox alone, user-only and the owner\'s', () => {
+  assert.deepEqual([resolveConfig(setup({ user: {} })).sandboxRuntime, resolveConfig(setup({ user: { sandbox: 'docker', sandboxRuntime: 'runsc' } })).sandboxRuntime], [null, 'runsc']);
+  const nameRule = /sandboxRuntime: must be the name of a runtime the engine knows, as runsc, of letters, digits, \., _ and -/;
+  const boxRule = /sandboxRuntime: only a worker in a container sandbox \(podman, docker\) runs under this runtime/;
+  for (const [user, message] of [
+    [{ sandbox: 'podman', sandboxRuntime: '' }, nameRule],
+    [{ sandbox: 'podman', sandboxRuntime: '--privileged' }, nameRule],
+    [{ sandbox: 'podman', sandboxRuntime: '/usr/local/bin/runsc' }, nameRule],
+    [{ sandbox: 'podman', sandboxRuntime: null }, nameRule],
+    [{ sandboxRuntime: 'runsc' }, boxRule],
+    [{ sandbox: 'srt', sandboxRuntime: 'runsc' }, boxRule],
+  ] as const) assert.throws(() => resolveConfig(setup({ user })), message);
+  assert.throws(() => resolveConfig(setup({ project: { sandboxRuntime: 'runsc' } })), /sandboxRuntime: user-only, set it in the user config/);
+  assert.equal(ownerSetting(['sandboxRuntime']), true);
 });
 
 void test('config: sandbox config refusals', (t) => {

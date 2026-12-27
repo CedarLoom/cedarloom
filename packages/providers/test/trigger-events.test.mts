@@ -354,7 +354,7 @@ test('forge issue events: issue.matched takes each host\'s own query language, c
   });
   withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'pat' }, () => {
     const item = (id: number, project: string) => ({ id, fields: { 'System.Title': `Item ${id}`, 'System.TeamProject': project, 'System.State': id === 7 ? 'Done' : 'Active', 'System.ChangedDate': NEW } });
-    const { run, sent } = http({ '/states?': { value: [{ name: 'Done', category: 'Completed' }] }, '/wiql?': { workItems: [{ id: 5 }, { id: 6 }, { id: 7 }] }, '/workitemsbatch?': { value: [item(5, 'web'), item(6, 'other'), item(7, 'web')] } });
+    const { run, sent } = http({ '/workitemtypes?': { value: [{ name: 'Issue', states: [{ name: 'Done', category: 'Completed' }] }] }, '/wiql?': { workItems: [{ id: 5 }, { id: 6 }, { id: 7 }] }, '/workitemsbatch?': { value: [item(5, 'web'), item(6, 'other'), item(7, 'web')] } });
     const az = azureIssues(run).triggerEvents;
     assert.deepEqual(keys(az('acme/web', 'issue.matched', { query: ["[System.AssignedTo] = @Me"] }, SINCE)), ['issue:5']);
     assert.match(sent.find((r) => r.url.includes('/wiql?'))!.body.query, /AND \[System.State\] NOT IN \('Done'\) AND \(\[System.AssignedTo\] = @Me\) ORDER BY/);
