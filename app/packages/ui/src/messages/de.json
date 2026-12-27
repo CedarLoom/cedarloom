@@ -2624,7 +2624,7 @@
     "ui.flows.saved.window": [
       "Nicht gespeichert. Dieser Browser kann die Änderungen nicht behalten: Beim Schließen des Fensters gehen sie verloren."
     ],
-    "ui.flows.skipped": ["Bei diesem Risiko übersprungen"],
+    "ui.flows.skipped": ["Übersprungen"],
     "ui.flows.stage": [
       [
         "stage",

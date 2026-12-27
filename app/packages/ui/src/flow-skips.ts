@@ -42,16 +42,16 @@ const runs = (step: FlowStep, rules: Rules): boolean => {
   return BY_ROLE[stepField(step, 'role') ?? '']?.(rules, step.id) ?? true;
 };
 
-// Where a step leads at these gates: an approved outcome that may not skip leads where ok does.
-const waysAt = (step: FlowStep, { gate, behaviorFree }: Rules): string[] => {
-  const ways = Object.fromEntries(transitionsOf(step));
+// Where a step leads at these gates, by outcome: an approved outcome that may not skip leads where ok does.
+const waysAt = (step: FlowStep, { gate, behaviorFree }: Rules): Partial<Record<string, string>> => {
+  const ways: Partial<Record<string, string>> = Object.fromEntries(transitionsOf(step));
   const { approved, ok } = ways;
   const keeps =
     stepField(step, 'role') === 'fix'
       ? gate.recheck === 'blocking'
       : step['script'] !== 'behavior-free' || behaviorFree;
   if (approved !== undefined && ok !== undefined && !keeps) ways['approved'] = ok;
-  return Object.values(ways);
+  return ways;
 };
 
 // The steps a run reaches, without its end steps: a step left out passes the run on to its approved, else its ok target.
@@ -64,14 +64,10 @@ const reached = ({ entry, steps }: Graph, rules: Rules): Set<string> => {
     const step = byId.get(id);
     if (step === undefined || seen.has(id) || step.kind === 'end') continue;
     seen.add(id);
-    if (runs(step, rules)) {
-      found.add(id);
-      next.push(...waysAt(step, rules));
-    } else {
-      const ways = Object.fromEntries(transitionsOf(step));
-      const on = ways['approved'] ?? ways['ok'];
-      if (on !== undefined) next.push(on);
-    }
+    const ways = waysAt(step, rules);
+    const on = runs(step, rules);
+    if (on) found.add(id);
+    next.push(...(on ? Object.values(ways) : [ways['approved'] ?? ways['ok']]).filter((to) => to !== undefined));
   }
   return found;
 };

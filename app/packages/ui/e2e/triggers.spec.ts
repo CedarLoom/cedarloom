@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   dashboards,
+  fits,
   fitsPhone,
   inBothSchemes,
   machine,
@@ -239,6 +240,19 @@ test('the focus goes back to the button after a confirm or cancel on a trigger c
   await expect(card).toHaveCount(0);
   await expect(page.locator(':focus')).toHaveText('Deleted greet from the user config.');
 });
+
+for (const locale of ['en', 'de'])
+  test.describe(`in ${locale}`, () => {
+    test.use({ locale });
+    for (const width of [320, 390, 768, 1280, 1440])
+      test(`the Triggers page fits ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await viewWith(page, answers, '/triggers?clone=acme/app');
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        await expect(page.getByRole('group', { name: 'red-main' })).toBeVisible();
+        await fits(page);
+      });
+  });
 
 test('a trigger says in words when it starts, and saving it moves nothing', async ({ page }) => {
   await viewWith(

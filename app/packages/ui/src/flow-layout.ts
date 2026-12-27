@@ -109,7 +109,9 @@ const wordsWidth = (lanes: readonly Lane[]): number =>
   Math.max(...lanes.map(({ link }) => wayText(link).length)) * WORDS.letter + WORDS.pad;
 
 const titleWidth = (step: FlowStep): number => stepName(step.id).length * TEXT.title;
-const lineWidth = (step: FlowStep): number => lineOf(step).length * TEXT.line;
+// The words of a skipped step have their room from the start, so picking a risk level moves and cuts nothing.
+const lineWidth = (step: FlowStep): number =>
+  Math.max(lineOf(step).length, step.kind === 'end' ? 0 : text('ui.flows.skipped').length) * TEXT.line;
 
 const cardNeed = ({ step, ends }: PlacedStep): number => {
   const names = ends.map(stepName).join(', ');

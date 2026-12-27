@@ -15,15 +15,16 @@ interface Asked {
  */
 export const useUnsaved = ({
   names,
-  kept,
+  lossy,
   discard,
 }: {
   names: readonly string[];
-  kept: boolean;
+  /** Whether closing the tab loses a draft, any and not only those of `names`. */
+  lossy: boolean;
   discard: () => void;
 }) => {
   const [asked, setAsked] = useState<Asked | null>(null);
-  useBlocker({ disabled: kept || names.length === 0, shouldBlockFn: () => false, enableBeforeUnload: true });
+  useBlocker({ disabled: !lossy, shouldBlockFn: () => false, enableBeforeUnload: true });
   return {
     asked,
     answer: (yes: boolean): void => {

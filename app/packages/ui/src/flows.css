@@ -1015,7 +1015,6 @@ button.flows-overview-card {
   }
 }
 
-/* A phone shows the stages' words in full, on as many lines as they take. */
 @media (max-width: 900px) {
   /* From the window's edge, as the side column of every page. */
   .flows-inspector[data-step] {
@@ -1027,9 +1026,10 @@ button.flows-overview-card {
     min-width: 2.75rem;
     min-height: 2.75rem;
   }
+}
 
-  .flows-overview-card :is(.flows-card-title, .flows-card-line, .flows-card-note) {
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
+/* A stage's column has no width of its own to give its words, so they take as many lines as they need. */
+.flows-overview-card :is(.flows-card-title, .flows-card-line, .flows-card-note) {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

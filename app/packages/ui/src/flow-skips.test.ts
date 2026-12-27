@@ -28,6 +28,16 @@ describe('the steps a risk level skips', () => {
     expect([...skippedAt(flow, 'critical', { ...gate, spec: true, securityReview: true })]).toEqual([]);
   });
 
+  it('are not the review where a behavior-free change may not skip it', () => {
+    const behavior = step(
+      'behavior',
+      { approved: 'done', ok: 'review' },
+      { kind: 'script' as const, script: 'behavior-free' },
+    );
+    const steps = [behavior, step('review', { ok: 'done' }, { role: 'review' }), ...flow.steps.slice(-1)];
+    expect([...skippedAt({ entry: 'behavior', steps }, 'high', gate)]).toEqual(['behavior']);
+  });
+
   it('are the whole review without one', () => {
     expect([...skippedAt(flow, 'low', { ...gate, review: 0, securityReview: true })]).toEqual([
       'spec',

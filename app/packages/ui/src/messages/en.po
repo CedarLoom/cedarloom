@@ -5629,4 +5629,4 @@ msgstr "{level, select, low {Low} medium {Medium} high {High} critical {Critical
 
 #. js-lingui-explicit-id
 msgid "ui.flows.skipped"
-msgstr "Skipped at this risk"
+msgstr "Skipped"

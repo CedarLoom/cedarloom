@@ -2495,7 +2495,7 @@
     "ui.flows.saved.window": [
       "Not saved. This browser cannot keep the changes: they are lost when you close the window."
     ],
-    "ui.flows.skipped": ["Skipped at this risk"],
+    "ui.flows.skipped": ["Skipped"],
     "ui.flows.stage": [
       [
         "stage",

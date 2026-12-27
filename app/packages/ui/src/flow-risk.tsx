@@ -5,7 +5,7 @@ import { Choice } from './choice.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
 import type { FlowTemplate } from './flow-draft.ts';
 import { type Gate, RISK_LEVELS, type RiskLevel, skippedAt } from './flow-skips.ts';
-import { dataOf, useAnswer } from './load.tsx';
+import { dataOf, Failed, failureOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { effectiveAt } from './setting-rows.ts';
 
@@ -17,12 +17,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** The picked risk level and the steps a run of it skips, none while no level is picked or its gates are unread. */
 export const useRiskSkips = (client: Api, clone: string | undefined, template: FlowTemplate) => {
   const [risk, setRisk] = useState<RiskLevel | ''>('');
-  const settings = dataOf(
-    useAnswer(
-      configKey('settings', clone),
-      risk === '' ? null : () => client.GET('/api/settings', { params: { query: cloneQuery(clone) } }),
-    ).answered,
+  const { answered } = useAnswer(
+    configKey('settings', clone),
+    risk === '' ? null : () => client.GET('/api/settings', { params: { query: cloneQuery(clone) } }),
   );
+  const settings = dataOf(answered);
+  const failed = risk === '' ? null : failureOf(answered);
   const skippedOf = (): ReadonlySet<string> => {
     if (risk === '' || settings === null) return NONE;
     const own = isRecord(template['gates']) ? template['gates'][risk] : undefined;
@@ -44,6 +44,7 @@ export const useRiskSkips = (client: Api, clone: string | undefined, template: F
         label={(level) => text('ui.flows.risk.level', { level: level || 'all' })}
         choose={setRisk}
       />
+      {failed !== null && <Failed message={failed} focus={false} />}
     </Box>
   );
   return { picker, skipped: skippedOf() };

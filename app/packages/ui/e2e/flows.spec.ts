@@ -6,6 +6,8 @@ import {
   target,
   accessible,
   accessibleInBoth,
+  endedTask,
+  fitsEverywhere,
   HASH,
   inBothSchemes,
   type Reply,
@@ -468,22 +470,33 @@ for (const width of [1600, 768])
     expect(await flowCard(page, 'ready').boundingBox()).toEqual(before);
   });
 
-for (const width of [320, 390, 768, 900])
-  test(`flows labels: at ${width}px no label of the drawing is cut`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&tab=steps');
-    await expect(flowCard(page, 'ready')).toBeVisible();
-    await expect
-      .poll(() =>
-        page
-          .locator('.flows-canvas')
-          .locator('.flows-card-title, .flows-card-line, .flows-card-note, .flows-edge-words > span')
-          .evaluateAll((labels) =>
-            labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
-          ),
-      )
-      .toEqual([]);
-    await fitsWidth(page);
+const cutLabels = (page: Page): Promise<(string | null)[]> =>
+  page
+    .getByRole('main')
+    .locator('.flows-card-title, .flows-card-line, .flows-card-note, .flows-edge-words > span')
+    .evaluateAll((labels) =>
+      labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
+    );
+
+for (const locale of ['en', 'de'])
+  test.describe(`in ${locale}`, () => {
+    test.use({ locale });
+    for (const width of [320, 390, 768, 900, 1280, 1440])
+      test(`flows labels: at ${width}px no label is cut in Steps and in Overview`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await viewWith(page, flowAnswers, '/flows?id=builtin/implement-review&tab=steps');
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        await expect(flowCard(page, 'ready')).toBeVisible();
+        await expect.poll(() => cutLabels(page)).toEqual([]);
+        await fitsWidth(page);
+        await page
+          .getByRole('tab')
+          .filter({ hasText: /^(Overview|Übersicht)$/ })
+          .click();
+        await expect(page.locator('.flows-overview-card').first()).toBeVisible();
+        await expect.poll(() => cutLabels(page)).toEqual([]);
+        await fitsWidth(page);
+      });
   });
 
 test('flows risk: a picked risk level greys out the steps it skips, in both views', async ({ page }) => {
@@ -512,9 +525,9 @@ test('flows risk: a picked risk level greys out the steps it skips, in both view
   const skipped = page.locator('[data-skipped]');
   await expect(skipped).toHaveCount(0);
   await page.getByLabel('Risk level').selectOption('low');
-  await expect(skipped).toContainText(['Skipped at this risk']);
+  await expect(skipped).toContainText(['Skipped']);
   await page.getByRole('tab', { name: 'Steps', exact: true }).click();
-  await expect(skipped).toContainText(['Skipped at this risk']);
+  await expect(skipped).toContainText(['Skipped']);
   await accessibleInBoth(page);
 });
 
@@ -1113,14 +1126,26 @@ test('flows validate: a changed draft is checked after a pause, and the error ma
 test('the Runs tab of Flows gives the failure rate, mean run time and count of the ended runs of each template', async ({
   page,
 }) => {
-  await viewWith(page, { 'GET /api/runs': () => [200, { runs: templateRuns, findings: [] }] }, '/flows/runs');
+  // The task of the first run, with one job that started while it ran.
+  const task = endedTask('merged', '2026-12-09T10:30:00.000Z');
+  const jobs = task.jobs?.slice(0, 1).map((job) => ({ ...job, start: '2026-12-09T10:05:00.000Z' }));
+  const [first, ...rest] = templateRuns;
+  await viewWith(
+    page,
+    {
+      'GET /api/runs': () => [200, { runs: [{ ...first, step: 'merge' }, ...rest], findings: [] }],
+      'GET /api/tasks': () => [200, { tasks: [{ ...task, issue: 1, jobs }], findings: [] }],
+    },
+    '/flows/runs',
+  );
   const panel = page.getByRole('main');
   await expect(panel.getByRole('row', { name: /^default/ })).toContainText('50%20 min2');
   await expect(panel.getByRole('row', { name: /^quick/ })).toContainText('0%5 min1');
   // Each run with its step, its result and its cost, which is none without a job of its task.
-  await expect(panel.getByRole('row', { name: /^r-1 / })).toContainText('acme/app#1');
-  await expect(panel.getByRole('row', { name: /^r-1 / })).toContainText('Done');
+  await expect(panel.getByRole('row', { name: /acme\/app#1/ })).toContainText('mergeDone2M');
+  await expect(panel.getByRole('row', { name: /acme\/app#2/ })).toContainText('Failed–none');
   await panel.getByRole('button', { name: 'Failure rate' }).click();
   await expect(panel.getByRole('row', { name: /^(default|quick)/ }).first()).toContainText('quick');
   await accessibleInBoth(page);
+  await fitsEverywhere(page);
 });

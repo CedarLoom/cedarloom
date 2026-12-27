@@ -414,7 +414,7 @@ const useSwitch = ({ search, onUpdate }: BodyProps, shown: Shown) => {
   const [replaced, setReplaced] = useState(NEW_FLOW);
   const unsaved = useUnsaved({
     names: unsavedAt(replaced).map((one) => one.name),
-    kept: drafts.kept,
+    lossy: !drafts.kept && drafts.changed.length > 0,
     discard: () => putDraftAt(draftKey(search.clone, replaced), null),
   });
   const [waiting, setWaiting] = useState<(() => void) | null>(null);
@@ -447,11 +447,12 @@ const useSwitch = ({ search, onUpdate }: BodyProps, shown: Shown) => {
     onSelect: (next: string): void => {
       if (next !== shownIdOf({ chain, draft, activeId })) onUpdate({ id: next, step: undefined });
     },
-    /** Drops the draft of `id`, after the question. */
-    onDiscard: (id: string): void =>
+    /** Drops the draft of `id`, after the question, then runs `done`. */
+    onDiscard: (id: string, done?: () => void): void =>
       replacing(id, () => {
         putDraftAt(draftKey(search.clone, id), null);
         if (id === NEW_FLOW || id === NEW_CHAIN) onUpdate({ id: undefined, step: undefined });
+        done?.();
       }),
   };
 };
@@ -532,15 +533,18 @@ const SavedLine = ({ s }: { s: ReturnType<typeof useFlowsBody> }): ReactNode => 
   const own = s.drafts.changed.find((one) => one.id === shown);
   const others = s.drafts.changed.filter((one) => one.id !== shown);
   const navigate = useFlowsUpdate();
+  // A button here goes away once it is used, so the line takes the focus.
+  const line = useRef<HTMLDivElement>(null);
+  const takeFocus = (): void => line.current?.focus({ preventScroll: true });
   return (
-    <div className="flows-saved" role="status">
+    <div ref={line} className="flows-saved" role="status" tabIndex={-1}>
       <Text size="sm" fw={own === undefined ? undefined : 600}>
         {own === undefined
           ? text('ui.flows.saved.all')
           : text(s.drafts.kept ? 'ui.flows.saved.not' : 'ui.flows.saved.window')}
       </Text>
       {own !== undefined && (
-        <Button size="compact-sm" variant="default" onClick={() => s.onDiscard(own.id)}>
+        <Button size="compact-sm" variant="default" onClick={() => s.onDiscard(own.id, takeFocus)}>
           {text('ui.flows.unsaved.discard')}
         </Button>
       )}
@@ -549,7 +553,10 @@ const SavedLine = ({ s }: { s: ReturnType<typeof useFlowsBody> }): ReactNode => 
           key={one.id}
           size="compact-sm"
           variant="subtle"
-          onClick={() => navigate({ id: one.id, step: undefined })}
+          onClick={() => {
+            navigate({ id: one.id, step: undefined });
+            takeFocus();
+          }}
         >
           {text('ui.flows.saved.other', { name: one.name })}
         </Button>

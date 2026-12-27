@@ -31,14 +31,18 @@ const isDraft = (value: unknown): value is Draft => {
   );
 };
 
+const stored = (): Map<string, Draft> => {
+  const found: unknown = JSON.parse(localStorage.getItem(STORED) ?? '{}');
+  return new Map(
+    Object.entries(isRecord(found) ? found : {}).flatMap(([key, draft]) =>
+      isDraft(draft) ? [[key, draft] as const] : [],
+    ),
+  );
+};
+
 const read = (): Drafts => {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(STORED) ?? '{}');
-    return new Map(
-      Object.entries(isRecord(stored) ? stored : {}).flatMap(([key, draft]) =>
-        isDraft(draft) ? [[key, historyOf(draft)] as const] : [],
-      ),
-    );
+    return new Map([...stored()].map(([key, draft]) => [key, historyOf(draft)]));
   } catch (error) {
     reportError(error);
     return new Map();
@@ -58,12 +62,18 @@ const subscribe = (listener: () => void): (() => void) => {
   return () => listeners.delete(listener);
 };
 
-// shortcut: a reload keeps the draft but not its undo steps, and two windows write over each other; keep the history when asked.
-const write = (next: Drafts): void => {
+// Stores the drafts beside those another window stored since, without the one `dropped`.
+// shortcut: a reload keeps no undo steps, and of a flow changed in two windows the last change stays; keep the history when asked.
+const write = (next: Drafts, dropped: string | null): void => {
   drafts = next;
   try {
-    const changed = [...next].flatMap(([key, { present }]) => (present.dirty ? [[key, present] as const] : []));
-    localStorage.setItem(STORED, JSON.stringify(Object.fromEntries(changed)));
+    const held = stored();
+    if (dropped !== null) held.delete(dropped);
+    for (const [key, { present }] of next) {
+      if (present.dirty) held.set(key, present);
+      else held.delete(key);
+    }
+    localStorage.setItem(STORED, JSON.stringify(Object.fromEntries(held)));
     kept = true;
   } catch (error) {
     reportError(error);
@@ -78,7 +88,7 @@ export const putDraftAt = <T extends Draft>(key: string, history: History<T> | n
   const next = new Map(all());
   if (history === null) next.delete(key);
   else next.set(key, history);
-  write(next);
+  write(next, history === null ? key : null);
 };
 
 /** Drops the draft at `key` while it still is `saved`: one changed since the save stays. */
