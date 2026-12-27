@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gone } from '../../shared/test/leftovers.mts';
+import { forgejoIssues, giteaIssues } from '@cedarloom/tracker-gitea/issues';
 import type { PullRequest, Item } from '@cedarloom/contracts/tracker';
 import type { EventMatch } from '@cedarloom/contracts/trigger-events';
 import type { TrackerEntry } from '@cedarloom/config/config';
@@ -255,6 +256,25 @@ test('trigger runner skips: an issue with cl:session or cl:needs-human, or one a
     fire(cfg, p, T(10), given);
     assert.equal(starts.length, 0, JSON.stringify(issue));
     assert.equal(triggerCursor('o/r', 'skipping', 'issue.opened'), T(minutes).toISOString());
+  }
+});
+
+test('trigger runner on Forgejo and Gitea: a ticket labelled, and one refined or corrected, since its creation builds, and one of an outside tracker does not', () => {
+  // Forgejo gives no content_version, and a label alone moves updated_at; Gitea counts the edits of the body.
+  const ticket = (edits: object) => ({ user: { login: 'writer' }, title: 'Fix', body: 'Fix the thing.', state: 'open', labels: [{ id: 1, name: 'cl:p1' }], html_url: 'https://code.example.org/o/r/issues/1', created_at: '2026-06-05T08:30:15Z', updated_at: '2026-06-06T08:30:15Z', ...edits });
+  const labelled = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:p1'] }, flow: 'builtin/implement-review' };
+  for (const [n, issues, repository, edits, started] of [
+    [941, 'forgejo', 'forgejo', {}, [941]], [942, 'gitea', 'gitea', { content_version: 1 }, [942]],
+    [943, 'forgejo', 'github', {}, []], [944, 'gitea', 'github', { content_version: 1 }, []],
+  ] as const) {
+    const tracker = (issues === 'gitea' ? giteaIssues : forgejoIssues)((args) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(args[1]!.includes('/timeline') ? [] : { number: n, ...ticket(edits) }) }));
+    const cfg = configure({ [`forge-${n}`]: labelled }, { trustedAuthors: ['writer'], providers: { issues, repository } });
+    const p = poll();
+    fire(cfg, p, T(0), io([]).io);
+    const { starts, io: given } = io([issueEvent(n, 6)]);
+    fire(cfg, p, T(10), { ...given, issue: (repo, number) => tracker.read(repo, number) });
+    assert.deepEqual(starts.map((s) => s.issue), started, `${issues} issues, ${repository} repository`);
+    for (const s of starts) endRun(s.runId!, 'done');
   }
 });
 

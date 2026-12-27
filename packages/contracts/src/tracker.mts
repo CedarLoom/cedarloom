@@ -643,7 +643,7 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
     authorBot: { level: 'emulated', note: 'by the login GitLab gives the bot user of an access token' },
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: { ...GITEA_ISSUE_SUPPORT, read: COMMENT_SECOND } },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: { ...GITEA_ISSUE_SUPPORT, read: { level: 'emulated', note: 'no editor is named: an issue changed after its creation, by a label or comment too, counts as edited by an unnamed account with write access to the issues' } } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
     authorBot: { level: 'emulated', note: 'by a login that ends in [bot]; a service account reads as a person' },
@@ -658,6 +658,9 @@ export type Post = { author: string | null; association: string; body: string; a
 // names only the last of several, which no policy trusts.
 export type Editor = { author: string | null; association: string };
 export const UNKNOWN_EDITOR: Editor = { author: null, association: 'NONE' };
+// An editor the provider cannot name either, of a text its host lets only the author and accounts with write access to the issues change:
+// it counts in the repository's own tracker alone, and only where the author does (packages/watcher/src/issue-trust.mts).
+export const UNNAMED_WRITER: Editor = { author: null, association: 'COLLABORATOR' };
 
 // An issue or pull request as updatedSince gives it.
 export type UpdatedIssue = { number: number; url: string; title: string; user: { login: string | null }; labels: string[]; createdAt: string; pullRequest: boolean };

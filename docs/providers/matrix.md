@@ -315,7 +315,7 @@ Each cell says how the provider supports the row:
 - `createLabel` on Jira: emulated, a label exists once an issue carries it.
 - `createLabel` on Azure DevOps: emulated, a tag exists once a work item carries it.
 - `origins` on Gitea, Forgejo: emulated, one request per issue.
-- `read` on Forgejo: emulated, no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen.
+- `read` on Forgejo: emulated, no editor is named: an issue changed after its creation, by a label or comment too, counts as edited by an unnamed account with write access to the issues.
 
 ### Issue trigger events
 
