@@ -7,7 +7,7 @@ import { boardMatrix, boardRefs, matrixTaskOf, partialMatrix } from './board-mat
 import { TASK_STATES } from './factory-map.ts';
 import type { components } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
-import type { Task } from './task-measures.ts';
+import type { FullTask } from './task-measures.ts';
 
 type Schemas = components['schemas'];
 
@@ -179,7 +179,7 @@ const QUIET_JOB = {
   ownerWaits: [],
 };
 
-const taskRecord = (repo: string, issue: number, started: string, agent: string): Task => ({
+const taskRecord = (repo: string, issue: number, started: string, agent: string): FullTask => ({
   repo,
   issue,
   pr: null,
@@ -195,7 +195,7 @@ const taskRecord = (repo: string, issue: number, started: string, agent: string)
   ...UNREAD,
 });
 
-const taskRecords: Task[] = [taskRecord('acme/cedarloom', 10, hoursAgo(14), 'claude-code')];
+const taskRecords: FullTask[] = [taskRecord('acme/cedarloom', 10, hoursAgo(14), 'claude-code')];
 
 const renderBoard = (
   data: { overview: Schemas['WatcherOverview']; queue: Schemas['StartQueue']; todo: Schemas['OwnerSteps'] },

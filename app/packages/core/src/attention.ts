@@ -1,7 +1,7 @@
 import type { AttentionThresholds } from './config.ts';
 import type { HealthReport, SetupChecks } from './machine.ts';
 import type { OwnerSteps, WatcherOverview, RunHistory } from './watcher-control.ts';
-import type { TaskRecords } from './measures.ts';
+import type { TaskRows } from './measures.ts';
 import type { AccountsReport } from './capacity.ts';
 import type { KaizenAutoState } from './kaizen-runs.ts';
 import { choiceEntry, entryState, GAVE_UP, lastSign, type Marks, stepRef, taskRef } from './attention-entries.ts';
@@ -18,7 +18,7 @@ export interface AttentionReads {
   overview: Pick<WatcherOverview, 'health' | 'pullRequests' | 'inProgress'> | null;
   setup: SetupChecks | null;
   health: HealthReport | null;
-  tasks: TaskRecords | null;
+  tasks: TaskRows | null;
   steps: OwnerSteps | null;
   thresholds: AttentionThresholds | null;
   usage: AccountsReport | null;
@@ -64,7 +64,7 @@ const watcherItems = (
   return [red(code, { minutes, limit: thresholds.stalePollMinutes })];
 };
 
-const gaveUp = (tasks: TaskRecords, { failedTaskHours }: AttentionThresholds, now: number): Finding[] =>
+const gaveUp = (tasks: TaskRows, { failedTaskHours }: AttentionThresholds, now: number): Finding[] =>
   tasks
     .filter(
       ({ outcome, end }) => GAVE_UP.has(outcome) && end !== null && now - Date.parse(end) <= failedTaskHours * HOUR,

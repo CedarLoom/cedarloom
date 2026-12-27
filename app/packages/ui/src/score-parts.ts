@@ -1,7 +1,7 @@
-import { endedInQueue, failureReason } from '@cedarloom/core';
+import { endedInQueue, failureReason, type Phase } from '@cedarloom/core';
 import { GITHUB } from './github-page.ts';
 import type { components } from './openapi.d.ts';
-import { hoursToMerge, type Phase, phaseTokens, scoreCosts, type Task, tokensOf } from './task-measures.ts';
+import { type FullTask, hoursToMerge, phaseTokens, scoreCosts, tokensOf } from './task-measures.ts';
 
 type RubricFailure = components['schemas']['RubricScores']['failed'][number];
 
@@ -29,7 +29,7 @@ export interface ScorePart {
   reasons: ScoreReason[];
 }
 
-const outcomePart = (task: Task): ScorePart => {
+const outcomePart = (task: FullTask): ScorePart => {
   let status: ScorePartStatus = 'deducted';
   if (task.outcome === null || endedInQueue(task)) status = 'unknown';
   else if (task.outcome === 'merged') status = 'ok';
@@ -40,15 +40,15 @@ const outcomePart = (task: Task): ScorePart => {
   };
 };
 
-const ciCounts = (task: Task): { ciRed: number; ciGreen: number } => ({
+const ciCounts = (task: FullTask): { ciRed: number; ciGreen: number } => ({
   ciRed: task.counts.ciRed,
   ciGreen: task.counts.ciGreen,
 });
 
-export const findingsSum = (findings: Task['counts']['findings']): number =>
+export const findingsSum = (findings: FullTask['counts']['findings']): number =>
   findings.blocking + findings.important + findings.minor;
 
-const roundsReasons = (ciRed: number, ciGreen: number, counts: Task['counts']): ScoreReason[] => {
+const roundsReasons = (ciRed: number, ciGreen: number, counts: FullTask['counts']): ScoreReason[] => {
   const { findings, followUps, conflicts, questions } = counts;
   const reasons: ScoreReason[] = [];
   if (ciRed + ciGreen > 0) reasons.push({ code: 'ci_red', count: ciRed, green: ciGreen });
@@ -57,7 +57,7 @@ const roundsReasons = (ciRed: number, ciGreen: number, counts: Task['counts']): 
   return reasons;
 };
 
-const roundsPart = (task: Task): ScorePart => {
+const roundsPart = (task: FullTask): ScorePart => {
   const { ciRed, ciGreen } = ciCounts(task);
   const { findings, followUps, conflicts, questions } = task.counts;
   const severeFindings = findings.blocking + findings.important;
@@ -65,7 +65,7 @@ const roundsPart = (task: Task): ScorePart => {
   return { part: 'rounds', status: deducted ? 'deducted' : 'ok', reasons: roundsReasons(ciRed, ciGreen, task.counts) };
 };
 
-const timePart = (task: Task): ScorePart => {
+const timePart = (task: FullTask): ScorePart => {
   const costPhases = scoreCosts(task);
   const hours = hoursToMerge(task);
   const reasons: ScoreReason[] = [{ code: 'time_cost', phases: costPhases, hours }];
@@ -79,7 +79,7 @@ const timePart = (task: Task): ScorePart => {
   return { part: 'time', status, reasons };
 };
 
-const tokensPart = (task: Task): ScorePart => {
+const tokensPart = (task: FullTask): ScorePart => {
   const total = tokensOf(task);
   const byPhase = phaseTokens(task);
   return {
@@ -89,7 +89,7 @@ const tokensPart = (task: Task): ScorePart => {
   };
 };
 
-const efficiencyPart = (task: Task): ScorePart => {
+const efficiencyPart = (task: FullTask): ScorePart => {
   const counted = task.jobs.flatMap(({ calls }) => (calls == null ? [] : [calls]));
   if (counted.length === 0) {
     return { part: 'efficiency', status: 'unknown', reasons: [{ code: 'tool_calls', failed: null, repeated: null }] };
@@ -104,7 +104,7 @@ const efficiencyPart = (task: Task): ScorePart => {
 };
 
 /** Each part of a task's score and the reasons behind it from `cedarloom tasks --json`. */
-export const scorePartsOf = (task: Task): ScorePart[] => [
+export const scorePartsOf = (task: FullTask): ScorePart[] => [
   outcomePart(task),
   roundsPart(task),
   timePart(task),
@@ -125,19 +125,6 @@ export const matchingRubricFailures = (
       run.repo.toLowerCase() === repo &&
       ((ref.issue !== null && run.issue === ref.issue) || (ref.pr !== null && run.pr === ref.pr)),
   );
-};
-
-/** The latest task record matching a repository and issue or pull request, or null when absent from `cedarloom tasks`. */
-export const findTaskForRef = (
-  tasks: readonly Task[],
-  ref: { repo: string; issue: number | null; pr: number | null },
-): Task | null => {
-  const repo = ref.repo.toLowerCase();
-  const inRepo = tasks.filter((task) => task.repo.toLowerCase() === repo);
-  const byPr = ref.pr === null ? [] : inRepo.filter((task) => task.pr === ref.pr);
-  const byIssue = ref.issue === null ? [] : inRepo.filter((task) => task.issue === ref.issue);
-  const matches = byPr.length > 0 ? byPr : byIssue;
-  return matches.toSorted((a, b) => b.start.localeCompare(a.start))[0] ?? null;
 };
 
 /** GitHub links for a task's repository, issue and pull request. */

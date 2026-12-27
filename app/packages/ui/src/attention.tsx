@@ -48,6 +48,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { GuideButton, RowAction } from './row-action.tsx';
 import { attentionFix } from './row-actions.ts';
+import { useRecentTasks } from './task-reads.ts';
 import { useAccounts } from './use-accounts.ts';
 import { useUsageShows } from './usage-shows.tsx';
 import { useNow } from './when.tsx';
@@ -217,7 +218,7 @@ export const useAttentionAnswers = (
   overview: useAnswer(['overview'], lists ? () => client.GET('/api/overview') : null),
   setup: useAnswer(['setup'], lists ? () => client.GET('/api/setup') : null),
   health: useAnswer(['health'], () => client.GET('/api/health'), REFRESH_MS),
-  tasks: useAnswer(['tasks'], () => client.GET('/api/tasks')),
+  tasks: useRecentTasks(client),
   steps: useAnswer(['todo'], lists ? () => client.GET('/api/todo') : null),
   thresholds: useAnswer(['thresholds'], () => client.GET('/api/thresholds')),
   usage: useAccounts(client),

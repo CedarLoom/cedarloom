@@ -30,7 +30,7 @@ import {
   SetupChecks,
   WatchedRepos,
   StartQueueResult,
-  TaskList,
+  TaskRecords,
   UsageResult,
   WatcherOverviewResult,
   WatcherRunsResult,
@@ -137,7 +137,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/resources': Resources.parse(resources),
   'GET /api/accounts': UsageResult.parse(usage),
   'GET /api/watcher/runs': WatcherRunsResult.parse(watcherRuns),
-  'GET /api/tasks': TaskList.parse({ tasks }),
+  'GET /api/tasks': { tasks: TaskRecords.parse(tasks) },
   // What the last days cost, the most for the API.
   'GET /api/report': Report.parse({
     sessions: [],

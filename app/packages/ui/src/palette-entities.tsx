@@ -2,7 +2,7 @@ import {
   type GuardList,
   type SettingsRead,
   settingFields,
-  type TaskRecords,
+  type TaskNames,
   type WatcherOverview,
 } from '@cedarloom/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
@@ -35,7 +35,7 @@ const itemUrl = (repo: string, number: number, pull: boolean): string =>
   `${GITHUB}/${repo}/${pull ? 'pull' : 'issues'}/${String(number)}`;
 
 // The pull request of each task, else its issue, once each, with the title a running job gives it; each opens on GitHub.
-const taskEntries = (tasks: TaskRecords, jobs: Jobs): PaletteCommand[] => {
+const taskEntries = (tasks: TaskNames['tasks'], jobs: Jobs): PaletteCommand[] => {
   const titles = new Map<string, string>(
     jobs.flatMap(({ repo, numbers, titles: named }) =>
       numbers.map((number, at): [string, string] => [`${repo}#${String(number)}`, named[at] ?? '']),
@@ -200,6 +200,10 @@ export const usePaletteEntities = (
     useAnswer(['guard', null], opened ? () => client.GET('/api/guard', { params: { query: {} } }) : null, REREAD_MS)
       .answered,
   );
+  const names = dataOf(
+    useAnswer(['tasks', 'names'], opened ? () => client.GET('/api/tasks/names', { params: { query: {} } }) : null)
+      .answered,
+  );
   const jobs = reads.overview?.inProgress ?? [];
   const inbox = inboxRows(attention.layout, reads).map((row) =>
     inboxEntry(row, reads, { client, queries }, (group) => void navigate({ to: '/inbox', search: { group } })),
@@ -211,7 +215,7 @@ export const usePaletteEntities = (
   );
   const entities = [
     ...inbox,
-    ...taskEntries(reads.tasks ?? [], jobs),
+    ...taskEntries(names?.tasks ?? [], jobs),
     ...jobEntries(jobs),
     // The row it opens scrolls to itself.
     ...keyEntries(settings, (key) => void navigate({ to: '/settings', search: { key }, resetScroll: false })),

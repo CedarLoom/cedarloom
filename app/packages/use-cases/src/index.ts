@@ -65,7 +65,6 @@ export {
   queueRemove,
   questionAnswer,
   startQueue,
-  taskList,
   watchedRepos,
   watcherCommand,
   watcherOverview,
@@ -74,6 +73,7 @@ export {
   watcherRuns,
   WatchedClones,
 } from './watcher-control.ts';
+export { taskList, taskNames, taskOpened, taskTokens } from './tasks.ts';
 export { costGroups, flow, mergeCosts, report } from './reports.ts';
 export {
   extensionAction,

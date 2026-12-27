@@ -133,9 +133,12 @@ const Form = ({ client, task, mine, kept }: FormProps): ReactNode => {
 };
 
 /** A finished task as the owner scores it: its issue, else its pull request; null for another task. */
-export const scoredRef = (task: Task): string | null => {
+export const scoredRef = (
+  task: Pick<Task, 'repo' | 'issue' | 'pr' | 'outcome'> & (Pick<Task, 'phases' | 'jobs'> | { inQueue: boolean }),
+): string | null => {
   const target = task.issue ?? task.pr;
-  return target === null || task.outcome === null || endedInQueue(task) ? null : `${task.repo}#${String(target)}`;
+  const inQueue = 'inQueue' in task ? task.inQueue : endedInQueue(task);
+  return target === null || task.outcome === null || inQueue ? null : `${task.repo}#${String(target)}`;
 };
 
 /** The owner's own score of the finished task `task` (scoredRef) behind one button, which names the verdict once given. */

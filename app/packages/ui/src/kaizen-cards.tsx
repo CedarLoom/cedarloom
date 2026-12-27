@@ -15,14 +15,12 @@ import { Unreadable } from './score-task.tsx';
 import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
 import { tokensText } from './task-format.ts';
-import type { Task } from './task-measures.ts';
-import { useNow } from './when.tsx';
 
+type TaskName = components['schemas']['TaskNames']['tasks'][number];
 type Unscored = components['schemas']['ScoreUnscored']['tasks'][number];
 type Project = components['schemas']['CausesPlan']['projects'][number];
 type CardName = 'score' | 'own' | 'causes' | 'decide';
 
-const DAY_MS = 86_400_000;
 // The most tasks one request grades, as the server takes them.
 const MOST = 50;
 // The rows of a card's list before Show all.
@@ -178,28 +176,27 @@ const OwnScores = ({
   );
 };
 
-// The finished tasks that ended within the window, newest first, each named once.
-const finishedIn = (tasks: readonly Task[], since: MeasureWindow, now: number): string[] => {
-  const from = now - Number.parseInt(since, 10) * DAY_MS;
-  const ended = tasks.filter(({ end }) => end !== null && Date.parse(end) >= from);
-  const newest = ended.toSorted((a, b) => Date.parse(b.end ?? '') - Date.parse(a.end ?? ''));
-  return [...new Set(newest.map(scoredRef).filter((ref) => ref !== null))];
-};
+// The finished tasks among `tasks`, each named once.
+const finishedOf = (tasks: readonly TaskName[]): string[] => [
+  ...new Set(tasks.map(scoredRef).filter((ref) => ref !== null)),
+];
 
 const OwnCard = ({ client, since }: { client: Api; since: MeasureWindow }): ReactNode => {
   const scores = useRecentScores(client);
   const keep = useInScope();
-  const now = useNow();
   return (
     <Card card="own">
-      <Load queryKey={['tasks']} request={() => client.GET('/api/tasks')}>
+      <Load
+        queryKey={['tasks', 'names', { since }]}
+        request={() => client.GET('/api/tasks/names', { params: { query: { since } } })}
+      >
         {({ tasks }) => (
           <Shown {...scores}>
             {({ mine }) => (
               <OwnScores
                 key={since}
                 client={client}
-                tasks={finishedIn(tasks, since, now).filter(keep)}
+                tasks={finishedOf(tasks).filter(keep)}
                 scored={new Set(mine.map(({ task }) => task.toLowerCase()))}
                 scores={scores}
               />
