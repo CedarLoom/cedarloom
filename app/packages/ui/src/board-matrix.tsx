@@ -1,5 +1,5 @@
 import './board-matrix.css';
-import { Anchor, Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { Anchor, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -10,13 +10,13 @@ import { CapChange } from './cap-change.tsx';
 import { ageText, TASK_STATES, type TaskState } from './factory-map.ts';
 import { SidePane } from './frame.tsx';
 import { ownerOf } from './github-page.ts';
-import { HoldTask } from './hold-task.tsx';
 import { Listing } from './listing.tsx';
 import { focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import { ShowMore } from './show-more.tsx';
 import { silenceText, unknownOutput } from './silence-text.ts';
-import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
+import { type AgentStop, useAgentStop } from './stop-agent.tsx';
+import { PanelActions } from './task-actions.tsx';
 import { tokensText } from './task-format.ts';
 import { TaskSquare } from './task-square.tsx';
 import type { Usage } from './work-board.ts';
@@ -110,48 +110,6 @@ export const Tokens = ({ job, tokens: { used, cap } }: { job: string; tokens: Us
         <CapBar used={used} cap={cap} label={text('ui.board.tokens-meter', { job })} value={value} />
       )}
       <Text size="xs">{value}</Text>
-    </Group>
-  );
-};
-
-/** A task's next step by its state: a ready one's place in the start order, the others to its GitHub page. */
-export const TaskAction = ({ task }: { task: MatrixTask }): ReactNode => {
-  const actionLabel = text('ui.board.matrix.action', { state: task.state });
-  return task.state === 'queued' ? (
-    <Button
-      size="compact-sm"
-      variant="filled"
-      renderRoot={(props) => <Link to="/board" search={{ tab: 'queue' }} {...props} />}
-    >
-      {actionLabel}
-    </Button>
-  ) : (
-    <Button size="compact-sm" variant="filled" component="a" href={task.url}>
-      {actionLabel}
-    </Button>
-  );
-};
-
-const PanelActions = ({ task, client, stop }: { task: MatrixTask; client: Api; stop: AgentStop }): ReactNode => {
-  const detailsLabel = text('ui.board.matrix.details');
-  return (
-    <Group gap="xs">
-      <TaskAction task={task} />
-      <HoldTask client={client} task={task} />
-      {task.taskId !== null ? (
-        <Button
-          size="compact-sm"
-          variant="default"
-          renderRoot={(props) => <Link to="/tasks/$taskId" params={{ taskId: task.taskId ?? '' }} {...props} />}
-        >
-          {detailsLabel}
-        </Button>
-      ) : (
-        <Button size="compact-sm" variant="default" component="a" href={task.url}>
-          {detailsLabel}
-        </Button>
-      )}
-      <StopAgent job={task.running} stop={stop} />
     </Group>
   );
 };

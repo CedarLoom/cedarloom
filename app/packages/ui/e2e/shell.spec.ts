@@ -11,6 +11,8 @@ import {
   queue,
   usage,
   dashboards,
+  overview,
+  endedTask,
   accessibleInBoth,
   fitsEverywhere,
   stubOpen,
@@ -228,6 +230,51 @@ test('the numbers and the column move nothing as their reads arrive', async ({ p
   });
 });
 
+test("a stuck agent's card watches, stops and opens its task by keyboard", async ({ page }) => {
+  // The running job put its last line out at 05:57, 43 minutes before.
+  await page.clock.install({ time: new Date('2026-11-19T06:40:00.000Z') });
+  const running = { ...endedTask('failed', '2026-11-19T05:40:00.000Z'), issue: 12, pr: null, outcome: null, end: null };
+  // A second agent on the same task is at work, so Stop must name the stuck one.
+  const atWork = overview.inProgress.map((job) => ({
+    ...job,
+    job: 'review-acme-app-12',
+    lastOutput: '2026-11-19T06:39:00.000Z',
+  }));
+  const watched = {
+    ...overview,
+    health: { ...overview.health, polled: '2026-11-19T06:39:00.000Z' },
+    inProgress: [...overview.inProgress, ...atWork],
+  };
+  const stops: unknown[] = [];
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/overview': () => [200, watched],
+      'GET /api/setup': () => [200, { checks: [] }],
+      'GET /api/tasks': () => [200, { tasks: [running] }],
+      'POST /api/watcher/stop': (request) => {
+        stops.push(request.postDataJSON());
+        return [200, { output: '' }];
+      },
+    },
+    '/',
+  );
+  await expect(page.locator('.way[data-way="problems"]')).toHaveText(/^Problems 1/);
+  await page.keyboard.press('p');
+  const card = page.getByRole('complementary', { name: 'Problems: 1 of 1' }).locator('.problem-card');
+  await expect(card.getByRole('link', { name: 'Watch' })).toHaveAttribute('href', /acme\/app\/issues\/12$/);
+  await card.getByRole('button', { name: 'Stop the agent of acme/app#12' }).press('Enter');
+  const ask = page.getByRole('complementary', { name: 'Stop this agent?' });
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await ask.getByRole('button', { name: 'Stop it' }).press('Enter');
+  await expect(ask).toHaveCount(0);
+  expect(stops).toEqual([{ task: 'acme/app#12', job: 'coordinator-acme-app-12' }]);
+  await card.getByRole('link', { name: 'Details' }).press('Enter');
+  await expect(page).toHaveURL(/\/tasks\//);
+});
+
 test.describe('in UTC', () => {
   test.use({ timezoneId: 'UTC' });
 
@@ -398,7 +445,7 @@ test('the pages group into Work, Automate, Improve and System, the main content 
   const nav = page.getByRole('navigation', { name: 'Views' });
   await expect(nav.getByRole('group', { name: 'Work' }).getByRole('link')).toHaveText([
     'Home',
-    'Inbox 2',
+    'Inbox 3',
     'Board',
     'Pull requests',
     'Tasks',

@@ -13,6 +13,7 @@ import {
   inBothSchemes,
   endedOverview,
   endedTask,
+  overview,
   fits,
   fitsEverywhere,
   paneFits,
@@ -128,7 +129,7 @@ test('the inbox lists what waits for you in one table below its filters, and j a
     'Log warnings and errors',
     'Dismissed 0',
   ]);
-  await expect(groups.first()).toHaveAttribute('aria-current', 'page');
+  await expect(groups.and(panel.locator('[aria-current]'))).toHaveText(['Everything 8']);
   await expectProblemCards(panel.locator('.problem-card'));
   // The side bar's project filter narrows the list, so the Inbox draws no project tree of its own.
   await expect(panel.getByRole('navigation', { name: 'Projects' })).toHaveCount(0);
@@ -302,31 +303,46 @@ test('attention: the Inbox marks every new item seen and dismisses the picked on
   ).toBeVisible();
 });
 
-test('a failed task and a stopped watcher stand under Problems at the top and not in the Inbox', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  const gaveUp = endedTask('failed', '2026-11-19T05:00:00.000Z');
-  const stopped = { ...endedOverview, health: { ...endedOverview.health, running: false } };
+// A failed task beside `overview` at `time`: the top bar and the Inbox's Problems list `entries`, after the setup's check.
+const sameProblems = async (page: Page, time: string, watched: unknown, entries: RegExp[]): Promise<void> => {
+  await page.clock.install({ time: new Date(time) });
   await viewWith(
     page,
     {
       ...machine,
       ...dashboards,
-      'GET /api/tasks': () => [200, { tasks: [gaveUp] }],
-      'GET /api/overview': () => [200, stopped],
+      'GET /api/tasks': () => [200, { tasks: [endedTask('failed', '2026-11-19T05:00:00.000Z')] }],
+      'GET /api/overview': () => [200, watched],
     },
-    '/inbox',
+    '/inbox?group=problems',
   );
-  const panel = page.getByRole('main');
-  const problems = page.getByRole('group', { name: 'Waiting for you' }).getByRole('button', { name: /^Problems/ });
-  await expect(problems).toHaveText(/^Problems 2/);
-  await expect(panel.getByText('Setup check failed')).toBeVisible();
-  await expect(panel).not.toContainText(/gave up|watcher is not running/i);
+  const all = [...entries, /Setup check failed/];
+  await expect(page.getByRole('main').locator('.problem-card')).toHaveText(all);
+  // Only the chosen filter is marked.
+  await expect(page.getByRole('navigation', { name: 'Groups' }).locator('[aria-current]')).toHaveText(
+    `Problems ${String(all.length)}`,
+  );
+  await expect(page.locator('.way[data-way="problems"]')).toHaveText(new RegExp(`^Problems ${String(all.length)}`));
   await page.keyboard.press('p');
-  const pane = page.getByRole('complementary', { name: 'Problems: 1 of 2' });
-  await expect(pane.locator('.problem-card')).toBeVisible();
-  await page.keyboard.press('p');
-  await expect(page.getByRole('complementary', { name: 'Problems: 2 of 2' })).toBeVisible();
+  // One card after the other, each press on the one before.
+  await all.reduce(async (before, entry, index) => {
+    await before;
+    const pane = page.getByRole('complementary', { name: `Problems: ${String(index + 1)} of ${String(all.length)}` });
+    await expect(pane.locator('.problem-card')).toHaveText(entry);
+    await page.keyboard.press('p');
+  }, Promise.resolve());
+};
+
+test('the top bar and the Inbox list the same problems: a failed task and a stuck agent', async ({ page }) => {
+  // The running job put its last line out at 05:57, 43 minutes before.
+  const fresh = { ...overview, health: { ...overview.health, polled: '2026-11-19T06:39:00.000Z' } };
+  await sameProblems(page, '2026-11-19T06:40:00.000Z', fresh, [/Task gave up/, /Agent stuck.*silent 43 min/]);
   await accessibleInBoth(page);
+});
+
+test('the top bar and the Inbox list the same problems: a stopped watcher and a failed task', async ({ page }) => {
+  const stopped = { ...endedOverview, health: { ...endedOverview.health, running: false } };
+  await sameProblems(page, '2026-11-19T06:10:00.000Z', stopped, [/Watcher stopped/, /Task gave up/]);
 });
 
 test('a stopped watcher stays under Problems while the tasks cannot be read, and the count says unknown', async ({
@@ -361,8 +377,11 @@ test('q opens the first question, and p a task that is stuck', async ({ page }) 
   await page.keyboard.press('q');
   const pane = page.locator('.side-pane');
   await expect(pane.getByRole('button', { name: /Start on Monday/ })).toBeVisible();
+  // The overdue poll stands first.
   await page.keyboard.press('p');
-  await expect(pane).toContainText('Stuck, silent 43 min');
+  await expect(pane).toContainText('Watcher poll overdue');
+  await page.keyboard.press('p');
+  await expect(pane).toContainText('stuck, silent 43 min');
 });
 
 test('the inbox shows the newest four warning and error lines of the log and links to the Logs tab of Health', async ({

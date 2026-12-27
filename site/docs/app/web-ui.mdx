@@ -93,7 +93,7 @@ Four buttons in the top bar of every page count what waits for you. Each, or its
 - Questions, `q`: what an agent asks you.
 - Approvals, `n`: the open owner gates, and how many of them are critical.
 - Your steps, `s`: what only you can do.
-- Problems, `p`: tasks that gave up, running tasks that are stuck, and a stopped watcher.
+- Problems, `p`: the [problems](#inbox) of the Inbox.
 
 Beside the page, on every page but the Inbox and Flows, "Free now" shows how many agents run of how many may at once, how much of this computer's CPU, memory and disk is free, what could start next, and each account's usage by its window with the least left. "Starts now" stands only at a ticket the running watcher starts. On the Inbox and Flows, and in a window narrower than 1366 px, the button Free now in the top bar opens it.
 
@@ -130,13 +130,16 @@ Only the approval of a critical change, or of one of no known risk, asks a secon
 
 While Kaizen does nothing by itself and finished tasks or failures wait for it, one row says how many; dismissed, it comes back the next Monday if some still wait.
 
-The problems, in red:
+The problems, in red, are one list under the filter Problems and behind the top bar's button:
 
+- The watcher is stopped.
+- A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves Problems.
+- A running agent put nothing out for `app.stuckMinutes`.
 - The watcher gave no sign of life for `app.stalePollMinutes` (default 10). A round that goes on gives one at each step, so a long round alone is no problem.
 - A check of `cedarloom doctor` failed.
 - CedarLoom took critical choices for you in the last 24 hours, counted in one row that leads to them.
 
-A stopped watcher and a task that gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24) stand under Problems in the top bar instead; here only Dismissed lists them, to restore them. The task's outcome counts, not each job's: once the watcher retries it, the task leaves Problems.
+The card of a stuck agent or a failed task has the buttons the Board has for it, such as Watch, Stop and Details, or where the Board does not hold the task, the way to its page.
 
 Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, the watcher's restarts in the last 24 hours, from `cedarloom status`, and the low, medium or high choices CedarLoom took for you in the last 24 hours, counted in one row that leads to the choices of that day, and each bench setup whose newest run did worse than the one before. The thresholds are the ones `cedarloom config show` prints under `app`: your settings, else their defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage, the status and the choices are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
 

@@ -292,6 +292,7 @@
           "watcher_stopped": ["Watcher gestoppt"],
           "poll_stale": ["Watcher-Abfrage überfällig"],
           "task_gave_up": ["Aufgabe aufgegeben"],
+          "agent_stuck": ["Agent hängt"],
           "check_failed": ["Einrichtungsprüfung fehlgeschlagen"],
           "choices_critical": ["Kritische Entscheidungen für dich"],
           "other": ["Problem"]

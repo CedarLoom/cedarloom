@@ -1,7 +1,6 @@
 import './running.css';
 import './task-square.css';
 import { Anchor, Button, Group, Stack, Text, Title } from '@mantine/core';
-import { Link } from '@tanstack/react-router';
 import { type ReactNode, useRef, useState } from 'react';
 import { StatusBadge } from './badge.tsx';
 import { InNote, SidePane } from './frame.tsx';
@@ -16,8 +15,9 @@ import { isStuck, longestSilence, type Silence } from './silence.ts';
 import { pageOf, shortRepoOf } from './github-page.ts';
 import { itemOf, jobStatusText, workText } from './starts.tsx';
 import { statusText } from './task.tsx';
+import { OpenTaskButton } from './task-actions.tsx';
 import { durationText, tokensText } from './task-format.ts';
-import { type Task, taskKey } from './task-measures.ts';
+import type { Task } from './task-measures.ts';
 import { FilterSegments } from './task-square.tsx';
 import { useNow, When } from './when.tsx';
 
@@ -178,16 +178,7 @@ export const TaskPane = ({
   <SidePane
     title={text('ui.home.task')}
     onClose={close}
-    foot={
-      record === undefined ? undefined : (
-        <Button
-          size="xs"
-          renderRoot={(props) => <Link to="/tasks/$taskId" params={{ taskId: taskKey(record) }} {...props} />}
-        >
-          {text('ui.home.open-task')}
-        </Button>
-      )
-    }
+    foot={record === undefined ? undefined : <OpenTaskButton record={record} />}
   >
     {/* The focus goes there, so Escape closes it. */}
     <Stack gap="sm" tabIndex={-1} ref={focusedInPlace}>
