@@ -2964,6 +2964,10 @@ msgid "ui.gates.ask"
 msgstr "Der Watcher mergt dann {task} mit diesem Commit. Das lässt sich nicht rückgängig machen."
 
 #. js-lingui-explicit-id
+msgid "ui.gates.refused"
+msgstr "CedarLoom nimmt hier keine Antwort an: {why}. Mergen Sie den Pull Request selbst. Für spätere Freigaben setzen Sie sandbox auf srt, podman oder docker."
+
+#. js-lingui-explicit-id
 msgid "ui.gates.decided"
 msgstr "{decision, select, approve {Freigegeben} other {Abgelehnt}}"
 
@@ -3268,6 +3272,14 @@ msgid "ui.work-mode.button"
 msgstr "{mode, select, off {Aus} watch {Beobachten} fix {Reparieren} other {Bauen}}: Arbeitsmodus von {repo}"
 
 #. js-lingui-explicit-id
+msgid "ui.work-mode.name"
+msgstr "Arbeitsmodus von {repo}"
+
+#. js-lingui-explicit-id
+msgid "ui.work-mode.said"
+msgstr "{repo}: Arbeitsmodus ist {mode, select, off {Aus} watch {Beobachten} fix {Reparieren} other {Bauen}}"
+
+#. js-lingui-explicit-id
 msgid "ui.work-mode.set"
 msgstr "Arbeitsmodus von {repo} auf {mode, select, off {Aus} watch {Beobachten} fix {Reparieren} other {Bauen}} setzen"
 
@@ -3385,7 +3397,7 @@ msgstr "Einstellungen für alle Projekte von {owner}"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
-msgstr "Der Watcher beobachtet noch kein Projekt. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
+msgstr "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Reparieren, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"

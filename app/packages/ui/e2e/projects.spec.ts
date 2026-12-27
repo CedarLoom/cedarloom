@@ -107,6 +107,12 @@ test('projects: the menu of a row sets the work mode of its repository', async (
   answered.resolve();
   await expect(page.getByRole('button', { name: 'Fix: work mode of acme/app' })).toBeFocused();
   expect(sent).toEqual([{ repo: 'acme/app', workMode: 'fix' }]);
+  await page.getByRole('button', { name: 'Undo: Work mode of acme/app' }).click();
+  await expect(page.getByRole('button', { name: 'Build: work mode of acme/app' })).toBeVisible();
+  expect(sent).toEqual([
+    { repo: 'acme/app', workMode: 'fix' },
+    { repo: 'acme/app', workMode: 'build' },
+  ]);
 });
 
 test('projects: the mode a failed reread still shows as checked is sent when picked', async ({ page }) => {

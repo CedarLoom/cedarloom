@@ -690,6 +690,7 @@ export const MESSAGE_IDS = [
   'ui.gates.confirm',
   'ui.gates.confirm-title',
   'ui.gates.decided',
+  'ui.gates.refused',
   'ui.gates.title',
   'ui.guards.action',
   'ui.guards.add',
@@ -1504,6 +1505,8 @@ export const MESSAGE_IDS = [
   'ui.work-mode',
   'ui.work-mode.button',
   'ui.work-mode.does',
+  'ui.work-mode.name',
+  'ui.work-mode.said',
   'ui.work-mode.set',
 ] as const;
 
@@ -2197,6 +2200,7 @@ export interface MessagePlaceholders {
   'ui.gates.confirm': never;
   'ui.gates.confirm-title': never;
   'ui.gates.decided': 'decision';
+  'ui.gates.refused': 'why';
   'ui.gates.title': never;
   'ui.guards.action': 'action';
   'ui.guards.add': never;
@@ -3011,5 +3015,7 @@ export interface MessagePlaceholders {
   'ui.work-mode': 'mode';
   'ui.work-mode.button': 'mode' | 'repo';
   'ui.work-mode.does': 'mode';
+  'ui.work-mode.name': 'repo';
+  'ui.work-mode.said': 'mode' | 'repo';
   'ui.work-mode.set': 'mode' | 'repo';
 }

@@ -59,10 +59,10 @@ The sidebar lists 12 pages in four groups, and some hold their views as tabs, ea
 
 | Group    | Pages                                                                                                                                    |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Work     | Home, Inbox, Board (Board, Queue, Tickets), Pull requests, Tasks (Tasks, History), Projects                                          |
+| Work     | Home, Inbox, Board (Board, Start order, Tickets), Pull requests, Tasks (Tasks, History), Projects                                    |
 | Automate | Flows (Flows, Triggers, Runs)                                                                                                            |
 | Improve  | Kaizen (Scores, Mishaps, Proposals, Choices made for you, Triage), Bench, Metrics and usage (Metrics, Cost, Usage report, Cost by group) |
-| System   | Health (Overview, Resources, Logs), Settings (All settings, Features, Agents, Guards, Config, Extensions, Accounts, Plugins, Display)    |
+| System   | Health (Overview, Resources, Logs), Settings (All settings, Features, Agents, Guards, Suggestions, Extensions, Accounts, Plugins, Display) |
 
 The command palette opens each page, and each tab of Tasks, Flows, Metrics and usage and Settings, by its name.
 
@@ -109,7 +109,7 @@ The filters stand above the list, each with its count but the log's, which has n
 
 The open entry shows as a card beside the list, in a narrow window as a sheet:
 
-- An approval shows its risk, commit, checks, review and cost; a line without data is left out. Approve and Reject run `cedarloom gate approve|reject`. The entry then says Approved, and Merged once the pull request is.
+- An approval shows its risk, commit, checks, review and cost; a line without data is left out. Approve and Reject run `cedarloom gate approve|reject`. Where that would refuse the answer because a worker ran without a sandbox, the card says so above the buttons. The entry then says Approved, and Merged once the pull request is.
 - A question shows its options; each button sends that option with `cedarloom answer`.
 - A step, from `cedarloom todo`, shows its command to copy or a link to its page. The filter Your steps also has `cedarloom todo --script <file>` ready to copy.
 
@@ -249,7 +249,7 @@ See what each project needs, and set how CedarLoom works on it.
 
 ![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-light.png#gh-light-mode-only)![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-dark.png#gh-dark-mode-only)
 
-At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Watch, Fix or Build, which opens the menu that changes it; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do.
+At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Watch, Fix or Build, which opens the menu that changes it, with Undo in the status line; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do.
 
 While the watcher watches no project, Projects shows the `cedarloom watch add` command with a copy button, and so do Home, and the Inbox where nothing waits, with a link to Projects.
 
