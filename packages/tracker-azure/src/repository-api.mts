@@ -3,7 +3,7 @@
 import { azureConfig, azureSegments } from '@cedarloom/contracts/origins';
 import type { Run } from '@cedarloom/contracts/tracker';
 import { type EtagCache, httpClient, httpError, httpRunner } from '@cedarloom/providers/tracker/http';
-import { azureAccess } from './access.mts';
+import { azureAccess, signedIn } from './access.mts';
 
 export const API_VERSION = '7.1';
 
@@ -235,7 +235,7 @@ export const azureApi = (customRun?: Run, now: () => number = Date.now) => {
     around: (call) => {
       guardRate();
       try {
-        const res = call();
+        const res = signedIn(call);
         recordRateHeaders(rateState, res.headers);
         return res;
       } catch (e) {
@@ -283,5 +283,5 @@ export const azureApi = (customRun?: Run, now: () => number = Date.now) => {
     return { core: entry, graphql: { ...entry } };
   };
 
-  return { reqJson, reqCachedJson, reqText, getRepoMeta, getPr, getProjectId, rateLimits };
+  return { reqJson, reqCachedJson, reqText, getRepoMeta, getPr, getProjectId, rateLimits, now };
 };

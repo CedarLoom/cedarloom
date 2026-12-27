@@ -6,8 +6,8 @@ export type HttpRequest = { method: string; url: string; headers: Record<string,
 export type Answer = { response: string } | { error: string };
 export type WorkerData = { port: MessagePort; done: Int32Array };
 
-// Fetches one request at a time, posts its answer to port and wakes the caller that waits on done. http.mts runs its source as the whole
-// thread, so it uses nothing from outside its own body.
+// Fetches one request at a time, following no redirect, posts its answer to port and wakes the caller that waits on done. http.mts runs
+// its source as the whole thread, so it uses nothing from outside its own body.
 export function serve(): void {
   const { port, done } = process.getBuiltinModule('node:worker_threads').workerData as WorkerData;
   // A response is refused above this length, in characters.
@@ -15,7 +15,7 @@ export function serve(): void {
   const answer = async ({ method, url, headers, body }: HttpRequest): Promise<Answer> => {
     let request: Request;
     // The error of a request that cannot be built quotes its header or URL, which may hold the token.
-    try { request = new Request(url, { method, headers, redirect: 'error', signal: AbortSignal.timeout(120_000), ...(body === undefined ? {} : { body }) }); }
+    try { request = new Request(url, { method, headers, redirect: 'manual', signal: AbortSignal.timeout(120_000), ...(body === undefined ? {} : { body }) }); }
     catch { return { error: 'the request is not valid: check the host and the token for a character HTTP does not allow' }; }
     try {
       const res = await fetch(request);
