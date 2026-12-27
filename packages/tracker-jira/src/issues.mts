@@ -7,7 +7,7 @@ import { named, questionReadOf } from '@cedarloom/providers/tracker/question-rea
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch } from '@cedarloom/providers/tracker/http';
 import { adfToMarkdown, markdownToAdf } from './adf.mts';
-import { changelogEvents, closingFromLinks, DONE_STATUS_RE, escapeJql, issueKey, type JiraComment, type JiraHistory, type JiraIssue, type JiraRemoteLink, type JiraTransition, type JiraUser, jqlDate, parseKey, reasonOf, solvedFromLinks, stateOf, textEditors, userLogin } from './model.mts';
+import { changelogEvents, closingFromLinks, escapeJql, issueKey, type JiraComment, type JiraHistory, type JiraIssue, type JiraRemoteLink, type JiraStatus, type JiraTransition, type JiraUser, jqlDate, parseKey, reasonOf, solvedFromLinks, stateOf, textEditors, userLogin } from './model.mts';
 
 // Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
 const etags: EtagCache = new Map();
@@ -64,9 +64,11 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     return out.slice(0, limit);
   };
 
+  let doneStatuses: Set<string> | undefined;
   const readChangelog = (repo: string, n: number, cached: boolean): IssueEvent[] => {
     const { cloud } = config();
     const key = encodeURIComponent(issueKey(repo, n));
+    const isDone = (id: string) => (doneStatuses ??= new Set(getJson<(JiraStatus & { id: string })[]>('/status', cached).filter((s) => stateOf(s) === 'CLOSED').map((s) => s.id))).has(id);
     if (cloud) {
       try {
         const all: JiraHistory[] = [];
@@ -82,13 +84,13 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           startAt += batch.length;
           if (page.isLast || !batch.length || (page.total !== undefined && startAt >= page.total)) break;
         }
-        return changelogEvents(all);
+        return changelogEvents(all, isDone);
       } catch (e) {
         if (!isNotFound(e)) throw e;
       }
     }
     const issue = getJson<JiraIssue>(`/issue/${key}?expand=changelog&fields=status,labels`, cached);
-    return changelogEvents(issue.changelog?.histories ?? []);
+    return changelogEvents(issue.changelog?.histories ?? [], isDone);
   };
 
   const issues: IssueProvider = {
@@ -132,7 +134,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       if (state === 'open') parts.push('statusCategory != Done');
       else if (state === 'closed') parts.push('statusCategory = Done');
       const jql = `${parts.join(' AND ')} ORDER BY created ASC`;
-      const fields = ['summary', 'description', 'status', 'resolution', 'resolutiondate', 'labels', 'created', 'updated', 'fixVersions', 'reporter', 'creator', 'assignee', 'comment'];
+      const fields = ['summary', 'description', 'status', 'resolution', 'resolutiondate', 'labels', 'created', 'updated', 'fixVersions', 'reporter', 'creator', 'assignee', 'comment', 'issuelinks'];
       const issues: Record<string, unknown>[] = [];
       const failures: { at: string; error: string }[] = [];
       let complete = false;
@@ -158,7 +160,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
             title: i.fields.summary ?? '',
             body: adfToMarkdown(i.fields.description),
             state: stateOf(i.fields.status),
-            stateReason: reasonOf(i.fields.status, i.fields.resolution),
+            stateReason: reasonOf(i.fields),
             url: `${base}/browse/${i.key}`,
             createdAt: i.fields.created ?? '',
             updatedAt: i.fields.updated ?? '',
@@ -261,7 +263,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}`);
       return {
         state: stateOf(i.fields.status),
-        stateReason: reasonOf(i.fields.status, i.fields.resolution),
+        stateReason: reasonOf(i.fields),
         title: i.fields.summary ?? '',
         body: adfToMarkdown(i.fields.description),
         labels: (i.fields.labels ?? []).map((name) => ({ name })),
@@ -372,13 +374,18 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
 
     create: (repo, title, labels, body) => {
       const { base, cloud } = config();
+      const { issueTypes = [] } = getJson<{ issueTypes?: { id: string; name: string; subtask?: boolean; hierarchyLevel?: number }[] }>(`/project/${encodeURIComponent(repo)}`);
+      // Level 0 is a standard type, above it an epic; Data Center gives no level.
+      const standard = issueTypes.filter((t) => !t.subtask && (t.hierarchyLevel ?? 0) === 0);
+      const type = standard.find((t) => t.name === 'Task') ?? standard[0];
+      if (!type) throw new Error(`Jira: project ${repo} has no standard issue type`);
       const { data } = http.send<{ key: string }>('POST', `/issue`, {
         body: {
           fields: {
             project: { key: repo },
             summary: title,
             description: encodeBody(body, cloud),
-            issuetype: { name: 'Task' },
+            issuetype: { id: type.id },
             ...(labels.length ? { labels } : {}),
           },
         },
@@ -408,11 +415,11 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       if (duplicateOf !== undefined) {
         http.send('POST', `/issueLink`, {
-          body: { type: { name: 'Duplicate' }, outwardIssue: { key }, inwardIssue: { key: issueKey(repo, duplicateOf) } },
+          body: { type: { name: 'Duplicate' }, inwardIssue: { key }, outwardIssue: { key: issueKey(repo, duplicateOf) } },
         });
       }
       const { transitions } = getJson<{ transitions: JiraTransition[] }>(`/issue/${encodeURIComponent(key)}/transitions?expand=transitions.fields`);
-      const done = transitions.filter((t) => t.to.statusCategory?.key === 'done' || DONE_STATUS_RE.test(t.to.name));
+      const done = transitions.filter((t) => t.to.statusCategory?.key === 'done');
       const target = done[0];
       if (!target) throw new Error(`Jira: no closing transition available for ${key}`);
       const resolutionName = duplicateOf !== undefined ? 'Duplicate' : /^not[_ ]planned$/i.test(reason ?? '') ? "Won't Do" : 'Done';
@@ -536,10 +543,11 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
         });
     },
 
+    // Jira reads a new link from its inward issue to its outward one: the inward issue blocks, or duplicates, the outward issue.
     addBlocker: (repo, n, id) => {
       const blocker = /^\d+$/.test(id) ? { id } : { key: id };
       http.send('POST', `/issueLink`, {
-        body: { type: { name: 'Blocks' }, outwardIssue: blocker, inwardIssue: { key: issueKey(repo, n) } },
+        body: { type: { name: 'Blocks' }, inwardIssue: blocker, outwardIssue: { key: issueKey(repo, n) } },
       });
     },
 

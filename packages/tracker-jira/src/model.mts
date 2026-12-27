@@ -2,14 +2,14 @@
 import { type ClosingPullRequest, type Editor, type IssueEvent, type SolvedPullRequest, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 
 export type JiraUser = { accountId?: string; name?: string; emailAddress?: string; displayName?: string; accountType?: string } | null;
-type JiraStatus = { name?: string; statusCategory?: { key?: string } } | null;
+export type JiraStatus = { name?: string; statusCategory?: { key?: string } };
 type JiraLink = {
   id: string;
   type: { name: string; inward?: string; outward?: string };
-  inwardIssue?: { id: string; key: string; fields?: { status?: JiraStatus } };
-  outwardIssue?: { id: string; key: string; fields?: { status?: JiraStatus } };
+  inwardIssue?: { id: string; key: string; fields?: { status?: JiraStatus | null } };
+  outwardIssue?: { id: string; key: string; fields?: { status?: JiraStatus | null } };
 };
-type JiraHistoryItem = { field: string; fromString?: string | null; toString?: string | null; to?: string | null };
+type JiraHistoryItem = { field: string; from?: string | null; fromString?: string | null; toString?: string | null; to?: string | null };
 export type JiraHistory = { created: string; author?: JiraUser; items: JiraHistoryItem[] };
 export type JiraIssue = {
   id: string;
@@ -19,7 +19,7 @@ export type JiraIssue = {
     summary?: string;
     description?: unknown;
     labels?: string[];
-    status?: JiraStatus;
+    status?: JiraStatus | null;
     resolution?: { name?: string } | null;
     resolutiondate?: string | null;
     created?: string;
@@ -40,18 +40,18 @@ export type JiraRemoteLink = { id?: number; relationship?: string; object?: { ur
 
 const KEY_RE = /^([A-Z][A-Z0-9_]*)-(\d+)$/i;
 const PR_URL_RE = /^https?:\/\/[^/]+\/.+\/(?:pull|pulls|merge_requests|pullrequest)\/(\d+)(?:[/?#]|$)/i;
-export const DONE_STATUS_RE = /^(done|closed|resolved|canceled|cancelled)$/i;
 
 export const issueKey = (repo: string, n: number) => `${repo}-${n}`;
 export const parseKey = (key: string): { repo: string; number: number } | null => {
   const m = KEY_RE.exec(key);
   return m?.[1] && m[2] ? { repo: m[1], number: Number(m[2]) } : null;
 };
-export const stateOf = (status?: JiraStatus) => (status?.statusCategory?.key === 'done' || DONE_STATUS_RE.test(status?.name ?? '') ? 'CLOSED' : 'OPEN');
-export const reasonOf = (status?: JiraStatus, resolution?: { name?: string } | null): string | null => {
+export const stateOf = (status?: JiraStatus | null) => (status?.statusCategory?.key === 'done' ? 'CLOSED' : 'OPEN');
+// A link's outward issue is the one this issue duplicates; where the workflow offers no resolution, the link alone gives the reason.
+export const reasonOf = ({ status, resolution, issuelinks = [] }: JiraIssue['fields']): string | null => {
   if (stateOf(status) !== 'CLOSED') return null;
   const name = resolution?.name ?? '';
-  if (/duplicate/i.test(name)) return 'DUPLICATE';
+  if (/duplicate/i.test(name) || issuelinks.some((l) => l.outwardIssue && (l.type.name.toLowerCase() === 'duplicate' || /^duplicates$/i.test(l.type.outward ?? '')))) return 'DUPLICATE';
   if (/won'?t|cannot|declined/i.test(name)) return 'NOT_PLANNED';
   return 'COMPLETED';
 };
@@ -110,8 +110,9 @@ export function textEditors(changelog: JiraIssue['changelog']): Editor[] {
   return edits.map((h) => (h.author ? { author: userLogin(h.author), association: 'NONE' } : UNKNOWN_EDITOR));
 }
 
-// Converts Jira changelog histories into chronological IssueEvents.
-export function changelogEvents(histories: JiraHistory[]): IssueEvent[] {
+// Converts Jira changelog histories into chronological IssueEvents. isDone: whether the status of an id is in the Done category, which
+// the changelog does not say.
+export function changelogEvents(histories: JiraHistory[], isDone: (statusId: string) => boolean): IssueEvent[] {
   const sorted = [...histories].sort((a, b) => a.created.localeCompare(b.created));
   const events: IssueEvent[] = [];
   for (const h of sorted) {
@@ -123,8 +124,8 @@ export function changelogEvents(histories: JiraHistory[]): IssueEvent[] {
         for (const label of after) if (!before.has(label)) events.push({ event: 'labeled', label, actor, at: h.created });
         for (const label of before) if (!after.has(label)) events.push({ event: 'unlabeled', label, actor, at: h.created });
       } else if (item.field === 'status') {
-        const fromDone = DONE_STATUS_RE.test(item.fromString ?? '');
-        const toDone = DONE_STATUS_RE.test(item.toString ?? '');
+        const fromDone = isDone(item.from ?? '');
+        const toDone = isDone(item.to ?? '');
         if (item.toString) events.push({ event: 'moved', label: null, actor, at: h.created, to: item.toString });
         if (!fromDone && toDone) events.push({ event: 'closed', label: null, actor, at: h.created });
         else if (fromDone && !toDone) events.push({ event: 'reopened', label: null, actor, at: h.created });
