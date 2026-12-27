@@ -117,10 +117,10 @@ test('plan accept: only with the label of a writer; files the ticked and the ans
   Object.assign(issues[7]!, { events: [['triager'], ['owner']], body });
   issues[7]!.labels.push('cl:plan-accepted');
   assert.deepEqual(accept(), { plan: 7, filed: [{ n: 1, issue: 101 }, { n: 3, issue: 102 }], dropped: [2, 4, 5] });
-  assert.deepEqual([issues[101]!.title, issues[101]!.labels], ['Title 1', ['cl:plan']]);
+  assert.deepEqual([issues[101]!.title, issues[101]!.labels], ['Title 1', ['cl:ready-for-agent']]);
   assert.match(issues[102]!.body, /^Body 3\n\nFrom item 3 of the plan acme\/app#7/);
   assert.deepEqual(items(issues[7]!.body).map((i) => i.issue), [101, undefined, 102, undefined, undefined]);
-  assert.deepEqual([issues[7]!.state, issues[7]!.reason], ['CLOSED', 'completed']);
+  assert.deepEqual([issues[7]!.state, issues[7]!.reason, issues[7]!.labels], ['CLOSED', 'completed', ['cl:from-backlog', 'cl:plan-accepted']]);
   assert.throws(accept, /no open plan/);
 });
 
@@ -141,15 +141,14 @@ test('plan accept: a plan the App bot edited keeps its label while the bot login
   assert.equal(answer.filed.length, 1);
 });
 
-test('plan accept: a body that passes the ready check gets the ready label; a rerun files no item twice', () => {
-  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
-  const body = planBody([stored(1, undefined, { body: spec }), { ...stored(2, undefined, { body: spec }), issue: 50 }], LABELS).replace('- [ ] 1.', '- [x] 1.').replace('- [ ] 2.', '- [x] 2.');
+test('plan accept: an item in any form gets the ready label, one with a hidden comment never does; a rerun files no item twice', () => {
+  const body = planBody([stored(1), { ...stored(2), issue: 50 }, stored(3, undefined, { body: 'Fix x. <!-- hidden -->' })].map((i) => ({ ...i, ticked: true })), LABELS);
   const { gh, issues } = github({ 7: { state: 'OPEN', title: 'Plan: kaizen 2026-12-14', body, labels: ['cl:from-improve', 'cl:plan-accepted'], events: [['owner']], comments: [] } });
   const answer = acceptPlan({ repo: 'acme/app', n: 7, gh, ready: true });
   assert.ok('filed' in answer);
-  assert.deepEqual(answer.filed, [{ n: 1, issue: 101 }, { n: 2, issue: 50 }]);
-  assert.deepEqual(issues[101]!.labels, ['cl:ready-for-agent']);
-  assert.equal(Object.keys(issues).length, 2);
+  assert.deepEqual(answer.filed, [{ n: 1, issue: 101 }, { n: 2, issue: 50 }, { n: 3, issue: 102 }]);
+  assert.deepEqual([issues[101]!.labels, issues[102]!.labels], [['cl:ready-for-agent'], ['cl:plan']]);
+  assert.equal(Object.keys(issues).length, 3);
 });
 
 test('plan own acceptance: an open backlog or maintain plan of a trusted account files every item as agent text, never ready, and closes; any other plan is left', () => {
@@ -291,7 +290,7 @@ test('plan poll: the owner\'s accepted plans run first, then the plans of the ki
   assert.deepEqual([poll(asking.gh, { own: false }).chosen, asking.issues[20]!.state, asking.issues[21]!.state], [[], 'CLOSED', 'OPEN']);
 });
 
-test('plan poll: the accepted items with a risk class are labelled with it, and the ready ones build as one batch', () => {
+test('plan poll: the accepted items with a risk class are labelled with it, and those in the ready form build as one batch', () => {
   const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
   const body = planBody([stored(1, undefined, { body: spec, risk: 'low' }), stored(2, undefined, { body: spec, risk: 'high' }), stored(3, undefined, { body: spec, risk: 'high' }), stored(4, undefined, { risk: 'low' })], LABELS);
   const poll = (group: (issues: number[]) => void) => {
@@ -303,7 +302,7 @@ test('plan poll: the accepted items with a risk class are labelled with it, and 
   const grouped: number[][] = [];
   const { issues } = poll((list) => grouped.push(list));
   assert.deepEqual(grouped, [[101, 102]]);
-  assert.deepEqual([101, 102, 103].map((n) => issues[n]!.labels), [['cl:ready-for-agent', 'cl:risk:low'], ['cl:ready-for-agent', 'cl:risk:high'], ['cl:plan', 'cl:risk:low']]);
+  assert.deepEqual([101, 102, 103].map((n) => issues[n]!.labels), [['cl:ready-for-agent', 'cl:risk:low'], ['cl:ready-for-agent', 'cl:risk:high'], ['cl:ready-for-agent', 'cl:risk:low']]);
   // Where batches are off the issues are filed all the same.
   const off = poll(() => { throw new Error('flow.batch.enabled is off'); });
   assert.equal(off.issues[20]!.state, 'CLOSED');
