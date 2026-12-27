@@ -363,9 +363,9 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await expect(panel.getByRole('tab', { selected: true })).toHaveText('Choices made for you');
   const rows = panel.locator('tbody tr');
   await expect(rows).toHaveText([
-    /^18 minutes ago.*acme\/app#45.*autonomy medium.*Medium.*resolve the review bot threads.*CommentMark seen/,
-    /acme\/site#7.*autonomy full.*Critical.*merge.*cedarloom\.json.*CommentMark seen/,
-    /acme\/app#89.*autonomy high.*High.*go on by the usual rules.*tests red.*noneMark seen/,
+    /^resolve the review bot threads.*acme\/app#45.*Medium.*autonomy medium.*18 minutes ago.*CommentMark seen/,
+    /merge.*cedarloom\.json.*acme\/site#7.*Critical.*autonomy full.*CommentMark seen/,
+    /go on by the usual rules.*tests red.*acme\/app#89.*High.*autonomy high.*noneMark seen/,
   ]);
   await expect(rows.first().getByRole('link', { name: 'Comment' })).toHaveAttribute(
     'href',

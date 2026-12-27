@@ -135,6 +135,9 @@ const ChoicePane = ({
           <StatusBadge kind="risk" status={made.risk}>
             {text('ui.choices.risk', { risk: made.risk })}
           </StatusBadge>
+          <StatusBadge kind="ask" status={made.ask}>
+            {text('ui.choices.level', { level: made.ask })}
+          </StatusBadge>
           <When time={made.at} />
         </Group>
         {made.url !== null && <Anchor href={made.url}>{text('ui.choices.link')}</Anchor>}
@@ -160,7 +163,9 @@ const Rows = ({
       <MarkedList marks={marks} items={choices} approves>
         {(shown, picked) => (
           <Listing
-            columns={['pick', 'time', 'task', 'level', 'risk', 'choice', 'reason', 'link', 'action']}
+            dense
+            columns={['pick', 'choice', 'task', 'risk', 'level', 'time', 'link', 'action']}
+            wide={['level', 'link']}
             empty={text('ui.choices.none')}
             rows={shown.map((made) => rowOf(made, marks, picked, setOpen))}
           />
@@ -173,28 +178,30 @@ const Rows = ({
   );
 };
 
-// A choice as a row: its pick, time, task, level, risk, choice, reason, comment and marks.
+// A choice as a row: its pick, the choice over its reason, task, risk, level, time, comment and marks.
 const rowOf = (made: ChoiceMade, marks: Marks<ChoiceMade>, picked: Picked, open: (key: string) => void) => {
   const { at, task, ask, risk, choice, reason, url } = made;
   return [
     marks.keyOf(made),
     <PickBox marks={marks} item={made} picked={picked} />,
-    <Box component="span" style={{ whiteSpace: 'nowrap' }}>
-      <When time={at} />
-    </Box>,
+    <div>
+      <Anchor component="button" type="button" data-opens ta="left" onClick={() => open(marks.keyOf(made))}>
+        {choice}
+      </Anchor>
+      <Text size="xs" c="dimmed">
+        {reason}
+      </Text>
+    </div>,
     <ItemLink item={task} />,
+    <StatusBadge kind="risk" status={risk}>
+      {text('ui.choices.risk', { risk })}
+    </StatusBadge>,
     <Box component="span" style={{ whiteSpace: 'nowrap' }}>
       <StatusBadge kind="ask" status={ask}>
         {text('ui.choices.level', { level: ask })}
       </StatusBadge>
     </Box>,
-    <StatusBadge kind="risk" status={risk}>
-      {text('ui.choices.risk', { risk })}
-    </StatusBadge>,
-    <Anchor component="button" type="button" data-opens ta="left" onClick={() => open(marks.keyOf(made))}>
-      {choice}
-    </Anchor>,
-    reason,
+    <When time={at} />,
     url === null ? null : <Anchor href={url}>{text('ui.choices.link')}</Anchor>,
     <MarkButtons marks={marks} item={made} />,
   ] as const;

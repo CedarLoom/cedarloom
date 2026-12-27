@@ -42,12 +42,12 @@
   flex-shrink: 0;
 }
 
-/* German labels are too long to stand side by side, each on one line, in a table of many columns. */
-.listing[data-dense] .attention-marks:lang(de) {
+/* In a table of many columns the marks take a second line before the table scrolls. */
+.listing[data-dense] .attention-marks {
   flex-wrap: wrap;
 }
 
-.listing[data-dense] .attention-marks:lang(de) > * {
+.listing[data-dense] .attention-marks > * {
   flex-shrink: 1;
 }
 

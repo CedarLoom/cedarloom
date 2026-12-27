@@ -113,14 +113,17 @@ const PaneBody = ({ detail }: { detail: MishapInfo }): ReactNode => {
             ['days_7', row.week],
             ['days_14', row.fortnight],
             ['seen', row.total],
+            ['before', row.before],
+            ['after', row.after],
           ] as const
         ).map(([column, count]) => (
           <div key={column}>
             <dt>{text('ui.column', { column })}</dt>
-            <dd>{count}</dd>
+            <dd>{numberText(count)}</dd>
           </div>
         ))}
       </dl>
+      <Sparkline days={row.days} color="var(--cl-chart-1)" />
       <Title order={3} size="h5">
         {text('ui.details.mishap.section', { section: 'sightings' })}
       </Title>

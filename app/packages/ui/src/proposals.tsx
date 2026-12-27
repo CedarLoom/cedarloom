@@ -289,16 +289,21 @@ const Proposals = ({
             empty={text('ui.proposals.empty')}
             rows={shown.map((proposal) => [
               proposal.id,
-              <Anchor
-                component="button"
-                type="button"
-                data-opens
-                ta="left"
-                aria-current={proposal.id === open ? 'true' : undefined}
-                onClick={() => setOpen(proposal.id)}
-              >
-                {proposal.title}
-              </Anchor>,
+              <div>
+                <Anchor
+                  component="button"
+                  type="button"
+                  data-opens
+                  ta="left"
+                  aria-current={proposal.id === open ? 'true' : undefined}
+                  onClick={() => setOpen(proposal.id)}
+                >
+                  {proposal.title}
+                </Anchor>
+                <Text size="xs" c="dimmed">
+                  {proposal.why}
+                </Text>
+              </div>,
               proposal.repo,
               text('ui.proposals.status', { status: proposal.status }),
             ])}

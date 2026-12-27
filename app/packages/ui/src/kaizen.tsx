@@ -92,6 +92,7 @@ const RunPlace = ({ repo, issue, pr }: Pick<Scores['failed'][number], 'repo' | '
 // The failed runs, newest first, each with the judge's label, score and reason.
 const FailedRuns = ({ client, failed }: { client: Api; failed: Scores['failed'] }): ReactNode => (
   <Listing
+    dense
     columns={['time', 'scorer', 'task', 'label', 'score', 'reason', 'action']}
     numbers={['score']}
     empty={text('ui.kaizen.empty', { section: 'failed' })}
@@ -137,6 +138,7 @@ const Causes = ({ report }: { report: Improvements }): ReactNode => {
         }))}
       />
       <Listing
+        dense
         columns={['cause', 'repo', 'surface', 'runs', 'score', 'issue', 'reason']}
         numbers={['runs', 'score']}
         empty={text('ui.kaizen.empty', { section: 'causes' })}

@@ -5901,7 +5901,7 @@
       ["end"],
       " weiter."
     ],
-    "ui.usage.summary": ["In diesem Zeitraum genutzte Tokens: ", ["tokens"], "."],
+    "ui.usage.summary": [["tokens"], " Tokens in diesem Zeitraum genutzt."],
     "ui.usage.switch": ["Nutzung anzeigen als"],
     "ui.usage.tile": [
       [

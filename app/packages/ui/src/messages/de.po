@@ -173,7 +173,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.summary"
-msgstr "In diesem Zeitraum genutzte Tokens: {tokens}."
+msgstr "{tokens} Tokens in diesem Zeitraum genutzt."
 
 #. js-lingui-explicit-id
 msgid "ui.view"

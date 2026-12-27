@@ -212,6 +212,12 @@ const TickCell = ({
   </Table.Td>
 );
 
+// What a column gives its head and each of its cells.
+interface CellProps {
+  ta?: 'right';
+  'data-wide'?: true;
+}
+
 // One row's cells, each under its column and aligned as `align` gives it.
 const Row = ({
   cells,
@@ -221,7 +227,7 @@ const Row = ({
 }: {
   cells: readonly ReactNode[];
   columns: readonly Column[];
-  align: (column: Column | undefined) => { ta?: 'right' };
+  align: (column: Column | undefined) => CellProps;
   tick: ReactNode;
 }): ReactNode => (
   <Table.Tr role="row" data-row>
@@ -261,7 +267,7 @@ const HeaderCell = <C extends Column>({
   onSort,
 }: {
   column: C;
-  align: { ta?: 'right' };
+  align: CellProps;
   sortable: boolean;
   sort: { column: C; direction: 'asc' | 'desc' } | null | undefined;
   onSort: ((column: C) => void) | undefined;
@@ -289,6 +295,8 @@ interface ListingProps<C extends Column> {
   columns: readonly C[];
   rows: readonly (readonly [string, ...ReactNode[]])[];
   numbers?: readonly C[];
+  /** Columns left out while the table's own box is too narrow for them; what opens beside the list shows them too. */
+  wide?: readonly C[];
   empty?: string;
   open?: { key: string; detail: ReactNode } | undefined;
   sortable?: readonly C[];
@@ -313,7 +321,7 @@ const Head = <C extends Column>({
 }: {
   columns: readonly C[];
   picks: boolean;
-  align: (column: Column | undefined) => { ta?: 'right' };
+  align: (column: Column | undefined) => CellProps;
   sortable: readonly C[];
   sort: { column: C; direction: 'asc' | 'desc' } | null | undefined;
   onSort: ((column: C) => void) | undefined;
@@ -371,12 +379,13 @@ const useTicks = (
   };
 };
 
-// The `numbers` columns align right.
-const alignOf = (numbers: readonly Column[]) => {
-  const numeric = new Set<Column>(numbers);
-  return (column: Column | undefined): { ta?: 'right' } =>
-    column !== undefined && numeric.has(column) ? { ta: 'right' as const } : {};
-};
+// The `numbers` columns align right; the `wide` ones show only where the table has room.
+const alignOf =
+  (numbers: readonly Column[], wide: readonly Column[]) =>
+  (column: Column | undefined): CellProps => ({
+    ...(column !== undefined && numbers.includes(column) && { ta: 'right' as const }),
+    ...(column !== undefined && wide.includes(column) && { 'data-wide': true as const }),
+  });
 
 // The heading row above the first row of each run of one group.
 const Heading = ({
@@ -415,7 +424,7 @@ const Body = ({
 }: {
   columns: readonly Column[];
   rows: readonly (readonly [string, ...ReactNode[]])[];
-  align: (column: Column | undefined) => { ta?: 'right' };
+  align: (column: Column | undefined) => CellProps;
   open: { key: string; detail: ReactNode } | undefined;
   tickOf: ((key: string) => ReactNode) | undefined;
   group: ((key: string) => string) | undefined;
@@ -473,6 +482,7 @@ export const Listing = <C extends Column>({
   columns,
   rows,
   numbers = [],
+  wide = [],
   empty,
   open,
   sortable = [],
@@ -484,7 +494,7 @@ export const Listing = <C extends Column>({
   group,
 }: ListingProps<C>): ReactNode => {
   const ticks = useTicks(pick, rows, tick);
-  const align = alignOf(numbers);
+  const align = alignOf(numbers, wide);
   if (rows.length === 0 && empty !== undefined) return <Empty>{empty}</Empty>;
   return (
     <>

@@ -58,6 +58,17 @@ tr[data-row]:has([data-opens]):hover {
   white-space: normal;
 }
 
+/* By the table's own box, not the window: the sidebar and the side column take their part of it. */
+.listing-scroll:has([data-wide]) {
+  container-type: inline-size;
+}
+
+@container (max-width: 58rem) {
+  .listing [data-wide] {
+    display: none;
+  }
+}
+
 .listing-pick {
   width: 1px;
 }

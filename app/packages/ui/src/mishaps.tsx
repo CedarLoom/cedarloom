@@ -28,19 +28,12 @@ import { useNow } from './when.tsx';
 
 type Causes = components['schemas']['MishapLog']['causes'];
 
-const COLUMNS = [
-  'pick',
-  'cause',
-  'kind',
-  'status',
-  'days_7',
-  'days_14',
-  'seen',
-  'trend',
-  'before',
-  'after',
-  'action',
-] as const;
+const TABLE = {
+  dense: true,
+  columns: ['pick', 'cause', 'kind', 'status', 'days_7', 'days_14', 'seen', 'trend', 'before', 'after', 'action'],
+  numbers: ['days_7', 'days_14', 'seen', 'before', 'after'],
+  wide: ['seen', 'trend', 'before', 'after'],
+} as const;
 
 // The causes a long log shows before Show all.
 const SHOWN = 20;
@@ -50,7 +43,7 @@ const rowOf = (row: MishapRow, marks: Marks<MishapRow>, picked: Picked, open: (s
   return [
     slug,
     <PickBox marks={marks} item={row} picked={picked} />,
-    <Anchor component="button" type="button" data-opens onClick={() => open(slug)}>
+    <Anchor component="button" type="button" data-opens ta="left" onClick={() => open(slug)}>
       {slug}
     </Anchor>,
     text('ui.kaizen.kind', { kind: kind.replaceAll(' ', '_') }),
@@ -93,13 +86,7 @@ const MishapList = ({
         {(listed, picked) => (
           <ShowMore items={listed} count={SHOWN}>
             {(shown) => (
-              <Listing
-                dense
-                columns={COLUMNS}
-                numbers={['days_7', 'days_14', 'seen', 'before', 'after']}
-                empty={empty}
-                rows={shown.map((row) => rowOf(row, marks, picked, setOpen))}
-              />
+              <Listing {...TABLE} empty={empty} rows={shown.map((row) => rowOf(row, marks, picked, setOpen))} />
             )}
           </ShowMore>
         )}

@@ -124,6 +124,7 @@ const Calls = ({ calls, since }: { calls: readonly Call[]; since: MeasureWindow 
         />
       </Group>
       <Listing
+        dense
         columns={['kind', 'name', 'agent', 'calls', 'errors', 'error_rate', 'tokens', 'sessions', 'last_used']}
         numbers={['calls', 'errors', 'error_rate', 'tokens', 'sessions']}
         empty={text('ui.empty')}
@@ -196,7 +197,7 @@ const Lowest = ({ tasks }: { tasks: readonly Task[] }): ReactNode => (
 
 // The held starts and the mishaps seen most in the window, which name no repository.
 const Unscoped = ({ held, mishaps }: Pick<Usage, 'held' | 'mishaps'>): ReactNode => (
-  <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="xl">
+  <SimpleGrid type="container" cols={{ base: 1, '62rem': 2 }} spacing="xl">
     <Section title={text('ui.usage.section', { section: 'held' })}>
       <Listing
         columns={['reason', 'count']}
