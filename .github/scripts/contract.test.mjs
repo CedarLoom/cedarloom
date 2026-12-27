@@ -258,6 +258,7 @@ const DOCUMENTS = [
   ['bench-show-try', () => ['bench', 'show', benchRun, '2', '--json']],
   ['bench-export', () => ['bench', 'export', benchRun]],
   ['bench-compare', () => ['bench', 'compare', benchRun, benchRun, '--json']],
+  ['bench-diff', () => ['bench', 'diff', benchRun, benchRun, '--json']],
   ['ext-add', () => ['ext', 'add', extension, '--json']],
   ['ext-list', () => ['ext', 'list', '--json']],
   ['run-list', () => ['run', 'list', '--json']],

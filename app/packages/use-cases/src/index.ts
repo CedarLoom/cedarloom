@@ -19,6 +19,7 @@ export {
   benchPlan,
   benchRescore,
   benchRunList,
+  benchDiff,
   benchShow,
   benchShowTry,
   benchStart,

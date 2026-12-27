@@ -263,6 +263,13 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
   }
 });
 
+test('linear: after a 429 no request goes out before its time', () => {
+  let asked = 0;
+  const run = () => { asked += 1; return JSON.stringify({ status: 429, headers: { 'retry-after': '30' }, body: '' }); };
+  for (let i = 0; i < 2; i++) assert.throws(() => linearIssues(run).view('ENG', 1), /HTTP 429.*Retry-After: 30s/);
+  assert.equal(asked, 1);
+});
+
 test('linear inventory and solved', () => {
   const { run } = replay([
     JSON.stringify({

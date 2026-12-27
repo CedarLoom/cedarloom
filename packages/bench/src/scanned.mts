@@ -18,11 +18,11 @@ const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url
 const SCAN_MS = 30_000;
 const execFileAsync = promisify(execFile);
 
-// The usage and token rows of the usage scan's JSON over args, in env; throws where it fails.
-export async function scanRows(args: string[], env: Env): Promise<{ usage: Doc[]; tokens: Doc[] }> {
+// The usage and token rows of the usage scan's JSON over args, and with --by its groups, in env; throws where it fails.
+export async function scanRows(args: string[], env: Env): Promise<{ usage: Doc[]; tokens: Doc[]; groups: Doc[] }> {
   const report = JSON.parse((await execFileAsync(process.execPath, [SCAN, '--json', ...args], { env, maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true })).stdout) as Doc;
   const rows = (kind: string) => { const list = report[kind]; if (!Array.isArray(list)) throw new Error(`the usage scan gave no ${kind}`); return list.filter(isObject); };
-  return { usage: rows('usage'), tokens: rows('tokens') };
+  return { usage: rows('usage'), tokens: rows('tokens'), groups: args.includes('--by') ? rows('groups') : [] };
 }
 
 // The tokens of a's sessions in clone since since and the models of their own responses, as the usage scan reads them; else why they are

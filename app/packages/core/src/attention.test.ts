@@ -132,6 +132,7 @@ const calm: AttentionReads = {
   runs,
   choices: [],
   kaizen: { waits: null },
+  bench: null,
   marks: [],
 };
 
@@ -185,6 +186,7 @@ const troubled: AttentionReads = {
   runs,
   choices: [],
   kaizen: { waits: null },
+  bench: null,
   marks: [],
 };
 

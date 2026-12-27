@@ -7,6 +7,7 @@ import { UNKNOWN_EDITOR, type Editor, type Run } from '@cedarloom/contracts/trac
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch } from '@cedarloom/providers/tracker/http';
 import { azureAccess, signedIn } from './access.mts';
 import { batchVersion, commentText, commentToSend, describe, fieldText, itemVersion } from './texts.mts';
+import { type AzurePr, prArtifactParts, prBaseRepo, repoForProject, targetOf, workItemIdFromUrl } from './work-item-addresses.mts';
 
 type AzureIdentity = { displayName?: string; uniqueName?: string; id?: string } | null;
 type AzureRelation = { rel: string; url: string; attributes?: Record<string, unknown> };
@@ -29,6 +30,7 @@ type AzureWorkItem = {
     'Microsoft.VSTS.Common.ClosedDate'?: string;
     'System.CreatedBy'?: AzureIdentity;
     'System.AssignedTo'?: AzureIdentity;
+    'System.CommentCount'?: number;
   };
   relations?: AzureRelation[];
   // The format of each large text field, markdown or html.
@@ -47,19 +49,6 @@ type AzureUpdate = {
 };
 type AzureComment = { id?: number; commentId?: number; version?: number; text: string; format?: string; createdDate: string; createdBy?: AzureIdentity; modifiedDate?: string; modifiedBy?: AzureIdentity };
 type AzureRevision = { rev?: number; fields: { 'System.Title'?: string; 'System.Description'?: string; 'System.ChangedBy'?: AzureIdentity } };
-type AzurePr = {
-  pullRequestId: number;
-  title?: string;
-  status: string;
-  closedDate?: string;
-  url?: string;
-  sourceRefName?: string;
-  lastMergeSourceCommit?: { commitId?: string };
-  lastMergeTargetCommit?: { commitId?: string };
-  lastMergeCommit?: { commitId?: string };
-  repository?: { name?: string; project?: { name?: string } };
-  forkSource?: unknown;
-};
 type AzurePrChange = { item?: { path?: string }; changeType?: string };
 
 const API_VERSION = '7.1';
@@ -69,7 +58,6 @@ const PATCH_TYPE = 'application/json-patch+json';
 const PREDECESSOR_REL = 'System.LinkTypes.Dependency-Reverse';
 const SUCCESSOR_REL = 'System.LinkTypes.Dependency-Forward';
 const DUPLICATE_REL = 'System.LinkTypes.Duplicate-Reverse';
-const PR_ARTIFACT_PREFIX = 'vstfs:///Git/PullRequestId/';
 const DEFAULT_CLOSED_NAMES = ['Closed', 'Done', 'Resolved', 'Completed', 'Removed'];
 const CLOSED_STATES = new Set(DEFAULT_CLOSED_NAMES.map((s) => s.toLowerCase()));
 
@@ -79,69 +67,6 @@ const parseTags = (raw?: string): string[] => (raw ?? '').split(';').map((t) => 
 const formatTags = (tags: string[]) => tags.join('; ');
 const bodyOf = (wi: AzureWorkItem): string => fieldText(wi.fields['System.Description'] ?? '', wi.multilineFieldsFormat?.['System.Description']);
 const escapeWiql = (value: string) => value.replace(/'/g, "''");
-
-// Resolves organization/collection base URL, project and git repository name from AZURE_DEVOPS_ORG_URL and repo.
-function targetOf(repo: string) {
-  const parts = repo.split('/').filter(Boolean);
-  const envRaw = process.env['AZURE_DEVOPS_ORG_URL']?.trim().replace(/\/+$/, '');
-  const envUrl = envRaw ? (/^https?:\/\//i.test(envRaw) ? envRaw : `https://${envRaw}`) : undefined;
-  if (envUrl) {
-    const parsed = new URL(envUrl);
-    const segs = parsed.pathname.split('/').filter(Boolean);
-    if (parts.length >= 3 && segs.length === 0) {
-      return { base: `${envUrl}/${encodeURIComponent(parts[0]!)}`, project: parts[1]!, gitRepo: parts[2]! };
-    }
-    if (parts.length >= 3) {
-      return { base: envUrl, project: parts[1]!, gitRepo: parts[2]! };
-    }
-    if (parts.length === 2) {
-      return segs.length === 0
-        ? { base: `${envUrl}/${encodeURIComponent(parts[0]!)}`, project: parts[1]!, gitRepo: parts[1]! }
-        : { base: envUrl, project: parts[0]!, gitRepo: parts[1]! };
-    }
-    return { base: envUrl, project: parts[0] ?? repo, gitRepo: parts[0] ?? repo };
-  }
-  const [org = '', project = '', gitRepo = project] = parts;
-  return { base: `https://dev.azure.com/${encodeURIComponent(org)}`, project, gitRepo };
-}
-
-function workItemIdFromUrl(url: string): number | null {
-  const m = /\/workitems\/(\d+)(?:[/?#]|$)/i.exec(url);
-  return m?.[1] ? Number(m[1]) : null;
-}
-
-function prArtifactParts(url: string): { projectId: string; repoId: string; prId: number } | null {
-  if (!url.startsWith(PR_ARTIFACT_PREFIX)) return null;
-  const decoded = decodeURIComponent(url.slice(PR_ARTIFACT_PREFIX.length));
-  const [projectId, repoId, prRaw] = decoded.split('/');
-  const prId = Number(prRaw);
-  if (!projectId || !repoId || !Number.isSafeInteger(prId) || prId < 1) return null;
-  return { projectId, repoId, prId };
-}
-
-function repoForProject(currentRepo: string, teamProject: string | undefined): string {
-  if (!teamProject) return currentRepo;
-  const parts = currentRepo.split('/').filter(Boolean);
-  const envRaw = process.env['AZURE_DEVOPS_ORG_URL']?.trim().replace(/\/+$/, '');
-  const envUrl = envRaw ? (/^https?:\/\//i.test(envRaw) ? envRaw : `https://${envRaw}`) : undefined;
-  const hasOrgInEnv = envUrl ? new URL(envUrl).pathname.split('/').filter(Boolean).length > 0 : false;
-  if (parts.length >= 3) return `${parts[0]}/${teamProject}/${parts[2]}`;
-  if (parts.length === 2) return hasOrgInEnv ? `${teamProject}/${parts[1]}` : `${parts[0]}/${teamProject}`;
-  return teamProject;
-}
-
-function prBaseRepo(currentRepo: string, pr: AzurePr): string | null {
-  const projName = pr.repository?.project?.name;
-  const repoName = pr.repository?.name;
-  if (!projName || !repoName) return null;
-  const parts = currentRepo.split('/').filter(Boolean);
-  const envRaw = process.env['AZURE_DEVOPS_ORG_URL']?.trim().replace(/\/+$/, '');
-  const envUrl = envRaw ? (/^https?:\/\//i.test(envRaw) ? envRaw : `https://${envRaw}`) : undefined;
-  const hasOrgInEnv = envUrl ? new URL(envUrl).pathname.split('/').filter(Boolean).length > 0 : false;
-  if (parts.length >= 3 && !hasOrgInEnv) return `${parts[0]}/${projName}/${repoName}`;
-  if (parts.length >= 3) return `${parts[0]}/${projName}/${repoName}`;
-  return `${projName}/${repoName}`;
-}
 
 function isConflict(error: unknown): boolean {
   const e = error as { status?: unknown; stderr?: unknown; message?: unknown };
@@ -423,7 +348,8 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           try {
             const all: AzureComment[] = [];
             let token: string | undefined;
-            for (;;) {
+            // A work item that does not tell its count is asked.
+            while (wi.fields['System.CommentCount'] !== 0) {
               const q = `api-version=${COMMENTS_API_VERSION}${token ? `&continuationToken=${encodeURIComponent(token)}` : ''}`;
               const page = getJson<{ comments?: AzureComment[]; continuationToken?: string }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${wi.id}/comments?${q}`);
               all.push(...(page.comments ?? []));

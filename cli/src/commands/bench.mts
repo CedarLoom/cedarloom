@@ -8,7 +8,7 @@ import { pluginScript } from '../plugin.mts';
 
 // bench's arguments: init; run [<suite>] [--task <t>]... [--config <c>]... [--grade <g>] [--effort <e>[,<e>]...] [--mode <m>] [--flow <f>] [--review <r>] [--set <s>]... [--k <n>] [--split <split>] [--risk <class>] [--compare <version>] [--dry-run [--json]]; add or remove <owner/repo#n> [--suite <name>]
 // [--scope <scope>], add also [--dry-run] [--json]; list [--json]; suggest [--repo <owner/repo>] [--pick <n>] [--json]; today [<suite>] [--json]; report [<suite>]
-// [--since <t>]; runs [--json]; show <run> [<try>] [--json]; use <run> [--json]; export <run> [--with-titles] [--dry-run]; compare <file or run>... [--json]; stop; clean; screen [<suite>]; rescore [<suite>] [--missing] [--scorer <name>]. bench.mts checks the suite, the split, the version and the option values.
+// [--since <t>] [--by <factor>]; runs [--json]; show <run> [<try>] [--json]; use <run> [--json]; export <run> [--with-titles] [--dry-run]; compare <file or run>... [--json]; diff <started A> <started B> [--json]; stop; clean; screen [<suite>]; rescore [<suite>] [--missing] [--scorer <name>]. bench.mts checks the suite, the split, the version and the option values.
 function bench(args: string[]): Bench {
   const [sub, issue] = args, rest = args.slice(1);
   const plain = { value: 'plain' } as const;
@@ -29,6 +29,12 @@ function bench(args: string[]): Bench {
     if (sub === 'use') return only({ json: {} }, 1, 'bench use: not an argument here; bench use <run> [--json]');
     return only({ json: {} }, 2, 'bench show: not an argument here; bench show <run> [<try>] [--json]');
   }
+  if (sub === 'diff') {
+    const { positionals } = scan(rest, { json: {} }, 'bench diff: not an argument here; bench diff <started A> <started B> [--json]', { max: 2 });
+    // A run by its id or the time it started, which gives the id in digits.
+    if (positionals.length !== 2 || !positionals.every((run) => /^\d{17}$/.test(run.replace(/\D/g, '')))) throw new Usage('bench diff <started A> <started B> [--json]: give two runs as cedarloom bench runs lists them');
+    return { name: 'bench', args };
+  }
   if (sub === 'compare') {
     if (!scan(rest, { json: {} }, 'bench compare: not an argument here; bench compare <file or run>... [--json]', { max: 20, dash: true }).positionals.length) throw new Usage('bench compare <file or run>... [--json]: give at least two');
     return { name: 'bench', args };
@@ -38,7 +44,7 @@ function bench(args: string[]): Bench {
   if (sub === 'rescore') return only({ missing: {}, scorer: plain, run: plain }, 1, 'bench rescore: not an argument here; bench rescore [<suite> | --run <run>] [--missing] [--scorer checks|findings|judge]');
   if (sub === 'screen') return only({}, 1, 'bench screen: not an argument here; bench screen [<suite name or file>]');
   if (sub === 'promote') return only({ json: {} }, 1, 'bench promote: not an argument here; bench promote [<suite name or file>] [--json]');
-  if (sub === 'report') return only({ since: plain, latest: {} }, 1, 'bench report: not an argument here; bench report [<suite>] [--since <number>m|h|d or a date] [--latest]');
+  if (sub === 'report') return only({ since: plain, latest: {}, by: plain }, 1, 'bench report: not an argument here; bench report [<suite>] [--since <number>m|h|d or a date] [--latest] [--by plugin|skill|mcp|model|account|inventory]');
   if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>] | <JSON>]... [--grade <grade>] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk low|medium|high|critical] [--compare <version>] [--dry-run [--json]], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>] [--json], bench today [<suite name or file>] [--json], bench run --again <run> [--dry-run [--json]], bench rescore [<suite> | --run <run>] [--missing] [--scorer checks|findings|judge], bench runs [--json], bench show <run> [<try>] [--json], bench use <run> [--json], bench export <run> [--with-titles] [--dry-run], bench compare <file or run>... [--json], bench stop [<run>], bench screen [<suite name or file>], bench promote [<suite name or file>] [--json], bench clean or bench report [<suite>] [--since <t>]');
   // --task, --config and --set repeat; every other option once.
   const many = { value: 'plain', multiple: true } as const;
@@ -109,13 +115,18 @@ export default command({
   bench compare <file or run>... [--json]
                                    exported files and your own runs side by side; says when their tasks differ, so that their numbers
                                    cannot be compared; - reads a JSON list of files from stdin
+  bench diff <started A> <started B> [--json]
+                                   what changed between two bench runs, per configuration they both ran: inventory, settings, models,
+                                   flow or rules file, plugin and CLI versions, and each measure's change on the tasks both ran, with
+                                   its paired 95% interval; a run by its id or the time it started
   bench stop [<run>]               stop the running bench run, with a run only that one; its finished tries stay
   bench clean                      remove the kept trials (bench.retainTrials) last written more than 14 days ago
-  bench report [<suite>] [--since <t>] [--latest]
+  bench report [<suite>] [--since <t>] [--latest] [--by plugin|skill|mcp|model|account|inventory]
                                    each configuration's quality, reliability, stability, time, cost, independence and scope in
                                    bench.jsonl per risk class, size and language, with its 95% interval clustered by task, and the
                                    paired difference of two solve rates on the same tasks (--since: m, h, d or a date; --latest:
-                                   each suite's newest suite run per repository alone)
+                                   each suite's newest suite run per repository alone); --by splits the solve rate and the tokens, time
+                                   and cost per solved task by what was active in each run (plugin, skill, mcp: by its inventory)
   bench promote [<suite>] [--json]
                                    per risk class of the suite's held-out runs: each configuration's solve rate with its 95%
                                    interval, tokens and minutes per solved task, the cheapest one not significantly worse than the
