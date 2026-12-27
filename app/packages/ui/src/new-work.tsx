@@ -1,21 +1,15 @@
 import type { WorkMode } from '@cedarloom/core';
 import { Switch } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { useReadOnly } from './client-context.ts';
 import { useLost } from './frame.tsx';
 import { shortRepoOf } from './github-page.ts';
 import { None } from './listing.tsx';
 import { text } from './message.ts';
-import { type Said, SaidLine } from './said.tsx';
+import { SaidLine } from './said.tsx';
 import { modeIn, type WatchedRepos } from './watched-repos.ts';
-import { useModeChange } from './work-mode.tsx';
-
-interface Change {
-  repo: string;
-  from: WorkMode;
-  to: WorkMode;
-}
+import { type ModeChange, useModeChange, useModeSaid } from './work-mode.tsx';
 
 // New work of one project: its mode Build, or Fix, in which what runs still ends.
 const NewWork = ({
@@ -27,7 +21,7 @@ const NewWork = ({
   client: Api;
   repo: string;
   mode: WorkMode;
-  changed: (change: Change | null) => void;
+  changed: (change: ModeChange | null) => void;
 }): ReactNode => {
   const change = useModeChange(client);
   const locked = [useLost(), useReadOnly()].includes(true);
@@ -56,25 +50,10 @@ export const useNewWork = (
   client: Api,
   watched: WatchedRepos,
 ): { cell: (repo: string) => ReactNode; said: ReactNode } => {
-  const [said, setSaid] = useState<Said | null>(null);
-  const back = useModeChange(client);
-  const say = (next: Omit<Said, 'id'>): void => setSaid((last) => ({ ...next, id: (last?.id ?? 0) + 1 }));
-  const undo = ({ repo, from }: Change): void =>
-    void back.send({ repo, mode: from }).then((answered) => {
-      if (!answered) return;
-      const name = text('ui.new-work.label', { repo: shortRepoOf(repo) });
-      say({ name, words: text('ui.settings.undone', { key: name }), undo: null });
-    });
-  const changed = (change: Change | null): void => {
-    back.reset();
-    if (change === null) setSaid(null);
-    else
-      say({
-        name: text('ui.new-work.label', { repo: change.repo }),
-        words: text('ui.new-work.said', { repo: shortRepoOf(change.repo), on: String(change.to === 'build') }),
-        undo: () => undo(change),
-      });
-  };
+  const { changed, said } = useModeSaid(client, {
+    name: (repo) => text('ui.new-work.label', { repo }),
+    words: ({ repo, to }) => text('ui.new-work.said', { repo: shortRepoOf(repo), on: String(to === 'build') }),
+  });
   return {
     cell: (repo) => {
       const mode = modeIn(watched, repo);
@@ -84,6 +63,6 @@ export const useNewWork = (
         <NewWork client={client} repo={repo} mode={mode} changed={changed} />
       );
     },
-    said: <SaidLine said={said} failed={back.error} />,
+    said,
   };
 };

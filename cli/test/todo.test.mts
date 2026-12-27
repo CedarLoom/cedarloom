@@ -209,7 +209,7 @@ test('cli: push-only todo lists the watcher\'s note of a failed push-only run on
   assert.equal(todo('todo', '--check', 'owner', 'o/r main push-only').stdout, 'done: no longer open\n');
 });
 
-test('cli: todo gives a used-up red fix the checks page, not a link in its worker\'s words, a pull request the trigger pull-requests leaves to you its own page, not a link in a check\'s name, and an unread config file the page on the config', () => {
+test('cli: todo gives a used-up red fix the checks page, not a link in its worker\'s words, a pull request the trigger pull-requests leaves to you its own page, not a link in a check\'s name, as a failed step on one does, and an unread config file the page on the config', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   fakeHost(home, hostAnswer);
   const state = join(home, 'state', 'cedarloom', 'watcher');
@@ -218,12 +218,14 @@ test('cli: todo gives a used-up red fix the checks page, not a link in its worke
   writeFileSync(join(state, 'notes.json'), JSON.stringify([
     { at, hold, key: 'o/r main red fix', text: 'red at caf2ab7: its build worker found no cause in the code: npm is down <https://status.example.com>. Fix it yourself: https://github.com/o/r/commit/caf2ab7/checks' },
     { at, hold, key: 'o/r#7', text: 'waits for you at https://github.com/o/r/pull/7 (the trigger pull-requests is off (user)), no worker starts: CI red: https://evil.example.com' },
+    { at, hold, key: 'o/r#8', text: 'step failed at https://github.com/o/r/pull/8 (HTTP 500: see https://status.example.com)' },
     { at, hold, key: '/home/me/cedarloom.json', text: 'notify.heartbeat: must be a ping URL, as https://hc-ping.com/<uuid>' },
   ]));
   const { steps } = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout);
   assert.deepEqual(steps.filter((s: { kind: string }) => s.kind === 'owner').map((s: { target: string; page: string }) => [s.target, s.page]), [
     ['o/r main red fix', 'https://github.com/o/r/commit/caf2ab7/checks'],
     ['o/r#7', 'https://github.com/o/r/pull/7'],
+    ['o/r#8', 'https://github.com/o/r/pull/8'],
     ['/home/me/cedarloom.json', 'https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md'],
   ]);
 });
@@ -370,7 +372,31 @@ test('cli: todo --json attaches structured question metadata via question.mts op
   const decisionStep = steps.find((s: { target: string }) => s.target === 'o/r#6');
   assert.deepEqual([decisionStep?.at, decisionStep?.question], ['2026-01-05T00:00:00.000Z', undefined]);
   assert.equal(issueStep?.question?.id, 'IC_issue5');
+  assert.equal(issueStep?.question?.text, 'Ship it?');
   assert.deepEqual(issueStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
   assert.equal(prStep?.question?.id, 'IC_pr9');
   assert.deepEqual(prStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
+});
+
+test('cli: todo lists the open question of an outside tracker\'s issue with its text, by the labels of the repository providers.issueMap maps it to, and checks it again by its KEY-n', () => {
+  const { home, cli } = setup(JSON.stringify({ providers: { issueMap: { ENG: { issues: 'linear', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: '/tmp/o-r' } } }, repos: { 'o/r': { labels: { needsHuman: 'wait' } } } }));
+  const issue = { number: 42, title: 'Pick a plan', state: 'OPEN', body: '', url: 'https://linear.app/acme/issue/ENG-42', labels: [{ name: 'wait' }], createdAt: '2026-01-05T00:00:00Z', updatedAt: '', closedAt: null };
+  fakeHost(home, hostAnswer, {
+    issues: { ENG: { wait: [issue] } },
+    items: { 'ENG#42': issue },
+    questions: { 'ENG#42': {
+      repo: 'ENG', kind: 'Issue', state: 'OPEN', labels: ['wait'], viewer: 'me', viewerPermission: 'WRITE', needsHuman: { label: 'wait', labelled: '2026-01-05T00:00:00Z', unlabelled: null },
+      issue: { id: issue.url, url: issue.url, author: 'other', body: '', at: '2026-01-05T00:00:00Z' }, reviews: [],
+      comments: [{ id: 'c1', url: `${issue.url}#c1`, author: 'me', body: 'CedarLoom follow-up question:\n\n> Ship it?\n> Or wait?\n\n- **A:** Ship now (Recommended)\n- **B:** Wait\n\n**Recommended (A):** Checks passed\n\n<!-- cedarloom: agent -->', at: '2026-01-05T00:01:00Z' }],
+    } },
+  });
+  const run = cli.env({ PATH: '/usr/bin:/bin' });
+  const { steps, reads } = JSON.parse(run('todo', '--json').stdout);
+  assert.deepEqual(steps.filter((s: { kind: string }) => s.kind === 'owner-issue'), [{
+    kind: 'owner-issue', target: 'ENG-42', reason: 'labelled wait: Pick a plan', page: issue.url, createdAt: issue.createdAt, at: '2026-01-05T00:01:00.000Z',
+    question: { id: 'c1', text: 'Ship it?\nOr wait?', recommended: 'A', options: [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }] },
+  }]);
+  // A key is no repository name, which a reader of reads expects.
+  assert.deepEqual(reads.map((r: { repo: string }) => r.repo), ['o/r']);
+  assert.equal(run('todo', '--check', 'owner-issue', 'ENG-42').stdout, 'open: labelled wait: Pick a plan\n');
 });

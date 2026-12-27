@@ -22,12 +22,13 @@ import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from '../footprin
 import { sensitiveFiles } from '../merge/hold.mts';
 import { MAX_DRAFTS } from '../schedules.mts';
 import { workerFailure } from '../starts.mts';
+import { passing } from '../starts/lost-runner.mts';
 import { filesOffHead, gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from '../write-access.mts';
 import { acceptedVerdicts, changesOf, reviewStanding } from './changes.mts';
 import { checkDecisionChange, ensureDecisionRecord } from './decisions.mts';
 import { parseDraft, readDraftFile, RUN_DRAFT, runDraft, seedDraft, writesDraft } from './draft.mts';
 import { endFlowRun, stopFlowRun } from './end.mts';
-import { checkBodyOf, DRAFT_FLOWS, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, rethrowGit, runSandbox, runStart, TEXT, TEXT_MS, unbuilt } from './facts.mts';
+import { checkBodyOf, DRAFT_FLOWS, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, rethrowGit, runSandbox, runStart, TEXT, TEXT_MS, unbuilt, Unread } from './facts.mts';
 import { covers } from './briefs.mts';
 import { type AgentStep, agentStepsOf, type MergeTarget, mergeTargetsOf, type Place, placeFields, placeName, placeOf, placeSide, planStep, recordTargetHead, samePlace, stepRuns } from './places.mts';
 import { authors, looserThan, pickable, pickTemplate, planOf, runPlan } from './plan.mts';
@@ -102,7 +103,7 @@ const startName = (step: string, place: Place, occurrence: number) => `start-${p
 // FIFO or file past 5 MiB, and removed once the step's end is recorded (dropFields): the workflow skill's text.mts fills the repository's
 // pull request template in the watcher's clone, which no worker of the run writes, and checks it with the run's issue body, its Done when
 // items. The pictures it names are copied from the same worktree (takePictures). A text other than the run's last is recorded (PR_TEXT). A build step whose worker wrote none, or fields past FIELDS_MAX, that do
-// not parse, that the template check refuses or that fill a body past BODY_MAX, give why it fails; a fix step's worker that wrote none
+// not parse, that the template check refuses or that fill a body past BODY_MAX, give why it fails; an outage while the owner's templates are read throws Unread, and the next poll judges the end again; a fix step's worker that wrote none
 // leaves the last text.
 function pullRequestText(state: RunState, step: FlowStep, place: Place, occurrence: number, tree: string): string | null {
   const folder = lstatSync(join(tree, '.cedarloom'), { throwIfNoEntry: false });
@@ -130,8 +131,12 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
     try {
       execFileSync(process.execPath, [TEXT, 'pr', join(tmp, 'fields.json'), join(tmp, 'body.md'), ...(issue ? ['--issue', join(tmp, 'issue.md')] : [])], { cwd: clone, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: TEXT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
     } catch (e) {
-      const said = String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n').filter(Boolean).slice(0, 5).join('; ');
-      return `its pull request fields fail the template check: ${said || message(e)}`;
+      const { status, stderr } = e as { status?: number; stderr?: unknown };
+      const said = String(stderr ?? '').trim().split('\n').filter(Boolean);
+      // Exit 2 alone: a problem line, exit 1, quotes the worker's fields, which could hold the run open.
+      const unread = status === 2 ? said.find((l) => l.startsWith('could not read the templates of ')) : undefined;
+      if (unread !== undefined && passing(new Error(unread))) throw new Unread(unread);
+      return `its pull request fields fail the template check: ${said.slice(0, 5).join('; ') || message(e)}`;
     }
     const last = state.artifacts.findLast((a) => a.kind === PR_TEXT), lastText = last && readArtifact(state.runId, last.id).toString('utf8');
     const { body, pictures } = takePictures(state.runId, step.id, tree, readFileSync(join(tmp, 'body.md'), 'utf8'), lastText === undefined ? {} : (JSON.parse(lastText) as { pictures?: Pictures }).pictures ?? {});
@@ -141,7 +146,10 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
     writeFileSync(join(tmp, 'text.json'), text);
     recordArtifact(state.runId, { sourcePath: join(tmp, 'text.json'), name: `pull-request-text-${name}.json`, kind: PR_TEXT, step: step.id });
     return null;
-  } catch (e) { return `the text of the run's pull request was not recorded: ${message(e)}`; } finally { rmSync(tmp, { recursive: true, force: true }); }
+  } catch (e) {
+    if (e instanceof Unread) throw e;
+    return `the text of the run's pull request was not recorded: ${message(e)}`;
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
 // Removes the fields file a step's worker wrote (PR_FIELDS) once the step's end is recorded, so a judgement again before it finds the
@@ -326,7 +334,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
       if (files === null) throw new Error('its session provider named no worktree its worker ran in');
       landHandOff(state, step, handed);
       judged = transitionOf(state, step, s, job.flow.reviewCommand, files);
-    } catch (e) { rethrowGit(e); judged = { transition: 'fail', reason: `its work on ${handed.branch} was not taken: ${message(e).split('\n')[0] ?? ''}` }; }
+    } catch (e) { if (e instanceof Unread) throw e; rethrowGit(e); judged = { transition: 'fail', reason: `its work on ${handed.branch} was not taken: ${message(e).split('\n')[0] ?? ''}` }; }
   } else judged = transitionOf(state, step, s, job.flow.reviewCommand);
   const { broken } = judged;
   // The worker's verdicts that hold for its head, recorded before its step's end, so the run's next review judges them too.

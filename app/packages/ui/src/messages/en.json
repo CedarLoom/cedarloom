@@ -181,6 +181,11 @@
           "oldest_ready_wait": ["It could start, but no worker took it yet."],
           "stale_claims": ["Work was claimed long ago and never released, so no one else takes it."],
           "branch_red": ["Its checks have failed for ", ["value"], " hours."],
+          "queue_broken": [
+            "The same check has failed for several pull requests for ",
+            ["value"],
+            " hours. They are queued again once it is fixed."
+          ],
           "release_pr": ["Its release pull request stays open, as it is red or behind its base branch."],
           "cpu_busy": ["Two readings in a row were above the limit, so work on this computer is slow."],
           "free_memory": ["Little memory is free, so programs may slow down or stop."],
@@ -224,6 +229,7 @@
           "oldest_ready_wait": ["A ready ticket waits too long"],
           "stale_claims": ["Old claims are still open"],
           "branch_red": ["The default branch of ", ["repo"], " is red"],
+          "queue_broken": ["One broken check holds up the merge queue of ", ["repo"]],
           "release_pr": ["The release of ", ["repo"], " is stuck"],
           "cpu_busy": ["The processor is busy"],
           "free_memory": ["The memory is almost full"],
@@ -1458,6 +1464,7 @@
           "oldest_ready_wait": ["Wait of the oldest ready ticket"],
           "stale_claims": ["Old claims"],
           "branch_red": ["Checks on the default branch"],
+          "queue_broken": ["Checks in the merge queue"],
           "release_pr": ["Release"],
           "cpu_busy": ["Processor use"],
           "free_memory": ["Free memory"],
@@ -2651,6 +2658,11 @@
     "ui.gates.confirm": ["Yes, merge it"],
     "ui.gates.confirm-title": ["Approve this critical change?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
+    "ui.gates.refused": [
+      "CedarLoom takes no answer here: ",
+      ["why"],
+      ". Merge the pull request yourself. For later approvals, set sandbox to srt, podman or docker."
+    ],
     "ui.gates.title": ["Owner gates"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
@@ -4293,7 +4305,7 @@
     ],
     "ui.projects.clone-branch": ["the clone's branch"],
     "ui.projects.empty": [
-      "The watcher watches no project yet. Name a repository and the folder of its clone in this command and run it in a terminal:"
+      "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
     ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.sync": [
@@ -6160,6 +6172,12 @@
           "other": ["Builds new tickets too"]
         }
       ]
+    ],
+    "ui.work-mode.name": ["Work mode of ", ["repo"]],
+    "ui.work-mode.said": [
+      ["repo"],
+      ": work mode is ",
+      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
     ],
     "ui.work-mode.set": [
       "Set the work mode of ",

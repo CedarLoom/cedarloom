@@ -10,6 +10,8 @@ export interface OpenGate {
   template?: Run['template'];
   head: string;
   openedAt: string;
+  /** Why cedarloom would refuse an answer. */
+  refusal?: Run['gateRefusal'];
 }
 
 const at = (time: string): number => Date.parse(time);
@@ -20,7 +22,7 @@ const at = (time: string): number => Date.parse(time);
  * its head, and a run that ended takes no decision.
  */
 export const openGates = (runs: readonly Run[]): OpenGate[] => {
-  const all = runs.flatMap(({ repo, pr, risk, template, status, gates }) =>
+  const all = runs.flatMap(({ repo, pr, risk, template, status, gates, gateRefusal }) =>
     repo === null || pr === null || (status !== undefined && status !== 'open')
       ? []
       : Object.values(gates)
@@ -30,6 +32,7 @@ export const openGates = (runs: readonly Run[]): OpenGate[] => {
             pr,
             risk,
             template,
+            refusal: gateRefusal,
             head: headSha,
             openedAt,
             open: state === 'open',

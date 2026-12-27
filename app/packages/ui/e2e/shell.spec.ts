@@ -752,3 +752,19 @@ test('pages whose answers arrive late shift less than 0.02', async ({ page, brow
   }
   expect(Object.entries(shifts).filter(([, shift]) => shift >= 0.02)).toEqual([]);
 });
+
+test('Escape closes "Not sent yet", opened by a click or by a key', async ({ page }) => {
+  await viewWith(page, machine, '/settings?tab=config');
+  const words = page.locator('.status-line .sent');
+  const pane = page.getByRole('complementary', { name: 'Not sent yet' });
+  const closes = async (): Promise<void> => {
+    await expect(pane).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(pane).toHaveCount(0);
+    await expect(words).toBeFocused();
+  };
+  await words.click();
+  await closes();
+  await words.press('Enter');
+  await closes();
+});

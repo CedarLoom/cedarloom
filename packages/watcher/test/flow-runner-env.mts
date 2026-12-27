@@ -18,7 +18,7 @@ process.env['XDG_CONFIG_HOME'] = join(root, 'config');
 // A home that does not exist: the host check cannot read the machine and allows 2, whatever this machine's memory and load; git keeps its config.
 Object.assign(process.env, { HOME: join(root, 'no-home'), GIT_CONFIG_GLOBAL: join(root, '.gitconfig'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 test.after(() => rmSync(root, { recursive: true, force: true }));
-// gh answers a call whose arguments hold a part of gh.json's answers with its output, refused where that is REFUSED; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
+// gh answers a call whose arguments hold a part of gh.json's answers with its output, refused where that is REFUSED and failed as in an outage where OUTAGE; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
 // comments gh.json sets, gives the default branch, with a cedarloom.json of the autonomy gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
 // the body it opened with, or an edit gave it, to pr-body.md, each attached image it names as an uploaded one, where gh.json sets uploads only that many before it fails, fails to view it where gh.json sets unread, and gives its checks.
 const ghBin = join(root, 'gh-bin');
@@ -46,6 +46,7 @@ const head = (b) => { try { return execFileSync(${JSON.stringify(git)}, ['-C', c
 const out = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v));
 const answer = (ctl.answers ?? []).find(([part]) => args.join(' ').includes(part));
 if (answer?.[1] === 'REFUSED') { console.error('gh: Resource not accessible by integration (HTTP 403)'); process.exit(1); }
+else if (answer?.[1] === 'OUTAGE') { console.error('HTTP 502: Bad Gateway (https://api.github.com/)'); process.exit(1); }
 else if (answer) out(answer[1]);
 else if (args.join(' ').includes('userContentEdits')) out(${JSON.stringify(UNEDITED)});
 else if (args[0] === 'api' && args[1] === 'user') out('me');

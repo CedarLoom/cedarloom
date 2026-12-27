@@ -34,8 +34,8 @@ export function polledStatus(job: Job, status: Status['status'], now: number) {
   if (status === 'needs-you') wait(job, 'owner', now); else endWaits(job, now, 'owner');
 }
 
-// What the poll of the jobs reads and fills: the watcher's config, its jobs with their caps and takes, and the slots, pull requests and
-// repositories (live, repo) they hold for the rest of the poll.
+// What the poll of the jobs reads and fills: the watcher's config, its jobs with their caps and takes, and the slots and pull
+// requests (live) they hold for the rest of the poll.
 export type JobsPoll = Pick<Poll, 'cfg' | 'jobs' | 'caps' | 'takes' | 'appBot' | 'running' | 'waiting' | 'aside' | 'merging'> & {
   memory: Memory;
   // The usage metrics the user config's caps switches on.
@@ -55,13 +55,13 @@ export const onPull = (job: Job): job is PullJob => job.pr !== undefined;
 export const regenerates = (job: PullJob): job is PullJob & { regenerate: NonNullable<Job['regenerate']> } => job.regenerate !== undefined;
 // A worker's own failure: failed without a result file, and not stopped, out of time, closed, gone or ended by a take of its run.
 export const crashed = ({ dropped }: Pick<JobsPoll, 'dropped'>, job: Job, s: Status) => s.status === 'failed' && s.result === null && !job.stopped && !job.outOfTime && !job.closed && !dropped.has(job) && !(job.takenAt !== undefined && Date.parse(job.takenAt) >= Date.parse(job.begun ?? job.started));
-// The job holds its slot, and a conflict follow-up its repository's merge.
+// The job holds its slot, and a conflict follow-up the others that share a file with it.
 export function hold({ running, merging }: Pick<JobsPoll, 'running' | 'merging'>, job: Job) {
   running.add(live(job));
-  if (job.conflict) merging.add(job.repo.toLowerCase());
+  if (job.conflict) merging.add(live(job));
 }
-// A take that landed since the poll read the takes stops the worker itself: what its status says is not the job's to act on. Its
-// slots and its repository's merge stay held.
+// A take that landed since the poll read the takes stops the worker itself: what its status says is not the job's to act on. What
+// it holds stays held.
 export function takeLanded(p: JobsPoll, job: Job): boolean {
   if (!takeMoved(p.takes, keysOf(job, p.jobs))) return false;
   hold(p, job);

@@ -189,6 +189,11 @@
           "oldest_ready_wait": ["Es könnte beginnen, aber noch kein Worker hat es übernommen."],
           "stale_claims": ["Arbeit wurde vor langer Zeit reserviert und nie freigegeben, niemand sonst übernimmt sie."],
           "branch_red": ["Seine Checks schlagen seit ", ["value"], " Stunden fehl."],
+          "queue_broken": [
+            "Derselbe Check scheitert seit ",
+            ["value"],
+            " Stunden bei mehreren Pull Requests. Sie kommen wieder in die Queue, sobald er behoben ist."
+          ],
           "release_pr": [
             "Sein Release-Pull-Request bleibt offen, denn er ist rot oder liegt hinter seinem Basis-Branch."
           ],
@@ -234,6 +239,7 @@
           "oldest_ready_wait": ["Ein bereites Ticket wartet zu lange"],
           "stale_claims": ["Alte Reservierungen sind noch offen"],
           "branch_red": ["Der Standard-Branch von ", ["repo"], " ist rot"],
+          "queue_broken": ["Ein defekter Check hält die Merge Queue von ", ["repo"], " auf"],
           "release_pr": ["Das Release von ", ["repo"], " hängt fest"],
           "cpu_busy": ["Der Prozessor ist ausgelastet"],
           "free_memory": ["Der Arbeitsspeicher ist fast voll"],
@@ -1537,6 +1543,7 @@
           "oldest_ready_wait": ["Wartezeit des ältesten bereiten Tickets"],
           "stale_claims": ["Alte Reservierungen"],
           "branch_red": ["Prüfungen auf dem Standard-Branch"],
+          "queue_broken": ["Prüfungen in der Merge Queue"],
           "release_pr": ["Release"],
           "cpu_busy": ["Prozessorauslastung"],
           "free_memory": ["Freier Arbeitsspeicher"],
@@ -2805,6 +2812,11 @@
     "ui.gates.confirm": ["Ja, mergen"],
     "ui.gates.confirm-title": ["Diese kritische Änderung freigeben?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Freigegeben"], "other": ["Abgelehnt"] }]],
+    "ui.gates.refused": [
+      "CedarLoom nimmt hier keine Antwort an: ",
+      ["why"],
+      ". Mergen Sie den Pull Request selbst. Für spätere Freigaben setzen Sie sandbox auf srt, podman oder docker."
+    ],
     "ui.gates.title": ["Freigaben des Owners"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
@@ -4551,7 +4563,7 @@
     ],
     "ui.projects.clone-branch": ["Branch des Clones"],
     "ui.projects.empty": [
-      "Der Watcher beobachtet noch kein Projekt. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
+      "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Reparieren, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
     ],
     "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
     "ui.projects.sync": [
@@ -6530,6 +6542,12 @@
           "other": ["Baut auch neue Tickets"]
         }
       ]
+    ],
+    "ui.work-mode.name": ["Arbeitsmodus von ", ["repo"]],
+    "ui.work-mode.said": [
+      ["repo"],
+      ": Arbeitsmodus ist ",
+      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }]
     ],
     "ui.work-mode.set": [
       "Arbeitsmodus von ",

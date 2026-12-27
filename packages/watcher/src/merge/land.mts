@@ -11,6 +11,7 @@ import { comment, COMMIT, type Config, headChecks, labelsOf, message, ownerLabel
 import { chose, defaulted } from '../ends.mts';
 import { addedDependencies, isManifest, manifestChanges } from '../merge-checks.mts';
 import type { Pr } from '../records/pull-request.mts';
+import { limited, passing } from '../starts/lost-runner.mts';
 import { mergeable, skipReason, withoutBots } from '../watch.mts';
 import { approve } from './approve.mts';
 import { conflictedFiles } from './comments.mts';
@@ -106,12 +107,15 @@ export function baseLinks(repo: string, baseTip: string): [string, () => string]
   if (tree.truncated) return `the tree of ${baseTip.slice(0, 7)} is more than GitHub lists`;
   return tree.links.map(([path, sha]) => [path, () => repositoryOf(repo).blobText(repo, sha)]);
 }
+// Whether a failed merge is tried again on the next poll. gh's own words and GraphQL's errors are the host's answer, which can quote a check
+// or a title that reads like an outage: of those only a rate limit is.
+const passes = (e: unknown) => (/^(?:GraphQL:|[X!] )/.test(message(e)) ? /^GraphQL: [^"]*rate limit/i.test(message(e)) && limited(e) : passing(e));
 // Merges pr pinned to the head the gate judged, never with --admin or --auto; where its base requires a merge queue (queue), enqueues it
 // pinned to that head, and the queue merges it later by its own merge method; not where a take landed since the poll's read (taken).
 // The review bots (bots) are never waited on (withoutBots). A part of a stack (stacked) merges by the asynchronous merge, which the legacy
 // merge endpoints cannot do for one, and which queues it where the base has a merge queue. learn keeps the branch rules a refusal's text
-// names and returns those new to it: the next poll checks them, so only another refusal is the owner's. approves: one the host blocks for an approval is approved here (approve.mts), not merged. Returns what happened.
-export function merge(repo: string, n: number, head: string, judged: { body: string; labels: Pr['labels'] }, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => [], stacked = false, learn: (refusal: string) => string[] = () => [], approves = false): string {
+// names and returns those new to it: the next poll checks them, so only another refusal is the owner's; a rate limit, a server error or a lost connection throws NextPoll. approves: one the host blocks for an approval is approved here (approve.mts), not merged. first: it goes to the front of the queue where the host can. Returns what happened.
+export function merge(repo: string, n: number, head: string, judged: { body: string; labels: Pr['labels'] }, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => [], stacked = false, learn: (refusal: string) => string[] = () => [], approves = false, first = false): string {
   // Read again: a check can turn red after the list was read (merge.mts does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
@@ -139,6 +143,8 @@ export function merge(repo: string, n: number, head: string, judged: { body: str
   let queued: string | null = null;
   // The asynchronous merge of a stack's part still runs: it ends by itself, merged or not.
   let running = false;
+  // The merge met a rate limit, a server error or a lost connection, which says nothing of the pull request.
+  let outage = false;
   try {
     // An auto-merge already on is not the gate's: off first, so a later head of the author's is not merged or enqueued by it unjudged.
     if ((stacked || queue) && now.autoMerge) repositoryOf(repo).disableAutoMerge(repo, n);
@@ -148,10 +154,11 @@ export function merge(repo: string, n: number, head: string, judged: { body: str
       if (result === 'queued') queued = head;
       else if (result === 'pending') running = true;
     } else if (queue) {
-      queued = repositoryOf(repo).enqueuePullRequest(repo, n, head);
+      queued = repositoryOf(repo).enqueuePullRequest(repo, n, head, first);
       if (queued === null) failed = 'the merge queue gave no entry';
     } else repositoryOf(repo).mergePullRequest(repo, n, head);
   } catch (e) {
+    outage = passes(e);
     refusal = String((e as { stderr?: string }).stderr || (e as Error).message);
     // A ruleset's refusal names its rules on the lines after the first.
     failed = escaped(refusal.replace(/\s+/g, ' ').trim().slice(0, 500));
@@ -167,10 +174,12 @@ export function merge(repo: string, n: number, head: string, judged: { body: str
     // Not read, or auto-merge not turned off: once more, so the stop leaves no merge for later.
     // A queue entry holds on until the host's queue merges it or takes it out; GitLab marks a train car as auto-merge, which stays.
     if (queued === null) try { repositoryOf(repo).disableAutoMerge(repo, n); } catch { /* none on, or still not reachable */ }
+    if (outage || passes(e)) throw new NextPoll(`not confirmed merged (${message(e)}), read again on the next poll`);
     const line = `not confirmed merged (${message(e)}); auto-merge may be on: check it; labelled ${labelsOf(repo).needsHuman}`;
     ownerLabel(repo, n, 'pull request', line);
     return line;
   }
+  if (outage && after.state === 'OPEN') throw new NextPoll(`not merged: ${failed}; tried again on the next poll`);
   if (after.autoMerge && queued === null) {
     const line = `not merged: the merge command turned on auto-merge, turned off again; labelled ${labelsOf(repo).needsHuman}`;
     ownerLabel(repo, n, 'pull request', line);

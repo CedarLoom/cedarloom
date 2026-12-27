@@ -210,7 +210,7 @@ cedarloom task you/trail-notes#2
 
 - **Nothing happens to the issue.** `cedarloom watch list` shows whether the repository may build: if it does not say `build`, run `cedarloom mode you/trail-notes build`. Else run `cedarloom queue`. It lists what starts next and, under each entry, why it waits. If `cedarloom status` says `watcher: not running`, read `cedarloom logs`, then start it again.
 - **The issue has the label `cl:needs-human`.** CedarLoom needs you. Read the newest comment on the issue. If it asks a question with options such as `A` and `B`, reply with the letter.
-- **The pull request is open, no check ran, and the issue got `cl:needs-human`.** The watcher waits 10 minutes for a check on the pull request, then gives up. Add a workflow like `check.yml` from the first guide.
+- **The pull request is open, no check ran, and the issue got `cl:needs-human`.** Your default branch requires a check that never reported. The watcher waits 10 minutes for it, then gives up. Add a workflow like `check.yml` from the first guide.
 
 ## Next
 
