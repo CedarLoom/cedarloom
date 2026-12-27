@@ -29,7 +29,7 @@ import { diffReviewers, type Suite, type Task } from '@cedarloom/watcher/bench-s
 import { versionAt } from './claude.mts';
 import { atCommit, check, checkEnvOf, cloneAt, contentOf, findingsLeft, gapLines, install, judged, launched, readsAnswer, retainTrial, scoreKey, screen, writeReference } from './grade.mts';
 import { factsOf, scopeOf } from './facts.mts';
-import { BENCH_REPO, changedSettings, configFolder, flowLabels, flowSteps, harness, type Launch, launches, ownFolders, usageRoom, withConfig } from './harness.mts';
+import { appliedSettings, BENCH_REPO, changedSettings, configFolder, flowLabels, flowSteps, harness, type Launch, launches, ownFolders, usageRoom, withConfig } from './harness.mts';
 import { BENCH_HOSTS } from './hosts.mts';
 import { type Doc, type Env, said, type Session, sumOf, TRANSCRIPT_MAX, usageOf } from './session.mts';
 import { refuseUnread, riskOf, tagged } from './suite.mts';
@@ -405,7 +405,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
       const loaded = pinned === undefined ? { version: installed.get(c.agent) ?? null } : { version: versionAt(pinned.folder), commit: pinned.commit };
       const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
       const h = harness(c, user, extPlugins, task.prompt);
-      const tokenCap = c.tokenCap ?? suite.tokenCap, settings = changedSettings(user, h.user);
+      const tokenCap = c.tokenCap ?? suite.tokenCap, settings = changedSettings(user, h.user), userConfig = appliedSettings(h.user);
       const { reviewer, judge } = diffReviewers(config.models, c.agent);
       for (let i = 1; i <= k; i++) {
         if (interrupted) return { runs, stopped: 'interrupted', refused };
@@ -426,7 +426,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         let setup: string | undefined, texts: string | undefined;
         const risk = riskOf(task, suite), size = tagged(task, 'size'), language = tagged(task, 'language');
         // What each line of the run holds, however it ended, and how it is appended.
-        const about = () => ({ at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, content: contentOf(task, refs[t]!), ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }), run: i, ...(risk === 'unknown' ? {} : { risk }), ...(size === undefined ? {} : { size }), ...(language === undefined ? {} : { language }) });
+        const about = () => ({ at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, content: contentOf(task, refs[t]!), ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, userConfig, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }), run: i, ...(risk === 'unknown' ? {} : { risk }), ...(size === undefined ? {} : { size }), ...(language === undefined ? {} : { language }) });
         const record = (run: Run) => {
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own. Under the lock, as a rescore replaces the file.
@@ -484,7 +484,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           let score: Run['judge'] | null = null;
           if (solved && final !== undefined) try { score = judged(task.prompt, final, judge, counted); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: the judge gave no score: ${said(e)}`); }
           let facts: Awaited<ReturnType<typeof factsOf>> = {};
-          try { facts = await factsOf(dir, new Date(begun).toISOString(), wallMs, runEnv, ccusage); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its cost, waiting time and repeated calls were not read: ${said(e)}`); }
+          try { facts = await factsOf(dir, new Date(begun).toISOString(), wallMs, runEnv, ccusage, (line) => log(`${task.title} ${labelOf(c)} run ${i}: ${line}`)); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its cost, waiting time and repeated calls were not read: ${said(e)}`); }
           const questions = ran.questions === undefined ? ran.asked : ran.questions + (ran.asked ?? 0);
           const run: Run = { ...about(), ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), solved, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, ...(ran.error === null ? {} : { failure: ran.halt ? 'halt' : ran.unmeasured ? 'bench' : 'crash' }), checks, ...(checks.length ? { before: before[t]! } : {}), account: ran.account, tokens: ran.tokens, wallMs, findings: findings?.length ?? null, ...(findings === null ? {} : { defects: findings }), ...(score === null ? {} : { judge: score }), ...facts, ...(questions === null ? {} : { questions }), ...(ran.refused === null ? {} : { refused: ran.refused }), ...(scope === undefined ? {} : { scope }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), ...(ran.escalated === undefined ? {} : { escalated: ran.escalated }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(findings === null ? {} : { findings: scoreKey('findings', task, reviewer, judge) }), ...(score === null ? {} : { judge: scoreKey('judge', task, reviewer, judge) }) } };
           record(run);

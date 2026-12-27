@@ -6810,6 +6810,14 @@
                   "maximum": 1000,
                   "default": 100,
                   "description": "The newest runs per suite whose diff, check output and secret-redacted transcript the bench keeps for diagnosis and cedarloom bench rescore; 0 keeps none. Only the user config sets it."
+                },
+                "regression": {
+                  "title": "Regression threshold",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "default": 20,
+                  "description": "The percent a bench run may raise the tokens or cost per solved task over the previous run before it is a regression."
                 }
               },
               "description": "What a bench run takes."
@@ -10682,6 +10690,14 @@
                   "maximum": 1000,
                   "default": 100,
                   "description": "The newest runs per suite whose diff, check output and secret-redacted transcript the bench keeps for diagnosis and cedarloom bench rescore; 0 keeps none. Only the user config sets it."
+                },
+                "regression": {
+                  "title": "Regression threshold",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "default": 20,
+                  "description": "The percent a bench run may raise the tokens or cost per solved task over the previous run before it is a regression."
                 }
               },
               "description": "What a bench run takes."
@@ -15942,6 +15958,14 @@
           "maximum": 1000,
           "default": 100,
           "description": "The newest runs per suite whose diff, check output and secret-redacted transcript the bench keeps for diagnosis and cedarloom bench rescore; 0 keeps none. Only the user config sets it."
+        },
+        "regression": {
+          "title": "Regression threshold",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 20,
+          "description": "The percent a bench run may raise the tokens or cost per solved task over the previous run before it is a regression."
         }
       },
       "description": "What a bench run takes.",

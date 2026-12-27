@@ -1264,8 +1264,12 @@ msgid "ui.bench.axis"
 msgstr "Waagrechte Achse"
 
 #. js-lingui-explicit-id
+msgid "ui.bench.diff"
+msgstr "{what, select, about {Lauf {before} zu Lauf {after}.} added {Nur im neueren Lauf: {list}} removed {Nur im älteren Lauf: {list}} same {Am Setup hat sich nichts geändert.} unread {Die Einstellungen wurden nicht verglichen, da ein Lauf sie nicht aufgezeichnet hat.} few {Weniger als 2 Aufgaben liefen in beiden, daher wird kein Messwert verglichen.} change {Änderung} name {Name} old {Vorher} new {Nachher} measure {Messwert} difference {Änderung (95 %)} unclear {nicht trennbar} solved {Gelöst} tokensPerSolved {Tokens je gelöster Aufgabe} timePerSolved {Zeit je gelöster Aufgabe} usdPerSolved {Kosten je gelöster Aufgabe} inventory {Inventar} settings {Einstellung} model {Modell} rules {Flow oder Regeln} plugin {Plugin} cli {CLI} other {}}"
+
+#. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, against {Die Setups} worse {Was schlechter wurde} runs {Läufe} compare {Läufe und Dateien vergleichen} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} other {Kosten je Modell}}"
+msgstr "{section, select, against {Die Setups} worse {Was schlechter wurde} runs {Läufe} compare {Läufe und Dateien vergleichen} diff {Was sich geändert hat} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} other {Kosten je Modell}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1877,11 +1881,11 @@ msgstr "Entscheidungen ansehen"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.group"
-msgstr "{kind, select, merge {Bereit zum Mergen} pull_needs_owner {Pull Requests für dich} owner_issue {Tickets für dich} owner_step {Andere Schritte} check_warned {Prüfungswarnungen} health {Gesundheitswarnungen} job_capped {Jobs am Nutzungslimit} job_set_aside {Zurückgestellte Jobs} usage_near {Nutzung nahe Grenze} watcher_restarted {Watcher-Neustarts} choices_made {Für dich getroffene Entscheidungen} kaizen_waits {Wartet auf Kaizen} other {Wartet}}"
+msgstr "{kind, select, merge {Bereit zum Mergen} pull_needs_owner {Pull Requests für dich} owner_issue {Tickets für dich} owner_step {Andere Schritte} check_warned {Prüfungswarnungen} health {Gesundheitswarnungen} job_capped {Jobs am Nutzungslimit} job_set_aside {Zurückgestellte Jobs} usage_near {Nutzung nahe Grenze} watcher_restarted {Watcher-Neustarts} choices_made {Für dich getroffene Entscheidungen} kaizen_waits {Wartet auf Kaizen} bench_regression {Bench-Regressionen} other {Wartet}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pill"
-msgstr "{pill, select, needs_owner {Braucht Sie} needs_human {Braucht Sie} merge_ready {Bereit zum Mergen} release {Release} plan {Plan} owner_step {Besitzerschritt} check_warned {Warnung} health {Gesundheit} job_capped {Nutzungslimit} job_set_aside {Zurückgestellt} usage_near {Nutzung} watcher_restarted {Neugestartet} choices_made {Entscheidungen} kaizen_waits {Kaizen} other {Wartet}}"
+msgstr "{pill, select, needs_owner {Braucht Sie} needs_human {Braucht Sie} merge_ready {Bereit zum Mergen} release {Release} plan {Plan} owner_step {Besitzerschritt} check_warned {Warnung} health {Gesundheit} job_capped {Nutzungslimit} job_set_aside {Zurückgestellt} usage_near {Nutzung} watcher_restarted {Neugestartet} choices_made {Entscheidungen} kaizen_waits {Kaizen} bench_regression {Regression} other {Wartet}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pick"

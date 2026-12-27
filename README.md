@@ -72,7 +72,7 @@ You can just describe a task. These commands start a specific kind of work:
 
 ## Hand issues to workers (optional)
 
-The orchestration part of the plugin starts a Claude Code, Codex or Antigravity worker for each issue you hand it, headless unless you pick another session provider, and its watcher looks after the pull requests.
+The orchestration part of the plugin starts a Claude Code, Codex, Antigravity, OpenCode or Copilot CLI worker for each issue you hand it, headless unless you pick another session provider, and its watcher looks after the pull requests. The OpenCode and Copilot CLI workers are [experimental](docs/providers/session.md).
 
 Step by step, from the setup to the first pull request: [Let CedarLoom build your tickets](https://cedarloom.github.io/cedarloom/guides/let-cedarloom-build-your-tickets).
 
@@ -124,17 +124,27 @@ The plugin holds these parts. The [features](docs/plugins/index.md#features) in 
 
 | Command | What it does |
 |---|---|
+| `/workflow <task>` | Picks the task's flow by its risk class and works by it, up to the pull request. |
 | `/research <task>` | Runs the task as research, without Claude guessing the kind of task. |
 | `/spec <task>` | Settles one task with you and writes the spec. |
+| `/shape [<goal>...]` | Plans one or more goals and shows the settled decisions and the open questions in one message. |
+| `/refine [split] <ticket>` | Refines one ticket into a spec that is ready to build, with checks, risk class and size; with `split`, splits a large one. |
+| `/second-opinion <question> [<paths>]` | Asks models of several vendors the same question, read-only, and compares their answers. |
+| `/catch-up` | Says in a few lines what the current chat or worker is for, where it stands and whether it is still needed. |
+| `/revive <pull request or branch>` | Checks whether an old pull request or branch is still needed and gives one verdict: update, rework or close. An update merges the default branch in and pushes to that branch. |
 | `/away` | Every session on this computer works alone until `off` or for a span. |
 | `/away off` | Comes back and asks you every saved question in one message. |
 | `/setup [<area>...]` | Sets up or updates a repository for agents as a guided sequence: the areas you pick, each in its scope, asking only what your answers open. |
 | `/maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
+| `/restructure [map \| plan \| file \| build] [<scope path>]` | Restructures a codebase into layers: maps it, plans the target, files the issues and builds them as pull requests. |
 | `/audit [fix]` | Checks agent instructions, docs or code and lists findings; with `fix`, cuts text that says nothing and makes one change per finding, each for you to approve. |
 | `/backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
 | `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
 | `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |
 | `/kaizen` | Prints the watcher's task measures for this week and the one before, headed by tokens per merged change, ranks the mishap log's causes, and proposes changes for you to decide. |
+| `/flows [<request>]` | Creates or changes a flow, one of its steps or the rule that picks the flow for a task, once you approve it. |
+| `/triggers [<request>]` | Creates, changes, switches, tests or removes a trigger, which starts a flow on an event or at a time. |
+| `/flow-build`, `/flow-review`, `/flow-security-review`, `/flow-fix`, `/flow-recheck` | The single steps of a flow run. The flow starts them; for a whole task, use `/workflow`. |
 | `cedarloom <command>` | In a terminal: starts, stops and checks the [watcher](docs/watcher/index.md) and edits the user config; `cedarloom start`, `restart`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](docs/cli/), installed with `npm install --global @cedarloom/cli`. |
 
 Each command also runs by its long form, which works even where another plugin has a command of the same name: `/cedarloom:<name>` for `cedarloom` skills (such as `/cedarloom:setup`) and `/cedarloom-skills:<name>` for `@cedarloom/skills` skills (such as `/cedarloom-skills:spec`). What each command writes: [Skills](docs/skills.md).
@@ -161,7 +171,7 @@ claude plugin update cedarloom@cedarloom
 
 With the [`cedarloom` command](cli/README.md) installed, `cedarloom update` does both and restarts a running watcher; its workers keep running, and the restarted watcher picks them up. Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one. Background: [Claude Code docs](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated).
 
-When `cedarloom update` stops partway, update the command first, then run it again: `npm install --global @cedarloom/cli@latest`, then `cedarloom update`. That is also the way from 0.58.0 to 0.59.0, where 0.58.0 stops at `invalid skills-version.json`.
+When `cedarloom update` stops partway, update the command first, then run it again: `npm install --global @cedarloom/cli@latest`, then `cedarloom update`.
 
 ## Uninstall
 

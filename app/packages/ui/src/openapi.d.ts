@@ -5991,6 +5991,62 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/bench/diff': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          before: string;
+          after: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchDiff'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/bench/runs/{run}': {
     parameters: {
       query?: never;
@@ -8107,6 +8163,7 @@ export interface components {
         | 'api.internal'
         | 'api.not-found'
         | 'artifact.unknown'
+        | 'attention.bench-regression'
         | 'attention.check-failed'
         | 'attention.check-warned'
         | 'attention.choices-critical'
@@ -8327,6 +8384,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -8433,6 +8491,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -8556,6 +8615,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -8917,6 +8977,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -9073,6 +9134,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -9332,6 +9394,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -9444,6 +9507,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -10322,6 +10386,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -10534,6 +10599,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -10688,6 +10754,7 @@ export interface components {
             | 'api.internal'
             | 'api.not-found'
             | 'artifact.unknown'
+            | 'attention.bench-regression'
             | 'attention.check-failed'
             | 'attention.check-warned'
             | 'attention.choices-critical'
@@ -10888,6 +10955,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -11065,6 +11133,61 @@ export interface components {
         parts: ('models' | 'flow' | 'rules')[];
         models: string[];
       } | null;
+      regressions: {
+        before: string;
+        after: string;
+        /** Format: date-time */
+        at: string;
+        repo: string | null;
+        suite: string;
+        setup: string;
+        /** @enum {string} */
+        risk: 'low' | 'medium' | 'high' | 'critical' | 'unknown';
+        /** @enum {string} */
+        measure: 'solved' | 'tokensPerSolved' | 'usdPerSolved';
+        was: number;
+        now: number;
+      }[];
+    };
+    BenchDiffInput: {
+      before: {
+        run: string;
+        suite: string;
+        /** Format: date-time */
+        started: string;
+      };
+      after: {
+        run: string;
+        suite: string;
+        /** Format: date-time */
+        started: string;
+      };
+      added: string[];
+      removed: string[];
+      setups: {
+        setup: string;
+        changes: {
+          /** @enum {string} */
+          kind: 'inventory' | 'settings' | 'model' | 'rules' | 'plugin' | 'cli';
+          name: string;
+          before: string | null;
+          after: string | null;
+        }[];
+        settingsRead: boolean;
+        measures: {
+          /** @enum {string} */
+          key: 'solved' | 'tokensPerSolved' | 'timePerSolved' | 'usdPerSolved';
+          /** @enum {string} */
+          unit: 'share' | 'tokens' | 'ms' | 'usd';
+          tasks: number;
+          before: number;
+          after: number;
+          difference: number;
+          low: number;
+          high: number;
+          separable: boolean;
+        }[];
+      }[];
     };
     BenchShowInput: {
       run: {
@@ -11702,6 +11825,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -11879,6 +12003,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -12019,6 +12144,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -12332,6 +12458,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -12847,6 +12974,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -13519,6 +13647,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -13815,6 +13944,7 @@ export interface components {
         | 'api.internal'
         | 'api.not-found'
         | 'artifact.unknown'
+        | 'attention.bench-regression'
         | 'attention.check-failed'
         | 'attention.check-warned'
         | 'attention.choices-critical'
@@ -14035,6 +14165,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -14141,6 +14272,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -14264,6 +14396,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -14625,6 +14758,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -14781,6 +14915,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -15040,6 +15175,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -15152,6 +15288,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -16030,6 +16167,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -16242,6 +16380,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -16396,6 +16535,7 @@ export interface components {
             | 'api.internal'
             | 'api.not-found'
             | 'artifact.unknown'
+            | 'attention.bench-regression'
             | 'attention.check-failed'
             | 'attention.check-warned'
             | 'attention.choices-critical'
@@ -16596,6 +16736,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -16773,6 +16914,61 @@ export interface components {
         parts: ('models' | 'flow' | 'rules')[];
         models: string[];
       } | null;
+      regressions: {
+        before: string;
+        after: string;
+        /** Format: date-time */
+        at: string;
+        repo: string | null;
+        suite: string;
+        setup: string;
+        /** @enum {string} */
+        risk: 'low' | 'medium' | 'high' | 'critical' | 'unknown';
+        /** @enum {string} */
+        measure: 'solved' | 'tokensPerSolved' | 'usdPerSolved';
+        was: number;
+        now: number;
+      }[];
+    };
+    BenchDiff: {
+      before: {
+        run: string;
+        suite: string;
+        /** Format: date-time */
+        started: string;
+      };
+      after: {
+        run: string;
+        suite: string;
+        /** Format: date-time */
+        started: string;
+      };
+      added: string[];
+      removed: string[];
+      setups: {
+        setup: string;
+        changes: {
+          /** @enum {string} */
+          kind: 'inventory' | 'settings' | 'model' | 'rules' | 'plugin' | 'cli';
+          name: string;
+          before: string | null;
+          after: string | null;
+        }[];
+        settingsRead: boolean;
+        measures: {
+          /** @enum {string} */
+          key: 'solved' | 'tokensPerSolved' | 'timePerSolved' | 'usdPerSolved';
+          /** @enum {string} */
+          unit: 'share' | 'tokens' | 'ms' | 'usd';
+          tasks: number;
+          before: number;
+          after: number;
+          difference: number;
+          low: number;
+          high: number;
+          separable: boolean;
+        }[];
+      }[];
     };
     BenchShow: {
       run: {
@@ -17410,6 +17606,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -17597,6 +17794,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -17737,6 +17935,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -18050,6 +18249,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -18565,6 +18765,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'
@@ -19237,6 +19438,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
           | 'attention.choices-critical'

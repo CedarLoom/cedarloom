@@ -147,6 +147,7 @@ export {
 export {
   BenchCompare,
   BenchComparison,
+  BenchDiff,
   BenchExport,
   BenchExportQuery,
   type BenchPart,

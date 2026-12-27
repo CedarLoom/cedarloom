@@ -13,6 +13,7 @@ import { type Configuration, counts, isObject, labelOf, modelLabel, type Run } f
 import type { Suite } from '@cedarloom/watcher/bench-suite';
 import { BENCH_HOSTS } from './hosts.mts';
 import { failsOften } from './measures.mts';
+import { REGRESSION } from './regression.mts';
 import { type Compared, compareRuns, type Held, HELD, pickOf, type ModelPick, UNDECIDED } from './report.mts';
 import { riskOf } from './suite.mts';
 
@@ -32,6 +33,13 @@ export function configOf(repo: string | null): Config | undefined {
     console.error(`warning: the config is refused, so today's configuration is not marked: ${escaped((e.message.split('\n')[0] ?? '').trim())}`);
     return undefined;
   }
+}
+
+// The percent of bench.regression for repo: its clone's config's, else the user config's, REGRESSION with a refused one.
+export function regressionPercent(repo: string | null): number {
+  const config = configOf(repo);
+  if (config !== undefined) return config.bench.regression;
+  try { return resolveConfig({ project: null, ...(repo === null ? {} : { repo }) }).bench.regression; } catch (e) { if (!(e instanceof Refused)) throw e; return REGRESSION; }
 }
 
 // The flow an issue of risk runs today, by its class alone: the implement trigger's own, else the first flow.select rule that names no
