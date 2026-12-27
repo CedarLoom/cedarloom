@@ -392,6 +392,8 @@ test('gitea and forgejo comparedFiles: a diff cut off anywhere, or one that lack
     assert.equal(read(flavor, DIFF, two), null);
     // A host whose git fails halfway writes its error behind the part it sent.
     for (let end = 0; end <= DIFF.length; end++) assert.equal(read(flavor, `${DIFF.slice(0, end)}{"message":"","url":"https://git.example.com/api/swagger"}\n`), null, `${flavor} failed at ${end}`);
+    const json = '{"message":"Not Found","url":"https://x"}';
+    assert.deepEqual(read(flavor, DIFF.replace('three', json)), [{ ...CHANGED, patch: `@@ -1 +1,2 @@\n-one\n+two\n+${json}` }]);
   }
 });
 
