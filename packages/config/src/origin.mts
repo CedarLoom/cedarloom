@@ -3,11 +3,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { originRepository } from '@cedarloom/contracts/names';
+import { REPO_VARS } from '@cedarloom/shared/child';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { Refused, shown } from './values.mts';
 
-// Variables that point git at another repository than the project's, and the -c settings of the command whose git hook runs this.
-const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
+// The -c settings of the command whose git hook runs this.
 const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
 
 // git's environment without the caller's repository variables, and inside a git hook without its -c settings; no prompt.

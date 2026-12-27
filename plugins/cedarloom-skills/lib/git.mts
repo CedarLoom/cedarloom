@@ -4,6 +4,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { accessSync, closeSync, constants, lstatSync, openSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { REPO_VARS } from '@cedarloom/shared/child';
 
 // Find an executable regular file in absolute directories of PATH. Never searches relative PATH entries
 // or the current working directory. Where the system starts programs by extension it lists them in PATHEXT, and a file
@@ -60,9 +61,7 @@ const SYSTEM_GIT_PATHS = [
 // Only a path that is complete on this system counts: another system's path would name a file in the current folder or drive.
 export const GIT: string | undefined = SYSTEM_GIT_PATHS.find((p) => resolve(p) === p && Boolean(statSync(p, { throwIfNoEntry: false })?.isFile()));
 
-// Variables set by git hooks or `git rebase --exec` that redirect git to another repo or index.
-// When any repo variable is present, GIT_CONFIG_* variables from that hook are dropped too.
-const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/i;
+// When any of REPO_VARS is present, as in a git hook or `git rebase --exec`, that command's GIT_CONFIG_* variables are dropped too.
 const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/i;
 
 export function gitEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string | undefined> {
