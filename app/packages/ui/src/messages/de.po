@@ -189,7 +189,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Projekt} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} switch {An} rule {Regel} refused_7 {Abgelehnt, 7 Tage} host {Beim Host} cedarloom {CedarLoom} in_force {In Kraft} queued {Bereit} working {In Arbeit} review {Im Review} needs {Braucht Sie} shipped {Gemergt, 24 h} new_work {Neue Arbeit} place {Platz} starts {Startet} why {Warum hier} other {{column}}}"
+msgstr "{column, select, per_solved {Kosten je gelöstem Versuch} check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Projekt} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Issue} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Vorlage} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} switch {An} rule {Regel} refused_7 {Abgelehnt, 7 Tage} host {Beim Host} cedarloom {CedarLoom} in_force {In Kraft} queued {Bereit} working {In Arbeit} review {Im Review} needs {Braucht Sie} shipped {Gemergt, 24 h} new_work {Neue Arbeit} place {Platz} starts {Startet} why {Warum hier} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -1237,7 +1237,7 @@ msgstr "Waagrechte Achse"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, runs {Läufe} compare {Läufe und Dateien vergleichen} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} other {Kosten je Modell}}"
+msgstr "{section, select, against {Die Setups} worse {Was schlechter wurde} runs {Läufe} compare {Läufe und Dateien vergleichen} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} other {Kosten je Modell}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1360,10 +1360,6 @@ msgid "ui.bench.advice.label"
 msgstr "Empfehlung"
 
 #. js-lingui-explicit-id
-msgid "ui.bench.advice.running"
-msgstr "Der Lauf ist noch nicht fertig, das kann sich also ändern."
-
-#. js-lingui-explicit-id
 msgid "ui.bench.advice.why"
 msgstr "{part, select, use_quality {Es ist klar das beste. {measure}: {value}, das nächstbeste Setup, {other}, hat {against}.} use_cost {Es ist etwa so gut wie das beste und klar günstiger. {measure}: {value}, das nächstgünstigste Setup, {other}, hat {against}.} keep_quality {Ihr heutiges Setup ist klar das beste. {measure}: {value}, das nächstbeste Setup, {other}, hat {against}.} keep_cost {Ihr heutiges Setup ist etwa so gut wie das beste und klar günstiger. {measure}: {value}, das nächstgünstigste Setup, {other}, hat {against}.} close_today {Behalten Sie, was Sie haben, {setup}: Kein anderes Setup ist klar besser oder günstiger. Die Tabelle zeigt, was eine klare Antwort braucht.} alone_none {Weniger als zwei Setups haben Versuche, die zählen.} unsolved_none {Behalten Sie, was Sie haben: Diese Aufgaben zeigen keinen Unterschied zwischen den Setups.} other {Kein Setup ist klar besser oder günstiger. Die Tabelle zeigt, was eine klare Antwort braucht.}}"
 
@@ -1425,7 +1421,7 @@ msgstr "{bench}, {started}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.fact"
-msgstr "{fact, select, start {Start} end {Ende} duration {Dauer} cost {Kosten (geschätzt)} tasks {Aufgaben} tries {Versuche} score {Punktzahl} checks {Bestandene Prüfungen} time {Zeit} tokens {Tokens} runs {Versuche} other {Geänderte Dateien}}"
+msgstr "{fact, select, setups {Setups} start {Start} end {Ende} duration {Dauer} cost {Kosten (geschätzt)} tasks {Aufgaben} tries {Versuche} score {Punktzahl} checks {Bestandene Prüfungen} time {Zeit} tokens {Tokens} other {Geänderte Dateien}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start"
@@ -1445,7 +1441,7 @@ msgstr "{risk, select, low {Niedrig} medium {Mittel} high {Hoch} critical {Kriti
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.part"
-msgstr "{part, select, setups {Setups im Vergleich} tasks {Aufgaben} plan {Was dieser Lauf braucht} other {Vorgeschlagene Aufgaben}}"
+msgstr "{part, select, setups {Setups im Vergleich} tasks {Aufgaben} plan {Dieser Lauf} other {Vorgeschlagene Aufgaben}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.repo"
@@ -1629,7 +1625,7 @@ msgstr "Übernehmen"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.use.done"
-msgstr "In Ihrer Benutzerkonfiguration gesetzt. Neue Builds verwenden es."
+msgstr "In Ihrer Benutzerkonfiguration gesetzt. Ab {time} gestartete Builds nutzen es."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.menu"
@@ -5614,6 +5610,46 @@ msgstr "Neue Ausgabe wird nicht verfolgt. Zum Folgen ans Ende scrollen."
 #. js-lingui-explicit-id
 msgid "ui.uptime.column"
 msgstr "{column, select, from {Seit} state {Zustand} other {Dauer}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.about"
+msgstr "Die Bench probiert Setups an denselben Aufgaben. Öffnen Sie einen Lauf, um ihn mit dem vorigen zu vergleichen."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.against"
+msgstr "Gegen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.against.note"
+msgstr "{has, select, yes {Besser und schlechter gelten gegenüber dem hier gewählten Lauf.} other {Es gibt keinen anderen Lauf zum Vergleichen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.delta"
+msgstr "{way, select, new {nicht in jenem Lauf} better {besser, {sign}{by}} worse {schlechter, {sign}{by}} other {gleich}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.reached"
+msgstr "{state, select, running {Die Bench läuft noch: {tries} von {planned} Versuchen sind beendet, das kann sich also ändern.} running_open {Die Bench läuft noch: {tries} Versuche sind beendet, das kann sich also ändern.} stopped {Der Lauf stoppte nach {tries} von {planned} Versuchen.} other {Der Lauf stoppte nach {tries} Versuchen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.compare.picked"
+msgstr "Gewählte Läufe vergleichen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.sum"
+msgstr "{runs, plural, one {# Versuch} other {# Versuche}}{known, select, yes {, etwa {cost}} other {, Kosten unbekannt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.ask"
+msgstr "{runs, plural, one {# Versuch} other {# Versuche}}{known, select, yes { für etwa {cost} starten} other { starten? Die Kosten sind unbekannt}}?"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.start.confirm"
+msgstr "Lauf starten"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.undone"
+msgstr "Zurückgenommen. Builds nutzen wieder, was vorher galt."
 
 #. js-lingui-explicit-id
 msgid "ui.organization.note"

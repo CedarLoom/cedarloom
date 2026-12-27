@@ -71,9 +71,14 @@ export const AdviceBox = ({ show, nameOf }: Names): ReactNode => {
         {text('ui.bench.advice', { kind, setup: setup === null ? '' : nameOf(setup) })}
       </Title>
       <Text>{whyText({ show, nameOf })}</Text>
-      {/* The line stays when the run ends, so nothing below moves. */}
+      {/* How far a run that still runs or stopped came; the line stays when the run ends, so nothing below moves. */}
       <Text size="sm" c="dimmed" mih="1.5rem">
-        {show.run.state === 'running' && text('ui.bench.advice.running')}
+        {show.run.state !== 'done' &&
+          text('ui.bench.reached', {
+            state: show.run.planned === null ? `${show.run.state}_open` : show.run.state,
+            tries: show.run.tries,
+            planned: show.run.planned ?? 0,
+          })}
       </Text>
     </Paper>
   );

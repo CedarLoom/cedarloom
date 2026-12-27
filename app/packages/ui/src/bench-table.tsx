@@ -38,13 +38,13 @@ const moreText = ({ verdict, best, more }: Measure): string => {
 
 // The value of each setup with its likely range, the best one marked, and whether that is clear. Each cell keeps its second line, so
 // a range that appears moves nothing.
-const Values = ({ measure, setups }: { measure: Measure; setups: readonly string[] }): ReactNode => (
+const Values = ({ measure, setups, nameOf }: { measure: Measure } & Pick<Heads, 'setups' | 'nameOf'>): ReactNode => (
   <>
     {setups.map((setup) => {
       const found = measure.setups.find((one) => one.setup === setup);
       const best = measure.best === setup;
       return (
-        <Table.Td key={setup} className="bench-value" data-best={best}>
+        <Table.Td role="cell" key={setup} className="bench-value" data-best={best} data-label={nameOf(setup)}>
           <span>
             {valueText(found?.value ?? null, measure.unit)}
             {best && <span className="bench-best">{text('ui.bench.mark', { mark: 'best' })}</span>}
@@ -53,7 +53,11 @@ const Values = ({ measure, setups }: { measure: Measure; setups: readonly string
         </Table.Td>
       );
     })}
-    <Table.Td className="bench-value bench-verdict">
+    <Table.Td
+      role="cell"
+      className="bench-value bench-verdict"
+      data-label={text('ui.bench.head', { column: 'verdict' })}
+    >
       <span>{text('ui.bench.verdict', { verdict: measure.verdict ?? 'none' })}</span>
       <small>{moreText(measure)}</small>
     </Table.Td>
@@ -66,31 +70,33 @@ const GroupRows = ({
   main,
   others,
   setups,
+  nameOf,
 }: {
   group: string;
   main: Measure;
   others: readonly Measure[];
-  setups: readonly string[];
-}): ReactNode => {
+} & Pick<Heads, 'setups' | 'nameOf'>): ReactNode => {
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <>
-      <Table.Tr>
-        <Table.Th scope="row" className="bench-value">
+      <Table.Tr role="row">
+        <Table.Th role="rowheader" scope="row" className="bench-value">
           <button type="button" className="bench-group" aria-expanded={open} onClick={() => setOpen(!open)}>
             <Chevron size={14} aria-hidden />
             {text('ui.bench.group', { group })}
           </button>
           <small>{measureText(main.key)}</small>
         </Table.Th>
-        <Values measure={main} setups={setups} />
+        <Values measure={main} setups={setups} nameOf={nameOf} />
       </Table.Tr>
       {open &&
         others.map((measure) => (
-          <Table.Tr key={measure.key} className="bench-detail">
-            <Table.Th scope="row">{measureText(measure.key)}</Table.Th>
-            <Values measure={measure} setups={setups} />
+          <Table.Tr role="row" key={measure.key} className="bench-detail">
+            <Table.Th role="rowheader" scope="row">
+              {measureText(measure.key)}
+            </Table.Th>
+            <Values measure={measure} setups={setups} nameOf={nameOf} />
           </Table.Tr>
         ))}
     </>
@@ -104,16 +110,20 @@ interface Heads {
 }
 
 const Head = ({ setups, nameOf, marks }: Heads): ReactNode => (
-  <Table.Thead>
-    <Table.Tr>
-      <Table.Th w="10rem">{text('ui.bench.head', { column: 'measure' })}</Table.Th>
+  <Table.Thead role="rowgroup">
+    <Table.Tr role="row">
+      <Table.Th role="columnheader" w="10rem" className="bench-head-only">
+        {text('ui.bench.head', { column: 'measure' })}
+      </Table.Th>
       {setups.map((setup) => (
-        <Table.Th key={setup}>
+        <Table.Th role="columnheader" key={setup}>
           {nameOf(setup)}
           {marks?.(setup)}
         </Table.Th>
       ))}
-      <Table.Th w="14rem">{text('ui.bench.head', { column: 'verdict' })}</Table.Th>
+      <Table.Th role="columnheader" w="14rem" className="bench-head-only">
+        {text('ui.bench.head', { column: 'verdict' })}
+      </Table.Th>
     </Table.Tr>
   </Table.Thead>
 );
@@ -129,10 +139,10 @@ export const MeasureTable = ({
   const { groups = [], measures = [] } = part ?? {};
   return (
     <Section title={title}>
-      <Table.ScrollContainer minWidth={384 + setups.length * 180}>
-        <Table className="bench-table">
+      <div className="bench-fit">
+        <Table role="table" className="bench-table">
           <Head setups={setups} nameOf={nameOf} marks={marks} />
-          <Table.Tbody>
+          <Table.Tbody role="rowgroup">
             {groups.map(({ group, key }) => {
               const own = measures.filter((measure) => measure.group === group);
               const main = own.find((measure) => measure.key === key);
@@ -144,13 +154,14 @@ export const MeasureTable = ({
                     main={main}
                     others={own.filter((measure) => measure !== main)}
                     setups={setups}
+                    nameOf={nameOf}
                   />
                 )
               );
             })}
           </Table.Tbody>
         </Table>
-      </Table.ScrollContainer>
+      </div>
       <Text size="sm" c="dimmed">
         {text('ui.bench.table-note')}
       </Text>

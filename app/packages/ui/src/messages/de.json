@@ -579,6 +579,9 @@
     ],
     "ui.autonomy.stale": ["Das wurde inzwischen anderswo geändert, daher wurde nichts gespeichert. Wählen Sie neu."],
     "ui.autonomy.yours": ["Was immer Ihre Sache bleibt"],
+    "ui.bench.about": [
+      "Die Bench probiert Setups an denselben Aufgaben. Öffnen Sie einen Lauf, um ihn mit dem vorigen zu vergleichen."
+    ],
     "ui.bench.absent": ["Nicht im Diagramm, weil ein Wert fehlt: ", ["setups"]],
     "ui.bench.action": [
       ["kind", "select", { "stop": ["Stoppen"], "again": ["Erneut starten"], "other": ["Neu bewerten"] }]
@@ -634,7 +637,6 @@
       ]
     ],
     "ui.bench.advice.label": ["Empfehlung"],
-    "ui.bench.advice.running": ["Der Lauf ist noch nicht fertig, das kann sich also ändern."],
     "ui.bench.advice.why": [
       [
         "part",
@@ -694,6 +696,17 @@
             "Behalten Sie, was Sie haben: Diese Aufgaben zeigen keinen Unterschied zwischen den Setups."
           ],
           "other": ["Kein Setup ist klar besser oder günstiger. Die Tabelle zeigt, was eine klare Antwort braucht."]
+        }
+      ]
+    ],
+    "ui.bench.against": ["Gegen"],
+    "ui.bench.against.note": [
+      [
+        "has",
+        "select",
+        {
+          "yes": ["Besser und schlechter gelten gegenüber dem hier gewählten Lauf."],
+          "other": ["Es gibt keinen anderen Lauf zum Vergleichen."]
         }
       ]
     ],
@@ -772,6 +785,7 @@
       "), ein Unterschied in der Punktzahl kann also daran liegen."
     ],
     "ui.bench.compare.pick": [["what", "select", { "runs": ["Ihre Läufe"], "other": ["Dateien"] }]],
+    "ui.bench.compare.picked": ["Gewählte Läufe vergleichen"],
     "ui.bench.compare.start": ["Vergleichen"],
     "ui.bench.compare.tasks": [
       [
@@ -804,6 +818,18 @@
       ["folder"],
       "."
     ],
+    "ui.bench.delta": [
+      [
+        "way",
+        "select",
+        {
+          "new": ["nicht in jenem Lauf"],
+          "better": ["besser, ", ["sign"], ["by"]],
+          "worse": ["schlechter, ", ["sign"], ["by"]],
+          "other": ["gleich"]
+        }
+      ]
+    ],
     "ui.bench.empty": [
       "Noch keine Bench-Läufe. Ein Lauf zeigt, welches Setup Ihre Aufgaben am besten, günstigsten und schnellsten löst."
     ],
@@ -829,6 +855,7 @@
         "fact",
         "select",
         {
+          "setups": ["Setups"],
           "start": ["Start"],
           "end": ["Ende"],
           "duration": ["Dauer"],
@@ -839,7 +866,6 @@
           "checks": ["Bestandene Prüfungen"],
           "time": ["Zeit"],
           "tokens": ["Tokens"],
-          "runs": ["Versuche"],
           "other": ["Geänderte Dateien"]
         }
       ]
@@ -967,6 +993,24 @@
     "ui.bench.path": ["Wo Sie sind"],
     "ui.bench.picked": ["Nur die Versuche von ", ["task"], " mit ", ["setup"], "."],
     "ui.bench.range": [["low"], " bis ", ["high"]],
+    "ui.bench.reached": [
+      [
+        "state",
+        "select",
+        {
+          "running": [
+            "Die Bench läuft noch: ",
+            ["tries"],
+            " von ",
+            ["planned"],
+            " Versuchen sind beendet, das kann sich also ändern."
+          ],
+          "running_open": ["Die Bench läuft noch: ", ["tries"], " Versuche sind beendet, das kann sich also ändern."],
+          "stopped": ["Der Lauf stoppte nach ", ["tries"], " von ", ["planned"], " Versuchen."],
+          "other": ["Der Lauf stoppte nach ", ["tries"], " Versuchen."]
+        }
+      ]
+    ],
     "ui.bench.reason": ["Warum sie in Frage kommt: ", ["reason"], "."],
     "ui.bench.result": [
       [
@@ -1030,6 +1074,8 @@
         "section",
         "select",
         {
+          "against": ["Die Setups"],
+          "worse": ["Was schlechter wurde"],
           "runs": ["Läufe"],
           "compare": ["Läufe und Dateien vergleichen"],
           "setups": ["Die Setups im Vergleich"],
@@ -1057,7 +1103,17 @@
       ["severity", "select", { "blocking": ["Blockierend"], "important": ["Wichtig"], "other": ["Klein"] }]
     ],
     "ui.bench.start": ["Lauf starten"],
+    "ui.bench.start.ask": [
+      ["runs", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }],
+      [
+        "known",
+        "select",
+        { "yes": [" für etwa ", ["cost"], " starten"], "other": [" starten? Die Kosten sind unbekannt"] }
+      ],
+      "?"
+    ],
     "ui.bench.start.class": [["risk"], " (", ["picked"], " von ", ["tasks"], ")"],
+    "ui.bench.start.confirm": ["Lauf starten"],
     "ui.bench.start.estimate": [
       [
         "all",
@@ -1106,7 +1162,7 @@
         {
           "setups": ["Setups im Vergleich"],
           "tasks": ["Aufgaben"],
-          "plan": ["Was dieser Lauf braucht"],
+          "plan": ["Dieser Lauf"],
           "other": ["Vorgeschlagene Aufgaben"]
         }
       ]
@@ -1122,6 +1178,10 @@
     ],
     "ui.bench.start.start": ["Starten"],
     "ui.bench.start.started": ["Der Bench-Lauf wurde gestartet."],
+    "ui.bench.start.sum": [
+      ["runs", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }],
+      ["known", "select", { "yes": [", etwa ", ["cost"]], "other": [", Kosten unbekannt"] }]
+    ],
     "ui.bench.start.tries": ["Versuche je Aufgabe"],
     "ui.bench.start.unknown": ["unbekannt"],
     "ui.bench.state": [["state", "select", { "running": ["Läuft"], "done": ["Fertig"], "other": ["Gestoppt"] }]],
@@ -1180,7 +1240,7 @@
       ")"
     ],
     "ui.bench.use.confirm": ["Übernehmen"],
-    "ui.bench.use.done": ["In Ihrer Benutzerkonfiguration gesetzt. Neue Builds verwenden es."],
+    "ui.bench.use.done": ["In Ihrer Benutzerkonfiguration gesetzt. Ab ", ["time"], " gestartete Builds nutzen es."],
     "ui.bench.use.held": [
       ["key"],
       " bleibt: ",
@@ -1227,6 +1287,7 @@
         }
       ]
     ],
+    "ui.bench.use.undone": ["Zurückgenommen. Builds nutzen wieder, was vorher galt."],
     "ui.bench.verdict": [
       ["verdict", "select", { "clear": ["Klar"], "close": ["Zu knapp"], "other": ["Kein Vergleich"] }]
     ],
@@ -1556,6 +1617,7 @@
         "column",
         "select",
         {
+          "per_solved": ["Kosten je gelöstem Versuch"],
           "check": ["Prüfung"],
           "cost": ["Kosten (Schätzung)"],
           "cache_reads": ["Cache-Lesen"],
