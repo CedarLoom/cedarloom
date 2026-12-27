@@ -7,7 +7,7 @@ import { named, questionReadOf } from '@cedarloom/providers/tracker/question-rea
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch } from '@cedarloom/providers/tracker/http';
 import { adfToMarkdown, markdownToAdf } from './adf.mts';
-import { changelogEvents, closingFromLinks, escapeJql, issueKey, type JiraComment, type JiraHistory, type JiraIssue, type JiraRemoteLink, type JiraStatus, type JiraTransition, type JiraUser, jqlDate, parseKey, reasonOf, solvedFromLinks, stateOf, textEditors, userLogin } from './model.mts';
+import { changelogEvents, closingFromLinks, escapeJql, issueKey, type JiraComment, type JiraHistory, type JiraIssue, type JiraRemoteLink, type JiraStatus, type JiraTransition, type JiraUser, jqlDate, mayHaveLinks, parseKey, reasonOf, solvedFromLinks, stateOf, textEditors, userLogin } from './model.mts';
 
 // Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
 const etags: EtagCache = new Map();
@@ -162,7 +162,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           }
           let closedBy: ClosingPullRequest[] = [];
           try {
-            closedBy = closingFromLinks(i.key, getJson<JiraRemoteLink[]>(`/issue/${encodeURIComponent(i.key)}/remotelink`));
+            if (mayHaveLinks(i)) closedBy = closingFromLinks(i.key, getJson<JiraRemoteLink[]>(`/issue/${encodeURIComponent(i.key)}/remotelink`));
           } catch (e) {
             failures.push({ at: `issue ${num}`, error: firstErrorLine(e) });
           }
@@ -203,7 +203,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           let data: { issues?: JiraIssue[]; nextPageToken?: string; isLast?: boolean };
           try {
             data = http.send<{ issues?: JiraIssue[]; nextPageToken?: string; isLast?: boolean }>('POST', `/search/jql`, {
-              body: { jql, maxResults: 50, fields, ...(nextPageToken ? { nextPageToken } : {}) },
+              body: { jql, maxResults: 50, fields, expand: 'changelog', ...(nextPageToken ? { nextPageToken } : {}) },
             }).data;
           } catch (e) {
             failures.push({ at, error: firstErrorLine(e) });
@@ -222,7 +222,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           let data: { issues?: JiraIssue[]; total?: number };
           try {
             data = http.send<{ issues?: JiraIssue[]; total?: number }>('POST', `/search`, {
-              body: { jql, startAt, maxResults: 50, fields },
+              body: { jql, startAt, maxResults: 50, fields, expand: ['changelog'] },
             }).data;
           } catch (e) {
             failures.push({ at, error: firstErrorLine(e) });

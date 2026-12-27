@@ -37,6 +37,26 @@ test('tracker http: the default runner answers each request in turn with its sta
   assert.throws(() => http.send('GET', '/echo', { headers: { Authorization: 'token one\ntwo' } }), (e: Error) => /not valid/.test(e.message) && !/one|two/.test(e.message));
 });
 
+test('tracker http: a 429 holds the calls of every client to that host until its Retry-After has passed, and none to another host', () => {
+  const asked: string[] = [];
+  let clock = 1_797_400_000_000, limited = true;
+  const run = (args: string[]) => {
+    asked.push(args[1]!);
+    return JSON.stringify(limited && args[1]!.includes('//a.example/') ? { status: 429, headers: { 'Retry-After': '45' }, body: '' } : { status: 200, headers: {}, body: '{}' });
+  };
+  const client = () => httpClient(run, () => ({ api: '', headers: {} }), { now: () => clock });
+  assert.throws(() => client().get('https://a.example/1'), /HTTP 429.*Retry-After: 45s/);
+  limited = false;
+  clock += 44_000;
+  assert.throws(() => client().send('POST', 'https://a.example/2'), /HTTP 429.*Retry-After: 1s/);
+  assert.throws(() => client().get('https://a.example/3', { cached: true }), /HTTP 429/);
+  assert.throws(() => client().text('https://a.example/4'), /HTTP 429/);
+  client().get('https://b.example/5');
+  clock += 1000;
+  client().get('https://a.example/6');
+  assert.deepEqual(asked, ['https://a.example/1', 'https://b.example/5', 'https://a.example/6']);
+});
+
 test('tracker http: an upload address counts only below the configured forge, and no error quotes it', () => {
   assert.equal(uploadBelow('https://git.example.com/gitea', 'https://git.example.com/gitea/attachments/1'), 'https://git.example.com/gitea/attachments/1');
   for (const address of ['https://evil.example/gitea/secret', 'https://git.example.com.evil.example/gitea/secret', 'https://git.example.com/gitea@evil.example/secret', 'https://git.example.com/gitea/../secret',

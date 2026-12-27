@@ -74,6 +74,15 @@ test('azure repository: links cover Services, Services with org URL, multi-segme
     assert.equal(azureLinks.parseRepository('https://github.com/acme/app.git'), undefined);
     assert.equal(azureLinks.parseRepository('https://dev.azure.com/acme/../_git/app'), undefined);
     assert.equal(azureLinks.closingLine('acme/web/app', 42), 'Fixes #42');
+    // A name with a space or a letter of any script, in each form of a clone address.
+    for (const url of ['https://dev.azure.com/acme/My%20Project/_git/Café%20App', 'https://acme@dev.azure.com/acme/My Project/_git/Café App', 'git@ssh.dev.azure.com:v3/acme/My%20Project/Caf%C3%A9%20App', 'ssh://git@ssh.dev.azure.com/v3/acme/My%20Project/Caf%C3%A9%20App'])
+      assert.equal(azureLinks.parseRepository(url), 'acme/My Project/Café App', url);
+    assert.equal(azureLinks.cloneUrl('acme/My Project/Café App'), 'https://dev.azure.com/acme/My%20Project/_git/Caf%C3%A9%20App');
+    assert.deepEqual(azureLinks.parseWebUrl('https://dev.azure.com/acme/My%20Project/_git/My%20App/pullrequest/22'), { repo: 'acme/My Project/My App', kind: 'pullRequest', number: 22 });
+    // What Azure refuses in a name, and what would read as another path or an option.
+    for (const name of ['a%2Fb', 'a%5Cb', 'a%23b', 'a%24b', 'a%3Bb', 'a%22b', 'a%C2%A0b', 'a%E2%80%AEb', '%20a', 'a%20', '%20', '%2E%2E'])
+      assert.equal(azureLinks.parseRepository(`https://dev.azure.com/acme/web/_git/${name}`), undefined, name);
+    withEnv({ AZURE_DEVOPS_ORG_URL: 'https://dev.azure.com/acme' }, () => assert.equal(azureLinks.parseRepository('https://dev.azure.com/acme/-web/_git/app'), undefined));
 
     assert.equal(azureLinks.webUrl('acme/web/app', { kind: 'pullRequest', number: 22 }), 'https://dev.azure.com/acme/web/_git/app/pullrequest/22');
     assert.equal(azureLinks.webUrl('acme/web/app', { kind: 'issue', number: 42 }), 'https://dev.azure.com/acme/web/_workitems/edit/42');
