@@ -14,6 +14,10 @@ const APPROVAL: Rule = { type: 'pull_request', parameters: { ...PULL.parameters,
 // GitHub's own Actions app, which no ruleset takes on its bypass list.
 const ACTIONS = 'github-actions[bot]';
 
+type Facts = { admin: boolean; push: boolean; open: boolean; defaultBranch: string; org: string | null; autoMerge: boolean | null; deletes: boolean | null; security: Record<string, { status?: string } | undefined> | null };
+// What GitHub's answer about repo itself says: one call for every part that takes some of it, so the reads ahead (read-ahead.mts) make it once.
+export const repositoryFacts = (gh: (...args: string[]) => string, repo: string) => JSON.parse(gh('api', `repos/${repo}`, '--jq', '{admin: (.permissions.admin == true), push: (.permissions.push == true), open: (.visibility == "public"), defaultBranch: (.default_branch // ""), org: (if .owner.type == "Organization" then .owner.login else null end), autoMerge: .allow_auto_merge, deletes: .delete_branch_on_merge, security: .security_and_analysis}')) as Facts;
+
 export const githubRuleChanges = (run: Run): Pick<RepositoryProvider, 'ruleOffer' | 'applyRuleChange' | 'identity'> => {
   const gh = (...args: string[]) => run(args);
   const ruleset = (repo: string, name: string, target: 'branch' | 'tag', include: string, rule: Rule, bypass: Actor[] = []): RuleOffer => ({
@@ -91,7 +95,7 @@ export const githubRuleChanges = (run: Run): Pick<RepositoryProvider, 'ruleOffer
         // An app's installation token has no user.
         if (!/Resource not accessible by integration/.test(said(e))) throw e;
       }
-      const { push, open } = JSON.parse(gh('api', `repos/${repo}`, '--jq', '{push: (.permissions.push == true), open: (.visibility == "public")}')) as { push: boolean; open: boolean };
+      const { push, open } = repositoryFacts(gh, repo);
       const list = (path: string, jq: string) => gh('api', '--paginate', path, '--jq', jq).split('\n').filter(Boolean);
       const user = login === null ? '' : `users/${encodeURIComponent(login)}`;
       return {

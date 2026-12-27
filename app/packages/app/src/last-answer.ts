@@ -16,6 +16,16 @@ export interface Kept<T> {
  */
 const minAge = 60_000;
 
+/** When a read is due beside the first one. */
+interface Renewal {
+  /** The version of what it reads: a fresh read starts as that changes, or once `minAge` passed after a failed one. */
+  version?: () => string | null;
+  /** How long, in milliseconds, an answer of the same version lasts, also one stored before this start; without it, until the version changes. */
+  lasts?: number;
+}
+
+const unversioned = (): null => null;
+
 type Rows<T> = () => Promise<Opened<T>>;
 
 /**
@@ -75,29 +85,42 @@ const logThrown = <T>(reads: Reads<T>, log: (error: unknown) => void): void => {
 };
 
 // The answer the app before this start stored becomes the last one, looked for once and unless a read answered already. No
-// read ended in this app, so a newer one is due at once: an update may have changed what the answer says.
-const load = <T>(reads: Reads<T>, now: () => number, stored: StoredAnswer<T>): void => {
+// read ended in this app, so a newer one is due at once, as an update may have changed what the answer says, but for one that
+// `lasts`: it counts from its own read, and the store gives none of another config.
+const load = <T>(
+  reads: Reads<T>,
+  now: () => number,
+  stored: StoredAnswer<T>,
+  { version = unversioned, lasts }: Renewal,
+): void => {
   if (reads.loaded) return;
   reads.loaded = true;
   const before = reads.last === undefined ? stored.load() : null;
   if (before === null) return;
   reads.last = { value: before.value, at: now() - before.age };
+  if (lasts === undefined) return;
+  reads.ended = reads.last.at;
+  reads.version = version();
 };
 
 // Whether there is an answer, one stored before this start included.
-const answered = <T>(reads: Reads<T>, now: () => number, stored: StoredAnswer<T>): boolean => {
-  load(reads, now, stored);
+const answered = <T>(reads: Reads<T>, now: () => number, stored: StoredAnswer<T>, renewal: Renewal): boolean => {
+  load(reads, now, stored, renewal);
   return reads.last !== undefined;
 };
 
 type Clock = Pick<Machine, 'now' | 'answered'>;
-type Version = () => string | null;
 
-// Whether the next request starts a read: with a version, once that changed or the last read failed, else once the last one is `minAge` old.
-const isDue = <T>(reads: Reads<T>, now: () => number, version: string | null): boolean => {
+// Whether the next request starts a read: with a version, once that changed, the last read failed or its answer `lasts` no longer, else once the last one is `minAge` old.
+const isDue = <T>(
+  reads: Reads<T>,
+  now: () => number,
+  { version = unversioned, lasts = Infinity }: Renewal,
+): boolean => {
   if (reads.running !== undefined) return false;
-  if (version !== null && version !== reads.version) return true;
-  return (version === null || reads.failure !== null) && now() - reads.ended >= minAge;
+  const current = version();
+  if (current !== null && current !== reads.version) return true;
+  return now() - reads.ended >= (current === null || reads.failure !== null ? minAge : lasts);
 };
 
 // `read`, one at a time: a call while one runs gets that one; each read records in `reads` what it gave unless retired.
@@ -106,7 +129,7 @@ const freshRead =
     reads: Reads<T>,
     read: () => Promise<Opened<T>>,
     { now, answered: ends }: Clock,
-    { begin, version }: StoredAnswer<T> & { version: Version },
+    { begin, version = unversioned }: StoredAnswer<T> & Renewal,
   ) =>
   (): Promise<Opened<T>> => {
     if (reads.running !== undefined) return reads.running;
@@ -170,24 +193,23 @@ const first = async <T>(reads: Reads<T>, due: boolean, fresh: () => Promise<Open
 /**
  * A slow read that answers at once with its last answer, or before the first one with the refusal of its last read, and
  * starts a fresh read, one at a time and at most one per `minAge`, after it; only the first request, and one whose
- * `maxAge` the last answer exceeds, waits for a read. With a `version` of what it reads, a fresh read starts as that
- * changes and not before.
+ * `maxAge` the last answer exceeds, waits for a read. With a `renewal`, a fresh read starts as that says and not before.
  */
 export const lastAnswer = <T>(
   read: () => Promise<Opened<T>>,
   clock: Clock,
   stored: StoredAnswer<T>,
-  version: Version = () => null,
+  renewal: Renewal = {},
 ): Remembered<T> => {
   const { now } = clock;
   const reads = noReads<T>();
-  const fresh = freshRead(reads, read, clock, { ...stored, version });
+  const fresh = freshRead(reads, read, clock, { ...stored, ...renewal });
   const after = (): Promise<unknown> => readAfter(reads, fresh);
   const ageOf = (at: number): number => Math.floor((now() - at) / 1000);
   const answer = async (maxAge = Infinity): Promise<Kept<T>> => {
     rethrow(reads);
-    load(reads, now, stored);
-    const due = isDue(reads, now, version());
+    load(reads, now, stored, renewal);
+    const due = isDue(reads, now, renewal);
     if (reads.last === undefined) {
       const { generation } = reads;
       const kept = await first(reads, due, fresh);
@@ -209,7 +231,7 @@ export const lastAnswer = <T>(
     };
   };
   return Object.assign(answer, {
-    orRows: async (rows: Rows<T>) => (answered(reads, now, stored) ? answer() : unkept(await rows())),
+    orRows: async (rows: Rows<T>) => (answered(reads, now, stored, renewal) ? answer() : unkept(await rows())),
     renew: async (log: (error: unknown) => void): Promise<void> => {
       retire(reads, stored, log);
       await after();

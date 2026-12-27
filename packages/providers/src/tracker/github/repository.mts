@@ -12,7 +12,7 @@ import { AGENT_LINE, byAgent } from '@cedarloom/shared/thread';
 import { attributed, CHANGED, NODE } from './editors.mts';
 import { pageReads, projectFacts } from './page-reads.mts';
 import { type Command, readsAhead, unchanged } from './read-ahead.mts';
-import { githubRuleChanges } from './rule-changes.mts';
+import { githubRuleChanges, repositoryFacts } from './rule-changes.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
 import { noRules } from '@cedarloom/contracts/tracker';
 import { NO_BRANCH_YET } from '@cedarloom/contracts/tracker-rules';
@@ -140,8 +140,7 @@ const PAGE = 100;
 // The settings of repo. GitHub leaves out of its answers, or refuses with a 403, what the login may not read, and answers 404 for a switch that is
 // off, as it does to a login without Administration read (https://docs.github.com/en/rest/repos/repos), so a 404 counts for an admin alone.
 function githubSettings(gh: (...args: string[]) => string, repo: string): RepositorySettings {
-  type Shown = { admin: boolean; org: string | null; autoMerge: boolean | null; deletes: boolean | null; security: Record<string, { status?: string } | undefined> | null };
-  const shown = JSON.parse(gh('api', `repos/${repo}`, '--jq', '{admin: (.permissions.admin == true), org: (if .owner.type == "Organization" then .owner.login else null end), autoMerge: .allow_auto_merge, deletes: .delete_branch_on_merge, security: .security_and_analysis}')) as Shown;
+  const shown = repositoryFacts(gh, repo);
   // What jq gives on every page. In a list, as gh prints a null as nothing, like the empty answer of a switch that is on.
   const read = (path: string, jq: string, missing: false | null): unknown[] | null => {
     try { const out = gh('api', path, '--paginate', '--jq', `[${jq}]`).trim(); return out ? out.split('\n').flatMap((page) => JSON.parse(page) as unknown[]) : [true]; } catch (e) {
@@ -451,7 +450,7 @@ export const github = (run: Run): RepositoryProvider => {
     ownerAccount: (repo) => JSON.parse(gh('api', `repos/${repo}`, '--jq', '{type: .owner.type, id: .owner.id}')) as { type: string; id: number },
     rateLimits: () => JSON.parse(gh('api', 'rate_limit', '--jq', '.resources | {core, graphql}')) as ReturnType<RepositoryProvider['rateLimits']>,
 
-    repository: (repo) => JSON.parse(gh('api', `repos/${repo}`, '--jq', '{admin: (.permissions.admin == true), defaultBranch: (.default_branch // "")}')),
+    repository: (repo) => { const { admin, defaultBranch } = repositoryFacts(gh, repo); return { admin, defaultBranch }; },
     // An internal repository is private too, but its whole enterprise reads it. newest: the answer is one object, whose many keys are no
     // full page.
     isPublic: (repo) => conditional<boolean>(run, `repos/${repo}`, '.visibility == "private"', true)[0] !== true,

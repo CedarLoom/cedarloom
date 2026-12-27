@@ -1,5 +1,5 @@
 import './health.css';
-import { Anchor, Group, Loader, Stack, Text } from '@mantine/core';
+import { Anchor, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
@@ -21,6 +21,7 @@ import { Empty, Listing } from './listing.tsx';
 import { type Answered, dataOf, type Renewed, Shown, useAnswer, useKeptNote } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { accepted, useRequest } from './request.ts';
 import { RoomLine } from './room-line.tsx';
 import { RowAction } from './row-action.tsx';
 import { checkFix } from './row-actions.ts';
@@ -261,6 +262,30 @@ const AllChecks = ({ checks: { shown, folded }, client }: { checks: CheckList<Ch
   </Section>
 );
 
+// Runs cedarloom doctor now, as the server keeps its checks for hours, and shows both check reads anew.
+const CheckAgain = ({ client, refresh }: { client: Api; refresh: () => void }): ReactNode => {
+  const running = useRequest(async () => accepted(await client.POST('/api/setup/again')));
+  return (
+    <Group gap="sm">
+      {running.error !== null && (
+        <Text size="sm" c="var(--cl-danger-text)" role="alert">
+          {running.error}
+        </Text>
+      )}
+      <Button
+        size="compact-sm"
+        variant="default"
+        // Not `loading`, which disables the button and so drops the focus.
+        aria-busy={running.sending}
+        aria-disabled={running.sending}
+        {...(running.sending ? { 'data-disabled': true } : { onClick: () => void running.send().then(refresh) })}
+      >
+        {text('ui.health.again')}
+      </Button>
+    </Group>
+  );
+};
+
 type Read<T> = { answered: Answered<T>; again: () => void };
 
 // Each check read's loader, or why it failed; the checks of those that answered show with the rest.
@@ -280,6 +305,37 @@ const CheckReads = ({
     </Shown>
   </>
 );
+
+// The failed checks of the reads that answered, and Check again.
+const Problems = ({
+  setup,
+  health,
+  failed,
+  client,
+}: {
+  setup: Renewed<Schemas['SetupChecks']>;
+  health: Renewed<Schemas['HealthReport']>;
+  failed: readonly Check[];
+  client: Api;
+}): ReactNode => {
+  const refresh = (): void => {
+    setup.refresh();
+    health.refresh();
+  };
+  return (
+    <Section
+      title={text('ui.health.section', { section: 'problems' })}
+      aside={<CheckAgain client={client} refresh={refresh} />}
+    >
+      <CheckReads setup={setup} health={health} />
+      {failed.length > 0 ? (
+        <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(failed, client)} />
+      ) : (
+        dataOf(setup.answered) !== null && dataOf(health.answered) !== null && <Empty>{text('ui.health.none')}</Empty>
+      )}
+    </Section>
+  );
+};
 
 /**
  * The watcher's health: one sentence on whether CedarLoom works; the failed checks, then the advice; tiles of the
@@ -302,14 +358,7 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
   return (
     <Stack gap="xl">
       <Verdict checks={checks} read={cli !== null && health !== null} pending={pending} />
-      <Section title={text('ui.health.section', { section: 'problems' })}>
-        <CheckReads setup={setup} health={healthRead} />
-        {failed.length > 0 ? (
-          <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(failed, client)} />
-        ) : (
-          cli !== null && health !== null && <Empty>{text('ui.health.none')}</Empty>
-        )}
-      </Section>
+      <Problems setup={setup} health={healthRead} failed={failed} client={client} />
       {checks !== null && <Advice checks={[...checks.problems, ...checks.folded]} client={client} />}
       <HealthTiles overview={overview.answered} checks={checks} pending={pending} />
       <Section title={text('ui.health.section', { section: 'limits' })}>
