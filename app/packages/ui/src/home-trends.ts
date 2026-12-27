@@ -21,16 +21,6 @@ export interface Trends {
 
 const sum = (counts: readonly number[]): number => counts.reduce((total, n) => total + n, 0);
 
-/** The tasks that ended within the 14 days before `now`, in milliseconds: those the trends count. */
-export const endedWithin = (tasks: readonly Task[], now: number): Task[] =>
-  tasks.filter(
-    (task) =>
-      task.outcome !== null &&
-      task.end !== null &&
-      !endedInQueue(task) &&
-      now - Date.parse(task.end) < 2 * WEEK * DAY_MS,
-  );
-
 /** The trends of the tasks that ended within 14 days before `now`, in milliseconds. */
 export const trendsOf = (tasks: readonly Task[], now: number): Trends => {
   // The clock reads up to a minute late, so a task that ended after its reading counts in the last day.

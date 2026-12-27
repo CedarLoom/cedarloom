@@ -1,8 +1,8 @@
-/* Shared task state shapes for the Home factory map (14px) and Board matrix (12px). */
+/* The task state shapes of the Board matrix. */
 .task-square {
   display: block;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   flex: none;
   color: var(--cl-ink-2);
   transition: opacity 150ms ease;
@@ -10,12 +10,6 @@
 
 .task-square svg {
   display: block;
-}
-
-.task-square[data-size="sm"],
-.task-square[data-size="xs"] {
-  width: 12px;
-  height: 12px;
 }
 
 .task-square[data-state="working"] {
@@ -42,7 +36,7 @@
   opacity: 0.14;
 }
 
-/* Shared segmented filter button for the Home factory map and Board matrix; constant weight prevents width shift. */
+/* Shared segmented filter button of Home and the Board matrix; constant weight prevents width shift. */
 .filter-seg {
   min-height: 2rem;
   padding-inline: var(--cl-space-sm-md);

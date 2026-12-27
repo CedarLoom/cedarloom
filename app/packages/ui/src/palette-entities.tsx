@@ -1,7 +1,13 @@
-import { type SettingsRead, settingFields, type TaskRecords, type WatcherOverview } from '@cedarloom/core';
+import {
+  type GuardList,
+  type SettingsRead,
+  settingFields,
+  type TaskRecords,
+  type WatcherOverview,
+} from '@cedarloom/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { CircleDot, FolderGit2, GitPullRequest, Inbox, KeyRound, Workflow } from 'lucide-react';
+import { CircleDot, FolderGit2, GitPullRequest, Inbox, KeyRound, ShieldCheck, Workflow } from 'lucide-react';
 import { type Outcome, outcomeOf } from './action.tsx';
 import type { Api } from './api.ts';
 import { useAttention } from './attention.tsx';
@@ -10,6 +16,7 @@ import type { PaletteCommand } from './command-palette.ts';
 import { configKey } from './config-clone.ts';
 import { GITHUB, ownerOf, shortRepoOf } from './github-page.ts';
 import { type InboxPick, inboxRows } from './inbox-rows.ts';
+import { keyOf, layerOf } from './guard-pane.tsx';
 import { dataOf, useAnswer } from './load.tsx';
 import { REREAD_MS } from './palette-actions.tsx';
 import { text } from './message.ts';
@@ -21,7 +28,7 @@ const NEEDED = 3;
 
 type Jobs = WatcherOverview['inProgress'];
 
-const groupOf = (group: 'projects' | 'pulls' | 'issues' | 'jobs' | 'keys' | 'inbox'): string =>
+const groupOf = (group: 'projects' | 'pulls' | 'issues' | 'jobs' | 'keys' | 'rules' | 'inbox'): string =>
   text('ui.palette.group', { group });
 
 const itemUrl = (repo: string, number: number, pull: boolean): string =>
@@ -86,6 +93,18 @@ const keyEntries = (read: SettingsRead | null, open: (key: string) => void): Pal
     run: () => open(key),
   }));
 };
+
+// Each rule of the guard, found by its id and what it stops; it opens in Settings. Two own rules may have one id.
+const ruleEntries = (guard: GuardList | null, open: (rule: GuardList['rules'][number]) => void): PaletteCommand[] =>
+  (guard?.rules ?? []).map((rule) => ({
+    id: `rule:${keyOf(rule)}`,
+    label: `${rule.id}: ${rule.description}`,
+    group: groupOf('rules'),
+    kind: 'item' as const,
+    icon: <ShieldCheck size={16} aria-hidden />,
+    navigates: true,
+    run: () => open(rule),
+  }));
 
 // What an update shows in the palette: its output and the restart that follows it, or why it failed. A restart under way
 // names the step to start the app by hand, since the palette may close before the restart ends.
@@ -159,7 +178,7 @@ const projectEntries = (watched: WatchedRepos, open: (repo: string) => void): Pa
 
 /**
  * The palette's entities, read while it is open: watched projects, pull requests and issues of the tasks, running jobs,
- * settings keys and the Inbox's rows, each Inbox row doing what its own action does there; and the first Inbox rows,
+ * settings keys, the guard's rules and the Inbox's rows, each Inbox row doing what its own action does there; and the first Inbox rows,
  * which need the owner now.
  */
 export const usePaletteEntities = (
@@ -175,6 +194,11 @@ export const usePaletteEntities = (
   const settings = dataOf(
     useAnswer(configKey('settings', undefined), opened ? () => client.GET('/api/settings') : null, REREAD_MS).answered,
   );
+  // The list of the Guards tab under its key.
+  const guard = dataOf(
+    useAnswer(['guard', null], opened ? () => client.GET('/api/guard', { params: { query: {} } }) : null, REREAD_MS)
+      .answered,
+  );
   const jobs = reads.overview?.inProgress ?? [];
   const inbox = inboxRows(attention.layout, reads).map((row) =>
     inboxEntry(row, reads, { client, queries }, (group) => void navigate({ to: '/inbox', search: { group } })),
@@ -189,6 +213,10 @@ export const usePaletteEntities = (
     ...taskEntries(reads.tasks ?? [], jobs),
     ...jobEntries(jobs),
     ...keyEntries(settings, (key) => void navigate({ to: '/settings', search: { key } })),
+    ...ruleEntries(
+      guard,
+      (rule) => void navigate({ to: '/settings', search: { tab: 'guards', rule: rule.id, layer: layerOf(rule) } }),
+    ),
   ];
   return { projects, entities, needed: inbox.slice(0, NEEDED) };
 };

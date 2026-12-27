@@ -282,7 +282,7 @@ test('the sidebar footer stays pinned at short heights and exposes the footer li
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await viewWith(page, { ...machine, ...dashboards, 'GET /api/cli/compat': () => [200, compatOk] }, '/');
-  expect((await page.getByRole('heading', { name: 'Factory' }).boundingBox())?.y).toBeLessThan(900);
+  expect((await page.getByRole('heading', { name: 'Running now' }).boundingBox())?.y).toBeLessThan(900);
   const links = page.getByRole('navigation', { name: 'Links' });
   await expect(links.getByRole('link')).toHaveText(['GitHub', 'Support this project', "What's new", 'Report a bug']);
   await expect(links.getByRole('link', { name: 'GitHub', exact: true })).toBeVisible();

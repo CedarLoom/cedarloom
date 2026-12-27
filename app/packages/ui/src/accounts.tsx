@@ -1,35 +1,22 @@
 import './accounts.css';
 import { type AccountRole, type Slotted, slotted, usageMeter, windowsOf } from '@cedarloom/core';
-import {
-  ActionIcon,
-  Button,
-  Code,
-  Group,
-  Menu,
-  Popover,
-  Stack,
-  Switch,
-  Table,
-  Text,
-  Tooltip,
-  VisuallyHidden,
-} from '@mantine/core';
-import { Ellipsis } from 'lucide-react';
+import { Anchor, Button, Code, Group, Stack, Switch, Text, Title, Tooltip, VisuallyHidden } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { ActionDialog } from './extension-actions.tsx';
 import { contextOf, rowContexts, sectionParts } from './accounts-slot.tsx';
 import { ExtensionSlotSection, ON_SCREEN, SectionControls } from './extension-slot.tsx';
-import { Empty } from './listing.tsx';
-import { dataOf, Shown, useAnswer } from './load.tsx';
-import { language, text } from './message.ts';
+import { SidePane } from './frame.tsx';
+import { Empty, Listing, ListingSkeleton } from './listing.tsx';
+import { dataOf, focusedInPlace, Shown, useAnswer } from './load.tsx';
+import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { timeText } from './task-format.ts';
+import { clockText, timeText } from './task-format.ts';
 import { useAccounts } from './use-accounts.ts';
 import { FOCUS_TOO, UsageBar } from './usage-lines.tsx';
 import { usageText, useUsageShows } from './usage-shows.tsx';
-import { relativeText, useNow } from './when.tsx';
+import { useNow } from './when.tsx';
 
 type Report = components['schemas']['Accounts'];
 type Agent = Report['agents'][number];
@@ -42,34 +29,18 @@ type Span = 'fiveHour' | 'sevenDay';
 /** A row action with the extension that declares it. */
 type Found = { id: string; action: Action };
 
-const MINUTE = 60_000;
-const units = Object.fromEntries(
-  (['minute', 'hour', 'day'] as const).map((unit) => [
-    unit,
-    new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'narrow' }),
-  ]),
-);
-
-// How long until `at`, short: minutes below an hour, hours below a day, else days.
-const shortUntil = (at: number, now: number): string => {
-  const minutes = Math.max(0, Math.round((at - now) / MINUTE));
-  if (minutes < 60) return units['minute']?.format(minutes) ?? '';
-  const hours = Math.round(minutes / 60);
-  return hours < 24 ? (units['hour']?.format(hours) ?? '') : (units['day']?.format(Math.round(hours / 24)) ?? '');
-};
-
-// When a window resets, as a short span with the time itself on hover and in full for screen readers.
-const ResetsShort = ({ at, now }: { at: string; now: number }): ReactNode => {
+// When a window is full again, as its clock time, with the whole time on hover and for screen readers.
+const FullAgain = ({ at, now }: { at: string; now: number }): ReactNode => {
   const absolute = timeText(at);
   return (
-    <time dateTime={at} title={absolute} className="account-resets">
-      <span aria-hidden>{shortUntil(Date.parse(at), now)}</span>
-      <VisuallyHidden>{`${text('ui.usage.resets', { when: relativeText(Date.parse(at), now) })} (${absolute})`}</VisuallyHidden>
+    <time dateTime={at} title={absolute}>
+      {text('ui.accounts.full-again', { at: clockText(at, now) })}
+      <VisuallyHidden>{` (${absolute})`}</VisuallyHidden>
     </time>
   );
 };
 
-// A window's meter on one line: the bar with its line's tick, the use and the reset; `name` labels a model or group.
+// A window's meter: the bar with its line's tick beside the use, and below when it is full again; `name` labels a model or group.
 const Meter = ({
   label,
   name,
@@ -93,16 +64,16 @@ const Meter = ({
     <Tooltip label={text('ui.usage.stop', { line: usageText(line, shows, 1) })} events={FOCUS_TOO}>
       <div className="account-meter" data-sub={name !== null} tabIndex={0}>
         {name !== null && (
-          <Text span size="xs" c="dimmed" className="account-meter-name">
+          <Text span size="sm" c="dimmed" className="account-meter-name">
             {name}
           </Text>
         )}
         <UsageBar label={label} meter={meter} />
-        <Text span size={name === null ? 'sm' : 'xs'} className="usage-pct">
+        <Text span size="sm" className="usage-pct">
           {usageText(meter.pct, shows)}
         </Text>
-        <Text span size="xs" c="dimmed">
-          {meter.resetsAt !== null && <ResetsShort at={meter.resetsAt} now={now} />}
+        <Text span size="sm" c="dimmed" className="account-full">
+          {meter.resetsAt !== null && <FullAgain at={meter.resetsAt} now={now} />}
           {unstarted && text('ui.usage.not-started')}
         </Text>
       </div>
@@ -183,26 +154,55 @@ const stateOf = ({ active, disabled }: Account): 'active' | 'off' | 'idle' => {
   return disabled ? 'off' : 'idle';
 };
 
-// The account by its provider's name and id, its state as a dot and a label, its provider's status where that is not ok, and
-// each quota group of several models, the models on hover.
-const AccountCell = ({ account, buckets }: { account: Account; buckets: Bucket[] }): ReactNode => (
+// Until when an account that may take work is held at the line of one of its own windows; null where none holds it.
+const heldUntil = (account: Account, now: number): string | null => {
+  if (account.disabled) return null;
+  const held = windowsOf(account, account.lines)
+    .map((use) => usageMeter(use, use.line, 0, now))
+    .flatMap(({ near, resetsAt }) => (near && resetsAt !== null ? [resetsAt] : []));
+  return held.toSorted((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+};
+
+// The account's state as a dot and in words, until when its line holds new work, and its provider's status where that is not ok.
+const StateLine = ({ account }: { account: Account }): ReactNode => {
+  const now = useNow();
+  const until = heldUntil(account, now);
+  return (
+    <>
+      <Group gap={6} wrap="nowrap">
+        <span className="account-dot" data-state={stateOf(account)} aria-hidden />
+        <Text size="sm" c="dimmed">
+          {text('ui.accounts.state', { state: stateOf(account) })}
+        </Text>
+        {account.status !== 'ok' && <Code fz="sm">{account.status}</Code>}
+      </Group>
+      {until !== null && <Text size="sm">{text('ui.accounts.held', { until: clockText(until, now) })}</Text>}
+    </>
+  );
+};
+
+// The account by its provider's name and id, which opens it in the side column, its state, and each quota group of several
+// models, the models on hover.
+const AccountCell = ({
+  account,
+  buckets,
+  show,
+}: {
+  account: Account;
+  buckets: Bucket[];
+  show: () => void;
+}): ReactNode => (
   <Stack gap={2}>
-    <Group gap="xs" wrap="nowrap">
-      {account.name !== null && <Text size="sm">{account.name}</Text>}
-      <Code fz="xs">{account.id}</Code>
-    </Group>
-    <Group gap={6} wrap="nowrap">
-      <span className="account-dot" data-state={stateOf(account)} aria-hidden />
-      <Text size="xs" c="dimmed">
-        {text('ui.accounts.state', { state: stateOf(account) })}
-      </Text>
-      {account.status !== 'ok' && <Code fz="xs">{account.status}</Code>}
-    </Group>
+    <Anchor component="button" type="button" size="sm" className="account-name" data-opens onClick={show}>
+      {account.name !== null && `${account.name} `}
+      <Code fz="sm">{account.id}</Code>
+    </Anchor>
+    <StateLine account={account} />
     {buckets
       .filter(({ models }) => models.length > 1)
       .map(({ name, models }) => (
         <Tooltip key={name} label={models.join(', ')} multiline w={280} events={FOCUS_TOO}>
-          <Text size="xs" c="dimmed" className="usage-tip" tabIndex={0}>
+          <Text size="sm" c="dimmed" className="usage-tip" tabIndex={0}>
             {text('ui.accounts.group', { name, count: models.length })}
             <VisuallyHidden>{`: ${models.join(', ')}`}</VisuallyHidden>
           </Text>
@@ -221,71 +221,6 @@ const whyOff = (role: AccountRole | undefined, account: Account): string | null 
 
 // What a row's action control gets: the account, and the action to confirm next.
 type Open = { account: Account; onOpen: (found: Found) => void };
-
-// The account's lines now, then its set-limit and reset-limit actions.
-const LimitsBody = ({
-  account,
-  label,
-  set,
-  reset,
-  onOpen,
-}: Open & { label: string; set: Found | undefined; reset: Found | undefined }): ReactNode => {
-  const shows = useUsageShows();
-  const stops = [
-    ['fiveHour', account.lines.fiveHour],
-    ['sevenDay', account.lines.weekly],
-  ] as const;
-  return (
-    <Stack gap="xs" maw={280}>
-      <Text size="sm" fw={600}>
-        {label}
-      </Text>
-      {stops.map(([window, line]) => (
-        <Text key={window} size="sm">
-          {text('ui.accounts.limit-line', { window, line: usageText(line, shows, 1) })}
-        </Text>
-      ))}
-      <Group gap="xs">
-        {[set, reset].map(
-          (found) =>
-            found && (
-              <Button
-                key={found.action.name}
-                size="xs"
-                variant={found === set ? 'filled' : 'default'}
-                title={found.action.description}
-                onClick={() => onOpen(found)}
-              >
-                {found.action.name}
-              </Button>
-            ),
-        )}
-      </Group>
-    </Stack>
-  );
-};
-
-// The account's limits in a popover, which closes as one of its actions opens.
-const Limits = ({ account, set, reset, onOpen }: Open & { set: Found | undefined; reset: Found | undefined }) => {
-  const [opened, setOpened] = useState(false);
-  const label = text('ui.accounts.limits-of', { id: account.id });
-  const open = (found: Found): void => {
-    setOpened(false);
-    onOpen(found);
-  };
-  return (
-    <Popover opened={opened} onChange={setOpened} position="bottom-end" withArrow shadow="md" trapFocus>
-      <Popover.Target>
-        <Button variant="default" size="xs" aria-label={label} onClick={() => setOpened((now) => !now)}>
-          {text('ui.accounts.limits')}
-        </Button>
-      </Popover.Target>
-      <Popover.Dropdown role="dialog" aria-label={label}>
-        <LimitsBody account={account} label={label} set={set} reset={reset} onOpen={open} />
-      </Popover.Dropdown>
-    </Popover>
-  );
-};
 
 const named = (action: Action, account: Account): string =>
   text('ui.extension.row-action', { action: action.name, row: account.id });
@@ -325,130 +260,166 @@ const OnSwitch = ({ account, on, off, onOpen }: Open & { on: Found | undefined; 
   );
 };
 
-// A menu entry: the action's name, remove's in the danger color, over what it does or why it is off.
-const MenuEntry = ({ account, one, onOpen }: Open & { one: Found }): ReactNode => {
-  const why = whyOff(one.action.role, account);
-  const danger = one.action.role === 'remove';
+// The roles whose actions stand in the row; the others stand in the side column.
+const INLINE: readonly AccountRole[] = ['use', 'turn-on', 'turn-off'];
+
+const actionsOf = (parts: Parts) => {
+  const found = parts.flatMap(({ id, actions }) => actions.map((action) => ({ id, action })));
+  const [use, on, off] = INLINE.map((role) => found.find(({ action }) => action.role === role));
+  const inline = new Set([use, on, off]);
+  return { use, on, off, rest: found.filter((one) => !inline.has(one)) };
+};
+
+type ActionsProps = { client: Api; parts: Parts; account: Account };
+
+// The confirmation of an action of the account, in a dialog.
+const Confirm = ({
+  client,
+  account,
+  open,
+  close,
+}: Omit<ActionsProps, 'parts'> & { open: Found | null; close: () => void }) =>
+  open !== null && (
+    <ActionDialog
+      client={client}
+      id={open.id}
+      refresh={ON_SCREEN}
+      action={open.action}
+      row={account.id}
+      initial={open.action.role === 'set-limit' ? account.lines.fiveHour : undefined}
+      opened
+      onClose={close}
+    />
+  );
+
+/** An account's actions in its row: use as its button, turn-on and turn-off as one switch; an action that is off says why. */
+const RowActions = ({ client, parts, account }: ActionsProps): ReactNode => {
+  const [open, setOpen] = useState<Found | null>(null);
+  const { use, on, off } = actionsOf(parts);
+  const props = { account, onOpen: setOpen };
   return (
-    <Menu.Item
-      {...(danger && { color: 'red' })}
-      disabled={why !== null}
-      aria-label={named(one.action, account)}
-      onClick={() => onOpen(one)}
-    >
-      <Text size="sm" {...(danger && why === null && { c: 'var(--cl-danger-text)' })}>
-        {one.action.name}
-      </Text>
-      <Text size="xs" c="dimmed" maw={240}>
-        {why ?? one.action.description}
-      </Text>
-    </Menu.Item>
+    <Group gap="xs" wrap="nowrap">
+      {(on ?? off) && <OnSwitch {...props} on={on} off={off} />}
+      {use && <UseButton {...props} use={use} />}
+      <Confirm client={client} account={account} open={open} close={() => setOpen(null)} />
+    </Group>
   );
 };
 
-// The row's menu, for sign-in, remove and each action without a role.
-const RowMenu = ({ account, menu, onOpen }: Open & { menu: Found[] }): ReactNode => (
-  <Menu position="bottom-end" withinPortal>
-    <Menu.Target>
-      <ActionIcon variant="subtle" aria-label={text('ui.accounts.more', { id: account.id })}>
-        <Ellipsis size={16} aria-hidden />
-      </ActionIcon>
-    </Menu.Target>
-    <Menu.Dropdown>
-      {menu.map((one) => (
-        <MenuEntry key={`${one.id}:${one.action.name}`} account={account} one={one} onOpen={onOpen} />
-      ))}
-    </Menu.Dropdown>
-  </Menu>
-);
-
-// A role's action that the row places inline; the others go to its menu.
-const INLINE: readonly AccountRole[] = ['use', 'turn-on', 'turn-off', 'set-limit', 'reset-limit'];
-
-/**
- * An account's actions: use as its button, turn-on and turn-off as one switch, set-limit and reset-limit in a limits popover,
- * and the rest in a menu, remove marked; each opens its confirmation in a dialog, and an action that is off says why.
- */
-const AccountActions = ({ client, parts, account }: { client: Api; parts: Parts; account: Account }): ReactNode => {
+// The other actions, each beside what it does or why it is off, remove in the danger color.
+const FootActions = ({ client, rest, account }: Omit<ActionsProps, 'parts'> & { rest: Found[] }): ReactNode => {
   const [open, setOpen] = useState<Found | null>(null);
-  const found = parts.flatMap(({ id, actions }) => actions.map((action) => ({ id, action })));
-  const [use, on, off, set, reset] = INLINE.map((role) => found.find(({ action }) => action.role === role));
-  const inline = new Set([use, on, off, set, reset]);
-  const menu = found.filter((one) => !inline.has(one));
-  const props = { account, onOpen: setOpen };
   return (
-    <Group gap="xs" wrap="nowrap" justify="flex-end">
-      {use && <UseButton {...props} use={use} />}
-      {(on ?? off) && <OnSwitch {...props} on={on} off={off} />}
-      {(set ?? reset) && <Limits {...props} set={set} reset={reset} />}
-      {menu.length > 0 && <RowMenu {...props} menu={menu} />}
-      {open && (
-        <ActionDialog
-          client={client}
-          id={open.id}
-          refresh={ON_SCREEN}
-          action={open.action}
-          row={account.id}
-          initial={open.action.role === 'set-limit' ? account.lines.fiveHour : undefined}
-          opened
-          onClose={() => setOpen(null)}
-        />
-      )}
-    </Group>
+    <div className="account-actions">
+      {rest.map((one) => {
+        const why = whyOff(one.action.role, account);
+        return (
+          <div key={`${one.id}:${one.action.name}`}>
+            <Text size="sm" c="dimmed">
+              {why ?? one.action.description}
+            </Text>
+            <Button
+              size="xs"
+              variant="default"
+              {...(one.action.role === 'remove' && why === null && { c: 'var(--cl-danger-text)' })}
+              disabled={why !== null}
+              aria-label={named(one.action, account)}
+              onClick={() => setOpen(one)}
+            >
+              {one.action.name}
+            </Button>
+          </div>
+        );
+      })}
+      <Confirm client={client} account={account} open={open} close={() => setOpen(null)} />
+    </div>
+  );
+};
+
+type TableProps = {
+  client: Api;
+  parts: Parts;
+  agent: Agent;
+  near: number;
+  /** The account in the side column, as `keyOf` names it. */
+  opened: string | null;
+  show: (key: string | null) => void;
+};
+
+const keyOf = (agent: Agent, account: Account): string => `${agent.agent} ${account.id}`;
+
+// An account in the side column: where new work stops, each window with its models' own, and the actions its row leaves out.
+const AccountPane = ({
+  client,
+  parts,
+  agent: { agent },
+  near,
+  account,
+  close,
+}: Omit<TableProps, 'opened' | 'show'> & { account: Account; close: () => void }): ReactNode => {
+  const shows = useUsageShows();
+  const { rest } = actionsOf(parts);
+  const windows = [
+    ['fiveHour', 'five_hour', account.lines.fiveHour],
+    ['sevenDay', 'seven_day', account.lines.weekly],
+  ] as const;
+  return (
+    <SidePane
+      title={`${agent} ${account.name ?? account.id}`}
+      onClose={close}
+      foot={rest.length > 0 ? <FootActions client={client} rest={rest} account={account} /> : undefined}
+    >
+      {/* The focus goes there, so Escape closes it. */}
+      <Stack gap="md" tabIndex={-1} ref={focusedInPlace} className="account-pane">
+        <div>
+          <Code fz="sm">{account.id}</Code>
+          <StateLine account={account} />
+        </div>
+        {windows.map(([span, column, line]) => (
+          <Stack key={span} gap={4}>
+            <Title order={3} size="h6">
+              {text('ui.column', { column })}
+            </Title>
+            <WindowCell agent={agent} account={account} buckets={bucketsOf(account)} span={span} near={near} />
+            <Text size="sm">{text('ui.accounts.limit-line', { window: span, line: usageText(line, shows, 1) })}</Text>
+          </Stack>
+        ))}
+      </Stack>
+    </SidePane>
   );
 };
 
 const COLUMNS = ['account', 'five_hour', 'seven_day', 'action'] as const;
 
-// The table of an agent's accounts, a row per account; the Action column only where `parts` holds an action.
-const AccountsTable = ({
-  client,
-  parts,
-  agent,
-  near,
-}: {
-  client: Api;
-  parts: Parts;
-  agent: Agent;
-  near: number;
-}): ReactNode => (
-  <Table className="accounts-table" style={{ fontVariantNumeric: 'tabular-nums' }}>
-    <Table.Thead>
-      <Table.Tr>
-        {COLUMNS.filter((column) => column !== 'action' || parts.length > 0).map((column) => (
-          <Table.Th key={column} ta={column === 'action' ? 'right' : undefined}>
-            {text('ui.column', { column })}
-          </Table.Th>
-        ))}
-      </Table.Tr>
-    </Table.Thead>
-    <Table.Tbody>
-      {agent.accounts.map((account) => {
-        const buckets = bucketsOf(account);
-        return (
-          <Table.Tr key={account.id}>
-            <Table.Td>
-              <AccountCell account={account} buckets={buckets} />
-            </Table.Td>
-            {(['fiveHour', 'sevenDay'] as const).map((span) => (
-              <Table.Td
-                key={span}
-                data-label={text('ui.column', { column: span === 'fiveHour' ? 'five_hour' : 'seven_day' })}
-              >
-                <WindowCell agent={agent.agent} account={account} buckets={buckets} span={span} near={near} />
-              </Table.Td>
-            ))}
-            {parts.length > 0 && (
-              <Table.Td>
-                <AccountActions client={client} parts={parts} account={account} />
-              </Table.Td>
-            )}
-          </Table.Tr>
-        );
-      })}
-    </Table.Tbody>
-  </Table>
-);
+// The table of an agent's accounts in the provider's order, a row per account; the Action column only where `parts` holds an action.
+const AccountsTable = ({ opened, show, ...shown }: TableProps): ReactNode => {
+  const { client, parts, agent, near } = shown;
+  const open = agent.accounts.find((account) => keyOf(agent, account) === opened);
+  const rowOf = (account: Account): [string, ...ReactNode[]] => {
+    const buckets = bucketsOf(account);
+    const windowOf = (span: Span): ReactNode => (
+      <WindowCell key={span} agent={agent.agent} account={account} buckets={buckets} span={span} near={near} />
+    );
+    const actions =
+      parts.length > 0 ? [<RowActions key="action" client={client} parts={parts} account={account} />] : [];
+    return [
+      account.id,
+      <AccountCell key="account" account={account} buckets={buckets} show={() => show(keyOf(agent, account))} />,
+      windowOf('fiveHour'),
+      windowOf('sevenDay'),
+      ...actions,
+    ];
+  };
+  return (
+    <div className="accounts-table">
+      <Listing
+        columns={COLUMNS.filter((column) => column !== 'action' || parts.length > 0)}
+        rows={agent.accounts.map(rowOf)}
+      />
+      {open !== undefined && <AccountPane key={opened} {...shown} account={open} close={() => show(null)} />}
+    </div>
+  );
+};
 
 // Whether any of the accounts has a window, its own or a bucket's.
 const meteredOf = (accounts: Account[]): boolean =>
@@ -461,16 +432,10 @@ const meteredOf = (accounts: Account[]): boolean =>
 const AgentAccounts = ({
   client,
   listed,
-  agent,
-  near,
   header,
-}: {
-  client: Api;
-  listed: Listed;
-  agent: Agent;
-  near: number;
-  header: Parts;
-}) => {
+  ...shown
+}: Omit<TableProps, 'parts'> & { listed: Listed; header: Parts }) => {
+  const { agent } = shown;
   const { agent: name, reader, state, why, accounts } = agent;
   const parts = slotted(listed, 'accounts.row', [contextOf(agent)]).filter((part) => part.actions.length > 0);
   const metered = meteredOf(accounts);
@@ -500,7 +465,7 @@ const AgentAccounts = ({
       {accounts.length === 0 ? (
         <Empty>{text('ui.accounts.none')}</Empty>
       ) : (
-        <AccountsTable client={client} parts={parts} agent={agent} near={near} />
+        <AccountsTable client={client} parts={parts} {...shown} />
       )}
     </Section>
   );
@@ -508,11 +473,13 @@ const AgentAccounts = ({
 
 /**
  * Each agent's accounts as its accounts provider reads them now, with where the reading comes from: a row per account with
- * its name, opaque id and state, its use of each window against its lines (amber within `app.usageNearPoints`) with a smaller
- * meter per quota bucket of its models, and the row actions of approved extensions; then the `accounts.section` slot.
+ * its name, opaque id and state, its use of each window against its lines (amber within `app.usageNearPoints`) and when it is
+ * full again, with a meter per quota bucket of its models, and the row actions of approved extensions; an account opens in the
+ * side column with its lines and its other actions. Then the `accounts.section` slot.
  */
 export const Accounts = ({ client }: { client: Api }): ReactNode => {
   const accounts = useAccounts(client);
+  const [opened, setOpened] = useState<string | null>(null);
   const thresholds = useAnswer(['thresholds'], () => client.GET('/api/thresholds'));
   const extensions = useAnswer(['extensions'], () => client.GET('/api/extensions'));
   const tables = ({ agents }: Report, near: number, listed: Listed) => {
@@ -524,6 +491,8 @@ export const Accounts = ({ client }: { client: Api }): ReactNode => {
         listed={listed}
         agent={agent}
         near={near}
+        opened={opened}
+        show={setOpened}
         header={header.get(agent.agent) ?? []}
       />
     ));
@@ -532,7 +501,7 @@ export const Accounts = ({ client }: { client: Api }): ReactNode => {
   // below why it failed.
   return (
     <Stack gap="xl">
-      <Shown {...accounts}>
+      <Shown {...accounts} pending={<ListingSkeleton columns={COLUMNS} lines={3} />}>
         {(report) => (
           <Shown {...thresholds}>
             {({ usageNearPoints }) => (

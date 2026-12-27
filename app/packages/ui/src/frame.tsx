@@ -199,23 +199,8 @@ export const StatusLine = ({ lost, undoRef }: { lost: boolean; undoRef: (node: H
   );
 };
 
-/**
- * A question or detail in the side column, under the top bar and above the status line, with its buttons at its foot and
- * the `steps` to its neighbors beside its title. It takes no other part of the page, so nothing moves. Escape closes it; the focus then returns to where it came from.
- */
-export const SidePane = ({
-  title,
-  onClose,
-  steps,
-  foot,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  steps?: ReactNode;
-  foot?: ReactNode;
-  children: ReactNode;
-}): ReactNode => {
+// Gives the focus back to where it was on mount, unless it has meanwhile moved outside the side pane.
+const useFocusReturn = (): void => {
   const [opener] = useState(() => document.activeElement);
   useLayoutEffect(
     () => () => {
@@ -225,6 +210,29 @@ export const SidePane = ({
     },
     [opener],
   );
+};
+
+/**
+ * A question or detail in the side column, under the top bar and above the status line, with its buttons at its foot and
+ * the `steps` to its neighbors beside its title. It takes no other part of the page, so nothing moves. Escape closes it; the focus then returns to where it came from.
+ */
+export const SidePane = ({
+  title,
+  onClose,
+  steps,
+  foot,
+  footKey,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  steps?: ReactNode;
+  foot?: ReactNode;
+  /** Names what the foot asks, null at rest: another question is another foot, so none moves as its height changes. */
+  footKey?: string | null;
+  children: ReactNode;
+}): ReactNode => {
+  useFocusReturn();
   return (
     <Portal>
       <aside
@@ -244,7 +252,11 @@ export const SidePane = ({
           <CloseButton aria-label={text('ui.proposals.close-dialog')} onClick={onClose} />
         </div>
         <div className="side-pane-body">{children}</div>
-        {foot !== undefined && <div className="side-pane-foot">{foot}</div>}
+        {foot !== undefined && (
+          <div key={footKey} className="side-pane-foot">
+            {foot}
+          </div>
+        )}
       </aside>
     </Portal>
   );

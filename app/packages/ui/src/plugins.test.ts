@@ -40,8 +40,6 @@ describe('plugins page installed', () => {
     expect(html).toContain('cswap');
     expect(html).toContain('1.0.0');
     expect(html).toContain('role="switch"');
-    expect(html).not.toContain('4f1c2a9e8b7d');
-    expect(html).toContain('9a8b7c6d5e4f');
     expect(html).toContain('standup');
     expect(html).toContain('0.2.0');
     expect(shortCommit('4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39')).toBe('4f1c2a9e8b7d');

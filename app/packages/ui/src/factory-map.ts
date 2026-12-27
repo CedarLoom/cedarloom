@@ -9,15 +9,11 @@ type Watched = components['schemas']['WatcherOverview'];
 type Queued = components['schemas']['StartQueue'];
 type Journal = components['schemas']['RunList'];
 
-/** Task states shared across the Home factory map and the Board matrix, in display order. */
+/** The task states of the Board matrix, in display order. */
 export const TASK_STATES = ['queued', 'working', 'review', 'needs', 'shipped'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
-/** Filters offered on the Home factory map. */
-export const FACTORY_FILTERS = ['all', 'working', 'needs', 'stuck'] as const;
-export type FactoryFilter = (typeof FACTORY_FILTERS)[number];
-
-/** One task in the factory map or Board matrix, appearing in exactly one state. */
+/** One task in the Board matrix, appearing in exactly one state. */
 export interface FactoryTask {
   key: string;
   repo: string;
@@ -34,23 +30,6 @@ export interface FactoryTask {
   detail: string | null;
   url: string;
   taskId: string | null;
-}
-
-/** One repository in the factory map key, with its two-letter code and task count. */
-export interface RepoKeyItem {
-  repo: string;
-  shortRepo: string;
-  code: string;
-  count: number;
-}
-
-/** Summary counts of the factory map's tasks in the active repository scope. */
-export interface FactoryTotals {
-  total: number;
-  active: number;
-  needs: number;
-  stuck: number;
-  shipped: number;
 }
 
 const MINUTE_MS = 60_000;
@@ -393,39 +372,4 @@ export const factoryTasks = (
   collectQueued(overview, options.queue ?? null, collector);
   collectShipped(overview, collector);
   return TASK_STATES.flatMap((state) => collector.items.filter((item) => item.state === state));
-};
-
-/** Whether `task` matches the chosen Home factory map filter. */
-export const matchesFactoryFilter = (task: FactoryTask, filter: FactoryFilter): boolean => {
-  if (filter === 'all') return true;
-  if (filter === 'working') return task.state === 'working' || task.state === 'review';
-  if (filter === 'stuck') return task.stuck;
-  return task.state === filter;
-};
-
-/** Repositories present in `tasks`, sorted by task count descending then name. */
-export const factoryRepoKeys = (tasks: readonly FactoryTask[]): RepoKeyItem[] => {
-  const counts = new Map<string, RepoKeyItem>();
-  for (const task of tasks) {
-    const existing = counts.get(task.repo);
-    if (existing !== undefined) existing.count += 1;
-    else counts.set(task.repo, { repo: task.repo, shortRepo: task.shortRepo, code: task.code, count: 1 });
-  }
-  return [...counts.values()].toSorted((a, b) => b.count - a.count || a.repo.localeCompare(b.repo));
-};
-
-/** Summary totals for `tasks`, narrowed to `pin` when a repository is pinned. */
-export const factoryTotals = (tasks: readonly FactoryTask[], pin: string | null): FactoryTotals => {
-  const scoped = pin === null ? tasks : tasks.filter(({ repo }) => repo === pin);
-  let active = 0;
-  let needs = 0;
-  let stuck = 0;
-  let shipped = 0;
-  for (const task of scoped) {
-    if (task.state === 'working' || task.state === 'review') active += 1;
-    if (task.state === 'needs') needs += 1;
-    if (task.stuck) stuck += 1;
-    if (task.state === 'shipped') shipped += 1;
-  }
-  return { total: scoped.length, active, needs, stuck, shipped };
 };
