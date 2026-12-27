@@ -1,7 +1,7 @@
 import './config.css';
-import { type JsonValue, sameSaved } from '@cedarloom/core';
-import { Box, Button, Code, Group, NativeSelect, Paper, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type Finding, type JsonValue, sameSaved } from '@cedarloom/core';
+import { Button, Code, Group, NativeSelect, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
+import { type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import {
@@ -15,18 +15,19 @@ import {
   needsConfigConfirm,
   type RecommendedChange,
 } from './config-rows.ts';
-import { type ConfigWriter, useConfigSchema, useConfigWrite, type WriteResult } from './config-write.ts';
-import { ConfirmBox } from './confirm-box.tsx';
+import { type ConfigWriter, type Replaced, useConfigSchema, useConfigWrite } from './config-write.ts';
 import { CopyLine } from './copy-line.tsx';
-import { WithFindings } from './findings.tsx';
 import { Empty } from './listing.tsx';
-import { Failed, focused, Load } from './load.tsx';
+import { Load } from './load.tsx';
 import { text } from './message.ts';
+import { Question } from './question.tsx';
 import { Refused, useRequest } from './request.ts';
 import { RowAction } from './row-action.tsx';
 import { configRowFix } from './row-actions.ts';
+import { RefusedLine, SavedLine, useLastChange } from './said.tsx';
 import { draftOf, draftValue } from './setting-draft.ts';
-import { ChangedUnder } from './settings-form.tsx';
+import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
+import { ChangedUnder, holdsFrom, useFocusBack } from './setting-change.tsx';
 
 interface PendingWrite {
   target: ConfigWriteTarget;
@@ -34,7 +35,7 @@ interface PendingWrite {
   command: string;
 }
 
-// cedarloom config compare writes a fix as a command of one of these programs, else as what to do in words.
+// `cedarloom config compare` writes a fix as a command of one of these programs, else as what to do in words.
 const PROGRAMS = new Set(['agy', 'cedarloom', 'claude', 'codex', 'copilot', 'git', 'opencode']);
 const isCommand = (fix: string): boolean => PROGRAMS.has(fix.split(' ', 1)[0] ?? '');
 
@@ -67,7 +68,6 @@ const ChoiceInput = ({
   return (
     <NativeSelect
       size="xs"
-      className="config-input"
       aria-labelledby={id}
       disabled={disabled}
       value={hasCurrent ? current : ''}
@@ -89,10 +89,15 @@ const useTypedText = (kind: 'string' | 'integer' | 'number', actual: JsonValue |
   const under = typed !== null && typed.over !== saved;
   if (typed !== null && (typed.draft === saved || (under && sameSaved(draftValue(kind, draft), actual))))
     setTyped(null);
-  return { draft, under, type: (next: string) => setTyped({ draft: next, over: typed?.over ?? saved }) };
+  return {
+    draft,
+    under,
+    type: (next: string) => setTyped({ draft: next, over: typed?.over ?? saved }),
+    drop: () => setTyped(null),
+  };
 };
 
-// Text or numeric input with a Save button for string, integer, and number settings.
+// Text or numeric input for string, integer, and number settings, which saves on Enter or as it is left; Escape drops what is typed.
 const TextSettingInput = ({
   id,
   kind,
@@ -106,56 +111,59 @@ const TextSettingInput = ({
   disabled: boolean;
   onSubmit: (value: JsonValue) => void;
 }): ReactNode => {
-  const { draft, under, type } = useTypedText(kind, actual);
+  const { draft, under, type, drop } = useTypedText(kind, actual);
+  // What was sent last: a refused text is not sent again by leaving the field.
+  const sent = useRef<string | null>(null);
   const parsed = draftValue(kind, draft);
-  const changed = parsed !== undefined && JSON.stringify(parsed) !== JSON.stringify(actual);
+  const submit = (again: boolean): void => {
+    if (disabled || parsed === undefined || sameSaved(parsed, actual) || (!again && sent.current === draft)) return;
+    sent.current = draft;
+    onSubmit(parsed);
+  };
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (changed) onSubmit(parsed);
-      }}
-    >
-      <Group gap={6} wrap="nowrap">
-        <TextInput
-          size="xs"
-          className="config-input"
-          aria-labelledby={id}
-          disabled={disabled}
-          inputMode={kind === 'string' ? undefined : 'decimal'}
-          value={draft}
-          onChange={(event) => type(event.currentTarget.value)}
-        />
-        <Button type="submit" size="xs" variant="default" disabled={disabled || !changed}>
-          {text('ui.settings.save')}
-        </Button>
-      </Group>
+    <>
+      <TextInput
+        size="xs"
+        aria-labelledby={id}
+        disabled={disabled}
+        inputMode={kind === 'string' ? undefined : 'decimal'}
+        value={draft}
+        onChange={(event) => {
+          sent.current = null;
+          type(event.currentTarget.value);
+        }}
+        onBlur={(event) => {
+          // The field of a window left for another keeps the focus, and is not left.
+          if (document.activeElement !== event.currentTarget) submit(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key === 'Enter') submit(true);
+          if (event.key === 'Escape') drop();
+        }}
+      />
       {under && <ChangedUnder value={actual} />}
-    </form>
+    </>
   );
 };
 
-// Dispatches to Switch, NativeSelect, or TextInput + Save based on the setting's input type.
+// Dispatches to Switch, NativeSelect, or TextInput based on the setting's input type.
 const ConfigInputControl = ({
   id,
   input,
   actual,
   disabled,
-  switchRef,
   onSubmit,
 }: {
   id: string;
   input: ConfigInput;
   actual: JsonValue | undefined;
   disabled: boolean;
-  switchRef: RefObject<HTMLInputElement | null>;
   onSubmit: (value: JsonValue) => void;
 }): ReactNode => {
   if (input.kind === 'toggle') {
     const on = Boolean(actual);
-    return (
-      <Switch ref={switchRef} checked={on} disabled={disabled} aria-labelledby={id} onChange={() => onSubmit(!on)} />
-    );
+    return <Switch checked={on} disabled={disabled} aria-labelledby={id} onChange={() => onSubmit(!on)} />;
   }
   if (input.kind === 'choice') {
     return <ChoiceInput id={id} options={input.options} actual={actual} disabled={disabled} onSubmit={onSubmit} />;
@@ -163,7 +171,7 @@ const ConfigInputControl = ({
   return <TextSettingInput id={id} kind={input.draftKind} actual={actual} disabled={disabled} onSubmit={onSubmit} />;
 };
 
-// Inline confirmation inside a row before writing a security-affecting setting.
+// The question, in the side column, before writing a security-affecting setting.
 const RowConfirm = ({
   settingKey,
   value,
@@ -181,7 +189,7 @@ const RowConfirm = ({
   confirm: () => void;
   cancel: () => void;
 }): ReactNode => (
-  <ConfirmBox
+  <Question
     label={text('ui.settings.ask.label')}
     prompt={text('ui.config.confirm-one', { key: settingKey, value: shown(value) })}
     sending={sending}
@@ -191,261 +199,276 @@ const RowConfirm = ({
     onCancel={cancel}
   >
     <Code fz="xs">{command}</Code>
-  </ConfirmBox>
+  </Question>
 );
 
-// Metadata on the left of a Config row: key, state/security badges, suggested/actual summary, and read-only fix if any.
-const RowDetails = ({ client, id, model }: { client: Api; id: string; model: ConfigRowModel }): ReactNode => {
-  const { row, target, security } = model;
-  return (
-    <div className="config-row-info">
-      <Group gap="xs" wrap="wrap" align="center">
-        <Code fw={600} fz="sm" id={id}>
-          {row.key}
-        </Code>
-        <StatusBadge kind="config" status={row.state}>
-          {text('ui.config.state', { state: row.state })}
-        </StatusBadge>
-        {security && (
-          <StatusBadge kind="feature" status="security">
-            {text('ui.settings.effect', { effect: 'security' })}
-          </StatusBadge>
-        )}
-      </Group>
-      {target !== null && row.state !== 'match' && row.suggested !== undefined && (
-        <Text size="xs" c="dimmed" mt={4}>
-          {text('ui.config.suggested', { value: shown(row.suggested) })}
-        </Text>
-      )}
-      {target === null && (
-        <Stack gap={4} mt={4}>
-          <Text size="xs" c="dimmed">
-            {row.state === 'match'
-              ? text('ui.config.actual', { value: shown(row.actual) })
-              : text('ui.config.compare', { actual: shown(row.actual), suggested: shown(row.suggested) })}
-          </Text>
-          {model.recommended === null && (
-            <>
-              <RowAction client={client} fix={configRowFix(row)} />
-              {row.fix !== undefined &&
-                (isCommand(row.fix) ? (
-                  <CopyLine line={row.fix} />
-                ) : (
-                  <Text size="xs" c="dimmed">
-                    {row.fix}
-                  </Text>
-                ))}
-            </>
-          )}
-        </Stack>
-      )}
-    </div>
-  );
+// What cannot be set here, or what to do in words or as a command to copy.
+const RowFix = ({ client, model: { row, recommended } }: { client: Api; model: ConfigRowModel }): ReactNode => (
+  <>
+    {row.state === 'match'
+      ? text('ui.config.actual', { value: shown(row.actual) })
+      : text('ui.config.compare', { actual: shown(row.actual), suggested: shown(row.suggested) })}
+    {recommended === null && (
+      <>
+        <RowAction client={client} fix={configRowFix(row)} />
+        {row.fix !== undefined && (isCommand(row.fix) ? <CopyLine line={row.fix} /> : <div>{row.fix}</div>)}
+      </>
+    )}
+  </>
+);
+
+// A write made here, in words, and what its Undo writes back, null where nothing can.
+interface Made {
+  words: string;
+  findings: readonly Finding[];
+  replaced: readonly Replaced[] | null;
+  /** Whether what was written affects security. */
+  security: boolean;
+}
+
+// The last write a control made, whether it is the page's last change, and `say`, which tells of one of `name`.
+const useMade = (name: string) => {
+  const { isLast, mark } = useLastChange();
+  const [made, setMade] = useState<(Made & { count: number; undone: boolean }) | null>(null);
+  const say = (next: Made, undone = false): void => {
+    mark({ path: [name], scope: 'user' });
+    setMade((now) => ({ ...next, undone, count: (now?.count ?? 0) + 1 }));
+  };
+  return { made: isLast ? made : null, say };
 };
 
-// The write of one row, which throws its refusal and answers with its findings.
-const useRowRequest = (applyOne: ConfigWriter['applyOne']) =>
-  useRequest(async ({ write }: { write: PendingWrite; confirmed: boolean }) => {
-    const result = await applyOne(write.target, write.value);
-    if (!result.ok) throw new Refused(result.message);
-    return result.findings;
-  });
-
-// Manages single-row write, security confirmation, and focus restoration after Cancel.
-const useRowWrite = (model: ConfigRowModel, applyOne: ConfigWriter['applyOne']) => {
-  const [confirming, setConfirming] = useState<PendingWrite | null>(null);
-  const switchRef = useRef<HTMLInputElement>(null);
-  const refocus = useRef(false);
-  const writing = useRowRequest(applyOne);
-
-  // Restore focus to a toggle switch after React commits disabled={false} on Cancel.
-  useEffect(() => {
-    if (confirming === null && refocus.current) {
-      refocus.current = false;
-      switchRef.current?.focus();
-    }
-  }, [confirming]);
-
-  const send = async (write: PendingWrite, confirmed: boolean): Promise<void> => {
-    await writing.send({ write, confirmed });
-    setConfirming(null);
-  };
-
-  const submit = (write: PendingWrite, askFirst: boolean): void => {
-    if (askFirst) {
-      writing.reset();
-      setConfirming(write);
-      return;
-    }
-    void send(write, false);
-  };
-
-  const requestInput = (value: JsonValue): void => {
-    if (model.target === null) return;
-    const command = configSetCommand(model.row.key, value, model.target.scope);
-    submit({ target: model.target, value, command }, needsConfigConfirm(model, value));
-  };
-
-  const requestRecommended = (change: RecommendedChange): void =>
-    submit({ target: change.target, value: change.value, command: change.command }, change.security);
-
-  const cancel = (): void => {
-    refocus.current = true;
-    setConfirming(null);
-  };
-
-  return {
-    confirming,
-    writing,
-    switchRef,
-    requestInput,
-    requestRecommended,
-    confirm: (write: PendingWrite) => void send(write, true),
-    cancel,
-  };
-};
-
-// Confirmation, error, or saved line (with findings) below a Config row.
-const RowFeedback = ({
-  settingKey,
-  confirming,
-  writing,
-  blocked,
+// The question before an Undo whose values affect security, with the commands it runs.
+const UndoQuestion = ({
+  name,
+  replaced,
+  sending,
   confirm,
   cancel,
 }: {
-  settingKey: string;
-  confirming: PendingWrite | null;
-  writing: ReturnType<typeof useRowWrite>['writing'];
-  blocked: boolean;
-  confirm: (write: PendingWrite) => void;
+  name: string;
+  replaced: readonly Replaced[];
+  sending: boolean;
+  confirm: () => void;
   cancel: () => void;
+}): ReactNode => (
+  <Question
+    label={text('ui.settings.ask.label')}
+    prompt={text('ui.config.undo-ask', { key: name })}
+    sending={sending}
+    confirmLabel={text('ui.settings.confirm')}
+    onConfirm={confirm}
+    onCancel={cancel}
+  >
+    <ul className="config-batch-list">
+      {replaced.map(({ target, before }) => {
+        const key = target.kind === 'feature' ? `features.${target.feature}` : target.path.join('.');
+        return (
+          <li key={key}>
+            <Code fz="xs">{configSetCommand(key, before, target.scope)}</Code>
+          </li>
+        );
+      })}
+    </ul>
+  </Question>
+);
+
+// The Undo of the last write, which asks first where a value it brings back affects security.
+const useTakeBack = (name: string, writer: ConfigWriter, { made, say }: ReturnType<typeof useMade>) => {
+  const [asks, setAsks] = useState(false);
+  const undoing = useRequest(async (replaced: readonly Replaced[]) => {
+    const result = await writer.takeBack(replaced);
+    setAsks(false);
+    if (!result.ok) throw new Refused(result.message);
+    const words = text('ui.settings.undone', { key: name });
+    say({ words, findings: result.findings, replaced: null, security: false }, true);
+  });
+  if (made === null || made.replaced === null) return { undoing, asked: null, undo: null };
+  const { replaced, security } = made;
+  const takeBack = (): void => void undoing.send(replaced);
+  const loosens = replaced.some(({ target, before }) => needsConfigConfirm({ target, security }, before));
+  return {
+    undoing,
+    asked: asks ? { replaced, confirm: takeBack, cancel: () => setAsks(false) } : null,
+    undo: undoing.sending ? null : () => (loosens ? setAsks(true) : takeBack()),
+  };
+};
+
+// What a write came to, in the line under the title, with its Undo.
+const Outcome = ({
+  name,
+  failed,
+  writer,
+  tell,
+}: {
+  name: string;
+  /** Why the last write was refused. */
+  failed: string | null;
+  writer: ConfigWriter;
+  tell: ReturnType<typeof useMade>;
 }): ReactNode => {
-  const { sending, error, data, variables } = writing;
-  if (confirming !== null) {
-    return (
-      <RowConfirm
-        settingKey={settingKey}
-        value={confirming.value}
-        command={confirming.command}
-        sending={sending}
-        blocked={blocked && !sending}
-        confirm={() => confirm(confirming)}
-        cancel={cancel}
-      />
-    );
-  }
-  if (error !== null) {
-    return (
-      <Box mt="xs">
-        <Failed message={error} focus />
-      </Box>
-    );
-  }
-  if (data === undefined || variables === undefined) return null;
+  const { undoing, asked, undo } = useTakeBack(name, writer, tell);
+  const { made } = tell;
+  const refused = failed ?? undoing.error;
   return (
-    <Box mt="xs">
-      <WithFindings findings={data}>
-        <Text size="xs" c="dimmed" tabIndex={-1} ref={variables.confirmed ? focused : undefined}>
-          {text('ui.config.saved', { key: settingKey, value: shown(variables.write.value) })}
-        </Text>
-      </WithFindings>
-    </Box>
+    <>
+      {asked !== null && <UndoQuestion name={name} sending={undoing.sending} {...asked} />}
+      {made !== null && (
+        <SavedLine key={made.count} name={name} undo={undo} findings={made.findings} focus={made.undone}>
+          {made.words}
+        </SavedLine>
+      )}
+      {refused !== null && <RefusedLine message={refused} focus />}
+    </>
   );
 };
 
-// Inline input and Set recommended button for one Config row.
-const RowControls = ({
+// The write of one row, which asks first where it affects security; the control it came from keeps the focus.
+const useRowWrite = (model: ConfigRowModel, writer: ConfigWriter) => {
+  const [confirming, setConfirming] = useState<PendingWrite | null>(null);
+  const { key } = model.row;
+  const tell = useMade(key);
+  const writing = useRequest(async ({ target, value }: PendingWrite) => {
+    const result = await writer.applyOne(target, value);
+    if (!result.ok) throw new Refused(result.message);
+    tell.say({
+      words: `${text('ui.config.saved', { key, value: shown(value) })} ${holdsFrom(key.split('.'))}`,
+      findings: result.findings,
+      replaced: result.replaced,
+      security: model.security,
+    });
+  });
+  const keepFocus = useFocusBack(confirming !== null || writing.sending);
+  const send = async (write: PendingWrite): Promise<void> => {
+    await writing.send(write);
+    setConfirming(null);
+  };
+  const submit = (write: PendingWrite, askFirst: boolean): void => {
+    keepFocus(document.activeElement);
+    writing.reset();
+    if (askFirst) setConfirming(write);
+    else void send(write);
+  };
+  return {
+    confirming,
+    writing,
+    tell,
+    requestInput: (value: JsonValue): void => {
+      if (model.target === null) return;
+      const command = configSetCommand(key, value, model.target.scope);
+      submit({ target: model.target, value, command }, needsConfigConfirm(model, value));
+    },
+    requestRecommended: (change: RecommendedChange): void =>
+      submit({ target: change.target, value: change.value, command: change.command }, change.security),
+    confirm: (write: PendingWrite) => void send(write),
+    cancel: () => setConfirming(null),
+  };
+};
+
+const ConfigName = ({ id, model: { row, security } }: { id: string; model: ConfigRowModel }): ReactNode => (
+  <Group gap="xs" wrap="wrap" align="center">
+    <Code fw={600} fz="sm" id={id}>
+      {row.key}
+    </Code>
+    {security && (
+      <StatusBadge kind="feature" status="security">
+        {text('ui.settings.effect', { effect: 'security' })}
+      </StatusBadge>
+    )}
+  </Group>
+);
+
+// A setting's name and what is suggested, its input, how it stands and the button that takes the suggestion over.
+const ConfigParts = ({
+  client,
   id,
   model,
   busy,
-  switchRef,
   onInput,
   onRecommended,
 }: {
+  client: Api;
   id: string;
   model: ConfigRowModel;
   busy: boolean;
-  switchRef: RefObject<HTMLInputElement | null>;
   onInput: (value: JsonValue) => void;
   onRecommended: (change: RecommendedChange) => void;
 }): ReactNode => {
-  const { row, input, recommended } = model;
-  if (input === null && recommended === null) return null;
+  const { row, target, input, recommended } = model;
+  const about =
+    target === null ? (
+      <RowFix client={client} model={model} />
+    ) : (
+      row.suggested !== undefined && text('ui.config.suggested', { value: shown(row.suggested) })
+    );
+  const state = (
+    <StatusBadge kind="config" status={row.state}>
+      {text('ui.config.state', { state: row.state })}
+    </StatusBadge>
+  );
+  const take = recommended !== null && (
+    <Button
+      size="compact-xs"
+      variant="default"
+      disabled={busy}
+      aria-label={text('ui.config.set-one-label', { key: row.key })}
+      onClick={() => onRecommended(recommended)}
+    >
+      {text('ui.config.set-one')}
+    </Button>
+  );
   return (
-    <div className="config-row-controls">
+    <SettingParts name={<ConfigName id={id} model={model} />} about={about} state={state} back={take}>
       {input !== null && (
-        <ConfigInputControl
-          id={id}
-          input={input}
-          actual={row.actual}
-          disabled={busy}
-          switchRef={switchRef}
-          onSubmit={onInput}
-        />
+        <ConfigInputControl id={id} input={input} actual={row.actual} disabled={busy} onSubmit={onInput} />
       )}
-      {recommended !== null && (
-        <Button
-          size="xs"
-          variant="default"
-          disabled={busy}
-          aria-label={text('ui.config.set-one-label', { key: row.key })}
-          onClick={() => onRecommended(recommended)}
-        >
-          {text('ui.config.set-one')}
-        </Button>
-      )}
-    </div>
+    </SettingParts>
   );
 };
 
-// One row inside an agent's Config panel.
+// One setting of an agent, with the question before a change that affects security and what the change came to.
 const ConfigRow = ({
   client,
   agent,
   model,
   disabled,
-  applyOne,
+  writer,
 }: {
   client: Api;
   agent: string;
   model: ConfigRowModel;
   disabled: boolean;
-  applyOne: (target: ConfigWriteTarget, value: JsonValue) => Promise<WriteResult>;
+  writer: ConfigWriter;
 }): ReactNode => {
-  const { confirming, writing, switchRef, requestInput, requestRecommended, confirm, cancel } = useRowWrite(
-    model,
-    applyOne,
-  );
-  const id = `config-${agent}-${model.row.key}`;
-  const busy = disabled || writing.sending || confirming !== null;
-
+  const { confirming, writing, tell, requestInput, requestRecommended, confirm, cancel } = useRowWrite(model, writer);
+  const { key } = model.row;
+  const id = `config-${agent}-${key}`;
   return (
-    <div className="config-row" role="group" aria-labelledby={id}>
-      <div className="config-row-main">
-        <RowDetails client={client} id={id} model={model} />
-        <RowControls
-          id={id}
-          model={model}
-          busy={busy}
-          switchRef={switchRef}
-          onInput={requestInput}
-          onRecommended={requestRecommended}
-        />
-      </div>
-      <RowFeedback
-        settingKey={model.row.key}
-        confirming={confirming}
-        writing={writing}
-        blocked={disabled}
-        confirm={confirm}
-        cancel={cancel}
+    <SettingLine headedBy={id}>
+      <ConfigParts
+        client={client}
+        id={id}
+        model={model}
+        busy={disabled || writing.sending || confirming !== null}
+        onInput={requestInput}
+        onRecommended={requestRecommended}
       />
-    </div>
+      {confirming !== null && (
+        <RowConfirm
+          settingKey={key}
+          value={confirming.value}
+          command={confirming.command}
+          sending={writing.sending}
+          blocked={disabled && !writing.sending}
+          confirm={() => confirm(confirming)}
+          cancel={cancel}
+        />
+      )}
+      <Outcome name={key} failed={writing.error} writer={writer} tell={tell} />
+    </SettingLine>
   );
 };
 
-// List of every suggested change shown inside the Set all recommended confirmation box.
+// List of every suggested change shown inside the question of Set all recommended.
 const SetAllList = ({ changes }: { changes: RecommendedChange[] }): ReactNode => (
   <ul className="config-batch-list">
     {changes.map(({ key, actual, suggested, security, command }) => (
@@ -467,82 +490,53 @@ const SetAllList = ({ changes }: { changes: RecommendedChange[] }): ReactNode =>
   </ul>
 );
 
-// Confirmation box, failure alert, or completion message (with findings) for Set all recommended.
-const BatchFeedback = ({
-  tab,
-  confirming,
-  writing,
-  blocked,
-  confirm,
-  cancel,
-}: {
-  tab: AgentConfigTab;
-  confirming: boolean;
-  writing: ReturnType<typeof useBatchWrite>['writing'];
-  blocked: boolean;
-  confirm: () => void;
-  cancel: () => void;
-}): ReactNode => {
-  const { sending, data } = writing;
-  if (confirming && tab.recommended.length > 0) {
-    return (
-      <ConfirmBox
-        label={text('ui.config.set-all')}
-        prompt={text('ui.config.set-all-ask', { agent: tab.agent, count: tab.recommended.length })}
-        sending={sending}
-        disabled={blocked && !sending}
-        confirmLabel={text('ui.config.set-all-confirm', { count: tab.recommended.length })}
-        onConfirm={confirm}
-        onCancel={cancel}
-      >
-        <SetAllList changes={tab.recommended} />
-      </ConfirmBox>
-    );
-  }
-  if (data === undefined) return null;
-  return (
-    <WithFindings findings={data.findings}>
-      {data.failed === null ? (
-        <Text size="sm" c="dimmed" tabIndex={-1} ref={focused}>
-          {text('ui.config.set-all-done', { count: data.applied, agent: tab.agent })}
-        </Text>
-      ) : (
-        <Failed message={data.failed.message} focus />
-      )}
-    </WithFindings>
-  );
-};
+// The question before all suggestions of an agent are taken over.
+const SetAllQuestion = ({
+  tab: { agent, recommended },
+  ...asked
+}: { tab: AgentConfigTab } & Pick<
+  Parameters<typeof Question>[0],
+  'sending' | 'disabled' | 'onConfirm' | 'onCancel'
+>): ReactNode => (
+  <Question
+    label={text('ui.config.set-all')}
+    prompt={text('ui.config.set-all-ask', { agent, count: recommended.length })}
+    confirmLabel={text('ui.config.set-all-confirm', { count: recommended.length })}
+    {...asked}
+  >
+    <SetAllList changes={recommended} />
+  </Question>
+);
 
-// Manages batch Set all recommended confirmation, submission, and focus restoration after Cancel.
-const useBatchWrite = (recommended: RecommendedChange[], applyAll: ConfigWriter['applyAll']) => {
+// The write of all suggestions of an agent, asked about first.
+const useBatchWrite = ({ agent, rows, recommended }: AgentConfigTab, writer: ConfigWriter) => {
   const [confirming, setConfirming] = useState(false);
-  const setAllRef = useRef<HTMLButtonElement>(null);
-  const refocus = useRef(false);
-  const writing = useRequest(() => applyAll(recommended));
-
-  useEffect(() => {
-    if (!confirming && refocus.current) {
-      refocus.current = false;
-      setAllRef.current?.focus();
-    }
-  }, [confirming]);
-
-  const confirm = async (): Promise<void> => {
-    await writing.send();
-    setConfirming(false);
+  const tell = useMade(agent);
+  const secured = new Set(rows.filter(({ security }) => security).map(({ row }) => row.key));
+  const writing = useRequest(async () => {
+    const { applied, findings, failed, replaced } = await writer.applyAll(recommended);
+    if (applied > 0)
+      tell.say({
+        words: `${text('ui.config.set-all-done', { count: applied, agent })} ${text('ui.settings.holds', { from: 'now' })}`,
+        findings,
+        replaced,
+        security: recommended.slice(0, applied).some(({ key }) => secured.has(key)),
+      });
+    if (failed !== null) throw new Refused(failed.message);
+  });
+  const keepFocus = useFocusBack(confirming || writing.sending);
+  return {
+    confirming,
+    writing,
+    tell,
+    ask: (): void => {
+      keepFocus(document.activeElement);
+      writing.reset();
+      setConfirming(true);
+    },
+    confirm: () => void writing.send().then(() => setConfirming(false)),
+    cancel: () => setConfirming(false),
   };
-
-  const ask = (): void => {
-    writing.reset();
-    setConfirming(true);
-  };
-
-  const cancel = (): void => {
-    refocus.current = true;
-    setConfirming(false);
-  };
-
-  return { confirming, writing, setAllRef, ask, confirm: () => void confirm(), cancel };
 };
 
 const rowNeedsSchema = (model: ConfigRowModel): boolean =>
@@ -560,7 +554,7 @@ const AgentPanel = ({
   writer: ConfigWriter;
   schemaPending: boolean;
 }): ReactNode => {
-  const { confirming, writing, setAllRef, ask, confirm, cancel } = useBatchWrite(tab.recommended, writer.applyAll);
+  const { confirming, writing, tell, ask, confirm, cancel } = useBatchWrite(tab, writer);
   const busy = writer.writing || confirming || writing.sending;
   return (
     <Stack gap="sm" mt="md">
@@ -568,21 +562,22 @@ const AgentPanel = ({
         <Text size="sm" c="dimmed">
           {text('ui.config.summary', { differs: tab.differs, total: tab.rows.length })}
         </Text>
-        {tab.recommended.length > 0 && (
-          <Button ref={setAllRef} size="xs" disabled={busy || schemaPending} onClick={ask}>
-            {text('ui.config.set-all')}
-          </Button>
-        )}
+        {/* It stays, so the row does not shrink as the last suggestion is taken over. */}
+        <Button size="xs" disabled={busy || schemaPending || tab.recommended.length === 0} onClick={ask}>
+          {text('ui.config.set-all')}
+        </Button>
       </Group>
-      <BatchFeedback
-        tab={tab}
-        confirming={confirming}
-        writing={writing}
-        blocked={writer.writing || schemaPending}
-        confirm={confirm}
-        cancel={cancel}
-      />
-      <Paper withBorder radius="md" p={0}>
+      {confirming && tab.recommended.length > 0 && (
+        <SetAllQuestion
+          tab={tab}
+          sending={writing.sending}
+          disabled={(writer.writing || schemaPending) && !writing.sending}
+          onConfirm={confirm}
+          onCancel={cancel}
+        />
+      )}
+      <Outcome name={tab.agent} failed={writing.error} writer={writer} tell={tell} />
+      <SettingLines>
         {tab.rows.map((model) => (
           <ConfigRow
             key={model.row.key}
@@ -590,10 +585,10 @@ const AgentPanel = ({
             agent={tab.agent}
             model={model}
             disabled={busy || (schemaPending && rowNeedsSchema(model))}
-            applyOne={writer.applyOne}
+            writer={writer}
           />
         ))}
-      </Paper>
+      </SettingLines>
     </Stack>
   );
 };
@@ -644,7 +639,7 @@ const Compared = ({ client, rows }: { client: Api; rows: CompareRow[] }): ReactN
 };
 
 /**
- * The Settings Config tab: agent sub-tabs from `cedarloom config compare` with differing counts, in-place inputs fitting
+ * The Suggestions tab of Settings: agent sub-tabs from `cedarloom config compare` with differing counts, in-place inputs fitting
  * each setting's type, per-row Set recommended actions, and Set all recommended with batch confirmation, writing only
  * through `cedarloom config set`.
  */

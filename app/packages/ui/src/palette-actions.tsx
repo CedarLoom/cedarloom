@@ -20,7 +20,7 @@ import { configKey } from './config-clone.ts';
 import { useFeatureSwitch } from './feature-notice.tsx';
 import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
-import { saveSetting } from './settings-form.tsx';
+import { saveSetting } from './setting-change.tsx';
 import { unsureRepos, type WatchedRepos } from './watched-repos.ts';
 
 /** Features and settings each take a command to read: opening the palette again within this reads them no more. */

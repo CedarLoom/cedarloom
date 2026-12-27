@@ -118,6 +118,7 @@ export {
   spawnIn,
   type Start,
   startIn,
+  stopCommands,
 } from './command-runner.ts';
 export { branchRules } from './branch-rules.ts';
 export { ownRuleText, ruleTexts } from './rule-texts.ts';

@@ -4,7 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { FeedbackLine } from './feedback-line.tsx';
+import { ResultLine } from './said.tsx';
 import { InNote, useLost } from './frame.tsx';
 import { fixedBy, layerOf } from './guard-pane.tsx';
 import { heldOf } from './guard-switch.tsx';
@@ -64,7 +64,7 @@ export const useListSwitches = (
     },
     said: feedback !== null && (
       <InNote>
-        <FeedbackLine feedback={{ ...feedback, message: `${write.variables?.id ?? ''}: ${feedback.message}` }} />
+        <ResultLine result={{ ...feedback, message: `${write.variables?.id ?? ''}: ${feedback.message}` }} />
       </InNote>
     ),
   };

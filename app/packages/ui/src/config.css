@@ -32,40 +32,6 @@
   border-color: transparent;
 }
 
-/* Compact setting rows separated by hairline rules inside the agent's card. */
-.config-row {
-  padding: var(--cl-space-sm-md) var(--cl-space-md);
-}
-
-.config-row + .config-row {
-  border-top: 1px solid var(--cl-line);
-}
-
-.config-row-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cl-space-sm-md) var(--cl-space-md);
-}
-
-.config-row-info {
-  min-width: 0;
-  flex: 1 1 16rem;
-}
-
-.config-row-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--cl-space-xs);
-  flex: none;
-}
-
-.config-input {
-  width: 11rem;
-}
-
 .config-batch-list {
   margin: 0;
   padding-left: 1.25rem;

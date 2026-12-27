@@ -34,13 +34,11 @@ import {
 import { holdsEntries, settingWrite, settingWrites } from './setting-map.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { SettingSearch } from './setting-search.tsx';
+import { AskWrite, inOrder, Outcome } from './setting-change.tsx';
 import {
-  AskWrite,
   Effects,
   initialDraft,
-  inOrder,
   isActions,
-  Outcome,
   SavingControl,
   setCommand,
   TriggersLink,
@@ -260,8 +258,13 @@ const Changes = ({ row, field, read, entry, place, save, preview, headedBy, chil
       {open && (
         <Editor control={control} headedBy={headedBy} command={commandOf({ row, field, entry, place })} close={leave} />
       )}
-      {asked !== null && <AskWrite {...ask} write={settingWrite(read, place, field, asked.value)} />}
-      {asked === null ? <Outcome change={change} field={field} scope={place} /> : preview?.(row, asked.value)}
+      {asked === null ? (
+        <Outcome change={change} field={field} scope={place} />
+      ) : (
+        <AskWrite {...ask} write={settingWrite(read, place, field, asked.value)}>
+          {preview?.(row, asked.value)}
+        </AskWrite>
+      )}
     </>,
     open,
   );

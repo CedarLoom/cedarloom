@@ -2,7 +2,7 @@ import { answerId, type OwnerAnswer, TITLE_LENGTH } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Stack, Text } from '@mantine/core';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
-import { ConfirmBox } from './confirm-box.tsx';
+import { QuestionBox } from './question.tsx';
 import { WithFindings } from './findings.tsx';
 import { pageOf } from './github-page.ts';
 import { type HeldAnswer, useHeldAnswers } from './held-answers.ts';
@@ -111,7 +111,7 @@ const MergeQuestion = ({
   send: () => void;
   cancel: () => void;
 }): ReactNode => (
-  <ConfirmBox
+  <QuestionBox
     label={text('ui.gates.confirm-title')}
     prompt={text('ui.gates.ask', { task: gateTask(gate) })}
     sending={sending}
@@ -122,7 +122,7 @@ const MergeQuestion = ({
     onCancel={cancel}
   >
     <Code className="gate-head">{gate.head}</Code>
-  </ConfirmBox>
+  </QuestionBox>
 );
 
 /**

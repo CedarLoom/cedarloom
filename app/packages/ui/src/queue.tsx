@@ -32,7 +32,7 @@ import { Scoped } from './repo-scope.tsx';
 import { type StartText, useStartText } from './start-text.ts';
 import { isOutside, ItemLink, itemOf, workText } from './starts.tsx';
 import { durationText, timeText } from './task-format.ts';
-import { SaidLine } from './undo.tsx';
+import { SaidLine } from './said.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
 

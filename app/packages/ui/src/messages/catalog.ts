@@ -43,7 +43,6 @@ export const MESSAGE_IDS = [
   'ui.agents.risk',
   'ui.agents.role-about',
   'ui.agents.role-name',
-  'ui.agents.role-saved',
   'ui.agents.scopes',
   'ui.agents.section',
   'ui.agents.waits',
@@ -318,6 +317,7 @@ export const MESSAGE_IDS = [
   'ui.config.state',
   'ui.config.suggested',
   'ui.config.summary',
+  'ui.config.undo-ask',
   'ui.copy',
   'ui.copy-key',
   'ui.cost-groups.basis',
@@ -374,6 +374,7 @@ export const MESSAGE_IDS = [
   'ui.details.tool.section',
   'ui.details.tool.tile',
   'ui.display.about',
+  'ui.display.row',
   'ui.display.theme',
   'ui.doctor.plugin',
   'ui.doctor.status',
@@ -1165,6 +1166,7 @@ export const MESSAGE_IDS = [
   'ui.settings.guard-rules',
   'ui.settings.guards-link',
   'ui.settings.held',
+  'ui.settings.holds',
   'ui.settings.host-refused',
   'ui.settings.intro',
   'ui.settings.list-add',
@@ -1514,7 +1516,6 @@ export interface MessagePlaceholders {
   'ui.agents.risk': 'risk';
   'ui.agents.role-about': 'role';
   'ui.agents.role-name': 'role';
-  'ui.agents.role-saved': 'removed' | 'role' | 'scope';
   'ui.agents.scopes': never;
   'ui.agents.section': never;
   'ui.agents.waits': never;
@@ -1789,6 +1790,7 @@ export interface MessagePlaceholders {
   'ui.config.state': 'state';
   'ui.config.suggested': 'value';
   'ui.config.summary': 'differs' | 'total';
+  'ui.config.undo-ask': 'key';
   'ui.copy': 'copied';
   'ui.copy-key': 'copied' | 'key';
   'ui.cost-groups.basis': 'basis';
@@ -1845,6 +1847,7 @@ export interface MessagePlaceholders {
   'ui.details.tool.section': 'section';
   'ui.details.tool.tile': 'tile';
   'ui.display.about': never;
+  'ui.display.row': 'row';
   'ui.display.theme': never;
   'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
@@ -2636,6 +2639,7 @@ export interface MessagePlaceholders {
   'ui.settings.guard-rules': 'changed' | 'own';
   'ui.settings.guards-link': never;
   'ui.settings.held': 'held' | 'value';
+  'ui.settings.holds': 'from';
   'ui.settings.host-refused': 'file' | 'reason';
   'ui.settings.intro': 'file';
   'ui.settings.list-add': never;

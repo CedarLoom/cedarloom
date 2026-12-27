@@ -3,7 +3,7 @@ import { Anchor, Code, List, Stack, Text, Title } from '@mantine/core';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import type { Feedback } from './feedback-line.tsx';
+import type { CallResult } from './said.tsx';
 import { OWN_PREFIX } from './guard-draft.ts';
 import { fixedBy, GuardPane, keyOf, layerOf, RuleWords, Said } from './guard-pane.tsx';
 import { GuardSwitch, NewRule } from './guard-switch.tsx';
@@ -156,7 +156,7 @@ const Opened = ({
   ...shown
 }: OpenedProps & {
   rule: Rule;
-  done: Feedback;
+  done: CallResult;
   deleted: () => void;
   close: () => void;
   asks: boolean;
@@ -207,7 +207,7 @@ export const OpenRule = ({
   // A rule just added opens in a pane of its own, and a deleted one leaves none: neither pane made the change it tells of.
   const [done, setDone] = useState<{ id: string; change: 'added' | 'deleted' } | null>(null);
   if (id === undefined) return null;
-  const said: Feedback =
+  const said: CallResult =
     done !== null && done.id === id ? { tone: 'ok', message: text('ui.guards.saved', { change: done.change }) } : null;
   const rule = shown.guard.rules.find((one) => one.id === id && layerOf(one) === (layer ?? layerOf(one)));
   const show = (change: GuardsSearch, replace: boolean): void =>
